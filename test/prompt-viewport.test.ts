@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stdout } from "node:process";
 import { PromptViewport } from "../src/tui/prompt-viewport.js";
+import { detailsFace } from "../src/tui/link-button.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme, promptAttachmentRow, renderUserMessage } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
@@ -110,6 +111,10 @@ test("image and reference rows share the attachment symbol and stay attached to 
   assert.equal(view.entries[3], undefined);
   assert.match(plainText(view.entries[4]!.text), /Explored/);
   assert.ok(viewport.view(data, 2, 0).entries.length <= 2);
+  const styled = entries(renderUserMessage("pusha", theme, 80) + promptAttachmentRow(theme, "8 references") + " " + detailsFace("+ Show details") + "\n\nanswer");
+  const sticky = new PromptViewport().view(styled, 20, 0);
+  assert.equal(sticky.pinnedRows, 1, "the references row is not part of the highlighted sticky request");
+  assert.match(plainText(sticky.entries[1]!.text), /└ 8 references/);
   const plain = viewport.view(entries(renderUserMessage("pusha", theme, 80) + "\n • Explored"), 20, 0);
   assert.equal(plain.entries[1], undefined);
 });

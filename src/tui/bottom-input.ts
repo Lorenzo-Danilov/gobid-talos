@@ -12,7 +12,7 @@ import { PromptViewport, PROMPT_TOGGLE_HREF, PROMPT_ATTACHMENT_ROW } from "./pro
 import { ageCommandRow } from "./shell-mode.js";
 import { renderInputPanel, type PanelInputOptions } from "./input-panel.js";
 import { wrapStyledLine } from "./sidebar-layout.js";
-import { renderLinkButtons, openLinkButton, buttonFace, detailsFace, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
+import { renderLinkButtons, openLinkButton, buttonFace, detailsFace, linkDetailsButtons, DETAILS_LINK, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
 const DETAILS_LABEL = /^\s*[+−-]?\s*(?:Mostra dettagli|Nascondi dettagli|Show details|Hide details)/;
 const detailsButton = (label: string): string => label.trim();
 import { tr } from "./i18n.js";
@@ -1627,6 +1627,7 @@ export class BottomInput {
       if (!welcome && i === 0 && this.scrollOffset > 0 && this.scrollOffset < maxOffset) line = scrollHint(line, "↑ altro sopra", chatW);
       if (!welcome && view.promptId !== undefined && i < view.pinnedRows)
         line = `\x1b]8;;talos-prompt:${view.promptId}\x1b\\${line}\x1b]8;;\x1b\\`;
+      else if (!welcome && entry) line = linkDetailsButtons(line, this.h.buttonPalette?.());
       frameRows[headerH + i] = clipVisible(line, chatW);
     }
     this.liveStartRow = headerH + chatRows + inputGap + 1;
@@ -2520,6 +2521,11 @@ export class BottomInput {
         }
         if (link.href.startsWith("talos-command-background:")) {
           try { this.h.onDetachProcess?.(decodeURIComponent(link.href.slice("talos-command-background:".length))); } catch { }
+          return;
+        }
+        if (link.href === DETAILS_LINK) {
+          const entry = this.transcriptRows.get(y);
+          if (entry) { this.textSelection.clear(); this.selectionEntry = undefined; this.clickTranscript(entry); }
           return;
         }
         if (link.href === "talos-process:detach") { this.h.onBackground?.(); return; }

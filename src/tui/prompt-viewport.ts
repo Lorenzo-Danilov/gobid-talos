@@ -29,7 +29,7 @@ export class PromptViewport {
       let start = index, end = index + 1;
       while (start > 0 && /^ ▌ /.test(plainText(entries[start - 1]!.text))) start--;
       while (end < entries.length && entries[end]!.text.includes("\x1b[48;")
-        && /^(?:   | ▌ )/.test(plainText(entries[end]!.text))) end++;
+        && /^(?:   | ▌ )/.test(plainText(entries[end]!.text)) && !PROMPT_ATTACHMENT_ROW.test(plainText(entries[end]!.text))) end++;
       this.range = { start, end }; break;
     }
   }

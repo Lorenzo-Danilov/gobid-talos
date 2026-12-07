@@ -53,6 +53,24 @@ test("a tool click toggles full input/output inline and leaves the draft intact"
   } finally { f.input.setStatus(null); f.p.active = false; }
 });
 
+test("show details lights up on hover and toggles the tool on click", () => {
+  const f = fixture();
+  const probe = f.p as typeof f.p & { linkButtons: readonly { row: number; start: number; end: number; href: string }[] };
+  try {
+    f.command("one"); f.p.render();
+    const button = probe.linkButtons.find(link => link.href === "talos-details:toggle");
+    assert.ok(button, "show details is a hoverable button");
+    assert.doesNotMatch(f.p.paintedRows[button!.row - 1]!, /48;2;165;175;187/);
+    f.p.feed(`\x1b[<35;${button!.start + 1};${button!.row}M`);
+    assert.match(f.p.paintedRows[button!.row - 1]!, /48;2;165;175;187/);
+    f.p.feed(`\x1b[<35;1;1M`);
+    assert.doesNotMatch(f.p.paintedRows[button!.row - 1]!, /48;2;165;175;187/);
+    f.p.feed(`\x1b[<0;${button!.start + 1};${button!.row}M\x1b[<0;${button!.start + 1};${button!.row}m`);
+    assert.match(f.p.paintedRows.map(plainText).join("\n"), /HIDDEN-LAST/);
+    assert.equal(f.p.buffer, "bozza intatta");
+  } finally { f.input.setStatus(null); f.p.active = false; }
+});
+
 test("a grouped activity opens and closes by clicking its header", () => {
   const f = fixture();
   try {

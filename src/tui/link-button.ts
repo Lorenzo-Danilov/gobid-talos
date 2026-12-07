@@ -4,13 +4,16 @@ import { terminalWidth } from "./terminal-text.js";
 import { tokenAnsi, type ThemeSpec } from "./theme.js";
 
 export interface LinkButton { readonly row: number; readonly start: number; readonly end: number; readonly href: string }
-export interface ButtonPalette { readonly face: string; readonly hover: string; readonly error: string; readonly details?: string }
+export interface ButtonPalette { readonly face: string; readonly hover: string; readonly error: string; readonly details?: string; readonly detailsHover?: string }
 const DETAILS_FACE = "\x1b[24m\x1b[48;2;77;85;97m\x1b[38;2;214;219;226m";
+const DETAILS_HOVER = "\x1b[24m\x1b[48;2;165;175;187m\x1b[38;2;19;27;36m\x1b[1m";
+export const DETAILS_LINK = "talos-details:toggle";
 const DEFAULT_PALETTE: ButtonPalette = {
   face: "\x1b[24m\x1b[48;2;40;42;54m\x1b[38;2;235;237;242m",
   hover: "\x1b[24m\x1b[48;2;255;255;255m\x1b[38;2;0;0;0m\x1b[1m",
   error: "\x1b[24m\x1b[48;2;24;26;31m\x1b[38;2;255;118;118m",
   details: DETAILS_FACE,
+  detailsHover: DETAILS_HOVER,
 };
 
 export function buttonPalette(spec: ThemeSpec | undefined): ButtonPalette {
@@ -20,6 +23,7 @@ export function buttonPalette(spec: ThemeSpec | undefined): ButtonPalette {
     hover: "\x1b[24m" + tokenAnsi(spec, "accent", true) + tokenAnsi(spec, "background") + "\x1b[1m",
     error: "\x1b[24m" + tokenAnsi(spec, "toolErrorBg", true) + tokenAnsi(spec, "error"),
     details: "\x1b[24m" + tokenAnsi(spec, "toolDiffBorder", true) + tokenAnsi(spec, "text"),
+    detailsHover: "\x1b[24m" + tokenAnsi(spec, "muted", true) + tokenAnsi(spec, "background") + "\x1b[1m",
   };
 }
 
@@ -29,6 +33,17 @@ export function buttonFace(text: string, palette: ButtonPalette = DEFAULT_PALETT
 
 export function detailsFace(text: string, palette: ButtonPalette = DEFAULT_PALETTE): string {
   return buttonFace(text, { ...palette, face: palette.details ?? DETAILS_FACE });
+}
+
+export function linkDetailsButtons(line: string, palette: ButtonPalette = DEFAULT_PALETTE): string {
+  const face = palette.details ?? DETAILS_FACE;
+  if (!line.includes(face)) return line;
+  return line.split(face).map((part, index) => {
+    if (!index) return part;
+    const end = part.indexOf("\x1b[0m");
+    if (end < 0 || !part.startsWith("[ ")) return face + part;
+    return "\x1b]8;;" + DETAILS_LINK + "\x1b\\" + face + part.slice(0, end) + "\x1b]8;;\x1b\\" + part.slice(end);
+  }).join("");
 }
 
 export function errorFace(text: string, width: number, palette: ButtonPalette = DEFAULT_PALETTE): string {
@@ -56,7 +71,8 @@ export function renderLinkButtons(rows: readonly string[], pointer?: { x: number
       const active = pointer?.y === index + 1 && pointer.x >= start && pointer.x <= end;
       const context = styleBefore(row.slice(0, offset));
       if (href.startsWith(PANEL_LINK) && !active) return label + "\x1b[0m" + context;
-      const code = active ? palette.hover : palette.face;
+      const code = href === DETAILS_LINK ? (active ? palette.detailsHover ?? DETAILS_HOVER : palette.details ?? DETAILS_FACE)
+        : active ? palette.hover : palette.face;
       return code + label.replace(/\x1b\[[0-9;:]*m/g, "") + "\x1b[0m" + context;
     });
   });
