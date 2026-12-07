@@ -112,6 +112,7 @@ export function mcpManagement(opts: Options) {
   const servers = () => runtimes().flatMap(runtime => Object.entries(runtime.configurations()).map(([name, config]) => ({ name,
     detail: config.enabled === false ? tr("Disattivato", "Disabled") : runtime.authRequired.has(name) ? tr("Accesso richiesto", "Sign-in required")
       : runtime.errors.has(name) ? runtime.errors.get(name)! : runtime.connected(name) ? tr("Collegato", "Connected") : tr("Da collegare", "Not connected"),
+    state: config.enabled === false ? "disabled" as const : runtime.connected(name) ? "connected" as const : "disconnected" as const,
   })));
   const open = async (name: string) => {
     while (!signal.aborted) {

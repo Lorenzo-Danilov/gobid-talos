@@ -876,21 +876,22 @@ export class BottomInput {
     if (this.active && this.statusLabel !== null) this.render();
   }
 
-  setRoomStatus(label: string | null, state: "running" | "done" | "failed" = "running"): void {
+  setRoomStatus(label: string | null, state: "running" | "done" | "failed" = "running", durationMs = 3000): void {
     if (this.roomTimer) { clearTimeout(this.roomTimer); this.roomTimer = undefined; }
     if (!label) {
       this.roomStatus = null;
     } else if (state === "running" || state === "failed") {
       this.roomStatus = { label, state };
     } else {
-      this.roomStatus = { label, state, until: Date.now() + 3000 };
+      this.roomStatus = { label, state, until: Date.now() + durationMs };
       this.roomTimer = setTimeout(() => {
         if (this.roomStatus?.state === "done") {
           this.roomStatus = null;
           if (this.active) this.render();
         }
         this.roomTimer = undefined;
-      }, 3000);
+      }, durationMs);
+      this.roomTimer.unref?.();
     }
     if (this.active) this.render();
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {failedMcpServers, mcpStartupNotice} from '../src/tui/mcp-startup-notice.js';
+import {failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS} from '../src/tui/mcp-startup-notice.js';
 import {cachedTalosUpdate, readUpdateCheck, writeUpdateCheck} from '../src/core/update-check.js';
 
 const state=(errors:Record<string,string>,connected:string[]=[])=>({errors:new Map(Object.entries(errors)),connected:(name:string)=>connected.includes(name)});
@@ -15,6 +15,7 @@ test('failed MCP servers are listed by readable name, skipping config errors and
  assert.equal(mcpStartupNotice([]),null);
  assert.match(mcpStartupNotice(['dokploy-gobidgroup (gobidgroup)'])!,/dokploy-gobidgroup.*\/mcp reconnect all/);
  assert.match(mcpStartupNotice(['a','b'])!,/2 .*a, b.*\/mcp reconnect all/);
+ assert.ok(MCP_STARTUP_NOTICE_MS>3000&&MCP_STARTUP_NOTICE_MS<=15000);
 });
 
 test('update decision uses the saved check, without network',()=>{

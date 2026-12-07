@@ -14,6 +14,8 @@ export function failedMcpServers(global: McpState | undefined, plugin: McpState 
   return names;
 }
 
+export const MCP_STARTUP_NOTICE_MS = 8000;
+
 export function mcpStartupNotice(names: readonly string[]): string | null {
   if (!names.length) return null;
   return names.length === 1

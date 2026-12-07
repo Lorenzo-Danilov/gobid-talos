@@ -181,7 +181,7 @@ import { findSkill, renderSkillInvocation } from "../skills/skills.js";
 import { loginRows, loginStatusLabel, type LoginRow } from "./login-menu.js";
 import { GobidGroupRuntime, validateKingdom, buildValidationSteer, type GobidGroupState } from "../gobidgroup/runtime.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
-import { failedMcpServers, mcpStartupNotice } from "./mcp-startup-notice.js";
+import { failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS } from "./mcp-startup-notice.js";
 import { Session, listSessions, sessionFilePath, type SessionSummary } from "../core/session.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
@@ -1303,7 +1303,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const running = input.start();
     void harness.mcpStartup?.then(() => {
       const notice = mcpStartupNotice(failedMcpServers(harness.mcp, harness.plugins?.mcp));
-      if (notice) { input.setRoomStatus(notice, "failed"); input.refresh(); }
+      if (notice) { input.setRoomStatus(notice, "done", MCP_STARTUP_NOTICE_MS); input.refresh(); }
     }).catch(() => {});
     const releaseTerminalPrompt = setTerminalPromptHandler((label, secret, promptSignal) => input.promptInput(plainText(label), {
       panelTitle: tr("Autenticazione", "Authentication"), secret, maxLength: 8000, signal: promptSignal }));

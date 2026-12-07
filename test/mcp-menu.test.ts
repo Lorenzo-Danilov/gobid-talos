@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { mcpServers, mcpToolDetails, showMcpMenu } from "../src/tui/mcp-menu.js";
+import { managedServerOption, mcpServers, mcpToolDetails, showMcpMenu } from "../src/tui/mcp-menu.js";
 import type { TuiTheme } from "../src/tui/branding.js";
 import { builtinNames } from "../src/tui/commands.js";
 import { liveCommandAllowed } from "../src/tui/live-command.js";
@@ -84,4 +84,14 @@ test("unknown and empty MCP servers produce local feedback without model or tool
   assert.match(shown[1]!, /MCP.*\(0\)/);
   assert.ok(builtinNames().includes("mcp"));
   assert.equal(liveCommandAllowed("/mcp docs"), true);
+});
+
+test("managed MCP servers show a connection mark and tone", () => {
+  const connected = managedServerOption({ name: "docs", detail: "Connected", state: "connected" });
+  const failed = managedServerOption({ name: "dokploy-gobid", detail: "timeout", state: "disconnected" });
+  const disabled = managedServerOption({ name: "old", detail: "Disabled", state: "disabled" });
+  assert.equal(connected.label, "✓ docs"); assert.equal(connected.tone, "success"); assert.equal(connected.value, "docs");
+  assert.equal(failed.label, "× dokploy-gobid"); assert.equal(failed.tone, "error");
+  assert.equal(disabled.label, "○ old"); assert.equal("tone" in disabled, false);
+  assert.equal(managedServerOption({ name: "x", detail: "" }).label, "x");
 });

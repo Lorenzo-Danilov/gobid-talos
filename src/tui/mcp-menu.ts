@@ -34,9 +34,17 @@ export function mcpToolDetails(server: string, tool: McpServerItem["tools"][numb
   ].join("\n");
 }
 
+export interface ManagedMcpServer { readonly name: string; readonly detail: string; readonly state?: "connected" | "disconnected" | "disabled" }
+
+export function managedServerOption(server: ManagedMcpServer) {
+  const mark = server.state === "connected" ? "✓ " : server.state === "disconnected" ? "× " : server.state === "disabled" ? "○ " : "";
+  const tone = server.state === "connected" ? "success" as const : server.state === "disconnected" ? "error" as const : undefined;
+  return { key: server.name, label: mark + clean(server.name), detail: clean(server.detail), value: server.name, ...(tone ? { tone } : {}) };
+}
+
 interface McpMenuOptions {
   readonly onAdd?: () => Promise<void>;
-  readonly managedServers?: () => readonly { name: string; detail: string }[];
+  readonly managedServers?: () => readonly ManagedMcpServer[];
   readonly onManageServer?: (name: string) => Promise<void>;
   readonly onImport?: () => Promise<void>;
   readonly connectionErrors?: ReadonlyMap<string, string>;
@@ -81,10 +89,10 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
         ...(opts.onAdd ? [{ label: tr("[ Aggiungi server MCP ]", "[ Add MCP server ]"), detail: "HTTP · OAuth · stdio · SSH", value: "\0add", alwaysVisible: true }] : []),
         ...(opts.onImport ? [{ key: "import", label: tr("[ Importa server MCP ]", "[ Import MCP servers ]"),
           detail: "Codex · Claude Code · Cursor · VS Code · Gemini · file", value: "\0import", alwaysVisible: true, tone: "action" as const }] : []),
-        ...(opts.managedServers?.() ?? []).map(server => ({ key: server.name, label: clean(server.name), detail: clean(server.detail), value: server.name })),
+        ...(opts.managedServers?.() ?? []).map(managedServerOption),
         ...mcpServers(opts.tools).filter(server => !opts.managedServers?.().some(item => item.name === server.name)).map(server => ({ key: server.name, label: clean(server.name),
           detail: tr("{count} strumenti", "{count} tools", { count: server.tools.length }), value: server.name, tone: "success" as const })),
-        ...[...(opts.connectionErrors ?? [])].filter(([name]) => !opts.managedServers?.().some(item => item.name === name)).map(([name, detail]) => ({ key: `error:${name}`, label: name,
+        ...[...(opts.connectionErrors ?? [])].filter(([name]) => !opts.managedServers?.().some(item => item.name === name)).map(([name, detail]) => ({ key: `error:${name}`, label: `× ${name}`,
           detail, value: `\0error:${name}`, tone: "error" as const })),
       ] });
     if (!selected) return;
