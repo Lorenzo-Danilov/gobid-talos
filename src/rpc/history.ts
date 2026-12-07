@@ -1,10 +1,11 @@
 import type { Message } from "../core/types.js";
+import { imagesOfResult, type RpcImage } from "./library.js";
 
 export type RpcHistoryEntry =
-  | { readonly kind: "user"; readonly text: string }
+  | { readonly kind: "user"; readonly text: string; readonly images?: readonly RpcImage[] }
   | { readonly kind: "assistant"; readonly text: string }
   | { readonly kind: "tool_call"; readonly id: string; readonly name: string; readonly input: Readonly<Record<string, unknown>> }
-  | { readonly kind: "tool_result"; readonly callId: string; readonly output: string; readonly isError: boolean };
+  | { readonly kind: "tool_result"; readonly callId: string; readonly output: string; readonly isError: boolean; readonly images?: readonly RpcImage[] };
 
 export interface RpcHistory {
   readonly sessionId: string;
@@ -15,6 +16,7 @@ export interface RpcHistory {
 
 export const HISTORY_MAX_ENTRIES = 600;
 export const HISTORY_MAX_OUTPUT = 4000;
+export const HISTORY_MAX_IMAGES = 24;
 
 function clip(text: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit)}\n...` : text;
@@ -34,7 +36,8 @@ export function historyEntries(messages: readonly Message[]): RpcHistoryEntry[] 
     if (!visible(message)) continue;
     if (message.role === "user") {
       const text = textOf(message);
-      if (text) entries.push({ kind: "user", text });
+      const images = message.content.flatMap((part) => (part.type === "image" && part.data ? [{ mime: part.mime, data: part.data, ...(part.filename ? { name: part.filename } : {}) }] : []));
+      if (text || images.length) entries.push({ kind: "user", text, ...(images.length ? { images } : {}) });
       continue;
     }
     if (message.role === "assistant") {
@@ -46,11 +49,30 @@ export function historyEntries(messages: readonly Message[]): RpcHistoryEntry[] 
     }
     if (message.role === "tool") {
       for (const part of message.content) {
-        if (part.type === "tool_result") entries.push({ kind: "tool_result", callId: part.callId, output: clip(part.output, HISTORY_MAX_OUTPUT), isError: part.isError });
+        if (part.type !== "tool_result") continue;
+        const images = imagesOfResult(part);
+        entries.push({ kind: "tool_result", callId: part.callId, output: clip(part.output, HISTORY_MAX_OUTPUT), isError: part.isError, ...(images.length ? { images } : {}) });
       }
     }
   }
-  return entries;
+  return keepRecentImages(entries, HISTORY_MAX_IMAGES);
+}
+
+function keepRecentImages(entries: readonly RpcHistoryEntry[], limit: number): RpcHistoryEntry[] {
+  let left = limit;
+  const kept: RpcHistoryEntry[] = [];
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]!;
+    if ((entry.kind !== "user" && entry.kind !== "tool_result") || !entry.images) {
+      kept.push(entry);
+      continue;
+    }
+    const images = entry.images.slice(Math.max(0, entry.images.length - left));
+    left -= images.length;
+    const { images: _dropped, ...rest } = entry;
+    kept.push(images.length ? { ...rest, images } : rest);
+  }
+  return kept.reverse();
 }
 
 export function historyOf(session: { readonly id: string; readonly name: string | null; history(): readonly Message[] }): RpcHistory {

@@ -16,6 +16,9 @@ import { RpcProgressRelay, type RpcProgress } from "./progress.js";
 import { RpcExtensionUi, type RpcUiEvent } from "./extension-ui.js";
 import { usageReport, type RpcUsageReport } from "./usage.js";
 import { modeAwareConfirm, parsePermMode, type RpcPermModeHost } from "./perm-modes.js";
+import { createRpcAsk, parseComputerUse, type RpcComputerUse } from "./user-ask.js";
+import { libraryOf, type RpcLibrary } from "./library.js";
+import { sessionScratchpad } from "../core/session-temp.js";
 import type { TalosPermMode } from "../core/config.js";
 import type { ExtensionUi, RunMode } from "../extensions/types.js";
 import { expandFileMentions } from "../tui/file-mentions.js";
@@ -39,9 +42,10 @@ type RpcRequest =
   | { readonly id: string; readonly type: "history" }
   | { readonly id: string; readonly type: "plan" }
   | { readonly id: string; readonly type: "usage" }
+  | { readonly id: string; readonly type: "library" }
   | { readonly id: string; readonly type: "ui_response"; readonly requestId?: unknown; readonly value?: unknown }
   | { readonly id: string; readonly type: "rename"; readonly name?: unknown }
-  | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown }
+  | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown; readonly computerUse?: unknown }
   | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown }
   | { readonly id: string; readonly type: "model"; readonly model?: unknown; readonly effort?: unknown; readonly refresh?: unknown };
 
@@ -53,7 +57,8 @@ type RpcEvent =
   | { readonly type: "accepted"; readonly messageId: string; readonly target: string }
   | { readonly type: "capabilities"; readonly capabilities: unknown; readonly protocol: RpcProtocolInfo }
   | { readonly type: "sessions"; readonly sessions: unknown }
-  | { readonly type: "configured"; readonly permissions: RpcPermissionMode; readonly toolDeltas: boolean; readonly permMode?: TalosPermMode }
+  | { readonly type: "configured"; readonly permissions: RpcPermissionMode; readonly toolDeltas: boolean; readonly permMode?: TalosPermMode; readonly computerUse: RpcComputerUse }
+  | ({ readonly type: "library" } & RpcLibrary)
   | { readonly type: "perm_mode"; readonly mode: TalosPermMode }
   | ({ readonly type: "progress" } & RpcProgress)
   | RpcUiEvent
@@ -71,15 +76,15 @@ type RpcEvent =
 
 export interface RpcProtocolInfo {
   readonly name: "gobidgroup.talos-rpc";
-  readonly version: 11;
+  readonly version: 12;
   readonly requests: readonly string[];
   readonly singleFlight: true;
 }
 
 export const RPC_PROTOCOL: RpcProtocolInfo = Object.freeze({
   name: "gobidgroup.talos-rpc",
-  version: 11,
-  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "ui_response", "usage", "configure", "permission", "model"]) as readonly string[],
+  version: 12,
+  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "ui_response", "usage", "library", "configure", "permission", "model"]) as readonly string[],
   singleFlight: true,
 });
 
@@ -156,6 +161,7 @@ export function startRpc(
     extensionHost?: { bind(bindings: { readonly mode: RunMode; readonly ui: ExtensionUi }): void };
     onClose?: () => void;
     permModes?: RpcPermModeHost;
+    computerUse?: RpcComputerUse;
   },
 ): void {
   const rl = readline.createInterface({ input: stdin });
@@ -183,7 +189,15 @@ export function startRpc(
     ? modeAwareConfirm(permModes, permissions.ask, (message, level) => emit(queue.runningId, { type: "ui_notify", message, level }), () => lastGoal)
     : permissions.confirm;
   let rawToolDeltas = false;
+  let computerUse: RpcComputerUse = opts.computerUse ?? "ask";
   const extensionUi = new RpcExtensionUi((event) => emit(queue.runningId, event));
+  const ask = createRpcAsk({
+    computerUse: () => computerUse,
+    confirm: (action, detail, signal) => confirm(action, detail, signal),
+    select: (question, options) => extensionUi.ui.select(question, options.map((option) => ({ label: option, value: option }))),
+    input: (question) => extensionUi.ui.input(question),
+  });
+  const currentLibrary = (): RpcLibrary => libraryOf(sessionScratchpad(agent.env ?? process.env, agent.config.sessionDir, agent.session.id), agent.session.history());
   opts.extensionHost?.bind({ mode: "rpc", ui: extensionUi.ui });
   const planWatch = new RpcPlanWatch(sessionPlanSource(() => agent.config.sessionDir, () => agent.session.id));
   const emitPlanIfChanged = (id: string) => {
@@ -261,6 +275,15 @@ export function startRpc(
         emit(id, { type: "done" });
         return;
       }
+      case "library": {
+        try {
+          emit(id, { type: "library", ...currentLibrary() });
+          emit(id, { type: "done" });
+        } catch (err) {
+          emit(id, { type: "error", message: (err as Error).message, code: "RPC_LIBRARY" });
+        }
+        return;
+      }
       case "plan": {
         try {
           emit(id, { type: "plan", groups: planWatch.snapshot() });
@@ -303,17 +326,21 @@ export function startRpc(
         const mode = hasPermissions ? parsePermissionMode(req.permissions) : null;
         const hasPermMode = req.permMode !== undefined;
         const permMode = hasPermMode ? parsePermMode(req.permMode) : null;
-        if ((hasPermissions && !mode) || (hasPermMode && (!permMode || !permModes)) || (!hasPermissions && !hasPermMode && req.toolDeltas === undefined)) {
-          emit(id, { type: "error", message: "permissions deve essere auto, interactive o allow; permMode una modalita' Talos", code: "RPC_BAD_REQUEST" });
+        const hasComputerUse = req.computerUse !== undefined;
+        const chosenComputerUse = hasComputerUse ? parseComputerUse(req.computerUse) : null;
+        if ((hasPermissions && !mode) || (hasPermMode && (!permMode || !permModes)) || (hasComputerUse && !chosenComputerUse)
+          || (!hasPermissions && !hasPermMode && !hasComputerUse && req.toolDeltas === undefined)) {
+          emit(id, { type: "error", message: "permissions deve essere auto, interactive o allow; permMode una modalita' Talos; computerUse ask o always", code: "RPC_BAD_REQUEST" });
           return;
         }
+        if (chosenComputerUse) computerUse = chosenComputerUse;
         if (mode) permissions.setMode(mode);
         if (permMode && permModes) {
           permissions.setMode("interactive");
           permModes.set(permMode);
         }
         if (req.toolDeltas !== undefined) rawToolDeltas = req.toolDeltas === true;
-        emit(id, { type: "configured", permissions: permissions.mode, toolDeltas: rawToolDeltas, ...(permModes ? { permMode: permModes.get() } : {}) });
+        emit(id, { type: "configured", permissions: permissions.mode, toolDeltas: rawToolDeltas, ...(permModes ? { permMode: permModes.get() } : {}), computerUse });
         emit(id, { type: "done" });
         return;
       }
@@ -430,7 +457,7 @@ export function startRpc(
           const inbox = createUserInbox();
           activeInbox = inbox;
           await runTurn(
-            { ...turnAgent, ...commandDeps, confirm, inbox },
+            { ...turnAgent, ...commandDeps, confirm, ask, inbox },
             input,
             (event) => {
               if (event.type === "done" || event.type === "error") {

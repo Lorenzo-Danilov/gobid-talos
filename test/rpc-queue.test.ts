@@ -88,10 +88,10 @@ describe("RpcTurnQueue", () => {
 });
 
 describe("RPC_PROTOCOL", () => {
-  test("dichiara la superficie v11 con modalita' di permesso, usage, interfaccia estensioni, progresso, piano, storia, comandi, permessi, modello e single-flight", () => {
-    expect(RPC_PROTOCOL.version).toBe(11);
+  test("dichiara la superficie v12 con libreria, computer use, modalita' di permesso, usage, interfaccia estensioni, progresso, piano, storia, comandi, permessi, modello e single-flight", () => {
+    expect(RPC_PROTOCOL.version).toBe(12);
     expect(RPC_PROTOCOL.singleFlight).toBe(true);
-    for (const required of ["prompt", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "configure", "permission", "model"]) {
+    for (const required of ["prompt", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "configure", "permission", "model", "library"]) {
       expect(RPC_PROTOCOL.requests).toContain(required);
     }
   });
