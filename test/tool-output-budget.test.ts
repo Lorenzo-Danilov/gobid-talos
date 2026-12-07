@@ -26,6 +26,16 @@ test("large web JSON and errors have bounded previews with complete recoverable 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("read_file results bound themselves and are not cut to the generic preview", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-read-budget-"));
+  try {
+    const store = ToolOutputStore.open(dir, "session");
+    const output = "riga\n".repeat(15_000);
+    const result = projectToolResult({ type: "tool_result", callId: "r", output, isError: false }, "read_file", store, 1000, toolCompressOptions({}));
+    assert.equal(result.output, output);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("without durable storage a long result stays intact", () => {
   const result = { type: "tool_result" as const, callId: "a", output: "a".repeat(20000), isError: false };
   assert.equal(projectToolResult(result, "read_file", null, 1000, toolCompressOptions({})), result);

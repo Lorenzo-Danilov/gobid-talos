@@ -135,20 +135,40 @@ test("read_file: un file corto senza offset/limit resta integrale", async () => 
   assert.doesNotMatch(out, /righe \d/);
 });
 
-test("read_file: default 200 righe, seguito mirato e limite esplicito senza perdere righe", async () => {
+test("read_file: senza limit legge il file intero in una chiamata", async () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-read-window-"));
-  const lines = Array.from({ length: 450 }, (_, i) => `line-${i + 1}`);
+  const lines = Array.from({ length: 3000 }, (_, i) => `line-${i + 1}`);
   writeFileSync(join(dir, "f.txt"), lines.join("\n"));
-  const first = await readTool.handler({ path: "f.txt" }, ctx(dir));
-  assert.match(first, /line-200\n/);
-  assert.doesNotMatch(first, /line-201\b/);
-  assert.match(first, /offset=201 limit=200/);
-  const next = await readTool.handler({ path: "f.txt", offset: 201 }, ctx(dir));
+  const full = await readTool.handler({ path: "f.txt" }, ctx(dir));
+  assert.equal(full, lines.join("\n"));
+  const next = await readTool.handler({ path: "f.txt", offset: 201, limit: 200 }, ctx(dir));
   assert.match(next, /^line-201\n/);
   assert.match(next, /line-400\n/);
   assert.doesNotMatch(next, /line-401\b/);
-  const full = await readTool.handler({ path: "f.txt", limit: 450 }, ctx(dir));
-  assert.equal(full, lines.join("\n"));
+  assert.match(next, /offset=401 limit=200/);
+});
+
+test("read_file: oltre il limite di caratteri si ferma a riga intera e allow_large legge di piu'", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-read-budget-"));
+  const lines = Array.from({ length: 2000 }, (_, i) => `${String(i + 1).padStart(5, "0")}${"x".repeat(95)}`);
+  writeFileSync(join(dir, "f.txt"), lines.join("\n"));
+  const first = await readTool.handler({ path: "f.txt" }, ctx(dir));
+  assert.match(first, /\[righe 1-990 di 2000; continua con read_file offset=991; fermato al limite di 100k caratteri/);
+  assert.match(first, /allow_large=true/);
+  assert.ok(first.split("\n[righe")[0]!.length <= 100_000);
+  const rest = await readTool.handler({ path: "f.txt", offset: 991 }, ctx(dir));
+  assert.match(rest, /^00991x/);
+  assert.match(rest, /\[righe 991-1980 di 2000; continua con read_file offset=1981;/);
+  const large = await readTool.handler({ path: "f.txt", allow_large: true }, ctx(dir));
+  assert.equal(large, lines.join("\n"));
+});
+
+test("read_file: una riga unica oltre il limite viene troncata e segnalata", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-read-long-line-"));
+  writeFileSync(join(dir, "f.txt"), "y".repeat(150_000));
+  const out = await readTool.handler({ path: "f.txt" }, ctx(dir));
+  assert.match(out, /riga troncata/);
+  assert.equal(out.split("\n[righe")[0]!.length, 100_000);
 });
 
 test("wait: sleep breve ritorna 'atteso Ns'", async () => {

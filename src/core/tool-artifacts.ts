@@ -5,13 +5,15 @@ import { estimateTokens } from "./compaction.js";
 import { createHash } from "node:crypto";
 import { effectiveToolName } from "./effort.js";
 
+const SELF_BOUNDED_PRODUCERS: ReadonlySet<string> = new Set(["output_page", "read_file"]);
+
 export function projectToolResult(
   result: ToolResultPart, producer: string, store: ToolOutputStore | null, minTokens: number,
   compression: ToolCompressOptions, retrievedId = "",
 ): ToolResultPart {
   if (!store || (result.isError && result.output.length <= 12_000)) return result;
   let compressed = compressToolOutput(result.output, producer, compression);
-  const limited = producer !== "output_page" && compressed.length > 12_000;
+  const limited = !SELF_BOUNDED_PRODUCERS.has(producer) && compressed.length > 12_000;
   if (limited) {
     compressed = compressed.slice(0, 12_000) + "\n[anteprima limitata; leggi le pagine necessarie dall'output integrale]";
   }

@@ -38,6 +38,7 @@ import { discoverSkills, findSkill } from "../skills/skills.js";
 import { backgroundManager, DEFAULT_BACKGROUND_TIMEOUT_MS, MAX_BACKGROUND_TIMEOUT_MS, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
 import { discardCwdFile, settleAuthorizedCwd, SHELL_CWD_ENV, shellCwd, shellKindOf, startIn, trackCwd } from "./shell-cwd.js";
 import { pageOf, paginate, pageStore } from "./pagination.js";
+import { fitLines, readCharBudget, readRangeNote } from "./read-budget.js";
 import { missingParamError, normalizeToolInput } from "./normalize-input.js";
 import { teamTools } from "./team-tools.js";
 import { ramificationTools } from "./ramification-tools.js";
@@ -196,7 +197,7 @@ export function resolveShell(command: string, requested?: string): { shell: stri
 export const bashTool: Tool = {
   name: "bash",
   description:
-    "Esegue comandi nel workspace, inclusi rg, rg --files, git diff e letture mirate. Richiede conferma dell'utente. " +
+    "Esegue comandi nel workspace, inclusi rg, rg --files e git diff. Richiede conferma dell'utente. " +
     `Shell predefinita: ${BASH_SHELL ? "bash" : process.platform === "win32" ? "cmd" : "sh"}; usa shell per sceglierne un'altra. ` +
     "Per controlli brevi preferisci il primo piano. Con background=true attende fino a 1 secondo: " +
     "se il comando finisce restituisce l'esito, altrimenti ricevi un ID e puoi " +
@@ -523,7 +524,7 @@ export const bashOutputTool: Tool = {
 const READ_FINESTRA_BYTES = 2_000_000;
 const READ_SCAN_MAX_BYTES = 16_000_000;
 const READ_CHUNK_BYTES = 262_144;
-const READ_RIGHE_DEFAULT_GRANDI = 200;
+const READ_RIGHE_DEFAULT_GRANDI = 2000;
 const IMAGE_MIME: Readonly<Record<string, string>> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 const MAX_READ_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -534,6 +535,7 @@ async function leggiFinestra(
   offset: number,
   limit: number,
   ctx: ToolContext,
+  budget: number,
 ): Promise<string> {
   const inizio = Math.max(0, offset - 1);
   const quante = limit > 0 ? limit : READ_RIGHE_DEFAULT_GRANDI;
@@ -573,24 +575,28 @@ async function leggiFinestra(
     await fh.close();
   }
   const mb = (taglia / 1_000_000).toFixed(1);
+  const adattate = fitLines(finestra, budget);
   const da = inizio + 1;
-  const a = inizio + finestra.length;
+  const a = inizio + adattate.lines.length;
+  const tagliata = adattate.cutByBudget ? ` Fermato al limite di ${Math.round(budget / 1000)}k caratteri: continua con offset=${a + 1}.` : "";
   const nota = fermatoAlTetto
     ? `\n[file grande (${mb} MB): scansione fermata a ${Math.round(READ_SCAN_MAX_BYTES / 1_000_000)} MB prima di raggiungere la riga ${da}. `
       + "Per righe cosi' profonde localizzale prima con grep (path=file) e poi rileggi con offset vicino.]"
-    : `\n[file grande (${mb} MB): righe ${da}-${a}${completa ? "" : " (fine file)"}. Naviga con offset/limit; per cercare usa grep.]`;
+    : `\n[file grande (${mb} MB): righe ${da}-${a}${completa || adattate.cutByBudget ? "" : " (fine file)"}.${tagliata} Naviga con offset/limit; per cercare usa grep.]`;
   if (!finestra.length && !fermatoAlTetto) {
     return `(nessuna riga da ${da}: il file ha ${riga} righe)` + nota;
   }
-  return paginate(agentView(ctx, abs, finestra.join("\n")), `file ${rel}`, ctx) + nota;
+  return agentView(ctx, abs, adattate.lines.join("\n")) + nota;
 }
 
 export const readTool: Tool = {
   name: "read_file",
   execution: "parallel",
   description:
-    "Legge un file di testo (path libero), default 200 righe. Per scegliere una porzione usa " +
-    "`offset` (riga di partenza, 1-based) e `limit` (numero di righe): NON serve bash/head/cat. " +
+    "Legge un file di testo (path libero): di norma il file intero in una chiamata, fino a circa 25k token. " +
+    "Leggi il file intero invece di tante porzioni piccole; usa `offset` (riga di partenza, 1-based) e `limit` " +
+    "solo per file molto grandi o quando ti serve davvero un intervallo. `allow_large` legge fino a circa 100k token. " +
+    "NON serve bash/head/cat. " +
     "Un'immagine (png, jpg, gif, webp) viene mostrata come input visivo: puoi guardarla davvero.",
   schema: {
     type: "object",
@@ -599,7 +605,8 @@ export const readTool: Tool = {
       structured: { type: "boolean", description: "Per i programmi (tools.$result): testo completo senza paginazione anche in structuredContent. Per leggere un file non serve" },
       as: { type: "string", enum: ["text", "bytes"] },
       offset: { type: "number", description: "riga di partenza (1-based), default 1" },
-      limit: { type: "number", description: "numero massimo di righe da leggere (default 200)" },
+      limit: { type: "number", description: "numero massimo di righe da leggere (default: tutto il file entro circa 25k token)" },
+      allow_large: { type: "boolean", description: "Legge un file intero o un intervallo lungo fino a circa 100k token. Usalo quando serve davvero tutto il testo" },
     },
     required: ["path"],
   },
@@ -618,7 +625,9 @@ export const readTool: Tool = {
       const offset = typeof input["offset"] === "number" && Number.isFinite(input["offset"]) && input["offset"]! > 0
         ? Math.max(1, Math.floor(input["offset"] as number)) : 1;
       const limit = typeof input["limit"] === "number" && Number.isFinite(input["limit"]) && input["limit"]! > 0
-        ? Math.max(1, Math.floor(input["limit"] as number)) : READ_RIGHE_DEFAULT_GRANDI;
+        ? Math.max(1, Math.floor(input["limit"] as number)) : 0;
+      const allowLarge = input["allow_large"] === true;
+      const budget = readCharBudget(allowLarge);
       const taglia = (await stat(abs)).size;
       const notaPresenza = conflicts.length
         ? `\n[coordinamento file: ${formatFileConflicts(conflicts)}. Leggi pure, ma non scrivere finche' la modifica e' attiva.]`
@@ -645,7 +654,7 @@ export const readTool: Tool = {
       }
       const segreto = secretKindFor(ctx, abs);
       if (segreto && taglia > READ_FINESTRA_BYTES) return toolError(`errore lettura: ${rel} e' un file di segreti troppo grande per essere mostrato mascherato`);
-      if (taglia > READ_FINESTRA_BYTES) return await leggiFinestra(abs, rel, taglia, offset, limit, ctx) + notaPresenza;
+      if (taglia > READ_FINESTRA_BYTES) return await leggiFinestra(abs, rel, taglia, offset, limit, ctx, budget) + notaPresenza;
       const full = agentView(ctx, abs, await readFile(abs, "utf8"));
       if (full.includes("\0")) return toolError(`errore lettura: ${binaryReadError(rel, abs)}`);
       if (input["structured"] === true) {
@@ -654,11 +663,9 @@ export const readTool: Tool = {
       const lines = full.split("\n");
       const start = Math.min(offset - 1, lines.length);
       const slice = limit > 0 ? lines.slice(start, start + limit) : lines.slice(start);
-      const note = start + slice.length < lines.length || start > 0
-        ? `\n[righe ${start + 1}-${start + slice.length} di ${lines.length}`
-          + (start + slice.length < lines.length ? `; continua con read_file offset=${start + slice.length + 1} limit=${limit}` : "") + "]"
-        : "";
-      return paginate(slice.join("\n"), `file ${rel}`, ctx) + note + (segreto ? SECRET_NOTE : "") + notaPresenza;
+      const fitted = fitLines(slice, budget);
+      const note = readRangeNote(start, fitted.lines.length, lines.length, limit || undefined, fitted, allowLarge);
+      return fitted.lines.join("\n") + note + (segreto ? SECRET_NOTE : "") + notaPresenza;
     } catch (err) {
       return toolError(`errore lettura: ${(err as Error).message}`);
     }
