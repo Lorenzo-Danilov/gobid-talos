@@ -9,6 +9,7 @@ import {buildConfig} from '../src/core/config.js';
 import {Session} from '../src/core/session.js';
 import {createToolRegistry} from '../src/core/bootstrap.js';
 import {RewindStore} from '../src/core/rewind.js';
+import {sessionScratchpad} from '../src/core/session-temp.js';
 import type {AgentEvent,Provider} from '../src/core/types.js';
 function fixture(t:{after(fn:()=>void):void}){
  const root=mkdtempSync(join(tmpdir(),'talos-write-consent-')),cwd=join(root,'workspace'),outside=join(root,'new-project');mkdirSync(cwd);
@@ -160,4 +161,21 @@ test('normalized write targets still respect an explicit host guard inside the w
  }};
  await runTurn({config,session,tools,provider,env,confirm:async()=>true,guardToolCall:call=>{if(call.name==='write_file'&&call.input.path===path)throw Error('host write denied');}},'Scrivi',()=>{},new AbortController().signal);
  assert.equal(readFileSync(path,'utf8'),'unchanged');
+});
+
+for(const mode of ['normal','bypassPermissions'] as const)for(const origin of ['permissions','startup','startup-only'] as const)test(`scratchpad writes in ${mode} (${origin} roots) pass Rewind without asking for a folder`,async t=>{
+ const f=fixture(t),env={TALOS_NO_GLOBAL_CONFIG:'1',TALOS_COMPACTION:'0',TALOS_CONFIG_DIR:join(f.root,'config'),TALOS_MAX_COMPLETION_REPAIRS:'0',TALOS_TMPDIR:join(f.root,'tmp')};
+ const config={...buildConfig({cwd:f.cwd,env}),permMode:mode},session=Session.create(config.sessionDir,'scratch-file'),tools=createToolRegistry({TALOS_TOOL_PROFILE:'standard'});
+ const scratchpad=sessionScratchpad(env,config.sessionDir,session.id);assert.ok(scratchpad);const path=join(scratchpad,'nota.php');
+ let calls=0,asks=0;const tmp=join(f.root,'tmp'),roots:readonly string[]=origin==='permissions'?[tmp]:[];
+ const provider:Provider={id:'fake',models:[],complete:async request=>{
+  if(++calls===1)return{text:'',stopReason:'tool_use',toolCalls:[{type:'tool_call',id:'scratch',name:'write_file',input:{path,content:'<?php echo 1;'}}]};
+  const result=request.messages.flatMap(m=>m.content).find(p=>p.type==='tool_result');assert.ok(result&&result.type==='tool_result');assert.doesNotMatch(result.output,/Rewind/);
+  if(origin!=='startup'){assert.equal(result.isError,false,result.output);assert.doesNotMatch(result.output,/fuori dalle radici/);}
+  return{text:'Done',stopReason:'end',toolCalls:[]};
+ }};
+ await runTurn({config,session,tools,provider,env,fsRoots:origin==='permissions'?[]:[tmp],confirm:async action=>{if(action==='permission_rule_ask')asks++;return true;},...(origin==='startup-only'?{}:{permissionState:{sessionId:session.id,get:()=>({mode,roots}),commit:async()=>{}}})},'Scrivi nello scratchpad',()=>{},new AbortController().signal);
+ assert.equal(asks,0);if(origin==='startup')return;
+ assert.equal(readFileSync(path,'utf8'),'<?php echo 1;');
+ assert.deepEqual(new RewindStore(f.cwd,config.sessionDir,session.id,[scratchpad]).list().flatMap(checkpoint=>Object.values(checkpoint.files).map(file=>file.path)),[path]);
 });

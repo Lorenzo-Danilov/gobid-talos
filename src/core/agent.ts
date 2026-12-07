@@ -511,8 +511,10 @@ async function runAgentLoop(
   let appliedPermissions = JSON.stringify([config.permMode, deps.fsRoots ?? []]);
   const scratchpad = !deps.executionTarget || deps.executionTarget.kind === "local"
     ? sessionScratchpad(deps.env ?? process.env, deps.config.sessionDir, session.id) : null;
+  const workspaceRoots = (): string[] => [config.cwd, ...(scratchpad ? [scratchpad] : []), ...(deps.currentPermissionState?.().roots ?? deps.fsRoots ?? [])];
+  const turnRewind = () => { const store = deps.rewind; if (!store) return undefined; try { return store.withRoots(workspaceRoots()); } catch { return store; } };
   const writeScope = new WorkspaceWriteConsent({
-    roots: () => [config.cwd, ...(scratchpad ? [scratchpad] : []), ...(deps.currentPermissionState?.().roots ?? deps.fsRoots ?? [])],
+    roots: workspaceRoots,
     check: path => deps.filePolicy?.access?.(path, "write"),
     refuseOutside: () => blockWritesOutsideWorkspace(deps.env ?? process.env),
     approve: (directory, file, requestSignal) => (deps.currentPermissionState?.().mode ?? config.permMode) === "bypassPermissions" ? Promise.resolve(true) : deps.confirm("permission_rule_ask",
@@ -527,7 +529,7 @@ async function runAgentLoop(
   });
   const readScope = new WorkspaceWriteConsent({
     mode: "read",
-    roots: () => [config.cwd, ...(scratchpad ? [scratchpad] : []), ...(deps.currentPermissionState?.().roots ?? deps.fsRoots ?? [])],
+    roots: workspaceRoots,
     check: path => deps.filePolicy?.access?.(path, "read"),
     refuseOutside: () => blockReadsOutsideWorkspace(deps.env ?? process.env),
     approve: (directory, file, requestSignal) => (deps.currentPermissionState?.().mode ?? config.permMode) === "bypassPermissions" ? Promise.resolve(true) : deps.confirm("permission_rule_ask",
@@ -1172,9 +1174,9 @@ async function runAgentLoop(
         };
         revalidate();
         await writeScope.ensure(path, callSignal, revalidate);
-        deps.rewind?.before(path); for (const store of parentRewinds) if (store.includes(path)) store.before(path);
+        turnRewind()?.before(path); for (const store of parentRewinds) if (store.includes(path)) store.before(path);
       } },
-      afterMutation: call => { if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); deps.rewind?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
+      afterMutation: call => { if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
       waitInterrupted: () => Boolean(deps.inbox?.pending || deps.inbox?.pendingCompactions),
       ...(deps.workspaceSession ? { workspaceSession: deps.workspaceSession } : {}),
       ...(deps.executionTarget ? { executionTarget: deps.executionTarget } : {}),
