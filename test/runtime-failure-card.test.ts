@@ -58,3 +58,25 @@ test("continue action requires an idle empty composer and preserves an existing 
   probe.handleMouse(0, 2, 1, true); assert.equal(sent.length, 1);
   probe.active = false;
 });
+
+test("an expired provider sign-in names the provider and tells the user how to sign in", () => {
+  const failure = runtimeFailure("errore: Accesso Claude Code scaduto o non valido. Usa /login in Talos oppure esegui `claude auth login`.");
+  assert.match(failure.title, /Claude Code/);
+  assert.match(failure.detail, /\/login/);
+  assert.match(failure.detail, /Claude Code/);
+  assert.equal(failure.resumable, false);
+  assert.doesNotMatch(runtimeFailure("HTTP 401 authentication_error").title, /undefined|\{provider\}/);
+});
+
+test("a model missing from the account becomes a readable card without the raw JSON", () => {
+  const raw = `Errore ChatGPT OAuth (400): {"detail":"The 'gpt-6-astra' model is not supported when using Codex with a ChatGPT account.","error":{"type":"invalid_request_error","code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}`;
+  const failure = runtimeFailure(raw);
+  assert.match(failure.title, /ChatGPT/);
+  assert.match(failure.detail, /gpt-6-astra/);
+  assert.match(failure.detail, /\/model/);
+  assert.match(failure.hint ?? "", /\/login/);
+  const text = plainText(runtimeFailureCard(raw, 100).join("\n"));
+  assert.doesNotMatch(text, /invalid_request_error|model_not_found|\{"detail"/);
+  assert.match(text, /talos-error:details|Dettagli|Details/);
+  for (const width of [30, 60, 100]) for (const row of runtimeFailureCard(raw, width)) assert.ok(terminalWidth(row) < width);
+});
