@@ -161,6 +161,10 @@ export function formatShellMessage(
   ].join("\n");
 }
 
+export function isShellMessage(text: string): boolean {
+  return parseShellMessage(text) !== null;
+}
+
 export function parseShellMessage(text: string): { command: string; stdout: string; stderr: string } | null {
   const input = /<bash-input>([\s\S]*?)<\/bash-input>/.exec(text);
   if (!input) return null;

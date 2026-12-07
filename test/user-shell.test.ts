@@ -11,6 +11,7 @@ import type { AgentEvent } from "../src/core/types.js";
 import {
   executeUserShell,
   formatShellMessage,
+  isShellMessage,
   parseShellInput,
   runUserShell,
   shellInputOf,
@@ -92,4 +93,10 @@ test("shell: output lungo paginato, errori nello stderr", () => {
   assert.ok(text.length < 12_000, "solo la prima pagina entra nel contesto");
   assert.match(text, /output_page id=/);
   assert.match(text, /<bash-stderr>\[uscita 1\]<\/bash-stderr>/);
+});
+
+test("shell: il messaggio del comando non e' un prompt da arricchire con riferimenti", () => {
+  const base = { command: "git push origin develop", cwd: "/tmp", stdout: "", stderr: "develop -> develop", exitCode: 0, timedOut: false, aborted: false, durationMs: 5 };
+  assert.equal(isShellMessage(formatShellMessage(base)), true);
+  assert.equal(isShellMessage("spiega git push origin develop"), false);
 });
