@@ -4,11 +4,13 @@ import { terminalWidth } from "./terminal-text.js";
 import { tokenAnsi, type ThemeSpec } from "./theme.js";
 
 export interface LinkButton { readonly row: number; readonly start: number; readonly end: number; readonly href: string }
-export interface ButtonPalette { readonly face: string; readonly hover: string; readonly error: string }
+export interface ButtonPalette { readonly face: string; readonly hover: string; readonly error: string; readonly details?: string }
+const DETAILS_FACE = "\x1b[24m\x1b[48;2;77;85;97m\x1b[38;2;214;219;226m";
 const DEFAULT_PALETTE: ButtonPalette = {
   face: "\x1b[24m\x1b[48;2;40;42;54m\x1b[38;2;235;237;242m",
   hover: "\x1b[24m\x1b[48;2;255;255;255m\x1b[38;2;0;0;0m\x1b[1m",
   error: "\x1b[24m\x1b[48;2;24;26;31m\x1b[38;2;255;118;118m",
+  details: DETAILS_FACE,
 };
 
 export function buttonPalette(spec: ThemeSpec | undefined): ButtonPalette {
@@ -17,11 +19,16 @@ export function buttonPalette(spec: ThemeSpec | undefined): ButtonPalette {
     face: "\x1b[24m" + tokenAnsi(spec, "selectedBg", true) + tokenAnsi(spec, "accent"),
     hover: "\x1b[24m" + tokenAnsi(spec, "accent", true) + tokenAnsi(spec, "background") + "\x1b[1m",
     error: "\x1b[24m" + tokenAnsi(spec, "toolErrorBg", true) + tokenAnsi(spec, "error"),
+    details: "\x1b[24m" + tokenAnsi(spec, "toolDiffBorder", true) + tokenAnsi(spec, "text"),
   };
 }
 
 export function buttonFace(text: string, palette: ButtonPalette = DEFAULT_PALETTE): string {
   return palette.face + "[ " + text.replace(/\x1b\[[0-9;:]*m/g, "").trim() + " ]\x1b[0m";
+}
+
+export function detailsFace(text: string, palette: ButtonPalette = DEFAULT_PALETTE): string {
+  return buttonFace(text, { ...palette, face: palette.details ?? DETAILS_FACE });
 }
 
 export function errorFace(text: string, width: number, palette: ButtonPalette = DEFAULT_PALETTE): string {

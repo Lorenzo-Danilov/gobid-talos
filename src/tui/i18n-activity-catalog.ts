@@ -1,6 +1,8 @@
 export const ACTIVITY_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
   ["Agent activity stopped", "Actividad de agentes detenida", "Agentenaktivität gestoppt"],
   ["Agents", "Agentes", "Agenten"],
+  ["The model read the tools", "El modelo ha leído las herramientas", "Das Modell hat die Werkzeuge gelesen"],
+  ["Could not read the tools", "No se pudieron leer las herramientas", "Die Werkzeuge konnten nicht gelesen werden"],
   ["{count} corrections", "{count} correcciones", "{count} Korrekturen"],
   ["Callback port (empty: automatic)", "Puerto de retorno (vacío: automático)", "Rückruf-Port (leer: automatisch)"],
   ["Space-separated scopes (empty: discovery)", "Scopes separados por espacios (vacío: descubrimiento)", "Scopes durch Leerzeichen getrennt (leer: Erkennung)"],

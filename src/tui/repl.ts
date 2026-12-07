@@ -52,7 +52,8 @@ import { stdin, stdout } from "node:process";
 import { repoRoot, currentBranch } from "../gobidgroup/worktree.js";
 import { runTurn, compactNow } from "../core/agent.js";
 import { createUserInbox, pendingText, type UserInbox } from "../core/user-inbox.js";
-import { formatShellMessage, parseShellInput } from "../core/user-shell.js";
+import { formatShellMessage, isShellMessage, parseShellInput } from "../core/user-shell.js";
+import { discoveryNotice } from "./discovery-notice.js";
 import { contextPolicy } from "../core/context-policy.js";
 import { contextSettingsSummary, parseAutoCompactArg, parseWindowArg, shortTokens } from "./context-commands.js";
 import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromptText } from "./shell-mode.js";
@@ -104,6 +105,7 @@ import {
   renderInputPrompt,
   renderStartup,
   renderUserMessage,
+  promptAttachmentRow,
   renderGobidGroupStatus,
   renderGobidGroupNotice,
   renderCastleBorn,
@@ -1422,14 +1424,14 @@ async function drive(
 
   const memoryQuery = rawGoal ?? input;
   let relatedMemoryIndex = "";
-  if(input!==RUNTIME_EVENT_WAKE)try {
+  if(input!==RUNTIME_EVENT_WAKE&&!isShellMessage(memoryQuery))try {
     const candidates = findPromptMemories({ sessionDir: deps.harness.config.sessionDir,
       sessionId: deps.harness.session.id, memoryDir: deps.harness.config.memoryDir,
       roomStoreId: deps.harness.config.roomStoreId }, memoryQuery);
     if (/^(1|true|on|yes)$/i.test(env["TALOS_RELATED_MEMORY"] ?? "")) relatedMemoryIndex = promptMemoryIndex(memoryQuery, candidates);
     if (candidates.length) {
       const start = ctl.logLength(), width = ctl.conversationWidth?.() ?? terminalColumns();
-      const summary = " " + theme.accent("⤷ ") + theme.muted(tr("{count} riferimenti", "{count} references", { count: candidates.length }));
+      const summary = promptAttachmentRow(theme, theme.muted(tr("{count} riferimenti", "{count} references", { count: candidates.length })));
       if (ctl.fold) {
         ctl.write(candidates.map(c => fitLine("   " + theme.dim(c.kind) + "  " + theme.muted(oneLine(plainText(c.title))), Math.max(1, width - 1))).join("\n") + "\n");
         ctl.fold(start, ctl.logLength(), summary);
@@ -1852,6 +1854,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   const mcpCards = new Map<string, { index: number; end: number; header: string }>();
   const toolCards = new Map<string, { index: number; end: number; header: string; painted?: { prefix: string; label: string; width: number } }>();
   const skillCards = new Map<string, { index: number; header: string; name: string }>();
+  const discoveryCards = new Map<string, { index: number; header: string }>();
   const backgroundPolls = new Map<string, string>();
   let newInputTok = 0;
   let cacheTok = 0;
@@ -2021,6 +2024,16 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           }
           break;
         }
+        if (event.call.name === "resolve") {
+          flushText();
+          ensureAssistantStarted();
+          const header = discoveryNotice(event.call, ctl.conversationWidth?.() ?? terminalColumns(), theme.dim);
+          ctl.write("\n" + header + "\n");
+          discoveryCards.set(event.call.id, { index: ctl.logLength() - 1, header });
+          ctl.setStatus(toolLabel(event.call.name));
+          ctl.setStatusTool?.(event.call.name);
+          break;
+        }
         const skillName = loadedSkill(event.call);
         if (skillName !== undefined) {
           beginCommand();
@@ -2124,6 +2137,13 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           skillCards.delete(event.result.callId);mcpCards.delete(event.result.callId);commandCards.delete(event.result.callId);
           if(call?.name==='write_file'&&call.input.vault_env===undefined&&!event.result.isError)ctl.review?.change(call.id,{before:call.input.append===true?'':before,after:String(call.input.content??''),scope:call.input.append===true?'append':'file'});
           if(display)ctl.write(display+'\n');break;
+        }
+        const discoveryCard = discoveryCards.get(event.result.callId);
+        if (discoveryCard) {
+          discoveryCards.delete(event.result.callId);
+          if (call && event.result.isError && !discoveryCorrection(event.result.output) && (!ctl.getLogLine || ctl.getLogLine(discoveryCard.index) === discoveryCard.header))
+            ctl.setLogLine?.(discoveryCard.index, discoveryNotice(call, ctl.conversationWidth?.() ?? terminalColumns(), theme.red, "failed"));
+          break;
         }
         if (call?.name === "bash_output") {
           const id = String(call.input["id"] ?? call.id);
@@ -2392,7 +2412,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
     if (event.type === "tool_call") {
       flushText();
       const extension = extensionOwner?.(event.call.name);
-      if ((extension||compactNames.has(event.call.name)||TEAM_ACTIVITY_TOOLS.has(event.call.name)||MEMORY_ACTIVITY_TOOLS.has(event.call.name)||CODE_ACTIVITY_TOOLS.has(event.call.name)) && event.call.input["background"] !== true) {
+      if (event.call.name !== "resolve" && (extension||compactNames.has(event.call.name)||TEAM_ACTIVITY_TOOLS.has(event.call.name)||MEMORY_ACTIVITY_TOOLS.has(event.call.name)||CODE_ACTIVITY_TOOLS.has(event.call.name)) && event.call.input["background"] !== true) {
         const team=TEAM_ACTIVITY_TOOLS.has(event.call.name);
         const memory=MEMORY_ACTIVITY_TOOLS.has(event.call.name);
         const code=CODE_ACTIVITY_TOOLS.has(event.call.name);
@@ -2434,7 +2454,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
     if (event.type === "tool_result") {
       const start = toolStarts.get(event.result.callId);
       toolStarts.delete(event.result.callId);
-      if (!hiddenWrapper && start) {
+      if (!hiddenWrapper && start && resultTool !== "resolve") {
         if (start.end > start.start) ctl.registerToolRegion?.(start.start, start.end, event.result.callId);
         if (ctl.logLength() > beforeRender) ctl.registerToolRegion?.(beforeRender, ctl.logLength(), event.result.callId);
       }

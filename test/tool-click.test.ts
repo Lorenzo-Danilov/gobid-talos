@@ -190,17 +190,17 @@ test("read and search activity changes from Exploring to Explored without showin
 });
 
 
-test("discovery contracts stay out of the chat even when expanded and fetch summaries omit JSON", () => {
+test("discovery is a centered notice without contracts and fetch summaries omit JSON", () => {
   const f = fixture();
   try {
     f.send({ type: "tool_call", call: { type: "tool_call", id: "resolve", name: "resolve", input: { capabilities: ["process.run"] } } });
     f.send({ type: "tool_result", result: { type: "tool_result", callId: "resolve", output: '{"contracts":[{"inputSchema":"PRIVATE-SCHEMA"}]}' } });
     f.input.setStatus(null); f.p.render();
-    assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /PRIVATE-SCHEMA/);
-    f.click(/Show details/);
-    assert.match(f.p.paintedRows.map(plainText).join("\n"), /Strumenti pronti|Tools ready/);
-    assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /PRIVATE-SCHEMA/);
-    f.click(/Hide details/);
+    const notice = f.p.paintedRows.map(plainText).find(line => /letto gli strumenti|read the tools/.test(line));
+    assert.ok(notice, "discovery notice is shown");
+    assert.match(notice!, /process\.run/);
+    assert.ok(notice!.length - notice!.trimStart().length > 10, "notice is centered");
+    assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /PRIVATE-SCHEMA|Show details/);
     for (const id of ["google", "bing"]) f.send({ type: "tool_call", call: { type: "tool_call", id, name: "web_fetch", input: { url: `https://${id}.com/search?q=test`, max_chars: 18000 } } });
     for (const id of ["bing", "google"]) f.send({ type: "tool_result", result: { type: "tool_result", callId: id, output: `result-${id}` } });
     f.input.setStatus(null); f.p.render();

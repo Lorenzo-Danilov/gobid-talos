@@ -10,6 +10,8 @@ import type { ImagePart, Message, ToolCallPart, ToolResultPart } from "../core/t
 import { renderAssistantSegment, renderUserMessage, type TuiTheme } from "./branding.js";
 import { commandOutput, commandPreview, commandResultState, commandSource } from "./command-transcript.js";
 import { tr } from "./i18n.js";
+import { discoveryNotice } from "./discovery-notice.js";
+import { discoveryCorrection } from "./tool-activity.js";
 import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput, backgroundOutputId } from "./live-output.js";
 import { mcpName, mcpOutput, mcpPreview } from "./mcp-transcript.js";
 import { loadedSkill, skillPreview } from "./skill-transcript.js";
@@ -136,6 +138,11 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
         if (backgroundOutputId(part)!==undefined) continue;
         if (part.name === "gobidgroup_mark") continue;
         const result = results.get(part.id);
+        if (part.name === "resolve") {
+          const failed = Boolean(result?.isError) && !discoveryCorrection(result?.output ?? "");
+          out.push(drawTool("ToolUse", part, result, "\n" + discoveryNotice(part, columns, failed ? theme.red : theme.dim, failed ? "failed" : "read") + "\n"));
+          continue;
+        }
         const skill = loadedSkill(part);
         const source = part.name === "bash" ? commandSource(part) : undefined;
         const native = skill ? "\n" + skillPreview(skill, theme, columns, result?.isError ? "error" : result ? "ok" : "running").join("\n") + "\n"
@@ -159,7 +166,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
           out.push("\n" + fitLine(" " + (part.isError ? theme.red("× ") : theme.muted("◇ "))
             + theme.muted(toolLabel("bash_output")), Math.max(1, columns - 1)) + "\n");
         }
-        if (call?.name === "gobidgroup_mark") continue;
+        if (call?.name === "gobidgroup_mark" || call?.name === "resolve") continue;
         const resultBlocks: string[] = [];
         const skill = call && loadedSkill(call);
         if (skill) {

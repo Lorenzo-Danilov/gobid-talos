@@ -8,11 +8,11 @@ import {generationTokenLabel,type GenerationProgress} from "./generation-progres
 import {TerminalGraphics,imageProtocol,type TerminalImage} from "./terminal-graphics.js";
 import { normalizePromptSuggestion } from "../core/prompt-suggestion.js";
 import { interruptionNotice } from "./interruption-notice.js";
-import { PromptViewport, PROMPT_TOGGLE_HREF } from "./prompt-viewport.js";
+import { PromptViewport, PROMPT_TOGGLE_HREF, PROMPT_ATTACHMENT_ROW } from "./prompt-viewport.js";
 import { ageCommandRow } from "./shell-mode.js";
 import { renderInputPanel, type PanelInputOptions } from "./input-panel.js";
 import { wrapStyledLine } from "./sidebar-layout.js";
-import { renderLinkButtons, openLinkButton, buttonFace, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
+import { renderLinkButtons, openLinkButton, buttonFace, detailsFace, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
 const DETAILS_LABEL = /^\s*[+−-]?\s*(?:Mostra dettagli|Nascondi dettagli|Show details|Hide details)/;
 const detailsButton = (label: string): string => label.trim();
 import { tr } from "./i18n.js";
@@ -1241,11 +1241,15 @@ export class BottomInput {
           const id = this.logIds[i]!;
           const through = this.logIds[Math.min(end, this.log.length) - 1]!;
           const calls = [...headers].filter(([index]) => index >= i && index < end);
+          if (!calls.length && PROMPT_ATTACHMENT_ROW.test(plainText(f.summary))) {
+            append(fitLine(f.summary + " " + detailsFace(detailsButton("+ Show details"), this.h.buttonPalette?.()), this.displayCols() - 1), id, through);
+            i = end; fi++; continue;
+          }
           const single = calls.length === 1 && !!this.h.operationRow && !DETAILS_LABEL.test(plainText(f.summary));
           if (!single) append(disclosureRow(f.summary, this.displayCols() - 1, false, undefined, 1,
-            DETAILS_LABEL.test(plainText(f.summary)) ? text => buttonFace(detailsButton(text), this.h.buttonPalette?.()) : undefined), id, through);
+            DETAILS_LABEL.test(plainText(f.summary)) ? text => detailsFace(detailsButton(text), this.h.buttonPalette?.()) : undefined), id, through);
           let stripe = 0;
-          const button = buttonFace(detailsButton(`+ Show details${calls.length > 3 ? ` · ${calls.length - 3} more` : ""}`), this.h.buttonPalette?.());
+          const button = detailsFace(detailsButton(`+ Show details${calls.length > 3 ? ` · ${calls.length - 3} more` : ""}`), this.h.buttonPalette?.());
           const shown = calls.slice(0, 3).filter(([, callId]) => this.h.review?.toolEntry(callId));
           shown.forEach(([index, callId], position) => {
             const entry = this.h.review!.toolEntry(callId)!;
@@ -1265,7 +1269,9 @@ export class BottomInput {
         }
       }
       const group = this.folds.find(fold => fold.expanded && i >= fold.start && i < fold.end);
-      if (group?.start === i) append(disclosureRow(group.summary, this.displayCols() - 1, true, accent),
+      if (group?.start === i) append(PROMPT_ATTACHMENT_ROW.test(plainText(group.summary))
+        ? fitLine(group.summary + " " + detailsFace(detailsButton("− Hide details"), this.h.buttonPalette?.()), this.displayCols() - 1)
+        : disclosureRow(group.summary, this.displayCols() - 1, true, accent),
         this.logIds[i]!, this.logIds[Math.min(group.end, this.log.length) - 1]!);
       const raw = this.log[i] ?? "";
       const callId = headers.get(i);
@@ -1298,7 +1304,7 @@ export class BottomInput {
           if (i === run.at(-1)) {
             const buttonId = -200000 - id;
             this.runButtons.set(buttonId, run.map(index => headers.get(index)!));
-            append(muted(gutter + (op ? " ┃   " : "   ")) + buttonFace(detailsButton(`+ Show details · ${run.length} ${tr("comandi", "commands")}`), this.h.buttonPalette?.()), buttonId);
+            append(muted(gutter + (op ? " ┃   " : "   ")) + detailsFace(detailsButton(`+ Show details · ${run.length} ${tr("comandi", "commands")}`), this.h.buttonPalette?.()), buttonId);
             if (!group) append("", buttonId);
           }
         } else {
@@ -1326,10 +1332,10 @@ export class BottomInput {
           });
         }
         if (expanded) {
-          append(muted(gutter + (op ? " ┃   " : "   ")) + buttonFace(detailsButton("− Hide details · " + tr("Dettagli", "Details")), this.h.buttonPalette?.()), id);
+          append(muted(gutter + (op ? " ┃   " : "   ")) + detailsFace(detailsButton("− Hide details · " + tr("Dettagli", "Details")), this.h.buttonPalette?.()), id);
           if (!group) append("", id);
         } else {
-          const button = buttonFace(detailsButton("+ Show details"), this.h.buttonPalette?.());
+          const button = detailsFace(detailsButton("+ Show details"), this.h.buttonPalette?.());
           const rows = entry.output && call.name !== "resolve" && !backgroundTaskId(entry.output)
             ? wrapText(plainText(publicOutput).trim(), width, true).filter(row => row.trim()) : [];
           const count = rows.length > 1 ? " · +" + (rows.length - 1) + " " + tr("righe", "lines") : "";

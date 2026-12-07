@@ -600,17 +600,18 @@ test('team failures remain visible outside successful agent activity folds',()=>
  assert.match(f.collapsed(),/TEAM_FAILED/);assert.equal(f.folds.length,1);
 });
 
-test('resolve corrections collapse with successful retries while keeping a visible correction count',()=>{
+test('resolve corrections and retries appear as gray discovery notices without contracts',()=>{
  const f=fixture(140);
  for(const [id,status,failed]of [['a','invalid_input',true],['b','stale_contract',true],['c','ready',false]] as const){
   f.call(id,'resolve',{names:['web_fetch']});f.result(id,JSON.stringify({status,detail:status==='ready'?'PRIVATE_SCHEMA_DETAIL':'Retry the selection'}),failed);
  }
- f.send({type:'done'});assert.equal(f.folds.length,1);assert.match(f.collapsed(),/Strumenti|Tools/);assert.match(f.collapsed(),/2 (?:correzioni|corrections)/);
- assert.doesNotMatch(f.collapsed(),/Exploration stopped|Esplorazione interrotta|PRIVATE_SCHEMA_DETAIL/);assert.match(f.visible(),/invalid_input/);assert.match(JSON.stringify(f.review.entries()),/PRIVATE_SCHEMA_DETAIL/);
+ f.send({type:'done'});assert.equal(f.folds.length,0);
+ assert.equal((f.visible().match(/letto gli strumenti · web_fetch|read the tools · web_fetch/g)??[]).length,3);
+ assert.doesNotMatch(f.visible(),/non riuscita|Could not read|Exploration stopped|Esplorazione interrotta|PRIVATE_SCHEMA_DETAIL|invalid_input/);assert.match(JSON.stringify(f.review.entries()),/PRIVATE_SCHEMA_DETAIL/);
  assert.equal(f.review.entries().filter(e=>e.state==='error').length,2);
 });
 
-test('expanded discovery cards keep contracts in technical review, not the transcript', () => {
+test('discovery notices keep contracts in technical review, not the transcript', () => {
   const review = new ReviewStore();
   const input = new BottomInput({ review, promptText: () => ">", footerLines: () => [], hint: () => "",
     completion: () => null, onSubmit: async () => {}, onQuit: () => {} });
@@ -631,7 +632,7 @@ test('expanded discovery cards keep contracts in technical review, not the trans
     const text = plainText(probe.renderedLog().join('\n'));
     assert.match(text, /memory.save/);
     assert.doesNotMatch(text, /PRIVATE_MODEL_INSTRUCTIONS|inputSchema|contracts/);
-    if (expanded) assert.match(text, /Strumenti pronti|Tools ready/);
+    assert.match(text, /letto gli strumenti|read the tools/);
   }
   assert.equal(review.toolEntry('schema')?.output, output);
   assert.match(plainText(detailLines(review.toolEntry('schema')!, 'output', 54, theme).join('\n')), /PRIVATE_MODEL_INSTRUCTIONS/);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { stdout } from "node:process";
 import { PromptViewport } from "../src/tui/prompt-viewport.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
-import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
+import { makeTheme, promptAttachmentRow, renderUserMessage } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
@@ -97,4 +97,43 @@ test("pinned request has a hover button that jumps locally to the original messa
   assert.match(plainText(probe.paintedRows.join("\n")), /request to find/);
   assert.match(plainText(probe.paintedRows.join("\n")), /response 0/);
   assert.equal(external, 0);
+});
+
+test("image and reference rows share the attachment symbol and stay attached to the pinned request", () => {
+  const viewport = new PromptViewport();
+  const references = promptAttachmentRow(theme, "8 references") + " [ + Show details ]";
+  const data = entries(renderUserMessage("see [Image #1]", theme, 80) + references + "\n\n • Explored · 2 operations");
+  const view = viewport.view(data, 20, 0);
+  assert.match(plainText(view.entries[0]!.text), /› see/);
+  assert.match(plainText(view.entries[1]!.text), /^ {3}└ \[Image #1\]/);
+  assert.match(plainText(view.entries[2]!.text), /^ {3}└ 8 references \[ \+ Show details \]/);
+  assert.equal(view.entries[3], undefined);
+  assert.match(plainText(view.entries[4]!.text), /Explored/);
+  assert.ok(viewport.view(data, 2, 0).entries.length <= 2);
+  const plain = viewport.view(entries(renderUserMessage("pusha", theme, 80) + "\n • Explored"), 20, 0);
+  assert.equal(plain.entries[1], undefined);
+});
+
+test("folded references render their details button on the same row and expand on click", t => {
+  const original = stdout.write;
+  stdout.write = (() => true) as typeof stdout.write;
+  const ui = new BottomInput({ promptText: () => "> ", footerLines: () => [], hint: () => "", completion: () => null,
+    onSubmit: async () => {}, onQuit: () => {} });
+  const probe = ui as unknown as { active: boolean; cols(): number; rows(): number; paintedRows: readonly string[]; render(): void };
+  probe.active = true; probe.cols = () => 80; probe.rows = () => 24;
+  t.after(() => { ui.requestQuit(); stdout.write = original; });
+  ui.write(renderUserMessage("see [Image #1]", theme, 80));
+  const start = ui.logLength();
+  ui.write("   project  first memory\n   feedback  second memory\n");
+  const fold = ui.fold(start, ui.logLength(), promptAttachmentRow(theme, "2 references"));
+  probe.render();
+  const rows = probe.paintedRows.map(plainText);
+  const image = rows.findIndex(row => /└ \[Image #1\]/.test(row));
+  assert.ok(image >= 0, rows.join("\n"));
+  assert.match(rows[image + 1]!, /^ {3}└ 2 references \[ ?\+ Show details ?\]/);
+  assert.doesNotMatch(rows.join("\n"), /first memory/);
+  ui.toggleFold(fold); probe.render();
+  const open = probe.paintedRows.map(plainText);
+  assert.ok(open.some(row => /^ {3}└ 2 references \[ ?− Hide details ?\]/.test(row)), open.join("\n"));
+  assert.match(open.join("\n"), /first memory/);
 });

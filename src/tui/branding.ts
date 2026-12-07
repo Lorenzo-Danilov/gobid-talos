@@ -477,9 +477,13 @@ function imageReferenceRows(source: string, theme: TuiTheme, width: number): str
     if (seen.has(ref)) continue;
     seen.add(ref);
     const shown = fitLine(ref, Math.max(1, width - 5));
-    rows.push("   " + theme.muted("└ ") + (theme.attachmentRef?.(shown, ref) ?? shown));
+    rows.push(promptAttachmentRow(theme, theme.attachmentRef?.(shown, ref) ?? shown));
   }
   return rows.length ? rows.join("\n") + "\n" : "";
+}
+
+export function promptAttachmentRow(theme: TuiTheme, content: string): string {
+  return "   " + theme.muted("└ ") + content;
 }
 
 export function renderImageArtifact(ref: string, label: string): string {

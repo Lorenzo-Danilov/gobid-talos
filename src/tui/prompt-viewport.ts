@@ -4,6 +4,15 @@ import { tr } from "./i18n.js";
 
 export const PROMPT_FOLDED_ROWS = 2;
 export const PROMPT_TOGGLE_HREF = "talos-prompt-toggle:";
+export const PROMPT_ATTACHMENT_ROW = /^ {3}└ /;
+const REFERENCE_ROW = /^ {3}└ |^\s*[⤷↳] /;
+const ATTACHED_ROW = /^ {3,}\S/;
+export function promptAttachmentRows(entries: readonly ScrollbackLine[]): number {
+  if (!entries.length || !REFERENCE_ROW.test(plainText(entries[0]!.text))) return 0;
+  let count = 1;
+  while (count < entries.length && (REFERENCE_ROW.test(plainText(entries[count]!.text)) || ATTACHED_ROW.test(plainText(entries[count]!.text)))) count++;
+  return count;
+}
 const toggleRow = (id: number, label: string): ScrollbackLine =>
   ({ id: -300000 - id, text: "   \x1b]8;;" + PROMPT_TOGGLE_HREF + id + "\x1b\\ " + label + " \x1b]8;;\x1b\\" });
 
@@ -52,11 +61,14 @@ export class PromptViewport {
     const available = rows - pinned.length - toggle.length;
     const visible: (ScrollbackLine | undefined)[] = [...pinned, ...toggle];
     if (available > 0) {
-      let first = 0;
+      const attached = tail.slice(0, Math.min(promptAttachmentRows(tail), available));
+      let first = attached.length;
       while (first < tail.length && !plainText(tail[first]!.text).trim()) first++;
       const answer = tail.slice(first);
-      visible.push(undefined);
-      if (available > 1) visible.push(...answer.slice(-Math.min(answer.length, available - 1)));
+      const remaining = available - attached.length;
+      visible.push(...attached);
+      if (remaining > 0) visible.push(undefined);
+      if (remaining > 1) visible.push(...answer.slice(-Math.min(answer.length, remaining - 1)));
     }
     return { entries: visible, offset, maxOffset: origin, pinnedRows: pinned.length,
       promptId: entries[start]!.id, promptOffset: origin - start };
