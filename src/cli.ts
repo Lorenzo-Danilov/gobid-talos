@@ -169,7 +169,23 @@ async function main(): Promise<void> {
 
   if (args.mode === "rpc") {
     const { startRpc } = await import("./rpc/server.js");
-    startRpc(harness.deps(async () => args.yolo), { autoApprove: args.yolo });
+    const { createModelControl } = await import("./rpc/model-control.js");
+    const { commandSourcesFrom } = await import("./rpc/slash-commands.js");
+    startRpc(harness.deps(async () => args.yolo), { autoApprove: args.yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host,
+      onClose: () => { void finishOneShot(harness); },
+      permModes: {
+        get: () => harness.config.permMode,
+        set: (permMode) => { harness.config = { ...harness.config, permMode }; },
+        bypassLevel: () => harness.config.bypassLevel,
+        review: async (action, detail, signal, goal) => {
+          const resolved = harness.providers.resolve(harness.config.model);
+          if (!resolved) return null;
+          const { reviewPermission } = await import("./core/permission-review.js");
+          return reviewPermission({ provider: resolved.provider, model: resolved.modelId, cwd: harness.config.cwd, action, detail,
+            history: harness.session.history(), goal, signal });
+        },
+      } });
+    await harness.host.emit("session_start", { reason: "startup" });
     return;
   }
 

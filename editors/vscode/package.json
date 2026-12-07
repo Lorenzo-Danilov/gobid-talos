@@ -1,0 +1,235 @@
+{
+  "name": "talos",
+  "displayName": "GobidGroup Talos",
+  "description": "%description%",
+  "version": "0.11.0",
+  "publisher": "gobidgroup",
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "homepage": "https://gobidgroup.com",
+  "engines": {
+    "vscode": "^1.94.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "talos",
+    "gobidgroup",
+    "agent",
+    "ai"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:talos.chatPanel",
+    "onView:talos.chatView",
+    "onView:talos.sessionsView"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "%untrusted%"
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "talos-sessions",
+          "title": "Talos",
+          "icon": "media/talos.svg"
+        }
+      ]
+    },
+    "views": {
+      "talos-sessions": [
+        {
+          "type": "webview",
+          "id": "talos.chatView",
+          "name": "%view.chat%",
+          "icon": "media/talos.svg"
+        },
+        {
+          "id": "talos.sessionsView",
+          "name": "%view.sessions%",
+          "icon": "media/talos.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "talos.focus",
+        "title": "%command.focus%",
+        "category": "Talos",
+        "icon": "media/talos.svg"
+      },
+      {
+        "command": "talos.openInNewWindow",
+        "title": "%command.openInNewWindow%",
+        "category": "Talos",
+        "icon": "$(empty-window)"
+      },
+      {
+        "command": "talos.newConversation",
+        "title": "%command.newConversation%",
+        "category": "Talos",
+        "icon": "$(add)"
+      },
+      {
+        "command": "talos.abort",
+        "title": "%command.abort%",
+        "category": "Talos"
+      },
+      {
+        "command": "talos.addSelection",
+        "title": "%command.addSelection%",
+        "category": "Talos"
+      },
+      {
+        "command": "talos.askAboutSelection",
+        "title": "%command.askAboutSelection%",
+        "category": "Talos"
+      },
+      {
+        "command": "talos.refreshSessions",
+        "title": "%command.refreshSessions%",
+        "category": "Talos",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "talos.resumeSession",
+        "title": "%command.resumeSession%",
+        "category": "Talos"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "talos.newConversation",
+          "when": "view == talos.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "talos.focus",
+          "when": "view == talos.chatView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "talos.newConversation",
+          "when": "view == talos.sessionsView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "talos.refreshSessions",
+          "when": "view == talos.sessionsView",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "talos.addSelection",
+          "when": "editorHasSelection",
+          "group": "talos@1"
+        },
+        {
+          "command": "talos.askAboutSelection",
+          "when": "editorHasSelection",
+          "group": "talos@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "talos.focus",
+          "when": "activeWebviewPanelId != 'talos.chatPanel'",
+          "group": "navigation@100"
+        },
+        {
+          "command": "talos.newConversation",
+          "when": "activeWebviewPanelId == 'talos.chatPanel'",
+          "group": "navigation@1"
+        },
+        {
+          "command": "talos.openInNewWindow",
+          "when": "activeWebviewPanelId == 'talos.chatPanel'",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "talos.resumeSession",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "talos.focus",
+        "key": "ctrl+alt+t",
+        "mac": "cmd+alt+t"
+      },
+      {
+        "command": "talos.addSelection",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "editorHasSelection"
+      }
+    ],
+    "configuration": {
+      "title": "GobidGroup Talos",
+      "properties": {
+        "talos.command": {
+          "type": "string",
+          "default": "talos",
+          "markdownDescription": "%config.command%"
+        },
+        "talos.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.model%"
+        },
+        "talos.permissionMode": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "acceptEdits",
+            "plan",
+            "auto",
+            "dontAsk",
+            "bypassPermissions"
+          ],
+          "enumDescriptions": [
+            "%config.permissionMode.normal%",
+            "%config.permissionMode.acceptEdits%",
+            "%config.permissionMode.plan%",
+            "%config.permissionMode.auto%",
+            "%config.permissionMode.dontAsk%",
+            "%config.permissionMode.bypassPermissions%"
+          ],
+          "default": "normal",
+          "markdownDescription": "%config.permissionMode%"
+        },
+        "talos.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.extraArgs%"
+        },
+        "talos.environmentVariables": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "markdownDescription": "%config.environmentVariables%"
+        }
+      }
+    }
+  }
+}

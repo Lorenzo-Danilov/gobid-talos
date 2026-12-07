@@ -2,12 +2,24 @@ import { appendSessionObserved } from "../core/session-append.js";
 import * as readline from "node:readline";
 import { stdin, stdout } from "node:process";
 import type { AgentDeps } from "../core/agent.js";
-import { runTurn } from "../core/agent.js";
+import { compactNow, runTurn } from "../core/agent.js";
 import { createUserInbox, type UserInbox } from "../core/user-inbox.js";
 import { executeUserShell, parseShellInput } from "../core/user-shell.js";
 import type { AgentEvent } from "../core/types.js";
 import { listSessions } from "../core/session.js";
 import { normalizeMcpToolResult, textFromMcpToolResult } from "../mcp/protocol.js";
+import { RpcPermissionBroker, parsePermissionMode, type RpcPermissionMode } from "./permissions.js";
+import { RpcModelError, type RpcModelControl, type RpcModelState } from "./model-control.js";
+import { historyOf, type RpcHistory } from "./history.js";
+import { RpcPlanWatch, sessionPlanSource, type RpcPlanGroup } from "./plan-watch.js";
+import { RpcProgressRelay, type RpcProgress } from "./progress.js";
+import { RpcExtensionUi, type RpcUiEvent } from "./extension-ui.js";
+import { usageReport, type RpcUsageReport } from "./usage.js";
+import { modeAwareConfirm, parsePermMode, type RpcPermModeHost } from "./perm-modes.js";
+import type { TalosPermMode } from "../core/config.js";
+import type { ExtensionUi, RunMode } from "../extensions/types.js";
+import { expandFileMentions } from "../tui/file-mentions.js";
+import { listRpcCommands, parseSlashInput, prepareRpcCommand, RpcCommandError, type RpcCommandEntry, type RpcCommandSources, type RpcPreparedCommand } from "./slash-commands.js";
 
 
 type RpcRequest =
@@ -22,7 +34,16 @@ type RpcRequest =
   | { readonly id: string; readonly type: "send"; readonly text: string; readonly messageId?: string }
   | { readonly id: string; readonly type: "ping" }
   | { readonly id: string; readonly type: "capabilities" }
-  | { readonly id: string; readonly type: "sessions" };
+  | { readonly id: string; readonly type: "sessions" }
+  | { readonly id: string; readonly type: "commands" }
+  | { readonly id: string; readonly type: "history" }
+  | { readonly id: string; readonly type: "plan" }
+  | { readonly id: string; readonly type: "usage" }
+  | { readonly id: string; readonly type: "ui_response"; readonly requestId?: unknown; readonly value?: unknown }
+  | { readonly id: string; readonly type: "rename"; readonly name?: unknown }
+  | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown }
+  | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown }
+  | { readonly id: string; readonly type: "model"; readonly model?: unknown; readonly effort?: unknown; readonly refresh?: unknown };
 
 type RpcEvent =
   | AgentEvent
@@ -32,19 +53,33 @@ type RpcEvent =
   | { readonly type: "accepted"; readonly messageId: string; readonly target: string }
   | { readonly type: "capabilities"; readonly capabilities: unknown; readonly protocol: RpcProtocolInfo }
   | { readonly type: "sessions"; readonly sessions: unknown }
+  | { readonly type: "configured"; readonly permissions: RpcPermissionMode; readonly toolDeltas: boolean; readonly permMode?: TalosPermMode }
+  | { readonly type: "perm_mode"; readonly mode: TalosPermMode }
+  | ({ readonly type: "progress" } & RpcProgress)
+  | RpcUiEvent
+  | ({ readonly type: "usage_report" } & RpcUsageReport)
+  | { readonly type: "ui_answered"; readonly requestId: string }
+  | { readonly type: "permission_request"; readonly requestId: string; readonly action: string; readonly detail: string }
+  | { readonly type: "permission_answered"; readonly requestId: string; readonly allow: boolean; readonly mode?: TalosPermMode }
+  | { readonly type: "model_state"; readonly state: RpcModelState }
+  | { readonly type: "commands"; readonly commands: readonly RpcCommandEntry[] }
+  | ({ readonly type: "history" } & RpcHistory)
+  | { readonly type: "plan"; readonly groups: readonly RpcPlanGroup[] }
+  | { readonly type: "renamed"; readonly sessionId: string; readonly name: string }
+  | { readonly type: "command_output"; readonly command: string; readonly text: string; readonly status?: "compacted" | "unchanged" | "aborted" }
   | { readonly type: "error"; readonly message: string; readonly code?: string };
 
 export interface RpcProtocolInfo {
   readonly name: "gobidgroup.talos-rpc";
-  readonly version: 2;
+  readonly version: 11;
   readonly requests: readonly string[];
   readonly singleFlight: true;
 }
 
 export const RPC_PROTOCOL: RpcProtocolInfo = Object.freeze({
   name: "gobidgroup.talos-rpc",
-  version: 2,
-  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions"]) as readonly string[],
+  version: 11,
+  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "ui_response", "usage", "configure", "permission", "model"]) as readonly string[],
   singleFlight: true,
 });
 
@@ -114,14 +149,56 @@ export class RpcTurnQueue {
 
 export function startRpc(
   agent: AgentDeps,
-  opts: { autoApprove: boolean },
+  opts: {
+    autoApprove: boolean;
+    models?: RpcModelControl;
+    commands?: RpcCommandSources;
+    extensionHost?: { bind(bindings: { readonly mode: RunMode; readonly ui: ExtensionUi }): void };
+    onClose?: () => void;
+    permModes?: RpcPermModeHost;
+  },
 ): void {
   const rl = readline.createInterface({ input: stdin });
   const emit = (id: string | null, event: RpcEvent) => {
     stdout.write(JSON.stringify({ id, event }) + "\n");
   };
   const queue = new RpcTurnQueue((id, position) => emit(id, { type: "queued", position }));
-  const confirm = async () => opts.autoApprove;
+  const permissions = new RpcPermissionBroker(
+    async () => opts.autoApprove,
+    (request) => emit(queue.runningId, { type: "permission_request", ...request }),
+  );
+  let lastGoal = "";
+  const hostModes = opts.permModes;
+  const permModes: RpcPermModeHost | undefined = hostModes && {
+    get: () => hostModes.get(),
+    set: (mode) => {
+      if (hostModes.get() === mode) return;
+      hostModes.set(mode);
+      emit(queue.runningId, { type: "perm_mode", mode });
+    },
+    bypassLevel: () => hostModes.bypassLevel(),
+    ...(hostModes.review ? { review: (action: string, detail: string, signal: AbortSignal, goal: string) => hostModes.review!(action, detail, signal, goal) } : {}),
+  };
+  const confirm = permModes
+    ? modeAwareConfirm(permModes, permissions.ask, (message, level) => emit(queue.runningId, { type: "ui_notify", message, level }), () => lastGoal)
+    : permissions.confirm;
+  let rawToolDeltas = false;
+  const extensionUi = new RpcExtensionUi((event) => emit(queue.runningId, event));
+  opts.extensionHost?.bind({ mode: "rpc", ui: extensionUi.ui });
+  const planWatch = new RpcPlanWatch(sessionPlanSource(() => agent.config.sessionDir, () => agent.session.id));
+  const emitPlanIfChanged = (id: string) => {
+    const groups = planWatch.changed();
+    if (groups) emit(id, { type: "plan", groups });
+  };
+  const currentUsage = (): RpcUsageReport => usageReport(agent.config.sessionDir, agent.session.id, agent.config.model,
+    () => listSessions(agent.config.sessionDir).map((summary) => summary.id));
+  const emitUsage = (id: string) => {
+    try {
+      emit(id, { type: "usage_report", ...currentUsage() });
+    } catch {
+      return;
+    }
+  };
   let activeInbox: UserInbox | null = null;
 
   rl.on("line", (raw) => {
@@ -154,6 +231,121 @@ export function startRpc(
         } catch (err) {
           emit(id, { type: "error", message: (err as Error).message, code: "RPC_SESSIONS" });
         }
+        return;
+      }
+      case "history": {
+        try {
+          emit(id, { type: "history", ...historyOf(agent.session) });
+          emit(id, { type: "done" });
+        } catch (err) {
+          emit(id, { type: "error", message: (err as Error).message, code: "RPC_HISTORY" });
+        }
+        return;
+      }
+      case "usage": {
+        try {
+          emit(id, { type: "usage_report", ...currentUsage() });
+          emit(id, { type: "done" });
+        } catch (err) {
+          emit(id, { type: "error", message: (err as Error).message, code: "RPC_USAGE" });
+        }
+        return;
+      }
+      case "ui_response": {
+        const requestId = typeof req.requestId === "string" ? req.requestId : "";
+        if (!extensionUi.answer(requestId, req.value)) {
+          emit(id, { type: "error", message: "richiesta di interfaccia sconosciuta", code: "RPC_UNKNOWN_UI" });
+          return;
+        }
+        emit(id, { type: "ui_answered", requestId });
+        emit(id, { type: "done" });
+        return;
+      }
+      case "plan": {
+        try {
+          emit(id, { type: "plan", groups: planWatch.snapshot() });
+          emit(id, { type: "done" });
+        } catch (err) {
+          emit(id, { type: "error", message: (err as Error).message, code: "RPC_PLAN" });
+        }
+        return;
+      }
+      case "rename": {
+        const name = typeof req.name === "string" ? req.name.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+        if (!name) {
+          emit(id, { type: "error", message: "nome della conversazione vuoto", code: "RPC_BAD_REQUEST" });
+          return;
+        }
+        try {
+          agent.session.setName(name);
+          emit(id, { type: "renamed", sessionId: agent.session.id, name });
+          emit(id, { type: "done" });
+        } catch (err) {
+          emit(id, { type: "error", message: (err as Error).message, code: "RPC_RENAME" });
+        }
+        return;
+      }
+      case "commands": {
+        if (!opts.commands) {
+          emit(id, { type: "error", message: "comandi non disponibili", code: "RPC_UNSUPPORTED" });
+          return;
+        }
+        try {
+          emit(id, { type: "commands", commands: listRpcCommands(opts.commands) });
+          emit(id, { type: "done" });
+        } catch (err) {
+          emit(id, { type: "error", message: (err as Error).message, code: "RPC_COMMANDS" });
+        }
+        return;
+      }
+      case "configure": {
+        const hasPermissions = req.permissions !== undefined;
+        const mode = hasPermissions ? parsePermissionMode(req.permissions) : null;
+        const hasPermMode = req.permMode !== undefined;
+        const permMode = hasPermMode ? parsePermMode(req.permMode) : null;
+        if ((hasPermissions && !mode) || (hasPermMode && (!permMode || !permModes)) || (!hasPermissions && !hasPermMode && req.toolDeltas === undefined)) {
+          emit(id, { type: "error", message: "permissions deve essere auto, interactive o allow; permMode una modalita' Talos", code: "RPC_BAD_REQUEST" });
+          return;
+        }
+        if (mode) permissions.setMode(mode);
+        if (permMode && permModes) {
+          permissions.setMode("interactive");
+          permModes.set(permMode);
+        }
+        if (req.toolDeltas !== undefined) rawToolDeltas = req.toolDeltas === true;
+        emit(id, { type: "configured", permissions: permissions.mode, toolDeltas: rawToolDeltas, ...(permModes ? { permMode: permModes.get() } : {}) });
+        emit(id, { type: "done" });
+        return;
+      }
+      case "permission": {
+        const requestId = typeof req.requestId === "string" ? req.requestId : "";
+        const allow = req.allow === true;
+        const chosen = permModes ? parsePermMode(req.mode) : null;
+        if (!permissions.answer(requestId, allow, chosen)) {
+          emit(id, { type: "error", message: "richiesta di permesso sconosciuta", code: "RPC_UNKNOWN_PERMISSION" });
+          return;
+        }
+        emit(id, { type: "permission_answered", requestId, allow, ...(allow && chosen ? { mode: chosen } : {}) });
+        emit(id, { type: "done" });
+        return;
+      }
+      case "model": {
+        const models = opts.models;
+        if (!models) {
+          emit(id, { type: "error", message: "cambio modello non disponibile", code: "RPC_UNSUPPORTED" });
+          return;
+        }
+        const request = req;
+        void (async () => {
+          try {
+            const changing = request.model !== undefined || request.effort !== undefined;
+            const state = changing ? models.apply({ model: request.model, effort: request.effort }) : await models.describe(request.refresh === true);
+            emit(id, { type: "model_state", state });
+            emit(id, { type: "done" });
+          } catch (err) {
+            emit(id, { type: "error", message: (err as Error).message, code: err instanceof RpcModelError ? "RPC_BAD_MODEL" : "RPC_MODEL" });
+          }
+        })();
         return;
       }
       case "abort": {
@@ -190,33 +382,76 @@ export function startRpc(
           return;
         }
         const shell = parseShellInput(text);
+        const slash = !shell && opts.commands ? parseSlashInput(text) : null;
         queue.push(id, async (signal) => {
           if (signal.aborted) {
             emit(id, { type: "error", message: "interrotto", code: "RPC_ABORTED" });
             return;
           }
-          let input = text;
+          let turnAgent: AgentDeps;
+          try {
+            turnAgent = opts.models ? opts.models.deps(confirm) : agent;
+          } catch (err) {
+            emit(id, { type: "error", message: (err as Error).message, code: "RPC_MODEL" });
+            return;
+          }
+          if (!shell && !slash) lastGoal = text;
+          let input = shell || slash ? text : expandFileMentions(text, turnAgent.config.cwd, turnAgent.fsRoots ?? []);
           if (shell) {
-            const ran = await executeUserShell(agent, shell.command, (event) => emit(id, event), signal);
+            const ran = await executeUserShell(turnAgent, shell.command, (event) => emit(id, event), signal);
             if (!ran) { emit(id, { type: "done" }); return; }
             if (signal.aborted) { emit(id, { type: "error", message: "interrotto", code: "RPC_ABORTED" }); return; }
             input = ran.message;
           }
+          let prepared: RpcPreparedCommand | null = null;
+          if (slash && opts.commands) {
+            if (slash.command === "compact") {
+              const compacted = await compactNow({ ...turnAgent, confirm }, signal, (event) => emit(id, event), slash.args || undefined);
+              emit(id, { type: "command_output", command: "compact", text: "", status: compacted ? "compacted" : signal.aborted ? "aborted" : "unchanged" });
+              emit(id, { type: "done" });
+              return;
+            }
+            try {
+              prepared = await prepareRpcCommand(opts.commands, slash, signal);
+            } catch (err) {
+              emit(id, { type: "error", message: (err as Error).message, code: err instanceof RpcCommandError ? "RPC_UNKNOWN_COMMAND" : "RPC_COMMAND" });
+              return;
+            }
+            if (prepared.input === null) {
+              if (prepared.output) emit(id, { type: "command_output", command: slash.command, text: prepared.output });
+              emit(id, { type: "done" });
+              return;
+            }
+            input = prepared.input;
+          }
+          const commandDeps = prepared ? commandTurnDeps(turnAgent, prepared) : {};
           let finished = false;
+          const progress = new RpcProgressRelay((state) => emit(id, { type: "progress", ...state }));
           const inbox = createUserInbox();
           activeInbox = inbox;
           await runTurn(
-            { ...agent, confirm, inbox },
+            { ...turnAgent, ...commandDeps, confirm, inbox },
             input,
             (event) => {
-              if (event.type === "done" || event.type === "error") finished = true;
+              if (event.type === "done" || event.type === "error") {
+                finished = true;
+                emitPlanIfChanged(id);
+                emitUsage(id);
+              }
+              if (progress.observe(event) && !rawToolDeltas) return;
               emit(id, event);
+              if (event.type === "tool_result") emitPlanIfChanged(id);
             },
             signal,
           ).finally(() => {
+            progress.reset();
             if (activeInbox === inbox) activeInbox = null;
           });
-          if (!finished) emit(id, { type: "done" });
+          if (!finished) {
+            emitPlanIfChanged(id);
+            emitUsage(id);
+            emit(id, { type: "done" });
+          }
         });
         return;
       }
@@ -224,6 +459,22 @@ export function startRpc(
         emit(id, { type: "error", message: `richiesta sconosciuta: ${String((req as { type?: unknown }).type)}`, code: "RPC_UNKNOWN_TYPE" });
     }
   });
+  rl.on("close", () => {
+    permissions.cancelAll();
+    extensionUi.cancelAll();
+    opts.onClose?.();
+  });
+}
+
+function commandTurnDeps(agent: AgentDeps, prepared: RpcPreparedCommand): Partial<AgentDeps> {
+  const context = prepared.hookContext;
+  return {
+    ...(prepared.skill ? { skill: prepared.skill } : {}),
+    ...(prepared.mcpPrompt ? { mcpPrompt: prepared.mcpPrompt } : {}),
+    ...(context !== undefined
+      ? { promptAlreadyChecked: true, config: { ...agent.config, system: agent.config.system + (context ? "\n[HOOK_CONTEXT]\n" + context : "") } }
+      : {}),
+  };
 }
 
 function request_text(req: { readonly text?: unknown }): string {
@@ -233,7 +484,7 @@ function request_text(req: { readonly text?: unknown }): string {
 async function runBash(
   agent: AgentDeps,
   req: { command: string; excludeFromContext?: boolean },
-  confirm: () => Promise<boolean>,
+  confirm: (action: string, detail: string, signal?: AbortSignal) => Promise<boolean>,
   signal: AbortSignal,
   emit: (event: RpcEvent) => void,
 ): Promise<void> {
