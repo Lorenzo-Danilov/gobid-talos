@@ -362,8 +362,9 @@ test("status label has stable styling and the stop hint stays right aligned", ()
       status.startedAt = Date.now() - seconds * 1000;
       return status.statusLine();
     });
-    const positions = lines.map(line => line.indexOf("Esc"));
+    const positions = lines.map(line => plainText(line).trimEnd().length);
     assert.ok(positions.every(position => position === positions[0]));
+    assert.ok(lines.every(line => !/Esc/i.test(plainText(line))), "the compact status row has no Esc hint");
     assert.ok(lines.every(line => /Running command|Comando in esecuzione|Al lavoro/.test(plainText(line))));
     status.frame = 5; const first = status.statusLine();
     status.frame = 6; const next = status.statusLine();

@@ -46,7 +46,8 @@ test("footer combined: pending message sits directly above input with status and
       sink({ type: "status", category: "context", label: "166 risultati archiviati (154.4k token liberati)" });
       const view = probe.layout();
       const text = plainText(view.lines.join("\n"));
-      assert.match(plainText(view.lines[0]!), width < 100 ? /Leggo i file.*Esc$/ : /Leggo i file.*esc per interrompere/);
+      assert.match(plainText(view.lines[0]!), width < 100 ? /Leggo i file.*· \d+s$/ : /Leggo i file.*esc per interrompere/);
+      if (width < 100) assert.doesNotMatch(plainText(view.lines[0]!), /Esc/i);
       assert.doesNotMatch(view.lines[0]!, /Alt\+S/);
       const quota = view.lines.findIndex(line => plainText(line).includes("7g 83%"));
       const context = view.lines.findIndex(line => plainText(line).includes("attivo 199.5k"));

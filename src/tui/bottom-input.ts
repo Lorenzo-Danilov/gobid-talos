@@ -1966,7 +1966,7 @@ export class BottomInput {
       bullet = (this.h.queueStyle?.heading ?? ((text: string) => text))(phrase.glyph);
     }
     if (compact) label = label.replace(/( · )([^·]+)$/, (_all, separator: string, path: string) => separator + path.replace(/\\/g, "/").split("/").at(-1));
-    const shortcut = compact ? "Esc" : this.scrollOffset > 0 ? tr("esc per tornare in fondo", "esc to return to bottom") : tr("esc per interrompere", "esc to interrupt");
+    const shortcut = compact ? "" : this.scrollOffset > 0 ? tr("esc per tornare in fondo", "esc to return to bottom") : tr("esc per interrompere", "esc to interrupt");
     let tokenLabel = generationTokenLabel(this.generationProgress, compact);
     if (columns < 52) tokenLabel = tokenLabel.replace(/ token$/, "");
     const metrics = ([["time", columns >= 52 || !tokenLabel && columns >= 40 ? fmtElapsed(elapsed).trim() : ""], ["tokens", tokenLabel], ["key", columns >= 26 ? shortcut : ""]] as const)
