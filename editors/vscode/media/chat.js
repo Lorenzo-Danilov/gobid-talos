@@ -460,7 +460,7 @@
   function openHistory() {
     sessionList = null;
     vscode.postMessage({ type: "sessions" });
-    openMenu(menus[3]);
+    openMenu(menuEntry(historyMenu));
   }
 
   function setTitle(name) {
@@ -648,6 +648,10 @@
     { button: historyButton, menu: historyMenu, render: renderHistoryMenu },
   ];
 
+  function menuEntry(menu) {
+    return menus.find((entry) => entry.menu === menu);
+  }
+
   function openMenu(entry) {
     closeMenus(false);
     entry.menu.hidden = false;
@@ -798,14 +802,14 @@
         vscode.postMessage({ type: "new" });
         return true;
       case "model":
-        openMenu(menus[0]);
+        openMenu(menuEntry(modelMenu));
         return true;
       case "effort": {
         const levels = (modelState && modelState.efforts) || [];
         const level = value === "default" || value === "predefinito" ? "" : value;
         if (value && levels.includes(level)) vscode.postMessage({ type: "model", effort: level });
         else {
-          openMenu(menus[0]);
+          openMenu(menuEntry(modelMenu));
           if (modelState && levels.length > 1) showModelView("effort");
         }
         return true;
@@ -815,7 +819,7 @@
           const aliases = { ask: "normal", chiedi: "normal", normal: "normal", interactive: "normal", edits: "acceptEdits", modifiche: "acceptEdits", acceptedits: "acceptEdits", plan: "plan", piano: "plan", auto: "auto", deny: "dontAsk", nega: "dontAsk", dontask: "dontAsk", bypass: "bypassPermissions", yolo: "bypassPermissions", bypasspermissions: "bypassPermissions" };
           const chosen = aliases[value.toLowerCase()];
           if (chosen) vscode.postMessage({ type: "permissions", mode: chosen });
-          else openMenu(menus.find((entry) => entry.menu === permMenu));
+          else openMenu(menuEntry(permMenu));
         }
         return true;
       case "resume":

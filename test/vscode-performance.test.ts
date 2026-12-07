@@ -35,6 +35,14 @@ describe("EventBatcher", () => {
   });
 });
 
+describe("menu della webview", () => {
+  test("si aprono per menu e non per posizione nella lista", () => {
+    const source = require("node:fs").readFileSync(require.resolve("../editors/vscode/media/chat.js"), "utf8") as string;
+    expect(source).not.toMatch(/menus\[\d+\]/);
+    for (const menu of ["historyMenu", "modelMenu", "permMenu"]) expect(source).toContain(`openMenu(menuEntry(${menu}))`);
+  });
+});
+
 describe("stableBoundary", () => {
   test("congela solo dopo una riga vuota fuori dai blocchi di codice", () => {
     const text = "uno\n\ndue\n\n```\na\n\nb\n```\n\ntre";

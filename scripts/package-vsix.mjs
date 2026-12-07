@@ -112,7 +112,7 @@ export function vsixManifestXml(pkg, nls, target) {
     <Description xml:space="preserve">${xml(localized(pkg.description, nls))}</Description>
     <Tags>${xml((pkg.keywords ?? []).join(","))}</Tags>
     <Categories>${xml((pkg.categories ?? []).join(","))}</Categories>
-    <GalleryFlags>Public</GalleryFlags>
+    <GalleryFlags>Public</GalleryFlags>${pkg.icon ? `\n    <Icon>extension/${xml(pkg.icon)}</Icon>` : ""}
     <Properties>
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${xml(pkg.engines.vscode)}"/>
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value=""/>
@@ -129,7 +129,7 @@ export function vsixManifestXml(pkg, nls, target) {
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
-    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>${pkg.icon ? `\n    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${xml(pkg.icon)}" Addressable="true"/>` : ""}
   </Assets>
 </PackageManifest>
 `;

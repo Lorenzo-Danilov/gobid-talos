@@ -56,6 +56,19 @@ describe("package-vsix", () => {
     expect(files.get("[Content_Types].xml")!.toString()).toContain('Extension=".js"');
   });
 
+  test("il pacchetto dichiara e contiene l'icona PNG dell'estensione", () => {
+    const { pkg, buffer } = buildVsix(join(root, "editors", "vscode"), join(root, "LICENSE"));
+    const files = readZip(buffer);
+    expect(pkg.icon).toBe("media/gobid-icon.png");
+    const icon = files.get(`extension/${pkg.icon}`)!;
+    expect(icon.subarray(1, 4).toString()).toBe("PNG");
+    expect([icon.readUInt32BE(16), icon.readUInt32BE(20)]).toEqual([256, 256]);
+    const manifest = files.get("extension.vsixmanifest")!.toString();
+    expect(manifest).toContain("<Icon>extension/media/gobid-icon.png</Icon>");
+    expect(manifest).toContain('Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/media/gobid-icon.png"');
+    expect(vsixManifestXml({ ...pkg, icon: undefined }, {})).not.toContain("<Icon>");
+  });
+
   test("il pacchetto per piattaforma include il binario e dichiara il TargetPlatform", () => {
     const scratch = mkdtempSync(join(tmpdir(), "vsix-"));
     const binary = join(scratch, "talos.exe");
