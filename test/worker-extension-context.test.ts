@@ -1,0 +1,54 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { workerExtensionFactory } from "../src/gobidgroup/worker-extension-context.js";
+import { Session } from "../src/core/session.js";
+import { buildConfig } from "../src/core/config.js";
+import { ToolRegistry } from "../src/tools/registry.js";
+import { builtinTools } from "../src/tools/builtin.js";
+import { ExtensionHost } from "../src/extensions/loader.js";
+import type { ExtensionPane } from "../src/extensions/types.js";
+import { loadPluginMods } from "../src/plugins/mods.js";
+import { inspectPlugin } from "../src/plugins/manifest.js";
+import { hookToolContext } from "../src/hooks/tool-context.js";
+import { guardPermissionMode } from "../src/core/permission-policy.js";
+
+test("retained worker panes use their own conversation and live roots, and close with the worker", async t => {
+  const root = mkdtempSync(join(tmpdir(), "worker-pane-scope-")), workerDir = join(root,"worker"), extra = join(root,"extra"), pluginDir = join(root,"plugin");
+  for(const dir of [workerDir,extra,join(pluginDir,'.claude-plugin'),join(pluginDir,'hooks')])mkdirSync(dir,{recursive:true});
+  const lifetime = new AbortController(), workerLife = new AbortController();
+  t.after(()=>{lifetime.abort();workerLife.abort();rmSync(root,{recursive:true,force:true})});
+  const tools=new ToolRegistry();for(const tool of builtinTools)tools.register(tool);
+  const host=new ExtensionHost(tools,root),parent=Session.create(join(root,'sessions')),worker=Session.create(join(root,'sessions'));
+  parent.append({role:'user',content:[{type:'text',text:'PRIVATE PARENT'}]});worker.append({role:'user',content:[{type:'text',text:'WORKER CONVERSATION'}]});
+  const env={...process.env,HOME:root,TALOS_CONFIG_DIR:join(root,'config'),TALOS_NO_GLOBAL_CONFIG:'1'};
+  const config=buildConfig({cwd:workerDir,env,model:'fixture/model'});let roots:readonly string[]=[extra];
+  const factory=workerExtensionFactory({config:()=>config,roots:()=>roots,env,session:worker,tools:tools.scoped({}),host,signal:workerLife.signal,trusted:true,
+    confirm:async()=>true,guard:call=>guardPermissionMode('normal',call),commit:async next=>{roots=next.roots}});
+  assert.equal(factory(lifetime.signal).readSettings?.({}).model, 'fixture/model');
+  let pane:ExtensionPane|undefined;
+  host.bind({mode:'tui',sessionEntries:()=>parent.tree(),sessionLeafId:()=>parent.head,ui:{openPane:value=>{pane=value},confirm:async()=>true,input:async()=>null,select:async()=>null,notify(){},setStatus(){},setWidget(){}}});
+  writeFileSync(join(pluginDir,'.claude-plugin','plugin.json'),'{"name":"worker-pane"}');writeFileSync(join(pluginDir,'hooks','hooks.json'),'{"modules":["./register.mjs"]}');
+  writeFileSync(join(pluginDir,'hooks','register.mjs'),`export function register(on){
+    on('session.start',async($,e,next)=>{await $.command.register({name:'worker-panel'});return next(e)});
+    on('command.run',{command:'worker-panel'},async($)=>{await $.ui.open({id:'worker'});return {context:['WORKER_HIDDEN_CONTEXT']}});
+    on('ui.render',async($,e)=>{const {Box,Text,Button}=$.ui.resolve(e);return Box({children:[Text({children:JSON.stringify(await $.session.messages())}),Button({key:'local',label:'Write',onPress:()=>$.fs.write('owned.txt','worker')}),Button({key:'extra',label:'Extra',onPress:()=>$.fs.write(${JSON.stringify(join(extra,'owned.txt'))},'extra')})]})});
+  }`);
+  await host.setBundle('plugin',api=>loadPluginMods(inspectPlugin(pluginDir),api,{},root,()=>({session_id:parent.id}),lifetime.signal));
+  await host.emit('session_start',{reason:'startup'});
+  await hookToolContext.run(factory(lifetime.signal),()=>host.commands.get('worker-panel')!.run('',host.publicApi()));assert.ok(pane);
+  assert.match(JSON.stringify(worker.history()), /WORKER_HIDDEN_CONTEXT/);
+  assert.doesNotMatch(JSON.stringify(parent.history()), /WORKER_HIDDEN_CONTEXT/);
+  assert.equal(worker.history().find(message => message.visibility === 'hidden')?.origin?.kind, 'plugin');
+  const tree=await pane!.render(80,24) as {props:{children:{props:Record<string,unknown>}[]}};
+  const text=String(tree.props.children[0]!.props.children);assert.match(text,/WORKER CONVERSATION/);assert.doesNotMatch(text,/PRIVATE PARENT/);
+  await pane!.invoke('press','local',undefined,tree.props.children[1]!.props.onPress);
+  assert.equal(readFileSync(join(workerDir,'owned.txt'),'utf8'),'worker');assert.equal(existsSync(join(root,'owned.txt')),false);
+  await pane!.invoke('press','extra',undefined,tree.props.children[2]!.props.onPress);assert.equal(readFileSync(join(extra,'owned.txt'),'utf8'),'extra');
+  rmSync(join(extra,'owned.txt'));roots=[];
+  await assert.rejects(pane!.invoke('press','extra',undefined,tree.props.children[2]!.props.onPress),/fuori dalle radici/);
+  assert.equal(existsSync(join(extra,'owned.txt')),false);
+  workerLife.abort();assert.equal(pane!.signal.aborted,true);await assert.rejects(pane!.render(80,24));
+});

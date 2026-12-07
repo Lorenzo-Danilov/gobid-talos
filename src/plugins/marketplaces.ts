@@ -1,0 +1,56 @@
+import { cpSync, existsSync, lstatSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { talosConfigDir } from "../core/env-paths.js";
+import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
+import { pluginJson, pluginName, object } from "./paths.js";
+import { pluginCandidates, preparePluginSource, type PluginCandidate } from "./sources.js";
+
+export interface Marketplace { readonly name: string; readonly source: string; readonly path: string; readonly updatedAt: number; readonly autoUpdate: boolean }
+const file = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "plugins.json");
+export function marketplaces(env: NodeJS.ProcessEnv): readonly Marketplace[] {
+  const data = readConfigObject(file(env));
+  return Object.entries(object(data["marketplaceRecords"])).flatMap(([name, value]) => {
+    const row = object(value); return typeof row["source"] === "string" && typeof row["path"] === "string" ? [{ name, source: row["source"], path: row["path"], updatedAt: Number(row["updatedAt"]) || 0, autoUpdate: row["autoUpdate"] === true }] : [];
+  });
+}
+export function marketplaceEntries(env: NodeJS.ProcessEnv, name?: string): readonly (PluginCandidate & { marketplace: string })[] {
+  return marketplaces(env).filter(market => !name || market.name === name).flatMap(market => pluginCandidates(market.path, market.name).map(entry => ({ ...entry, marketplace: market.name })));
+}
+export async function refreshMarketplace(env: NodeJS.ProcessEnv, source: string, signal: AbortSignal, expectedName?: string, cwd = process.cwd()): Promise<Marketplace> {
+  const prepared = await preparePluginSource(source, cwd, env, signal);
+  try {
+    const manifest = [".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".codex-plugin/marketplace.json", "marketplace.json"].map(path => join(prepared.path, path)).find(existsSync);
+    if (!manifest) throw new Error("Catalogo marketplace non trovato");
+    const data = pluginJson(manifest), name = pluginName(data["name"]);
+    if (expectedName && expectedName !== name) throw new Error("Il marketplace remoto ha cambiato identità");
+    const existing = marketplaces(env).find(item => item.name === name);
+    if (existing && existing.source !== source) throw new Error("Un marketplace con questo nome usa una sorgente diversa");
+    let path = prepared.path;
+    if (/^https?:\/\//.test(source) || /^[\w.-]+\/[\w.-]+$/.test(source)) {
+      const root = join(talosConfigDir(env), "marketplace-cache"), target = join(root, name), staging = join(root, ".staging-" + randomUUID()), backup = join(root, ".old-" + randomUUID());
+      mkdirSync(root, { recursive: true, mode: 0o700 }); let files = 0, bytes = 0, swapped = false;
+      try {
+        cpSync(prepared.path, staging, { recursive: true, filter: from => {
+          if (from.split(/[\\/]/).some(part => part === ".git" || part === "node_modules")) return false;
+          const stat = lstatSync(from); if (stat.isSymbolicLink() || ++files > 30000 || (bytes += stat.isFile() ? stat.size : 0) > 200 * 1024 * 1024) throw new Error("Catalogo troppo grande o con collegamenti simbolici");
+          return true;
+        } });
+        signal.throwIfAborted(); if (existsSync(target)) renameSync(target, backup);
+        try { renameSync(staging, target); swapped = true; } catch (error) { if (existsSync(backup)) renameSync(backup, target); throw error; }
+        path = target;
+      } finally { rmSync(staging, { recursive: true, force: true }); if (swapped) rmSync(backup, { recursive: true, force: true }); }
+    }
+    const record = { name, source, path, updatedAt: Date.now(), autoUpdate: existing?.autoUpdate ?? false };
+    updateConfigObject(file(env), current => ({ ...current, marketplaceRecords: { ...object(current["marketplaceRecords"]), [name]: record },
+      marketplaces: [...new Set([...(Array.isArray(current["marketplaces"]) ? current["marketplaces"] as string[] : []), source])] }));
+    return record;
+  } finally { prepared.cleanup(); }
+}
+export function configureMarketplace(env: NodeJS.ProcessEnv, name: string, autoUpdate: boolean | null): void {
+  const record = marketplaces(env).find(item => item.name === name); if (!record) throw new Error("Marketplace non registrato");
+  updateConfigObject(file(env), current => {
+    const records = { ...object(current["marketplaceRecords"]) }; if (autoUpdate === null) delete records[name]; else records[name] = { ...record, autoUpdate };
+    return { ...current, marketplaceRecords: records, ...(autoUpdate === null ? { marketplaces: (Array.isArray(current["marketplaces"]) ? current["marketplaces"] : []).filter(value => value !== record.source) } : {}) };
+  });
+}

@@ -1,0 +1,315 @@
+import { parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
+import { SessionIdError, validateSessionId } from "./session.js";
+export { cliHelp } from "./cli-help.js";
+
+export type CliMode = "tui" | "print" | "rpc" | "doctor" | "work";
+
+export interface ExtensionFlagArg {
+  readonly name: string;
+  readonly value?: string;
+}
+
+export interface CliArgs {
+  readonly mode: CliMode;
+  readonly setup?: "init" | "maintenance";
+  readonly initOnly?: boolean;
+  readonly model?: string;
+  readonly advisor?: string;
+  readonly cwd?: string;
+  readonly addDirs: readonly string[];
+  readonly config?: string;
+  readonly json: boolean;
+  readonly yolo: boolean;
+  readonly dev: boolean;
+  readonly prompt?: string;
+  readonly promptTemplates: readonly string[];
+  readonly skills: readonly string[];
+  readonly noSkills: boolean;
+  readonly approve?: boolean;
+  readonly noApprove?: boolean;
+  readonly sessionId?: string;
+  readonly continueLast?: boolean;
+  readonly resumePicker?: boolean;
+  readonly name?: string;
+  readonly excludeTools: readonly string[];
+  readonly vibeMode?: VibeModeSelection;
+  readonly help: boolean;
+  readonly version: boolean;
+  readonly extensionFlags: readonly ExtensionFlagArg[];
+  readonly workList?: boolean;
+  readonly workScope?: string;
+  readonly workVerify?: string;
+  readonly workMax?: number;
+  readonly workMinutes?: number;
+}
+
+export class CliArgumentError extends Error {
+  readonly exitCode = 2;
+  constructor(message: string) {
+    super(message);
+    this.name = "CliArgumentError";
+  }
+}
+
+interface MutableArgs {
+  mode: CliMode;
+  workList?: boolean;
+  workScope?: string;
+  workVerify?: string;
+  workMax?: number;
+  workMinutes?: number;
+  setup?: "init" | "maintenance";
+  initOnly?: boolean;
+  model?: string;
+  advisor?: string;
+  cwd?: string;
+  addDirs: string[];
+  config?: string;
+  json: boolean;
+  yolo: boolean;
+  dev: boolean;
+  prompt?: string;
+  promptTemplates: string[];
+  skills: string[];
+  noSkills: boolean;
+  approve?: boolean;
+  noApprove?: boolean;
+  sessionId?: string;
+  continueLast?: boolean;
+  resumePicker?: boolean;
+  name?: string;
+  excludeTools: string[];
+  vibeMode?: VibeModeSelection;
+  help: boolean;
+  version: boolean;
+  extensionFlags: ExtensionFlagArg[];
+}
+
+export function parseCliArgs(argv: readonly string[]): CliArgs {
+  const args: MutableArgs = {
+    mode: "tui",
+    json: false,
+    yolo: false,
+    dev: false,
+    addDirs: [],
+    promptTemplates: [],
+    skills: [],
+    noSkills: false,
+    excludeTools: [],
+    help: false,
+    version: false,
+    extensionFlags: [],
+  };
+  const positional: string[] = [];
+  let explicitMode: CliMode | null = null;
+  let afterDoubleDash = false;
+
+  const requireValue = (index: number, flag: string): string => {
+    const value = argv[index + 1];
+    if (!value || value.startsWith("-")) throw new CliArgumentError(`${flag} richiede un valore`);
+    return value;
+  };
+  const requirePositive = (index: number, flag: string): number => {
+    const raw = Number(requireValue(index, flag));
+    if (!Number.isFinite(raw) || raw <= 0) throw new CliArgumentError(`${flag} richiede un numero maggiore di zero`);
+    return Math.trunc(raw);
+  };
+  const setMode = (mode: CliMode, flag: string): void => {
+    if (explicitMode && explicitMode !== mode) {
+      throw new CliArgumentError(`${flag} e la modalita' ${explicitMode} non possono essere usati insieme`);
+    }
+    explicitMode = mode;
+    args.mode = mode;
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]!;
+    if (afterDoubleDash) {
+      positional.push(token);
+      continue;
+    }
+    if (token === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    switch (token) {
+      case "-h":
+      case "--help":
+        args.help = true;
+        break;
+      case "-V":
+      case "--version":
+        args.version = true;
+        break;
+      case "-p":
+      case "--print":
+        setMode("print", token);
+        break;
+      case "--init":
+      case "--init-only":
+      case "--maintenance": {
+        const trigger = token === "--maintenance" ? "maintenance" : "init";
+        if (args.setup && (args.setup !== trigger || args.initOnly !== (token === "--init-only"))) throw new CliArgumentError("Flag di inizializzazione incompatibili");
+        args.setup = trigger; args.initOnly = token === "--init-only";
+        break;
+      }
+      case "--rpc":
+        setMode("rpc", token);
+        break;
+      case "--doctor":
+        setMode("doctor", token);
+        break;
+      case "--work":
+        setMode("work", token);
+        break;
+      case "--work-list":
+        setMode("work", token);
+        args.workList = true;
+        break;
+      case "--work-scope":
+        setMode("work", token);
+        args.workScope = requireValue(i, token);
+        i += 1;
+        break;
+      case "--work-verify":
+        setMode("work", token);
+        args.workVerify = requireValue(i, token);
+        i += 1;
+        break;
+      case "--work-max":
+        setMode("work", token);
+        args.workMax = requirePositive(i, token);
+        i += 1;
+        break;
+      case "--work-minutes":
+        setMode("work", token);
+        args.workMinutes = requirePositive(i, token);
+        i += 1;
+        break;
+      case "--json":
+        args.json = true;
+        break;
+      case "--yolo":
+        args.yolo = true;
+        break;
+      case "--dev":
+        args.dev = true;
+        break;
+      case "-m":
+      case "--model":
+        args.model = requireValue(i, token);
+        i += 1;
+        break;
+      case "--advisor":
+        args.advisor = requireValue(i, token);
+        i += 1;
+        break;
+      case "-C":
+      case "--cwd":
+        args.cwd = requireValue(i, token);
+        i += 1;
+        break;
+      case "--add-dir":
+        args.addDirs.push(requireValue(i, token));
+        i += 1;
+        break;
+      case "--config":
+        args.config = requireValue(i, token);
+        i += 1;
+        break;
+      case "--prompt-template":
+        args.promptTemplates.push(requireValue(i, token));
+        i += 1;
+        break;
+      case "--skill":
+        args.skills.push(requireValue(i, token));
+        i += 1;
+        break;
+      case "--no-skills":
+        args.noSkills = true;
+        break;
+      case "--approve":
+        args.approve = true;
+        break;
+      case "--no-approve":
+        args.noApprove = true;
+        break;
+      case "--session-id":
+        args.sessionId = requireValue(i, token);
+        i += 1;
+        break;
+      case "-c":
+      case "--continue":
+        args.continueLast = true;
+        break;
+      case "--resume": {
+        const next = argv[i + 1];
+        if (next && !next.startsWith("-")) {
+          args.sessionId = next;
+          i += 1;
+        } else {
+          args.resumePicker = true;
+        }
+        break;
+      }
+      case "--name":
+        args.name = requireValue(i, token);
+        i += 1;
+        break;
+      case "--exclude-tools":
+        args.excludeTools.push(...requireValue(i, token).split(",").map((value) => value.trim()).filter(Boolean));
+        i += 1;
+        break;
+      case "--vibe":
+      case "--mode": {
+        const raw = requireValue(i, token);
+        const parsed = parseVibeMode(raw);
+        if (!parsed) throw new CliArgumentError(`modalita' vibe sconosciuta: ${raw}`);
+        args.vibeMode = parsed;
+        i += 1;
+        break;
+      }
+      default: {
+        if (token.startsWith("--")) {
+          const eq = token.indexOf("=");
+          args.extensionFlags.push(eq > 2
+            ? { name: token.slice(0, eq), value: token.slice(eq + 1) }
+            : { name: token });
+        } else if (token.startsWith("-")) {
+          throw new CliArgumentError(`flag sconosciuto: ${token}`);
+        } else {
+          positional.push(token);
+        }
+      }
+    }
+  }
+
+  if (args.help || args.version) return Object.freeze({ ...args });
+  if (args.setup && !args.initOnly && args.mode !== "print") throw new CliArgumentError("--init e --maintenance richiedono --print");
+  if (args.initOnly && args.mode !== "tui") throw new CliArgumentError("--init-only non può essere combinato con altre modalità");
+  if (args.sessionId) {
+    try {
+      args.sessionId = validateSessionId(args.sessionId);
+    } catch (err) {
+      if (err instanceof SessionIdError) throw new CliArgumentError(err.message);
+      throw err;
+    }
+  }
+  if (args.approve && args.noApprove) throw new CliArgumentError("--approve e --no-approve sono incompatibili");
+  if (args.continueLast && (args.sessionId || args.resumePicker)) {
+    throw new CliArgumentError("--continue non puo' essere combinato con --resume/--session-id");
+  }
+  if (args.resumePicker && args.mode !== "tui") {
+    throw new CliArgumentError("--resume senza id richiede la TUI");
+  }
+  if (args.json && args.mode === "tui") {
+    throw new CliArgumentError("--json richiede --print, --rpc, --doctor o --work");
+  }
+  if (positional.length) {
+    if (args.mode !== "print") {
+      throw new CliArgumentError("un prompt posizionale richiede --print (-p)");
+    }
+    args.prompt = positional.join(" ");
+  }
+  return Object.freeze({ ...args });
+}

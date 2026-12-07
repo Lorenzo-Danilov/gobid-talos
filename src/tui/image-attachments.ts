@@ -1,0 +1,164 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, isAbsolute, resolve } from "node:path";
+import type { ImagePart } from "../core/types.js";
+import { isImageDataUri, isImagePath, parseImageDataUri, unquotePath } from "./images.js";
+import { IMAGE_REF } from "./attachment-refs.js";
+
+const MIME_BY_EXT: Readonly<Record<string, string>> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+
+export interface ImageAttachment {
+  readonly index: number;
+  readonly ref: string;
+  readonly kind: "file" | "data";
+  readonly path?: string;
+  readonly bytes?: Buffer;
+  readonly mime?: string;
+  readonly label: string;
+}
+
+export function detectImageSource(
+  raw: string,
+  cwd: string,
+): { kind: "data"; bytes: Buffer; mime: string } | { kind: "file"; path: string } | null {
+  const s = raw.trim();
+  if (!s) return null;
+  if (isImageDataUri(s)) {
+    const parsed = parseImageDataUri(s);
+    return parsed ? { kind: "data", bytes: parsed.bytes, mime: parsed.mime } : null;
+  }
+  const candidate = unquotePath(s);
+  if (!isImagePath(candidate)) return null;
+  const abs = isAbsolute(candidate) ? candidate : resolve(cwd, candidate);
+  try {
+    if (existsSync(abs) && statSync(abs).isFile()) return { kind: "file", path: abs };
+  } catch {
+  }
+  return null;
+}
+
+export class ImageRegistry {
+  private readonly items: ImageAttachment[] = [];
+  private seq = 0;
+
+  addFile(path: string, label?: string): ImageAttachment {
+    const index = ++this.seq;
+    const att: ImageAttachment = {
+      index,
+      ref: `[Image #${index}]`,
+      kind: "file",
+      path,
+      label: label || basename(path),
+    };
+    this.items.push(att);
+    return att;
+  }
+
+  addData(bytes: Buffer, mime: string, label?: string): ImageAttachment {
+    const index = ++this.seq;
+    const att: ImageAttachment = {
+      index,
+      ref: `[Image #${index}]`,
+      kind: "data",
+      bytes,
+      mime,
+      label: label || "incollata",
+    };
+    this.items.push(att);
+    return att;
+  }
+
+  add(src: { kind: "data"; bytes: Buffer; mime: string } | { kind: "file"; path: string }): ImageAttachment {
+    return src.kind === "file" ? this.addFile(src.path) : this.addData(src.bytes, src.mime);
+  }
+
+  get(index: number): ImageAttachment | undefined {
+    return this.items.find((a) => a.index === index);
+  }
+
+  resolveRef(ref: string): ImageAttachment | undefined {
+    const m = new RegExp(IMAGE_REF, "i").exec(ref);
+    return m ? this.get(Number(m[1])) : undefined;
+  }
+
+  all(): readonly ImageAttachment[] {
+    return this.items;
+  }
+
+  imagePartsFor(text: string, opts: { maxTotalBytes?: number } = {}): readonly ImagePart[] {
+    const maxTotal = opts.maxTotalBytes ?? 16 * 1024 * 1024;
+    const parts: ImagePart[] = [];
+    const seen = new Set<number>();
+    let used = 0;
+    for (const idx of findImageRefs(text)) {
+      if (seen.has(idx)) continue;
+      seen.add(idx);
+      const att = this.get(idx);
+      if (!att) throw new Error(`Allegato img #${idx} non disponibile in questa chat. Incolla nuovamente l'immagine.`);
+      let bytes: Buffer | undefined;
+      let mime = att.mime;
+      if (att.kind === "data") {
+        bytes = att.bytes;
+      } else if (att.path) {
+        try {
+          bytes = readFileSync(att.path);
+        } catch {
+          throw new Error(`Allegato ${att.ref} non leggibile. Il file potrebbe essere stato spostato: incolla nuovamente l'immagine.`);
+        }
+        mime = mime || MIME_BY_EXT[extname(att.path).toLowerCase()] || "image/png";
+      }
+      if (!bytes || !bytes.length) throw new Error(`Allegato ${att.ref} vuoto. Incolla nuovamente l'immagine.`);
+      if (used + bytes.length > maxTotal) throw new Error(`Allegati oltre il limite di ${Math.round(maxTotal / 1024 / 1024)} MB. Riduci le dimensioni o invia meno immagini insieme.`);
+      used += bytes.length;
+      parts.push({
+        type: "image",
+        data: bytes.toString("base64"),
+        mime: mime || "image/png",
+        source: att.ref,
+      });
+    }
+    return parts;
+  }
+
+  get count(): number {
+    return this.items.length;
+  }
+
+  clear(): void {
+    this.items.length = 0;
+    this.seq = 0;
+  }
+}
+
+function basename(p: string): string {
+  const parts = p.split(/[\\/]/);
+  return parts[parts.length - 1] || p;
+}
+
+export function findImageRefs(text: string): number[] {
+  const out: number[] = [];
+  const re = new RegExp(IMAGE_REF, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) out.push(Number(m[1]));
+  return out;
+}
+
+export function imageTokenSpanAt(
+  text: string,
+  cursor: number,
+): { start: number; end: number; index: number } | null {
+  const re = new RegExp(IMAGE_REF, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const start = m.index;
+    const end = m.index + m[0].length;
+    if (cursor > start && cursor <= end) return { start, end, index: Number(m[1]) };
+  }
+  return null;
+}

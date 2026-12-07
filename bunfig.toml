@@ -1,0 +1,4 @@
+[test]
+# Ogni processo di test usa una HOME e una TALOS_CONFIG_DIR temporanee: i test
+# non devono mai scrivere nella ~/.talos reale dell'utente.
+preload = ["./test/setup/isolamento-config.ts"]

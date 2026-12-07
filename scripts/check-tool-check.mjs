@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { ToolRegistry } from "../dist/tools/registry.js";
+import { invokeToolCall } from "../dist/core/tool-executor.js";
+import { modToolCheck } from "../dist/tools/mod-tool-check.js";
+
+const tools = new ToolRegistry(), life = new AbortController();
+let effects = 0;
+tools.register({ name: "fixture_effect", description: "smoke", schema: { type: "object" }, handler: async () => { effects++; return "done"; } });
+tools.register(modToolCheck, true);
+tools.middleware.register("tool.check", input => ({ decision: input.input.blocked ? "deny" : "allow", reason: "smoke policy" }), { plugin: "smoke", signal: life.signal });
+const context = { cwd: process.cwd(), tools, sessionId: "smoke", signal: life.signal, confirm: async () => true };
+const query = await invokeToolCall({ type: "tool_call", id: "query", name: "tool_check", input: { tool: "fixture_effect", input: { blocked: true } } }, context);
+assert.equal(query.isError, false);
+assert.equal(JSON.parse(query.output).decision, "deny");
+assert.equal(effects, 0);
+const call = { type: "tool_call", id: "actual", name: "fixture_effect", input: { blocked: true } };
+assert.equal((await invokeToolCall(call, context)).isError, true);
+assert.equal(effects, 0);
+assert.equal((await invokeToolCall({ ...call, input: {} }, { ...context, permissionDecision: () => "deny" })).isError, true);
+assert.equal(effects, 0);
+assert.equal((await invokeToolCall({ ...call, input: {} }, context)).isError, false);
+assert.equal(effects, 1);
+life.abort();
+console.log("PASS compiled Node permission query, policy refusal and native deny enforcement");

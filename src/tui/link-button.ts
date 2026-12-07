@@ -1,0 +1,100 @@
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { terminalWidth } from "./terminal-text.js";
+import { tokenAnsi, type ThemeSpec } from "./theme.js";
+
+export interface LinkButton { readonly row: number; readonly start: number; readonly end: number; readonly href: string }
+export interface ButtonPalette { readonly face: string; readonly hover: string; readonly error: string }
+const DEFAULT_PALETTE: ButtonPalette = {
+  face: "\x1b[24m\x1b[48;2;40;42;54m\x1b[38;2;235;237;242m",
+  hover: "\x1b[24m\x1b[48;2;255;255;255m\x1b[38;2;0;0;0m\x1b[1m",
+  error: "\x1b[24m\x1b[48;2;24;26;31m\x1b[38;2;255;118;118m",
+};
+
+export function buttonPalette(spec: ThemeSpec | undefined): ButtonPalette {
+  if (!spec) return DEFAULT_PALETTE;
+  return {
+    face: "\x1b[24m" + tokenAnsi(spec, "selectedBg", true) + tokenAnsi(spec, "accent"),
+    hover: "\x1b[24m" + tokenAnsi(spec, "accent", true) + tokenAnsi(spec, "background") + "\x1b[1m",
+    error: "\x1b[24m" + tokenAnsi(spec, "toolErrorBg", true) + tokenAnsi(spec, "error"),
+  };
+}
+
+export function buttonFace(text: string, palette: ButtonPalette = DEFAULT_PALETTE): string {
+  return palette.face + "[ " + text.replace(/\x1b\[[0-9;:]*m/g, "").trim() + " ]\x1b[0m";
+}
+
+export function errorFace(text: string, width: number, palette: ButtonPalette = DEFAULT_PALETTE): string {
+  const plain = text.replace(/\x1b\[[0-9;:]*m/g, "");
+  return palette.error + plain + " ".repeat(Math.max(0, width - terminalWidth(plain))) + "\x1b[0m";
+}
+
+const PANEL_LINK = "talos-tasks:";
+
+export function styleBefore(text: string): string {
+  let active = "";
+  for (const [code] of text.matchAll(/\x1b\[[0-9;:]*m/g)) active = code === "\x1b[0m" || code === "\x1b[m" ? "" : active + code;
+  return active;
+}
+
+export function renderLinkButtons(rows: readonly string[], pointer?: { x: number; y: number }, palette: ButtonPalette = DEFAULT_PALETTE): { rows: string[]; links: LinkButton[] } {
+  const links: LinkButton[] = [];
+  const painted = rows.map((row, index) => {
+    const pattern = /\x1b\]8;[^;]*;([^\x1b\x07]*)(?:\x1b\\|\x07)([\s\S]*?)\x1b\]8;;(?:\x1b\\|\x07)/g;
+    return row.replace(pattern, (whole: string, href: string, label: string, offset: number) => {
+      if (!href) return whole;
+      const start = terminalWidth(row.slice(0, offset)) + 1;
+      const end = start + terminalWidth(label) - 1;
+      links.push({ row: index + 1, start, end, href });
+      const active = pointer?.y === index + 1 && pointer.x >= start && pointer.x <= end;
+      const context = styleBefore(row.slice(0, offset));
+      if (href.startsWith(PANEL_LINK) && !active) return label + "\x1b[0m" + context;
+      const code = active ? palette.hover : palette.face;
+      return code + label.replace(/\x1b\[[0-9;:]*m/g, "") + "\x1b[0m" + context;
+    });
+  });
+  return { rows: painted, links };
+}
+
+export function linkOpenCommand(href: string, platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env): { command: string; args: string[] } | undefined {
+  let url: URL;
+  try { url = new URL(href); } catch { return undefined; }
+  if (!["http:", "https:", "mailto:", "file:"].includes(url.protocol)) return undefined;
+  let target = href;
+  const wsl = platform === "linux" && !!(env["WSL_DISTRO_NAME"] || env["WSL_INTEROP"]);
+  if (url.protocol === "file:" && (wsl || platform === "win32")) {
+    if (wsl) {
+      let path: string;
+      try { path = fileURLToPath(url); } catch { return undefined; }
+      target = /^\/mnt\/[a-z]\//i.test(path) ? path[5]!.toUpperCase() + ":\\" + path.slice(7).replace(/\//g, "\\")
+        : `\\\\wsl.localhost\\${env["WSL_DISTRO_NAME"] || "Ubuntu"}${path.replace(/\//g, "\\")}`;
+    } else {
+      const path = decodeURIComponent(url.pathname).replace(/\//g, "\\");
+      target = url.hostname ? `\\\\${url.hostname}${path}` : path.replace(/^\\(?=[a-z]:)/i, "");
+    }
+  }
+  if (platform === "win32" || wsl) {
+    const data = Buffer.from(target, "utf8").toString("base64");
+    const script = "$ErrorActionPreference = 'Stop'; $target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"
+      + data + "')); Start-Process -FilePath $target -ErrorAction Stop";
+    return { command: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")] };
+  }
+  return { command: platform === "darwin" ? "open" : "xdg-open", args: [target] };
+}
+
+export async function openLinkButton(href: string): Promise<boolean> {
+  const spec = linkOpenCommand(href);
+  if (!spec) return false;
+  return new Promise(resolve => {
+    const child = spawn(spec.command, spec.args, { shell: false, stdio: "ignore", windowsHide: true });
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(ok);
+    };
+    const timer = setTimeout(() => { child.kill(); finish(false); }, 8000);
+    child.once("error", () => finish(false));
+    child.once("close", code => finish(code === 0));
+  });
+}

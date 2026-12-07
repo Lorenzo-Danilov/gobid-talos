@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { SessionStartEffects } from "../src/hooks/session-start.js";
+import { hookOutcome } from "../src/hooks/output.js";
+import { ExtensionHost } from "../src/extensions/loader.js";
+import { ToolRegistry } from "../src/tools/registry.js";
+import { runtimeEvents } from "../src/core/runtime-events.js";
+
+test("SessionStart reloads skills, watches authorized files and retains hook provenance", async t=>{
+ const root=mkdtempSync(join(tmpdir(),'session-effects-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const file=join(root,'watched');writeFileSync(file,'first');const host=new ExtensionHost(new ToolRegistry(),root);
+ let reloads=0;const changed:string[]=[];host.publicApi().on('lifecycle',e=>{if(e.event==='FileChanged')changed.push(String(e.data.path))});
+ const effects=new SessionStartEffects({cwd:()=>root,roots:()=>[],session:()=> 'effect-session',empty:()=>true,reloadSkills:()=>{reloads++},host});t.after(()=>effects.close());
+ const signal=new AbortController().signal;
+ const outcome=hookOutcome({hookSpecificOutput:{hookEventName:'SessionStart',reloadSkills:true,watchPaths:[file],initialUserMessage:'Inspect the workspace'}},'SessionStart')!;
+ await effects.apply(outcome,{session_id:'effect-session',source:'startup'},signal);assert.equal(reloads,1);
+ const pending=runtimeEvents.drain('effect-session');assert.equal(pending[0]?.source,'hook');assert.equal((pending[0]?.data as Record<string,unknown>).initialUserMessage,'Inspect the workspace');
+ writeFileSync(file,'changed');
+ for(let i=0;i<20&&!changed.length;i++)await new Promise(r=>setTimeout(r,20));
+ assert.deepEqual(changed,[file]);effects.reset();writeFileSync(file,'after-reset');await new Promise(r=>setTimeout(r,80));assert.deepEqual(changed,[file]);
+ await assert.rejects(effects.apply(outcome,{session_id:'another-session'},signal),/dedicato/);
+ assert.throws(()=>hookOutcome({hookSpecificOutput:{watchPaths:[false]}},'SessionStart'),/watchPaths/);
+ assert.throws(()=>hookOutcome({hookSpecificOutput:{reloadSkills:'yes'}},'SessionStart'),/reloadSkills/);
+ effects.close();await assert.rejects(effects.apply(outcome,{session_id:'effect-session'},signal),/chiusa/);
+});
+
+test("CwdChanged replaces a full watcher set without counting retired paths, preserves overlaps and accepts an empty set", async t=>{
+ const root=mkdtempSync(join(tmpdir(),'cwd-effects-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const files=Array.from({length:65},(_,i)=>join(root,String(i)));for(const file of files)writeFileSync(file,'initial');
+ const changed:string[]=[],host=new ExtensionHost(new ToolRegistry(),root);
+ host.publicApi().on('lifecycle',e=>{if(e.event==='FileChanged')changed.push(String(e.data.path));});
+ const effects=new SessionStartEffects({cwd:()=>root,roots:()=>[],session:()=> 'cwd-effects',empty:()=>false,reloadSkills:()=>{},host});t.after(()=>effects.close());
+ const signal=new AbortController().signal;
+ const apply=(paths:string[],source='cwd_changed')=>effects.apply({sessionStart:{watchPaths:paths}},{session_id:'cwd-effects',source},signal);
+ await apply(files.slice(0,64),'startup');
+ await assert.rejects(apply([files[64]!],'startup'),/64/);
+ await apply(files.slice(1));
+ writeFileSync(files[0]!,'retired');writeFileSync(files[1]!,'retained');writeFileSync(files[64]!,'new');
+ for(let i=0;i<40&&changed.length<2;i++)await new Promise(r=>setTimeout(r,20));
+ assert.deepEqual([...changed].sort(),[files[1]!,files[64]!].sort());
+ await assert.rejects(apply([join(root,'missing-parent','file')]),/ENOENT/);
+ changed.length=0;writeFileSync(files[64]!,'still watched');
+ for(let i=0;i<40&&!changed.length;i++)await new Promise(r=>setTimeout(r,20));
+ assert.deepEqual(changed,[files[64]!]);
+ await apply([]);changed.length=0;writeFileSync(files[64]!,'unwatched');
+ await new Promise(r=>setTimeout(r,100));assert.deepEqual(changed,[]);
+});

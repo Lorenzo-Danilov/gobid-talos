@@ -1,0 +1,11 @@
+export { CoworkManager, localIdentity } from "./manager.js";
+export type { CoworkIdentity, ManagerOptions } from "./manager.js";
+export { CoworkStore, defaultCoworkDir, withLock } from "./store.js";
+export { CoworkSyncChannel } from "./sync.js";
+export { CoworkEngine } from "./engine-bridge.js";
+export type { ConfirmFn, EngineRunHandle } from "./engine-bridge.js";
+export { createCoworkIpc, agentChannel, syncChannel } from "./ipc.js";
+export type { CoworkIpcApi, CoworkIpcMethod, CoworkIpcBridge, IpcPush, AgentPush } from "./ipc.js";
+export { createCoworkClient } from "./client.js";
+export type { CoworkClient, IpcTransport } from "./client.js";
+export * from "./types.js";

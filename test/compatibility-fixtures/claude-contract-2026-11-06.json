@@ -1,0 +1,171 @@
+{
+  "referenceDate": "2026-11-06",
+  "retrievedDate": "2026-11-07",
+  "historicalSnapshot": false,
+  "description": "Offline contract fixtures derived from the live official docs; not an execution of Claude Code or a historical release benchmark.",
+  "sources": [
+    "https://code.claude.com/docs/en/hooks",
+    "https://code.claude.com/docs/en/skills",
+    "https://code.claude.com/docs/en/mcp",
+    "https://code.claude.com/docs/en/plugins-reference"
+  ],
+  "hookEvents": [
+    {
+      "event": "SessionStart",
+      "supported": true
+    },
+    {
+      "event": "Setup",
+      "supported": true
+    },
+    {
+      "event": "InstructionsLoaded",
+      "supported": true
+    },
+    {
+      "event": "UserPromptSubmit",
+      "supported": true
+    },
+    {
+      "event": "UserPromptExpansion",
+      "supported": true
+    },
+    {
+      "event": "MessageDisplay",
+      "supported": true
+    },
+    {
+      "event": "PreToolUse",
+      "supported": true
+    },
+    {
+      "event": "PermissionRequest",
+      "supported": true
+    },
+    {
+      "event": "PostToolUse",
+      "supported": true
+    },
+    {
+      "event": "PostToolUseFailure",
+      "supported": true
+    },
+    {
+      "event": "PostToolBatch",
+      "supported": true
+    },
+    {
+      "event": "PermissionDenied",
+      "supported": true
+    },
+    {
+      "event": "Notification",
+      "supported": true
+    },
+    {
+      "event": "SubagentStart",
+      "supported": true
+    },
+    {
+      "event": "SubagentStop",
+      "supported": true
+    },
+    {
+      "event": "TaskCreated",
+      "supported": true
+    },
+    {
+      "event": "TaskCompleted",
+      "supported": true
+    },
+    {
+      "event": "Stop",
+      "supported": true
+    },
+    {
+      "event": "StopFailure",
+      "supported": true
+    },
+    {
+      "event": "TeammateIdle",
+      "supported": true
+    },
+    {
+      "event": "ConfigChange",
+      "supported": true
+    },
+    {
+      "event": "CwdChanged",
+      "supported": true
+    },
+    {
+      "event": "DirectoryAdded",
+      "supported": true
+    },
+    {
+      "event": "FileChanged",
+      "supported": true
+    },
+    {
+      "event": "WorktreeCreate",
+      "supported": true
+    },
+    {
+      "event": "WorktreeRemove",
+      "supported": true
+    },
+    {
+      "event": "PreCompact",
+      "supported": true
+    },
+    {
+      "event": "PostCompact",
+      "supported": true
+    },
+    {
+      "event": "PreModelSwitch",
+      "supported": true
+    },
+    {
+      "event": "PostModelSwitch",
+      "supported": true
+    },
+    {
+      "event": "SessionEnd",
+      "supported": true
+    },
+    {
+      "event": "Elicitation",
+      "supported": true
+    },
+    {
+      "event": "ElicitationResult",
+      "supported": true
+    }
+  ],
+  "pluginFiles": {
+    ".claude-plugin/plugin.json": "{\"name\": \"contract-plugin\", \"version\": \"1.0.0\", \"description\": \"Offline compatibility fixture\"}",
+    "skills/audit/SKILL.md": "---\nname: audit\ndescription: Read-only audit\nallowed-tools: [Read, Grep]\ndisable-model-invocation: true\nuser-invocable: true\ncontext: fork\nagent: Explore\neffort: high\n---\nAudit $ARGUMENTS\n",
+    "hooks/hooks.json": "{\"hooks\": {\"PreToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"exit 0\"}]}]}}",
+    ".mcp.json": "{\"mcpServers\": {\"fixture\": {\"command\": \"node\", \"args\": [\"server.js\"]}}}"
+  },
+  "prompt": {
+    "server": "company.api",
+    "name": "inspect",
+    "arguments": [
+      {
+        "name": "path",
+        "required": true
+      },
+      {
+        "name": "mode",
+        "required": false
+      }
+    ],
+    "rawArguments": "src concise",
+    "expectedArguments": {
+      "path": "src",
+      "mode": "concise"
+    }
+  }
+}

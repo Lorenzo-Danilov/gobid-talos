@@ -1,0 +1,216 @@
+import {LiveModelsProvider,awaitModelDiscovery} from "./provider-models.js";
+import { loadCustomProviders } from "../core/custom-providers.js";
+import type { Provider } from "../core/types.js";
+import { AnthropicProvider } from "./anthropic.js";
+import { AnthropicOAuthProvider } from "./anthropic-oauth.js";
+import { OpenAIOAuthProvider } from "./openai-oauth.js";
+import { OpenAICompatProvider } from "./openai-compat.js";
+import { readClaudeCreds, readCodexCreds } from "./oauth-store.js";
+import { GeminiOAuthProvider, readGeminiCreds } from "./gemini-oauth.js";
+import { cachedCliModels } from "./cli-models.js";
+import { readOpenRouterCreds } from "./openrouter-auth.js";
+import { PROVIDER_CATALOG } from "./catalog.js";
+import { retryConfigFromEnv, withRetry } from "./retry.js";
+import { withLoopGuard,LoopGuardProvider } from "./degeneration.js";
+
+export interface Resolved {
+  readonly provider: Provider;
+  readonly modelId: string;
+}
+
+export interface ParsedModelId {
+  readonly provider?: string;
+  readonly vendor?: string;
+  readonly model: string;
+  readonly modelId?: string;
+}
+
+export function parseModelId(model: string): ParsedModelId {
+  const raw = typeof model === "string" ? model.trim() : "";
+  const segments = raw.split("/").map((s) => s.trim()).filter(Boolean);
+  if (segments.length <= 1) {
+    return { model: segments[0] ?? "" };
+  }
+  const provider = segments[0]!;
+  const lastModel = segments[segments.length - 1]!;
+  const modelId = segments.slice(1).join("/");
+  if (segments.length === 2) {
+    return { provider, model: lastModel, modelId };
+  }
+  const vendor = segments[1]!;
+  return { provider, vendor, model: lastModel, modelId };
+}
+
+export class ProviderRegistry {
+  private readonly providers = new Map<string, Provider>();
+
+  register(provider: Provider): void {
+    const current=provider instanceof LoopGuardProvider&&provider.underlyingProvider() instanceof LiveModelsProvider;
+    this.providers.set(provider.id,current?provider:withLoopGuard(provider.listModels?new LiveModelsProvider(provider):provider));
+  }
+
+  async refreshModels(options:{signal?:AbortSignal;force?:boolean}={}):Promise<void>{
+    const signal=options.signal??AbortSignal.timeout(20000);
+    await awaitModelDiscovery(Promise.allSettled(this.list().map(provider=>Promise.resolve().then(()=>provider.listModels?.(signal,{force:options.force})))),signal);
+    signal.throwIfAborted();
+  }
+
+  remove(id: string): boolean {
+    return this.providers.delete(id);
+  }
+
+  get(id: string): Provider | undefined {
+    return this.providers.get(id);
+  }
+
+  list(): readonly Provider[] {
+    return [...this.providers.values()];
+  }
+
+  has(): boolean {
+    return this.providers.size > 0;
+  }
+
+  resolve(model: string): Resolved | null {
+    const parsed = parseModelId(model);
+    if (parsed.provider && parsed.modelId) {
+      const provider = this.providers.get(parsed.provider);
+      if (provider) return { provider, modelId: parsed.modelId };
+    }
+    for (const p of this.providers.values()) {
+      if (p.models.includes(model)) return { provider: p, modelId: model };
+      if (p.models.includes(parsed.model)) return { provider: p, modelId: parsed.model };
+    }
+    if (/^(opus|sonnet|haiku)$/.test(model)) {
+      for (const provider of this.providers.values()) {
+        const candidates = provider.models.filter(name => new RegExp(`(?:^|/)claude-${model}(?:-|$)`).test(name))
+          .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+        if (candidates[0]) return { provider, modelId: candidates[0] };
+      }
+    }
+    return null;
+  }
+
+  firstAvailableModel(): string | null {
+    const priority = ["claude-code", "anthropic", "openai", "openrouter"];
+    const ordered = [...this.providers.values()].sort((a, b) => {
+      const ia = priority.indexOf(a.id);
+      const ib = priority.indexOf(b.id);
+      return (ia < 0 ? priority.length : ia) - (ib < 0 ? priority.length : ib);
+    });
+    for (const p of ordered) {
+      const first = p.models[0];
+      if (first) return `${p.id}/${first}`;
+    }
+    return null;
+  }
+}
+
+export function resolveStartupModel(
+  registry: ProviderRegistry,
+  desired: string,
+): { readonly model: string; readonly fellBack: boolean } {
+  if (desired && registry.resolve(desired)) return { model: desired, fellBack: false };
+  const fallback = registry.firstAvailableModel();
+  if (fallback) return { model: fallback, fellBack: true };
+  return { model: desired, fellBack: false };
+}
+
+function localBase(env: NodeJS.ProcessEnv, envName: string, fallback: string): string {
+  const raw = String(env[envName] ?? "").trim();
+  if (!raw) return fallback;
+  return /\/v\d+\/?$/.test(raw) ? raw.replace(/\/$/, "") : `${raw.replace(/\/$/, "")}/v1`;
+}
+
+function providerEnvKey(env: NodeJS.ProcessEnv, id: string): string {
+  const norm = id.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  return String(env[`TALOS_${norm}_API_KEY`] ?? "").trim();
+}
+export function providerEnvKeys(env: NodeJS.ProcessEnv, id: string): string[] {
+  const norm = id.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  const primary = providerEnvKey(env, id);
+  const raw = String(env[`TALOS_${norm}_API_KEYS`] ?? "").trim();
+  let values: string[] = [];
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) values = parsed.map((item) => String(item ?? "").trim()).filter(Boolean);
+    } catch {
+      values = raw.split(/[\r\n,;]+/).map((item) => item.trim()).filter(Boolean);
+    }
+  }
+  return [...new Set([primary, ...values].filter(Boolean))];
+}
+function providerEnvBaseUrl(env: NodeJS.ProcessEnv, id: string): string {
+  const norm = id.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  return String(env[`TALOS_${norm}_BASE_URL`] ?? "").trim();
+}
+
+export function proxyUrl(env: NodeJS.ProcessEnv): string | undefined {
+  const v = String(env["TALOS_HTTP_PROXY"] ?? env["HTTPS_PROXY"] ?? env["HTTP_PROXY"] ?? "").trim();
+  return v || undefined;
+}
+
+export function parseCustomModels(env: NodeJS.ProcessEnv): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const pair of String(env["TALOS_CUSTOM_MODELS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    const sep = pair.indexOf(":");
+    if (sep <= 0) continue;
+    const provider = pair.slice(0, sep).trim();
+    const model = pair.slice(sep + 1).trim();
+    if (!model) continue;
+    out.set(provider, [...(out.get(provider) ?? []), model]);
+  }
+  return out;
+}
+
+export interface RegistryOptions {
+  readonly detectOAuth?: boolean;
+}
+
+export function defaultRegistry(
+  env: NodeJS.ProcessEnv,
+  opts: RegistryOptions = {},
+): ProviderRegistry {
+  const reg = new ProviderRegistry();
+  const customModels = parseCustomModels(env);
+  const retry = retryConfigFromEnv(env);
+  const add = (p: Provider): void => reg.register(withRetry(p, retry));
+  for (const spec of PROVIDER_CATALOG) {
+    const extraModels = customModels.get(spec.id) ?? [];
+    if (spec.kind === "anthropic") {
+      const key = providerEnvKey(env, spec.id) || String(env[spec.envKey] ?? "").trim();
+      if (key) add(new AnthropicProvider(key));
+      continue;
+    }
+    const scopedKeys = providerEnvKeys(env, spec.id);
+    const scopedKey = scopedKeys[0] ?? "";
+    let key = scopedKey || (spec.envKey ? String(env[spec.envKey] ?? "").trim() : "");
+    if (!key && spec.id === "openrouter" && env["TALOS_NO_GLOBAL_CONFIG"] !== "1") {
+      key = readOpenRouterCreds(env)?.apiKey ?? "";
+    }
+    if (spec.envKey && !key) continue;
+    const baseUrl = providerEnvBaseUrl(env, spec.id)
+      || (spec.baseUrlEnv ? localBase(env, spec.baseUrlEnv, spec.defaultBaseUrl ?? "") : (spec.baseUrl ?? ""));
+    if (spec.optionalEndpoint && !baseUrl) continue;
+    const keyInput = spec.id === "openrouter" && scopedKeys.length > 1 ? scopedKeys : key;
+    add(new OpenAICompatProvider(spec.id, spec.label, baseUrl, keyInput, [...spec.models, ...extraModels]));
+  }
+  for (const provider of loadCustomProviders(env)) {
+    add(new OpenAICompatProvider(provider.id, provider.label, providerEnvBaseUrl(env, provider.id) || provider.baseUrl,
+      providerEnvKey(env, provider.id) || provider.apiKey, provider.models));
+  }
+  if (opts.detectOAuth !== false) {
+    const claude = readClaudeCreds(env);
+    if (claude) add(new AnthropicOAuthProvider(claude, env, undefined, cachedCliModels("claude", env,{allowStale:true})));
+    if (env["TALOS_DISABLE_GEMINI_OAUTH"] !== "1") {
+      const gemini = readGeminiCreds(env);
+      if (gemini) add(new GeminiOAuthProvider(gemini, env));
+    }
+    if (env["TALOS_DISABLE_CHATGPT_OAUTH"] !== "1") {
+      const codex = readCodexCreds(env);
+      if (codex) add(new OpenAIOAuthProvider(codex, env, undefined, cachedCliModels("codex", env,{allowStale:true})));
+    }
+  }
+  return reg;
+}

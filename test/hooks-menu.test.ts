@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { stdin, stdout } from "node:process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { bootstrap } from "../src/core/bootstrap.js";
+import type { InputControl } from "../src/tui/repl.js";
+import { showHooksMenu } from "../src/tui/hooks-menu.js";
+import { makeTheme } from "../src/tui/branding.js";
+import { DEFAULT_UI } from "../src/core/config.js";
+import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { plainText } from "../src/tui/terminal-text.js";
+import { builtinNames, slashCommandSuggestions } from "../src/tui/commands.js";
+import type { PanelInputOptions } from "../src/tui/input-panel.js";
+
+test("/hook is a full panel with a creation wizard and immediate enable/disable controls", async t => {
+  const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true], [stdin, "setRawMode", () => stdin],
+    [stdin, "resume", () => stdin], [stdout, "rows", 32], [stdout, "write", () => true]];
+  const saved = overrides.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+  for (const [target, key, value] of overrides) Object.defineProperty(target, key, { configurable: true, value });
+  t.after(() => overrides.forEach(([target, key], index) => saved[index] ? Object.defineProperty(target, key, saved[index]!) : Reflect.deleteProperty(target, key)));
+  const cwd = mkdtempSync(join(tmpdir(), "talos-hooks-ui-"));
+  const harness = await bootstrap({ cwd, env: { ...process.env, TALOS_CONFIG_DIR: join(cwd, "config"), TALOS_NO_GLOBAL_CONFIG: "0", TALOS_DEFAULT_TRUST: "deny", TALOS_WORKSPACE_SESSIONS: "0", TALOS_MODELS_DEV: "0", TALOS_COMPUTER_USE: "0" } });
+  const controller = new AbortController(); t.after(() => { controller.abort(); harness.dispose?.(); });
+  let frame: string[] = []; const answers = ["ui-hook", "Guard Bash", "Bash", "exit 0", "", "30"];
+  const fields: PanelInputOptions[] = [];
+  const ctl = { pause() {}, resume() {}, setStatus() {}, refresh() {}, write() { assert.fail("hook panels never write into chat"); },
+    setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async (_label: string, options: PanelInputOptions) => { fields.push(options); return answers.shift() ?? null; } } as unknown as InputControl;
+  const common = { harness, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal };
+  const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
+  const empty = showHooksMenu(common); assert.equal(frame.length, 31); assert.equal(plainText(frame[0]!).trim(), "/hook");
+  assert.match(plainText(frame.join("\n")), /Crea hook/); await press("\x03"); await empty;
+  const creating = showHooksMenu({ ...common, args: "create" }); await new Promise(resolve => setImmediate(resolve));
+  assert.match(plainText(frame.join("\n")), /Progetto/); await press("\r");
+  assert.equal(fields[0]!.placeholder, "check-before-write");
+  assert.ok(fields[0]!.hint); assert.equal(fields[0]!.initialValue, "");
+  for (let n = 0; n < 3; n++) await press("\x1b[B"); await press("\r");
+  assert.match(plainText(frame.join("\n")), /Comando shell/); await press("\r");
+  assert.equal(harness.hooks.inventory().length, 0); await press("\r");
+  assert.equal(harness.hooks.inventory()[0]?.hook.id, "ui-hook"); assert.equal(harness.hooks.inventory()[0]?.active, true);
+  assert.equal(frame.length, 31); assert.match(plainText(frame.join("\n")), /PreToolUse/);
+  await press("\x03"); await creating;
+  const manage = showHooksMenu({ ...common, args: "ui-hook" });
+  for (let n = 0; n < 2; n++) await press("\x1b[B"); await press("\r"); await press("\r");
+  assert.equal(harness.hooks.inventory()[0]?.active, false); assert.match(plainText(frame.join("\n")), /Disattivato/);
+  await press("\x03"); await press("\x03"); await manage;
+  assert.ok(builtinNames().includes("hook")); assert.ok(builtinNames().includes("hooks"));
+  assert.equal(slashCommandSuggestions(builtinNames(), "/hooks").filter(suggestion => suggestion.name === "hook").length, 1);
+});

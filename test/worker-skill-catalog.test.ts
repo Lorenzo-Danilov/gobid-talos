@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { skillFromFile, skillsSystemBlock } from "../src/skills/skills.js";
+import { workerSkillCatalog, replaceSkillCatalog } from "../src/skills/worker-catalog.js";
+
+test("worker skill refresh discovers trusted additions, removes deleted skills and leaves snapshots intact", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "worker-catalog-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { HOME: join(cwd, "home"), TALOS_CONFIG_DIR: join(cwd, "config") };
+  const root = join(cwd, ".talos", "skills");
+  const file = join(root, "first.md");
+  mkdirSync(root, { recursive: true });
+  writeFileSync(file, "---\nname: first\ndescription: First\n---\nBody");
+  const initial = [skillFromFile(file, "first")!];
+  const catalog = workerSkillCatalog(initial, { cwd, env, projectTrusted: true });
+  assert.equal(catalog.current(), undefined);
+  rmSync(file);
+  writeFileSync(join(root, "second.md"), "---\nname: second\ndescription: Second\n---\nBody");
+  catalog.reload();
+  assert.deepEqual(catalog.current()?.map(skill => skill.name), ["second"]);
+  assert.equal(initial[0]!.name, "first");
+  const system = "Before\n" + skillsSystemBlock(initial) + "\nAfter";
+  const updated = replaceSkillCatalog(system, catalog.current()!);
+  assert.match(updated, /Before[\s\S]*second[\s\S]*After/);
+  assert.doesNotMatch(updated, /name="first"/);
+  assert.equal(replaceSkillCatalog(updated, []), "Before\n\nAfter");
+  assert.equal(replaceSkillCatalog("Base", []), "Base");
+  assert.match(replaceSkillCatalog("Base", catalog.current()!), /Base\n\n<available-skills>/);
+  const untrusted = workerSkillCatalog([], { cwd, env, projectTrusted: false });
+  untrusted.reload();
+  assert.deepEqual(untrusted.current(), []);
+  const disabled = workerSkillCatalog([], { cwd, env: { ...env, TALOS_NO_SKILLS: "1" }, projectTrusted: true });
+  disabled.reload();
+  assert.deepEqual(disabled.current(), []);
+});
+
+test("worker refresh preserves plugin context and honors a newly disabled model invocation", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "worker-plugin-skill-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const path = join(cwd, "SKILL.md");
+  writeFileSync(path, "---\nname: audit\ndescription: Original\n---\nOld body");
+  const pluginContext = { root: cwd, data: join(cwd, "data"), options: { team: "review" } };
+  const initial = [{ ...skillFromFile(path, "audit")!, pluginContext }];
+  const env = { HOME: join(cwd, "home"), TALOS_CONFIG_DIR: join(cwd, "config") };
+  const catalog = workerSkillCatalog(initial, { cwd, env, projectTrusted: true });
+  writeFileSync(path, "---\nname: audit\ndescription: Updated\ndisable-model-invocation: true\n---\nNew body");
+  catalog.reload();
+  assert.equal(catalog.current()?.[0]?.body, "New body");
+  assert.deepEqual(catalog.current()?.[0]?.pluginContext, pluginContext);
+  assert.equal(catalog.current()?.[0]?.disableModelInvocation, true);
+  assert.equal(replaceSkillCatalog(skillsSystemBlock(initial), catalog.current()!), "");
+  assert.equal(initial[0]!.disableModelInvocation, false);
+});

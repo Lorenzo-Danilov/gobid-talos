@@ -1,0 +1,31 @@
+import { readFileSync } from "node:fs";
+import { normalizePermissionRules, permissionDecision, type RuleDecision } from "./permission-rules.js";
+import type { ToolCallPart, ToolContext } from "./types.js";
+
+export function managedConnectorDecision(ctx: ToolContext, call: ToolCallPart): RuleDecision {
+  const connector = ctx.tools?.get(call.name)?.connector;
+  if (!connector) return "none";
+  const env = ctx.env ?? process.env, path = connector.managedPermissions ? connector.managedPermissions() : env.TALOS_MANAGED_PERMISSIONS;
+  if (!path) return "none";
+  try {
+    const text = readFileSync(path, "utf8");
+    if (text.length > 2 * 1024 * 1024) return "deny";
+    const raw = JSON.parse(text) as Record<string, unknown>;
+    return permissionDecision(normalizePermissionRules(raw.permissions ?? raw), call, ctx.cwd, env);
+  } catch { return "deny"; }
+}
+export function toolRuleDecision(ctx: ToolContext, call: ToolCallPart): RuleDecision {
+  const native = ctx.permissionDecision?.(call) ?? "none", managed = managedConnectorDecision(ctx, call);
+  if (native === "deny" || managed === "deny") return "deny";
+  if (native === "ask" || managed === "ask") return "ask";
+  return native;
+}
+export async function authorizeConnector(ctx: ToolContext, call: ToolCallPart): Promise<void> {
+  if (ctx.ensureConnectorPermission) return ctx.ensureConnectorPermission(call);
+  ctx.signal.throwIfAborted();
+  const decision = managedConnectorDecision(ctx, call);
+  if (decision === "deny") throw new Error("Connector negato dalla policy gestita");
+  if (decision === "ask" && !await ctx.confirm("permission_rule_ask", `${call.name}\n${JSON.stringify(call.input)}`, ctx.signal)) throw new Error("Connector: conferma gestita negata");
+  ctx.signal.throwIfAborted();
+  if (managedConnectorDecision(ctx, call) === "deny") throw new Error("Connector: policy gestita aggiornata");
+}

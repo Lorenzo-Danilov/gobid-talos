@@ -1,0 +1,47 @@
+{
+  "name": "@gobidgroup/talos",
+  "version": "0.1.15",
+  "description": "GobidGroup Talos - extensible coding agent for your terminal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GobidGroup/gobidgroup-talos.git"
+  },
+  "homepage": "https://gobidgroup.com/talos",
+  "type": "module",
+  "bin": {
+    "talos": "./dist/index.js"
+  },
+  "exports": {
+    ".": "./dist/sdk.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "start": "bun run src/index.ts",
+    "install:cli": "bun run build && bun link",
+    "install:local": "node scripts/sync-local-installs.mjs",
+    "backend": "bun run src/backend/index.ts",
+    "backend:dev": "bun --watch run src/backend/index.ts",
+    "build": "tsc -p tsconfig.json && node scripts/copy-computer-use.mjs",
+    "build:native": "node scripts/build-native.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node scripts/run-unit-tests.mjs",
+    "test:unit": "node scripts/run-unit-tests.mjs",
+    "test:e2e": "E2E=1 bun test ./test/e2e",
+    "test:e2e:dry": "bun test ./test/e2e",
+    "prepack": "npm run build"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.0",
+    "@types/node": "^22.10.0",
+    "@xterm/headless": "^6.0.0",
+    "typescript": "^5.7.0"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true
+}

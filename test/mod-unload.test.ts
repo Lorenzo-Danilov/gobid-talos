@@ -1,0 +1,11 @@
+import{test}from'node:test';import assert from'node:assert/strict';import{ExtensionHost}from'../src/extensions/loader.js';import{ToolRegistry}from'../src/tools/registry.js';import{inspectPlugin}from'../src/plugins/manifest.js';import{loadPluginMods}from'../src/plugins/mods.js';import{mkdtempSync,mkdirSync,writeFileSync,rmSync}from'node:fs';import{tmpdir}from'node:os';import{join}from'node:path';
+test('unloading a bundle closes owned panes and informs other plugins without allowing veto',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'mod-unload-')),life=new AbortController();t.after(()=>{life.abort();rmSync(root,{recursive:true,force:true});});
+ const host=new ExtensionHost(new ToolRegistry(),root),notices:string[]=[];let pane:any;
+ host.bind({mode:'tui',createToolContext:signal=>({cwd:root,sessionId:'main',signal,confirm:async()=>true}),ui:{...host.currentContext().ui,openPane:value=>{pane=value;},notify:text=>notices.push(text)}});
+ const install=async(name:string,body:string)=>{const dir=join(root,name);mkdirSync(join(dir,'.claude-plugin'),{recursive:true});mkdirSync(join(dir,'hooks'));writeFileSync(join(dir,'.claude-plugin/plugin.json'),JSON.stringify({name}));writeFileSync(join(dir,'hooks/hooks.json'),'{"modules":["./register.mjs"]}');writeFileSync(join(dir,'hooks/register.mjs'),`export function register(on){${body}}`);await host.setBundle(name,api=>loadPluginMods(inspectPlugin(dir),api,{},dir,()=>({session_id:'main'}),life.signal));};
+ await install('watcher',`on('ui.close',async($,e,next)=>{if(e.origin.kind==='unload')await $.ui.notify('UNLOADED:'+e.plugin+':'+e.id);return {}});`);
+ await install('owner',`on('session.start',async($,e,next)=>{await $.command.register({name:'pane'});return next(e)});on('command.run',{command:'pane'},async($)=>{await $.ui.open({id:'test'});return{}});on('ui.render',async($,e)=>$.ui.resolve(e).Text({children:'Owned'}));`);
+ await host.emit('session_start',{reason:'startup'});await host.commands.get('pane')!.run('',host.publicApi());assert.ok(pane);
+ await host.setBundle('owner',null);await new Promise(resolve=>setImmediate(resolve));assert.equal(pane.signal.aborted,true);assert.deepEqual(notices,['UNLOADED:owner:test']);
+});

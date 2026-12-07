@@ -1,0 +1,32 @@
+import type { ConfigurationRegistry, ConfigurationRow } from "../extensions/configuration.js";
+import type { PiConfig } from "./config.js";
+import type { ProviderRegistry } from "../providers/registry.js";
+import { globalSettingsPath, saveGlobalSettings, type PersistableSettings } from "./settings.js";
+import { modelEfforts } from "../providers/model-effort.js";
+import { listVibeModes, parseVibeMode } from "./vibe-modes.js";
+
+export function registerCoreConfiguration(registry: ConfigurationRegistry, options: {
+  get(): PiConfig; set(config: PiConfig): void; model(value: string): void; providers(): ProviderRegistry; env: NodeJS.ProcessEnv;
+}): void {
+  const owner = { plugin: "engine", tier: "core" as const };
+  const save = (patch: PersistableSettings, signal: AbortSignal) => {
+    signal.throwIfAborted();
+    if (globalSettingsPath(options.env) && !saveGlobalSettings(options.env, patch)) throw new Error("Configurazione non salvata: stato runtime conservato");
+  };
+  const rows: ConfigurationRow[] = [
+    { key: "model", label: "Model", kind: "text", provider: owner, read: () => options.get().model,
+      write: (value, signal) => { const model = String(value); if (!options.providers().resolve(model)) throw new Error("Modello non disponibile"); save({ model }, signal); options.model(model); } },
+    { key: "effort", label: "Reasoning effort", kind: "choice", provider: owner, options: () => modelEfforts(options.get().model), read: () => options.get().effort,
+      write: (value, signal) => { const effort = String(value) as PiConfig["effort"]; save({ effort }, signal); options.set({ ...options.get(), effort }); } },
+    { key: "autoCompact", label: "Auto compact", kind: "boolean", provider: owner, read: () => options.get().compaction.enabled,
+      write: (value, signal) => { const enabled = value === true; save({ autoCompact: enabled }, signal); options.set({ ...options.get(), compaction: { ...options.get().compaction, enabled } }); } },
+    { key: "window", label: "Context window", kind: "choice", provider: owner,
+      options: () => ["auto", ...[...new Set([128000, 200000, 500000, 1000000, ...(options.get().contextWindow > 0 ? [options.get().contextWindow] : [])])].sort((a,b) => a-b).map(String)],
+      read: () => options.get().contextWindow > 0 ? String(options.get().contextWindow) : "auto",
+      write: (value, signal) => { const contextWindow = value === "auto" ? 0 : Number(value); save({ contextWindow }, signal); options.set({ ...options.get(), contextWindow }); } },
+    { key: "vibe", label: "Work profile", kind: "choice", provider: owner, options: () => listVibeModes(options.env).map(mode => mode.id), read: () => options.get().vibeMode,
+      write: (value, signal) => { const vibeMode = parseVibeMode(value); if (!vibeMode) throw new Error("Profilo non valido"); save({ vibeMode }, signal); options.set({ ...options.get(), vibeMode }); } },
+    { key: "theme", label: "Theme", kind: "text", provider: owner, read: () => options.get().ui.theme ?? "", isLocked: true },
+  ];
+  for (const row of rows) registry.register(row);
+}

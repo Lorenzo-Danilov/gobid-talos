@@ -1,0 +1,135 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { resolve, relative, isAbsolute, extname } from "node:path";
+import { pathToFileURL } from "node:url";
+import { terminateChildProcess } from "../core/background.js";
+import type { Tool } from "../core/types.js";
+import { object } from "./paths.js";
+
+export class PluginLsp {
+  private child?: ChildProcessWithoutNullStreams;
+  private sequence = 0;
+  private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  private buffer: Buffer = Buffer.alloc(0);
+  private connecting?: Promise<void>;
+  private capabilities: Record<string, unknown> = {};
+  private documents = new Map<string, { text: string; version: number }>();
+  private diagnostics = new Map<string, unknown>();
+  constructor(private readonly config: Record<string, unknown>, private readonly cwd: string, private readonly env: NodeJS.ProcessEnv) {
+    if (typeof config["command"] !== "string" || !config["command"].trim() || config["args"] !== undefined && (!Array.isArray(config["args"]) || config["args"].some(arg => typeof arg !== "string"))) throw new Error("Configurazione LSP non valida");
+    if (config["transport"] !== undefined && config["transport"] !== "stdio") throw new Error("LSP: supportato il trasporto stdio");
+  }
+  private send(message: Record<string, unknown>): void {
+    if (!this.child?.stdin.writable) throw new Error("Server LSP non connesso");
+    const body = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...message }));
+    this.child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`); this.child.stdin.write(body);
+  }
+  private receive(chunk: Buffer): void {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    if (this.buffer.length > 8 * 1024 * 1024) { this.close(); return; }
+    while (true) {
+      const end = this.buffer.indexOf("\r\n\r\n"); if (end < 0) return;
+      const length = /(?:^|\r\n)Content-Length:\s*(\d+)/i.exec(this.buffer.subarray(0, end).toString())?.[1];
+      if (!length || Number(length) > 8 * 1024 * 1024) { this.close(); return; }
+      if (this.buffer.length < end + 4 + Number(length)) return;
+      const payload = this.buffer.subarray(end + 4, end + 4 + Number(length)); this.buffer = this.buffer.subarray(end + 4 + Number(length));
+      try {
+        const message = object(JSON.parse(payload.toString()));
+        if (typeof message["method"] === "string") {
+          if (message["method"] === "textDocument/publishDiagnostics") {
+            const params = object(message["params"]); this.diagnostics.set(String(params["uri"]), params["diagnostics"]);
+          }
+          if (message["id"] !== undefined) {
+            const supported = ["workspace/configuration", "workspace/workspaceFolders", "window/workDoneProgress/create", "client/registerCapability", "client/unregisterCapability"].includes(message["method"]);
+            const result = message["method"] === "workspace/configuration" ? (Array.isArray(object(message["params"])["items"]) ? object(message["params"])["items"] as unknown[] : []).map(() => this.config["settings"] ?? {})
+              : message["method"] === "workspace/workspaceFolders" ? [{ uri: pathToFileURL(this.cwd).href, name: "workspace" }] : null;
+            this.send({ id: message["id"], ...(supported ? { result } : { error: { code: -32601, message: "Read-only LSP client: method not supported" } }) });
+          }
+        } else if (typeof message["id"] === "number") {
+          const pending = this.pending.get(message["id"]);
+          if (message["error"]) pending?.reject(new Error(String(object(message["error"])["message"] ?? "Errore LSP")));
+          else pending?.resolve(message["result"]);
+        }
+      } catch { this.close(); return; }
+    }
+  }
+  private async request(method: string, params: unknown, signal: AbortSignal): Promise<unknown> {
+    const id = ++this.sequence, bound = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+    bound.throwIfAborted();
+    let abort: (() => void) | undefined;
+    try {
+      return await new Promise((resolve, reject) => {
+        abort = () => { try { this.send({ method: "$/cancelRequest", params: { id } }); } catch {} reject(new Error("Richiesta LSP interrotta o scaduta")); };
+        this.pending.set(id, { resolve, reject }); bound.addEventListener("abort", abort, { once: true });
+        try { this.send({ id, method, params }); } catch (error) { reject(error); }
+        if (bound.aborted) abort();
+      });
+    } finally { if (abort) bound.removeEventListener("abort", abort); this.pending.delete(id); }
+  }
+  async connect(signal: AbortSignal): Promise<void> {
+    if (this.connecting) return this.connecting;
+    this.connecting = (async () => {
+      const env = object(this.config["env"]);
+      if (Object.values(env).some(value => typeof value !== "string")) throw new Error("Ambiente LSP non valido");
+      this.child = spawn(String(this.config["command"]), (this.config["args"] ?? []) as string[], {
+        cwd: this.cwd, env: { ...this.env, ...env as Record<string, string> }, windowsHide: true, detached: process.platform !== "win32", stdio: "pipe" });
+      const child = this.child;
+      child.stdout.on("data", chunk => { if (this.child === child) this.receive(chunk); }); child.stderr.on("data", () => {});
+      child.stdin.on("error", () => { if (this.child === child) this.close(); }); child.on("error", () => { if (this.child === child) this.close(); }); child.on("exit", () => { if (this.child === child) this.close(); });
+      const initialized = object(await this.request("initialize", { processId: process.pid, rootUri: pathToFileURL(this.cwd).href,
+        workspaceFolders: [{ uri: pathToFileURL(this.cwd).href, name: "workspace" }],
+        capabilities: { general: { positionEncodings: ["utf-16"] }, workspace: { configuration: true, workspaceFolders: true, applyEdit: false }, textDocument: { publishDiagnostics: {}, hover: { contentFormat: ["markdown", "plaintext"] } } },
+        initializationOptions: this.config["initializationOptions"] ?? {} }, signal));
+      this.capabilities = object(initialized["capabilities"]); this.send({ method: "initialized", params: {} });
+      if (this.config["settings"]) this.send({ method: "workspace/didChangeConfiguration", params: { settings: this.config["settings"] } });
+    })().catch(error => { this.close(); throw error; });
+    return this.connecting;
+  }
+  async query(operation: string, file: string, line: number, column: number, query: string, signal: AbortSignal): Promise<unknown> {
+    await this.connect(signal);
+    const uri = pathToFileURL(file).href, text = await readFile(file, "utf8");
+    if (text.length > 2 * 1024 * 1024) throw new Error("File troppo grande per il server LSP");
+    const previous = this.documents.get(uri);
+    if (!previous) {
+      this.documents.set(uri, { text, version: 1 });
+      const languageId = String(object(this.config["extensionToLanguage"])[extname(file)] ?? extname(file).slice(1));
+      this.send({ method: "textDocument/didOpen", params: { textDocument: { uri, languageId, version: 1, text } } });
+    } else if (previous.text !== text) {
+      const version = previous.version + 1; this.documents.set(uri, { text, version });
+      this.send({ method: "textDocument/didChange", params: { textDocument: { uri, version }, contentChanges: [{ text }] } });
+    }
+    if (operation === "diagnostics") {
+      if (this.capabilities["diagnosticProvider"]) return this.request("textDocument/diagnostic", { textDocument: { uri } }, signal);
+      return { diagnostics: this.diagnostics.get(uri) ?? [], pending: !this.diagnostics.has(uri) };
+    }
+    const methods: Record<string, string> = { definition: "textDocument/definition", references: "textDocument/references", hover: "textDocument/hover", symbols: "textDocument/documentSymbol", workspace_symbols: "workspace/symbol", implementations: "textDocument/implementation" };
+    if (!methods[operation]) throw new Error("Operazione LSP non supportata");
+    return this.request(methods[operation]!, operation === "workspace_symbols" ? { query } : {
+      textDocument: { uri }, position: { line: line - 1, character: column - 1 }, ...(operation === "references" ? { context: { includeDeclaration: true } } : {}),
+    }, signal);
+  }
+  close(): void {
+    for (const pending of this.pending.values()) pending.reject(new Error("Connessione LSP chiusa")); this.pending.clear();
+    const child = this.child; this.child = undefined; this.connecting = undefined; this.buffer = Buffer.alloc(0); this.documents.clear(); this.diagnostics.clear();
+    if (child) terminateChildProcess(child, process.platform !== "win32");
+  }
+}
+
+export function lspTool(plugin: string, server: string, client: PluginLsp, config: Record<string, unknown>, lifetime: AbortSignal): Tool {
+  return { name: `lsp__${plugin}__${server}`, capabilities: ["code.intelligence"], execution: "serial",
+    description: `Code intelligence LSP ${plugin}/${server}: definizioni, riferimenti, hover, simboli, implementazioni e diagnostica. Riga e colonna partono da 1. Non applica modifiche o comandi restituiti dal server.`,
+    schema: { type: "object", properties: { operation: { type: "string", enum: ["definition", "references", "hover", "symbols", "workspace_symbols", "implementations", "diagnostics"] }, path: { type: "string" }, line: { type: "integer", minimum: 1 }, column: { type: "integer", minimum: 1 }, query: { type: "string" } }, required: ["operation", "path"] },
+    handler: async (input, ctx) => {
+      const signal = AbortSignal.any([ctx.signal, lifetime]); signal.throwIfAborted();
+      const path = await realpath(resolve(ctx.cwd, String(input["path"] ?? "")));
+      const info = await stat(path); if (!info.isFile() || info.size > 2 * 1024 * 1024) return { output: "File LSP non valido o troppo grande", isError: true };
+      const roots = await Promise.all([ctx.cwd, ...(ctx.fsRoots ?? [])].map(root => realpath(root)));
+      if (!roots.some(root => { const sub = relative(root, path); return sub === "" || !sub.startsWith("..") && !isAbsolute(sub); })) return { output: "File fuori dalle radici autorizzate", isError: true };
+      const line = Number(input["line"] ?? 1), column = Number(input["column"] ?? 1);
+      if (!Number.isInteger(line) || !Number.isInteger(column) || line < 1 || column < 1) return { output: "Posizione LSP non valida", isError: true };
+      if (!await ctx.confirm("code_intelligence", `${plugin}/${server} · ${String(config["command"])} ${Array.isArray(config["args"]) ? config["args"].length + " args" : ""}\n${input["operation"]}: ${path}`, signal) || signal.aborted) return { output: "Operazione LSP non autorizzata", isError: true };
+      const data = await client.query(String(input["operation"]), path, line, column, String(input["query"] ?? ""), signal), output = JSON.stringify(data ?? null);
+      return output.length > 64000 ? { output: output.slice(0, 64000) + "\n[LSP output truncated]", structuredContent: { truncated: true } } : output;
+    },
+  };
+}

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {createToolRegistry} from '../dist/core/bootstrap.js';
+import {createToolExecutor} from '../dist/core/tool-executor.js';
+import {registerBrowserTools} from '../dist/tools/browser.js';
+import {disposeProgramKernels} from '../dist/tools/program.js';
+const server=createServer((_req,res)=>{res.setHeader('Content-Type','text/html');res.end(`<!doctype html><title>Talos browser fixture</title><label>Name <input aria-label="Name"></label><button onclick="document.querySelector('p').textContent='Hello '+document.querySelector('input').value">Greet</button><p>Ready</p>`);});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const tools=createToolRegistry({}),runtime=registerBrowserTools(tools,process.env);
+const exec=createToolExecutor({cwd:process.cwd(),tools,sessionId:'browser-smoke',signal:new AbortController().signal,confirm:async()=>true});
+const call=(name,input)=>exec({type:'tool_call',name,input,id:crypto.randomUUID()});
+const operation=(tool,args)=>call('execute',{mode:'call',tool,args,revision:tools.revision});
+try{
+ const url=`http://127.0.0.1:${server.address().port}`;
+ const resolved=await call('resolve',{capabilities:['browser.navigate'],schema_budget:3000});assert.equal(JSON.parse(resolved.output).status,'ready');
+ const opened=await operation('browser_open',{url});assert.equal(opened.isError,false,opened.output);
+ const page=JSON.parse(opened.output);assert.equal(page.title,'Talos browser fixture');assert.match(page.text,/Ready/);
+ const input=page.elements.find(element=>element.name==='Name');assert.ok(input);
+ const typed=await operation('browser_type',{pageId:page.pageId,ref:input.ref,text:'Talos'});assert.equal(typed.isError,false,typed.output);
+ const stale=await operation('browser_click',{pageId:page.pageId,ref:input.ref});assert.equal(stale.isError,true);
+ const read=JSON.parse((await operation('browser_read',{pageId:page.pageId})).output);
+ const button=read.elements.find(element=>element.name==='Greet');assert.ok(button);
+ const clicked=await operation('browser_click',{pageId:page.pageId,ref:button.ref});assert.equal(clicked.isError,false,clicked.output);
+ const program=await call('execute',{mode:'program',revision:tools.revision,code:`const page=JSON.parse(await tools.browser_read({pageId:${JSON.stringify(page.pageId)}}));return {title:page.title,text:page.text};`});
+ assert.equal(program.isError,false,program.output);assert.match(program.output,/Hello Talos/);
+ const screenshot=await operation('browser_screenshot',{pageId:page.pageId});assert.equal(screenshot.isError,false,screenshot.output);assert.equal(screenshot.media?.[0]?.mime,'image/png');
+ const other=createToolExecutor({cwd:process.cwd(),tools,sessionId:'other-session',signal:new AbortController().signal,confirm:async()=>true});
+ const foreign=await other({type:'tool_call',name:'browser_read',id:crypto.randomUUID(),input:{pageId:page.pageId}});assert.equal(foreign.isError,true);
+ assert.equal((await operation('browser_close',{pageId:page.pageId})).isError,false);
+ console.log('Chromium browser: navigation, DOM refs, fill, click, screenshot, execute, program and session isolation PASS');
+}finally{await runtime?.close();disposeProgramKernels();await new Promise(resolve=>server.close(resolve));}
