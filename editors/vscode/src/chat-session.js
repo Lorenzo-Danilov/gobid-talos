@@ -11,6 +11,10 @@ function permissionModeFor(setting) {
   return LEGACY_PERMISSION_MODES[setting] || "normal";
 }
 
+function computerUseFor(setting) {
+  return setting === "always" ? "always" : "ask";
+}
+
 class ChatSession {
   constructor(options) {
     this.createClient = options.createClient;
@@ -20,6 +24,9 @@ class ChatSession {
       options.post(message);
     };
     this.permissionMode = permissionModeFor(options.permissionMode);
+    this.computerUse = computerUseFor(options.computerUse);
+    this.scratchpad = null;
+    this.libraryPaths = new Set();
     this.sessionId = options.sessionId || null;
     this.client = null;
     this.turns = new Set();
@@ -42,7 +49,7 @@ class ChatSession {
       client.onExit((exit) => this.handleExit(client, exit)),
     ];
     client.start();
-    client.request("configure", { permMode: this.permissionMode });
+    client.request("configure", { permMode: this.permissionMode, computerUse: this.computerUse });
     if (Object.keys(this.modelChoice).length) client.request("model", this.modelChoice);
     else client.request("model", {});
     client.request("model", { refresh: true });
@@ -96,6 +103,15 @@ class ChatSession {
         if (this.client && this.client.running) this.client.request("configure", { permMode: message.mode });
         this.postPermissions();
         return;
+      case "computerUse":
+        if (message.value !== "always" && message.value !== "ask") return;
+        this.computerUse = message.value;
+        if (this.client && this.client.running) this.client.request("configure", { computerUse: message.value });
+        this.postComputerUse();
+        return;
+      case "library":
+        this.ensureClient().request("library", {});
+        return;
       case "new":
         this.reset(null);
         return;
@@ -123,6 +139,13 @@ class ChatSession {
   }
 
   handleEvent(id, event) {
+    if (event && event.type === "library") {
+      const items = Array.isArray(event.items) ? event.items : [];
+      this.scratchpad = typeof event.scratchpad === "string" ? event.scratchpad : null;
+      this.libraryPaths = new Set(items.flatMap((item) => (typeof item.path === "string" ? [item.path] : [])));
+      this.post({ type: "library", library: { scratchpad: this.scratchpad, items, omitted: Number(event.omitted) || 0 } });
+      return;
+    }
     if (event && typeof event.type === "string" && event.type.startsWith("ui_") && event.type !== "ui_answered") {
       this.post({ type: "ui", event });
       return;
@@ -175,7 +198,9 @@ class ChatSession {
     }
     if (event.type === "configured") {
       if (PERMISSION_MODES.has(event.permMode)) this.permissionMode = event.permMode;
+      if (event.computerUse === "always" || event.computerUse === "ask") this.computerUse = event.computerUse;
       this.postPermissions();
+      this.postComputerUse();
       return;
     }
     if (event.type === "error" && !(id && id.startsWith("permission-"))) {
@@ -210,6 +235,14 @@ class ChatSession {
     this.post({ type: "permissions", mode: this.permissionMode });
   }
 
+  postComputerUse() {
+    this.post({ type: "computerUse", value: this.computerUse });
+  }
+
+  ownsLibraryPath(path) {
+    return typeof path === "string" && this.libraryPaths.has(path);
+  }
+
   disposeClient() {
     for (const subscription of this.subscriptions) subscription.dispose();
     this.subscriptions = [];
@@ -224,4 +257,4 @@ class ChatSession {
   }
 }
 
-module.exports = { ChatSession, permissionModeFor };
+module.exports = { ChatSession, permissionModeFor, computerUseFor };

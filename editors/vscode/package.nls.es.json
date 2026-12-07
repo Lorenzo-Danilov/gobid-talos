@@ -21,5 +21,8 @@
   "config.permissionMode.acceptEdits": "Ediciones automaticas: aprueba las ediciones de archivos, pregunta por los comandos.",
   "config.permissionMode.plan": "Planificacion: solo lectura y plan, sin ediciones ni comandos.",
   "config.permissionMode.dontAsk": "Denegar sin preguntar: rechaza todo lo que necesitaria confirmacion.",
-  "config.permissionMode.bypassPermissions": "Omitir permisos: ejecuta todo sin confirmaciones."
+  "config.permissionMode.bypassPermissions": "Omitir permisos: ejecuta todo sin confirmaciones.",
+  "config.computerUse": "Computer Use en el chat: pide permiso para el escritorio (en Bypass se concede solo) o lo permite siempre.",
+  "config.computerUse.ask": "Pide permiso, salvo en modo Bypass.",
+  "config.computerUse.always": "Siempre permitido: el chat nunca pide permiso para el escritorio."
 }

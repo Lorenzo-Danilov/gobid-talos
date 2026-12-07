@@ -15,6 +15,8 @@ const ICON_HISTORY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75
 const ICON_BOOKMARK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.25 2.5h7.5v11L8 10.75 4.25 13.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const ICON_NEW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L7 11l-2.75.75L5 9z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
 
+const ICON_PANEL = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.75" width="12" height="10.5" rx="1.75" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 2.75v10.5" stroke="currentColor" stroke-width="1.3"/></svg>';
+
 function renderChatHtml(options) {
   const nonce = options.nonce || crypto.randomBytes(16).toString("base64");
   const csp = [
@@ -27,7 +29,7 @@ function renderChatHtml(options) {
   const s = options.strings;
   const strings = escapeAttribute(JSON.stringify(s));
   const meta = escapeAttribute(JSON.stringify({ workspace: options.workspace || "", mode: options.mode || "interactive", model: options.model || "" }));
-  const scripts = [options.logoUri, options.markdownUri, options.slashUri, options.scriptUri]
+  const scripts = [options.logoUri, options.markdownUri, options.slashUri, options.galleryUri, options.environmentUri, options.scriptUri]
     .filter(Boolean)
     .map((uri) => `<script nonce="${nonce}" src="${escapeAttribute(uri)}"></script>`)
     .join("\n");
@@ -45,10 +47,12 @@ function renderChatHtml(options) {
 <title>${escapeAttribute(s.title)}</title>
 </head>
 <body class="is-empty" data-strings="${strings}" data-meta="${meta}">
+<div class="chat-column">
 <header class="topbar">
   <span class="brand"><span class="brand-logo logo-slot"></span><span class="brand-name">Talos</span></span>
   <span id="session-title" class="session-title"></span>
   <span class="spacer"></span>
+  <button id="env-toggle" class="icon-button" aria-pressed="false" aria-controls="env-side" title="${escapeAttribute(s.envToggle)}" aria-label="${escapeAttribute(s.envToggle)}">${ICON_PANEL}</button>
   <button id="rename" class="icon-button" title="${escapeAttribute(s.renameTitle)}" aria-label="${escapeAttribute(s.renameTitle)}">${ICON_BOOKMARK}</button>
   <button id="history" class="icon-button" aria-haspopup="menu" aria-expanded="false" title="${escapeAttribute(s.historyTitle)}" aria-label="${escapeAttribute(s.historyTitle)}">${ICON_HISTORY}</button>
   <div id="history-menu" class="menu menu-history" role="menu" hidden></div>
@@ -93,6 +97,8 @@ function renderChatHtml(options) {
     </div>
   </div>
 </footer>
+</div>
+<aside id="env-side" class="env-side tv-scroll" aria-label="${escapeAttribute(s.envTitle)}" hidden></aside>
 ${scripts}
 </body>
 </html>`;

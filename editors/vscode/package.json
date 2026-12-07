@@ -2,7 +2,7 @@
   "name": "talos",
   "displayName": "GobidGroup Talos",
   "description": "%description%",
-  "version": "0.12.1",
+  "version": "0.14.1",
   "icon": "media/gobid-icon.png",
   "publisher": "gobidgroup",
   "license": "SEE LICENSE IN LICENSE.txt",
@@ -213,6 +213,19 @@
           ],
           "default": "normal",
           "markdownDescription": "%config.permissionMode%"
+        },
+        "talos.computerUse": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "always"
+          ],
+          "enumDescriptions": [
+            "%config.computerUse.ask%",
+            "%config.computerUse.always%"
+          ],
+          "default": "ask",
+          "description": "%config.computerUse%"
         },
         "talos.extraArgs": {
           "type": "array",

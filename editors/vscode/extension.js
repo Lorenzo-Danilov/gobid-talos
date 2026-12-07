@@ -3,11 +3,12 @@
 const vscode = require("vscode");
 const path = require("node:path");
 const { TalosRpcClient, collectRequest } = require("./src/rpc-client.js");
-const { ChatSession, permissionModeFor } = require("./src/chat-session.js");
+const { ChatSession, permissionModeFor, computerUseFor } = require("./src/chat-session.js");
 const { resolveTalosCommand, buildTalosArgs, buildTalosEnv } = require("./src/launch.js");
 const { messagesFor, languageOf } = require("./src/i18n.js");
 const { renderChatHtml } = require("./src/webview-html.js");
 const { sessionItems } = require("./src/sessions.js");
+const { readEnvironment } = require("./src/environment.js");
 
 const PANEL_TYPE = "talos.chatPanel";
 let extensionDir = null;
@@ -17,6 +18,7 @@ function readSettings() {
   return {
     command: config.get("command", "talos"),
     model: config.get("model", ""),
+    computerUse: computerUseFor(config.get("computerUse", "ask")),
     permissionMode: config.get("permissionMode", "interactive"),
     extraArgs: config.get("extraArgs", []),
     environmentVariables: config.get("environmentVariables", {}),
@@ -48,6 +50,7 @@ class ChatHost {
       createClient: (sessionId, continueLast) => createClient(strings, sessionId, continueLast),
       post: (message) => void webview.postMessage(message),
       permissionMode: permissionModeFor(readSettings().permissionMode),
+      computerUse: readSettings().computerUse,
       sessionId,
     });
     const media = vscode.Uri.joinPath(context.extensionUri, "media");
@@ -65,6 +68,8 @@ class ChatHost {
       styleUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "chat.css")).toString(),
       markdownUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "markdown.js")).toString(),
       slashUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "slash.js")).toString(),
+      galleryUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "gallery.js")).toString(),
+      environmentUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "environment.js")).toString(),
       scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "chat.js")).toString(),
     });
     this.subscription = webview.onDidReceiveMessage((message) => this.receive(message));
@@ -79,7 +84,23 @@ class ChatHost {
       if (this.session.sessionId) void this.webview.postMessage({ type: "cleared", sessionId: this.session.sessionId });
       this.session.postBusy();
       this.session.postPermissions();
+      this.session.postComputerUse();
       this.run(() => this.session.connect());
+      return;
+    }
+    if (message && message.type === "computerUse") {
+      if (message.value === "always" || message.value === "ask") {
+        void vscode.workspace.getConfiguration("talos").update("computerUse", message.value, vscode.ConfigurationTarget.Global).then(undefined, () => undefined);
+      }
+      this.run(() => this.session.handleMessage(message));
+      return;
+    }
+    if (message && message.type === "openFile") {
+      if (this.session.ownsLibraryPath(message.path)) void vscode.commands.executeCommand("vscode.open", vscode.Uri.file(message.path)).then(undefined, () => undefined);
+      return;
+    }
+    if (message && message.type === "revealFolder") {
+      if (this.session.scratchpad && message.path === this.session.scratchpad) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(message.path)).then(undefined, () => undefined);
       return;
     }
     if (message && message.type === "attach") {
@@ -94,8 +115,26 @@ class ChatHost {
       void this.askRename(typeof message.current === "string" ? message.current : "");
       return;
     }
+    if (message && message.type === "environment") {
+      void this.postEnvironment();
+      return;
+    }
     this.run(() => this.session.handleMessage(message));
   }
+
+  async postEnvironment() {
+    if (this.environmentPending) return;
+    this.environmentPending = true;
+    try {
+      const environment = await readEnvironment(workspaceCwd());
+      void this.webview.postMessage({ type: "environment", environment });
+    } catch (error) {
+      void this.webview.postMessage({ type: "environment", error: error.message });
+    } finally {
+      this.environmentPending = false;
+    }
+  }
+
 
   mentionPath(uri) {
     const cwd = workspaceCwd();

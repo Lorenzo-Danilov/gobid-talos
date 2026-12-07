@@ -35,6 +35,8 @@
   let currentSessionId = null;
   let sessionList = null;
   const slashMenu = document.getElementById("slash-menu");
+  const gallery = window.TalosGallery ? window.TalosGallery.create({ strings, onOpenFile: (item) => vscode.postMessage({ type: "openFile", path: item.path }) }) : null;
+  const environmentSide = window.TalosEnvironment ? window.TalosEnvironment.create({ vscode, strings, gallery, language: document.documentElement.lang, aside: document.getElementById("env-side"), toggle: document.getElementById("env-toggle") }) : null;
   const shellHint = document.getElementById("shell-hint");
   const composer = document.querySelector(".composer");
   const Slash = window.TalosSlash;
@@ -98,14 +100,22 @@
     return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
   }
 
+  function setText(node, text) {
+    if (node && node.textContent !== text) node.textContent = text;
+  }
+
+  function renderLabel() {
+    if (busy) setText(thinkingLabel, currentLabel || strings.thinking);
+  }
+
   function renderActivity() {
     if (!busy) return;
-    thinkingRow.querySelector(".label").textContent = currentLabel || strings.thinking;
+    renderLabel();
     const parts = [elapsed()];
     const tokens = Math.max(outputTokens, progressTokens);
     if (tokens) parts.push(`${compactNumber(tokens)} ${strings.tokens}`);
     parts.push(strings.interrupt);
-    thinkingRow.querySelector(".meta").textContent = parts.join(" \u00b7 ");
+    setText(thinkingMeta, parts.join(" \u00b7 "));
   }
 
   function updateSend() {
@@ -113,6 +123,7 @@
   }
 
   function setBusy(value) {
+    if (environmentSide) environmentSide.setBusy(value);
     if (value && !busy) {
       turnStartedAt = Date.now();
       outputTokens = 0;
@@ -127,7 +138,7 @@
       hideThinking();
       finalizeTurn(activeTurn);
     }
-    if (busy && !ticker) ticker = setInterval(renderActivity, 500);
+    if (busy && !ticker) ticker = setInterval(renderActivity, ACTIVITY_TICK_MS);
     else if (!busy && ticker) {
       clearInterval(ticker);
       ticker = null;
@@ -472,12 +483,13 @@
     vscode.postMessage({ type: "askRename", current: sessionTitle.textContent || "" });
   }
 
-  function appendUser(id, text) {
+  function appendUser(id, text, images) {
     welcome.hidden = true;
     document.body.classList.remove("is-empty");
     const row = element("div", "user message");
     const shellPrompt = Slash.isShell(text);
-    row.appendChild(element("div", shellPrompt ? "bubble shell" : "bubble", shellPrompt ? `<span class="prompt">${escapeHtml(text.charAt(0))}</span>${escapeHtml(text.slice(1).trim())}` : escapeHtml(text)));
+    if (gallery && Array.isArray(images) && images.length) row.appendChild(gallery.strip(images, "user-media"));
+    if (text) row.appendChild(element("div", shellPrompt ? "bubble shell" : "bubble", shellPrompt ? `<span class="prompt">${escapeHtml(text.charAt(0))}</span>${escapeHtml(text.slice(1).trim())}` : escapeHtml(text)));
     const meta = element("div", "message-meta");
     meta.append(element("span", "clock", escapeHtml(clock())), copyButton(() => text));
     row.appendChild(meta);
@@ -506,7 +518,7 @@
       if (entry.kind === "user") {
         finish();
         count += 1;
-        turn = appendUser(`history-${count}`, entry.text);
+        turn = appendUser(`history-${count}`, entry.text || "", entry.images);
         continue;
       }
       if (!turn) {
@@ -521,7 +533,7 @@
       } else if (entry.kind === "tool_call") {
         appendTool(turn, { id: entry.id, name: entry.name, input: entry.input || {} });
       } else if (entry.kind === "tool_result") {
-        appendToolResult(turn, { callId: entry.callId, output: entry.output, isError: entry.isError });
+        appendToolResult(turn, { callId: entry.callId, output: entry.output, isError: entry.isError, images: entry.images });
       }
     }
     finish();
@@ -1053,18 +1065,15 @@
     if (!turn || turn.finished) return;
     if (event.phase === "text") {
       currentLabel = "";
-      renderActivity();
+      renderLabel();
       return;
     }
     const files = Array.isArray(event.files) ? event.files : [];
     let label = event.activity || "";
     if (files.length > 1) label = `${label} (${files.length} ${strings.filesWord})`;
     currentLabel = label;
-    if (label) {
-      turn.container.appendChild(thinkingRow);
-      scrollToEnd();
-    }
-    renderActivity();
+    if (label && placeThinking(turn)) scrollToEnd();
+    renderLabel();
   }
 
   function advisorLine(event) {
@@ -1244,7 +1253,16 @@
     [/^program$/, "program"],
   ];
   const MONO_KINDS = new Set(["terminal", "read", "write", "search", "program"]);
-  const thinkingRow = element("div", "thinking", '<span class="think-dot"></span><span class="label shimmer"></span><span class="meta"></span>');
+  const ACTIVITY_TICK_MS = 1000;
+  const thinkingRow = element("div", "thinking", '<span class="label shimmer"></span><span class="meta"></span>');
+  const thinkingLabel = thinkingRow.querySelector(".label");
+  const thinkingMeta = thinkingRow.querySelector(".meta");
+
+  function placeThinking(turn) {
+    if (thinkingRow.parentNode === turn.container && turn.container.lastChild === thinkingRow) return false;
+    turn.container.appendChild(thinkingRow);
+    return true;
+  }
   let activeTurn = null;
 
   function clock(date) {
@@ -1283,9 +1301,9 @@
   function showThinking(turn) {
     if (!busy || !turn || turn.finished) return;
     if (turn.calls.some((call) => call.state === "running")) return;
-    turn.container.appendChild(thinkingRow);
+    const moved = placeThinking(turn);
     renderActivity();
-    scrollToEnd();
+    if (moved) scrollToEnd();
   }
 
   function turnFor(id) {
@@ -1487,13 +1505,12 @@
 
   function renderGroup(group) {
     const live = group.calls.find((entry) => entry.state === "running");
-    group.dot.hidden = !live;
-    group.label.classList.toggle("shimmer", Boolean(live));
+    if (group.label.classList.contains("shimmer") !== Boolean(live)) group.label.classList.toggle("shimmer", Boolean(live));
     if (live) {
       const parts = rowParts(live.call, true);
-      group.label.textContent = [parts.action, parts.detail].filter(Boolean).join(" ");
+      setText(group.label, [parts.action, parts.detail].filter(Boolean).join(" "));
     } else {
-      group.label.textContent = groupSummary(group.calls);
+      setText(group.label, groupSummary(group.calls));
     }
   }
 
@@ -1502,9 +1519,8 @@
     const node = element("div", "work");
     const summary = element("button", "work-summary");
     summary.setAttribute("aria-expanded", "false");
-    const dot = element("span", "live-dot");
     const label = element("span", "work-label");
-    summary.append(dot, label, element("span", "chev", ICON_CHEVRON));
+    summary.append(label, element("span", "chev", ICON_CHEVRON));
     const box = element("div", "work-box");
     box.hidden = true;
     summary.addEventListener("click", () => {
@@ -1513,7 +1529,7 @@
     });
     node.append(summary, box);
     turn.container.appendChild(node);
-    const group = { node, summary, dot, label, box, calls: [] };
+    const group = { node, summary, label, box, calls: [] };
     turn.group = group;
     turn.blocks.push({ kind: "work", node });
     return group;
@@ -1574,7 +1590,34 @@
     if (clipped.trim()) entry.io.appendChild(element("pre", `output${result.isError ? " error" : ""}`, escapeHtml(clipped)));
     else entry.io.appendChild(element("div", "empty", escapeHtml(result.isError ? strings.failedNoOutput : strings.noOutput)));
     renderGroup(group);
+    const images = resultImages(result);
+    if (images.length) appendMedia(ref.turn, images.map((image) => ({ ...image, tool: entry.call && entry.call.name })));
     showThinking(ref.turn);
+  }
+
+  function resultImages(result) {
+    const images = [];
+    const add = (mime, data, name) => {
+      if (typeof data !== "string" || !data || typeof mime !== "string" || !/^image\//.test(mime)) return;
+      if (images.some((image) => image.data === data)) return;
+      images.push({ mime, data, ...(name ? { name } : {}) });
+    };
+    for (const image of Array.isArray(result.images) ? result.images : []) add(image.mime, image.data, image.name);
+    for (const part of Array.isArray(result.media) ? result.media : []) if (part && part.type === "image") add(part.mime, part.data, part.filename);
+    for (const block of Array.isArray(result.content) ? result.content : []) if (block && block.type === "image") add(block.mimeType, block.data);
+    return images;
+  }
+
+  function appendMedia(turn, images) {
+    if (!gallery || !images.length) return;
+    hideThinking();
+    const node = gallery.strip(images);
+    turn.container.appendChild(node);
+    turn.blocks.push({ kind: "media", node });
+    turn.segment = null;
+    turn.reasoning = null;
+    turn.group = null;
+    if (environmentSide) environmentSide.refreshLibrary();
   }
 
   function formatDuration(ms) {
@@ -1610,12 +1653,13 @@
       toggle.setAttribute("aria-expanded", "false");
       toggle.title = `${strings.completedIn} ${formatDuration(Date.now() - turn.startedAt)}`;
       toggle.append(element("span", "work-label", escapeHtml(groupSummary(turn.calls))), element("span", "chev", ICON_CHEVRON));
-      for (const block of work) block.node.classList.add("folded");
+      const foldable = work.filter((block) => block.kind !== "media");
+      for (const block of foldable) block.node.classList.add("folded");
       toggle.addEventListener("click", () => {
         const open = toggle.getAttribute("aria-expanded") !== "true";
         toggle.setAttribute("aria-expanded", String(open));
         turn.container.classList.toggle("unfolded", open);
-        for (const block of work) block.node.classList.toggle("folded", !open);
+        for (const block of foldable) block.node.classList.toggle("folded", !open);
       });
       turn.container.insertBefore(toggle, turn.container.firstChild);
     }
@@ -1819,10 +1863,20 @@
       case "busy":
         setBusy(Boolean(data.busy));
         return;
+      case "environment":
+        if (environmentSide) environmentSide.update(data);
+        return;
+      case "library":
+        if (environmentSide) environmentSide.updateLibrary(data.library || null);
+        return;
+      case "computerUse":
+        if (environmentSide) environmentSide.setComputerUse(data.value);
+        return;
       case "notice":
         appendNotice(data.text, data.level);
         return;
       case "exited":
+        if (environmentSide) environmentSide.setConnected(false);
         appendNotice(`${strings.exited}${data.detail ? `: ${data.detail}` : ""}`, "error");
         return;
       case "cleared":
@@ -1959,4 +2013,5 @@
   updateSend();
   input.focus();
   vscode.postMessage({ type: "ready" });
+  if (environmentSide) environmentSide.start();
 })();

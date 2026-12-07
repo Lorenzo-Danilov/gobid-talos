@@ -21,5 +21,8 @@
   "config.permissionMode.acceptEdits": "Automatische Anderungen: genehmigt Dateianderungen, fragt bei Befehlen.",
   "config.permissionMode.plan": "Planung: nur lesen und planen, keine Anderungen oder Befehle.",
   "config.permissionMode.dontAsk": "Ablehnen ohne Fragen: lehnt alles ab, was eine Bestatigung brauchte.",
-  "config.permissionMode.bypassPermissions": "Berechtigungen umgehen: fuhrt alles ohne Bestatigung aus."
+  "config.permissionMode.bypassPermissions": "Berechtigungen umgehen: fuhrt alles ohne Bestatigung aus.",
+  "config.computerUse": "Computer Use im Chat: fragt nach Zugriff auf den Desktop (in Bypass automatisch erteilt) oder erlaubt ihn immer.",
+  "config.computerUse.ask": "Fragt nach Zustimmung, ausser im Bypass-Modus.",
+  "config.computerUse.always": "Immer erlaubt: der Chat fragt nie nach Desktop-Zugriff."
 }

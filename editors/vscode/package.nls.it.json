@@ -21,5 +21,8 @@
   "config.permissionMode.acceptEdits": "Modifiche automatiche: approva le modifiche ai file, chiede per i comandi.",
   "config.permissionMode.plan": "Pianificazione: solo lettura e piano, nessuna modifica né comando.",
   "config.permissionMode.dontAsk": "Nega senza chiedere: rifiuta tutto ciò che richiederebbe una conferma.",
-  "config.permissionMode.bypassPermissions": "Bypass permessi: esegue tutto senza conferme."
+  "config.permissionMode.bypassPermissions": "Bypass permessi: esegue tutto senza conferme.",
+  "config.computerUse": "Computer Use nella chat: chiede il consenso al desktop (in Bypass è concesso da solo) oppure lo consente sempre.",
+  "config.computerUse.ask": "Chiede il consenso, tranne in modalità Bypass.",
+  "config.computerUse.always": "Sempre consentito: la chat non chiede mai il consenso al desktop."
 }

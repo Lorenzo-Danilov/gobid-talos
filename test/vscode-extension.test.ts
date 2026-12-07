@@ -225,7 +225,7 @@ describe("ChatSession", () => {
     session.connect();
     await tick();
     expect(fake.state.written.map(({ id, ...rest }) => rest)).toEqual([
-      { permMode: "bypassPermissions", type: "configure" },
+      { permMode: "bypassPermissions", computerUse: "ask", type: "configure" },
       { model: "openai/gpt-6", type: "model" },
       { refresh: true, type: "model" },
       { type: "commands" },

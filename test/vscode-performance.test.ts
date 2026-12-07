@@ -35,6 +35,28 @@ describe("EventBatcher", () => {
   });
 });
 
+describe("riga di lavoro della webview", () => {
+  const source = () => require("node:fs").readFileSync(require.resolve("../editors/vscode/media/chat.js"), "utf8") as string;
+  const css = () => require("node:fs").readFileSync(require.resolve("../editors/vscode/media/chat.css"), "utf8") as string;
+
+  test("niente forma animata ne' puntino blu accanto agli strumenti", () => {
+    for (const removed of ["think-dot", "live-dot"]) {
+      expect(source()).not.toContain(removed);
+      expect(css()).not.toContain(removed);
+    }
+  });
+
+  test("la riga non viene riattaccata a ogni aggiornamento e il testo cambia solo se diverso", () => {
+    const code = source();
+    expect(code.match(/appendChild\(thinkingRow\)/g)?.length).toBe(1);
+    expect(code).toContain("turn.container.lastChild === thinkingRow");
+    expect(code).toContain("if (node && node.textContent !== text) node.textContent = text;");
+    expect(code).toContain("const ACTIVITY_TICK_MS = 1000;");
+    const progress = code.slice(code.indexOf("function applyProgress"), code.indexOf("function advisorLine"));
+    expect(progress).not.toContain("renderActivity()");
+  });
+});
+
 describe("menu della webview", () => {
   test("si aprono per menu e non per posizione nella lista", () => {
     const source = require("node:fs").readFileSync(require.resolve("../editors/vscode/media/chat.js"), "utf8") as string;
