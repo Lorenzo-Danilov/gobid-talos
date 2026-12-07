@@ -1,4 +1,5 @@
 import { StringDecoder } from "node:string_decoder";
+import { isPartialLegacyMouse, parseLegacyMouse } from "./legacy-mouse.js";
 import { runtimeFailureCard } from "./runtime-failure-card.js";
 import { backgroundReadStatus, backgroundReadCard, backgroundReadParts, type BackgroundReadTask } from "./background-read-card.js";
 import { userQuestionOutput } from "./live-output.js";
@@ -2001,6 +2002,7 @@ export class BottomInput {
   private terminalFocus(focused: boolean): void {
     this.terminalFocused = focused;
     if (!focused) return;
+    if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : INTERACTIVE_MOUSE_MODE);
     this.redraw();
     this.queueResizeRender();
   }
@@ -2029,7 +2031,7 @@ export class BottomInput {
       const ch = s[i]!;
       if (ch === "\x1b") {
         const rest = s.slice(i);
-        if (rest === "\x1b" || /^\x1b(?:\[[0-?]*[ -/]*|O[0-9;]*)$/.test(rest)) {
+        if (rest === "\x1b" || /^\x1b(?:\[[0-?]*[ -/]*|O[0-9;]*)$/.test(rest) || isPartialLegacyMouse(rest)) {
           if (!flushEscape && rest.length < 64) {
             this.escapePending = rest;
             const startup = this.inputActivatedAt > 0 && Date.now()-this.inputActivatedAt < 750;
@@ -2060,6 +2062,8 @@ export class BottomInput {
         }
         const mouse = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/.exec(rest);
         if (mouse) { this.handleMouse(+mouse[1]!, +mouse[2]!, +mouse[3]!, mouse[4] === "M"); i += mouse[0].length; continue; }
+        const legacy = parseLegacyMouse(rest);
+        if (legacy) { this.handleMouse(legacy.button, legacy.x, legacy.y, legacy.press); i += legacy.length; continue; }
         const csi = /^\x1b\[([0-?]*)([ -/]*)([@-~])/.exec(rest);
         if (csi) {
           if (/^[0-9;]*$/.test(csi[1]!) && !csi[2]) this.handleEscape(csi[1]!,csi[3]!);
