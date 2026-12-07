@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stdin, stdout } from "node:process";
-import { showThemeMenu } from "../src/tui/theme-menu.js";
+import { showThemeMenu, themeLabel, themeMenuOrder } from "../src/tui/theme-menu.js";
 import { BUILTIN_THEMES, GOBIDGROUP_LIGHT, tokenAnsi } from "../src/tui/theme.js";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
@@ -45,6 +45,38 @@ test("light theme preview paints its own background and applies only after expli
   await press("\r"); assert.equal(await pending, "gobidgroup-light");
 });
 
+test("auto, white and dark are proposed first and the other themes are optional", async t => {
+  const order = themeMenuOrder(BUILTIN_THEMES);
+  assert.deepEqual(order.slice(0, 2).map(entry => entry.spec.name), ["gobidgroup-white", "gobidgroup-dark"]);
+  assert.ok(order.slice(0, 2).every(entry => entry.recommended) && order.slice(2).every(entry => !entry.recommended));
+  assert.equal(order.length, BUILTIN_THEMES.length);
+  const dark = BUILTIN_THEMES.find(spec => spec.name === "gobidgroup-dark")!, white = BUILTIN_THEMES.find(spec => spec.name === "gobidgroup-white")!;
+  assert.equal(dark.colors.background, "#000000", "dark is pure black, the inverse of white");
+  assert.equal(white.colors.background, "#ffffff");
+  assert.equal(themeLabel(dark), "Dark");
+  assert.ok(BUILTIN_THEMES.every(spec => themeLabel(spec) !== "Graphite"));
+  const lime = BUILTIN_THEMES.find(spec => spec.name === "gobidgroup-lime")!;
+  assert.equal(lime.colors.background, "#171d18", "the optional colored themes keep their palette");
+  const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true], [stdin, "setRawMode", () => stdin],
+    [stdin, "resume", () => stdin], [stdout, "rows", 30], [stdout, "write", () => true]];
+  const saved = overrides.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+  for (const [target, key, value] of overrides) Object.defineProperty(target, key, { configurable: true, value });
+  t.after(() => overrides.forEach(([target, key], i) => saved[i] ? Object.defineProperty(target, key, saved[i]!) : Reflect.deleteProperty(target, key)));
+  let frame: string[] = [];
+  const ctl = { pause() {}, resume() {}, setOverlay(lines: string[] | null) { if (lines) frame = lines; } } as unknown as InputControl;
+  const controller = new AbortController(); t.after(() => controller.abort());
+  const pending = showThemeMenu({ available: BUILTIN_THEMES, current: "auto", auto: GOBIDGROUP_LIGHT, ui: DEFAULT_UI, ctl,
+    terminalColumns: () => 120, signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  const text = plainText(frame.join("\n"));
+  const rows = ["Auto · consigliato", "White", "Dark", "Paper"].map(label => text.indexOf(label));
+  assert.ok(rows.every(index => index >= 0), text);
+  assert.ok(rows.every((index, i) => !i || index > rows[i - 1]!), "auto, white, dark come before the other themes");
+  stdin.emit("data", "\r"); await new Promise(resolve => setImmediate(resolve));
+  stdin.emit("data", "\r");
+  assert.equal(await pending, "auto", "the cursor starts on auto");
+});
+
 test("auto entry previews the detected theme and returns auto", async t => {
   const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true], [stdin, "setRawMode", () => stdin],
     [stdin, "resume", () => stdin], [stdout, "rows", 30], [stdout, "write", () => true]];
@@ -57,8 +89,8 @@ test("auto entry previews the detected theme and returns auto", async t => {
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
   const pending = showThemeMenu({ available: BUILTIN_THEMES, current: "gobidgroup-dark", auto: GOBIDGROUP_LIGHT, ui: DEFAULT_UI, ctl,
     terminalColumns: () => 100, signal: controller.signal });
-  await press("\x1b[A"); await press("\r");
-  assert.match(plainText(frame.join("\n")), /Segue il terminale/);
+  await press("\x1b[A"); await press("\x1b[A"); await press("\r");
+  assert.match(plainText(frame.join("\n")), /Segue il terminale · White o Dark/);
   assert.ok(frame.every(line => line.includes(tokenAnsi(GOBIDGROUP_LIGHT, "background", true))));
   await press("\r"); assert.equal(await pending, "auto");
 });

@@ -240,6 +240,35 @@ const GOBIDGROUP_WHITE_COLORS: Record<ThemeToken, string | number> = {
   toolDiffRemovedBg: "#fbe9ea",
 };
 
+const GOBIDGROUP_BLACK_COLORS: Record<ThemeToken, string | number> = {
+  ...GOBIDGROUP_DARK_COLORS,
+  background: "#000000",
+  rowBg: "#0f1012",
+  composerBg: "#131416",
+  selectedText: "#000000",
+  selectedBg: "#e6e7e9",
+  userMessageBg: "#131416",
+  userMessageText: "#eeeff1",
+  text: "#eeeff1",
+  toolOutput: "#eeeff1",
+  customMessageBg: "#08090a",
+  customMessageText: "#eeeff1",
+  muted: "#a6a9ae",
+  dim: "#8b8f95",
+  borderMuted: "#3a3c40",
+  mdCodeBlockBorder: "#3a3c40",
+  mdQuoteBorder: "#3a3c40",
+  mdHr: "#3a3c40",
+  toolPendingBg: "#0a0b0c",
+  toolSuccessBg: "#0b150e",
+  toolErrorBg: "#170b0c",
+  toolDiffContextBg: "#000000",
+  toolDiffHeaderBg: "#0e0f11",
+  toolDiffAddedBg: "#0c1a10",
+  toolDiffRemovedBg: "#1d0c0e",
+  toolDiffBorder: "#4a4c50",
+};
+
 const LIME = "#d3e65d";
 const LIME_SCURO = "#c2d64e";
 const SU_LIME = "#101010";
@@ -259,7 +288,7 @@ export const GOBIDGROUP_DARK: ThemeSpec = {
   name: "gobidgroup-dark",
   mode: "dark",
   vars: COMMON_VARS,
-  colors: GOBIDGROUP_DARK_COLORS,
+  colors: GOBIDGROUP_BLACK_COLORS,
 };
 
 export const GOBIDGROUP_LIGHT: ThemeSpec = {

@@ -9,7 +9,6 @@ export const HOOK_TRANSLATIONS: readonly (readonly [string, string, string])[] =
   ["Dark plum · muted rose", "Ciruela oscura · rosa apagado", "Dunkle Pflaume · gedecktes Rosa"],
   ["Back", "Atrás", "Zurück"],
   ["Warning", "Aviso", "Warnung"],
-  ["Graphite and silver · balanced contrast", "Grafito y plata · contraste equilibrado", "Graphit und Silber · ausgewogener Kontrast"],
   ["Advisor model Claude consults at key moments", "Modelo asesor que Claude consulta en los momentos clave", "Berater-Modell, das Claude in entscheidenden Momenten konsultiert"],
   ["less capable than the main model", "menos capaz que el modelo principal", "weniger leistungsfähig als das Hauptmodell"],
   ["No advisor", "Sin asesor", "Kein Berater"],

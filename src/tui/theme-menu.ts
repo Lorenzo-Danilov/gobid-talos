@@ -9,13 +9,13 @@ import { stdout } from "node:process";
 import { scenePanel } from "./scene-panel.js";
 
 export function themeLabel(spec: ThemeSpec): string {
-  const names: Readonly<Record<string, string>> = { "gobidgroup-dark": "Graphite", "gobidgroup-light": "Paper", "gobidgroup-white": "White", "gobidgroup-lime": "Lime",
+  const names: Readonly<Record<string, string>> = { "gobidgroup-dark": "Dark", "gobidgroup-light": "Paper", "gobidgroup-white": "White", "gobidgroup-lime": "Lime",
     "gobidgroup-acqua": "Acqua", "gobidgroup-dark-blue": "Dark Blue", "gobidgroup-amethyst": "Amethyst", "gobidgroup-copper": "Copper", "gobidgroup-rose": "Rose" };
   return names[spec.name] ?? spec.name;
 }
 
 export function themeDescription(spec: ThemeSpec): string {
-  if (spec.name === "gobidgroup-dark") return tr("Grafite e argento · contrasto equilibrato", "Graphite and silver · balanced contrast");
+  if (spec.name === "gobidgroup-dark") return tr("Nero puro · l'opposto di White", "Pure black · the inverse of White");
   if (spec.name === "gobidgroup-light") return tr("Carta chiara · testo scuro e accento oliva", "Warm paper · dark text and olive accent");
   if (spec.name === "gobidgroup-white") return tr("Bianco puro · si fonde con gli IDE chiari", "Pure white · blends with light IDEs");
   if (spec.name === "gobidgroup-lime") return tr("Scuro salvia · selezioni e accenti lime", "Dark sage · lime selections and accents");
@@ -28,6 +28,13 @@ export function themeDescription(spec: ThemeSpec): string {
 }
 
 const AUTO = "auto";
+const RECOMMENDED_THEMES: readonly string[] = ["gobidgroup-white", "gobidgroup-dark"];
+
+export function themeMenuOrder(available: readonly ThemeSpec[]): readonly { spec: ThemeSpec; recommended: boolean }[] {
+  const recommended = RECOMMENDED_THEMES.flatMap(name => available.filter(spec => spec.name === name));
+  return [...recommended.map(spec => ({ spec, recommended: true })),
+    ...available.filter(spec => !RECOMMENDED_THEMES.includes(spec.name)).map(spec => ({ spec, recommended: false }))];
+}
 
 export async function showThemeMenu(opts: { available: readonly ThemeSpec[]; current: string; auto?: ThemeSpec; ui: TalosUiConfig;
   ctl: InputControl; terminalColumns(): number; signal: AbortSignal }): Promise<string | null> {
@@ -37,10 +44,12 @@ export async function showThemeMenu(opts: { available: readonly ThemeSpec[]; cur
     commandList: true, fullHeight: true, wide: true, striped: true };
   let current = opts.current;
   let highlighted = active;
-  const autoDetail = tr("Segue il terminale · chiaro o scuro", "Follows the terminal · light or dark");
+  const autoDetail = tr("Segue il terminale · White o Dark", "Follows the terminal · White or Dark");
+  const recommendedGroup = tr("Consigliati", "Recommended"), otherGroup = tr("Altri temi", "Other themes");
   const entries = [
-    ...(opts.auto ? [{ key: AUTO, label: "Auto", detail: autoDetail, spec: opts.auto }] : []),
-    ...opts.available.map(spec => ({ key: spec.name, label: themeLabel(spec), detail: themeDescription(spec), spec })),
+    ...(opts.auto ? [{ key: AUTO, label: tr("Auto · consigliato", "Auto · recommended"), detail: autoDetail, group: recommendedGroup, spec: opts.auto }] : []),
+    ...themeMenuOrder(opts.available).map(({ spec, recommended }) => ({ key: spec.name, label: themeLabel(spec), detail: themeDescription(spec),
+      group: recommended ? recommendedGroup : otherGroup, spec })),
   ];
   const listScene = scenePanel(opts.ctl, { columns: opts.terminalColumns,
     theme: () => makeTheme(opts.ui, highlighted), name: () => highlighted?.name ?? opts.current });
@@ -48,7 +57,7 @@ export async function showThemeMenu(opts: { available: readonly ThemeSpec[]; cur
     const selected = await selectOption({ ...common, ...listScene, theme, title: "/theme", currentKey: current,
       onHighlight: option => { highlighted = option?.value.spec ?? active; },
       filterable: true, searchPlaceholder: tr("Cerca un tema", "Search themes"),
-      options: entries.map(entry => ({ key: entry.key, label: entry.label, detail: entry.detail, hint: entry.key, value: entry })) });
+      options: entries.map(entry => ({ key: entry.key, label: entry.label, detail: entry.detail, group: entry.group, hint: entry.key, value: entry })) });
     if (!selected) return null;
     const entry = selected.value, spec = entry.spec, preview = makeTheme(opts.ui, spec);
     current = entry.key;
