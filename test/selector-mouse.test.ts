@@ -53,3 +53,31 @@ test("focus reports survive every chunk boundary without entering menu search", 
     assert.equal(text, "abcdef"); assert.deepEqual(focused, [false, true]);
   }
 });
+
+test("a terminal that answers every focus enable with focus-in does not trigger a redraw loop", async t => {
+  const { stdin, stdout } = await import("node:process");
+  const { selectOption } = await import("../src/tui/selector.js");
+  const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true], [stdin, "setRawMode", () => stdin],
+    [stdin, "resume", () => stdin], [stdout, "rows", 30], [stdout, "columns", 100]];
+  const saved = overrides.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+  for (const [target, key, value] of overrides) Object.defineProperty(target, key, { configurable: true, value });
+  const write = stdout.write;
+  let enables = 0;
+  stdout.write = ((chunk: string | Uint8Array) => {
+    if (String(chunk).includes("\x1b[?1004h")) { enables++; if (enables < 50) setImmediate(() => stdin.emit("data", "\x1b[I")); }
+    return true;
+  }) as typeof stdout.write;
+  t.after(() => { stdout.write = write; overrides.forEach(([target, key], i) => saved[i] ? Object.defineProperty(target, key, saved[i]!) : Reflect.deleteProperty(target, key)); });
+  let frames = 0;
+  const ctl = { pause() {}, resume() {}, write() {}, setOverlay(lines: string[] | null) { if (lines) frames++; }, redraw() {} };
+  const controller = new AbortController();
+  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const pending = selectOption({ ctl, theme, title: "/theme", terminalColumns: () => 100, signal: controller.signal,
+    options: [{ label: "Auto", detail: "", value: "auto" }, { label: "White", detail: "", value: "white" }] });
+  await delay(80);
+  assert.equal(enables, 1, "pointer and focus modes are enabled once, not on every frame");
+  assert.ok(frames <= 2, `no redraw loop: ${frames} frames`);
+  stdin.emit("data", "\x1b[O"); await delay(10); stdin.emit("data", "\x1b[I"); await delay(10);
+  assert.equal(frames, 2, "a real focus regain redraws once");
+  controller.abort(); await pending;
+});

@@ -348,6 +348,12 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     details = false;
     detailOffset = 0;
   };
+  let activePointerModes = "";
+  const pointerModes = (modes: string): void => {
+    if (opts.mouse === false || modes === activePointerModes) return;
+    activePointerModes = modes;
+    stdout.write(modes);
+  };
   const draw = (): void => {
     opts.onHighlight?.(filtered[index]);
     if (opts.question) {
@@ -356,7 +362,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       questionOffset = questionView.offset;
       renderedRows = questionView.lines.length;
       opts.ctl.setOverlay(questionView.lines);
-      if (opts.mouse !== false) stdout.write("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
+      pointerModes("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
       return;
     }
     if (opts.permission) {
@@ -365,7 +371,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       detailOffset = Math.min(detailOffset, permissionView.maxOffset);
       renderedRows = permissionView.lines.length;
       opts.ctl.setOverlay(permissionView.lines);
-      if (opts.mouse !== false) stdout.write("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
+      pointerModes("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
       return;
     }
     if (opts.modelList && !details && opts.modelControls) {
@@ -375,7 +381,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         modelProviderOffset, modelProviderIndex, modelHover }, modelHits, modelLayout);
       renderedRows = lines.length;
       opts.ctl.setOverlay(lines);
-      if (opts.mouse !== false) stdout.write("\x1b[?1000h\x1b[?1003h\x1b[?1006h\x1b[?1004h");
+      pointerModes("\x1b[?1000h\x1b[?1003h\x1b[?1006h\x1b[?1004h");
       return;
     }
     if (opts.sessionList && details) {
@@ -388,7 +394,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         line(opts.theme.muted(`${detailOffset + 1}/${Math.max(1, content.length)}`)),
         line(opts.theme.muted(tr("Ctrl+T / Esc elenco · Invio riprendi · ↑↓ scorri", "Ctrl+T / Esc list · Enter resume · ↑↓ scroll"))), ""];
       renderedRows = lines.length; opts.ctl.setOverlay(lines);
-      if (opts.mouse !== false) stdout.write("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
+      pointerModes("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
       return;
     }
     if (opts.sessionList && !details) {
@@ -396,7 +402,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       const lines = renderSessionPicker({ ...opts, options: filtered, index, pageSize: pageSize(), columns: opts.terminalColumns(),
         query, totalCount: sourceOptions.length, rows: stdout.rows || 24, sessionFocus, sessionComfy }, sessionHits);
       renderedRows = lines.length; opts.ctl.setOverlay(lines);
-      if (opts.mouse !== false) stdout.write("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
+      pointerModes("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
       return;
     }
     detailOffset = Math.min(detailOffset, detailMax());
@@ -406,7 +412,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     });
     renderedRows = lines.length;
     opts.ctl.setOverlay(lines);
-    if (opts.mouse !== false) stdout.write("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
+    pointerModes("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
   };
 
   return new Promise(resolve => {
@@ -419,6 +425,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         .catch(error => { controlError = String(error instanceof Error ? error.message : error); if (!settled) draw(); });
     };
     let refreshTimer: ReturnType<typeof setInterval> | undefined;
+    let terminalFocused = true;
     let sourceSnapshot = JSON.stringify(sourceOptions);
     const cleanup = (value: SelectOption<T> | null): void => {
       if (settled) return;
@@ -528,7 +535,11 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       }
       if (index === hit) cleanup(filtered[hit] ?? null);
       else { index = hit; draw(); }
-    }, focused => { if (focused && !settled) { draw(); opts.ctl.redraw?.(); } });
+    }, focused => {
+      const regained = focused && !terminalFocused;
+      terminalFocused = focused;
+      if (regained && !settled) { draw(); opts.ctl.redraw?.(); }
+    });
     const utf8 = new StringDecoder("utf8");
     const onData = (data: Buffer | string): void => decoder.push(typeof data === "string" ? data : utf8.write(data));
     const onKeypress = (chunk: string, key: readline.Key): void => {
