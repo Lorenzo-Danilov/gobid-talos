@@ -14,3 +14,6 @@ dist/
 
 # PDF e artefatti generati dalle esportazioni: si rigenerano, non si versionano
 output/
+
+# Configurazione locale di Talos per questo progetto
+.talos/
