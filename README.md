@@ -4,6 +4,7 @@
   </a>
 </p>
 <h1 align="center">GobidGroup Talos</h1>
+<p align="center"><sub>by <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, created and maintained by <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
 <p align="center">The coding agent for your terminal, built from scratch.</p>
 <p align="center">
   <img alt="Version" src="https://img.shields.io/badge/version-0.1.15-FEC426?style=flat-square" />
@@ -15,6 +16,17 @@
 [![GobidGroup Talos terminal interface](assets/branding/talos-screenshot.png)](https://gobidgroup.com)
 
 ---
+
+### Meet Talos
+
+Talos is the coding agent we build and use every day at the GobidGroup Internal Lab. You describe the work in plain language; Talos reads your code, plans the change, edits files, runs commands and checks the result, asking for your approval whenever you want it to.
+
+Everything is written from scratch: the agent loop, the model providers, the tools, permissions and sandbox, the terminal UI, sessions and memory. It runs on Node.js with zero runtime dependencies and talks to the model you prefer, from Claude, GPT and Gemini to local models on Ollama and LM Studio.
+
+- **Works where you work**: in the terminal, inside VS Code, Cursor and Grok Build, or from other programs through the SDK and RPC server.
+- **Stays in control**: six permission modes, a sandbox with network filtering, a vault for secrets and a reviewer that can check every action.
+- **Remembers the project**: persistent memory, resumable sessions, rewind and a live task plan you can follow and edit.
+- **Scales up**: sub-agents, teams and isolated worktrees for larger jobs, plus MCP, plugins, skills and hooks to add what you need.
 
 ### Installation
 
