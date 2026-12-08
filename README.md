@@ -1,88 +1,88 @@
 <p align="center">
-  <img src="assets/branding/talos-tui.png" alt="GobidGroup Talos terminal interface" width="100%">
+  <a href="https://gobidgroup.com">
+    <img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos logo" width="120">
+  </a>
 </p>
-
 <h1 align="center">GobidGroup Talos</h1>
-
+<p align="center">The coding agent for your terminal, built from scratch.</p>
 <p align="center">
-  An extensible coding agent for your terminal, built from scratch by <a href="https://gobidgroup.com">GobidGroup</a>.
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.15-FEC426?style=flat-square" />
+  <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
+  <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey?style=flat-square" /></a>
 </p>
+
+[![GobidGroup Talos terminal interface](assets/branding/talos-screenshot.png)](https://gobidgroup.com)
 
 ---
 
-Talos is a complete CLI harness for coding agents. The agent loop, providers, tools, permissions, sandbox, terminal UI, sessions and memory are all original implementations, with zero runtime dependencies beyond Node.
+### Installation
 
-## Features
-
-- **Models and providers**: Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio and any OpenAI-compatible endpoint. Sign in with Claude Code, Codex and ChatGPT accounts via OAuth, per-model effort, advisor model, catalog from models.dev.
-- **Agent**: file, shell, search, web, browser and computer-use tools; a compact `resolve`/`execute` protocol with JavaScript programs; background processes and monitors.
-- **Multi-agent work**: sub-agents, teams with mailboxes, isolated worktrees, workflows, coordinated sessions on the same folder.
-- **Safety**: permission rules, action review, sandbox with network filtering, a vault for secrets, secret scanning on commits.
-- **Context and memory**: automatic compaction, rewind, resume and session tree, persistent project memory, task plan (`/todo`).
-- **Extensibility**: MCP, plugins and marketplaces (Claude Code and Codex compatible), skills, hooks, extensions, custom commands.
-- **Interfaces**: themed TUI in Italian, English, Spanish and German with 60+ slash commands; SDK, RPC server, HTTP/WebSocket backend, `/remote`, and a [VS Code extension](editors/vscode/README.md).
-
-## Requirements
-
-- Node.js 20 or later
-- [Bun](https://bun.sh) for development and tests
-
-## Install from source
-
-```sh
+```bash
 git clone git@github.com:Lorenzo-Danilov/gobid-talos.git
 cd gobid-talos
 bun install
-npm run install:cli
+npm run install:cli   # builds dist/ and links the talos command
 ```
 
-`install:cli` builds `dist/` and links the `talos` command globally.
+Talos runs on Node.js 20 or later. [Bun](https://bun.sh) is used for development and tests.
 
-## Usage
+### Usage
 
-```sh
-talos                                # interactive TUI
-talos -m <provider>/<model-id>      # choose provider and model
-talos -p "explain src/sdk.ts"        # one-shot prompt
-talos -c                             # continue the last session
-talos --resume                       # pick a session to resume
-talos --rpc                          # JSONL protocol on stdin/stdout
-talos --doctor                       # check providers, model and sessions
+```bash
+talos                          # interactive terminal UI
+talos -m <provider>/<model-id> # pick provider and model
+talos -p "explain src/sdk.ts"  # one-shot prompt
+talos -c                       # continue the last session
+talos --resume                 # choose a session to resume
+talos --doctor                 # check providers, model and sessions
 ```
 
-Run `talos --help` for the full list of options, including autonomous work queues (`--work`) and session and safety flags.
+Run `talos --help` for every option, including autonomous work queues (`--work`) and the JSONL protocol (`--rpc`).
 
-## SDK
+### Models
 
-The package exports an SDK from `src/sdk.ts` (`dist/sdk.js` once built) to embed the Talos agent in other programs.
+Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio and any OpenAI-compatible endpoint. You can also sign in with your Claude Code, Codex or ChatGPT account. Use `/login` to connect a provider and `/model` to switch, with per-model effort (`/effort`) and an optional advisor model (`/advisor`).
 
-## Project layout
+### Permission modes
 
-| Path | Contents |
-|---|---|
-| `src/core` | Agent loop, sessions, config, context, compaction, permissions, sandbox, sub-agents and teams |
-| `src/providers` | Model providers over `fetch`, OAuth sign-in |
-| `src/tools` | Tools, `ToolRegistry`, `resolve`/`execute` protocol |
-| `src/tui` | Terminal interface and slash commands |
-| `src/mcp`, `src/plugins`, `src/skills`, `src/hooks`, `src/extensions` | Runtime capabilities |
-| `src/backend`, `src/rpc`, `src/cowork`, `src/remote` | Access from other processes and devices |
-| `editors/vscode` | VS Code, Cursor and Grok Build extension |
-| `test` | Unit tests |
+Press `Shift+Tab` to switch how much Talos may do on its own.
 
-## Development
+- **normal** - asks before edits and commands
+- **accept edits** - applies file edits, still asks before commands
+- **plan** - read-only exploration and planning
+- **auto review** - a reviewer model approves or blocks each action
+- **don't ask** - denies anything that would need approval
+- **bypass permissions** - runs everything without asking
 
-```sh
-bun run src/index.ts   # run from source
-npm run typecheck      # TypeScript without emitting
-npm test               # all unit tests, one file at a time
-bun test ./test/<file>.test.ts
-npm run build          # compile to dist/
+Permission rules, a sandbox with network filtering, a vault for secrets (`/voult`) and secret scanning on commits apply in every mode.
+
+### What's inside
+
+- **Tools**: files, shell, search, web, browser and computer use, with background processes and monitors.
+- **Multi-agent work**: sub-agents, teams with mailboxes, isolated worktrees, workflows and coordinated sessions in the same folder.
+- **Context and memory**: automatic compaction, `/rewind`, session tree, persistent project memory and a live task plan (`/todo`).
+- **Extensions**: MCP servers, plugins and marketplaces compatible with Claude Code and Codex, skills, hooks and custom commands.
+- **Interfaces**: themed TUI in English, Italian, Spanish and German with 60+ slash commands, an SDK, an RPC server, an HTTP/WebSocket backend, `/remote`, and a [VS Code extension](editors/vscode/README.md) that also works in Cursor and Grok Build.
+
+Type `/` in the prompt to browse all commands.
+
+### Development
+
+```bash
+bun run src/index.ts            # run from source
+npm run typecheck               # TypeScript without emitting
+npm test                        # all unit tests, one file at a time
+bun test ./test/<file>.test.ts  # a single test file
+npm run build                   # compile to dist/
 ```
 
-Contributor conventions live in [AGENTS.md](AGENTS.md).
+The source lives in `src/`: `core` (agent loop, sessions, permissions, sandbox), `providers`, `tools`, `tui`, `mcp`, `plugins`, `skills`, `hooks`, `extensions`, plus `backend`, `rpc`, `cowork` and `remote` for access from other processes and devices. Read [AGENTS.md](AGENTS.md) before contributing.
 
-## License
+### License
 
-Copyright (c) 2026 Lorenzo Daniel Danilov and GobidGroup.
+Copyright (c) 2026 Lorenzo Daniel Danilov and GobidGroup. Personal and other noncommercial use is permitted under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use requires a separate written license from GobidGroup.
 
-Personal and other noncommercial use is permitted under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use requires a separate written license from GobidGroup: contact us at [gobidgroup.com](https://gobidgroup.com).
+---
+
+**GobidGroup** [gobidgroup.com](https://gobidgroup.com)
