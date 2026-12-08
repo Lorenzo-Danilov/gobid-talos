@@ -65,6 +65,7 @@ import { IdleCacheCompaction } from "./idle-cache-compaction.js";
 import { idleCompactionPolicy } from "./idle-compaction-policy.js";
 import { SessionUsageState } from "./session-usage.js";
 import { readSessionUsage } from "../core/session-usage.js";
+import { sessionImagesDir } from "../core/session-temp.js";
 import { resumeCacheWarning } from "./resume-cache-warning.js";
 import { cachePrefixAudit, cacheMissCause } from "../core/cache-prefix-audit.js";
 import { storageHealth } from "../core/storage-health.js";
@@ -647,10 +648,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
 
   const ingressoPrimaDellaTui = (): Promise<void> => firstRun(env);
 
-  const imageRegistry = new ImageRegistry();
+  const imageRegistry = new ImageRegistry({ saveDir: () => sessionImagesDir(env, harness.config.sessionDir, harness.session.id) });
   const pasteRegistry = new PasteRegistry();
   const expandForModel = (text: string): string =>
-    expandFileMentions(pasteRegistry.expand(text), harness.config.cwd, harness.fsRoots);
+    expandFileMentions(pasteRegistry.expand(imageRegistry.withPaths(text)), harness.config.cwd, harness.fsRoots);
 
   const resetSessionUi = (ctl: InputControl): void => {
     kingdomLive.clearAll();

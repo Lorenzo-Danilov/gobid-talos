@@ -37,6 +37,16 @@ export function sessionScratchpad(env: NodeJS.ProcessEnv, sessionDir: string, se
   } catch { return null; }
 }
 
+export function sessionImagesDir(env: NodeJS.ProcessEnv, sessionDir: string, sessionId: string): string | null {
+  const scratchpad = sessionScratchpad(env, sessionDir, sessionId);
+  if (!scratchpad) return null;
+  const images = join(dirname(scratchpad), "images");
+  try {
+    mkdirSync(images, { recursive: true, mode: 0o700 });
+    return lstatSync(images).isSymbolicLink() ? null : images;
+  } catch { return null; }
+}
+
 export interface TempSweepReport { readonly removed: number; readonly bytes: number; readonly kept: number }
 
 function realDir(path: string): boolean {

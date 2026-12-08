@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, isAbsolute, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { extname, isAbsolute, join, resolve } from "node:path";
 import type { ImagePart } from "../core/types.js";
 import { isImageDataUri, isImagePath, parseImageDataUri, unquotePath } from "./images.js";
 import { IMAGE_REF } from "./attachment-refs.js";
@@ -12,6 +13,19 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
   ".gif": "image/gif",
 };
 
+const EXT_BY_MIME: Readonly<Record<string, string>> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/bmp": ".bmp",
+};
+
+const PATH_NOTE = " (file: ";
+
+export interface ImageRegistryOptions {
+  readonly saveDir?: () => string | null;
+}
 
 export interface ImageAttachment {
   readonly index: number;
@@ -47,6 +61,8 @@ export class ImageRegistry {
   private readonly items: ImageAttachment[] = [];
   private seq = 0;
 
+  constructor(private readonly options: ImageRegistryOptions = {}) {}
+
   addFile(path: string, label?: string): ImageAttachment {
     const index = ++this.seq;
     const att: ImageAttachment = {
@@ -62,6 +78,7 @@ export class ImageRegistry {
 
   addData(bytes: Buffer, mime: string, label?: string): ImageAttachment {
     const index = ++this.seq;
+    const path = this.persist(index, bytes, mime);
     const att: ImageAttachment = {
       index,
       ref: `[Image #${index}]`,
@@ -69,6 +86,7 @@ export class ImageRegistry {
       bytes,
       mime,
       label: label || "incollata",
+      ...(path ? { path } : {}),
     };
     this.items.push(att);
     return att;
@@ -76,6 +94,26 @@ export class ImageRegistry {
 
   add(src: { kind: "data"; bytes: Buffer; mime: string } | { kind: "file"; path: string }): ImageAttachment {
     return src.kind === "file" ? this.addFile(src.path) : this.addData(src.bytes, src.mime);
+  }
+
+  withPaths(text: string): string {
+    return text.replace(new RegExp(IMAGE_REF, "gi"), (ref: string, id: string, offset: number) => {
+      const path = this.get(Number(id))?.path;
+      if (!path || text.startsWith(PATH_NOTE, offset + ref.length)) return ref;
+      return `${ref}${PATH_NOTE}${path})`;
+    });
+  }
+
+  private persist(index: number, bytes: Buffer, mime: string): string | undefined {
+    const dir = this.options.saveDir?.();
+    if (!dir) return undefined;
+    const path = join(dir, `image-${index}-${randomUUID().slice(0, 8)}${EXT_BY_MIME[mime.toLowerCase()] ?? ".png"}`);
+    try {
+      writeFileSync(path, bytes, { mode: 0o600 });
+      return path;
+    } catch {
+      return undefined;
+    }
   }
 
   get(index: number): ImageAttachment | undefined {

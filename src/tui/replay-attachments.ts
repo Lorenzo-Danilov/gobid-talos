@@ -10,7 +10,7 @@ export function replayImagePrompt(message: Message): string | undefined {
   const text = message.content.filter(part => part.type === "text").map(part => part.text)
     .join("\n\n").replace(/^\[Image:\s*source:\s*([^\r\n]+)\][ \t]*$/gmi, (_line, source: string) => {
       hints.push(source.trim()); return "";
-    }).trim();
+    }).replace(new RegExp(`(${IMAGE_REF}) \\(file: [^)\\r\\n]*\\)`, "gi"), "$1").trim();
   const references = [...new Set([...text.matchAll(new RegExp(IMAGE_REF, "gi"))].map(match => Number(match[1])))];
   const badges = images.map((image, index) => {
     const sourceRef = image.source?.match(new RegExp(`^${IMAGE_REF}$`, "i"));
