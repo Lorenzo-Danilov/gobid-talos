@@ -15,7 +15,7 @@ else if (args[0] === "--target" && args.length === 2) selected = args[1].split("
 else if (args.length) throw new Error("Usage: node scripts/build-native.mjs [--all | --target linux-x64,windows-x64]");
 if (!selected.length || selected.some(target => !targets.includes(target)) || new Set(selected).size !== selected.length) throw new Error("Unsupported or duplicate native target");
 if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) throw new Error("Native releases require a stable package version");
-if (pkg.private !== true || pkg.license !== "PolyForm-Noncommercial-1.0.0") throw new Error("Native release requires the PolyForm Noncommercial package metadata");
+if (pkg.private !== true || pkg.license !== "SEE LICENSE IN LICENSE") throw new Error("Native release requires the GobidGroup license package metadata");
 const bun = process.env.TALOS_BUILD_BUN || "bun";
 function run(command, argv, options = {}) {
   const result = spawnSync(command, argv, { cwd: repo, encoding: "utf8", ...options });

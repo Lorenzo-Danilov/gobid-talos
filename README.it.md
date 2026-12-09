@@ -10,7 +10,7 @@
   <img alt="Version" src="https://img.shields.io/badge/version-0.1.15-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use%20%7C%20Noncommercial-lightgrey?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -275,7 +275,12 @@ Prima di aprire una pull request leggi le convenzioni del progetto in [AGENTS.md
 
 ### Licenza
 
-L'uso personale e non commerciale è consentito dalla [PolyForm Noncommercial License 1.0.0](LICENSE). L'uso commerciale richiede una licenza scritta separata di GobidGroup.
+Talos è disponibile con due licenze, a scelta ([LICENSE](LICENSE)):
+
+- **[PolyForm Internal Use License 1.0.0](LICENSE)**: le aziende possono usare e modificare Talos per le proprie attività interne.
+- **[PolyForm Noncommercial License 1.0.0](LICENSE)**: uso personale e non commerciale.
+
+Vendere, distribuire od offrire a terzi Talos o una sua versione modificata, come prodotto o come servizio, richiede una licenza scritta separata di GobidGroup: [l.danilov@gobidgroup.com](mailto:l.danilov@gobidgroup.com).
 
 ---
 

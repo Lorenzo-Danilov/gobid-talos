@@ -14,8 +14,11 @@ test("package: distribuisce talos dalla build compilata", () => {
   };
 
   expect(pkg.private).toBe(true);
-  expect(pkg.license).toBe("PolyForm-Noncommercial-1.0.0");
-  expect(readFileSync(resolve(import.meta.dir, "../LICENSE"), "utf8")).toContain("PolyForm Noncommercial License 1.0.0");
+  expect(pkg.license).toBe("SEE LICENSE IN LICENSE");
+  const license = readFileSync(resolve(import.meta.dir, "../LICENSE"), "utf8");
+  expect(license).toContain("# PolyForm Internal Use License 1.0.0");
+  expect(license).toContain("# PolyForm Noncommercial License 1.0.0");
+  expect(license).toContain("Required Notice: To request a commercial license, contact l.danilov@gobidgroup.com.");
   expect(pkg.publishConfig?.access).not.toBe("public");
   expect(pkg.scripts?.["build:native"]).toBe("node scripts/build-native.mjs");
   expect(pkg.bin).toEqual({ talos: "./dist/index.js" });
