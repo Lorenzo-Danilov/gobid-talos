@@ -28,15 +28,35 @@ Talos lee tu código, planifica el cambio, edita archivos, ejecuta comandos y co
 
 ### Instalación
 
+Las opciones están ordenadas por el arranque y la memoria medidos en los [benchmarks](#arranque-y-memoria): usa la primera que tengas disponible.
+
+**1. Binario nativo (recomendado).** Un único ejecutable, sin Node.js ni Bun, y la forma más rápida de arrancar Talos. Descarga el archivo para tu sistema desde las [releases](https://github.com/Lorenzo-Danilov/gobid-talos/releases/latest).
+
+```bash
+tar -xzf talos-v<version>-linux-x64.tar.gz
+sudo install -m 755 talos /usr/local/bin/talos
+```
+
+En Windows extrae `talos-<version>-windows-x64.zip`, añade la carpeta al `PATH` y ejecuta `talos`; el zip incluye también la extensión de VS Code.
+
+**2. Binario nativo compilado desde el código.** El mismo resultado, para tu máquina:
+
 ```bash
 git clone git@github.com:Lorenzo-Danilov/gobid-talos.git
 cd gobid-talos
 bun install
-npm run install:cli   # compila dist/ y enlaza el comando talos
+npm run build:native   # crea output/native/v<version>/<sistema>/talos
 ```
 
-> [!NOTE]
-> Talos funciona con Node.js 20 o superior. [Bun](https://bun.sh) se usa para compilarlo y ejecutar las pruebas.
+**3. Desde el código con Bun o Node.js.** Útil para desarrollar. De los dos runtimes, Bun arranca antes y usa menos memoria; Node.js 20 o superior sigue siendo compatible.
+
+```bash
+npm run install:cli   # compila dist/ y enlaza el comando talos
+bun run src/index.ts  # o ejecuta el código directamente con Bun
+```
+
+> [!TIP]
+> Si tienes muchas sesiones abiertas a la vez, arráncalas con `talos --thin`: cada sesión es un cliente ligero conectado a un único proceso de agente compartido, y cada sesión extra necesita mucha menos memoria que la TUI completa (consulta [Memoria por sesion](#memoria-por-sesion)).
 
 ### Uso
 
