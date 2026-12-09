@@ -83,6 +83,185 @@ Mit `/login` verbindest du einen Provider, mit `/model` wechselst du das Modell 
 
 Die [VS-Code-Erweiterung](editors/vscode/README.md) bringt Talos in VS Code, Cursor und Grok Build. Gebaut wird sie mit `npm run package:vscode`.
 
+<!-- talos-bench:start -->
+### Benchmarks
+
+#### Auf einen Blick
+
+Effektive Tokens sind das geometrische Mittel der 5 Szenarien unten, relativ zu Talos (1,00x); weniger ist besser. Bester Wert fett. Details und Einschraenkungen in den folgenden Abschnitten.
+
+| Harness | Effektive Tokens relativ zu Talos | Erster Frame | Jede weitere Sitzung |
+|---|---:|---:|---:|
+| Talos | 1,00x | **10,6 ms** | 34,6 MB |
+| Claude Code | 2,63x | 272,0 ms | - |
+| OpenCode | **0,99x** | 700,6 ms | - |
+| jcode | - | 22,2 ms | 9,5 MB _(nur Client, nicht vergleichbar)_ |
+
+#### Tokens und Prompt-Cache
+
+**3 Runden**
+
+Gleiches Szenario fuer jedes Harness: 3 Runden mit je einem Shell-Aufruf, simulierte Anthropic-API, Modell claude-sonnet-4-6, Median aus 5 Laeufen.
+
+| Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
+|---|---|---:|---:|---:|---:|
+| Talos | 0.1.15 | 48.217 | **13.396** | 84,5% | 0 |
+| Claude Code | 2.1.332 | 132.057 | **38.769** | 83,2% | 0 |
+| OpenCode | 1.19.6 | 47.029 | **14.317** | 81,9% | 0 |
+
+**8 Runden**
+
+Gleiches Szenario fuer jedes Harness: 8 Runden mit je einem Shell-Aufruf, simulierte Anthropic-API, Modell claude-sonnet-4-6, Median aus 3 Laeufen.
+
+| Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
+|---|---|---:|---:|---:|---:|
+| Talos | 0.1.15 | 130.177 | **23.087** | 93,3% | 0 |
+| Claude Code | 2.1.332 | 359.840 | **62.689** | 93,6% | 0 |
+| OpenCode | 1.19.6 | 128.914 | **23.156** | 93,0% | 0 |
+
+**16 Runden**
+
+Gleiches Szenario fuer jedes Harness: 16 Runden mit je einem Shell-Aufruf, simulierte Anthropic-API, Modell claude-sonnet-4-6, Median aus 2 Laeufen.
+
+| Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
+|---|---|---:|---:|---:|---:|
+| Talos | 0.1.15 | 285.512 | **40.752** | 96,3% | 0 |
+| Claude Code | 2.1.332 | 744.994 | **103.107** | 96,7% | 0 |
+| OpenCode | 1.19.6 | 271.731 | **38.485** | 96,3% | 0 |
+
+**8 Runden · Anfragen realistischer Laenge (etwa 60 Woerter)**
+
+Gleiches Szenario fuer jedes Harness: 8 Runden mit je einem Shell-Aufruf, simulierte Anthropic-API, Modell claude-sonnet-4-6, Median aus 2 Laeufen.
+
+| Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
+|---|---|---:|---:|---:|---:|
+| Talos | 0.1.15 | 137.528 | **24.558** | 93,2% | 0 |
+| Claude Code | 2.1.332 | 365.504 | **63.977** | 93,5% | 0 |
+| OpenCode | 1.19.6 | 134.659 | **24.524** | 92,8% | 0 |
+
+**16 Runden · Anfragen realistischer Laenge (etwa 60 Woerter)**
+
+Gleiches Szenario fuer jedes Harness: 16 Runden mit je einem Shell-Aufruf, simulierte Anthropic-API, Modell claude-sonnet-4-6, Median aus 2 Laeufen.
+
+| Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
+|---|---|---:|---:|---:|---:|
+| Talos | 0.1.15 | 306.319 | **43.975** | 96,2% | 0 |
+| Claude Code | 2.1.332 | 766.370 | **106.688** | 96,6% | 0 |
+| OpenCode | 1.19.6 | 293.188 | **42.147** | 96,1% | 0 |
+
+Effektive Tokens = ungecacht + 1,25 x Cache-Schreibvorgaenge (2 x bei 1 h TTL) + 0,1 x Cache-Lesevorgaenge, die Preisverhaeltnisse von Anthropic. Tokens werden als UTF-8-Bytes / 4 geschaetzt, gleich fuer alle.
+
+#### Start und Speicher
+
+Interaktive Starts in einem 120x40-Pseudoterminal: erster Frame ist das erste sichtbare Zeichen, erste Eingabe ist der Moment, in dem die App getippten Text zeichnet.
+
+| Harness | Version | Erster Frame | Erste Eingabe | Speicher (PSS) | |
+|---|---|---:|---:|---:|---|
+| Talos | 0.1.15 (native) | 10,6 ms | 11,3 ms | 79,8 MB | n=10 |
+| Talos (Node) | 0.1.15 | 28,3 ms | 29,1 ms | 59,4 MB | n=10 |
+| Talos (Bun) | 0.1.15 | 20,4 ms | 21,8 ms | 45,3 MB | n=10 |
+| Claude Code | 2.1.332 | 272,0 ms | _beim Start getippter Text erscheint nicht_ | _beim Start getippter Text erscheint nicht_ | n=10 |
+| OpenCode | 1.19.6 | 700,6 ms | _beim Start getippter Text erscheint nicht_ | _beim Start getippter Text erscheint nicht_ | n=10 |
+| jcode | 1.5.0 | 22,2 ms | _beim Start getippter Text erscheint nicht_ | _beim Start getippter Text erscheint nicht_ | n=10 |
+
+Der erste Frame von Talos ist ein Platzhalter, der vor dem Laden der App gezeichnet wird; inzwischen getippte Tasten werden angezeigt und an die TUI weitergegeben. Die Zeit bis zur vollstaendigen TUI ist noch nicht gemessen.
+
+#### Speicher pro Sitzung
+
+Summe des PSS aller von den Sitzungen gestarteten Prozesse, 1 bis 3 Sitzungen, Median aus 3. Bei jcode zaehlt nur der Client (sein Server startet hier nicht), daher nicht vergleichbar: jcode.sh nennt etwa 10,4 MB pro weiterer Sitzung.
+
+| Harness | Erste Sitzung | Jede weitere Sitzung | Prozesse |
+|---|---:|---:|---:|
+| Talos (Node) | 103,5 MB | 93,3 MB | 1 |
+| Talos (Bun) | 61,5 MB | 55,3 MB | 1 |
+| Talos (nativ) | 87,9 MB | 34,6 MB | 1 |
+| Talos (--thin) | 70,2 MB | 8,2 MB | 2 |
+| jcode _(nur Client, nicht vergleichbar)_ | 66,8 MB | 9,5 MB | 2 |
+
+#### Mermaid-Rendering
+
+Millisekunden pro Rendering im selben Prozess, Mittel aus 200 (node v24.19.0). Die Werte der mmdr-Bibliothek sind ihre veroeffentlichten Criterion-Zahlen; das mmdr-Binary enthaelt den Prozessstart. Talos deckt 4 Diagrammtypen ab, mmdr 23.
+
+| Diagramm | Talos SVG | Talos Terminal | mmdr Bibliothek (angegeben) | mmdr Binary |
+|---|---:|---:|---:|---:|
+| class | 0,101 ms | 0,117 ms | 2,51 ms | 4,9 ms |
+| class_medium | 0,174 ms | 0,239 ms | - | 9,0 ms |
+| class_tiny | 0,023 ms | 0,019 ms | - | 4,6 ms |
+| flowchart | 0,143 ms | 0,155 ms | 1,49 ms | 87,2 ms |
+| flowchart_asymmetric_components | 0,119 ms | 0,124 ms | - | 113,6 ms |
+| flowchart_backedges_subgraphs | 0,127 ms | 0,159 ms | - | 178,9 ms |
+| flowchart_component_packing | 0,136 ms | 0,220 ms | - | 213,0 ms |
+| flowchart_direction_conflict | 0,169 ms | 0,222 ms | - | 217,2 ms |
+| flowchart_fanout_returns | 0,145 ms | 0,163 ms | - | 277,2 ms |
+| flowchart_flow_direction_backtrack | 0,115 ms | 0,136 ms | - | 183,7 ms |
+| flowchart_grid_feedback | 0,139 ms | 0,203 ms | - | 322,8 ms |
+| flowchart_label_collision | 0,099 ms | 0,187 ms | - | 217,5 ms |
+| flowchart_lanes_crossfeed | 0,096 ms | 0,122 ms | - | 247,5 ms |
+| flowchart_large | 1,474 ms | 1,011 ms | - | 430,4 ms |
+| flowchart_long_edge_labels | 0,132 ms | 0,210 ms | - | 433,7 ms |
+| flowchart_medium | 0,300 ms | 0,324 ms | - | 150,2 ms |
+| flowchart_mega_braid_feedback | 0,151 ms | 0,181 ms | - | 502,8 ms |
+| flowchart_mega_crosslane_subgraphs | 0,233 ms | 0,297 ms | - | 360,2 ms |
+| flowchart_mega_event_mesh | 0,309 ms | 0,439 ms | - | 569,4 ms |
+| flowchart_mega_multihub_control | 0,232 ms | 0,317 ms | - | 565,0 ms |
+| flowchart_mega_nested_regions | 0,188 ms | 0,203 ms | - | 694,5 ms |
+| flowchart_nested_clusters | 0,091 ms | 0,109 ms | - | 190,6 ms |
+| flowchart_parallel_edges_bundle | 0,084 ms | 0,090 ms | - | 227,3 ms |
+| flowchart_parallel_label_stack | 0,086 ms | 0,111 ms | - | 187,3 ms |
+| flowchart_parallel_merges | 0,103 ms | 0,150 ms | - | 149,7 ms |
+| flowchart_path_occlusion_maze | 0,354 ms | 0,495 ms | - | 1.013,2 ms |
+| flowchart_port_alignment_matrix | 0,230 ms | 0,321 ms | - | 300,5 ms |
+| flowchart_ports_heavy | 0,169 ms | 0,239 ms | - | 633,2 ms |
+| flowchart_selfloop_bidi | 0,168 ms | 0,207 ms | - | 464,5 ms |
+| flowchart_small | 0,081 ms | 0,089 ms | - | 34,5 ms |
+| flowchart_sparse_components | 0,074 ms | 0,095 ms | - | 118,2 ms |
+| flowchart_subgraph_boundary_intrusion | 0,113 ms | 0,139 ms | - | 693,4 ms |
+| flowchart_tiny | 0,021 ms | 0,023 ms | - | 6,3 ms |
+| flowchart_weave | 0,124 ms | 0,132 ms | - | 760,4 ms |
+| sequence | 0,034 ms | 0,067 ms | 0,07 ms | 5,4 ms |
+| sequence_medium | 0,058 ms | 0,141 ms | - | 6,7 ms |
+| sequence_tiny | 0,010 ms | 0,013 ms | - | 4,7 ms |
+| state | 0,055 ms | 0,069 ms | 2,04 ms | 6,4 ms |
+| state_forkjoin | 0,040 ms | 0,048 ms | - | 5,8 ms |
+| state_medium | 0,083 ms | 0,099 ms | - | 8,3 ms |
+| state_tiny | 0,013 ms | 0,013 ms | - | 4,7 ms |
+
+#### Codesuche fuer Agenten
+
+Repository mit 1615 Dateien, Mittel aus 20, bun 1.4.2. Talos laeuft im Agentenprozess nach dem Aufbau der Vokabulare im Hintergrund; agentgrep und rg sind externe Prozesse, ihre Zeit enthaelt also den Prozessstart.
+
+| Operation | Talos warm | Talos kalt | agentgrep (Prozess) | rg (Prozess) |
+|---|---:|---:|---:|---:|
+| grep | 5,96 ms | 90,0 ms | 14,6 ms | 9,0 ms |
+| find | 8,85 ms | 87,7 ms | 14,5 ms | - |
+| outline | 0,09 ms | 0,5 ms | 1,7 ms | - |
+
+Repository mit 1615 Dateien, Mittel aus 20, node v24.19.0. Talos laeuft im Agentenprozess nach dem Aufbau der Vokabulare im Hintergrund; agentgrep und rg sind externe Prozesse, ihre Zeit enthaelt also den Prozessstart.
+
+| Operation | Talos warm | Talos kalt | agentgrep (Prozess) | rg (Prozess) |
+|---|---:|---:|---:|---:|
+| grep | 11,68 ms | 64,2 ms | 18,5 ms | 12,6 ms |
+| find | 20,71 ms | 122,3 ms | 17,6 ms | - |
+| outline | 0,12 ms | 0,5 ms | 4,6 ms | - |
+
+Rechner: AMD Ryzen 5 7530U with Radeon Graphics, linux 6.18.33.2-microsoft-standard-WSL2 · Gemessen am 2026-12-09
+
+Reproduzieren:
+
+```sh
+node scripts/bench-tokens.mjs --runs 5 --turns 3 --save-results bench/results.json
+node scripts/bench-tokens.mjs --runs 3 --turns 8 --save-results bench/results.json
+node scripts/bench-tokens.mjs --runs 2 --turns 16 --save-results bench/results.json
+node scripts/bench-tokens.mjs --runs 2 --turns 8 --realistic --save-results bench/results.json
+node scripts/bench-tokens.mjs --runs 2 --turns 16 --realistic --save-results bench/results.json
+node scripts/bench-jcode.mjs --runs 10 --warm --jcode <bin> --cmd claude=<bin> --cmd opencode=<bin> --save-results bench/results.json
+node scripts/bench-memory.mjs --sessions 3 --rounds 3 --settle 4
+node scripts/bench-mermaid.mjs --fixtures <mmdr>/benches/fixtures --mmdr <bin>
+bun scripts/bench-code-search.mjs --runs 20 --agentgrep <bin>
+node scripts/bench-readme.mjs
+```
+<!-- talos-bench:end -->
+
 ### Mitwirken
 
 ```bash
