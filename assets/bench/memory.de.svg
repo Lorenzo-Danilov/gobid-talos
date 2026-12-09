@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="194" viewBox="0 0 480 194" role="img" aria-label="Jede weitere Sitzung">
+<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:#768390}.title{font-size:15px;font-weight:600}.sub{font-size:12px}.label{font-size:13px}.value{font-size:12px;font-weight:600}.strong{font-weight:700}</style>
+<text class="title" x="0" y="18">Jede weitere Sitzung</text>
+<text class="sub" x="480" y="18" text-anchor="end">weniger ist besser</text>
+<line x1="0" y1="30" x2="480" y2="30" stroke="#768390" stroke-opacity="0.25"/>
+<text class="label strong" x="140" y="57" text-anchor="end">Talos (--thin)</text>
+<rect x="150" y="44" width="22" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="180" y="57">8,2 MB</text>
+<text class="label" x="140" y="87" text-anchor="end">jcode (nur Client, nicht vergleichbar)</text>
+<rect x="150" y="74" width="25" height="18" rx="4" fill="#3FB950"/>
+<text class="value" x="183" y="87">9,5 MB</text>
+<text class="label strong" x="140" y="117" text-anchor="end">Talos (nativ)</text>
+<rect x="150" y="104" width="91" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="249" y="117">34,6 MB</text>
+<text class="label strong" x="140" y="147" text-anchor="end">Talos (Bun)</text>
+<rect x="150" y="134" width="146" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="304" y="147">55,3 MB</text>
+<text class="label strong" x="140" y="177" text-anchor="end">Talos (Node)</text>
+<rect x="150" y="164" width="246" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="404" y="177">93,3 MB</text>
+</svg>

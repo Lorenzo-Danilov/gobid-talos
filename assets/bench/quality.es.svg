@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="74" viewBox="0 0 480 74" role="img" aria-label="Terminal-Bench 2.0: tareas resueltas">
+<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:#768390}.title{font-size:15px;font-weight:600}.sub{font-size:12px}.label{font-size:13px}.value{font-size:12px;font-weight:600}.strong{font-weight:700}</style>
+<text class="title" x="0" y="18">Terminal-Bench 2.0: tareas resueltas</text>
+<text class="sub" x="480" y="18" text-anchor="end">mas alto es mejor, estimacion orientativa</text>
+<line x1="0" y1="30" x2="480" y2="30" stroke="#768390" stroke-opacity="0.25"/>
+<text class="label strong" x="140" y="57" text-anchor="end">Talos</text>
+<rect x="150" y="44" width="172" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="330" y="57">7/10 (70%)</text>
+</svg>

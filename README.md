@@ -86,15 +86,30 @@ The [VS Code extension](editors/vscode/README.md) brings Talos into VS Code, Cur
 <!-- talos-bench:start -->
 ### Benchmarks
 
+> **Indicative estimates.** Measured with the scripts in this repository on a single machine, with simulated scenarios and small samples. Use them to get a feel for the differences; they are not official results.
+
 #### At a glance
 
 Effective tokens are the geometric mean over the 5 token scenarios below, relative to Talos (1.00x); lower is better. Best value in bold. Details and caveats in the sections below.
 
+<p align="center">
+  <img src="assets/bench/position.en.svg" alt="Where Talos stands" width="92%">
+</p>
+
+<p align="center">
+  <img src="assets/bench/tokens.en.svg" alt="Effective tokens per scenario" width="100%">
+</p>
+
+<p align="center">
+  <img src="assets/bench/startup.en.svg" alt="First frame" width="49%">
+  <img src="assets/bench/memory.en.svg" alt="Each extra session" width="49%">
+</p>
+
 | Harness | Effective tokens vs Talos | First frame | Each extra session |
 |---|---:|---:|---:|
-| Talos | 1.00x | **10.6 ms** | 34.6 MB |
-| Claude Code | 2.63x | 272.0 ms | - |
-| OpenCode | **0.99x** | 700.6 ms | - |
+| Talos | **1.00x** | **10.6 ms** | 34.6 MB |
+| Claude Code | 2.81x | 272.0 ms | - |
+| OpenCode | 1.06x | 700.6 ms | - |
 | jcode | - | 22.2 ms | 9.5 MB _(client only, not comparable)_ |
 
 #### Tokens and prompt cache
@@ -105,7 +120,7 @@ Same scenario for every harness: 3 turns with one shell call each, mock Anthropi
 
 | Harness | Version | Input tokens | Effective tokens | Read from cache | Cache breaks |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 48,217 | **13,396** | 84.5% | 0 |
+| Talos | 0.1.15 | 46,869 | **12,958** | 84.7% | 0 |
 | Claude Code | 2.1.332 | 132,057 | **38,769** | 83.2% | 0 |
 | OpenCode | 1.19.6 | 47,029 | **14,317** | 81.9% | 0 |
 
@@ -115,7 +130,7 @@ Same scenario for every harness: 8 turns with one shell call each, mock Anthropi
 
 | Harness | Version | Input tokens | Effective tokens | Read from cache | Cache breaks |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 130,177 | **23,087** | 93.3% | 0 |
+| Talos | 0.1.15 | 123,747 | **21,672** | 93.5% | 0 |
 | Claude Code | 2.1.332 | 359,840 | **62,689** | 93.6% | 0 |
 | OpenCode | 1.19.6 | 128,914 | **23,156** | 93.0% | 0 |
 
@@ -125,7 +140,7 @@ Same scenario for every harness: 16 turns with one shell call each, mock Anthrop
 
 | Harness | Version | Input tokens | Effective tokens | Read from cache | Cache breaks |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 285,512 | **40,752** | 96.3% | 0 |
+| Talos | 0.1.15 | 261,784 | **36,788** | 96.5% | 0 |
 | Claude Code | 2.1.332 | 744,994 | **103,107** | 96.7% | 0 |
 | OpenCode | 1.19.6 | 271,731 | **38,485** | 96.3% | 0 |
 
@@ -135,7 +150,7 @@ Same scenario for every harness: 8 turns with one shell call each, mock Anthropi
 
 | Harness | Version | Input tokens | Effective tokens | Read from cache | Cache breaks |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 137,528 | **24,558** | 93.2% | 0 |
+| Talos | 0.1.15 | 130,936 | **23,231** | 93.3% | 0 |
 | Claude Code | 2.1.332 | 365,504 | **63,977** | 93.5% | 0 |
 | OpenCode | 1.19.6 | 134,659 | **24,524** | 92.8% | 0 |
 
@@ -145,7 +160,7 @@ Same scenario for every harness: 16 turns with one shell call each, mock Anthrop
 
 | Harness | Version | Input tokens | Effective tokens | Read from cache | Cache breaks |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 306,319 | **43,975** | 96.2% | 0 |
+| Talos | 0.1.15 | 286,333 | **40,805** | 96.3% | 0 |
 | Claude Code | 2.1.332 | 766,370 | **106,688** | 96.6% | 0 |
 | OpenCode | 1.19.6 | 293,188 | **42,147** | 96.1% | 0 |
 
@@ -165,6 +180,31 @@ Interactive launches in a 120x40 pseudo-terminal: first frame is the first visib
 | jcode | 1.5.0 | 22.2 ms | _typed text not shown during startup_ | _typed text not shown during startup_ | n=10 |
 
 Talos's first frame is a placeholder drawn before the app is loaded; keys typed meanwhile are shown and handed to the TUI. Time until the full TUI is ready is not measured yet.
+
+#### Quality: Terminal-Bench 2.0 (indicative estimate)
+
+Indicative estimate: 10 Terminal-Bench 2.0 tasks (the first ones in the dataset) run with Harbor, 1 attempt each, model claude-opus-5-5 on a Claude subscription. A task counts as solved only if its verifier passes; a timeout counts as not solved. With so few tasks the uncertainty is wide: this is not comparable with the official leaderboard or with Artificial Analysis.
+
+<p align="center">
+  <img src="assets/bench/quality.en.svg" alt="Terminal-Bench 2.0: tasks solved" width="60%">
+</p>
+
+| Harness | Version | Solved | Agent time |
+|---|---|---:|---:|
+| Talos | 0.1.15 | **7/10** | 3.7 min |
+
+| Task | Talos |
+|---|---|
+| adaptive-rejection-sampler | passed |
+| bn-fit-modify | failed |
+| break-filter-js-from-html | passed |
+| build-cython-ext | passed |
+| build-pmars | passed |
+| build-pov-ray | failed |
+| caffe-cifar-10 | error |
+| cancel-async-tasks | passed |
+| chess-best-move | passed |
+| circuit-fibsqrt | passed |
 
 #### Memory per session
 
@@ -258,6 +298,7 @@ node scripts/bench-jcode.mjs --runs 10 --warm --jcode <bin> --cmd claude=<bin> -
 node scripts/bench-memory.mjs --sessions 3 --rounds 3 --settle 4
 node scripts/bench-mermaid.mjs --fixtures <mmdr>/benches/fixtures --mmdr <bin>
 bun scripts/bench-code-search.mjs --runs 20 --agentgrep <bin>
+node scripts/bench-harbor.mjs --job talos=<jobs> --job claude=<jobs> --save-results bench/results.json
 node scripts/bench-readme.mjs
 ```
 <!-- talos-bench:end -->

@@ -86,15 +86,30 @@ Die [VS-Code-Erweiterung](editors/vscode/README.md) bringt Talos in VS Code, Cur
 <!-- talos-bench:start -->
 ### Benchmarks
 
+> **Richtwerte.** Gemessen mit den Skripten dieses Repositorys auf einer einzigen Maschine, mit simulierten Szenarien und kleinen Stichproben. Sie geben eine Vorstellung von den Unterschieden; es sind keine offiziellen Ergebnisse.
+
 #### Auf einen Blick
 
 Effektive Tokens sind das geometrische Mittel der 5 Szenarien unten, relativ zu Talos (1,00x); weniger ist besser. Bester Wert fett. Details und Einschraenkungen in den folgenden Abschnitten.
 
+<p align="center">
+  <img src="assets/bench/position.de.svg" alt="Wo Talos steht" width="92%">
+</p>
+
+<p align="center">
+  <img src="assets/bench/tokens.de.svg" alt="Effektive Tokens pro Szenario" width="100%">
+</p>
+
+<p align="center">
+  <img src="assets/bench/startup.de.svg" alt="Erster Frame" width="49%">
+  <img src="assets/bench/memory.de.svg" alt="Jede weitere Sitzung" width="49%">
+</p>
+
 | Harness | Effektive Tokens relativ zu Talos | Erster Frame | Jede weitere Sitzung |
 |---|---:|---:|---:|
-| Talos | 1,00x | **10,6 ms** | 34,6 MB |
-| Claude Code | 2,63x | 272,0 ms | - |
-| OpenCode | **0,99x** | 700,6 ms | - |
+| Talos | **1,00x** | **10,6 ms** | 34,6 MB |
+| Claude Code | 2,81x | 272,0 ms | - |
+| OpenCode | 1,06x | 700,6 ms | - |
 | jcode | - | 22,2 ms | 9,5 MB _(nur Client, nicht vergleichbar)_ |
 
 #### Tokens und Prompt-Cache
@@ -105,7 +120,7 @@ Gleiches Szenario fuer jedes Harness: 3 Runden mit je einem Shell-Aufruf, simuli
 
 | Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 48.217 | **13.396** | 84,5% | 0 |
+| Talos | 0.1.15 | 46.869 | **12.958** | 84,7% | 0 |
 | Claude Code | 2.1.332 | 132.057 | **38.769** | 83,2% | 0 |
 | OpenCode | 1.19.6 | 47.029 | **14.317** | 81,9% | 0 |
 
@@ -115,7 +130,7 @@ Gleiches Szenario fuer jedes Harness: 8 Runden mit je einem Shell-Aufruf, simuli
 
 | Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 130.177 | **23.087** | 93,3% | 0 |
+| Talos | 0.1.15 | 123.747 | **21.672** | 93,5% | 0 |
 | Claude Code | 2.1.332 | 359.840 | **62.689** | 93,6% | 0 |
 | OpenCode | 1.19.6 | 128.914 | **23.156** | 93,0% | 0 |
 
@@ -125,7 +140,7 @@ Gleiches Szenario fuer jedes Harness: 16 Runden mit je einem Shell-Aufruf, simul
 
 | Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 285.512 | **40.752** | 96,3% | 0 |
+| Talos | 0.1.15 | 261.784 | **36.788** | 96,5% | 0 |
 | Claude Code | 2.1.332 | 744.994 | **103.107** | 96,7% | 0 |
 | OpenCode | 1.19.6 | 271.731 | **38.485** | 96,3% | 0 |
 
@@ -135,7 +150,7 @@ Gleiches Szenario fuer jedes Harness: 8 Runden mit je einem Shell-Aufruf, simuli
 
 | Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 137.528 | **24.558** | 93,2% | 0 |
+| Talos | 0.1.15 | 130.936 | **23.231** | 93,3% | 0 |
 | Claude Code | 2.1.332 | 365.504 | **63.977** | 93,5% | 0 |
 | OpenCode | 1.19.6 | 134.659 | **24.524** | 92,8% | 0 |
 
@@ -145,7 +160,7 @@ Gleiches Szenario fuer jedes Harness: 16 Runden mit je einem Shell-Aufruf, simul
 
 | Harness | Version | Eingabe-Tokens | Effektive Tokens | Aus dem Cache | Cache-Brueche |
 |---|---|---:|---:|---:|---:|
-| Talos | 0.1.15 | 306.319 | **43.975** | 96,2% | 0 |
+| Talos | 0.1.15 | 286.333 | **40.805** | 96,3% | 0 |
 | Claude Code | 2.1.332 | 766.370 | **106.688** | 96,6% | 0 |
 | OpenCode | 1.19.6 | 293.188 | **42.147** | 96,1% | 0 |
 
@@ -165,6 +180,31 @@ Interaktive Starts in einem 120x40-Pseudoterminal: erster Frame ist das erste si
 | jcode | 1.5.0 | 22,2 ms | _beim Start getippter Text erscheint nicht_ | _beim Start getippter Text erscheint nicht_ | n=10 |
 
 Der erste Frame von Talos ist ein Platzhalter, der vor dem Laden der App gezeichnet wird; inzwischen getippte Tasten werden angezeigt und an die TUI weitergegeben. Die Zeit bis zur vollstaendigen TUI ist noch nicht gemessen.
+
+#### Qualitaet: Terminal-Bench 2.0 (Richtwert)
+
+Richtwert: 10 Aufgaben aus Terminal-Bench 2.0 (die ersten des Datensatzes) mit Harbor ausgefuehrt, 1 Versuch je Aufgabe, Modell claude-opus-5-5 mit Claude-Abonnement. Eine Aufgabe gilt nur als geloest, wenn ihr Verifier besteht; eine Zeitueberschreitung gilt als nicht geloest. Bei so wenigen Aufgaben ist die Unsicherheit gross: nicht vergleichbar mit der offiziellen Rangliste oder mit Artificial Analysis.
+
+<p align="center">
+  <img src="assets/bench/quality.de.svg" alt="Terminal-Bench 2.0: geloeste Aufgaben" width="60%">
+</p>
+
+| Harness | Version | Geloest | Agentenzeit |
+|---|---|---:|---:|
+| Talos | 0.1.15 | **7/10** | 3,7 min |
+
+| Aufgabe | Talos |
+|---|---|
+| adaptive-rejection-sampler | geloest |
+| bn-fit-modify | nicht geloest |
+| break-filter-js-from-html | geloest |
+| build-cython-ext | geloest |
+| build-pmars | geloest |
+| build-pov-ray | nicht geloest |
+| caffe-cifar-10 | Fehler |
+| cancel-async-tasks | geloest |
+| chess-best-move | geloest |
+| circuit-fibsqrt | geloest |
 
 #### Speicher pro Sitzung
 
@@ -258,6 +298,7 @@ node scripts/bench-jcode.mjs --runs 10 --warm --jcode <bin> --cmd claude=<bin> -
 node scripts/bench-memory.mjs --sessions 3 --rounds 3 --settle 4
 node scripts/bench-mermaid.mjs --fixtures <mmdr>/benches/fixtures --mmdr <bin>
 bun scripts/bench-code-search.mjs --runs 20 --agentgrep <bin>
+node scripts/bench-harbor.mjs --job talos=<jobs> --job claude=<jobs> --save-results bench/results.json
 node scripts/bench-readme.mjs
 ```
 <!-- talos-bench:end -->

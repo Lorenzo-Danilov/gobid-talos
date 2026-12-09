@@ -84,3 +84,19 @@ test("la sintesi confronta gli harness dai dati, con il migliore in grassetto", 
   assert.match(out, /\| OpenCode \| - \| - \| - \|/);
   assert.match(out, /\| jcode \| - \| 24\.7 ms \| 10\.6 MB _\(client only, not comparable\)_ \|/);
 });
+
+test("renderReadme: sezione qualita' Terminal-Bench con risolte e esito per attivita'", () => {
+  const quality = { benchmark: "terminal-bench@2.0", model: "claude-opus-5-5", attempts: 1, tasks: ["a-task", "b-task"],
+    harnesses: { talos: { version: "0.1.15", total: 2, solved: 1, errors: 0, perTask: { "a-task": { reward: 1, agentSeconds: 120 }, "b-task": { reward: 0, agentSeconds: 240 } } },
+      claude: { version: "2.1.332", total: 2, solved: 0, errors: 1, perTask: { "a-task": { reward: 0, agentSeconds: 60, error: "AgentTimeoutError" }, "b-task": { reward: 0, agentSeconds: 180 } } } } };
+  const out = renderReadme(readme.replace("### Contributing", "### Contribuire"), { quality }, README_TEXT["README.it.md"]);
+  assert.match(out, /#### Qualita': Terminal-Bench 2\.0/);
+  assert.match(out, /\| Talos \| 0\.1\.15 \| \*\*1\/2\*\* \| 3,0 min \|/);
+  assert.match(out, /\| Claude Code \| 2\.1\.332 \| 0\/2 \| 2,0 min \|/);
+  assert.match(out, /\| a-task \| risolta \| errore \|/);
+  assert.match(out, /\| b-task \| non risolta \| non risolta \|/);
+  assert.match(out, /> \*\*Stime indicative\.\*\*/);
+  assert.match(out, /Stima indicativa: 2 attivita'/);
+  assert.match(out, /<img src="assets\/bench\/quality\.it\.svg" alt="Terminal-Bench 2\.0: attivita' risolte" width="60%">/);
+  assert.doesNotMatch(renderReadme(readme, {}, README_TEXT["README.md"]), /Terminal-Bench/);
+});

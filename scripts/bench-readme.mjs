@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { renderCharts } from "./bench-charts.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : fallback; };
@@ -111,9 +112,29 @@ function summaryTable(store, t) {
   });
   const best = (key) => Math.min(...rows.map(row => row[key]).filter(value => value !== undefined));
   const mark = (value, key, text) => value !== undefined && value === best(key) ? `**${text}**` : text;
-  return [`#### ${t.summaryTitle}`, "", t.summaryNote(scenarios), "",
+  return [`#### ${t.summaryTitle}`, "", t.summaryNote(scenarios), "", ...chartImages(store, t),
     `| ${t.harness} | ${t.summaryTokens} | ${t.frame} | ${t.extraSession} |`, "|---|---:|---:|---:|",
     ...rows.map(row => `| ${row.label} | ${row.ratio === undefined ? "-" : mark(row.ratio, "ratio", `${number(row.ratio, 2)}x`)} | ${row.frame === undefined ? "-" : mark(row.frame, "frame", `${number(row.frame, 1)} ms`)} | ${row.memoryCell} |`), ""];
+}
+
+export function chartLabels(t) {
+  return { locale: t.locale, turns: t.turns, realistic: t.chartRealistic, native: t.native, clientOnly: t.clientOnly,
+    tokensTitle: t.chartTokens, startupTitle: t.frame, memoryTitle: t.extraSession, lowerIsBetter: t.chartLower,
+    qualityTitle: t.qualityChart, higherIsBetter: t.chartHigher,
+    positionTitle: t.positionTitle, positionHint: t.positionHint, axisFrame: t.axisFrame, axisTokens: t.axisTokens, better: t.better,
+    worse: t.worse, tokensWord: t.tokensWord, positionSource: t.positionSource };
+}
+
+function chartImages(store, t) {
+  const charts = renderCharts(store, chartLabels(t));
+  const image = (kind, width) => {
+    const path = Object.keys(charts).find(name => name.includes(`/${kind}.`));
+    if (!path) return [];
+    const alt = { position: t.positionTitle, tokens: t.chartTokens, startup: t.frame, memory: t.extraSession }[kind];
+    return [`  <img src="${path}" alt="${alt}" width="${width}">`];
+  };
+  const position = image("position", "92%"), wide = image("tokens", "100%"), pair = [...image("startup", "49%"), ...image("memory", "49%")];
+  return [...(position.length ? ["<p align=\"center\">", ...position, "</p>", ""] : []), ...(wide.length ? ["<p align=\"center\">", ...wide, "</p>", ""] : []), ...(pair.length ? ["<p align=\"center\">", ...pair, "</p>", ""] : [])];
 }
 
 function memoryTable(store, t) {
@@ -173,12 +194,33 @@ function startupTable(store, t) {
   return [t.startupNote, "", `| ${t.harness} | ${t.version} | ${t.frame} | ${t.typed} | ${t.memory} | |`, "|---|---|---:|---:|---:|---|", ...rows, "", t.startupCaveat];
 }
 
+function qualityTables(store, t) {
+  const quality = store.quality;
+  const ids = HARNESSES.filter(([id]) => quality?.harnesses?.[id]?.total);
+  if (!ids.length) return [];
+  const best = Math.max(...ids.map(([id]) => quality.harnesses[id].solved));
+  const totals = ids.map(([id, name]) => {
+    const h = quality.harnesses[id];
+    const seconds = Object.values(h.perTask).map(task => task.agentSeconds).filter(value => typeof value === "number");
+    const minutes = seconds.length ? seconds.reduce((sum, value) => sum + value, 0) / seconds.length / 60 : undefined;
+    const solved = `${h.solved}/${h.total}`;
+    return `| ${name} | ${h.version} | ${h.solved === best ? `**${solved}**` : solved} | ${minutes === undefined ? "-" : `${number(minutes, 1)} min`} |`;
+  });
+  const cell = (task) => !task ? "-" : task.error ? t.errored : task.reward >= 1 ? t.passed : t.failed;
+  const perTask = quality.tasks.map(name => `| ${name} | ${ids.map(([id]) => cell(quality.harnesses[id].perTask[name])).join(" | ")} |`);
+  const chart = Object.keys(renderCharts(store, chartLabels(t))).find(name => name.includes("/quality."));
+  return [`#### ${t.qualityTitle}`, "", t.qualityNote(quality), "",
+    ...(chart ? ["<p align=\"center\">", `  <img src="${chart}" alt="${t.qualityChart}" width="60%">`, "</p>", ""] : []),
+    `| Harness | ${t.version} | ${t.solved} | ${t.agentTime} |`, "|---|---|---:|---:|", ...totals, "",
+    `| ${t.task} | ${ids.map(([, name]) => name).join(" | ")} |`, `|---|${ids.map(() => "---").join("|")}|`, ...perTask, ""];
+}
+
 function section(store, t) {
   const tokenReport = Object.values(store.tokens?.scenarios ?? {})[0];
   const machine = store.startup?.machine ?? tokenReport?.machine;
   const dates = [tokenReport?.measuredAt, store.startup?.measuredAt].filter(Boolean).map(date => date.slice(0, 10));
-  return [START, t.title, "", ...summaryTable(store, t), `#### ${t.tokens}`, "", ...tokenTables(store, t), t.pricing, "", `#### ${t.startup}`, "", ...startupTable(store, t), "",
-    ...memoryTable(store, t), ...mermaidTable(store, t), ...searchTables(store, t),
+  return [START, t.title, "", `> ${t.indicative}`, "", ...summaryTable(store, t), `#### ${t.tokens}`, "", ...tokenTables(store, t), t.pricing, "", `#### ${t.startup}`, "", ...startupTable(store, t), "",
+    ...qualityTables(store, t), ...memoryTable(store, t), ...mermaidTable(store, t), ...searchTables(store, t),
     ...(machine ? [`${t.machine}: ${machine.cpu}, ${machine.os}${dates.length ? ` · ${t.measured} ${[...new Set(dates)].join(", ")}` : ""}`, ""] : []),
     `${t.reproduce}:`, "", "```sh", "node scripts/bench-tokens.mjs --runs 5 --turns 3 --save-results bench/results.json",
     "node scripts/bench-tokens.mjs --runs 3 --turns 8 --save-results bench/results.json",
@@ -189,10 +231,44 @@ function section(store, t) {
     "node scripts/bench-memory.mjs --sessions 3 --rounds 3 --settle 4",
     "node scripts/bench-mermaid.mjs --fixtures <mmdr>/benches/fixtures --mmdr <bin>",
     "bun scripts/bench-code-search.mjs --runs 20 --agentgrep <bin>",
+    "node scripts/bench-harbor.mjs --job talos=<jobs> --job claude=<jobs> --save-results bench/results.json",
     "node scripts/bench-readme.mjs", "```", END].join("\n");
 }
 
-const FULL_TEXT = Object.fromEntries(Object.entries(TEXT).map(([file, text]) => [file, { ...text, ...EXTRA[file] }]));
+const QUALITY_TEXT = {
+  "README.md": { indicative: "**Indicative estimates.** Measured with the scripts in this repository on a single machine, with simulated scenarios and small samples. Use them to get a feel for the differences; they are not official results.",
+    qualityChart: "Terminal-Bench 2.0: tasks solved", chartHigher: "higher is better, indicative estimate", qualityTitle: "Quality: Terminal-Bench 2.0 (indicative estimate)", task: "Task", solved: "Solved", passed: "passed", failed: "failed", errored: "error", agentTime: "Agent time",
+    qualityNote: (q) => `Indicative estimate: ${q.tasks.length} Terminal-Bench 2.0 tasks (the first ones in the dataset) run with Harbor, ${q.attempts} attempt each, model ${q.model} on a Claude subscription. A task counts as solved only if its verifier passes; a timeout counts as not solved. With so few tasks the uncertainty is wide: this is not comparable with the official leaderboard or with Artificial Analysis.` },
+  "README.it.md": { indicative: "**Stime indicative.** Misure fatte con gli script di questo repository su una sola macchina, con scenari simulati e campioni piccoli. Servono a farsi un'idea delle differenze; non sono risultati ufficiali.",
+    qualityChart: "Terminal-Bench 2.0: attivita' risolte", chartHigher: "piu' alto e' meglio, stima indicativa", qualityTitle: "Qualita': Terminal-Bench 2.0 (stima indicativa)", task: "Attivita'", solved: "Risolte", passed: "risolta", failed: "non risolta", errored: "errore", agentTime: "Tempo dell'agente",
+    qualityNote: (q) => `Stima indicativa: ${q.tasks.length} attivita' di Terminal-Bench 2.0 (le prime del dataset) eseguite con Harbor, ${q.attempts} tentativo ciascuna, modello ${q.model} su abbonamento Claude. Un'attivita' conta come risolta solo se passa il suo verificatore; un tempo scaduto conta come non risolta. Con cosi' poche attivita' l'incertezza e' ampia: non e' confrontabile con la classifica ufficiale ne' con Artificial Analysis.` },
+  "README.es.md": { indicative: "**Estimaciones orientativas.** Medidas con los scripts de este repositorio en una sola maquina, con escenarios simulados y muestras pequenas. Sirven para hacerse una idea de las diferencias; no son resultados oficiales.",
+    qualityChart: "Terminal-Bench 2.0: tareas resueltas", chartHigher: "mas alto es mejor, estimacion orientativa", qualityTitle: "Calidad: Terminal-Bench 2.0 (estimacion orientativa)", task: "Tarea", solved: "Resueltas", passed: "resuelta", failed: "no resuelta", errored: "error", agentTime: "Tiempo del agente",
+    qualityNote: (q) => `Estimacion orientativa: ${q.tasks.length} tareas de Terminal-Bench 2.0 (las primeras del dataset) ejecutadas con Harbor, ${q.attempts} intento cada una, modelo ${q.model} con suscripcion de Claude. Una tarea cuenta como resuelta solo si pasa su verificador; un tiempo agotado cuenta como no resuelta. Con tan pocas tareas la incertidumbre es amplia: no es comparable con la clasificacion oficial ni con Artificial Analysis.` },
+  "README.de.md": { indicative: "**Richtwerte.** Gemessen mit den Skripten dieses Repositorys auf einer einzigen Maschine, mit simulierten Szenarien und kleinen Stichproben. Sie geben eine Vorstellung von den Unterschieden; es sind keine offiziellen Ergebnisse.",
+    qualityChart: "Terminal-Bench 2.0: geloeste Aufgaben", chartHigher: "hoeher ist besser, Richtwert", qualityTitle: "Qualitaet: Terminal-Bench 2.0 (Richtwert)", task: "Aufgabe", solved: "Geloest", passed: "geloest", failed: "nicht geloest", errored: "Fehler", agentTime: "Agentenzeit",
+    qualityNote: (q) => `Richtwert: ${q.tasks.length} Aufgaben aus Terminal-Bench 2.0 (die ersten des Datensatzes) mit Harbor ausgefuehrt, ${q.attempts} Versuch je Aufgabe, Modell ${q.model} mit Claude-Abonnement. Eine Aufgabe gilt nur als geloest, wenn ihr Verifier besteht; eine Zeitueberschreitung gilt als nicht geloest. Bei so wenigen Aufgaben ist die Unsicherheit gross: nicht vergleichbar mit der offiziellen Rangliste oder mit Artificial Analysis.` },
+};
+
+const CHART_TEXT = {
+  "README.md": { chartTokens: "Effective tokens per scenario", chartLower: "lower is better", chartRealistic: "realistic" },
+  "README.it.md": { chartTokens: "Token effettivi per scenario", chartLower: "piu' basso e' meglio", chartRealistic: "realistico" },
+  "README.es.md": { chartTokens: "Tokens efectivos por escenario", chartLower: "menos es mejor", chartRealistic: "realista" },
+  "README.de.md": { chartTokens: "Effektive Tokens pro Szenario", chartLower: "weniger ist besser", chartRealistic: "realistisch" },
+};
+
+const POSITION_TEXT = {
+  "README.md": { positionTitle: "Where Talos stands", positionHint: "Token cost against startup time: bottom left is better. Indicative estimate.", axisFrame: "First frame (ms, log scale)", axisTokens: "Effective tokens vs Talos", better: "faster and cheaper", worse: "slower and more expensive", tokensWord: "tokens",
+    positionSource: (n) => `Tokens: geometric mean of ${n} scenarios, mock API. Startup: median first frame. Logos belong to their owners.` },
+  "README.it.md": { positionTitle: "Dove si posiziona Talos", positionHint: "Costo in token contro tempo di avvio: in basso a sinistra è meglio. Stima indicativa.", axisFrame: "Primo frame (ms, scala logaritmica)", axisTokens: "Token effettivi rispetto a Talos", better: "più veloce e meno costoso", worse: "più lento e più costoso", tokensWord: "token",
+    positionSource: (n) => `Token: media geometrica di ${n} scenari, API simulata. Avvio: mediana del primo frame. I loghi appartengono ai rispettivi proprietari.` },
+  "README.es.md": { positionTitle: "Dónde se sitúa Talos", positionHint: "Coste en tokens frente a tiempo de arranque: abajo a la izquierda es mejor. Estimación orientativa.", axisFrame: "Primer frame (ms, escala logarítmica)", axisTokens: "Tokens efectivos frente a Talos", better: "más rápido y más barato", worse: "más lento y más caro", tokensWord: "tokens",
+    positionSource: (n) => `Tokens: media geométrica de ${n} escenarios, API simulada. Arranque: mediana del primer frame. Los logos pertenecen a sus propietarios.` },
+  "README.de.md": { positionTitle: "Wo Talos steht", positionHint: "Token-Kosten gegen Startzeit: unten links ist besser. Richtwert.", axisFrame: "Erster Frame (ms, logarithmisch)", axisTokens: "Effektive Tokens relativ zu Talos", better: "schneller und günstiger", worse: "langsamer und teurer", tokensWord: "Tokens",
+    positionSource: (n) => `Tokens: geometrisches Mittel aus ${n} Szenarien, simulierte API. Start: Median des ersten Frames. Logos gehören ihren Inhabern.` },
+};
+
+const FULL_TEXT = Object.fromEntries(Object.entries(TEXT).map(([file, text]) => [file, { ...text, ...EXTRA[file], ...QUALITY_TEXT[file], ...CHART_TEXT[file], ...POSITION_TEXT[file] }]));
 
 export function renderReadme(text, store, t) {
   locale = t.locale ?? "en-US";
@@ -213,6 +289,13 @@ function main() {
   for (const [file, t] of Object.entries(FULL_TEXT)) {
     const path = join(root, file);
     if (!existsSync(path)) continue;
+    for (const [chart, svg] of Object.entries(renderCharts(store, chartLabels(t)))) {
+      const chartPath = join(root, chart);
+      if (existsSync(chartPath) && readFileSync(chartPath, "utf8") === svg) continue;
+      if (check) { stale.push(chart); continue; }
+      mkdirSync(dirname(chartPath), { recursive: true });
+      writeFileSync(chartPath, svg);
+    }
     const before = readFileSync(path, "utf8");
     const after = renderReadme(before, store, t);
     if (after === before) continue;

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="368" viewBox="0 0 960 368" role="img" aria-label="Token effettivi per scenario">
+<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:#768390}.title{font-size:15px;font-weight:600}.sub{font-size:12px}.label{font-size:13px}.value{font-size:12px;font-weight:600}.strong{font-weight:700}</style>
+<text class="title" x="0" y="18">Token effettivi per scenario</text>
+<text class="sub" x="960" y="18" text-anchor="end">piu' basso e' meglio</text>
+<line x1="0" y1="30" x2="960" y2="30" stroke="#768390" stroke-opacity="0.25"/>
+<rect x="0" y="42" width="12" height="12" rx="3" fill="#FEC426"/>
+<text class="label" x="18" y="53">Talos</text>
+<rect x="68" y="42" width="12" height="12" rx="3" fill="#D97757"/>
+<text class="label" x="86" y="53">Claude Code</text>
+<rect x="184" y="42" width="12" height="12" rx="3" fill="#4C8BF5"/>
+<text class="label" x="202" y="53">OpenCode</text>
+<text class="label" x="158" y="96" text-anchor="end">3 turni</text>
+<rect x="170" y="70" width="87" height="12" rx="3" fill="#FEC426"/>
+<text class="value" x="263" y="80">13,0k</text>
+<rect x="170" y="86" width="262" height="12" rx="3" fill="#D97757"/>
+<text class="value" x="438" y="96">38,8k</text>
+<rect x="170" y="102" width="97" height="12" rx="3" fill="#4C8BF5"/>
+<text class="value" x="273" y="112">14,3k</text>
+<text class="label" x="158" y="158" text-anchor="end">8 turni</text>
+<rect x="170" y="132" width="146" height="12" rx="3" fill="#FEC426"/>
+<text class="value" x="322" y="142">21,7k</text>
+<rect x="170" y="148" width="423" height="12" rx="3" fill="#D97757"/>
+<text class="value" x="599" y="158">62,7k</text>
+<rect x="170" y="164" width="156" height="12" rx="3" fill="#4C8BF5"/>
+<text class="value" x="332" y="174">23,2k</text>
+<text class="label" x="158" y="220" text-anchor="end">16 turni</text>
+<rect x="170" y="194" width="248" height="12" rx="3" fill="#FEC426"/>
+<text class="value" x="424" y="204">36,8k</text>
+<rect x="170" y="210" width="696" height="12" rx="3" fill="#D97757"/>
+<text class="value" x="872" y="220">103,1k</text>
+<rect x="170" y="226" width="260" height="12" rx="3" fill="#4C8BF5"/>
+<text class="value" x="436" y="236">38,5k</text>
+<text class="label" x="158" y="282" text-anchor="end">8 turni · realistico</text>
+<rect x="170" y="256" width="157" height="12" rx="3" fill="#FEC426"/>
+<text class="value" x="333" y="266">23,2k</text>
+<rect x="170" y="272" width="432" height="12" rx="3" fill="#D97757"/>
+<text class="value" x="608" y="282">64,0k</text>
+<rect x="170" y="288" width="166" height="12" rx="3" fill="#4C8BF5"/>
+<text class="value" x="342" y="298">24,5k</text>
+<text class="label" x="158" y="344" text-anchor="end">16 turni · realistico</text>
+<rect x="170" y="318" width="275" height="12" rx="3" fill="#FEC426"/>
+<text class="value" x="451" y="328">40,8k</text>
+<rect x="170" y="334" width="720" height="12" rx="3" fill="#D97757"/>
+<text class="value" x="896" y="344">106,7k</text>
+<rect x="170" y="350" width="284" height="12" rx="3" fill="#4C8BF5"/>
+<text class="value" x="460" y="360">42,1k</text>
+</svg>
