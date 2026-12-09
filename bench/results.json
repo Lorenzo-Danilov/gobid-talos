@@ -1,0 +1,1879 @@
+{
+  "startup": {
+    "measuredAt": "2026-12-09T11:27:17.382Z",
+    "warm": true,
+    "machine": {
+      "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+      "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+      "node": "v24.19.0"
+    },
+    "harnesses": {
+      "talos": {
+        "version": "0.1.15 (native)",
+        "runs": 10,
+        "firstFrameMs": {
+          "mean": 10.848,
+          "median": 10.632,
+          "min": 10.384,
+          "max": 12.568,
+          "n": 10
+        },
+        "firstInputMs": {
+          "mean": 11.549,
+          "median": 11.32,
+          "min": 11.076,
+          "max": 13.27,
+          "n": 10
+        },
+        "pssMb": {
+          "mean": 80.186,
+          "median": 79.788,
+          "min": 77.654,
+          "max": 86.027,
+          "n": 10
+        }
+      },
+      "jcode": {
+        "version": "1.5.0",
+        "runs": 10,
+        "firstFrameMs": {
+          "mean": 22.584,
+          "median": 22.18,
+          "min": 21.649,
+          "max": 24.181,
+          "n": 10
+        }
+      },
+      "claude": {
+        "version": "2.1.332",
+        "runs": 10,
+        "firstFrameMs": {
+          "mean": 274.028,
+          "median": 272.029,
+          "min": 262.814,
+          "max": 288.486,
+          "n": 10
+        }
+      },
+      "opencode": {
+        "version": "1.19.6",
+        "runs": 10,
+        "firstFrameMs": {
+          "mean": 703.037,
+          "median": 700.592,
+          "min": 668.03,
+          "max": 755.097,
+          "n": 10
+        }
+      },
+      "node-dist": {
+        "version": "0.1.15",
+        "runs": 10,
+        "firstFrameMs": {
+          "mean": 28.08,
+          "median": 28.285,
+          "min": 26.958,
+          "max": 29.321,
+          "n": 10
+        },
+        "firstInputMs": {
+          "mean": 28.922,
+          "median": 29.084,
+          "min": 27.787,
+          "max": 30.207,
+          "n": 10
+        },
+        "pssMb": {
+          "mean": 59.264,
+          "median": 59.444,
+          "min": 57.82,
+          "max": 59.844,
+          "n": 10
+        }
+      },
+      "bun-dist": {
+        "version": "0.1.15",
+        "runs": 10,
+        "firstFrameMs": {
+          "mean": 20.468,
+          "median": 20.416,
+          "min": 19.322,
+          "max": 21.929,
+          "n": 10
+        },
+        "firstInputMs": {
+          "mean": 21.889,
+          "median": 21.849,
+          "min": 20.705,
+          "max": 23.484,
+          "n": 10
+        },
+        "pssMb": {
+          "mean": 45.306,
+          "median": 45.296,
+          "min": 45.025,
+          "max": 45.701,
+          "n": 10
+        }
+      }
+    }
+  },
+  "tokens": {
+    "scenarios": {
+      "3-turns": {
+        "measuredAt": "2026-12-09T12:28:32.766Z",
+        "label": "iter8",
+        "model": "claude-sonnet-4-6",
+        "runs": 5,
+        "turns": 3,
+        "realistic": false,
+        "versions": {
+          "talos": "0.1.15",
+          "claude": "2.1.332",
+          "opencode": "1.19.6"
+        },
+        "machine": {
+          "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+          "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+          "node": "v24.19.0"
+        },
+        "scenario": "3 turns, one shell call per turn",
+        "tokenizer": "utf8 bytes / 4 estimate",
+        "pricing": "effective = uncached + 1.25 x cache write (2 x for 1h) + 0.1 x cache read",
+        "results": [
+          {
+            "harness": "talos",
+            "valid": true,
+            "requests": 7,
+            "mainRequests": 7,
+            "toolsDeclared": 2,
+            "firstRequest": {
+              "toolsTokens": 911,
+              "systemTokens": 4870,
+              "messagesTokens": 28,
+              "breakpoints": 2
+            },
+            "inputTokens": 46869,
+            "cacheRead": 39677,
+            "cacheWrite": 7192,
+            "uncached": 0,
+            "effectiveTokens": 12958,
+            "cacheHitRatio": 0.8466,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 5,
+            "validRuns": 5,
+            "effectiveSpread": {
+              "min": 12958,
+              "max": 12958
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "claude",
+            "valid": true,
+            "requests": 6,
+            "mainRequests": 6,
+            "toolsDeclared": 12,
+            "firstRequest": {
+              "toolsTokens": 11813,
+              "systemTokens": 7209,
+              "messagesTokens": 2768,
+              "breakpoints": 3
+            },
+            "inputTokens": 132057,
+            "cacheRead": 109828,
+            "cacheWrite": 22229,
+            "uncached": 0,
+            "effectiveTokens": 38769,
+            "cacheHitRatio": 0.8317,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 5,
+            "validRuns": 5,
+            "effectiveSpread": {
+              "min": 38769,
+              "max": 38769
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "opencode",
+            "valid": true,
+            "requests": 7,
+            "mainRequests": 6,
+            "toolsDeclared": 10,
+            "firstRequest": {
+              "toolsTokens": 5204,
+              "systemTokens": 2357,
+              "messagesTokens": 29,
+              "breakpoints": 2
+            },
+            "inputTokens": 47029,
+            "cacheRead": 38536,
+            "cacheWrite": 7883,
+            "uncached": 610,
+            "effectiveTokens": 14317,
+            "cacheHitRatio": 0.8194,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 5,
+            "validRuns": 5,
+            "effectiveSpread": {
+              "min": 14317,
+              "max": 14317
+            },
+            "cacheBreakRuns": 0
+          }
+        ]
+      },
+      "8-turns": {
+        "measuredAt": "2026-12-09T12:30:10.546Z",
+        "label": "iter8",
+        "model": "claude-sonnet-4-6",
+        "runs": 3,
+        "turns": 8,
+        "realistic": false,
+        "versions": {
+          "talos": "0.1.15",
+          "claude": "2.1.332",
+          "opencode": "1.19.6"
+        },
+        "machine": {
+          "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+          "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+          "node": "v24.19.0"
+        },
+        "scenario": "8 turns, one shell call per turn",
+        "tokenizer": "utf8 bytes / 4 estimate",
+        "pricing": "effective = uncached + 1.25 x cache write (2 x for 1h) + 0.1 x cache read",
+        "results": [
+          {
+            "harness": "talos",
+            "valid": true,
+            "requests": 17,
+            "mainRequests": 17,
+            "toolsDeclared": 2,
+            "firstRequest": {
+              "toolsTokens": 911,
+              "systemTokens": 4870,
+              "messagesTokens": 28,
+              "breakpoints": 2
+            },
+            "inputTokens": 123747,
+            "cacheRead": 115662,
+            "cacheWrite": 8085,
+            "uncached": 0,
+            "effectiveTokens": 21672,
+            "cacheHitRatio": 0.9347,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 3,
+            "validRuns": 3,
+            "effectiveSpread": {
+              "min": 21672,
+              "max": 21672
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "claude",
+            "valid": true,
+            "requests": 16,
+            "mainRequests": 16,
+            "toolsDeclared": 12,
+            "firstRequest": {
+              "toolsTokens": 11813,
+              "systemTokens": 7209,
+              "messagesTokens": 2768,
+              "breakpoints": 3
+            },
+            "inputTokens": 359840,
+            "cacheRead": 336618,
+            "cacheWrite": 23222,
+            "uncached": 0,
+            "effectiveTokens": 62689,
+            "cacheHitRatio": 0.9355,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 3,
+            "validRuns": 3,
+            "effectiveSpread": {
+              "min": 62689,
+              "max": 62689
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "opencode",
+            "valid": true,
+            "requests": 17,
+            "mainRequests": 16,
+            "toolsDeclared": 10,
+            "firstRequest": {
+              "toolsTokens": 5204,
+              "systemTokens": 2357,
+              "messagesTokens": 29,
+              "breakpoints": 2
+            },
+            "inputTokens": 128914,
+            "cacheRead": 119856,
+            "cacheWrite": 8448,
+            "uncached": 610,
+            "effectiveTokens": 23156,
+            "cacheHitRatio": 0.9297,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 3,
+            "validRuns": 3,
+            "effectiveSpread": {
+              "min": 23156,
+              "max": 23156
+            },
+            "cacheBreakRuns": 0
+          }
+        ]
+      },
+      "16-turns": {
+        "measuredAt": "2026-12-09T12:32:20.677Z",
+        "label": "iter8",
+        "model": "claude-sonnet-4-6",
+        "runs": 2,
+        "turns": 16,
+        "realistic": false,
+        "versions": {
+          "talos": "0.1.15",
+          "claude": "2.1.332",
+          "opencode": "1.19.6"
+        },
+        "machine": {
+          "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+          "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+          "node": "v24.19.0"
+        },
+        "scenario": "16 turns, one shell call per turn",
+        "tokenizer": "utf8 bytes / 4 estimate",
+        "pricing": "effective = uncached + 1.25 x cache write (2 x for 1h) + 0.1 x cache read",
+        "results": [
+          {
+            "harness": "talos",
+            "valid": true,
+            "requests": 33,
+            "mainRequests": 33,
+            "toolsDeclared": 2,
+            "firstRequest": {
+              "toolsTokens": 911,
+              "systemTokens": 4870,
+              "messagesTokens": 28,
+              "breakpoints": 2
+            },
+            "inputTokens": 261784,
+            "cacheRead": 252558,
+            "cacheWrite": 9226,
+            "uncached": 0,
+            "effectiveTokens": 36788,
+            "cacheHitRatio": 0.9648,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 36788,
+              "max": 36788
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "claude",
+            "valid": true,
+            "requests": 32,
+            "mainRequests": 32,
+            "toolsDeclared": 12,
+            "firstRequest": {
+              "toolsTokens": 11813,
+              "systemTokens": 7209,
+              "messagesTokens": 2768,
+              "breakpoints": 3
+            },
+            "inputTokens": 744994,
+            "cacheRead": 720118,
+            "cacheWrite": 24876,
+            "uncached": 0,
+            "effectiveTokens": 103107,
+            "cacheHitRatio": 0.9666,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 103107,
+              "max": 103107
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "opencode",
+            "valid": true,
+            "requests": 33,
+            "mainRequests": 32,
+            "toolsDeclared": 10,
+            "firstRequest": {
+              "toolsTokens": 5204,
+              "systemTokens": 2357,
+              "messagesTokens": 29,
+              "breakpoints": 2
+            },
+            "inputTokens": 271731,
+            "cacheRead": 261762,
+            "cacheWrite": 9359,
+            "uncached": 610,
+            "effectiveTokens": 38485,
+            "cacheHitRatio": 0.9633,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 38485,
+              "max": 38485
+            },
+            "cacheBreakRuns": 0
+          }
+        ]
+      },
+      "8-turns-realistic": {
+        "measuredAt": "2026-12-09T12:33:23.476Z",
+        "label": "iter8",
+        "model": "claude-sonnet-4-6",
+        "runs": 2,
+        "turns": 8,
+        "realistic": true,
+        "versions": {
+          "talos": "0.1.15",
+          "claude": "2.1.332",
+          "opencode": "1.19.6"
+        },
+        "machine": {
+          "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+          "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+          "node": "v24.19.0"
+        },
+        "scenario": "8 turns, one shell call per turn, requests of realistic length",
+        "tokenizer": "utf8 bytes / 4 estimate",
+        "pricing": "effective = uncached + 1.25 x cache write (2 x for 1h) + 0.1 x cache read",
+        "results": [
+          {
+            "harness": "talos",
+            "valid": true,
+            "requests": 17,
+            "mainRequests": 17,
+            "toolsDeclared": 2,
+            "firstRequest": {
+              "toolsTokens": 911,
+              "systemTokens": 4870,
+              "messagesTokens": 109,
+              "breakpoints": 2
+            },
+            "inputTokens": 130936,
+            "cacheRead": 122121,
+            "cacheWrite": 8815,
+            "uncached": 0,
+            "effectiveTokens": 23231,
+            "cacheHitRatio": 0.9327,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 23231,
+              "max": 23231
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "claude",
+            "valid": true,
+            "requests": 16,
+            "mainRequests": 16,
+            "toolsDeclared": 12,
+            "firstRequest": {
+              "toolsTokens": 11813,
+              "systemTokens": 7209,
+              "messagesTokens": 2849,
+              "breakpoints": 3
+            },
+            "inputTokens": 365504,
+            "cacheRead": 341655,
+            "cacheWrite": 23849,
+            "uncached": 0,
+            "effectiveTokens": 63977,
+            "cacheHitRatio": 0.9348,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 63977,
+              "max": 63977
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "opencode",
+            "valid": true,
+            "requests": 17,
+            "mainRequests": 16,
+            "toolsDeclared": 10,
+            "firstRequest": {
+              "toolsTokens": 5204,
+              "systemTokens": 2357,
+              "messagesTokens": 110,
+              "breakpoints": 2
+            },
+            "inputTokens": 134659,
+            "cacheRead": 124893,
+            "cacheWrite": 9075,
+            "uncached": 691,
+            "effectiveTokens": 24524,
+            "cacheHitRatio": 0.9275,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 24524,
+              "max": 24524
+            },
+            "cacheBreakRuns": 0
+          }
+        ]
+      },
+      "16-turns-realistic": {
+        "measuredAt": "2026-12-09T12:35:22.569Z",
+        "label": "iter8",
+        "model": "claude-sonnet-4-6",
+        "runs": 2,
+        "turns": 16,
+        "realistic": true,
+        "versions": {
+          "talos": "0.1.15",
+          "claude": "2.1.332",
+          "opencode": "1.19.6"
+        },
+        "machine": {
+          "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+          "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+          "node": "v24.19.0"
+        },
+        "scenario": "16 turns, one shell call per turn, requests of realistic length",
+        "tokenizer": "utf8 bytes / 4 estimate",
+        "pricing": "effective = uncached + 1.25 x cache write (2 x for 1h) + 0.1 x cache read",
+        "results": [
+          {
+            "harness": "talos",
+            "valid": true,
+            "requests": 33,
+            "mainRequests": 33,
+            "toolsDeclared": 2,
+            "firstRequest": {
+              "toolsTokens": 911,
+              "systemTokens": 4870,
+              "messagesTokens": 109,
+              "breakpoints": 2
+            },
+            "inputTokens": 286333,
+            "cacheRead": 275749,
+            "cacheWrite": 10584,
+            "uncached": 0,
+            "effectiveTokens": 40805,
+            "cacheHitRatio": 0.963,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 40805,
+              "max": 40805
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "claude",
+            "valid": true,
+            "requests": 32,
+            "mainRequests": 32,
+            "toolsDeclared": 12,
+            "firstRequest": {
+              "toolsTokens": 11813,
+              "systemTokens": 7209,
+              "messagesTokens": 2849,
+              "breakpoints": 3
+            },
+            "inputTokens": 766370,
+            "cacheRead": 740239,
+            "cacheWrite": 26131,
+            "uncached": 0,
+            "effectiveTokens": 106688,
+            "cacheHitRatio": 0.9659,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 106688,
+              "max": 106688
+            },
+            "cacheBreakRuns": 0
+          },
+          {
+            "harness": "opencode",
+            "valid": true,
+            "requests": 33,
+            "mainRequests": 32,
+            "toolsDeclared": 10,
+            "firstRequest": {
+              "toolsTokens": 5204,
+              "systemTokens": 2357,
+              "messagesTokens": 110,
+              "breakpoints": 2
+            },
+            "inputTokens": 293188,
+            "cacheRead": 281883,
+            "cacheWrite": 10614,
+            "uncached": 691,
+            "effectiveTokens": 42147,
+            "cacheHitRatio": 0.9614,
+            "cacheBreaks": [],
+            "failures": [],
+            "runs": 2,
+            "validRuns": 2,
+            "effectiveSpread": {
+              "min": 42147,
+              "max": 42147
+            },
+            "cacheBreakRuns": 0
+          }
+        ]
+      }
+    }
+  },
+  "memory": {
+    "measuredAt": "2026-12-09T11:47:44.410Z",
+    "machine": {
+      "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+      "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+      "node": "v24.19.0"
+    },
+    "sessions": 3,
+    "settleSeconds": 5,
+    "rounds": 3,
+    "metric": "sum of PSS of every process the sessions start, servers included",
+    "report": [
+      {
+        "target": "node-dist",
+        "firstSessionMb": 103.5,
+        "extraPerSessionMb": 93.3,
+        "totals": [
+          {
+            "sessions": 1,
+            "totalMb": 103.5,
+            "processes": 1
+          },
+          {
+            "sessions": 2,
+            "totalMb": 200.2,
+            "processes": 2
+          },
+          {
+            "sessions": 3,
+            "totalMb": 290.1,
+            "processes": 3
+          }
+        ]
+      },
+      {
+        "target": "bun-dist",
+        "firstSessionMb": 61.5,
+        "extraPerSessionMb": 55.3,
+        "totals": [
+          {
+            "sessions": 1,
+            "totalMb": 61.5,
+            "processes": 1
+          },
+          {
+            "sessions": 2,
+            "totalMb": 119,
+            "processes": 2
+          },
+          {
+            "sessions": 3,
+            "totalMb": 172,
+            "processes": 3
+          }
+        ]
+      },
+      {
+        "target": "native",
+        "firstSessionMb": 87.9,
+        "extraPerSessionMb": 34.6,
+        "totals": [
+          {
+            "sessions": 1,
+            "totalMb": 87.9,
+            "processes": 1
+          },
+          {
+            "sessions": 2,
+            "totalMb": 123.4,
+            "processes": 2
+          },
+          {
+            "sessions": 3,
+            "totalMb": 157.1,
+            "processes": 3
+          }
+        ]
+      },
+      {
+        "target": "thin",
+        "firstSessionMb": 70.2,
+        "extraPerSessionMb": 8.2,
+        "totals": [
+          {
+            "sessions": 1,
+            "totalMb": 70.2,
+            "processes": 2
+          },
+          {
+            "sessions": 2,
+            "totalMb": 78.9,
+            "processes": 3
+          },
+          {
+            "sessions": 3,
+            "totalMb": 86.6,
+            "processes": 4
+          }
+        ]
+      },
+      {
+        "target": "jcode",
+        "firstSessionMb": 66.8,
+        "extraPerSessionMb": 9.5,
+        "totals": [
+          {
+            "sessions": 1,
+            "totalMb": 66.8,
+            "processes": 2
+          },
+          {
+            "sessions": 2,
+            "totalMb": 77.4,
+            "processes": 3
+          },
+          {
+            "sessions": 3,
+            "totalMb": 85.8,
+            "processes": 4
+          }
+        ]
+      }
+    ]
+  },
+  "mermaid": {
+    "measuredAt": "2026-12-09T11:27:17.413Z",
+    "machine": {
+      "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+      "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+      "node": "v24.19.0"
+    },
+    "runtime": "node v24.19.0",
+    "iterations": 200,
+    "rows": [
+      {
+        "case": "class",
+        "kind": "class",
+        "svgMs": {
+          "mean": 0.1012,
+          "median": 0.0683,
+          "min": 0.0439
+        },
+        "terminalMs": {
+          "mean": 0.117,
+          "median": 0.0949,
+          "min": 0.0742
+        },
+        "mmdrLibraryMs": 2.51,
+        "beatsMmdrLibrary": true,
+        "mmdrCliMs": {
+          "mean": 4.9189,
+          "median": 4.8313,
+          "min": 4.1829
+        }
+      },
+      {
+        "case": "class_medium",
+        "kind": "class",
+        "svgMs": {
+          "mean": 0.1743,
+          "median": 0.1403,
+          "min": 0.1185
+        },
+        "terminalMs": {
+          "mean": 0.2388,
+          "median": 0.1924,
+          "min": 0.1608
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 8.9726,
+          "median": 8.8282,
+          "min": 8.1819
+        }
+      },
+      {
+        "case": "class_tiny",
+        "kind": "class",
+        "svgMs": {
+          "mean": 0.0226,
+          "median": 0.0142,
+          "min": 0.0111
+        },
+        "terminalMs": {
+          "mean": 0.0186,
+          "median": 0.0129,
+          "min": 0.012
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 4.6113,
+          "median": 4.6852,
+          "min": 3.9496
+        }
+      },
+      {
+        "case": "flowchart",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1429,
+          "median": 0.1178,
+          "min": 0.0857
+        },
+        "terminalMs": {
+          "mean": 0.1546,
+          "median": 0.1244,
+          "min": 0.1019
+        },
+        "mmdrLibraryMs": 1.49,
+        "beatsMmdrLibrary": true,
+        "mmdrCliMs": {
+          "mean": 87.2031,
+          "median": 83.5814,
+          "min": 80.4702
+        }
+      },
+      {
+        "case": "flowchart_asymmetric_components",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1193,
+          "median": 0.0832,
+          "min": 0.0723
+        },
+        "terminalMs": {
+          "mean": 0.1241,
+          "median": 0.0983,
+          "min": 0.0924
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 113.5956,
+          "median": 111.4261,
+          "min": 109.9781
+        }
+      },
+      {
+        "case": "flowchart_backedges_subgraphs",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1268,
+          "median": 0.0982,
+          "min": 0.0872
+        },
+        "terminalMs": {
+          "mean": 0.1594,
+          "median": 0.1331,
+          "min": 0.1124
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 178.8712,
+          "median": 177.4039,
+          "min": 171.1091
+        }
+      },
+      {
+        "case": "flowchart_component_packing",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1355,
+          "median": 0.1076,
+          "min": 0.098
+        },
+        "terminalMs": {
+          "mean": 0.2197,
+          "median": 0.1787,
+          "min": 0.1497
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 212.9768,
+          "median": 210.6287,
+          "min": 205.2654
+        }
+      },
+      {
+        "case": "flowchart_direction_conflict",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1688,
+          "median": 0.1358,
+          "min": 0.1127
+        },
+        "terminalMs": {
+          "mean": 0.2215,
+          "median": 0.1905,
+          "min": 0.1688
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 217.2007,
+          "median": 216.4049,
+          "min": 213.4048
+        }
+      },
+      {
+        "case": "flowchart_fanout_returns",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1447,
+          "median": 0.1069,
+          "min": 0.094
+        },
+        "terminalMs": {
+          "mean": 0.1632,
+          "median": 0.1344,
+          "min": 0.1177
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 277.2266,
+          "median": 276.7621,
+          "min": 270.5806
+        }
+      },
+      {
+        "case": "flowchart_flow_direction_backtrack",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1149,
+          "median": 0.0839,
+          "min": 0.0771
+        },
+        "terminalMs": {
+          "mean": 0.136,
+          "median": 0.1097,
+          "min": 0.1039
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 183.6903,
+          "median": 183.1039,
+          "min": 180.0527
+        }
+      },
+      {
+        "case": "flowchart_grid_feedback",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1387,
+          "median": 0.1019,
+          "min": 0.0949
+        },
+        "terminalMs": {
+          "mean": 0.2026,
+          "median": 0.1626,
+          "min": 0.1217
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 322.7849,
+          "median": 320.4602,
+          "min": 316.623
+        }
+      },
+      {
+        "case": "flowchart_label_collision",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.0991,
+          "median": 0.0753,
+          "min": 0.0692
+        },
+        "terminalMs": {
+          "mean": 0.1867,
+          "median": 0.1452,
+          "min": 0.1129
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 217.5427,
+          "median": 215.5415,
+          "min": 212.3498
+        }
+      },
+      {
+        "case": "flowchart_lanes_crossfeed",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.0964,
+          "median": 0.0727,
+          "min": 0.0673
+        },
+        "terminalMs": {
+          "mean": 0.1224,
+          "median": 0.0957,
+          "min": 0.0849
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 247.5041,
+          "median": 246.2376,
+          "min": 243.077
+        }
+      },
+      {
+        "case": "flowchart_large",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 1.4735,
+          "median": 1.3138,
+          "min": 1.0906
+        },
+        "terminalMs": {
+          "mean": 1.0109,
+          "median": 0.9473,
+          "min": 0.8741
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 430.4173,
+          "median": 428.8547,
+          "min": 424.7737
+        }
+      },
+      {
+        "case": "flowchart_long_edge_labels",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1322,
+          "median": 0.1159,
+          "min": 0.1078
+        },
+        "terminalMs": {
+          "mean": 0.2103,
+          "median": 0.195,
+          "min": 0.173
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 433.721,
+          "median": 432.5237,
+          "min": 428.162
+        }
+      },
+      {
+        "case": "flowchart_medium",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.2999,
+          "median": 0.2745,
+          "min": 0.249
+        },
+        "terminalMs": {
+          "mean": 0.3243,
+          "median": 0.3105,
+          "min": 0.2861
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 150.1581,
+          "median": 149.9139,
+          "min": 146.8675
+        }
+      },
+      {
+        "case": "flowchart_mega_braid_feedback",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1508,
+          "median": 0.1333,
+          "min": 0.1221
+        },
+        "terminalMs": {
+          "mean": 0.1809,
+          "median": 0.1677,
+          "min": 0.1589
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 502.7609,
+          "median": 500.57,
+          "min": 494.0972
+        }
+      },
+      {
+        "case": "flowchart_mega_crosslane_subgraphs",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.2329,
+          "median": 0.2094,
+          "min": 0.1883
+        },
+        "terminalMs": {
+          "mean": 0.2965,
+          "median": 0.2838,
+          "min": 0.2601
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 360.185,
+          "median": 358.5227,
+          "min": 354.7082
+        }
+      },
+      {
+        "case": "flowchart_mega_event_mesh",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.3087,
+          "median": 0.2759,
+          "min": 0.2391
+        },
+        "terminalMs": {
+          "mean": 0.4388,
+          "median": 0.4175,
+          "min": 0.3742
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 569.4198,
+          "median": 569.2045,
+          "min": 559.9822
+        }
+      },
+      {
+        "case": "flowchart_mega_multihub_control",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.232,
+          "median": 0.2085,
+          "min": 0.1932
+        },
+        "terminalMs": {
+          "mean": 0.3169,
+          "median": 0.3008,
+          "min": 0.2792
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 565.0362,
+          "median": 562.7827,
+          "min": 557.5678
+        }
+      },
+      {
+        "case": "flowchart_mega_nested_regions",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1877,
+          "median": 0.146,
+          "min": 0.1361
+        },
+        "terminalMs": {
+          "mean": 0.2025,
+          "median": 0.1865,
+          "min": 0.1783
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 694.4533,
+          "median": 691.9998,
+          "min": 686.5868
+        }
+      },
+      {
+        "case": "flowchart_nested_clusters",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.0907,
+          "median": 0.08,
+          "min": 0.0744
+        },
+        "terminalMs": {
+          "mean": 0.1086,
+          "median": 0.0986,
+          "min": 0.0932
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 190.608,
+          "median": 189.3828,
+          "min": 185.3827
+        }
+      },
+      {
+        "case": "flowchart_parallel_edges_bundle",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.084,
+          "median": 0.069,
+          "min": 0.0651
+        },
+        "terminalMs": {
+          "mean": 0.0904,
+          "median": 0.0839,
+          "min": 0.079
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 227.2715,
+          "median": 227.1185,
+          "min": 221.9635
+        }
+      },
+      {
+        "case": "flowchart_parallel_label_stack",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.0856,
+          "median": 0.0759,
+          "min": 0.0716
+        },
+        "terminalMs": {
+          "mean": 0.1109,
+          "median": 0.1033,
+          "min": 0.0966
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 187.3367,
+          "median": 186.2335,
+          "min": 182.9128
+        }
+      },
+      {
+        "case": "flowchart_parallel_merges",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1029,
+          "median": 0.0925,
+          "min": 0.0889
+        },
+        "terminalMs": {
+          "mean": 0.15,
+          "median": 0.1264,
+          "min": 0.1138
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 149.6933,
+          "median": 149.0377,
+          "min": 145.4542
+        }
+      },
+      {
+        "case": "flowchart_path_occlusion_maze",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.3541,
+          "median": 0.3318,
+          "min": 0.2951
+        },
+        "terminalMs": {
+          "mean": 0.4947,
+          "median": 0.4769,
+          "min": 0.4315
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 1013.2343,
+          "median": 1012.0959,
+          "min": 993.5494
+        }
+      },
+      {
+        "case": "flowchart_port_alignment_matrix",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.2295,
+          "median": 0.1865,
+          "min": 0.1595
+        },
+        "terminalMs": {
+          "mean": 0.3212,
+          "median": 0.2941,
+          "min": 0.2641
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 300.4721,
+          "median": 293.2583,
+          "min": 287.4695
+        }
+      },
+      {
+        "case": "flowchart_ports_heavy",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.169,
+          "median": 0.1388,
+          "min": 0.1272
+        },
+        "terminalMs": {
+          "mean": 0.2391,
+          "median": 0.2062,
+          "min": 0.1902
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 633.1952,
+          "median": 631.8848,
+          "min": 620.6521
+        }
+      },
+      {
+        "case": "flowchart_selfloop_bidi",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1678,
+          "median": 0.134,
+          "min": 0.1149
+        },
+        "terminalMs": {
+          "mean": 0.2069,
+          "median": 0.1782,
+          "min": 0.1499
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 464.4625,
+          "median": 464.3435,
+          "min": 457.7162
+        }
+      },
+      {
+        "case": "flowchart_small",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.0806,
+          "median": 0.0586,
+          "min": 0.0558
+        },
+        "terminalMs": {
+          "mean": 0.089,
+          "median": 0.0674,
+          "min": 0.0641
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 34.5061,
+          "median": 34.1857,
+          "min": 33.4467
+        }
+      },
+      {
+        "case": "flowchart_sparse_components",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.0737,
+          "median": 0.057,
+          "min": 0.0541
+        },
+        "terminalMs": {
+          "mean": 0.095,
+          "median": 0.0773,
+          "min": 0.0747
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 118.2197,
+          "median": 117.9999,
+          "min": 114.8075
+        }
+      },
+      {
+        "case": "flowchart_subgraph_boundary_intrusion",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1126,
+          "median": 0.0826,
+          "min": 0.0757
+        },
+        "terminalMs": {
+          "mean": 0.1392,
+          "median": 0.1135,
+          "min": 0.1008
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 693.3615,
+          "median": 692.3252,
+          "min": 683.1753
+        }
+      },
+      {
+        "case": "flowchart_tiny",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.0213,
+          "median": 0.0128,
+          "min": 0.0122
+        },
+        "terminalMs": {
+          "mean": 0.0226,
+          "median": 0.0154,
+          "min": 0.0149
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 6.3048,
+          "median": 6.3329,
+          "min": 5.7906
+        }
+      },
+      {
+        "case": "flowchart_weave",
+        "kind": "flowchart",
+        "svgMs": {
+          "mean": 0.1238,
+          "median": 0.0917,
+          "min": 0.0861
+        },
+        "terminalMs": {
+          "mean": 0.1318,
+          "median": 0.1005,
+          "min": 0.0961
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 760.4185,
+          "median": 757.9347,
+          "min": 749.4074
+        }
+      },
+      {
+        "case": "sequence",
+        "kind": "sequence",
+        "svgMs": {
+          "mean": 0.0342,
+          "median": 0.0228,
+          "min": 0.0199
+        },
+        "terminalMs": {
+          "mean": 0.0665,
+          "median": 0.0539,
+          "min": 0.0424
+        },
+        "mmdrLibraryMs": 0.07,
+        "beatsMmdrLibrary": true,
+        "mmdrCliMs": {
+          "mean": 5.4469,
+          "median": 5.4165,
+          "min": 4.9612
+        }
+      },
+      {
+        "case": "sequence_medium",
+        "kind": "sequence",
+        "svgMs": {
+          "mean": 0.0578,
+          "median": 0.0434,
+          "min": 0.0414
+        },
+        "terminalMs": {
+          "mean": 0.1413,
+          "median": 0.1149,
+          "min": 0.1088
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 6.6982,
+          "median": 6.6314,
+          "min": 6.2188
+        }
+      },
+      {
+        "case": "sequence_tiny",
+        "kind": "sequence",
+        "svgMs": {
+          "mean": 0.0102,
+          "median": 0.0062,
+          "min": 0.006
+        },
+        "terminalMs": {
+          "mean": 0.0131,
+          "median": 0.0096,
+          "min": 0.0094
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 4.6516,
+          "median": 4.5416,
+          "min": 4.267
+        }
+      },
+      {
+        "case": "state",
+        "kind": "state",
+        "svgMs": {
+          "mean": 0.0549,
+          "median": 0.0394,
+          "min": 0.0356
+        },
+        "terminalMs": {
+          "mean": 0.0694,
+          "median": 0.051,
+          "min": 0.0458
+        },
+        "mmdrLibraryMs": 2.04,
+        "beatsMmdrLibrary": true,
+        "mmdrCliMs": {
+          "mean": 6.4062,
+          "median": 6.2863,
+          "min": 5.8037
+        }
+      },
+      {
+        "case": "state_forkjoin",
+        "kind": "state",
+        "svgMs": {
+          "mean": 0.0396,
+          "median": 0.028,
+          "min": 0.0263
+        },
+        "terminalMs": {
+          "mean": 0.048,
+          "median": 0.0379,
+          "min": 0.0366
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 5.7674,
+          "median": 5.5279,
+          "min": 4.8526
+        }
+      },
+      {
+        "case": "state_medium",
+        "kind": "state",
+        "svgMs": {
+          "mean": 0.0833,
+          "median": 0.0578,
+          "min": 0.0543
+        },
+        "terminalMs": {
+          "mean": 0.0985,
+          "median": 0.0773,
+          "min": 0.0731
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 8.2596,
+          "median": 8.2642,
+          "min": 7.6816
+        }
+      },
+      {
+        "case": "state_tiny",
+        "kind": "state",
+        "svgMs": {
+          "mean": 0.0127,
+          "median": 0.0093,
+          "min": 0.0088
+        },
+        "terminalMs": {
+          "mean": 0.0126,
+          "median": 0.0108,
+          "min": 0.0104
+        },
+        "mmdrLibraryMs": null,
+        "beatsMmdrLibrary": null,
+        "mmdrCliMs": {
+          "mean": 4.7401,
+          "median": 4.6316,
+          "min": 4.4273
+        }
+      }
+    ]
+  },
+  "search": [
+    {
+      "measuredAt": "2026-12-09T11:27:17.413Z",
+      "machine": {
+        "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+        "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+        "node": "v24.19.0"
+      },
+      "runtime": "bun 1.4.2",
+      "root": "/home/danilov/progetti/gobid/gobid-talos",
+      "runs": 20,
+      "warmState": "after the background vocabulary build that runs between agent calls",
+      "files": 1615,
+      "talos": {
+        "grep": {
+          "coldMs": 90,
+          "warmMs": {
+            "mean": 5.955,
+            "median": 5.358,
+            "min": 4.652
+          },
+          "matches": 4,
+          "files": 3
+        },
+        "find": {
+          "coldMs": 87.665,
+          "warmMs": {
+            "mean": 8.848,
+            "median": 8.623,
+            "min": 7.979
+          },
+          "top": [
+            "src/tui/bottom-input.ts",
+            "src/tui/repl.ts",
+            "src/tui/instant-frame.ts"
+          ]
+        },
+        "outline": {
+          "coldMs": 0.456,
+          "warmMs": {
+            "mean": 0.094,
+            "median": 0.097,
+            "min": 0.074
+          },
+          "symbols": 13
+        }
+      },
+      "rgProcessMs": {
+        "mean": 9.036,
+        "median": 8.982,
+        "min": 8.033
+      },
+      "agentgrepProcessMs": {
+        "grep": {
+          "mean": 14.642,
+          "median": 14.709,
+          "min": 12.848
+        },
+        "find": {
+          "mean": 14.518,
+          "median": 14.575,
+          "min": 13.611
+        },
+        "outline": {
+          "mean": 1.709,
+          "median": 1.675,
+          "min": 1.547
+        }
+      },
+      "agentgrepPublishedMs": {
+        "grep": 30.9,
+        "find": 6.1,
+        "rgBaseline": 8.2
+      }
+    },
+    {
+      "measuredAt": "2026-12-09T11:27:17.413Z",
+      "machine": {
+        "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+        "os": "linux 6.18.33.2-microsoft-standard-WSL2",
+        "node": "v24.19.0"
+      },
+      "runtime": "node v24.19.0",
+      "root": "/home/danilov/progetti/gobid/gobid-talos",
+      "runs": 20,
+      "warmState": "after the background vocabulary build that runs between agent calls",
+      "files": 1615,
+      "talos": {
+        "grep": {
+          "coldMs": 64.193,
+          "warmMs": {
+            "mean": 11.677,
+            "median": 11.743,
+            "min": 9.665
+          },
+          "matches": 4,
+          "files": 3
+        },
+        "find": {
+          "coldMs": 122.299,
+          "warmMs": {
+            "mean": 20.71,
+            "median": 20.122,
+            "min": 18.573
+          },
+          "top": [
+            "src/tui/bottom-input.ts",
+            "src/tui/repl.ts",
+            "src/tui/instant-frame.ts"
+          ]
+        },
+        "outline": {
+          "coldMs": 0.451,
+          "warmMs": {
+            "mean": 0.115,
+            "median": 0.099,
+            "min": 0.08
+          },
+          "symbols": 13
+        }
+      },
+      "rgProcessMs": {
+        "mean": 12.601,
+        "median": 12.562,
+        "min": 11.469
+      },
+      "agentgrepProcessMs": {
+        "grep": {
+          "mean": 18.492,
+          "median": 18.611,
+          "min": 16.49
+        },
+        "find": {
+          "mean": 17.649,
+          "median": 17.764,
+          "min": 16.398
+        },
+        "outline": {
+          "mean": 4.565,
+          "median": 4.49,
+          "min": 4.062
+        }
+      },
+      "agentgrepPublishedMs": {
+        "grep": 30.9,
+        "find": 6.1,
+        "rgBaseline": 8.2
+      }
+    }
+  ],
+  "quality": {
+    "measuredAt": "2026-12-09T12:53:30.005Z",
+    "benchmark": "terminal-bench@2.0",
+    "runner": "harbor",
+    "commit": "69671fbaac6d67a7ef0dfec016cc38a64ef7a77c",
+    "model": "claude-opus-5-5",
+    "attempts": 1,
+    "tasks": [
+      "adaptive-rejection-sampler",
+      "bn-fit-modify",
+      "break-filter-js-from-html",
+      "build-cython-ext",
+      "build-pmars",
+      "build-pov-ray",
+      "caffe-cifar-10",
+      "cancel-async-tasks",
+      "chess-best-move",
+      "circuit-fibsqrt"
+    ],
+    "harnesses": {
+      "talos": {
+        "version": "0.1.15",
+        "model": "claude-opus-5-5",
+        "total": 10,
+        "solved": 7,
+        "errors": 1,
+        "perTask": {
+          "adaptive-rejection-sampler": {
+            "reward": 1,
+            "agentSeconds": 324.714
+          },
+          "bn-fit-modify": {
+            "reward": 0,
+            "agentSeconds": 38.968
+          },
+          "break-filter-js-from-html": {
+            "reward": 1,
+            "agentSeconds": 27.966
+          },
+          "build-cython-ext": {
+            "reward": 1,
+            "agentSeconds": 221.654
+          },
+          "build-pmars": {
+            "reward": 1,
+            "agentSeconds": 85.855
+          },
+          "build-pov-ray": {
+            "reward": 0,
+            "agentSeconds": 171.382
+          },
+          "caffe-cifar-10": {
+            "reward": 0,
+            "agentSeconds": 1200,
+            "error": "AgentTimeoutError"
+          },
+          "cancel-async-tasks": {
+            "reward": 1,
+            "agentSeconds": 43.708
+          },
+          "chess-best-move": {
+            "reward": 1,
+            "agentSeconds": 34.474
+          },
+          "circuit-fibsqrt": {
+            "reward": 1,
+            "agentSeconds": 92.646
+          }
+        }
+      }
+    }
+  }
+}

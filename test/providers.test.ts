@@ -103,6 +103,11 @@ test("readClaudeCreds: token diretto da env ha priorita'", () => {
   assert.equal(c?.accessToken, "direct");
 });
 
+test("readClaudeCreds: toglie spazi e a capo incollati dentro il token", () => {
+  const c = readClaudeCreds({ CLAUDE_CODE_OAUTH_TOKEN: " sk-ant-oat01-abc\ndef \r\nghi\n" } as unknown as NodeJS.ProcessEnv);
+  assert.equal(c?.accessToken, "sk-ant-oat01-abcdefghi");
+});
+
 test("readCodexCreds: legge tokens.access_token e account_id", () => {
   const dir = mkdtempSync(join(tmpdir(), "codex-"));
   writeFileSync(

@@ -7,6 +7,7 @@ import {
   buildContextFabric,
   contextFramePath,
   contextProjectKey,
+  goalHistory,
   loadContextFrame,
   resetContextFrame,
   updateContextPins,
@@ -409,8 +410,8 @@ test("context fabric: una richiesta di una riga non viene ripetuta come vincolo 
   assert.equal(next.frame.epoch, 1);
   assert.match(next.frame.mission, /Elenca i problemi/, "la missione dell'epoch resta quella iniziale");
   const occurrences = next.systemBlock.split(followup).length - 1;
-  assert.equal(occurrences, 1, "una sola volta, come revisione");
-  assert.match(next.systemBlock, /@revisione\[t2\//);
+  assert.equal(occurrences, 0, "il testo del turno resta solo nel messaggio dell'utente");
+  assert.match(next.systemBlock, /@richiesta\[ultima\]: \w+: l'ultimo messaggio dell'utente/);
   assert.doesNotMatch(next.systemBlock, /@vincolo\[user-/);
   assert.ok(!next.compile.constraints.includes(followup));
   assert.match(next.compile.goal, /rev2: puoi correggere/);
@@ -437,4 +438,57 @@ test("context fabric: verifiche e correzioni di tiro restano nell'epoch, i compi
   assert.equal(unrelated.frame.epoch, first.frame.epoch + 1);
   const withObject = buildContextFabric({ ...base, userText: "Verifica il deploy del gestionale", now: 10_000 });
   assert.equal(withObject.frame.epoch, unrelated.frame.epoch + 1, "una verifica con un oggetto nuovo e' un compito nuovo");
+});
+
+test("context fabric: il contratto mostra solo l'ultima richiesta con l'indice e lo storico resta leggibile", () => {
+  const { dir, sessions } = workspace();
+  const base = { sessionDir: sessions, frameId: "s-goal", memoryScopeId: "s-goal", cwd: dir, selection: "auto" as const };
+  buildContextFabric({ ...base, userText: "Ottimizza la cache di Talos", now: 1_000 });
+  const asks = ["ottimizza la cache di Talos misurando contro OpenCode", "ottimizza la cache di Talos e scrivi i risultati nel README", "ottimizza la cache di Talos riducendo le note del turno"];
+  let last = buildContextFabric({ ...base, userText: asks[0]!, now: 2_000 });
+  for (const [index, ask] of asks.slice(1).entries()) last = buildContextFabric({ ...base, userText: ask, now: 3_000 + index });
+  assert.equal(last.frame.epoch, 1);
+  assert.match(last.systemBlock, /@richiesta\[ultima\]: clarification: l'ultimo messaggio dell'utente \(storico: recall goal=true\)/);
+  assert.doesNotMatch(last.systemBlock, /misurando contro OpenCode|scrivi i risultati nel README|riducendo le note/);
+  const resumed = buildContextFabric({ ...base, userText: "continua", now: 9_000 });
+  assert.match(resumed.systemBlock, /@richiesta\[ultima\]: t4\/clarification: ottimizza la cache di Talos riducendo le note del turno/, "in un turno successivo il testo torna esplicito");
+  const history = goalHistory(sessions, "s-goal");
+  assert.match(history, /Ottimizza la cache di Talos/);
+  for (const ask of asks) assert.match(history, new RegExp(ask));
+  assert.match(goalHistory(sessions, "assente"), /Nessuna missione/);
+});
+
+test("context fabric: il focus mostrato non cambia con i follow-up della stessa missione", () => {
+  const { dir, sessions } = workspace();
+  const base = { sessionDir: sessions, frameId: "s1", memoryScopeId: "s1", cwd: dir, selection: "auto" as const };
+  const fabricOf = (systemBlock: string) => systemBlock.slice(systemBlock.indexOf("[CONTEXT_FABRIC]"), systemBlock.indexOf("[TALOS_GOAL_CONTRACT]"));
+  const first = buildContextFabric({ ...base, userText: "Correggi il parser OAuth e aggiungi il regression test sul refresh token", now: 1_000 });
+  const next = buildContextFabric({ ...base, userText: "continua, controlla anche la scadenza del refresh", now: 2_000 });
+  assert.equal(next.frame.epoch, first.frame.epoch);
+  assert.equal(fabricOf(next.systemBlock), fabricOf(first.systemBlock));
+  assert.match(fabricOf(first.systemBlock), /@lane\[working\]: focus="[^"]*oauth, pars/);
+  assert.doesNotMatch(fabricOf(next.systemBlock), /scadenza/);
+  assert.match(next.compile.retrievalQuery, /scadenza/);
+  assert.match(fabricOf(first.systemBlock), /@epoch\[1\]: missione== @obiettivo\[corrente\], owner=/);
+  assert.equal(first.systemBlock.match(/Correggi il parser OAuth/g)?.length, 1);
+});
+
+test("context fabric: un vincolo gia' scritto nell'obiettivo non viene ripetuto", () => {
+  const { dir, sessions } = workspace();
+  const result = buildContextFabric({ sessionDir: sessions, frameId: "s1", memoryScopeId: "s1", cwd: dir, selection: "auto", userText: "Correggi il parser OAuth del login. Non toccare develop.", now: 1_000 });
+  assert.match(result.systemBlock, /@obiettivo\[corrente\]: Correggi il parser OAuth del login\. Non toccare develop\./);
+  assert.doesNotMatch(result.systemBlock, /@vincolo\[user-\d+\]: Non toccare develop/);
+  assert.deepEqual(result.frame.contract?.constraints, ["Non toccare develop."]);
+});
+
+test("context fabric: il goal contract resta uguale tra follow-up dello stesso tipo", () => {
+  const { dir, sessions } = workspace();
+  const base = { sessionDir: sessions, frameId: "s1", memoryScopeId: "s1", cwd: dir, selection: "auto" as const };
+  const contractOf = (systemBlock: string) => systemBlock.slice(systemBlock.indexOf("[TALOS_GOAL_CONTRACT]"));
+  buildContextFabric({ ...base, userText: "Correggi il parser OAuth e aggiungi il regression test sul refresh token", now: 1_000 });
+  const second = buildContextFabric({ ...base, userText: "continua, controlla anche la scadenza del refresh token", now: 2_000 });
+  const third = buildContextFabric({ ...base, userText: "continua, controlla anche il refresh token scaduto", now: 3_000 });
+  assert.equal(third.frame.epoch, second.frame.epoch);
+  assert.equal(third.frame.contract?.revisions.at(-1)?.kind, second.frame.contract?.revisions.at(-1)?.kind);
+  assert.equal(contractOf(third.systemBlock), contractOf(second.systemBlock));
 });

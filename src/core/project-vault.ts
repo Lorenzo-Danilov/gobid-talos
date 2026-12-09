@@ -97,7 +97,7 @@ export function vaultReferences(bindings: unknown): Record<string,string> {
   return result;
 }
 
-export const VAULT_ENV_SCHEMA = {type:"object",additionalProperties:{type:"string"},description:"Mappa VARIABILE_AMBIENTE: NOME_NEL_VAULT del progetto. Solo riferimenti, mai valori. Usa vault_list per i nomi e vault_request per richiedere un nuovo valore nel pannello privato; /voult gestisce il vault."} as const;
+export const VAULT_ENV_SCHEMA = {type:"object",additionalProperties:{type:"string"},description:"VARIABILE_AMBIENTE: NOME_NEL_VAULT, solo riferimenti e mai valori; vault_list per i nomi, vault_request per un valore nuovo."} as const;
 
 export function vaultRedactions(values: readonly string[]): string[] {
   return [...new Set(values.flatMap(value => [value, JSON.stringify(value).slice(1,-1), encodeURIComponent(value), Buffer.from(value).toString("base64")]))].filter(Boolean).sort((a,b)=>b.length-a.length);

@@ -120,7 +120,7 @@ test("harness: una skill creata in sessione entra nel registro e nel system prom
   };
   const harness = await bootstrap({ cwd, env });
   try {
-    assert.match(harness.config.system, /# Creare una skill/);
+    assert.match(harness.config.system, harness.tools.compact ? /# Skill, plugin, MCP e hook/ : /# Creare una skill/);
     assert.equal(findSkill(harness.skills, "skill-di-prova"), undefined);
     createSkill(skillRoot("project", cwd), { ...request, name: "skill-di-prova" });
     const reloaded = harness.reloadSkills();

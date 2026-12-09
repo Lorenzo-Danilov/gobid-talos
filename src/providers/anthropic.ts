@@ -42,7 +42,7 @@ function debugStreamEvent(evt: Record<string, unknown>): void {
   }
 }
 
-const API_URL = "https://api.anthropic.com/v1/messages";
+const DEFAULT_BASE_URL = "https://api.anthropic.com";
 const VERSION = "2023-06-01";
 
 interface ApiBlock {
@@ -202,7 +202,7 @@ export function normalizeToolPairing(messages: ApiMessage[]): ApiMessage[] {
 export type CacheTtl = "5m" | "1h";
 
 export function claudeCacheTtl(env: NodeJS.ProcessEnv): CacheTtl {
-  return env["TALOS_CLAUDE_CACHE_TTL"] === "5m" ? "5m" : "1h";
+  return env["TALOS_CLAUDE_CACHE_TTL"] === "1h" ? "1h" : "5m";
 }
 
 const CACHE_TTL_MS: Record<CacheTtl, number> = { "5m": 300_000, "1h": 3_600_000 };
@@ -393,8 +393,12 @@ export class AnthropicProvider implements Provider {
   readonly label = "Anthropic";
   readonly models = ANTHROPIC_MODELS;
 
-  constructor(private readonly apiKey: string) {}
-  listModels(signal:AbortSignal){return fetchProviderModels("https://api.anthropic.com/v1",{"x-api-key":this.apiKey,"anthropic-version":VERSION},signal,true);}
+  private readonly baseUrl: string;
+
+  constructor(private readonly apiKey: string, baseUrl = DEFAULT_BASE_URL) {
+    this.baseUrl = (baseUrl.trim() || DEFAULT_BASE_URL).replace(/\/+$/, "").replace(/\/v1$/, "");
+  }
+  listModels(signal:AbortSignal){return fetchProviderModels(`${this.baseUrl}/v1`,{"x-api-key":this.apiKey,"anthropic-version":VERSION},signal,true);}
 
   async httpAuthorization(_signal: AbortSignal) { return this.apiKey ? { kind: "api-key" as const, secret: this.apiKey } : null; }
 
@@ -434,7 +438,7 @@ export class AnthropicProvider implements Provider {
     const res = await sendAnthropicJson(json, process.env, gzip => {
       const encoded = encodeRequestBody(json, gzip);
       req.onTransport?.({ phase: "request", bytes: encoded.sent, rawBytes: encoded.raw });
-      return fetch(API_URL, { method: "POST", signal: req.signal, headers: { ...headers, ...encoded.headers }, body: encoded.body });
+      return fetch(`${this.baseUrl}/v1/messages`, { method: "POST", signal: req.signal, headers: { ...headers, ...encoded.headers }, body: encoded.body });
     });
 
     const limits = planLimitsFromHeaders(this.id, res.headers);

@@ -14,6 +14,13 @@ export function fastCliRequest(argv: readonly string[]): FastCliRequest | undefi
   return Object.hasOwn(fastFlags, argv[0]!) ? fastFlags[argv[0]!] : undefined;
 }
 
+export type DaemonCliRequest = "thin" | "agent-daemon";
+
+export function daemonCliRequest(argv: readonly string[]): DaemonCliRequest | undefined {
+  if (argv.length === 1 && argv[0] === "--agent-daemon") return "agent-daemon";
+  return argv[0] === "--thin" ? "thin" : undefined;
+}
+
 type CompileCacheModule = { readonly enableCompileCache?: () => unknown };
 
 export function enableNodeCompileCache(

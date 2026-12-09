@@ -1,6 +1,8 @@
 import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
 import { oneLine } from "./terminal-text.js";
+import { modelCompleteArg } from "./model-complete-presentation.js";
+import { readableToolArg, readableToolLabel } from "./readable-tool-presentation.js";
 
 function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -51,11 +53,13 @@ function gobidgroupArg(call: ToolCallPart): string | null {
 export function toolLabel(name: string): string {
   if (/(?:^|_)(?:widget_)?read_me$/.test(name)) return tr('Istruzioni visuali', 'Visual instructions');
   if (/(?:^|_)(?:visualize|show_widget)$/.test(name)) return tr('Artifact', 'Artifact');
+  const readable = readableToolLabel(name);
+  if (readable) return readable;
   const labels: Record<string, string> = {
     vault_list: "Vault", vault_request: tr("Segreto privato", "Private secret"),
     resolve: tr("Strumenti", "Tools"), read_file: "Read", write_file: "Write", edit_file: "Update", list_dir: "List",
     bash: "Bash", bash_output: tr("Processo in background", "Background process"),
-    process_stop: tr("Interrompi shell", "Stop shell"), process_monitor: tr("Monitor shell", "Shell monitor"), web_fetch: "Fetch", ask_user: "Ask",
+    process_stop: tr("Interrompi shell", "Stop shell"), process_monitor: tr("Monitor shell", "Shell monitor"), web_fetch: "Fetch", model_complete: tr("Modello", "Model"), ask_user: "Ask",
     wait: "Wait", tool_search: "ToolSearch", tool_invoke: "Invoke", skill_search: "SkillSearch",
     skill_load: "SkillLoad", output_page: tr("Output salvato", "Saved output"), kingdoms_warm: tr("Collaboratori", "Collaborators"),
     kingdom_send: "Send", kingdom_inbox: "Inbox", kingdom_wait: "WaitMsg", glob: "Search",
@@ -105,6 +109,9 @@ export function toolArg(call: ToolCallPart): string {
       return truncate(parsed.hostname + (parsed.pathname === "/" ? "" : parsed.pathname), 80);
     } catch { return truncate(oneLine(url), 80); }
   }
+  if (call.name === "model_complete") return modelCompleteArg(call.input);
+  const readable = readableToolArg(call);
+  if (readable !== null) return readable;
   if (call.name === "run_program") {
     const code = String(call.input["code"] ?? "");
     return tr("JavaScript · {count} righe", "JavaScript · {count} lines", { count: code.split("\n").length });

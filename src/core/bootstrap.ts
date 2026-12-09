@@ -30,7 +30,7 @@ import { SessionStartEffects } from "../hooks/session-start.js";
 import { registerHookTools } from "../tools/hook-tools.js";
 import { registerMcpTools } from "../tools/mcp-tools.js";
 import { registerSkillManagementTools } from "../tools/skill-management-tools.js";
-import { CAPABILITY_AUTHORING_GUIDANCE } from "../plugins/authoring-guidance.js";
+import { authoringSystemBlock } from "../tools/family-guides.js";
 import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
 import { McpRuntime } from "../mcp/runtime.js";
@@ -52,7 +52,7 @@ import type { ProviderRegistry } from "../providers/registry.js";
 import { ExtensionHost } from "../extensions/loader.js";
 import { registerExtensionTools } from "../extensions/ext-tools.js";
 import { OpenAICompatProvider } from "../providers/openai-compat.js";
-import { SKILL_AUTHORING_GUIDANCE, discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
+import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
 import { resolvePackages, type PackageResources } from "../packages/packages.js";
 import { contextWindowFor, estimateMessagesTokens, estimateTokens, estimateToolDefinitionTokens } from "./compaction.js";
@@ -238,8 +238,8 @@ export async function bootstrap(opts: {
   const skillCommandsEnabled = env["TALOS_SKILL_COMMANDS"] !== "0";
   let skillBlock = skillsSystemBlock(skills);
   let workspaceBlock = workspaceSystemBlock(config.cwd, fsRoots);
-  const authoringBlock = skillsDisabled ? "" : SKILL_AUTHORING_GUIDANCE;
-  const systemParts = [config.system, workspaceBlock, skillBlock, authoringBlock, CAPABILITY_AUTHORING_GUIDANCE, clientPresentationGuidance(opts.clientMode ?? "sdk")].filter(Boolean);
+  const authoringBlock = authoringSystemBlock(tools.compact, skillsDisabled);
+  const systemParts = [config.system, workspaceBlock, skillBlock, authoringBlock, clientPresentationGuidance(opts.clientMode ?? "sdk")].filter(Boolean);
   const systemWithSkills = systemParts.join("\n\n");
 
   let unextendedSystem = systemWithSkills;

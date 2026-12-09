@@ -54,7 +54,7 @@ function readJson(path: string): Record<string, unknown> | null {
 }
 
 export function readClaudeCreds(env: NodeJS.ProcessEnv): OAuthCreds | null {
-  const direct = String(env["CLAUDE_CODE_OAUTH_TOKEN"] ?? "").trim();
+  const direct = String(env["CLAUDE_CODE_OAUTH_TOKEN"] ?? "").replace(/\s+/g, "");
   if (direct) return { accessToken: direct, refreshToken: "", expiresAt: 0 };
   const json = readJson(claudeFile(env));
   const o = json?.["claudeAiOauth"] as Record<string, unknown> | undefined;

@@ -38,6 +38,11 @@ async function main(): Promise<void> {
     process.exitCode = runEvalReportCommand(raw.slice(2), text => process.stdout.write(text + "\n"));
     return;
   }
+  if (raw[0] === "update") {
+    const { runTalosUpdateCommand } = await import("./tui/talos-update.js");
+    process.exitCode = await runTalosUpdateCommand(process.env, text => process.stdout.write(text), {}, raw.slice(1));
+    return;
+  }
   if (raw[0] === "storage" && ["clean", "help", "--help", "-h"].includes(raw[1] ?? "")) {
     const { runStorageCommand } = await import("./core/storage-clean.js");
     process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"));
@@ -63,7 +68,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const { offerStartupUpdate } = await import("./tui/update-prompt.js");
+  const { offerStartupUpdate } = await import("./tui/talos-update.js");
   const updateExitCode = args.initOnly ? null : await offerStartupUpdate(args, process.env);
   if (updateExitCode !== null) {
     process.exitCode = updateExitCode;

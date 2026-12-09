@@ -8,6 +8,7 @@ import { scaffoldPlugin, installedPlugins } from "../src/plugins/store.js";
 import { configuredMcpServers, mcpConfigPath } from "../src/mcp/config.js";
 import type { ToolContext, ToolHandlerOutput } from "../src/core/types.js";
 import { protocolCatalog } from "../src/tools/protocol-catalog.js";
+import { authoringGuide } from "../src/tools/family-guides.js";
 import { guardPermissionMode } from "../src/core/permission-policy.js";
 import { loadAgentTypes } from "../src/core/agent-types.js";
 import { runTurn } from "../src/core/agent.js";
@@ -38,8 +39,11 @@ test("capability tools are discoverable in compact mode and read-only agents can
   const { harness } = await fixture(); t.after(() => harness.dispose?.());
   const catalog = protocolCatalog(harness.tools);
   for (const capability of ["plugins.create", "plugins.install", "plugins.manage", "mcp.add", "mcp.manage", "skills.install"]) assert.ok(catalog.capabilities.has(capability), capability);
-  assert.match(harness.config.system, /Non limitarti a spiegare come usare i pannelli/);
-  assert.match(harness.config.system, /mcp_manage action=authenticate/);
+  assert.match(harness.config.system, /# Skill, plugin, MCP e hook/);
+  assert.doesNotMatch(harness.config.system, /mcp_manage action=authenticate/);
+  const guide = authoringGuide(["mcp", "plugins"]) ?? "";
+  assert.match(guide, /Non limitarti a spiegare come usare i pannelli/);
+  assert.match(guide, /mcp_manage action=authenticate/);
   for (const name of ["plugin_install", "plugin_manage", "mcp_add", "mcp_manage", "skill_install"]) {
     assert.throws(() => guardPermissionMode("plan", { type: "tool_call", id: "plan", name, input: {} }), /Plan/);
     assert.ok(loadAgentTypes(harness.config.cwd, harness.env).find(agent => agent.name === "Explore")?.tools?.deny?.includes(name));

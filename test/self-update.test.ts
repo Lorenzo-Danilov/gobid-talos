@@ -20,7 +20,7 @@ function fixture(t: TestContext, version = "0.2.0") {
   const source = join(base, "remote");
   const root = join(base, "installed checkout");
   mkdirSync(source);
-  git(source, "init");
+  git(source, "init", "--initial-branch=Production");
   const pkg = (v: string) => JSON.stringify({ name: "@gobidgroup/talos", version: v });
   writeFileSync(join(source, "package.json"), pkg("0.1.0"));
   git(source, "add", "package.json");
@@ -82,6 +82,22 @@ test("a tag whose package version disagrees cannot change the installed checkout
   const head = git(f.root, "rev-parse", "HEAD");
   assert.deepEqual(await installTalosUpdate(update, f.options), { ok: false, reason: "version", changed: false });
   assert.equal(git(f.root, "rev-parse", "HEAD"), head);
+});
+
+test("a tag that is not on the Production branch cannot change the installed checkout", async t => {
+  const f = fixture(t);
+  git(f.source, "tag", "-d", "v0.2.0");
+  git(f.source, "checkout", "--quiet", "-b", "feature", "HEAD~1");
+  writeFileSync(join(f.source, "package.json"), JSON.stringify({ name: "@gobidgroup/talos", version: "0.2.0" }));
+  writeFileSync(join(f.source, "feature.txt"), "unreleased");
+  git(f.source, "add", ".");
+  git(f.source, "commit", "-m", "feature");
+  git(f.source, "tag", "v0.2.0");
+  git(f.source, "checkout", "--quiet", "Production");
+  const head = git(f.root, "rev-parse", "HEAD");
+  assert.deepEqual(await installTalosUpdate(update, f.options), { ok: false, reason: "version", changed: false });
+  assert.equal(git(f.root, "rev-parse", "HEAD"), head);
+  assert.equal(f.commands.some(c => c.args[0] === "merge" && c.args[1] === "--ff-only"), false);
 });
 
 test("unsupported installs and origins never execute install commands", async t => {

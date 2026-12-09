@@ -8,7 +8,11 @@ import { talosConfigDir } from "./env-paths.js";
 
 export const TALOS_REPOSITORY = "GobidGroup/gobidgroup-talos";
 export const TALOS_RELEASES_URL = `https://github.com/${TALOS_REPOSITORY}/releases`;
-const RELEASE_ENDPOINT = `https://api.github.com/repos/${TALOS_REPOSITORY}/releases/latest`;
+export const TALOS_UPDATE_BRANCH = "Production";
+const GITHUB_API = "https://api.github.com/";
+const TAGS_PATH = `repos/${TALOS_REPOSITORY}/tags?per_page=100`;
+const MAX_CANDIDATE_TAGS = 3;
+const comparePath = (tag: string) => `repos/${TALOS_REPOSITORY}/compare/${encodeURIComponent(tag)}...${TALOS_UPDATE_BRANCH}`;
 
 export interface TalosUpdate {
   readonly currentVersion: string;
@@ -96,30 +100,74 @@ export async function checkForTalosUpdate(options: {
       return updateFromRelease(options.currentVersion, { tag_name: `v${release.version}`, draft: false, prerelease: false });
     } catch { return null; }
   }
-  const budget = options.timeoutMs ?? 2_500;
-  const deadline = Date.now() + budget;
+  const github = githubReader(options);
+  const tags = await github(TAGS_PATH);
+  for (const update of productionTagCandidates(options.currentVersion, tags)) {
+    if (taggedCommitIsOnBranch(await github(comparePath(update.tag)))) return update;
+  }
+  return null;
+}
+
+export function productionTagCandidates(currentVersion: string, tags: unknown): readonly TalosUpdate[] {
+  if (!Array.isArray(tags)) return [];
+  const updates = tags.flatMap(tag => {
+    const name = tag && typeof tag === "object" ? (tag as Record<string, unknown>).name : undefined;
+    const update = updateFromRelease(currentVersion, { tag_name: name, draft: false, prerelease: false });
+    return update ? [update] : [];
+  });
+  return updates.map(update => ({ update, core: parseUpdateVersion(update.version)!.core }))
+    .sort((a, b) => compareCore(b.core, a.core)).slice(0, MAX_CANDIDATE_TAGS).map(entry => entry.update);
+}
+
+export function taggedCommitIsOnBranch(comparison: unknown): boolean {
+  if (!comparison || typeof comparison !== "object") return false;
+  const status = (comparison as Record<string, unknown>).status;
+  return status === "ahead" || status === "identical";
+}
+
+function compareCore(a: readonly bigint[], b: readonly bigint[]): number {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]! ? 1 : -1;
+  return 0;
+}
+
+function githubReader(options: {
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+  readonly timeoutMs?: number;
+  readonly fetch?: typeof fetch;
+  readonly run?: UpdateRunner;
+}): (path: string) => Promise<unknown> {
+  const deadline = Date.now() + (options.timeoutMs ?? 2_500);
   const token = options.env.GH_TOKEN || options.env.GITHUB_TOKEN;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(1, Math.floor(budget / 2)));
-  try {
-    const response = await (options.fetch ?? fetch)(RELEASE_ENDPOINT, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "gobidgroup-talos-update",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (response.ok) {
-      return updateFromRelease(options.currentVersion, await response.json());
+  let anonymousApiAvailable = true;
+  return async path => {
+    if (anonymousApiAvailable) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(1, Math.floor((deadline - Date.now()) / 2)));
+      try {
+        const response = await (options.fetch ?? fetch)(GITHUB_API + path, {
+          headers: { Accept: "application/vnd.github+json", "User-Agent": "gobidgroup-talos-update",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          redirect: "error",
+          signal: controller.signal,
+        });
+        if (response.ok) return await response.json();
+        await response.body?.cancel();
+      } catch { }
+      finally { clearTimeout(timer); }
+      anonymousApiAvailable = false;
     }
-    await response.body?.cancel();
-  } catch { }
-  finally { clearTimeout(timer); }
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) return null;
-  try {
-    const json = await (options.run ?? runUpdateCommand)({ command: "gh", args: [
-      "api", "--hostname", "github.com", `repos/${TALOS_REPOSITORY}/releases/latest`,
-    ], cwd: options.cwd, env: { ...options.env, GH_PROMPT_DISABLED: "1" }, timeoutMs: remaining });
-    return updateFromRelease(options.currentVersion, JSON.parse(json));
-  } catch { return null; }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const json = await Promise.race([
+        (options.run ?? runUpdateCommand)({ command: "gh", args: ["api", "--hostname", "github.com", path],
+          cwd: options.cwd, env: { ...options.env, GH_PROMPT_DISABLED: "1" }, timeoutMs: remaining }),
+        new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("timeout")), remaining); }),
+      ]);
+      return JSON.parse(json);
+    } catch { return null; }
+    finally { clearTimeout(timer); }
+  };
 }

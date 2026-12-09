@@ -17,6 +17,8 @@ import { mcpName, mcpOutput, mcpPreview } from "./mcp-transcript.js";
 import { loadedSkill, skillPreview } from "./skill-transcript.js";
 import { fitLine, terminalWidth } from "./terminal-text.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
+import { readableToolSummary } from "./readable-tool-presentation.js";
+import { peerMessageCard, peerMessageFromText } from "./peer-message-card.js";
 
 export function sessionConversation(session: Session): readonly Message[] {
   return session.nodeChain().map(node => node.message);
@@ -117,6 +119,16 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
       if (!text.trim()) { text = ""; return; }
       if (message.role === "user" && message.origin?.kind === "plugin") out.push(renderAssistantSegment(`Plugin ${message.origin.name}\n${visiblePromptText(message)}`, theme, columns));
       else if (message.role === "user" && message.isMeta) out.push(renderAssistantSegment(text, theme, columns));
+      else if (message.role === "user" && peerMessageFromText(text)) {
+        const peer = peerMessageFromText(text)!;
+        const card = peerMessageCard(peer.from, peer.text, columns, theme, "read");
+        out.push("\n" + card.header + "\n");
+        const start = lineCount;
+        if (fold) {
+          out.push(card.body.join("\n") + "\n");
+          fold({ start, end: lineCount, summary: card.summary, key: "peer:" + messageId });
+        } else out.push(card.summary + "\n");
+      }
       else if (message.role === "user") out.push(drawText("UserMessage", visibleUserText(text), text => renderUserMessage(text, theme, columns)));
       else if (message.role === "assistant") out.push(drawText("AssistantMessage", text, text => renderAssistantSegment(text, theme, columns)));
       text = "";
@@ -176,7 +188,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
         } else if (call?.name === "bash" && commandSource(call) !== undefined) {
           resultBlocks.push(commandOutput(part.output, theme, columns, Boolean(part.isError)).join("\n") + "\n");
         } else {
-          const summary = pollId!==undefined ? backgroundResultSummary(part.output, columns) : liveResultSummary(userQuestionOutput(call, part), call?.name === "resolve" ? tr("Strumenti pronti", "Tools ready") : null, columns);
+          const summary = pollId!==undefined ? backgroundResultSummary(part.output, columns) : liveResultSummary(userQuestionOutput(call, part), call?.name === "resolve" ? tr("Strumenti pronti", "Tools ready") : part.isError ? null : readableToolSummary(call, part.output), columns);
           resultBlocks.push(fitLine(theme.dark(" └ ") + (part.isError ? theme.red("× ") : "")
             + (part.isError ? theme.red(summary) : theme.dim(summary)), Math.max(1, columns - 1)) + "\n");
         }

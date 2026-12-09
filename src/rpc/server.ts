@@ -152,10 +152,16 @@ export class RpcTurnQueue {
   }
 }
 
+export interface RpcIo {
+  readonly input: NodeJS.ReadableStream;
+  readonly write: (line: string) => void;
+}
+
 export function startRpc(
   agent: AgentDeps,
   opts: {
     autoApprove: boolean;
+    io?: RpcIo;
     models?: RpcModelControl;
     commands?: RpcCommandSources;
     extensionHost?: { bind(bindings: { readonly mode: RunMode; readonly ui: ExtensionUi }): void };
@@ -164,9 +170,10 @@ export function startRpc(
     computerUse?: RpcComputerUse;
   },
 ): void {
-  const rl = readline.createInterface({ input: stdin });
+  const rl = readline.createInterface({ input: opts.io?.input ?? stdin });
+  const write = opts.io?.write ?? ((line: string) => { stdout.write(line); });
   const emit = (id: string | null, event: RpcEvent) => {
-    stdout.write(JSON.stringify({ id, event }) + "\n");
+    write(JSON.stringify({ id, event }) + "\n");
   };
   const queue = new RpcTurnQueue((id, position) => emit(id, { type: "queued", position }));
   const permissions = new RpcPermissionBroker(

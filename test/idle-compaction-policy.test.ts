@@ -31,7 +31,8 @@ test("provider overrides take precedence, zero disables fallback, invalid values
   }), { cacheTtlMs: 300_000, idleAfterMs: 240_000 });
   assert.deepEqual(idleCompactionPolicy(record("openrouter"), { TALOS_IDLE_COMPACT_AFTER_MS: "0" }), {});
   assert.deepEqual(idleCompactionPolicy(record("google"), { TALOS_IDLE_COMPACT_AFTER_MS: "NaN" }), { idleAfterMs: 240_000 });
-  assert.equal(idleCompactionPolicy(record("claude-code"), { TALOS_CLAUDE_CACHE_TTL: "5m" }).cacheTtlMs, 300_000);
+  assert.equal(idleCompactionPolicy(record("claude-code"), {}).cacheTtlMs, 300_000);
+  assert.equal(idleCompactionPolicy(record("claude-code"), { TALOS_CLAUDE_CACHE_TTL: "1h" }).cacheTtlMs, 3_600_000);
 });
 
 test("a restored old conversation waits for a full idle interval instead of starting immediately", async () => {

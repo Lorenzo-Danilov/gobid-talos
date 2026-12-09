@@ -17,7 +17,9 @@ test("avvisa quando una conversazione grande e' ferma oltre la durata della cach
 });
 
 test("nessun avviso entro la durata della cache, sotto soglia o con soglia 0", () => {
-  assert.equal(resumeCacheWarning([record(0, 180_000)], "s", {}, 30 * 60_000), undefined);
+  assert.equal(resumeCacheWarning([record(0, 180_000)], "s", {}, 4 * 60_000), undefined);
+  assert.ok(resumeCacheWarning([record(0, 180_000)], "s", {}, 30 * 60_000));
+  assert.equal(resumeCacheWarning([record(0, 180_000)], "s", { TALOS_CLAUDE_CACHE_TTL: "1h" }, 30 * 60_000), undefined);
   assert.equal(resumeCacheWarning([record(0, 40_000)], "s", {}, 3 * HOUR), undefined);
   assert.equal(resumeCacheWarning([record(0, 180_000)], "s", { TALOS_RESUME_WARN_MIN_TOKENS: "0" }, 3 * HOUR), undefined);
   assert.ok(resumeCacheWarning([record(0, 40_000)], "s", { TALOS_RESUME_WARN_MIN_TOKENS: "30000" }, 3 * HOUR));

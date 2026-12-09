@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="224" viewBox="0 0 480 224" role="img" aria-label="First frame">
+<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:#768390}.title{font-size:15px;font-weight:600}.sub{font-size:12px}.label{font-size:13px}.value{font-size:12px;font-weight:600}.strong{font-weight:700}</style>
+<text class="title" x="0" y="18">First frame</text>
+<text class="sub" x="480" y="18" text-anchor="end">lower is better</text>
+<line x1="0" y1="30" x2="480" y2="30" stroke="#768390" stroke-opacity="0.25"/>
+<text class="label strong" x="140" y="57" text-anchor="end">Talos (native)</text>
+<rect x="150" y="44" width="4" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="162" y="57">10.6 ms</text>
+<text class="label strong" x="140" y="87" text-anchor="end">Talos (Bun)</text>
+<rect x="150" y="74" width="7" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="165" y="87">20.4 ms</text>
+<text class="label" x="140" y="117" text-anchor="end">jcode</text>
+<rect x="150" y="104" width="8" height="18" rx="4" fill="#3FB950"/>
+<text class="value" x="166" y="117">22.2 ms</text>
+<text class="label strong" x="140" y="147" text-anchor="end">Talos (Node)</text>
+<rect x="150" y="134" width="10" height="18" rx="4" fill="#FEC426"/>
+<text class="value" x="168" y="147">28.3 ms</text>
+<text class="label" x="140" y="177" text-anchor="end">Claude Code</text>
+<rect x="150" y="164" width="96" height="18" rx="4" fill="#D97757"/>
+<text class="value" x="254" y="177">272.0 ms</text>
+<text class="label" x="140" y="207" text-anchor="end">OpenCode</text>
+<rect x="150" y="194" width="246" height="18" rx="4" fill="#4C8BF5"/>
+<text class="value" x="404" y="207">700.6 ms</text>
+</svg>

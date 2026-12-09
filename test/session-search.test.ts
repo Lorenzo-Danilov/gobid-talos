@@ -166,9 +166,10 @@ test("il nudge parla solo quando c'e' stato lavoro e nessuna scrittura", () => {
   assert.match(nudge, /4 file/);
   assert.match(nudge, /gobidgroup_note/);
   assert.match(nudge, /user_profile/);
-  assert.match(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 9 }), /9 turni/);
+  assert.match(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 9 }), /superato 8 turni/);
+  assert.equal(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 5 }), persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 7 }), "il testo resta uguale fra due soglie");
   assert.match(nudge, /memory_save/);
-  assert.match(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 4 }), /4 turni/, "scatta al quarto turno, non al sesto");
+  assert.match(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 4 }), /superato 4 turni/, "scatta al quarto turno, non al sesto");
 });
 
 test("il nudge legge la cronologia: conta richieste vere, file modificati e salvataggi espliciti", () => {

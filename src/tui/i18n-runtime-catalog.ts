@@ -1,3 +1,5 @@
+import { THIN_TRANSLATIONS } from "./i18n-thin-catalog.js";
+
 export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
   ["Saved to vault: {name} · value hidden","Guardado en el vault: {name} · valor oculto","Im Vault gespeichert: {name} · Wert verborgen"],
   ["Secret entry cancelled.","Introducción del secreto cancelada.","Eingabe des Geheimnisses abgebrochen."],
@@ -269,4 +271,5 @@ export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[
   ["It opens a Claude Code session on this project, reachable from claude.ai/code and the Claude app. It does not control this Talos conversation.","Abre una sesión de Claude Code en este proyecto, accesible desde claude.ai/code y la app de Claude. No controla esta conversación de Talos.","Öffnet eine Claude-Code-Sitzung für dieses Projekt, erreichbar über claude.ai/code und die Claude-App. Diese Talos-Unterhaltung wird nicht gesteuert."],
   ["Claude Code does not trust this folder yet. Open claude in {cwd}, accept the folder trust prompt, then run /remote again.","Claude Code todavía no confía en esta carpeta. Abre claude en {cwd}, acepta la confianza en la carpeta y vuelve a ejecutar /remote.","Claude Code vertraut diesem Ordner noch nicht. Öffne claude in {cwd}, bestätige das Vertrauen in den Ordner und führe /remote erneut aus."],
   ["Remote control closed (exit {code})","Control remoto cerrado (salida {code})","Fernsteuerung beendet (Exit {code})"],
+  ...THIN_TRANSLATIONS,
 ];

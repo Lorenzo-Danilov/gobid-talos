@@ -229,6 +229,23 @@ test("discovery is a centered notice without contracts and fetch summaries omit 
   } finally { f.input.setStatus(null); f.p.active = false; }
 });
 
+test("model completions group with fetches and show the model and site instead of JSON", () => {
+  const f = fixture();
+  try {
+    const prompt = "Pagina: https://example.org/docs/update\n\n<pagina>\nPRIVATE-PAGE\n</pagina>\n\nRichiesta: Come aggiorna?";
+    f.send({ type: "tool_call", call: { type: "tool_call", id: "fetch", name: "web_fetch", input: { url: "https://example.org/docs/update", prompt: "Come aggiorna?" } } });
+    for (const id of ["model-a", "model-b"]) f.send({ type: "tool_call", call: { type: "tool_call", id, name: "model_complete", input: { prompt, model: "haiku" } } });
+    for (const id of ["model-a", "model-b"]) f.send({ type: "tool_result", result: { type: "tool_result", callId: id,
+      output: JSON.stringify({ isAnswered: true, text: "Risposta " + id, model: "claude-code/claude-haiku-5-5", usage: { input_tokens: 10, output_tokens: 2 } }) } });
+    f.send({ type: "tool_result", result: { type: "tool_result", callId: "fetch", output: "Risposta model-a" } });
+    f.input.setStatus(null); f.p.render();
+    const view = f.p.paintedRows.map(plainText).join("\n");
+    assert.equal((view.match(/claude-code\/claude-haiku-5-5 · example\.org\/docs\/update/g) ?? []).length, 2);
+    assert.match(view, /Show details · 3 (?:comandi|commands)/);
+    assert.doesNotMatch(view, /model_complete|isAnswered|\{"prompt"|PRIVATE-PAGE/);
+  } finally { f.input.setStatus(null); f.p.active = false; }
+});
+
 
 test("a permission overlay paints immediately after focus-out and during a paused resize", () => {
   const f = fixture();

@@ -6,6 +6,7 @@ import {
   parseVibeMode,
   renderVibeModeBlock,
   routeVibeMode,
+  turnVibeModeBlock,
 } from "../src/core/vibe-modes.js";
 
 test("vibe modes: registry completo e id univoci", () => {
@@ -49,4 +50,12 @@ test("vibe modes: le parole chiave non cambiano il profilo auto", () => {
   assert.equal(routeVibeMode("auto", "Update markdown documentation").resolved, "classic");
   assert.equal(routeVibeMode("auto", "Change the author field").resolved, "classic");
   assert.equal(routeVibeMode("auto", "Verifica vulnerabilita e autenticazione").resolved, "classic");
+});
+
+test("vibe modes: il profilo classic non aggiunge blocchi al turno, quelli personali si'", () => {
+  const classic = routeVibeMode("classic", "aggiorna il README");
+  assert.equal(turnVibeModeBlock(classic), "");
+  const custom = { ...classic, resolved: "custom-revisore" as const };
+  assert.equal(turnVibeModeBlock(custom, { TALOS_NO_GLOBAL_CONFIG: "1" }), renderVibeModeBlock(custom, { TALOS_NO_GLOBAL_CONFIG: "1" }));
+  assert.match(turnVibeModeBlock(custom, { TALOS_NO_GLOBAL_CONFIG: "1" }), /\[VIBE_MODE\]/);
 });

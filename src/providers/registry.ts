@@ -180,7 +180,7 @@ export function defaultRegistry(
     const extraModels = customModels.get(spec.id) ?? [];
     if (spec.kind === "anthropic") {
       const key = providerEnvKey(env, spec.id) || String(env[spec.envKey] ?? "").trim();
-      if (key) add(new AnthropicProvider(key));
+      if (key) add(new AnthropicProvider(key, providerEnvBaseUrl(env, spec.id) || undefined));
       continue;
     }
     const scopedKeys = providerEnvKeys(env, spec.id);

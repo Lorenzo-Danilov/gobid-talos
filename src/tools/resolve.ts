@@ -6,9 +6,17 @@ import { PROTOCOL_TOOLS } from "./capabilities.js";
 import { recordRevision } from "./contract-ledger.js";
 import { DISCOVERY_TOOL_NAMES } from "./discovery.js";
 import { ToolSpaceError } from "../core/tool-space.js";
+import { authoringFamilies, authoringGuide } from "./family-guides.js";
 import { DEFAULT_RADAR_LIMIT, MAX_RADAR_LIMIT, parseRadarRequest, radarHits, toolMapSummary, type ToolRadarHit } from "./tool-space-query.js";
 
 const MAP_SUMMARY_NAMES = 40;
+const GUIDE_HINT = "The authoring guide for these families did not fit schema_budget: repeat offset 0 with a larger schema_budget to read it.";
+
+function guideOption(families: Iterable<string>, offset: number): { optional?: { data: { guide: string }; fallback: { guide_hint: string } } } {
+  if (offset !== 0) return {};
+  const guide = authoringGuide(families);
+  return guide ? { optional: { data: { guide }, fallback: { guide_hint: GUIDE_HINT } } } : {};
+}
 
 function strings(input: unknown): string[] | undefined {
   if (input === undefined) return [];
@@ -29,6 +37,7 @@ export const resolveTool: Tool = {
     + "Batch everything needed. No arguments lists families; namespace lists operations (tools lists all tools). "
     + "radar finds tools by angle on the tool map instead: {query:{axis:value}} or {near:tool}, plus optional text to rerank close tools; hits come with cos, angle and their contracts, "
     + "and combine with names/capabilities. radar:{} lists the axes. "
+    + "Each contract lists its continuations by name: they run with the same revision, resolve them only when you need their schema. "
     + "Pages fit schema_budget. Follow next_offset with the same selection and revision. Does not execute or activate tools. Reuse contracts with execute.",
   schema: { type: "object", properties: {
     capabilities: { type: "array", items: { type: "string" }, maxItems: 24 },
@@ -96,7 +105,7 @@ async function resolve(input: Record<string, unknown>, ctx: ToolContext): Promis
       : namespace
         ? [...catalog.capabilities.keys()].filter(cap => cap.startsWith(`${namespace}.`)).sort()
         : [...new Set([...catalog.capabilities.keys()].map(cap => cap.split(".")[0]!)), "tools"].sort();
-    return resolvePage({offset,limit,total:rows.length,budget,revision:catalog.revision,currentRevision,
+    return resolvePage({offset,limit,total:rows.length,budget,revision:catalog.revision,currentRevision,...guideOption(namespace?[namespace]:[],offset),
       load:async index=>{
         if(namespace!=="tools")return rows[index];
         const name=(rows[index] as {name:string}).name;
@@ -108,15 +117,11 @@ async function resolve(input: Record<string, unknown>, ctx: ToolContext): Promis
   const names = new Set([...(radar?.hits.map(hit => hit.tool) ?? []), ...requested, ...capabilities.flatMap(cap => catalog.capabilities.get(cap) ?? [])]);
   const unavailable = [...names].filter(name => !catalog.tools.has(name) || PROTOCOL_TOOLS.has(name));
   const pending = [...names].filter(name => !unavailable.includes(name));
-  const included = new Set<string>();
+  const included = new Set<string>(pending);
   const missingContinuations = new Set<string>();
-  for (let cursor = 0; cursor < pending.length; cursor++) {
-    const name = pending[cursor]!;
-    if (included.has(name)) continue;
-    included.add(name);
+  for (const name of pending) {
     for (const next of ctx.tools.get(name)?.continuations ?? []) {
       if (!catalog.tools.has(next) || PROTOCOL_TOOLS.has(next)) missingContinuations.add(next);
-      else if (!included.has(next)) pending.push(next);
     }
   }
   const ordered=[...included];
@@ -129,7 +134,8 @@ async function resolve(input: Record<string, unknown>, ctx: ToolContext): Promis
       continuations:tool.continuations??[]};
   };
   const incomplete = unknown.length > 0 || unavailable.length > 0 || missingContinuations.size > 0;
-  return resolvePage({offset,limit,total:ordered.length,budget,revision:catalog.revision,currentRevision,load:contract,error:incomplete,
+  const families = authoringFamilies([...capabilities, ...ordered.flatMap(name => ctx.tools!.get(name)?.capabilities ?? [])]);
+  return resolvePage({offset,limit,total:ordered.length,budget,revision:catalog.revision,currentRevision,load:contract,error:incomplete,...guideOption(families,offset),
     data:(contracts,next)=>({status:incomplete?ordered.length?"partial":"unavailable":next!==null?"partial":"ready",
       revision:catalog.revision,contracts,total:ordered.length,offset,next_offset:next,
       ...(radar?{radar:radar.hits.length?radar:{...radar,hint:"No tool within max_angle: widen it or adjust the query."}}:{}),
