@@ -53,7 +53,7 @@ import { repoRoot, currentBranch } from "../gobidgroup/worktree.js";
 import { runTurn, compactNow } from "../core/agent.js";
 import { createUserInbox, pendingText, type UserInbox } from "../core/user-inbox.js";
 import { formatShellMessage, isShellMessage, parseShellInput } from "../core/user-shell.js";
-import { discoveryNotice } from "./discovery-notice.js";
+import { discoveryMissing, discoveryNotice } from "./discovery-notice.js";
 import { contextPolicy } from "../core/context-policy.js";
 import { contextSettingsSummary, parseAutoCompactArg, parseWindowArg, shortTokens } from "./context-commands.js";
 import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromptText } from "./shell-mode.js";
@@ -186,6 +186,7 @@ import { loginRows, loginStatusLabel, type LoginRow } from "./login-menu.js";
 import { GobidGroupRuntime, validateKingdom, buildValidationSteer, type GobidGroupState } from "../gobidgroup/runtime.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
 import { failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS } from "./mcp-startup-notice.js";
+import { pendingUpdateNotice, UPDATE_NOTICE_MS } from "./talos-update.js";
 import { Session, listSessions, sessionFilePath, type SessionSummary } from "../core/session.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
@@ -1310,6 +1311,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       const notice = mcpStartupNotice(failedMcpServers(harness.mcp, harness.plugins?.mcp));
       if (notice) { input.setRoomStatus(notice, "done", MCP_STARTUP_NOTICE_MS); input.refresh(); }
     }).catch(() => {});
+    void pendingUpdateNotice().then(notice => {
+      if (notice) { input.setRoomStatus(notice, "done", UPDATE_NOTICE_MS); input.refresh(); }
+    }).catch(() => {});
     const releaseTerminalPrompt = setTerminalPromptHandler((label, secret, promptSignal) => input.promptInput(plainText(label), {
       panelTitle: tr("Autenticazione", "Authentication"), secret, maxLength: 8000, signal: promptSignal }));
     try { await running; }
@@ -2144,8 +2148,11 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         const discoveryCard = discoveryCards.get(event.result.callId);
         if (discoveryCard) {
           discoveryCards.delete(event.result.callId);
+          const missing = event.result.isError ? discoveryMissing(event.result.output) : null;
           if (call && event.result.isError && !discoveryCorrection(event.result.output) && (!ctl.getLogLine || ctl.getLogLine(discoveryCard.index) === discoveryCard.header))
-            ctl.setLogLine?.(discoveryCard.index, discoveryNotice(call, ctl.conversationWidth?.() ?? terminalColumns(), theme.red, "failed"));
+            ctl.setLogLine?.(discoveryCard.index, missing
+              ? discoveryNotice(call, ctl.conversationWidth?.() ?? terminalColumns(), theme.yellow, "partial", missing)
+              : discoveryNotice(call, ctl.conversationWidth?.() ?? terminalColumns(), theme.red, "failed"));
           break;
         }
         if (call?.name === "bash_output") {
@@ -3422,6 +3429,7 @@ async function handleSlashCommand(
           { key: "context", label: tr("Contesto", "Context"), detail: tr("Finestra, compattazione e informazioni da conservare", "Window, compaction and pinned information"), value: "context" },
           { key: "usage", label: tr("Utilizzo e contesto", "Usage and context"), detail: tr("token provider, cache e finestra viva", "provider tokens, cache and active context"), value: "usage" },
           { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassumi automaticamente la cronologia", "Automatically summarize the conversation"), value: "autocompact" },
+          { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: avvisa e chiedi all'avvio · auto: installa alla chiusura", "disable: never · notify: notify and ask at startup · auto: install when you quit"), value: "updates" },
           { key: "details", label: tr("Dettagli tecnici", "Technical details"), detail: tr("Configurazione effettiva e file caricati", "Effective configuration and loaded files"), value: "config details" },
         ];
         const configKey = (value: string) => value === "autocompact" ? "autoCompact" : value;
@@ -3444,6 +3452,7 @@ async function handleSlashCommand(
           if (option.value === "language") return ["system", ...LANGUAGES.map(language => language.id)];
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
+          if (option.value === "updates") return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
           return [];
@@ -3456,6 +3465,7 @@ async function handleSlashCommand(
           if (option.value === "language") return languageChoice;
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
+          if (option.value === "updates") return String(row?.value ?? "");
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
         };

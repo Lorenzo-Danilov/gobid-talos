@@ -58,7 +58,10 @@ test("repeating the same status for every delta does not repaint", async t => {
   for (let i = 0; i < 500; i++) { ui.setStatus("responding"); ui.setStatusTool(null); }
   assert.equal(renders, 0);
   ui.setStatus("another label");
-  assert.equal(renders, 1);
+  ui.setStatus("third label");
+  await wait(60);
+  assert.equal(renders, 1, "label changes inside one frame repaint once");
+  assert.match(plainText(p.paintedRows.join("\n")), /third label/);
   ui.setStatus(null);
 });
 

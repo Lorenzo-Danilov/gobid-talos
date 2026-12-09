@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseUpdateVersion, TALOS_REPOSITORY, type TalosUpdate } from "./update-check.js";
+import { parseUpdateVersion, TALOS_REPOSITORY, TALOS_UPDATE_BRANCH, type TalosUpdate } from "./update-check.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
 import { installPackageUpdate } from "./package-update.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
@@ -46,6 +46,10 @@ export async function installTalosUpdate(update: TalosUpdate, options: {
     if (pkg.name !== "@gobidgroup/talos" || pkg.version !== update.version) {
       return { ok: false, reason: "version", changed: false };
     }
+    await git("fetch", "--no-tags", "origin", `refs/heads/${TALOS_UPDATE_BRANCH}`);
+    const production = await git("rev-parse", "--verify", "FETCH_HEAD^{commit}");
+    try { await git("merge-base", "--is-ancestor", commit, production); }
+    catch { return { ok: false, reason: "version", changed: false }; }
     try { await git("merge-base", "--is-ancestor", "HEAD", commit); }
     catch { return { ok: false, reason: "diverged", changed: false }; }
     await git("merge", "--ff-only", commit);

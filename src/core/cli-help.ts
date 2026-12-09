@@ -8,6 +8,7 @@ USO
   talos --doctor
   talos --work [--work-verify "npm test"] [--work-max N] [--work-minutes N]
   talos storage clean [--dry-run]   ripulisce e compatta lo storico in ~/.talos
+  talos update [versione]           installa l'ultima release o la versione indicata
 
 MODALITA'
   -p, --print                 esegue un prompt one-shot

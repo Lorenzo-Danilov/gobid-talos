@@ -4,6 +4,7 @@ import type { ProviderRegistry } from "../providers/registry.js";
 import { globalSettingsPath, saveGlobalSettings, type PersistableSettings } from "./settings.js";
 import { modelEfforts } from "../providers/model-effort.js";
 import { listVibeModes, parseVibeMode } from "./vibe-modes.js";
+import { saveUpdatePolicy, UPDATE_POLICIES, updatePolicyState, type UpdatePolicy } from "./update-policy.js";
 
 export function registerCoreConfiguration(registry: ConfigurationRegistry, options: {
   get(): PiConfig; set(config: PiConfig): void; model(value: string): void; providers(): ProviderRegistry; env: NodeJS.ProcessEnv;
@@ -26,6 +27,10 @@ export function registerCoreConfiguration(registry: ConfigurationRegistry, optio
       write: (value, signal) => { const contextWindow = value === "auto" ? 0 : Number(value); save({ contextWindow }, signal); options.set({ ...options.get(), contextWindow }); } },
     { key: "vibe", label: "Work profile", kind: "choice", provider: owner, options: () => listVibeModes(options.env).map(mode => mode.id), read: () => options.get().vibeMode,
       write: (value, signal) => { const vibeMode = parseVibeMode(value); if (!vibeMode) throw new Error("Profilo non valido"); save({ vibeMode }, signal); options.set({ ...options.get(), vibeMode }); } },
+    { key: "updates", label: "Updates", kind: "choice", provider: owner, options: () => [...UPDATE_POLICIES],
+      read: () => updatePolicyState(options.env, [options.get().cwd]).policy,
+      isLocked: () => ["environment", "project"].includes(updatePolicyState(options.env, [options.get().cwd]).source),
+      write: (value, signal) => { signal.throwIfAborted(); saveUpdatePolicy(options.env, String(value) as UpdatePolicy); } },
     { key: "theme", label: "Theme", kind: "text", provider: owner, read: () => options.get().ui.theme ?? "", isLocked: true },
   ];
   for (const row of rows) registry.register(row);

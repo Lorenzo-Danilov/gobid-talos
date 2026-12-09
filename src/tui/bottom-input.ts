@@ -3,6 +3,8 @@ import { isPartialLegacyMouse, parseLegacyMouse } from "./legacy-mouse.js";
 import { runtimeFailureCard } from "./runtime-failure-card.js";
 import { backgroundReadStatus, backgroundReadCard, backgroundReadParts, type BackgroundReadTask } from "./background-read-card.js";
 import { userQuestionOutput } from "./live-output.js";
+import { modelCompleteAnswer, modelCompleteArg, modelCompleteDetails } from "./model-complete-presentation.js";
+import { RenderCoalescer } from "./render-coalescer.js";
 import {ThinkingRotation,isThinking,WaitingPhrase,WAITING_TOKENS} from "./thinking-phrases.js";
 import {preparationCard} from "./preparation-card.js";
 import {generationTokenLabel,type GenerationProgress} from "./generation-progress.js";
@@ -388,6 +390,7 @@ export class BottomInput {
   private paintedCursor = "";
   private lastPaintAt = 0;
   private scrollRenderTimer?: ReturnType<typeof setTimeout>;
+  private readonly renderCoalescer = new RenderCoalescer();
   private scrollRenderDue = 0;
   private lastScrollRenderAt = 0;
 
@@ -607,6 +610,7 @@ export class BottomInput {
     stdout.on("resize", this.resizeListener);
     process.on("SIGWINCH", this.resizeListener);
     this.h.onReady?.();
+    this.renderCoalescer.enabled = true;
     this.render(true);
     return new Promise<void>((resolve) => { this.quitResolve = resolve; });
   }
@@ -624,7 +628,7 @@ export class BottomInput {
     for (const l of lines) { this.log.push(l); this.logIds.push(++this.logSeq); }
     this.touchLog();
     if (this.scrollOffset > 0) { this.scrollOffset += lines.length; if (text.trim()) this.newActivityCount++; }
-    this.render();
+    this.renderOutput();
     this.trimLog();
   }
 
@@ -736,6 +740,7 @@ export class BottomInput {
     if (this.roomTimer) { clearTimeout(this.roomTimer); this.roomTimer = undefined; }
     if (this.arrowTimer) { clearTimeout(this.arrowTimer); this.arrowTimer = undefined; }
     if (this.scrollRenderTimer) { clearTimeout(this.scrollRenderTimer); this.scrollRenderTimer = undefined; }
+    this.renderCoalescer.cancel();
     this.pendingArrows = [];
     this.arrowScrollUntil = 0;
     const reset = this.resetConversationLog();
@@ -802,7 +807,7 @@ export class BottomInput {
       clearInterval(this.spinnerTimer);
       this.spinnerTimer = undefined;
     }
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
   }
 
   setCompacting(active: boolean): void {
@@ -874,7 +879,7 @@ export class BottomInput {
   setStatusTool(name: string | null): void {
     if (this.statusTool === name) return;
     this.statusTool = name;
-    if (this.active && this.statusLabel !== null) this.render();
+    if (this.active && this.statusLabel !== null) this.renderOutput();
   }
 
   setRoomStatus(label: string | null, state: "running" | "done" | "failed" = "running", durationMs = 3000): void {
@@ -1184,7 +1189,7 @@ export class BottomInput {
     }
     const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && [
       "resolve", "bash", "run_program", "execute", "read_file", "list_dir", "grep", "glob",
-      "recall", "tool_search", "skill_search", "web_fetch",
+      "recall", "tool_search", "skill_search", "web_fetch", "model_complete",
     ].includes(entry.tool ?? ""));
     const covered = new Set<number>();
     for (const region of this.toolRegions) {
@@ -1282,15 +1287,19 @@ export class BottomInput {
         const id = this.logIds[i]!;
         const expanded = this.expandedTools.has(callId);
         const call = { type: "tool_call" as const, id: callId, name: entry.tool ?? "", input: entry.input ?? {} };
-        const publicOutput = userQuestionOutput(call, { output: entry.output ?? "", isError: entry.state === "error" });
         const args = call.input["args"];
         const inner = call.name === "execute" && call.input["mode"] === "call" && typeof call.input["tool"] === "string"
           ? { type: "tool_call" as const, id: callId, name: String(call.input["tool"]), input: args && typeof args === "object" && !Array.isArray(args) ? args as Record<string, unknown> : {} } : call;
+        const modelCall = inner.name === "model_complete";
+        const publicOutput = modelCall
+          ? (expanded ? modelCompleteDetails(inner.input, entry.output, entry.state === "error") : modelCompleteAnswer(entry.output, entry.state === "error"))
+          : userQuestionOutput(call, { output: entry.output ?? "", isError: entry.state === "error" });
         const program = call.name === "execute" && call.input["mode"] === "program";
         const header = plainText(raw).replace(/^\s*[▸▾•◇◆×●✓]\s*/, "").trim();
         const label = program ? `${toolLabel("run_program")} ${plainText(String(call.input["code"] ?? "")).trim().split("\n")[0] ?? ""}`
           : (call.name === "bash" || call.name === "run_program") && header && !/^\w+ \{/.test(header) ? header
           : inner.name === "bash" && typeof inner.input["command"] === "string" ? `${toolLabel("bash")} ${oneLine(plainText(inner.input["command"]))}`
+          : modelCall ? `${toolLabel(inner.name)} ${modelCompleteArg(inner.input, entry.output)}`
           : `${toolLabel(inner.name)} ${toolArg(inner)}`;
         const row = muted(gutter) + disclosureRow(label, this.displayCols() - 1 - gutter.length, expanded,
           accent, group ? 0 : 1, this.h.commandStyle);
@@ -1315,7 +1324,7 @@ export class BottomInput {
           append(muted(prefix + (entry.state === "running"
             ? tr("in corso", "running") : tr("Strumenti pronti", "Tools ready"))), id);
         } else if (expanded) {
-          const source = typeof entry.input?.["command"] === "string" ? entry.input["command"]
+          const source = modelCall ? "" : typeof entry.input?.["command"] === "string" ? entry.input["command"]
             : typeof entry.input?.["code"] === "string" ? entry.input["code"] : toolArg(call);
           if (source) for (const row of wrapText(plainText(source), width, true))
             append(muted(prefix) + (this.h.commandStyle?.(row) ?? row), id);
@@ -1384,6 +1393,7 @@ export class BottomInput {
     if (this.dataListener) stdin.off("data", this.dataListener);
     if (this.spinnerTimer) { clearInterval(this.spinnerTimer); this.spinnerTimer = undefined; }
     if (this.scrollRenderTimer) { clearTimeout(this.scrollRenderTimer); this.scrollRenderTimer = undefined; }
+    this.renderCoalescer.cancel();
     this.paintedRows = [];
     this.paintedCursor = "";
   }
@@ -1467,8 +1477,18 @@ export class BottomInput {
     return this.layout();
   }
 
+  private renderOutput(): void {
+    if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
+    if (this.renderCoalescer.defer(false, () => this.render())) return;
+    this.render();
+  }
+
   private render(force = false): void {
     if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
+    this.renderCoalescer.measure(() => this.renderFrame(force));
+  }
+
+  private renderFrame(force: boolean): void {
     const appearance = this.h.appearanceKey?.();
     if (appearance !== this.appearanceKey) {
       this.appearanceKey = appearance;

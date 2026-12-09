@@ -104,6 +104,8 @@ export const WORKSPACE_TRANSLATIONS: readonly (readonly [string, string, string]
   ["Model context budget", "Presupuesto de contexto del modelo", "Kontextbudget des Modells"],
   ["Window, compaction and pinned information", "Ventana, compactación e información fijada", "Fenster, Komprimierung und angeheftete Informationen"],
   ["Automatically summarize the conversation", "Resumir automáticamente la conversación", "Unterhaltung automatisch zusammenfassen"],
+  ["Updates", "Actualizaciones", "Updates"],
+  ["disable: never · notify: notify and ask at startup · auto: install when you quit", "disable: nunca · notify: avisa y pregunta al iniciar · auto: instala al salir", "disable: nie · notify: benachrichtigen und beim Start fragen · auto: beim Beenden installieren"],
   ["Effective configuration and loaded files", "Configuración efectiva y archivos cargados", "Wirksame Konfiguration und geladene Dateien"],
   ["Setting was not saved to global configuration.", "El ajuste no se guardó en la configuración global.", "Einstellung wurde nicht in der globalen Konfiguration gespeichert."],
   ["Current settings · Enter to change", "Ajustes actuales · Enter para cambiar", "Aktuelle Einstellungen · Enter zum Ändern"],
