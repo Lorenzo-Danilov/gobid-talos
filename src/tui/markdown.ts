@@ -8,7 +8,8 @@ import { wrapInline } from "./markdown-inline.js";
 import { isFileReference } from "./file-references.js";
 import { isTableSeparator, renderTable, tableCells } from "./markdown-table.js";
 import { terminalWidth, wrapText } from "./terminal-text.js";
-import { renderMermaidTerminal } from "../mermaid/index.js";
+import { renderMermaidTerminal, renderMermaidTree } from "../mermaid/index.js";
+import { tr } from "./i18n.js";
 
 export interface MarkdownRenderOptions {
   readonly width: number;
@@ -61,7 +62,8 @@ export function renderMarkdown(text: string, opts: MarkdownRenderOptions): reado
     }
     out.push(...renderMarkdownLine(raw, opts));
   }
-  flushCode();
+  if (codeLang === "mermaid") out.push(...mermaidPending(codeLines, opts));
+  else flushCode();
   return out.length ? out : [""];
 }
 
@@ -161,12 +163,23 @@ function renderCodeBlock(lines: readonly string[], lang: string, opts: MarkdownR
   ];
 }
 
+function mermaidPending(lines: readonly string[], opts: MarkdownRenderOptions): readonly string[] {
+  const title = ` mermaid · ${detectMermaidKind(lines)} `;
+  return [
+    opts.theme.dark(`╭─${title}${"─".repeat(Math.max(0, opts.width - visibleLength(title) - 2))}`),
+    opts.theme.dark("│ ") + opts.theme.dim(tr("Disegno del diagramma in corso…", "Drawing the diagram…")),
+    opts.theme.dark(`╰${"─".repeat(Math.max(0, opts.width - 1))}`),
+  ];
+}
+
 function renderMermaid(lines: readonly string[], opts: MarkdownRenderOptions): readonly string[] {
   const kind = detectMermaidKind(lines);
   const width = opts.width;
   const title = ` mermaid · ${kind} `;
   const drawn = renderMermaidTerminal(lines.join("\n"), Math.max(8, width - 2));
+  const tree = drawn?.length ? null : renderMermaidTree(lines.join("\n"), Math.max(8, width - 4));
   const view = drawn?.length ? drawn.map((line) => opts.theme.silver(line)) :
+    tree?.length ? tree.map((line) => opts.theme.silver(line)) :
     kind === "flowchart" ? renderFlowchartView(lines, opts) :
     kind === "sequence" ? renderSequenceView(lines, opts) :
     kind === "pie" ? renderPieView(lines, opts) :
@@ -212,7 +225,7 @@ function renderFlowchartView(lines: readonly string[], opts: MarkdownRenderOptio
   }
   if (!edges.length) return [];
   return edges.map(({ from, to, label }) => {
-    const arrow = label ? opts.theme.dim(` ──(${label})──▶ `) : opts.theme.dim(" ──▶ ");
+    const arrow = label ? opts.theme.dim(` ──(${label})──► `) : opts.theme.dim(" ──► ");
     return opts.theme.accent(`[${nodeLabel(from, labels)}]`) + arrow + opts.theme.accent(`[${nodeLabel(to, labels)}]`);
   });
 }
@@ -231,7 +244,7 @@ function renderSequenceView(lines: readonly string[], opts: MarkdownRenderOption
     const m = msgRe.exec(line);
     if (m) {
       const dashed = (m[2] ?? "").includes("--");
-      const arrow = dashed ? " ┈┈▶ " : " ──▶ ";
+      const arrow = dashed ? " ┈┈► " : " ──► ";
       out.push(
         opts.theme.accent((m[1] ?? "").trim()) + opts.theme.dim(arrow) + opts.theme.accent((m[3] ?? "").trim()) +
           opts.theme.dim(`  : ${(m[4] ?? "").trim()}`),
