@@ -1,14 +1,21 @@
 #!/usr/bin/env node
-import { enableNodeCompileCache, fastCliRequest } from "./core/cli-entry.js";
+import { daemonCliRequest, enableNodeCompileCache, fastCliRequest } from "./core/cli-entry.js";
 import { paintInstantFrame } from "./tui/instant-frame.js";
 
 const request = fastCliRequest(process.argv.slice(2));
+const daemonRequest = daemonCliRequest(process.argv.slice(2));
 if (request === "version") {
   const { TALOS_VERSION } = await import("./core/version.js");
   process.stdout.write(`Talos ${TALOS_VERSION}\n`);
 } else if (request === "help") {
   const { cliHelp } = await import("./core/cli-help.js");
   process.stdout.write(cliHelp() + "\n");
+} else if (daemonRequest === "agent-daemon") {
+  const [{ runAgentDaemonMain }, { TALOS_VERSION }] = await Promise.all([import("./daemon/main.js"), import("./core/version.js")]);
+  await runAgentDaemonMain(process.env, TALOS_VERSION);
+} else if (daemonRequest === "thin") {
+  const [{ runThinClient }, { TALOS_VERSION }] = await Promise.all([import("./thin/client.js"), import("./core/version.js")]);
+  process.exit(await runThinClient({ version: TALOS_VERSION, argv: process.argv.slice(2), env: process.env }));
 } else {
   if (paintInstantFrame()) await new Promise<void>(resolve => setImmediate(resolve));
   enableNodeCompileCache();

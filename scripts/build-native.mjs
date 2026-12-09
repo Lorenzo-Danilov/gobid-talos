@@ -36,10 +36,11 @@ try {
     resources[name] = readFileSync(output, "utf8");
   }
   const entry = join(stage, "entry.ts");
-  writeFileSync(entry, `import {fastCliRequest} from ${JSON.stringify(join(repo, "src/core/cli-entry.ts"))};
+  writeFileSync(entry, `import {daemonCliRequest, fastCliRequest} from ${JSON.stringify(join(repo, "src/core/cli-entry.ts"))};
     import {paintInstantFrame} from ${JSON.stringify(join(repo, "src/tui/instant-frame.ts"))};
     const request = fastCliRequest(process.argv.slice(2));
     if (request === "version") process.stdout.write(${JSON.stringify(`Talos ${pkg.version}\n`)});
+    else if (daemonCliRequest(process.argv.slice(2)) === "thin") { const {runThinClient} = await import(${JSON.stringify(join(repo, "src/thin/client.ts"))}); process.exit(await runThinClient({version:${JSON.stringify(pkg.version)},argv:process.argv.slice(2),env:process.env})); }
     else if (request === "help") { const {cliHelp} = await import(${JSON.stringify(join(repo, "src/core/cli-help.ts"))}); process.stdout.write(cliHelp() + "\\n"); }
     else {
       if (paintInstantFrame()) await new Promise(resolve => setTimeout(resolve, 1));
