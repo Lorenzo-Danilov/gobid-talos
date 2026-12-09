@@ -199,35 +199,31 @@ export function resolveShell(command: string, requested?: string): { shell: stri
 export const bashTool: Tool = {
   name: "bash",
   description:
-    "Esegue comandi nel workspace, inclusi rg, rg --files e git diff. Richiede conferma dell'utente. " +
-    `Shell predefinita: ${BASH_SHELL ? "bash" : process.platform === "win32" ? "cmd" : "sh"}; usa shell per sceglierne un'altra. ` +
-    "Per controlli brevi preferisci il primo piano. Con background=true attende fino a 1 secondo: " +
-    "se il comando finisce restituisce l'esito, altrimenti ricevi un ID e puoi " +
-    "leggere stato/output o interromperli con bash_output. Per un comando in primo piano " +
-    "puoi impostare timeout_seconds. Dopo 10 secondi il primo piano passa automaticamente in background, conservando la scadenza originale; ricevi l’ID da seguire con bash_output. Il background esplicito ha limite predefinito 30 minuti: background_timeout_seconds lo cambia (0 senza limite, massimo 24 ore), anche dopo Ctrl+B. description dà un titolo alle notifiche. L'utente puo' premere Ctrl+B per spostarlo in background.",
+    "Esegue comandi nel workspace (rg, rg --files, git diff, build). Richiede conferma dell'utente. " +
+    `Shell predefinita: ${BASH_SHELL ? "bash" : process.platform === "win32" ? "cmd" : "sh"}; shell ne sceglie un'altra. ` +
+    "Primo piano per i controlli brevi: dopo 10 s passa da solo in background con la stessa scadenza. " +
+    "background=true restituisce l'esito entro yield_time_ms, altrimenti un ID da seguire o fermare con bash_output. " +
+    "In background il limite e' background_timeout_seconds (default 30 min), valido anche dopo Ctrl+B dell'utente.",
   schema: {
     type: "object",
     properties: {
       command: { type: "string", description: "Comando da eseguire" },
-      structured: { type: "boolean", description: "Restituisce anche stdout, stderr ed exit code separati" },
-      unsandboxed: { type: "boolean", description: "Richiede conferma manuale esplicita per eseguire fuori dalla sandbox; nessun ripiego automatico" },
-      description: { type: "string", description: "Titolo breve dell'attività per le notifiche, massimo 200 caratteri" },
-      background_timeout_seconds: { type: "number", minimum: 0, maximum: 86400, default: 1800, description: "Limite totale dal passaggio in background; default 30 minuti, 0 senza limite. Valido anche quando l'utente preme Ctrl+B" },
-      shell: { type: "string", enum: ["auto", "bash", "powershell", "cmd", "sh"], description: "Shell da usare; default auto. Usa sintassi e quoting della shell scelta." },
-      background: {
-        type: "boolean",
-        description: "Restituisce l'esito se pronto entro yield_time_ms, altrimenti un ID da seguire con bash_output",
-      },
+      structured: { type: "boolean", description: "Anche stdout, stderr ed exit code separati" },
+      unsandboxed: { type: "boolean", description: "Fuori dalla sandbox, solo con conferma manuale esplicita" },
+      description: { type: "string", description: "Titolo breve per le notifiche, massimo 200 caratteri" },
+      background_timeout_seconds: { type: "number", minimum: 0, maximum: 86400, default: 1800, description: "Limite totale in background; 0 senza limite" },
+      shell: { type: "string", enum: ["auto", "bash", "powershell", "cmd", "sh"], description: "Default auto; usa sintassi e quoting della shell scelta" },
+      background: { type: "boolean", description: "Esito entro yield_time_ms, altrimenti un ID per bash_output" },
       yield_time_ms: {
         type: "integer", minimum: 0, maximum: 10000,
-        description: "Attesa iniziale con background=true: default 1000 ms; 0 restituisce subito, utile per server persistenti",
+        description: "Attesa iniziale in background, default 1000; 0 per server persistenti",
       },
       vault_env: VAULT_ENV_SCHEMA,
       timeout_seconds: {
         type: "number",
         minimum: 1,
         maximum: 3600,
-        description: "Timeout del comando in primo piano; default configurato dall'ambiente",
+        description: "Timeout in primo piano",
       },
     },
     required: ["command"],

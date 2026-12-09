@@ -2068,10 +2068,9 @@ function projectCompactionMessages(deps: AgentDeps, messages: readonly Message[]
 
 const pendingCompaction = new WeakMap<Session, Promise<boolean>>();
 
-export const MEMORY_RECALL_POINTER = "[MEMORIA]\nLa memoria del progetto (attivita' aperte del piano, decisioni, file gia' toccati, "
-  + "conversazioni passate) non e' nel contesto: aprila con recall quando serve. Senza argomenti mostra l'indice; "
-  + "domains:[\"plan\"] le attivita' aperte, files:[...] chi ha lavorato su un file, domains:[\"sessions\"] le conversazioni passate. "
-  + "Non dichiarare completate attivita' aperte del piano senza averle verificate.";
+export const MEMORY_RECALL_POINTER = "[MEMORIA]\nMemoria del progetto fuori contesto, si apre con recall: senza argomenti l'indice, "
+  + "domains:[\"plan\"] attivita' aperte, files:[...] chi ha toccato un file, domains:[\"sessions\"] conversazioni passate. "
+  + "Non dare per completate attivita' aperte senza verificarle.";
 const pendingCompactContext = new WeakMap<Session, string>();
 export function takeCompactSessionContext(session: Session): string {
   const context = pendingCompactContext.get(session) ?? "";

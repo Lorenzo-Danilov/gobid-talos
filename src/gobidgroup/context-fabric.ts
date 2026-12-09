@@ -266,7 +266,7 @@ export function buildContextFabric(input: ContextFabricInput): ContextFabricResu
     route,
     mode,
     rawUserText,
-    systemBlock: [turnVibeModeBlock(route, input.env), renderFabricBlock(frame, inherited), renderGoalContract(contract, frame.turn)].filter(Boolean).join("\n\n"),
+    systemBlock: [turnVibeModeBlock(route, input.env), renderFabricBlock(frame, inherited, contract.objective), renderGoalContract(contract, frame.turn)].filter(Boolean).join("\n\n"),
     compile: {
       retrievalQuery,
       totalTokens: mode.context.totalTokens,
@@ -429,7 +429,11 @@ function dedupeText(values: readonly string[]): string[] {
 
 function distinctFromGoal(contract: GoalContract, lines: readonly string[]): readonly string[] {
   const stated = new Set([contract.objective, ...contract.revisions.map((revision) => revision.text)].map(normalizeContractText));
-  return lines.filter((line) => !stated.has(normalizeContractText(line)));
+  const objective = normalizeContractText(contract.objective);
+  return lines.filter((line) => {
+    const normalized = normalizeContractText(line);
+    return !stated.has(normalized) && !(normalized && objective.includes(normalized));
+  });
 }
 
 function goalContractAnchor(contract: GoalContract): string {
@@ -440,10 +444,9 @@ function goalContractAnchor(contract: GoalContract): string {
 function latestRequestLine(contract: GoalContract, currentTurn: number): string {
   const latest = contract.revisions.at(-1);
   if (!latest) return "";
-  const count = contract.revisions.length;
-  const text = latest.turn === currentTurn ? "messaggio di questo turno" : latest.text;
-  const index = count > 1 ? ` (${count} nella missione, storico: recall goal=true)` : "";
-  return `@richiesta[ultima]: t${latest.turn}/${latest.kind}: ${text}${index}`;
+  const history = contract.revisions.length > 1 ? " (storico: recall goal=true)" : "";
+  if (latest.turn === currentTurn) return `@richiesta[ultima]: ${latest.kind}: l'ultimo messaggio dell'utente${history}`;
+  return `@richiesta[ultima]: t${latest.turn}/${latest.kind}: ${latest.text}${history}`;
 }
 
 function renderGoalContract(contract: GoalContract, currentTurn: number): string {
@@ -572,9 +575,14 @@ function buildRetrievalQuery(userText: string, mission: string, focusTerms: read
   return parts.filter(Boolean).join("\n");
 }
 
-function renderFabricBlock(frame: ContextFrame, inherited: boolean): string {
+function missionValue(mission: string, objective: string | undefined): string {
+  const sameAsObjective = objective !== undefined && mission.trim() !== "" && mission.trim() === objective.trim();
+  return sameAsObjective ? "= @obiettivo[corrente]" : `"${escapeValue(mission)}"`;
+}
+
+function renderFabricBlock(frame: ContextFrame, inherited: boolean, objective?: string): string {
   const pins = frame.leases.filter((lease) => lease.source === "pinned").map((lease) => lease.term);
-  const working = frame.leases.filter((lease) => lease.source !== "pinned").slice(0, 20).map((lease) => lease.term);
+  const working = frame.leases.filter((lease) => lease.source !== "pinned" && lease.source !== "turn").slice(0, 20).map((lease) => lease.term);
   return `[CONTEXT_FABRIC]
 INDICE
 1 = epoch
@@ -584,7 +592,7 @@ INDICE
 5 = quarantine_lane
 
 DEFINIZIONI
-@epoch[${frame.epoch}]: missione="${escapeValue(frame.mission)}", owner=${safeName(frame.owner)}, inherited=${inherited}
+@epoch[${frame.epoch}]: missione=${missionValue(frame.mission, objective)}, owner=${safeName(frame.owner)}, inherited=${inherited}
 @lane[control]: mode=${frame.activeMode}, pin="${escapeValue(pins.join(", ") || "nessuno")}" 
 @lane[working]: focus="${escapeValue(working.join(", ") || "nessuno")}" 
 @lane[evidence]: accetta fatti passati solo se presenti negli evidence slot o recuperati con recall
