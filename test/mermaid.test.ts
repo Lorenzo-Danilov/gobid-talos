@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMermaid, renderMermaidSvg, renderMermaidTerminal, MermaidSyntaxError } from "../src/mermaid/index.js";
 import type { GraphDiagram, SequenceDiagram } from "../src/mermaid/model.js";
+import { cellWidth } from "../src/mermaid/text.js";
+import { terminalWidth } from "../src/tui/terminal-text.js";
 
 const flow = `flowchart TD
   A[Start] --> B{Is it?}
@@ -53,7 +55,7 @@ test("il rendering nel terminale disegna box e frecce senza linee dentro i box",
   assert.ok(text.includes("▼"));
   for (const line of lines) assert.doesNotMatch(line, /│ [A-Za-z?]+[─│]+\s*│/);
   assert.equal(renderMermaidTerminal(flow, 10), null);
-  assert.deepEqual(renderMermaidTerminal("graph LR; A-->B", 80), ["┌───┐     ┌───┐", "│ A │────▶│ B │", "└───┘     └───┘"]);
+  assert.deepEqual(renderMermaidTerminal("graph LR; A-->B", 80), ["┌───┐     ┌───┐", "│ A │────►│ B │", "└───┘     └───┘"]);
 });
 
 test("gli archi lunghi restano dentro la griglia", () => {
@@ -70,8 +72,8 @@ test("sequence nel terminale con autonumber, frecce e note", () => {
   const lines = renderMermaidTerminal("sequenceDiagram\n  autonumber\n  Alice->>Bob: Ciao\n  Bob-->>Alice: Ehi\n  Note right of Bob: pensa", 80)!;
   const text = lines.join("\n");
   assert.match(text, /1\. Ciao/);
-  assert.match(text, /├─+▶│/);
-  assert.match(text, /│◀╌+┤/);
+  assert.match(text, /├─+►│/);
+  assert.match(text, /│◄╌+┤/);
   assert.match(text, /\[ pensa \]/);
 });
 
@@ -94,4 +96,11 @@ test("cicli e grafi grandi vengono disposti in tempi lineari", () => {
   const svg = renderMermaidSvg(`flowchart TD\n${edges}`);
   assert.ok(performance.now() - started < 2000);
   assert.doesNotMatch(svg, /NaN/);
+});
+
+test("mermaid nel terminale non usa frecce che la TUI misura larghe due colonne", () => {
+  const lines = renderMermaidTerminal("graph LR; A-->B\n  B-->C\n  C-->A", 80)!;
+  for (const line of lines) assert.equal(terminalWidth(line), cellWidth(line), line);
+  const sequence = renderMermaidTerminal("sequenceDiagram\n  Alice->>Bob: Ciao\n  Bob-->>Alice: Ehi", 80)!;
+  for (const line of sequence) assert.equal(terminalWidth(line), cellWidth(line), line);
 });

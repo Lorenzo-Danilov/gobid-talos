@@ -130,6 +130,7 @@ export const ACTIVITY_TRANSLATIONS: readonly (readonly [string, string, string])
   ["{count} active sessions: {labels}", "{count} sesiones activas: {labels}", "{count} aktive Sitzungen: {labels}"],
   ["finished", "terminada", "beendet"],
   ["another session", "otra sesión", "andere Sitzung"],
+  ["Drawing the diagram…", "Dibujando el diagrama…", "Diagramm wird gezeichnet…"],
   ["Message from {from} · read by the agent", "Mensaje de {from} · leído por el agente", "Nachricht von {from} · vom Agenten gelesen"],
   ["SESSION {from}", "SESIÓN {from}", "SITZUNG {from}"],
   ["Session {from}", "Sesión {from}", "Sitzung {from}"],

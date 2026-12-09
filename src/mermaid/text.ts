@@ -177,7 +177,7 @@ function graphText(diagram: GraphDiagram, maxWidth: number): string[] | null {
       grid.segment({ x: from.right + 1, y: from.top }, { x: from.right + 2, y: from.top }, edge.stroke);
       grid.segment({ x: from.right + 2, y: from.top }, { x: from.right + 2, y: Math.max(from.bottom, y + 1) }, edge.stroke);
       grid.segment({ x: from.right + 2, y: Math.max(from.bottom, y + 1) }, { x: from.right + 1, y: Math.max(from.bottom, y + 1) }, edge.stroke);
-      heads.push([{ x: from.right + 1, y: Math.max(from.bottom, y + 1) }, "◀"]);
+      heads.push([{ x: from.right + 1, y: Math.max(from.bottom, y + 1) }, "◄"]);
       continue;
     }
     const route = placed.route.map(point => ({ x: Math.round(point.x), y: Math.round(point.y) }));
@@ -200,10 +200,10 @@ function graphText(diagram: GraphDiagram, maxWidth: number): string[] | null {
       }
     }
     const head = edge.end === "none" ? null : edge.end === "cross" ? "✕" : edge.end === "circle" ? "○" : edge.end === "triangle" ? (vertical ? (end.y > to.cy ? "△" : "▽") : (end.x > to.cx ? "◁" : "▷"))
-      : edge.end === "diamond" ? "◆" : edge.end === "diamond-open" ? "◇" : vertical ? (end.y > to.cy ? "▲" : "▼") : (end.x > to.cx ? "◀" : "▶");
+      : edge.end === "diamond" ? "◆" : edge.end === "diamond-open" ? "◇" : vertical ? (end.y > to.cy ? "▲" : "▼") : (end.x > to.cx ? "◄" : "►");
     if (head) heads.push([end, head]);
     if (edge.start !== "none") {
-      const tail = edge.start === "triangle" ? "△" : edge.start === "diamond" ? "◆" : edge.start === "diamond-open" ? "◇" : edge.start === "circle" ? "○" : edge.start === "cross" ? "✕" : vertical ? (start.y > from.cy ? "▲" : "▼") : (start.x > from.cx ? "◀" : "▶");
+      const tail = edge.start === "triangle" ? "△" : edge.start === "diamond" ? "◆" : edge.start === "diamond-open" ? "◇" : edge.start === "circle" ? "○" : edge.start === "cross" ? "✕" : vertical ? (start.y > from.cy ? "▲" : "▼") : (start.x > from.cx ? "◄" : "►");
       heads.push([start, tail]);
     }
     if (edge.label) labels.push([start, points[1] ?? end, edge.label]);
@@ -279,7 +279,7 @@ function sequenceText(diagram: SequenceDiagram, maxWidth: number): string[] | nu
         const top = row(), bottom = row();
         top.put(a, 0, "├"); top.put(a + 1, 0, line); top.put(a + 2, 0, line); top.put(a + 3, 0, "┐");
         top.text(a + 5, 0, step.label);
-        bottom.put(a + 1, 0, step.arrow === "open" ? line : step.arrow === "cross" ? "✕" : "◀"); bottom.put(a + 2, 0, line); bottom.put(a + 3, 0, "┘");
+        bottom.put(a + 1, 0, step.arrow === "open" ? line : step.arrow === "cross" ? "✕" : "◄"); bottom.put(a + 2, 0, line); bottom.put(a + 3, 0, "┘");
         continue;
       }
       const label = row(), arrow = row();
@@ -287,7 +287,7 @@ function sequenceText(diagram: SequenceDiagram, maxWidth: number): string[] | nu
       label.text(lo + Math.max(1, Math.floor((hi - lo - cellWidth(step.label)) / 2)), 0, step.label);
       for (let x = lo + 1; x < hi; x++) arrow.put(x, 0, line);
       arrow.put(a, 0, b > a ? "├" : "┤");
-      const head = step.arrow === "open" ? line : step.arrow === "cross" ? "✕" : step.arrow === "async" ? (b > a ? "❭" : "❬") : (b > a ? "▶" : "◀");
+      const head = step.arrow === "open" ? line : step.arrow === "cross" ? "✕" : step.arrow === "async" ? (b > a ? "❭" : "❬") : (b > a ? "►" : "◄");
       arrow.put(b > a ? b - 1 : b + 1, 0, head);
     } else if (step.type === "note") {
       const xs = step.over.map(id => center[index.get(id) ?? 0]!);

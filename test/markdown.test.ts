@@ -79,17 +79,44 @@ test("markdown: renderizza mermaid flowchart come view a nodi/archi", () => {
   assert.match(out, /▼/);
 });
 
+test("markdown: mermaid troppo largo diventa una scaletta leggibile, mai sorgente grezzo", () => {
+  const source = ["flowchart TD",
+    "    A[\"Altra sessione Talos<br/>workspace_sessions action=send\"] --> B[(\"Inbox condivisa<br/>della cartella\")]",
+    "    B --> C[\"watchWorkspaceInbox<br/>onPending\"]", "    B --> F[\"Ciclo dell'agente<br/>pending()\"]",
+    "    F --> G[\"workspaceMessageText<br/>PEER_MESSAGE_HEADING + JSON\"]", "    F --> I[\"evento workspace_message\"]",
+    "    G --> H[(\"Cronologia della sessione<br/>messaggio role=user\")]", "    G --> M[\"Modello<br/>dati di collaborazione\"]",
+    "    H --> K[\"Resume / ridisegno\"]", "    K --> L{\"peerMessageFromText<br/>riconosce l'intestazione?\"}",
+    "    L -- sì --> N[\"peerMessageCard\"]", "    L -- no --> O[\"renderUserMessage\"]",
+    "    classDef grigio fill:#2b2b2b,stroke:#666,color:#aaa", "    class N grigio"].join("\n");
+  const out = plain(renderMarkdown("```mermaid\n" + source + "\n```", { width: 60, theme }));
+  assert.doesNotMatch(out, /<br|\[\(|\["|classDef/);
+  assert.match(out, /│ Inbox condivisa +│/);
+  assert.match(out, /├─► │ watchWorkspaceInbox +│/);
+  assert.match(out, /│ ◇ peerMessageFromText +│/);
+  assert.match(out, /└─no─► │ renderUserMessage +│/);
+  assert.match(out, /│\n│ +▼\n/);
+  assert.doesNotMatch(out, /…/);
+  for (const row of out.split("\n")) assert.ok(terminalWidth(row) <= 60, row);
+});
+
+test("markdown: un blocco mermaid ancora aperto mostra un segnaposto stabile, non un disegno parziale", () => {
+  const out = plain(renderMarkdown("Ecco:\n```mermaid\nflowchart TD\n  A[Uno] --> B[Due]\n  B --> C", { width: 60, theme }));
+  assert.match(out, /Disegno del diagramma in corso/);
+  assert.doesNotMatch(out, /Uno|Due/);
+});
+
 test("markdown: mermaid con label sull'arco", () => {
   const out = plain(renderMarkdown("```mermaid\nflowchart LR\nA-->|sì|B\n```", { width: 60, theme }));
   assert.match(out, /sì/);
-  assert.match(out, /│ A │─+▶│ B │/);
+  assert.match(out, /│ A │─+►│ B │/);
 });
 
 test("markdown: mermaid troppo largo ripiega sulla vista a elenco", () => {
   const nodes = Array.from({ length: 12 }, (_, i) => `A-->N${i}[Nodo numero ${i}]`).join("\n");
   const out = plain(renderMarkdown("```mermaid\ngraph TD\n" + nodes + "\n```", { width: 40, theme }));
-  assert.match(out, /\[A\]/);
-  assert.match(out, /▶/);
+  assert.match(out, /│ A │/);
+  assert.match(out, /├─► │ Nodo numero 0 │/);
+  assert.match(out, /└─► │ Nodo numero 11 │/);
 });
 
 test("markdown: mermaid pie come barre percentuali", () => {
