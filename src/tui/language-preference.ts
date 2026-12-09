@@ -1,10 +1,9 @@
 import { getLanguage, setLanguage, systemLanguage } from "./i18n.js";
-import { normalizePreference, type Language, type LanguagePreference } from "./locales.js";
+import type { Language, LanguagePreference } from "./locales.js";
 import { leggiOnboarding, salvaOnboarding, type StatoOnboarding } from "./onboarding.js";
+import { languagePreference } from "./language-choice.js";
 
-export function languagePreference(state: StatoOnboarding, env: NodeJS.ProcessEnv): LanguagePreference {
-  return normalizePreference(env["TALOS_LANGUAGE"]) ?? state.languagePreference ?? state.lingua ?? "system";
-}
+export { languagePreference };
 export function initializeLanguage(env: NodeJS.ProcessEnv): Language {
   const preference = languagePreference(leggiOnboarding(env), env);
   const language = preference === "system" ? systemLanguage(env) : preference;

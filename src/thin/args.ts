@@ -1,4 +1,4 @@
-import { tr } from "../tui/i18n.js";
+import { tr } from "./i18n.js";
 
 export interface ThinArgs {
   readonly continueLast?: boolean;

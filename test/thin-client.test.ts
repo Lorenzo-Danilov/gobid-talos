@@ -11,11 +11,30 @@ import { connectAgent, selfCommand } from "../src/daemon/spawn.ts";
 import { parseThinArgs } from "../src/thin/args.ts";
 import { runThinClient } from "../src/thin/client.ts";
 import { askAnswer, askFromEvent, cancelAnswer, ThinRenderer, toolSummary } from "../src/thin/view.ts";
-import { setLanguage } from "../src/tui/i18n.ts";
+import { setThinLanguage as setLanguage, tr } from "../src/thin/i18n.ts";
+import { THIN_TRANSLATIONS } from "../src/tui/i18n-thin-catalog.ts";
+import { TRANSLATIONS } from "../src/tui/i18n-catalog.ts";
+import { readdirSync, readFileSync } from "node:fs";
 
-const plain = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
+const plain = (text: string) => text.replace(/\r?\x1b\[[0-9;?]*[A-Za-z]/g, "");
 
 describe("thin client", () => {
+  test("ogni testo del client ha la traduzione nel catalogo leggero e in quello globale", () => {
+    const own = new Set(THIN_TRANSLATIONS.map(([english]) => english));
+    const found: string[] = [];
+    for (const file of readdirSync("src/thin")) {
+      const source = readFileSync(join("src/thin", file), "utf8");
+      for (const match of source.matchAll(/\btr\(\s*"(?:[^"\\]|\\.)*"\s*,\s*"((?:[^"\\]|\\.)*)"/g)) found.push(JSON.parse(`"${match[1]}"`));
+    }
+    expect(found.length).toBeGreaterThan(10);
+    for (const english of found) {
+      expect(own.has(english)).toBe(true);
+      expect(TRANSLATIONS.has(english)).toBe(true);
+    }
+    setLanguage("de");
+    expect(tr("Connessione chiusa.", "Connection closed.")).toBe("Verbindung geschlossen.");
+  });
+
   test("riconosce --thin e --agent-daemon", () => {
     expect(daemonCliRequest(["--thin"])).toBe("thin");
     expect(daemonCliRequest(["--thin", "-c"])).toBe("thin");
@@ -131,6 +150,50 @@ describe("thin client", () => {
       { id: "thin-1", type: "prompt", text: "list files" },
       { id: "thin-2", type: "permission", requestId: "perm-1", allow: true },
     ]);
+    await daemon.close();
+  });
+
+  test("mostra il prompt prima della connessione e accoda l'input", async () => {
+    setLanguage("en");
+    const dir = mkdtempSync(join(tmpdir(), "talos-thin-"));
+    const env = { TALOS_CONFIG_DIR: dir, TALOS_LANGUAGE: "en" };
+    const path = agentSocketPath(env, "5");
+    preparePrivateDirectory(path);
+    const received: string[] = [];
+    const opener: SessionOpener = async (request, io) => {
+      createInterface({ input: io.input }).on("line", (line) => {
+        received.push(line);
+        const message = JSON.parse(line) as Record<string, unknown>;
+        io.write(JSON.stringify({ id: message["id"], event: { type: "text", delta: "ok" } }) + "\n");
+        io.write(JSON.stringify({ id: message["id"], event: { type: "done" } }) + "\n");
+      });
+      return { sessionId: "s", cwd: request.cwd, model: "m", close: () => {} };
+    };
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const daemon = await startAgentDaemon({ socketPath: path, version: "5", open: opener });
+    const { connectSocket } = await import("../src/daemon/spawn.ts");
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let screen = "";
+    output.on("data", (chunk: Buffer) => { screen += chunk.toString("utf8"); });
+    const run = runThinClient({ version: "5", argv: ["--thin"], env, cwd: "/w", input, output: output as PassThrough & { columns?: number },
+      connect: async (socketPath) => { await gate; return connectSocket(socketPath); } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(plain(screen)).toBe("Talos /w\n> ");
+    input.write("early\n");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(received).toEqual([]);
+    release();
+    const deadline = Date.now() + 3000;
+    while (!plain(screen).includes("ok")) {
+      if (Date.now() > deadline) throw new Error(plain(screen));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(received.map((line) => JSON.parse(line).text)).toEqual(["early"]);
+    expect(plain(screen)).toContain("thin \u00b7 m \u00b7 /w");
+    input.write("/exit\n");
+    expect(await run).toBe(0);
     await daemon.close();
   });
 

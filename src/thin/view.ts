@@ -1,4 +1,4 @@
-import { tr } from "../tui/i18n.js";
+import { tr } from "./i18n.js";
 
 export const ANSI = Object.freeze({ dim: "\x1b[2m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", bold: "\x1b[1m", reset: "\x1b[0m" });
 

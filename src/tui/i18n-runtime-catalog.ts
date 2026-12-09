@@ -1,3 +1,5 @@
+import { THIN_TRANSLATIONS } from "./i18n-thin-catalog.js";
+
 export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
   ["Saved to vault: {name} · value hidden","Guardado en el vault: {name} · valor oculto","Im Vault gespeichert: {name} · Wert verborgen"],
   ["Secret entry cancelled.","Introducción del secreto cancelada.","Eingabe des Geheimnisses abgebrochen."],
@@ -269,19 +271,5 @@ export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[
   ["It opens a Claude Code session on this project, reachable from claude.ai/code and the Claude app. It does not control this Talos conversation.","Abre una sesión de Claude Code en este proyecto, accesible desde claude.ai/code y la app de Claude. No controla esta conversación de Talos.","Öffnet eine Claude-Code-Sitzung für dieses Projekt, erreichbar über claude.ai/code und die Claude-App. Diese Talos-Unterhaltung wird nicht gesteuert."],
   ["Claude Code does not trust this folder yet. Open claude in {cwd}, accept the folder trust prompt, then run /remote again.","Claude Code todavía no confía en esta carpeta. Abre claude en {cwd}, acepta la confianza en la carpeta y vuelve a ejecutar /remote.","Claude Code vertraut diesem Ordner noch nicht. Öffne claude in {cwd}, bestätige das Vertrauen in den Ordner und führe /remote erneut aus."],
   ["Remote control closed (exit {code})","Control remoto cerrado (salida {code})","Fernsteuerung beendet (Exit {code})"],
-  ["{flag} requires a value","{flag} requiere un valor","{flag} erfordert einen Wert"],
-  ["Option not supported with --thin: {flag}","Opción no admitida con --thin: {flag}","Option mit --thin nicht unterstützt: {flag}"],
-  ["done","hecho","erledigt"],
-  ["thin · {model} · {cwd}","ligero · {model} · {cwd}","schlank · {model} · {cwd}"],
-  ["Error: {message}","Error: {message}","Fehler: {message}"],
-  ["Queued (position {position})","En cola (posición {position})","In der Warteschlange (Position {position})"],
-  ["Interrupted.","Interrumpido.","Unterbrochen."],
-  ["Permission required: {action}","Permiso requerido: {action}","Berechtigung erforderlich: {action}"],
-  ["Allow? [y/n] ","¿Permitir? [s/n] ","Erlauben? [j/n] "],
-  ["Confirm? [y/n] ","¿Confirmas? [s/n] ","Bestätigen? [j/n] "],
-  ["Choose a number: ","Elige un número: ","Wähle eine Nummer: "],
-  ["Starting the shared process...","Iniciando el proceso compartido...","Gemeinsamer Prozess wird gestartet..."],
-  ["Shared process unreachable: {reason}","Proceso compartido inaccesible: {reason}","Gemeinsamer Prozess nicht erreichbar: {reason}"],
-  ["Connection closed.","Conexión cerrada.","Verbindung geschlossen."],
-  ["Press Ctrl+C again to quit","Pulsa Ctrl+C otra vez para salir","Drücke erneut Strg+C zum Beenden"],
+  ...THIN_TRANSLATIONS,
 ];

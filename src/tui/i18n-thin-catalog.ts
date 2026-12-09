@@ -1,0 +1,16 @@
+export const THIN_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
+  ["{flag} requires a value","{flag} requiere un valor","{flag} erfordert einen Wert"],
+  ["Option not supported with --thin: {flag}","Opción no admitida con --thin: {flag}","Option mit --thin nicht unterstützt: {flag}"],
+  ["done","hecho","erledigt"],
+  ["thin · {model} · {cwd}","ligero · {model} · {cwd}","schlank · {model} · {cwd}"],
+  ["Error: {message}","Error: {message}","Fehler: {message}"],
+  ["Queued (position {position})","En cola (posición {position})","In der Warteschlange (Position {position})"],
+  ["Interrupted.","Interrumpido.","Unterbrochen."],
+  ["Permission required: {action}","Permiso requerido: {action}","Berechtigung erforderlich: {action}"],
+  ["Allow? [y/n] ","¿Permitir? [s/n] ","Erlauben? [j/n] "],
+  ["Confirm? [y/n] ","¿Confirmas? [s/n] ","Bestätigen? [j/n] "],
+  ["Choose a number: ","Elige un número: ","Wähle eine Nummer: "],
+  ["Shared process unreachable: {reason}","Proceso compartido inaccesible: {reason}","Gemeinsamer Prozess nicht erreichbar: {reason}"],
+  ["Connection closed.","Conexión cerrada.","Verbindung geschlossen."],
+  ["Press Ctrl+C again to quit","Pulsa Ctrl+C otra vez para salir","Drücke erneut Strg+C zum Beenden"],
+];
