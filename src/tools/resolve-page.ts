@@ -3,7 +3,8 @@ import type {ToolHandlerOutput} from '../core/types.js';
 import {protocolError,protocolResult} from './protocol-catalog.js';
 type Data=Record<string,unknown>;
 export async function resolvePage(options:{offset:number;limit:number;total:number;budget:number;revision:string;
- load(index:number):Promise<unknown>;data(rows:readonly unknown[],next:number|null):Data;currentRevision():string;error?:boolean}):Promise<ToolHandlerOutput>{
+ load(index:number):Promise<unknown>;data(rows:readonly unknown[],next:number|null):Data;currentRevision():string;error?:boolean;
+ optional?:{readonly data:Data;readonly fallback:Data}}):Promise<ToolHandlerOutput>{
  const {offset,limit,total,budget}=options;
  const rows:unknown[]=[];const end=Math.min(total,offset+limit);
  const stale=()=>options.currentRevision()!==options.revision;
@@ -24,5 +25,12 @@ export async function resolvePage(options:{offset:number;limit:number;total:numb
  const next=offset+rows.length<total?offset+rows.length:null,data=options.data(rows,next);
  const required=estimateTokens(JSON.stringify(data));
  if(required>budget)return protocolResult({status:'budget_exceeded',detail:'Page metadata needs a larger schema_budget.',required_tokens:required,schema_budget:budget,revision:options.revision,offset},false);
- return protocolResult(data,options.error===true);
+ return protocolResult(withOptional(data,options.optional,budget),options.error===true);
+}
+function withOptional(data:Data,optional:{readonly data:Data;readonly fallback:Data}|undefined,budget:number):Data{
+ if(!optional)return data;
+ const full={...data,...optional.data};
+ if(estimateTokens(JSON.stringify(full))<=budget)return full;
+ const reduced={...data,...optional.fallback};
+ return estimateTokens(JSON.stringify(reduced))<=budget?reduced:data;
 }

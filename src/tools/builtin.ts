@@ -27,6 +27,7 @@ import { invokeToolCall } from "../core/tool-executor.js";
 import type { HostFilePolicy, Tool, ToolContext, ToolDef, ToolHandlerOutput } from "../core/types.js";
 import { containsSecret, maskSecretFile, redactSecrets, secretFileKind, secretMaskEnabled, secretMaskingOn, type SecretFileKind } from "../core/secrets.js";
 import { formatSessionHits, searchSessions } from "../gobidgroup/session-search.js";
+import { goalHistory } from "../gobidgroup/context-fabric.js";
 import { formatUserProfile, forgetUserFact, readUserProfile, rememberUserFact } from "../gobidgroup/user-profile.js";
 import { formatQueue, WorkQueue } from "../gobidgroup/work-queue.js";
 import { listMemoryScopes, MemoryStore, type MemoryDomain, type MemoryEvent } from "../gobidgroup/memory-store.js";
@@ -1096,10 +1097,12 @@ export const recallTool: Tool = {
       domains: { type: "array", items: { type: "string" }, description: "Domini memoria: rooms, plan, notes, skills, vision, assets, decisions, contracts, sessions (conversazioni passate)" },
       mode: { type: "string", enum: ["summary", "full", "evidence"], description: "Formato eventi memoria (default evidence)" },
       limit: { type: "number", description: "Max risultati (default 5)" },
+      goal: { type: "boolean", description: "Storico completo della missione corrente: obiettivo, tutte le richieste dell'utente, vincoli e criteri" },
     },
   },
   handler: async (input, ctx) => {
     if (!ctx.sessionDir || !(ctx.roomStoreId || ctx.sessionId)) return "memoria attivita non disponibile in questo contesto";
+    if (input["goal"] === true) return goalHistory(ctx.sessionDir, ctx.sessionId ?? ctx.roomStoreId!);
     if (input["candidates"] === true || Array.isArray(input["references"])) {
       const query = typeof input["query"] === "string" ? input["query"].trim() : "";
       if (!query) return "Specifica query per cercare i riferimenti collegati.";

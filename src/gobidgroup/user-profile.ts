@@ -146,6 +146,12 @@ export function persistenceActivity(history: readonly Message[]): {
   return { memoryWrites, editedFiles: edited.size, turns };
 }
 
+export function turnThreshold(turns: number): number {
+  let threshold = 4;
+  while (threshold * 2 <= turns) threshold *= 2;
+  return threshold;
+}
+
 export function persistNudge(input: {
   readonly memoryWrites: number;
   readonly editedFiles: number;
@@ -158,7 +164,7 @@ export function persistNudge(input: {
   if (!worked) return "";
   const what = editedFiles > 0
     ? `Hai toccato ${editedFiles} file`
-    : `Questa conversazione e' arrivata a ${turns} turni`;
+    : `Questa conversazione ha superato ${turnThreshold(turns)} turni`;
   return `${what} e in memoria non e' finito niente. Se resta una decisione che vale domani `
     + "(perche' una strada e' stata scartata, un vincolo scoperto, una preferenza espressa), "
     + "scrivila prima di chiudere: memory_save per cio' che vale nelle prossime sessioni del progetto, "

@@ -145,6 +145,10 @@ ${gates.join("\n")}
 OUTPUT: applica davvero processo e gate del profilo; non limitarti a citarne il nome.`;
 }
 
+export function turnVibeModeBlock(route: VibeModeRoute, env: NodeJS.ProcessEnv = process.env): string {
+  return route.resolved === "classic" ? "" : renderVibeModeBlock(route, env);
+}
+
 function escapeValue(value: string): string {
   return value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
 }

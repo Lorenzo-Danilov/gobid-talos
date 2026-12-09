@@ -43,7 +43,8 @@ test("compact: two stable entries, standard/full rollback and host compatibility
   assert.deepEqual(before.map(t => t.name), ["resolve", "execute"]);
   const resolved = await f.resolve({ capabilities: ["process.run", "process.observe"] });
   assert.equal(resolved.data.status, "ready");
-  assert.deepEqual(resolved.data.contracts.map((t: { name: string }) => t.name), ["bash", "bash_output", "process_monitor", "process_stop"]);
+  assert.deepEqual(resolved.data.contracts.map((t: { name: string }) => t.name), ["bash", "bash_output"]);
+  assert.deepEqual(resolved.data.contracts[0].continuations, ["bash_output", "process_monitor", "process_stop"]);
   assert.equal(resolved.data.revision, f.tools.revision);
   await f.exec(call("tool_search", { names: ["read_file"] }));
   f.tools.promote("read_file"); f.tools.setActive(["read_file"]); f.tools.enterPhase("a"); f.tools.enterPhase("b");
@@ -95,7 +96,13 @@ test("resolve: cycles, partial availability, scopes, budgets and hidden tools", 
   f.tools.register(fake("b", { continuations: ["a"] }));
   f.tools.register(fake("secret", { _meta: { ui: { visibility: ["app"] } }, capabilities: ["custom.secret"] }));
   const cycle = (await f.resolve({ capabilities: ["custom.cycle"] })).data;
-  assert.deepEqual(cycle.contracts.map((t: { name: string }) => t.name), ["a", "b"]);
+  assert.deepEqual(cycle.contracts.map((t: { name: string }) => t.name), ["a"]);
+  assert.deepEqual(cycle.contracts[0].continuations, ["b"]);
+  const both = (await f.resolve({ names: ["a", "b"] })).data;
+  assert.deepEqual(both.contracts.map((t: { name: string }) => t.name), ["a", "b"]);
+  const shell = (await f.resolve({ names: ["process_monitor"] })).data;
+  assert.deepEqual(shell.contracts.map((t: { name: string }) => t.name), ["process_monitor"]);
+  assert.ok(shell.contracts[0].continuations.includes("process_stop"));
   const partial = (await f.resolve({ capabilities: ["process.run"] })).data;
   assert.equal(partial.status, "partial");
   assert.deepEqual(partial.unavailable_continuations, ["bash_output"]);

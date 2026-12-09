@@ -45,10 +45,10 @@ test("Claude: legacy models retain authoritative context in top-level system", (
   }
 });
 
-test("Claude: cache lasts an hour like Claude Code; only the explicit override keeps five minutes", () => {
-  assert.equal(claudeCacheTtl({}), "1h");
-  assert.equal(claudeCacheTtl({ TALOS_CLAUDE_CACHE_TTL: "5m" }), "5m");
-  assert.equal(claudeCacheTtl({ TALOS_CLAUDE_CACHE_TTL: "invalid" }), "1h");
+test("Claude: cache lasts five minutes like OpenCode and Claude Code; only the explicit override keeps an hour", () => {
+  assert.equal(claudeCacheTtl({}), "5m");
+  assert.equal(claudeCacheTtl({ TALOS_CLAUDE_CACHE_TTL: "1h" }), "1h");
+  assert.equal(claudeCacheTtl({ TALOS_CLAUDE_CACHE_TTL: "invalid" }), "5m");
   assert.equal(effortRoutingEnabled({}, "claude-code"), false);
   assert.equal(effortRoutingEnabled({}, "anthropic"), false);
   assert.equal(effortRoutingEnabled({}, "openai"), true);
@@ -86,12 +86,12 @@ test("OAuth payload uses the same cache-safe projection and preserves the handsh
     await provider.complete(request());
     const system = body.system as { text: string; cache_control?: unknown }[];
     assert.equal(system[0]?.text, "You are Claude Code, Anthropic's official CLI for Claude.");
-    assert.deepEqual(system[1]?.cache_control, { type: "ephemeral", ttl: "1h" });
+    assert.deepEqual(system[1]?.cache_control, { type: "ephemeral" });
     assert.equal((body.messages as { role: string }[]).at(-1)?.role, "system");
   } finally { globalThis.fetch = fetchBefore; }
 });
 
-test("OAuth keeps the hour-long cache after included quota is exhausted", async () => {
+test("OAuth keeps the configured hour-long cache after included quota is exhausted", async () => {
   const before = globalThis.fetch;
   const bodies: Record<string, unknown>[] = [];
   globalThis.fetch = (async (_url, init) => {
@@ -101,7 +101,7 @@ test("OAuth keeps the hour-long cache after included quota is exhausted", async 
     });
   }) as typeof fetch;
   try {
-    const provider = new AnthropicOAuthProvider({ accessToken: "fixture", refreshToken: "", expiresAt: Date.now() + 3600000 }, {});
+    const provider = new AnthropicOAuthProvider({ accessToken: "fixture", refreshToken: "", expiresAt: Date.now() + 3600000 }, { TALOS_CLAUDE_CACHE_TTL: "1h" });
     await provider.complete(request());
     await provider.complete(request());
     const system = bodies[1]!.system as { cache_control?: unknown }[];

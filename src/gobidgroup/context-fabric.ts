@@ -17,8 +17,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import {
   isContinuationText,
   parseVibeMode,
-  renderVibeModeBlock,
   routeVibeMode,
+  turnVibeModeBlock,
   vibeModeSpec,
   type VibeModeId,
   type VibeModeRoute,
@@ -266,7 +266,7 @@ export function buildContextFabric(input: ContextFabricInput): ContextFabricResu
     route,
     mode,
     rawUserText,
-    systemBlock: `${renderVibeModeBlock(route, input.env)}\n\n${renderFabricBlock(frame, inherited)}\n\n${renderGoalContract(contract)}`,
+    systemBlock: [turnVibeModeBlock(route, input.env), renderFabricBlock(frame, inherited), renderGoalContract(contract, frame.turn)].filter(Boolean).join("\n\n"),
     compile: {
       retrievalQuery,
       totalTokens: mode.context.totalTokens,
@@ -437,16 +437,37 @@ function goalContractAnchor(contract: GoalContract): string {
   return [contract.objective, ...revisions].filter(Boolean).join(" | ").slice(0, 2_400);
 }
 
-function renderGoalContract(contract: GoalContract): string {
-  const revisions = contract.revisions.slice(-8).map((revision) => `@revisione[t${revision.turn}/${revision.kind}]: ${revision.text}`);
+function latestRequestLine(contract: GoalContract, currentTurn: number): string {
+  const latest = contract.revisions.at(-1);
+  if (!latest) return "";
+  const count = contract.revisions.length;
+  const text = latest.turn === currentTurn ? "messaggio di questo turno" : latest.text;
+  const index = count > 1 ? ` (${count} nella missione, storico: recall goal=true)` : "";
+  return `@richiesta[ultima]: t${latest.turn}/${latest.kind}: ${text}${index}`;
+}
+
+function renderGoalContract(contract: GoalContract, currentTurn: number): string {
   return [
     "[TALOS_GOAL_CONTRACT]",
     `@obiettivo[corrente]: ${contract.objective}`,
-    ...revisions,
+    latestRequestLine(contract, currentTurn),
     ...distinctFromGoal(contract, contract.constraints).map((constraint, index) => `@vincolo[user-${index + 1}]: ${constraint}`),
     ...distinctFromGoal(contract, contract.successCriteria).map((criterion, index) => `@success[${index + 1}]: ${criterion}`),
-    "OUTPUT: le revisioni piu recenti prevalgono; non ripristinare requisiti superati.",
+    "OUTPUT: la richiesta piu recente prevale; non ripristinare requisiti superati.",
     "[/TALOS_GOAL_CONTRACT]",
+  ].filter(Boolean).join("\n");
+}
+
+export function goalHistory(sessionDir: string, frameId: string): string {
+  const owner = frameLogOwner(frameId, safeName);
+  const frame = (owner ? logFrame(sessionDir, owner) : null) ?? readFrame(contextFramePath(sessionDir, frameId));
+  const contract = frame?.contract;
+  if (!contract) return "Nessuna missione registrata per questa sessione.";
+  return [
+    `missione (epoch ${contract.epoch}): ${contract.objective}`,
+    ...contract.revisions.map((revision) => `t${revision.turn}/${revision.kind}: ${revision.text}`),
+    ...contract.constraints.map((constraint) => `vincolo: ${constraint}`),
+    ...contract.successCriteria.map((criterion) => `criterio: ${criterion}`),
   ].join("\n");
 }
 

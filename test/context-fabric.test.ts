@@ -7,6 +7,7 @@ import {
   buildContextFabric,
   contextFramePath,
   contextProjectKey,
+  goalHistory,
   loadContextFrame,
   resetContextFrame,
   updateContextPins,
@@ -409,8 +410,8 @@ test("context fabric: una richiesta di una riga non viene ripetuta come vincolo 
   assert.equal(next.frame.epoch, 1);
   assert.match(next.frame.mission, /Elenca i problemi/, "la missione dell'epoch resta quella iniziale");
   const occurrences = next.systemBlock.split(followup).length - 1;
-  assert.equal(occurrences, 1, "una sola volta, come revisione");
-  assert.match(next.systemBlock, /@revisione\[t2\//);
+  assert.equal(occurrences, 0, "il testo del turno resta solo nel messaggio dell'utente");
+  assert.match(next.systemBlock, /@richiesta\[ultima\]: t2\/\w+: messaggio di questo turno/);
   assert.doesNotMatch(next.systemBlock, /@vincolo\[user-/);
   assert.ok(!next.compile.constraints.includes(followup));
   assert.match(next.compile.goal, /rev2: puoi correggere/);
@@ -437,4 +438,22 @@ test("context fabric: verifiche e correzioni di tiro restano nell'epoch, i compi
   assert.equal(unrelated.frame.epoch, first.frame.epoch + 1);
   const withObject = buildContextFabric({ ...base, userText: "Verifica il deploy del gestionale", now: 10_000 });
   assert.equal(withObject.frame.epoch, unrelated.frame.epoch + 1, "una verifica con un oggetto nuovo e' un compito nuovo");
+});
+
+test("context fabric: il contratto mostra solo l'ultima richiesta con l'indice e lo storico resta leggibile", () => {
+  const { dir, sessions } = workspace();
+  const base = { sessionDir: sessions, frameId: "s-goal", memoryScopeId: "s-goal", cwd: dir, selection: "auto" as const };
+  buildContextFabric({ ...base, userText: "Ottimizza la cache di Talos", now: 1_000 });
+  const asks = ["ottimizza la cache di Talos misurando contro OpenCode", "ottimizza la cache di Talos e scrivi i risultati nel README", "ottimizza la cache di Talos riducendo le note del turno"];
+  let last = buildContextFabric({ ...base, userText: asks[0]!, now: 2_000 });
+  for (const [index, ask] of asks.slice(1).entries()) last = buildContextFabric({ ...base, userText: ask, now: 3_000 + index });
+  assert.equal(last.frame.epoch, 1);
+  assert.match(last.systemBlock, /@richiesta\[ultima\]: t4\/clarification: messaggio di questo turno \(3 nella missione, storico: recall goal=true\)/);
+  assert.doesNotMatch(last.systemBlock, /misurando contro OpenCode|scrivi i risultati nel README|riducendo le note/);
+  const resumed = buildContextFabric({ ...base, userText: "continua", now: 9_000 });
+  assert.match(resumed.systemBlock, /@richiesta\[ultima\]: t4\/clarification: ottimizza la cache di Talos riducendo le note del turno/, "in un turno successivo il testo torna esplicito");
+  const history = goalHistory(sessions, "s-goal");
+  assert.match(history, /Ottimizza la cache di Talos/);
+  for (const ask of asks) assert.match(history, new RegExp(ask));
+  assert.match(goalHistory(sessions, "assente"), /Nessuna missione/);
 });
