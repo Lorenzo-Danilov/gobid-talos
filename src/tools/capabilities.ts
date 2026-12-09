@@ -13,7 +13,7 @@ export const BUILTIN_CAPABILITIES: Readonly<Record<string, readonly string[]>> =
   gobidgroup_note: ["plan.note"], gobidgroup_addtasks: ["plan.extend"], work_queue: ["plan.queue"],
   ask_user: ["user.ask"], workspace_sessions: ["workspace.sessions"],
   browser_open: ["browser.navigate"], browser_read: ["browser.read"], browser_click: ["browser.click"], browser_type: ["browser.type"], browser_screenshot: ["browser.screenshot"], browser_close: ["browser.close"],
-  architecture_map: ["code.architecture"], code_map: ["code.map", "code.wiki"], web_fetch: ["web.fetch"], image_generate: ["image.generate"],
+  architecture_map: ["code.architecture"], code_map: ["code.map", "code.wiki"], code_search: ["code.search", "code.outline"], mermaid_render: ["image.diagram", "code.diagram"], web_fetch: ["web.fetch"], image_generate: ["image.generate"],
   skill_search: ["skills.search"], skill_load: ["skills.load"], gobidgroup_skill: ["skills.create"],
   skill_create: ["skills.author"], memory_save: ["memory.save"], memory_read: ["memory.read"],
   skill_install: ["skills.install"],

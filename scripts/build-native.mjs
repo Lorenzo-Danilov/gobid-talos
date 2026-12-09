@@ -37,10 +37,12 @@ try {
   }
   const entry = join(stage, "entry.ts");
   writeFileSync(entry, `import {fastCliRequest} from ${JSON.stringify(join(repo, "src/core/cli-entry.ts"))};
+    import {paintInstantFrame} from ${JSON.stringify(join(repo, "src/tui/instant-frame.ts"))};
     const request = fastCliRequest(process.argv.slice(2));
     if (request === "version") process.stdout.write(${JSON.stringify(`Talos ${pkg.version}\n`)});
     else if (request === "help") { const {cliHelp} = await import(${JSON.stringify(join(repo, "src/core/cli-help.ts"))}); process.stdout.write(cliHelp() + "\\n"); }
     else {
+      if (paintInstantFrame()) await new Promise(resolve => setTimeout(resolve, 1));
       const [{installNativeRuntime}, computerUse] = await Promise.all([import(${JSON.stringify(join(repo, "src/distribution/native-runtime.ts"))}), import(${JSON.stringify(join(repo, "src/vendor/computer-use/computer-tools.js"))})]);
       installNativeRuntime({version:${JSON.stringify(pkg.version)},resources:${JSON.stringify(resources)},computerUse});
       await import(${JSON.stringify(join(repo, "src/index.ts"))});
@@ -49,7 +51,7 @@ try {
     const directory = join(release, target), executable = target.startsWith("windows-") ? "talos.exe" : "talos";
     mkdirSync(directory, { recursive: true });
     const binary = join(directory, executable);
-    run(bun, ["build", entry, "--compile", `--target=bun-${target}`, "--format=esm", "--minify", "--bytecode", "--sourcemap=none",
+    run(bun, ["build", entry, "--compile", `--target=bun-${target}`, "--format=esm", "--minify", "--bytecode", "--splitting", "--sourcemap=none",
       "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig", "--no-compile-autoload-tsconfig", "--no-compile-autoload-package-json", `--outfile=${binary}`]);
     copyFileSync(join(repo, "LICENSE"), join(directory, "LICENSE"));
     copyFileSync(join(repo, "scripts/BUN-LICENSES.md"), join(directory, "THIRD_PARTY_NOTICES.md"));

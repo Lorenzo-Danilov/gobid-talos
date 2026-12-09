@@ -152,6 +152,8 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   workflow: { automazione: 1, agenti: 0.4 },
   architecture_map: { codice: 1, lettura: 0.6 },
   code_map: { codice: 1, ricerca: 0.6, lettura: 0.4 },
+  code_search: { codice: 0.5, ricerca: 0.9, agenti: 0.6, lettura: 0.4 },
+  mermaid_render: { media: 1, codice: 0.4 },
   market_compare: { ricerca: 0.6, rete: 0.4, lettura: 0.3 },
   image_generate: { media: 1, scrittura: 0.5 },
 };

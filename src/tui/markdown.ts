@@ -8,6 +8,7 @@ import { wrapInline } from "./markdown-inline.js";
 import { isFileReference } from "./file-references.js";
 import { isTableSeparator, renderTable, tableCells } from "./markdown-table.js";
 import { terminalWidth, wrapText } from "./terminal-text.js";
+import { renderMermaidTerminal } from "../mermaid/index.js";
 
 export interface MarkdownRenderOptions {
   readonly width: number;
@@ -164,7 +165,8 @@ function renderMermaid(lines: readonly string[], opts: MarkdownRenderOptions): r
   const kind = detectMermaidKind(lines);
   const width = opts.width;
   const title = ` mermaid · ${kind} `;
-  const view =
+  const drawn = renderMermaidTerminal(lines.join("\n"), Math.max(8, width - 2));
+  const view = drawn?.length ? drawn.map((line) => opts.theme.silver(line)) :
     kind === "flowchart" ? renderFlowchartView(lines, opts) :
     kind === "sequence" ? renderSequenceView(lines, opts) :
     kind === "pie" ? renderPieView(lines, opts) :

@@ -74,14 +74,22 @@ test("markdown: renderizza mermaid flowchart come view a nodi/archi", () => {
   const out = plain(renderMarkdown("```mermaid\ngraph TD\nA[Inizio]-->B[Fine]\n```", { width: 50, theme }));
 
   assert.match(out, /mermaid · flowchart/);
-  assert.match(out, /\[Inizio\]/);
-  assert.match(out, /\[Fine\]/);
-  assert.match(out, /▶/);
+  assert.match(out, /│ +Inizio +│/);
+  assert.match(out, /│ +Fine +│/);
+  assert.match(out, /▼/);
 });
 
 test("markdown: mermaid con label sull'arco", () => {
   const out = plain(renderMarkdown("```mermaid\nflowchart LR\nA-->|sì|B\n```", { width: 60, theme }));
-  assert.match(out, /\(sì\)/);
+  assert.match(out, /sì/);
+  assert.match(out, /│ A │─+▶│ B │/);
+});
+
+test("markdown: mermaid troppo largo ripiega sulla vista a elenco", () => {
+  const nodes = Array.from({ length: 12 }, (_, i) => `A-->N${i}[Nodo numero ${i}]`).join("\n");
+  const out = plain(renderMarkdown("```mermaid\ngraph TD\n" + nodes + "\n```", { width: 40, theme }));
+  assert.match(out, /\[A\]/);
+  assert.match(out, /▶/);
 });
 
 test("markdown: mermaid pie come barre percentuali", () => {

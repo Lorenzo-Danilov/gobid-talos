@@ -58,6 +58,7 @@ import { gobidgroupStatusTool } from "./plan-status.js";
 import { askUserTool } from "./ask-user.js";
 import { memoryTools } from "./memory-tools.js";
 import { createCodeMapTool } from "./code-map-tool.js";
+import { createCodeSearchTool, createMermaidRenderTool } from "./code-search-tool.js";
 import { toolSpaceTools } from "./tool-space-tools.js";
 import { skillCreateTool } from "./skill-tools.js";
 export { askUserTool } from "./ask-user.js";
@@ -2302,6 +2303,7 @@ export const DEFERRED_TOOLS: ReadonlySet<string> = new Set([
   "work_queue",
   "architecture_map",
   "code_map",
+  "mermaid_render",
   "gobidgroup_note",
   "gobidgroup_skill",
   "gobidgroup_addtasks",
@@ -2416,6 +2418,8 @@ export const architectureMapTool: Tool = {
 };
 
 export const codeMapTool: Tool = createCodeMapTool(safeToolPath);
+export const codeSearchTool: Tool = createCodeSearchTool(safeToolPath);
+export const mermaidRenderTool: Tool = createMermaidRenderTool(safeToolPath);
 
 export const marketCompareTool: Tool = {
   name: "market_compare",
@@ -2583,6 +2587,8 @@ const legacyBuiltinTools: readonly Tool[] = [
   recallTool,
   architectureMapTool,
   codeMapTool,
+  codeSearchTool,
+  mermaidRenderTool,
   imageGenerateTool,
   gobidgroupPlanTool,
   gobidgroupStatusTool,

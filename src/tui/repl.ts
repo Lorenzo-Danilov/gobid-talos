@@ -151,6 +151,7 @@ import {
   shouldCollapsePaste,
 } from "./paste-collapse.js";
 import { queryBackgroundMode } from "./term-bg.js";
+import { takeInstantFrame } from "./instant-frame.js";
 import { runFastCommand } from "./fast-command.js";
 import { advisorTranscriptLine, runAdvisorCommand } from "./advisor-command.js";
 import { ADVISOR_PROVIDERS, advisorDisabled } from "../providers/advisor.js";
@@ -771,6 +772,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   await ingressoPrimaDellaTui();
 
   if (BottomInput.supported() && env["TALOS_CLASSIC_INPUT"] !== "1") {
+    takeInstantFrame();
     detectedMode = await queryBackgroundMode();
     const want = autoTheme && detectedMode ? autoThemeName() : null;
     if (want && want !== activeName) {
