@@ -2,6 +2,7 @@ import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
 import { oneLine } from "./terminal-text.js";
 import { modelCompleteArg } from "./model-complete-presentation.js";
+import { readableToolArg, readableToolLabel } from "./readable-tool-presentation.js";
 
 function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -52,6 +53,8 @@ function gobidgroupArg(call: ToolCallPart): string | null {
 export function toolLabel(name: string): string {
   if (/(?:^|_)(?:widget_)?read_me$/.test(name)) return tr('Istruzioni visuali', 'Visual instructions');
   if (/(?:^|_)(?:visualize|show_widget)$/.test(name)) return tr('Artifact', 'Artifact');
+  const readable = readableToolLabel(name);
+  if (readable) return readable;
   const labels: Record<string, string> = {
     vault_list: "Vault", vault_request: tr("Segreto privato", "Private secret"),
     resolve: tr("Strumenti", "Tools"), read_file: "Read", write_file: "Write", edit_file: "Update", list_dir: "List",
@@ -107,6 +110,8 @@ export function toolArg(call: ToolCallPart): string {
     } catch { return truncate(oneLine(url), 80); }
   }
   if (call.name === "model_complete") return modelCompleteArg(call.input);
+  const readable = readableToolArg(call);
+  if (readable !== null) return readable;
   if (call.name === "run_program") {
     const code = String(call.input["code"] ?? "");
     return tr("JavaScript · {count} righe", "JavaScript · {count} lines", { count: code.split("\n").length });

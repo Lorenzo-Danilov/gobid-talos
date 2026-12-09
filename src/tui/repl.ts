@@ -206,6 +206,8 @@ import { TASK_STATUS_LABELS, taskActivityLabel } from "./task-labels.js";
 import { liveCommandAllowed } from "./live-command.js";
 import { paintToolName, pulseDot } from "./tool-style.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
+import { readableToolSummary } from "./readable-tool-presentation.js";
+import { peerMessageCard } from "./peer-message-card.js";
 import { listVibeModes, parseVibeMode } from "../core/vibe-modes.js";
 import {
   contextProjectKey,
@@ -1150,11 +1152,11 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onPending: messages => {
         for (const message of messages) {
           if (message.kind === "agent") continue;
-          const sender = oneLinePreview(oneLine(message.fromLabel || message.fromSession), 60);
-          const preview = oneLinePreview(oneLine(message.text), 180);
-          input.write("\n  " + theme.muted(tr("Messaggio da ", "Message from ") + sender)
-            + theme.silver(tr(" · ricevuto · in coda", " · received · queued"))
-            + "\n  " + theme.muted(preview) + "\n");
+          const card = peerMessageCard(oneLinePreview(oneLine(message.fromLabel || message.fromSession), 60), message.text, input.conversationWidth(), theme);
+          input.write("\n" + card.header + "\n");
+          const start = input.logLength();
+          input.write(card.body.join("\n") + "\n");
+          input.fold(start, input.logLength(), card.summary);
         }
       },
       onLimit: (messages) => input.write(theme.muted(`  ${messages.length} messaggi da altre sessioni in attesa: rispondi tu per farli leggere\n`)),
@@ -2346,7 +2348,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "workspace_message":
         if(event.message.kind==="agent")break;
         flushText();
-        writeNotice(`sessione ${event.message.fromLabel}: ${oneLine(event.message.text)}`);
+        writeNotice(tr("Messaggio da {from} · letto dall'agente", "Message from {from} · read by the agent", { from: oneLinePreview(oneLine(event.message.fromLabel || event.message.fromSession), 60) }));
         break;
       case "user_message":
         stopDot();
@@ -2926,7 +2928,7 @@ function resultSummary(call: ToolCallPart | undefined, output: string): string |
       return tr("{count} voci ({dirs} cartelle, {files} file)", "{count} entries ({dirs} folders, {files} files)", { count: items.length, dirs, files });
     }
     default:
-      return null;
+      return readableToolSummary(call, out);
   }
 }
 

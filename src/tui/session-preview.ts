@@ -1,6 +1,7 @@
 import {hiddenConversationMessage,continuationSummary} from "../core/message-visibility.js";
 import type { Session } from "../core/session.js";
 import { visibleUserText } from "./session-replay.js";
+import { peerMessageFromText } from "./peer-message-card.js";
 import { tr } from "./i18n.js";
 
 export function sessionPreview(session: Session): readonly string[] {
@@ -9,11 +10,12 @@ export function sessionPreview(session: Session): readonly string[] {
   let budget = 12_000;
   for (const node of messages) {
     const raw = node.message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
-    const text = node.message.role === "user" ? visibleUserText(raw) : raw;
+    const peer = node.message.role === "user" ? peerMessageFromText(raw) : null;
+    const text = peer ? peer.text : node.message.role === "user" ? visibleUserText(raw) : raw;
     if (!text.trim()) continue;
     const clipped = text.slice(0, Math.min(3000, budget));
     budget -= clipped.length;
-    rows.push(node.message.role === "user" ? tr("TU", "YOU") : "TALOS", clipped + (clipped.length < text.length ? "…" : ""), "");
+    rows.push(peer ? tr("SESSIONE {from}", "SESSION {from}", { from: peer.from }) : node.message.role === "user" ? tr("TU", "YOU") : "TALOS", clipped + (clipped.length < text.length ? "…" : ""), "");
     if (budget <= 0) break;
   }
   return rows;
