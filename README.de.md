@@ -28,15 +28,35 @@ Talos liest deinen Code, plant die Änderung, bearbeitet Dateien, führt Befehle
 
 ### Installation
 
+Die Varianten sind nach Startzeit und Speicher aus den [Benchmarks](#start-und-speicher) sortiert: nimm die erste, die für dich verfügbar ist.
+
+**1. Natives Binary (empfohlen).** Eine einzige ausführbare Datei, ohne Node.js oder Bun, und der schnellste Weg, Talos zu starten. Lade das Archiv für dein System aus den [Releases](https://github.com/Lorenzo-Danilov/gobid-talos/releases/latest) herunter.
+
+```bash
+tar -xzf talos-v<version>-linux-x64.tar.gz
+sudo install -m 755 talos /usr/local/bin/talos
+```
+
+Unter Windows entpackst du `talos-<version>-windows-x64.zip`, nimmst den Ordner in den `PATH` auf und startest `talos`; das Zip enthält auch die VS-Code-Erweiterung.
+
+**2. Natives Binary aus dem Quellcode.** Gleiches Ergebnis, für deinen Rechner gebaut:
+
 ```bash
 git clone git@github.com:Lorenzo-Danilov/gobid-talos.git
 cd gobid-talos
 bun install
-npm run install:cli   # baut dist/ und verlinkt den Befehl talos
+npm run build:native   # erzeugt output/native/v<version>/<system>/talos
 ```
 
-> [!NOTE]
-> Talos läuft mit Node.js 20 oder neuer. [Bun](https://bun.sh) wird zum Bauen und für die Tests benötigt.
+**3. Aus dem Quellcode mit Bun oder Node.js.** Praktisch für die Entwicklung. Von den beiden Runtimes startet Bun schneller und braucht weniger Speicher; Node.js ab Version 20 bleibt unterstützt.
+
+```bash
+npm run install:cli   # baut dist/ und verlinkt den Befehl talos
+bun run src/index.ts  # oder starte den Quellcode direkt mit Bun
+```
+
+> [!TIP]
+> Wenn du viele Sitzungen gleichzeitig offen hast, starte sie mit `talos --thin`: Jede Sitzung ist ein leichter Client an einem gemeinsamen Agentenprozess, und jede weitere Sitzung braucht deutlich weniger Speicher als die vollständige TUI (siehe [Speicher pro Sitzung](#speicher-pro-sitzung)).
 
 ### Verwendung
 
