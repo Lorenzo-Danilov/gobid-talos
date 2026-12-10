@@ -20,7 +20,13 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
-[![GobidGroup Talos](assets/branding/talos-screenshot.png)](https://gobidgroup.com)
+<p align="center">
+  <a href="https://gobidgroup.com"><img src="assets/terminal/home.it.svg" alt="GobidGroup Talos" width="100%"></a>
+</p>
+
+<p align="center">
+  <img src="assets/terminal/session.it.svg" alt="Un'attività nel terminale di Talos" width="100%">
+</p>
 
 ---
 
@@ -115,6 +121,10 @@ La prima volta `/login` collega un provider (chiave API o accesso con il tuo acc
 **3. Chiedi**
 
 Scrivi cosa ti serve a parole tue, per esempio *“aggiungi il tema scuro alla pagina delle impostazioni e provalo”*. Talos esplora il codice, per i lavori grandi ti mostra un piano, modifica e verifica. Scrivi `/` per vedere tutti i comandi.
+
+<p align="center">
+  <img src="assets/terminal/commands.it.svg" alt="Il menu dei comandi /" width="100%">
+</p>
 
 <details>
 <summary><b>Altri modi di avviarlo</b></summary>

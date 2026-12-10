@@ -20,7 +20,13 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
-[![GobidGroup Talos](assets/branding/talos-screenshot.png)](https://gobidgroup.com)
+<p align="center">
+  <a href="https://gobidgroup.com"><img src="assets/terminal/home.de.svg" alt="GobidGroup Talos" width="100%"></a>
+</p>
+
+<p align="center">
+  <img src="assets/terminal/session.de.svg" alt="Eine Aufgabe im Talos-Terminal" width="100%">
+</p>
 
 ---
 
@@ -115,6 +121,10 @@ Beim ersten Mal verbindet `/login` einen Provider (API-Schlüssel oder Anmeldung
 **3. Fragen**
 
 Schreib mit eigenen Worten, was du brauchst, zum Beispiel *„füge der Einstellungsseite einen Dunkelmodus hinzu und teste ihn“*. Talos erkundet den Code, zeigt bei größeren Aufgaben einen Plan, ändert und prüft. Tippe `/`, um alle Befehle zu sehen.
+
+<p align="center">
+  <img src="assets/terminal/commands.de.svg" alt="Das Befehlsmenü /" width="100%">
+</p>
 
 <details>
 <summary><b>Weitere Startvarianten</b></summary>
