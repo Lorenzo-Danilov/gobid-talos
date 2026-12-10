@@ -28,6 +28,10 @@
   <img src="assets/terminal/session.es.svg" alt="Una tarea en el terminal de Talos" width="100%">
 </p>
 
+<p align="center">
+  <img src="assets/terminal/vault.es.svg" alt="Un secreto, sin que el agente lo vea nunca" width="100%">
+</p>
+
 ---
 
 Talos lee tu código, planifica el cambio, edita archivos, ejecuta comandos y comprueba el resultado. Tú decides cuánto puede hacer por su cuenta.

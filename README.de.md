@@ -28,6 +28,10 @@
   <img src="assets/terminal/session.de.svg" alt="Eine Aufgabe im Talos-Terminal" width="100%">
 </p>
 
+<p align="center">
+  <img src="assets/terminal/vault.de.svg" alt="Ein Geheimnis, ohne dass der Agent es je sieht" width="100%">
+</p>
+
 ---
 
 Talos liest deinen Code, plant die Änderung, bearbeitet Dateien, führt Befehle aus und prüft das Ergebnis. Du entscheidest, wie viel es selbst tun darf.

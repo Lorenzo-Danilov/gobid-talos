@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { HOME_LOGO, TERMINAL_TEXT, renderCommands, renderHome, renderSession, terminalFiles } from "../scripts/terminal-diagram.mjs";
+import { HOME_LOGO, TERMINAL_TEXT, renderCommands, renderHome, renderSession, renderVault, terminalFiles } from "../scripts/terminal-diagram.mjs";
 import { renderBlockLogo } from "../src/tui/logo.js";
 import { GOBIDGROUP_LOGO_SVG } from "../src/tui/gobidgroup-art-data.js";
 
@@ -10,7 +10,7 @@ const readmes = { en: "README.md", it: "README.it.md", es: "README.es.md", de: "
 
 test("terminal diagram: gli SVG salvati coincidono con lo script", () => {
   const files = terminalFiles();
-  expect(files).toHaveLength(Object.keys(TERMINAL_TEXT).length * 3);
+  expect(files).toHaveLength(Object.keys(TERMINAL_TEXT).length * 4);
   for (const [path, svg] of files) expect(readFileSync(path, "utf8")).toBe(svg);
 });
 
@@ -59,5 +59,18 @@ test("terminal diagram: sessione e menu animati in CSS, fermi e completi con mov
     for (let step = 1; step <= 9; step++) expect(session).toContain(`class="a${step}"`);
     expect(session).toContain("@keyframes type");
     expect(commands).toContain("@keyframes pick");
+  }
+});
+
+test("terminal diagram: vault con pannello privato, valore mascherato e nome soltanto all'agente", () => {
+  const runtime = readFileSync(resolve(root, "src/tui/i18n-runtime-catalog.ts"), "utf8") + readFileSync(resolve(root, "src/tui/vault-request.ts"), "utf8");
+  for (const [lang, text] of Object.entries(TERMINAL_TEXT)) {
+    const svg = renderVault(text);
+    expect(svg).toContain("&lt;vault:redacted&gt;");
+    expect(svg).toContain("@keyframes mask");
+    expect(svg).not.toMatch(/sk-|Bearer [A-Za-z0-9]{8}/);
+    expect(runtime).toContain(text.vHint.replace("\u2019", "\u2019"));
+    const readme = readFileSync(resolve(root, readmes[lang as keyof typeof readmes]), "utf8");
+    expect(readme.indexOf(`assets/terminal/vault.${lang}.svg`)).toBeGreaterThan(readme.indexOf(`assets/terminal/session.${lang}.svg`));
   }
 });

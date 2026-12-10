@@ -28,6 +28,10 @@
   <img src="assets/terminal/session.en.svg" alt="A task in the Talos terminal" width="100%">
 </p>
 
+<p align="center">
+  <img src="assets/terminal/vault.en.svg" alt="A secret, without the agent ever seeing it" width="100%">
+</p>
+
 ---
 
 Talos reads your code, plans the change, edits files, runs commands and checks the result. You decide how much it may do on its own.
