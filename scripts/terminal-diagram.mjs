@@ -151,6 +151,13 @@ export function renderCommands(x) {
   return parts.join("\n") + "\n";
 }
 
+const THEME = { "#1F2328": "fg", "#59636E": "muted", "#818B98": "faint", "#F0F1F3": "input", "#F6F8FA": "bar", "#1A7F37": "ok", "#9A6700": "run", "#CF222E": "del", "#24292F": "chip", "#FFFFFF": "chipfg", "#57606A": "pill", "#BC4C00": "spin" };
+const THEME_STYLE = ["<style>",
+  "svg{--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00}",
+  "@media (prefers-color-scheme:dark){svg{--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E}}",
+  "</style>"].join("\n");
+const themed = svg => svg.replace(/(fill|stroke)="(#[0-9A-F]{6})"/g, (match, attr, hex) => THEME[hex] ? `style="${attr}:var(--${THEME[hex]})"` : match);
+
 export function renderSession(x) {
   const body = [];
   const col = n => PAD + n * CHAR;
@@ -201,7 +208,8 @@ export function renderSession(x) {
   y += LINE;
   body.push(t(col(2), y, x.queue, { fill: C.muted }));
   const height = y + 16;
-  return [...windowFrame(height, `talos \u2014 ~/my-project \u00b7 ${x.sessionTitle}`), ...body, "</svg>"].join("\n") + "\n";
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height - BAR}" viewBox="0 ${BAR} ${W} ${height - BAR}" role="img" aria-label="${escape(x.sessionTitle)}" font-family="${MONO}" font-size="14">`;
+  return [open, THEME_STYLE, ...body.map(themed), "</svg>"].join("\n") + "\n";
 }
 
 export const terminalDiagramPath = (name, lang) => join(root, "assets", "terminal", `${name}.${lang}.svg`);

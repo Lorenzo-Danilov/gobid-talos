@@ -1,48 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="694" viewBox="0 0 960 694" role="img" aria-label="talos — ~/my-project · Un'attività, dall'inizio alla fine" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" font-size="14">
-<rect x="0.5" y="0.5" width="959" height="693" rx="10" fill="#FFFFFF" stroke="#D0D7DE"/>
-<path d="M1 36 V11 Q1 1 11 1 H949 Q959 1 959 11 V36 Z" fill="#F6F8FA"/>
-<line x1="0" y1="36.5" x2="960" y2="36.5" stroke="#D0D7DE"/>
-<circle cx="20" cy="18" r="6" fill="#FF5F57"/>
-<circle cx="38" cy="18" r="6" fill="#FEBC2E"/>
-<circle cx="56" cy="18" r="6" fill="#28C840"/>
-<text x="480" y="22" text-anchor="middle" font-size="12.5" fill="#59636E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">talos — ~/my-project · Un'attività, dall'inizio alla fine</text>
-<text x="37.5" y="62" fill="#59636E" xml:space="preserve">GOBIDGROUP TALOS · my-project</text>
-<text x="938" y="62" fill="#CF222E" text-anchor="end" xml:space="preserve">Bypass permessi</text>
-<rect x="20" y="73" width="920" height="21" fill="#24292F"/>
-<text x="22" y="88" fill="#FFFFFF" xml:space="preserve">› aggiungi alla pagina impostazioni un interruttore per il tema scuro e provalo</text>
-<text x="37.5" y="110" fill="#59636E" xml:space="preserve">└ 3 riferimenti </text>
-<rect x="160.5" y="95" width="164.75" height="20" fill="#57606A"/>
-<text x="161.5" y="110" fill="#F6F8FA" xml:space="preserve">[ + Mostra dettagli ]</text>
-<text x="22" y="154" fill="#1F2328" xml:space="preserve">• 2 operazioni</text>
-<text x="22" y="176" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">●  </tspan><tspan fill="#1F2328" font-weight="700">Bash</tspan><tspan fill="#59636E">  rg -n 'theme' src/settings src/theme</tspan></text>
-<text x="22" y="198" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">●  </tspan><tspan fill="#1F2328" font-weight="700">Bash</tspan><tspan fill="#59636E">  sed -n 1,60p src/theme/store.ts</tspan></text>
-<rect x="338.75" y="183" width="164.75" height="20" fill="#57606A"/>
-<text x="339.75" y="198" fill="#F6F8FA" xml:space="preserve">[ + Mostra dettagli ]</text>
-<text x="22" y="242" fill="#1F2328" xml:space="preserve">Il tema sta già in uno store: aggiungo l'interruttore alla pagina</text>
-<text x="22" y="264" fill="#1F2328" xml:space="preserve">impostazioni e salvo lì la scelta.</text>
-<text x="29.75" y="308" xml:space="preserve"><tspan fill="#9A6700" font-weight="700">▸ </tspan><tspan fill="#1F2328" font-weight="700">Update </tspan></text>
-<rect x="98.5" y="293" width="164.75" height="20" fill="#24292F"/>
-<text x="99.5" y="308" fill="#FFFFFF" xml:space="preserve">src/settings/page.tsx</text>
-<text x="29.75" y="330" fill="#59636E" xml:space="preserve">└ modificato: src/settings/page.tsx (3 modifiche)</text>
-<text x="29.75" y="374" xml:space="preserve"><tspan fill="#9A6700" font-weight="700">▸ </tspan><tspan fill="#1F2328" font-weight="700">Update </tspan></text>
-<rect x="98.5" y="359" width="141.5" height="20" fill="#24292F"/>
-<text x="99.5" y="374" fill="#FFFFFF" xml:space="preserve">src/theme/store.ts</text>
-<text x="29.75" y="396" fill="#59636E" xml:space="preserve">└ modificato: src/theme/store.ts</text>
-<text x="29.75" y="440" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">●  </tspan><tspan fill="#1F2328" font-weight="700">Bash</tspan><tspan fill="#59636E">  shell12 · completata · 14 righe  ·  npm test -- settings</tspan></text>
-<rect x="29.75" y="447" width="3" height="20" fill="#59636E"/>
-<text x="45.25" y="462" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">✓ 12 superati </tspan></text>
-<rect x="152.75" y="447" width="164.75" height="20" fill="#57606A"/>
-<text x="153.75" y="462" fill="#F6F8FA" xml:space="preserve">[ + Mostra dettagli ]</text>
-<text x="22" y="506" fill="#1F2328" xml:space="preserve">Ho aggiunto l'interruttore Tema scuro in Impostazioni › Aspetto. La scelta resta</text>
-<text x="22" y="528" fill="#1F2328" xml:space="preserve">nello store del tema e torna all'avvio; 12 test superati.</text>
-<rect x="20" y="543" width="920" height="21" fill="#F6F8FA"/>
-<text x="29.75" y="558" xml:space="preserve"><tspan fill="#BC4C00" font-weight="700">✳ </tspan><tspan fill="#59636E">Surfing abstractions…</tspan></text>
-<text x="934" y="558" fill="#59636E" text-anchor="end" xml:space="preserve">· 1m 12s · 9.4k token</text>
-<rect x="30" y="590" width="900" height="50" fill="#F0F1F3"/>
-<rect x="43.5" y="605" width="7.75" height="19" fill="none" stroke="#1F2328" stroke-width="1.4"/>
-<text x="28" y="620" fill="#1F2328" font-weight="700" xml:space="preserve">›</text>
-<text x="51.25" y="620" fill="#59636E" xml:space="preserve">Chiedi a Talos di fare qualcosa · Quota rimasta: 5h 91% · 7d 50%</text>
-<text x="37.5" y="656" fill="#1F2328" xml:space="preserve">claude-opus-5-5 · medium</text>
-<text text-anchor="end" x="937" y="656" xml:space="preserve"><tspan fill="#1F2328">Ctx~ </tspan><tspan fill="#1A7F37">active 31.4k (3%)</tspan><tspan fill="#1F2328"> · model 1M · archive 48k</tspan></text>
-<text x="37.5" y="678" fill="#59636E" xml:space="preserve">Tab mette in coda · Ctrl+Enter invia subito</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="658" viewBox="0 36 960 658" role="img" aria-label="Un'attività, dall'inizio alla fine" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" font-size="14">
+<style>
+svg{--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00}
+@media (prefers-color-scheme:dark){svg{--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E}}
+</style>
+<text x="37.5" y="62" style="fill:var(--muted)" xml:space="preserve">GOBIDGROUP TALOS · my-project</text>
+<text x="938" y="62" style="fill:var(--del)" text-anchor="end" xml:space="preserve">Bypass permessi</text>
+<rect x="20" y="73" width="920" height="21" style="fill:var(--chip)"/>
+<text x="22" y="88" style="fill:var(--chipfg)" xml:space="preserve">› aggiungi alla pagina impostazioni un interruttore per il tema scuro e provalo</text>
+<text x="37.5" y="110" style="fill:var(--muted)" xml:space="preserve">└ 3 riferimenti </text>
+<rect x="160.5" y="95" width="164.75" height="20" style="fill:var(--pill)"/>
+<text x="161.5" y="110" style="fill:var(--bar)" xml:space="preserve">[ + Mostra dettagli ]</text>
+<text x="22" y="154" style="fill:var(--fg)" xml:space="preserve">• 2 operazioni</text>
+<text x="22" y="176" xml:space="preserve"><tspan style="fill:var(--ok)" font-weight="700">●  </tspan><tspan style="fill:var(--fg)" font-weight="700">Bash</tspan><tspan style="fill:var(--muted)">  rg -n 'theme' src/settings src/theme</tspan></text>
+<text x="22" y="198" xml:space="preserve"><tspan style="fill:var(--ok)" font-weight="700">●  </tspan><tspan style="fill:var(--fg)" font-weight="700">Bash</tspan><tspan style="fill:var(--muted)">  sed -n 1,60p src/theme/store.ts</tspan></text>
+<rect x="338.75" y="183" width="164.75" height="20" style="fill:var(--pill)"/>
+<text x="339.75" y="198" style="fill:var(--bar)" xml:space="preserve">[ + Mostra dettagli ]</text>
+<text x="22" y="242" style="fill:var(--fg)" xml:space="preserve">Il tema sta già in uno store: aggiungo l'interruttore alla pagina</text>
+<text x="22" y="264" style="fill:var(--fg)" xml:space="preserve">impostazioni e salvo lì la scelta.</text>
+<text x="29.75" y="308" xml:space="preserve"><tspan style="fill:var(--run)" font-weight="700">▸ </tspan><tspan style="fill:var(--fg)" font-weight="700">Update </tspan></text>
+<rect x="98.5" y="293" width="164.75" height="20" style="fill:var(--chip)"/>
+<text x="99.5" y="308" style="fill:var(--chipfg)" xml:space="preserve">src/settings/page.tsx</text>
+<text x="29.75" y="330" style="fill:var(--muted)" xml:space="preserve">└ modificato: src/settings/page.tsx (3 modifiche)</text>
+<text x="29.75" y="374" xml:space="preserve"><tspan style="fill:var(--run)" font-weight="700">▸ </tspan><tspan style="fill:var(--fg)" font-weight="700">Update </tspan></text>
+<rect x="98.5" y="359" width="141.5" height="20" style="fill:var(--chip)"/>
+<text x="99.5" y="374" style="fill:var(--chipfg)" xml:space="preserve">src/theme/store.ts</text>
+<text x="29.75" y="396" style="fill:var(--muted)" xml:space="preserve">└ modificato: src/theme/store.ts</text>
+<text x="29.75" y="440" xml:space="preserve"><tspan style="fill:var(--ok)" font-weight="700">●  </tspan><tspan style="fill:var(--fg)" font-weight="700">Bash</tspan><tspan style="fill:var(--muted)">  shell12 · completata · 14 righe  ·  npm test -- settings</tspan></text>
+<rect x="29.75" y="447" width="3" height="20" style="fill:var(--muted)"/>
+<text x="45.25" y="462" xml:space="preserve"><tspan style="fill:var(--ok)" font-weight="700">✓ 12 superati </tspan></text>
+<rect x="152.75" y="447" width="164.75" height="20" style="fill:var(--pill)"/>
+<text x="153.75" y="462" style="fill:var(--bar)" xml:space="preserve">[ + Mostra dettagli ]</text>
+<text x="22" y="506" style="fill:var(--fg)" xml:space="preserve">Ho aggiunto l'interruttore Tema scuro in Impostazioni › Aspetto. La scelta resta</text>
+<text x="22" y="528" style="fill:var(--fg)" xml:space="preserve">nello store del tema e torna all'avvio; 12 test superati.</text>
+<rect x="20" y="543" width="920" height="21" style="fill:var(--bar)"/>
+<text x="29.75" y="558" xml:space="preserve"><tspan style="fill:var(--spin)" font-weight="700">✳ </tspan><tspan style="fill:var(--muted)">Surfing abstractions…</tspan></text>
+<text x="934" y="558" style="fill:var(--muted)" text-anchor="end" xml:space="preserve">· 1m 12s · 9.4k token</text>
+<rect x="30" y="590" width="900" height="50" style="fill:var(--input)"/>
+<rect x="43.5" y="605" width="7.75" height="19" fill="none" style="stroke:var(--fg)" stroke-width="1.4"/>
+<text x="28" y="620" style="fill:var(--fg)" font-weight="700" xml:space="preserve">›</text>
+<text x="51.25" y="620" style="fill:var(--muted)" xml:space="preserve">Chiedi a Talos di fare qualcosa · Quota rimasta: 5h 91% · 7d 50%</text>
+<text x="37.5" y="656" style="fill:var(--fg)" xml:space="preserve">claude-opus-5-5 · medium</text>
+<text text-anchor="end" x="937" y="656" xml:space="preserve"><tspan style="fill:var(--fg)">Ctx~ </tspan><tspan style="fill:var(--ok)">active 31.4k (3%)</tspan><tspan style="fill:var(--fg)"> · model 1M · archive 48k</tspan></text>
+<text x="37.5" y="678" style="fill:var(--muted)" xml:space="preserve">Tab mette in coda · Ctrl+Enter invia subito</text>
 </svg>

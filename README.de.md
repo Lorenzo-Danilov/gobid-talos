@@ -21,8 +21,11 @@
 </p>
 
 <p align="center">
-  <a href="https://gobidgroup.com"><img src="assets/branding/talos-screenshot.png" alt="GobidGroup Talos" width="51%"></a>
-  <img src="assets/terminal/session.de.svg" alt="Eine Aufgabe im Talos-Terminal" width="47%">
+  <a href="https://gobidgroup.com"><img src="assets/branding/talos-screenshot.png" alt="GobidGroup Talos" width="100%"></a>
+</p>
+
+<p align="center">
+  <img src="assets/terminal/session.de.svg" alt="Eine Aufgabe im Talos-Terminal" width="100%">
 </p>
 
 ---
