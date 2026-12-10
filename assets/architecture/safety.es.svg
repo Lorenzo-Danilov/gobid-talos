@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="462" viewBox="0 86 960 462" role="img" aria-label="Seguridad por capas">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect y="86" width="960" height="462" rx="6" class="canvas"/>
+<rect x="100.5" y="86.5" width="859" height="411" rx="6" class="box"/>
+<path d="M101 126 V93 Q101 87 107 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="100" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<text x="116" y="111" font-size="14" font-weight="600" class="fg">Cada acción pasa por todas las capas</text>
+<path d="M126 140 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="accent"/>
+<text x="126" y="159" font-size="11" font-weight="700" class="canvas" text-anchor="middle">1</text>
+<text x="152" y="152" font-size="14" font-weight="600" class="fg">Modo de permisos</text>
+<text x="152" y="172" font-size="12.5" class="muted">cuánto puede hacer Talos por su cuenta (Shift+Tab)</text>
+<rect x="460" y="138" width="60" height="20" rx="10" class="canvas"/>
+<rect x="460" y="138" width="60" height="20" rx="10" class="label"/>
+<text x="490" y="152" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">normal</text>
+<rect x="526" y="138" width="97" height="20" rx="10" class="canvas"/>
+<rect x="526" y="138" width="97" height="20" rx="10" class="label"/>
+<text x="574.5" y="152" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">acceptEdits</text>
+<rect x="629" y="138" width="45" height="20" rx="10" class="canvas"/>
+<rect x="629" y="138" width="45" height="20" rx="10" class="label"/>
+<text x="651.5" y="152" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">plan</text>
+<rect x="680" y="138" width="45" height="20" rx="10" class="canvas"/>
+<rect x="680" y="138" width="45" height="20" rx="10" class="label"/>
+<text x="702.5" y="152" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">auto</text>
+<rect x="731" y="138" width="67" height="20" rx="10" class="canvas"/>
+<rect x="731" y="138" width="67" height="20" rx="10" class="label"/>
+<text x="764.5" y="152" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">dontAsk</text>
+<rect x="804" y="138" width="140" height="20" rx="10" class="canvas"/>
+<rect x="804" y="138" width="140" height="20" rx="10" class="label"/>
+<text x="874" y="152" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">bypassPermissions</text>
+<line x1="100" y1="188.5" x2="960" y2="188.5" class="sep"/>
+<path d="M126 202 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="accent"/>
+<text x="126" y="221" font-size="11" font-weight="700" class="canvas" text-anchor="middle">2</text>
+<text x="152" y="214" font-size="14" font-weight="600" class="fg">Reglas</text>
+<text x="152" y="234" font-size="12.5" class="muted">patrones de permitir y denegar por herramienta, comando y ruta</text>
+<line x1="100" y1="250.5" x2="960" y2="250.5" class="sep"/>
+<path d="M126 264 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="done"/>
+<text x="126" y="283" font-size="11" font-weight="700" class="canvas" text-anchor="middle">3</text>
+<text x="152" y="276" font-size="14" font-weight="600" class="fg">Modelo revisor</text>
+<text x="152" y="296" font-size="12.5" class="muted">en modo auto un segundo modelo responde permitir, denegar o preguntar</text>
+<line x1="100" y1="312.5" x2="960" y2="312.5" class="sep"/>
+<path d="M126 326 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="success"/>
+<text x="126" y="345" font-size="11" font-weight="700" class="canvas" text-anchor="middle">4</text>
+<text x="152" y="338" font-size="14" font-weight="600" class="fg">Sandbox</text>
+<text x="152" y="358" font-size="12.5" class="muted">bubblewrap o sandbox-exec: escribe solo en el workspace, credenciales ocultas, red en lista</text>
+<line x1="100" y1="374.5" x2="960" y2="374.5" class="sep"/>
+<path d="M126 388 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="danger"/>
+<text x="126" y="407" font-size="11" font-weight="700" class="canvas" text-anchor="middle">5</text>
+<text x="152" y="400" font-size="14" font-weight="600" class="fg">Vault</text>
+<text x="152" y="420" font-size="12.5" class="muted">secretos solo por nombre, valores como variables de entorno, eco enmascarado</text>
+<line x1="100" y1="436.5" x2="960" y2="436.5" class="sep"/>
+<path d="M126 450 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="attention"/>
+<text x="126" y="469" font-size="11" font-weight="700" class="canvas" text-anchor="middle">6</text>
+<text x="152" y="462" font-size="14" font-weight="600" class="fg">Control de commits</text>
+<text x="152" y="482" font-size="12.5" class="muted">git add y commit se analizan en busca de secretos antes de ejecutarse</text>
+<path d="M46 116 V504" class="line-accent" stroke-width="2" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="18" y="90" width="56" height="20" rx="10" class="canvas"/>
+<rect x="18" y="90" width="56" height="20" rx="10" class="label-accent"/>
+<text x="46" y="104" font-size="12" font-weight="500" class="accent" text-anchor="middle">acción</text>
+<rect x="5" y="518" width="82" height="20" rx="10" class="canvas"/>
+<rect x="5" y="518" width="82" height="20" rx="10" class="label-accent"/>
+<text x="46" y="532" font-size="12" font-weight="500" class="accent" text-anchor="middle">se ejecuta</text>
+<path d="M108 196 V490" class="line" style="stroke:var(--success)" stroke-width="3" stroke-linecap="round"/>
+<path d="M108 522 h18" class="line" style="stroke:var(--success)" stroke-width="3" stroke-linecap="round"/>
+<text x="134" y="527" font-size="12.5" class="muted">activas en todos los modos</text>
+</svg>

@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="612" viewBox="0 86 960 612" role="img" aria-label="Architettura di Talos">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect y="86" width="960" height="612" rx="6" class="canvas"/>
+<rect x="0.5" y="86.5" width="959" height="85" rx="6" class="box"/>
+<path d="M1 126 V93 Q1 87 7 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="0" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<text x="16" y="111" font-size="14" font-weight="600" class="fg">Dove lo usi</text>
+<rect x="16" y="139" width="75" height="20" rx="10" class="canvas"/>
+<rect x="16" y="139" width="75" height="20" rx="10" class="label-accent"/>
+<text x="53.5" y="153" font-size="12" font-weight="500" class="accent" text-anchor="middle">terminale</text>
+<rect x="99" y="139" width="108" height="20" rx="10" class="canvas"/>
+<rect x="99" y="139" width="108" height="20" rx="10" class="label-accent"/>
+<text x="153" y="153" font-size="12" font-weight="500" class="accent" text-anchor="middle">client leggero</text>
+<rect x="215" y="139" width="122" height="20" rx="10" class="canvas"/>
+<rect x="215" y="139" width="122" height="20" rx="10" class="label-accent"/>
+<text x="276" y="153" font-size="12" font-weight="500" class="accent" text-anchor="middle">VS Code · Cursor</text>
+<rect x="345" y="139" width="36" height="20" rx="10" class="canvas"/>
+<rect x="345" y="139" width="36" height="20" rx="10" class="label-accent"/>
+<text x="363" y="153" font-size="12" font-weight="500" class="accent" text-anchor="middle">SDK</text>
+<rect x="389" y="139" width="36" height="20" rx="10" class="canvas"/>
+<rect x="389" y="139" width="36" height="20" rx="10" class="label-accent"/>
+<text x="407" y="153" font-size="12" font-weight="500" class="accent" text-anchor="middle">RPC</text>
+<rect x="433" y="139" width="122" height="20" rx="10" class="canvas"/>
+<rect x="433" y="139" width="122" height="20" rx="10" class="label-accent"/>
+<text x="494" y="153" font-size="12" font-weight="500" class="accent" text-anchor="middle">HTTP · WebSocket</text>
+<rect x="563" y="139" width="62" height="20" rx="10" class="canvas"/>
+<rect x="563" y="139" width="62" height="20" rx="10" class="label-accent"/>
+<text x="594" y="153" font-size="12" font-weight="500" class="accent" text-anchor="middle">/remote</text>
+<path d="M472 176 L472 202" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M488 202 L488 176" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="0.5" y="208.5" width="235" height="329" rx="6" class="box"/>
+<path d="M1 248 V215 Q1 209 7 209 H229 Q235 209 235 215 V248 Z" class="head"/>
+<line x1="0" y1="248.5" x2="236" y2="248.5" class="rule"/>
+<text x="16" y="233" font-size="14" font-weight="600" class="fg">Modelli</text>
+<circle cx="19" cy="274" r="2.5" class="done"/>
+<text x="30" y="278" font-size="12.5" class="fg">Anthropic, OpenAI, Google</text>
+<circle cx="19" cy="298" r="2.5" class="done"/>
+<text x="30" y="302" font-size="12.5" class="fg">OpenRouter, xAI, DeepSeek</text>
+<circle cx="19" cy="322" r="2.5" class="done"/>
+<text x="30" y="326" font-size="12.5" class="fg">Mistral, Together, NVIDIA</text>
+<circle cx="19" cy="346" r="2.5" class="done"/>
+<text x="30" y="350" font-size="12.5" class="fg">Ollama, LM Studio</text>
+<circle cx="19" cy="370" r="2.5" class="done"/>
+<text x="30" y="374" font-size="12.5" class="fg">ogni API compatibile OpenAI</text>
+<circle cx="19" cy="394" r="2.5" class="done"/>
+<text x="30" y="398" font-size="12.5" class="fg">accesso Claude Code, ChatGPT</text>
+<rect x="308.5" y="208.5" width="343" height="329" rx="6" class="box"/>
+<path d="M309 248 V215 Q309 209 315 209 H645 Q651 209 651 215 V248 Z" class="head"/>
+<line x1="308" y1="248.5" x2="652" y2="248.5" class="rule"/>
+<text x="324" y="233" font-size="14" font-weight="600" class="fg">Ciclo dell'agente</text>
+<text x="636" y="233" font-size="12" class="muted" text-anchor="end">uno per sessione</text>
+<circle cx="336" cy="274" r="11" class="accent"/>
+<text x="336" y="278" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">1</text>
+<text x="356" y="272" font-size="14" font-weight="600" class="fg">Compila il contesto</text>
+<text x="356" y="291" font-size="12" class="muted">prefisso in cache + contesto vivo</text>
+<circle cx="336" cy="328" r="11" class="accent"/>
+<text x="336" y="332" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
+<text x="356" y="326" font-size="14" font-weight="600" class="fg">Riceve il modello</text>
+<text x="356" y="345" font-size="12" class="muted">le scritture partono prima della fine</text>
+<circle cx="336" cy="382" r="11" class="accent"/>
+<text x="336" y="386" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
+<text x="356" y="380" font-size="14" font-weight="600" class="fg">Controlla i permessi</text>
+<text x="356" y="399" font-size="12" class="muted">modo, regole, revisore, sandbox</text>
+<circle cx="336" cy="436" r="11" class="accent"/>
+<text x="336" y="440" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
+<text x="356" y="434" font-size="14" font-weight="600" class="fg">Esegue gli strumenti</text>
+<text x="356" y="453" font-size="12" class="muted">in parallelo, in un kernel JS se serve</text>
+<circle cx="336" cy="490" r="11" class="accent"/>
+<text x="336" y="494" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">5</text>
+<text x="356" y="488" font-size="14" font-weight="600" class="fg">Archivia gli output</text>
+<text x="356" y="507" font-size="12" class="muted">nella finestra resta un riferimento</text>
+<path d="M624 490 H634 V274 H626" class="line-accent" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#arrow-accent)"/>
+<rect x="724.5" y="208.5" width="235" height="329" rx="6" class="box"/>
+<path d="M725 248 V215 Q725 209 731 209 H953 Q959 209 959 215 V248 Z" class="head"/>
+<line x1="724" y1="248.5" x2="960" y2="248.5" class="rule"/>
+<text x="740" y="233" font-size="14" font-weight="600" class="fg">Strumenti</text>
+<circle cx="743" cy="274" r="2.5" class="success"/>
+<text x="754" y="278" font-size="12.5" class="fg">file, shell, git</text>
+<circle cx="743" cy="298" r="2.5" class="success"/>
+<text x="754" y="302" font-size="12.5" class="fg">web, browser, desktop</text>
+<circle cx="743" cy="322" r="2.5" class="success"/>
+<text x="754" y="326" font-size="12.5" class="fg">memoria, code map, vault</text>
+<circle cx="743" cy="346" r="2.5" class="success"/>
+<text x="754" y="350" font-size="12.5" class="fg">piano, team, sub-agenti</text>
+<line x1="740" y1="386.5" x2="944" y2="386.5" class="sep"/>
+<text x="740" y="412" font-size="13" font-weight="600" class="fg">Estensioni</text>
+<circle cx="743" cy="436" r="2.5" class="attention"/>
+<text x="754" y="440" font-size="12.5" class="fg">server MCP</text>
+<circle cx="743" cy="460" r="2.5" class="attention"/>
+<text x="754" y="464" font-size="12.5" class="fg">plugin, skill, hook</text>
+<path d="M302 358 L242 358" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<text x="272" y="350" font-size="11" class="muted" text-anchor="middle">richiesta</text>
+<path d="M242 384 L302 384" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<text x="272" y="402" font-size="11" class="accent" text-anchor="middle">stream</text>
+<path d="M658 358 L718 358" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<text x="688" y="350" font-size="11" class="muted mono" text-anchor="middle">resolve</text>
+<path d="M718 384 L658 384" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<text x="688" y="402" font-size="11" class="accent" text-anchor="middle">risultati</text>
+<text x="688" y="375" font-size="11" class="muted mono" text-anchor="middle">execute</text>
+<path d="M472 542 L472 568" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M488 568 L488 542" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="0.5" y="572.5" width="959" height="85" rx="6" class="box"/>
+<path d="M1 612 V579 Q1 573 7 573 H953 Q959 573 959 579 V612 Z" class="head"/>
+<line x1="0" y1="612.5" x2="960" y2="612.5" class="rule"/>
+<text x="16" y="597" font-size="14" font-weight="600" class="fg">Su disco, per progetto</text>
+<rect x="16" y="625" width="75" height="20" rx="10" class="canvas"/>
+<rect x="16" y="625" width="75" height="20" rx="10" class="label"/>
+<text x="53.5" y="639" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">sessioni</text>
+<rect x="99" y="625" width="67" height="20" rx="10" class="canvas"/>
+<rect x="99" y="625" width="67" height="20" rx="10" class="label"/>
+<text x="132.5" y="639" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">memory/</text>
+<rect x="174" y="625" width="75" height="20" rx="10" class="canvas"/>
+<rect x="174" y="625" width="75" height="20" rx="10" class="label"/>
+<text x="211.5" y="639" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">code map</text>
+<rect x="257" y="625" width="82" height="20" rx="10" class="canvas"/>
+<rect x="257" y="625" width="82" height="20" rx="10" class="label"/>
+<text x="298" y="639" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">.talosmem</text>
+<rect x="347" y="625" width="60" height="20" rx="10" class="canvas"/>
+<rect x="347" y="625" width="60" height="20" rx="10" class="label"/>
+<text x="377" y="639" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">vault/</text>
+<rect x="415" y="625" width="53" height="20" rx="10" class="canvas"/>
+<rect x="415" y="625" width="53" height="20" rx="10" class="label"/>
+<text x="441.5" y="639" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">piani</text>
+<rect x="476" y="625" width="126" height="20" rx="10" class="canvas"/>
+<rect x="476" y="625" width="126" height="20" rx="10" class="label"/>
+<text x="539" y="639" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">mappa strumenti</text>
+</svg>

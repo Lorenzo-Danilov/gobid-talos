@@ -31,6 +31,19 @@ Talos reads your code, plans the change, edits files, runs commands and checks t
 - **Remembers your project**: memories, code map and a private vault survive between sessions
 - **Fast and light**: first frame in ~11 ms, a single executable, zero runtime dependencies
 
+<p align="center">
+  <img src="assets/bench/position.en.svg" alt="Where Talos stands" width="100%">
+</p>
+
+<p align="center">
+  <a href="#get-started-in-one-minute">Get started in one minute</a> &middot;
+  <a href="#how-it-works">How it works</a> &middot;
+  <a href="#how-talos-remembers">How Talos remembers</a> &middot;
+  <a href="#agents-and-safety">Agents and safety</a> &middot;
+  <a href="#what-it-can-do">What it can do</a> &middot;
+  <a href="#benchmarks">Benchmarks</a>
+</p>
+
 ## Get started in one minute
 
 **1. Install**
@@ -119,6 +132,30 @@ talos --doctor                 # check providers, model and sessions
 
 </details>
 
+## How it works
+
+Talos is written from scratch in TypeScript with zero runtime dependencies. One agent loop serves every interface, speaks to any model and reaches its tools through a single, small protocol. Everything it learns about a project lives on disk, so the model's window stays small.
+
+<p align="center">
+  <img src="assets/architecture/overview.en.svg" alt="How it works" width="100%">
+</p>
+
+### A turn built for the prompt cache
+
+<p align="center">
+  <img src="assets/architecture/turn.en.svg" alt="A turn built for the prompt cache" width="100%">
+</p>
+
+Providers charge cached tokens at a fraction of the price (a tenth on Anthropic), but only while the start of the request stays identical. Talos keeps that prefix byte-for-byte stable and moves everything that changes to the end, so long sessions are mostly read from the cache. Together with archived tool outputs, this is where the 2.8x saving in the benchmarks comes from.
+
+### Tools on demand
+
+<p align="center">
+  <img src="assets/architecture/tools.en.svg" alt="Tools on demand" width="100%">
+</p>
+
+Most agents put every tool schema in the prompt, and every MCP server makes it longer. Talos sends only `resolve` and `execute`: the model looks up the tools it needs, by capability, by name or by direction on the tool map, receives their exact contracts and runs them one at a time or inside a short JavaScript program. Adding a hundred tools does not add a single token to the prompt.
+
 ## How Talos remembers
 
 <p align="center">
@@ -140,15 +177,23 @@ Recall and code map search do not scan text files: they query a graph saved in `
   <img src="assets/memory/talosmem.en.svg" alt="Inside a .talosmem file" width="100%">
 </p>
 
-## What it can do
+## Agents and safety
 
-| | |
-|---|---|
-| **Models** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, any OpenAI-compatible endpoint; sign in with Claude Code, Codex or ChatGPT |
-| **Agents** | sub-agents and teams with mailboxes, isolated git worktrees, workflows, live task board (`/todo`) |
-| **Extensions** | MCP servers, plugins, skills and hooks, compatible with Claude Code and Codex packages |
-| **Safety** | six permission modes, sandbox with network filter, secret scan on commits, vault |
-| **Interfaces** | terminal UI in English, Italian, Spanish and German; [VS Code extension](editors/vscode/README.md) (also Cursor); SDK, RPC, HTTP/WebSocket backend, `/remote` |
+### Agents in parallel
+
+<p align="center">
+  <img src="assets/architecture/team.en.svg" alt="Agents in parallel" width="100%">
+</p>
+
+Ask for several agents and Talos creates one collaborator per workstream, each with its own context, model and, if you want, its own git worktree. They share the task board, write to each other through mailboxes and report back; your session reviews and merges the result.
+
+### Safety in layers
+
+<p align="center">
+  <img src="assets/architecture/safety.en.svg" alt="Safety in layers" width="100%">
+</p>
+
+The permission mode decides how much Talos does on its own, but it is only the first layer. Rules, the reviewer model, the operating system sandbox, the vault and the commit check stay in force in every mode, including `bypassPermissions`.
 
 <details>
 <summary><b>Permission modes</b></summary>
@@ -168,6 +213,16 @@ Permission rules, sandbox, vault and the secret scan stay active in every mode.
 
 </details>
 
+## What it can do
+
+| | |
+|---|---|
+| **Models** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, any OpenAI-compatible endpoint; sign in with Claude Code, Codex or ChatGPT |
+| **Agents** | sub-agents and teams with mailboxes, isolated git worktrees, workflows, live task board (`/todo`) |
+| **Extensions** | MCP servers, plugins, skills and hooks, compatible with Claude Code and Codex packages |
+| **Safety** | six permission modes, sandbox with network filter, secret scan on commits, vault |
+| **Interfaces** | terminal UI in English, Italian, Spanish and German; [VS Code extension](editors/vscode/README.md) (also Cursor); SDK, RPC, HTTP/WebSocket backend, `/remote` |
+
 > [!TIP]
 > Many sessions open at once? Start them with `talos --thin`: each extra session then needs about 8 MB instead of 35-90 MB.
 
@@ -178,32 +233,16 @@ Permission rules, sandbox, vault and the secret scan stay active in every mode.
 
 ### At a glance
 
-Effective tokens are the geometric mean over the 5 token scenarios below, relative to Talos (1.00x); lower is better. Best value in bold. Details and caveats in the sections below.
-
 <p align="center">
-  <img src="assets/bench/position.en.svg" alt="Where Talos stands" width="92%">
+  <img src="assets/bench/summary.en.svg" alt="At a glance" width="100%">
 </p>
+
+<details>
+<summary><b>Tokens and prompt cache</b> · Claude Code 2.81x · OpenCode 1.06x</summary>
 
 <p align="center">
   <img src="assets/bench/tokens.en.svg" alt="Effective tokens per scenario" width="100%">
 </p>
-
-<p align="center">
-  <img src="assets/bench/startup.en.svg" alt="First frame" width="49%">
-  <img src="assets/bench/memory.en.svg" alt="Each extra session" width="49%">
-</p>
-
-| Harness | Effective tokens vs Talos | First frame | Each extra session |
-|---|---:|---:|---:|
-| Talos | **1.00x** | **10.6 ms** | 34.6 MB |
-| Claude Code | 2.81x | 272.0 ms | - |
-| OpenCode | 1.06x | 700.6 ms | - |
-| jcode | - | 22.2 ms | 9.5 MB _(client only, not comparable)_ |
-
-<details>
-<summary><b>All results, details and how to reproduce</b></summary>
-
-### Tokens and prompt cache
 
 **3 turns**
 
@@ -257,7 +296,14 @@ Same scenario for every harness: 16 turns with one shell call each, mock Anthrop
 
 Effective tokens = uncached + 1.25 x cache writes (2 x with 1 h TTL) + 0.1 x cache reads, the Anthropic price ratios. Tokens are estimated as UTF-8 bytes / 4, identical for all harnesses.
 
-### Startup and memory
+</details>
+
+<details>
+<summary><b>Startup and memory</b> · Talos 10.6 ms · Claude Code 272.0 ms</summary>
+
+<p align="center">
+  <img src="assets/bench/startup.en.svg" alt="First frame" width="70%">
+</p>
 
 Interactive launches in a 120x40 pseudo-terminal: first frame is the first visible character, first typed input is when typed text is drawn by the app.
 
@@ -272,13 +318,16 @@ Interactive launches in a 120x40 pseudo-terminal: first frame is the first visib
 
 Talos's first frame is a placeholder drawn before the app is loaded; keys typed meanwhile are shown and handed to the TUI. Time until the full TUI is ready is not measured yet.
 
-### Quality: Terminal-Bench 2.0 (indicative estimate)
+</details>
 
-Indicative estimate: 10 Terminal-Bench 2.0 tasks (the first ones in the dataset) run with Harbor, 1 attempt each, model claude-opus-5-5 on a Claude subscription. A task counts as solved only if its verifier passes; a timeout counts as not solved. With so few tasks the uncertainty is wide: this is not comparable with the official leaderboard or with Artificial Analysis.
+<details>
+<summary><b>Quality: Terminal-Bench 2.0 (indicative estimate)</b> · Talos 7/10</summary>
 
 <p align="center">
-  <img src="assets/bench/quality.en.svg" alt="Terminal-Bench 2.0: tasks solved" width="60%">
+  <img src="assets/bench/quality.en.svg" alt="Terminal-Bench 2.0: tasks solved" width="70%">
 </p>
+
+Indicative estimate: 10 Terminal-Bench 2.0 tasks (the first ones in the dataset) run with Harbor, 1 attempt each, model claude-opus-5-5 on a Claude subscription. A task counts as solved only if its verifier passes; a timeout counts as not solved. With so few tasks the uncertainty is wide: this is not comparable with the official leaderboard or with Artificial Analysis.
 
 | Harness | Version | Solved | Agent time |
 |---|---|---:|---:|
@@ -297,7 +346,14 @@ Indicative estimate: 10 Terminal-Bench 2.0 tasks (the first ones in the dataset)
 | chess-best-move | passed |
 | circuit-fibsqrt | passed |
 
-### Memory per session
+</details>
+
+<details>
+<summary><b>Memory per session</b> · Talos --thin 8.2 MB</summary>
+
+<p align="center">
+  <img src="assets/bench/memory.en.svg" alt="Each extra session" width="70%">
+</p>
 
 Sum of the PSS of every process the sessions start, 1 to 3 sessions, median of 3. For jcode only the client is counted (its server does not start here), so it is not comparable: jcode.sh claims about 10.4 MB per extra session.
 
@@ -309,7 +365,14 @@ Sum of the PSS of every process the sessions start, 1 to 3 sessions, median of 3
 | Talos (--thin) | 70.2 MB | 8.2 MB | 2 |
 | jcode _(client only, not comparable)_ | 66.8 MB | 9.5 MB | 2 |
 
-### Mermaid rendering
+</details>
+
+<details>
+<summary><b>Mermaid rendering</b> · Talos SVG 0.14 ms · mmdr binary 87.2 ms</summary>
+
+<p align="center">
+  <img src="assets/bench/mermaid.en.svg" alt="Mermaid rendering" width="100%">
+</p>
 
 Milliseconds per render inside the same process, mean of 200 (node v24.19.0). mmdr library values are its published Criterion numbers; the mmdr binary includes process startup. Talos covers 4 diagram types, mmdr 23.
 
@@ -357,7 +420,14 @@ Milliseconds per render inside the same process, mean of 200 (node v24.19.0). mm
 | state_medium | 0.083 ms | 0.099 ms | - | 8.3 ms |
 | state_tiny | 0.013 ms | 0.013 ms | - | 4.7 ms |
 
-### Code search for agents
+</details>
+
+<details>
+<summary><b>Code search for agents</b> · grep 6.0 ms</summary>
+
+<p align="center">
+  <img src="assets/bench/search.en.svg" alt="Code search for agents" width="100%">
+</p>
 
 Repository of 1615 files, mean of 20, bun 1.4.2. Talos runs inside the agent process after the background vocabulary build; agentgrep and rg are external processes, so their time includes process startup.
 
@@ -374,6 +444,20 @@ Repository of 1615 files, mean of 20, node v24.19.0. Talos runs inside the agent
 | grep | 11.68 ms | 64.2 ms | 18.5 ms | 12.6 ms |
 | find | 20.71 ms | 122.3 ms | 17.6 ms | - |
 | outline | 0.12 ms | 0.5 ms | 4.6 ms | - |
+
+</details>
+
+<details>
+<summary><b>Summary table, machine and how to reproduce</b></summary>
+
+Effective tokens are the geometric mean over the 5 token scenarios below, relative to Talos (1.00x); lower is better. Best value in bold. Details and caveats in the sections below.
+
+| Harness | Effective tokens vs Talos | First frame | Each extra session |
+|---|---:|---:|---:|
+| Talos | **1.00x** | **10.6 ms** | 34.6 MB |
+| Claude Code | 2.81x | 272.0 ms | - |
+| OpenCode | 1.06x | 700.6 ms | - |
+| jcode | - | 22.2 ms | 9.5 MB _(client only, not comparable)_ |
 
 Machine: AMD Ryzen 5 7530U with Radeon Graphics, linux 6.18.33.2-microsoft-standard-WSL2 · Measured 2026-12-09
 

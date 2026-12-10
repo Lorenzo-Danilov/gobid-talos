@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 86 960 520" role="img" aria-label="Strumenti su richiesta">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect y="86" width="960" height="520" rx="6" class="canvas"/>
+<rect x="0.5" y="86.5" width="539" height="519" rx="6" class="box"/>
+<path d="M1 126 V93 Q1 87 7 87 H533 Q539 87 539 93 V126 Z" class="head"/>
+<line x1="0" y1="126.5" x2="540" y2="126.5" class="rule"/>
+<text x="16" y="111" font-size="14" font-weight="600" class="fg">Centinaia di strumenti, un prompt minimo</text>
+<text x="16" y="152" font-size="11.5" font-weight="600" class="muted">nel prompt</text>
+<rect x="16" y="162" width="67" height="20" rx="10" class="canvas"/>
+<rect x="16" y="162" width="67" height="20" rx="10" class="label-accent"/>
+<text x="49.5" y="176" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">resolve</text>
+<rect x="91" y="162" width="67" height="20" rx="10" class="canvas"/>
+<rect x="91" y="162" width="67" height="20" rx="10" class="label-accent"/>
+<text x="124.5" y="176" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">execute</text>
+<rect x="166" y="162" width="177" height="20" rx="10" class="canvas"/>
+<rect x="166" y="162" width="177" height="20" rx="10" class="label-accent"/>
+<text x="254.5" y="176" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">pochi strumenti nativi</text>
+<text x="16" y="204" font-size="11.5" font-weight="600" class="muted">fuori dal prompt</text>
+<rect x="16" y="214" width="75" height="20" rx="10" class="canvas"/>
+<rect x="16" y="214" width="75" height="20" rx="10" class="label"/>
+<text x="53.5" y="228" font-size="12" font-weight="500" class="muted" text-anchor="middle">integrati</text>
+<rect x="99" y="214" width="36" height="20" rx="10" class="canvas"/>
+<rect x="99" y="214" width="36" height="20" rx="10" class="label"/>
+<text x="117" y="228" font-size="12" font-weight="500" class="muted" text-anchor="middle">MCP</text>
+<rect x="143" y="214" width="56" height="20" rx="10" class="canvas"/>
+<rect x="143" y="214" width="56" height="20" rx="10" class="label"/>
+<text x="171" y="228" font-size="12" font-weight="500" class="muted" text-anchor="middle">plugin</text>
+<rect x="207" y="214" width="82" height="20" rx="10" class="canvas"/>
+<rect x="207" y="214" width="82" height="20" rx="10" class="label"/>
+<text x="248" y="228" font-size="12" font-weight="500" class="muted" text-anchor="middle">estensioni</text>
+<rect x="16.5" y="262.5" width="507" height="67" rx="6" class="box"/>
+<circle cx="42" cy="288" r="11" class="accent"/>
+<text x="42" y="292" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">1</text>
+<text x="62" y="293" font-size="14.5" font-weight="600" class="fg mono">resolve</text>
+<text x="62" y="314" font-size="12.5" class="muted">il modello chiede per capacità, nome o angolo sulla mappa</text>
+<path d="M42 332 L42 346" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="16.5" y="348.5" width="507" height="67" rx="6" class="box"/>
+<circle cx="42" cy="374" r="11" class="accent"/>
+<text x="42" y="378" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
+<text x="62" y="379" font-size="14.5" font-weight="600" class="fg">contratti + revisione</text>
+<text x="62" y="400" font-size="12.5" class="muted">schemi di input esatti, solo per gli strumenti che servono</text>
+<path d="M42 418 L42 432" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="16.5" y="434.5" width="507" height="67" rx="6" class="box"/>
+<circle cx="42" cy="460" r="11" class="accent"/>
+<text x="42" y="464" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
+<text x="62" y="465" font-size="14.5" font-weight="600" class="fg mono">execute</text>
+<text x="62" y="486" font-size="12.5" class="muted">call: uno strumento · program: JavaScript asincrono con più</text>
+<text x="62" y="503" font-size="12.5" class="muted">strumenti</text>
+<path d="M42 504 L42 518" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="16.5" y="520.5" width="507" height="67" rx="6" class="box"/>
+<circle cx="42" cy="546" r="11" class="accent"/>
+<text x="42" y="550" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
+<text x="62" y="551" font-size="14.5" font-weight="600" class="fg">risultato</text>
+<text x="62" y="572" font-size="12.5" class="muted">gli output grandi si archiviano e si sfogliano con output_page</text>
+<rect x="556.5" y="86.5" width="403" height="519" rx="6" class="box"/>
+<path d="M557 126 V93 Q557 87 563 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="556" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<text x="572" y="111" font-size="14" font-weight="600" class="fg">Mappa degli strumenti</text>
+<text x="944" y="111" font-size="12" class="muted" text-anchor="end">17 assi</text>
+<circle cx="758" cy="322" r="124" class="topic"/>
+<circle cx="758" cy="322" r="62" fill="none" class="line" stroke-opacity="0.35"/>
+<line x1="758" y1="322" x2="758.0" y2="198.0" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="802.8" y2="206.4" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="841.5" y2="230.4" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="869.0" y2="266.7" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="881.5" y2="310.6" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="877.3" y2="355.9" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="857.0" y2="396.7" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="823.3" y2="427.4" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="780.8" y2="443.9" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="735.2" y2="443.9" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="692.7" y2="427.4" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="659.0" y2="396.7" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="638.7" y2="355.9" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="634.5" y2="310.6" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="647.0" y2="266.7" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="674.5" y2="230.4" class="line" stroke-opacity="0.3"/>
+<line x1="758" y1="322" x2="713.2" y2="206.4" class="line" stroke-opacity="0.3"/>
+<text x="758.0" y="188.0" font-size="11" class="muted" text-anchor="middle">lettura</text>
+<text x="851.0" y="224.0" font-size="11" class="muted">ricerca</text>
+<text x="895.4" y="313.3" font-size="11" class="muted">shell</text>
+<text x="890.7" y="363.8" font-size="11" class="muted">rete</text>
+<text x="732.6" y="461.7" font-size="11" class="muted" text-anchor="middle">memoria</text>
+<text x="620.6" y="313.3" font-size="11" class="muted" text-anchor="end">segreti</text>
+<text x="665.0" y="224.0" font-size="11" class="muted" text-anchor="end">codice</text>
+<path d="M758 322 L645.2 270.5 A124 124 0 0 1 746.2 198.6 Z" class="label-accent" fill-opacity="0.8" stroke-dasharray="4 3"/>
+<circle cx="845.9" cy="349.2" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="783.4" cy="387.2" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="724.4" cy="420.4" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="708.3" cy="351.9" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="663.2" cy="306.9" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="702.8" cy="269.7" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="724.8" cy="219.2" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="789.7" cy="283.4" r="5" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="683.1" cy="258.7" r="6" class="accent dot-ring" stroke-width="2"/>
+<circle cx="725.3" cy="264.7" r="6" class="accent dot-ring" stroke-width="2"/>
+<circle cx="728.7" cy="216.0" r="6" class="accent dot-ring" stroke-width="2"/>
+<circle cx="733.2" cy="290.6" r="6" class="accent dot-ring" stroke-width="2"/>
+<path d="M758 322 L689.5 225.9" class="line-accent" stroke-width="2" marker-end="url(#arrow-accent)"/>
+<rect x="668.5" y="480" width="75" height="20" rx="10" class="canvas"/>
+<rect x="668.5" y="480" width="75" height="20" rx="10" class="label-accent"/>
+<text x="706" y="494" font-size="12" font-weight="500" class="accent" text-anchor="middle">richiesta</text>
+<rect x="764.5" y="480" width="111" height="20" rx="10" class="canvas"/>
+<rect x="764.5" y="480" width="111" height="20" rx="10" class="label"/>
+<text x="820" y="494" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">max_angle 60°</text>
+<text x="572" y="532" font-size="12.5" class="muted">Ogni strumento ha una posizione su assi</text>
+<text x="572" y="551" font-size="12.5" class="muted">con un nome. Una richiesta è una direzione:</text>
+<text x="572" y="570" font-size="12.5" class="muted">tornano quelli nel cono, ordinati per cos θ.</text>
+</svg>

@@ -1,47 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="368" viewBox="0 0 960 368" role="img" aria-label="Tokens efectivos por escenario">
-<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:#768390}.title{font-size:15px;font-weight:600}.sub{font-size:12px}.label{font-size:13px}.value{font-size:12px;font-weight:600}.strong{font-weight:700}</style>
-<text class="title" x="0" y="18">Tokens efectivos por escenario</text>
-<text class="sub" x="960" y="18" text-anchor="end">menos es mejor</text>
-<line x1="0" y1="30" x2="960" y2="30" stroke="#768390" stroke-opacity="0.25"/>
-<rect x="0" y="42" width="12" height="12" rx="3" fill="#FEC426"/>
-<text class="label" x="18" y="53">Talos</text>
-<rect x="68" y="42" width="12" height="12" rx="3" fill="#D97757"/>
-<text class="label" x="86" y="53">Claude Code</text>
-<rect x="184" y="42" width="12" height="12" rx="3" fill="#4C8BF5"/>
-<text class="label" x="202" y="53">OpenCode</text>
-<text class="label" x="158" y="96" text-anchor="end">3 turnos</text>
-<rect x="170" y="70" width="87" height="12" rx="3" fill="#FEC426"/>
-<text class="value" x="263" y="80">13,0k</text>
-<rect x="170" y="86" width="262" height="12" rx="3" fill="#D97757"/>
-<text class="value" x="438" y="96">38,8k</text>
-<rect x="170" y="102" width="97" height="12" rx="3" fill="#4C8BF5"/>
-<text class="value" x="273" y="112">14,3k</text>
-<text class="label" x="158" y="158" text-anchor="end">8 turnos</text>
-<rect x="170" y="132" width="146" height="12" rx="3" fill="#FEC426"/>
-<text class="value" x="322" y="142">21,7k</text>
-<rect x="170" y="148" width="423" height="12" rx="3" fill="#D97757"/>
-<text class="value" x="599" y="158">62,7k</text>
-<rect x="170" y="164" width="156" height="12" rx="3" fill="#4C8BF5"/>
-<text class="value" x="332" y="174">23,2k</text>
-<text class="label" x="158" y="220" text-anchor="end">16 turnos</text>
-<rect x="170" y="194" width="248" height="12" rx="3" fill="#FEC426"/>
-<text class="value" x="424" y="204">36,8k</text>
-<rect x="170" y="210" width="696" height="12" rx="3" fill="#D97757"/>
-<text class="value" x="872" y="220">103,1k</text>
-<rect x="170" y="226" width="260" height="12" rx="3" fill="#4C8BF5"/>
-<text class="value" x="436" y="236">38,5k</text>
-<text class="label" x="158" y="282" text-anchor="end">8 turnos · realista</text>
-<rect x="170" y="256" width="157" height="12" rx="3" fill="#FEC426"/>
-<text class="value" x="333" y="266">23,2k</text>
-<rect x="170" y="272" width="432" height="12" rx="3" fill="#D97757"/>
-<text class="value" x="608" y="282">64,0k</text>
-<rect x="170" y="288" width="166" height="12" rx="3" fill="#4C8BF5"/>
-<text class="value" x="342" y="298">24,5k</text>
-<text class="label" x="158" y="344" text-anchor="end">16 turnos · realista</text>
-<rect x="170" y="318" width="275" height="12" rx="3" fill="#FEC426"/>
-<text class="value" x="451" y="328">40,8k</text>
-<rect x="170" y="334" width="720" height="12" rx="3" fill="#D97757"/>
-<text class="value" x="896" y="344">106,7k</text>
-<rect x="170" y="350" width="284" height="12" rx="3" fill="#4C8BF5"/>
-<text class="value" x="460" y="360">42,1k</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" viewBox="0 86 960 400" role="img" aria-label="Tokens efectivos por escenario">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect y="86" width="960" height="400" rx="6" class="canvas"/>
+<rect x="0.5" y="86.5" width="959" height="399" rx="6" class="box"/>
+<path d="M1 126 V93 Q1 87 7 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="0" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<text x="16" y="111" font-size="14" font-weight="600" class="fg">Tokens efectivos por escenario</text>
+<text x="944" y="111" font-size="12" class="muted" text-anchor="end">menos es mejor</text>
+<rect x="16" y="142" width="12" height="12" rx="3" fill="#FEC426"/>
+<text x="34" y="152" font-size="12.5" class="muted">Talos</text>
+<rect x="92.375" y="142" width="12" height="12" rx="3" fill="#D97757"/>
+<text x="110.375" y="152" font-size="12.5" class="muted">Claude Code</text>
+<rect x="210" y="142" width="12" height="12" rx="3" fill="#4C8BF5"/>
+<text x="228" y="152" font-size="12.5" class="muted">OpenCode</text>
+<text x="176" y="204" font-size="13" class="fg" text-anchor="end">3 turnos</text>
+<rect x="190" y="178" width="84" height="12" rx="3" fill="#FEC426"/>
+<text x="280" y="188" font-size="11.5" font-weight="600" class="fg">13,0k</text>
+<rect x="190" y="194" width="252" height="12" rx="3" fill="#D97757"/>
+<text x="448" y="204" font-size="11.5" font-weight="600" class="fg">38,8k</text>
+<rect x="190" y="210" width="93" height="12" rx="3" fill="#4C8BF5"/>
+<text x="289" y="220" font-size="11.5" font-weight="600" class="fg">14,3k</text>
+<text x="176" y="266" font-size="13" class="fg" text-anchor="end">8 turnos</text>
+<rect x="190" y="240" width="141" height="12" rx="3" fill="#FEC426"/>
+<text x="337" y="250" font-size="11.5" font-weight="600" class="fg">21,7k</text>
+<rect x="190" y="256" width="408" height="12" rx="3" fill="#D97757"/>
+<text x="604" y="266" font-size="11.5" font-weight="600" class="fg">62,7k</text>
+<rect x="190" y="272" width="151" height="12" rx="3" fill="#4C8BF5"/>
+<text x="347" y="282" font-size="11.5" font-weight="600" class="fg">23,2k</text>
+<text x="176" y="328" font-size="13" class="fg" text-anchor="end">16 turnos</text>
+<rect x="190" y="302" width="239" height="12" rx="3" fill="#FEC426"/>
+<text x="435" y="312" font-size="11.5" font-weight="600" class="fg">36,8k</text>
+<rect x="190" y="318" width="671" height="12" rx="3" fill="#D97757"/>
+<text x="867" y="328" font-size="11.5" font-weight="600" class="fg">103,1k</text>
+<rect x="190" y="334" width="250" height="12" rx="3" fill="#4C8BF5"/>
+<text x="446" y="344" font-size="11.5" font-weight="600" class="fg">38,5k</text>
+<text x="176" y="390" font-size="13" class="fg" text-anchor="end">8 turnos · realista</text>
+<rect x="190" y="364" width="151" height="12" rx="3" fill="#FEC426"/>
+<text x="347" y="374" font-size="11.5" font-weight="600" class="fg">23,2k</text>
+<rect x="190" y="380" width="416" height="12" rx="3" fill="#D97757"/>
+<text x="612" y="390" font-size="11.5" font-weight="600" class="fg">64,0k</text>
+<rect x="190" y="396" width="160" height="12" rx="3" fill="#4C8BF5"/>
+<text x="356" y="406" font-size="11.5" font-weight="600" class="fg">24,5k</text>
+<text x="176" y="452" font-size="13" class="fg" text-anchor="end">16 turnos · realista</text>
+<rect x="190" y="426" width="265" height="12" rx="3" fill="#FEC426"/>
+<text x="461" y="436" font-size="11.5" font-weight="600" class="fg">40,8k</text>
+<rect x="190" y="442" width="694" height="12" rx="3" fill="#D97757"/>
+<text x="890" y="452" font-size="11.5" font-weight="600" class="fg">106,7k</text>
+<rect x="190" y="458" width="274" height="12" rx="3" fill="#4C8BF5"/>
+<text x="470" y="468" font-size="11.5" font-weight="600" class="fg">42,1k</text>
 </svg>

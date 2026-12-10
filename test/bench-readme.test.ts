@@ -78,7 +78,8 @@ test("la sintesi confronta gli harness dai dati, con il migliore in grassetto", 
     startup: { harnesses: { talos: { firstFrameMs: 12 }, claude: { firstFrameMs: 281.5 }, jcode: { firstFrameMs: 24.7 } } },
     memory: { sessions: 3, rounds: 3, report: [{ target: "native", firstSessionMb: 83.8, extraPerSessionMb: 36.1 }, { target: "jcode", firstSessionMb: 28.6, extraPerSessionMb: 10.6 }] } };
   const out = renderReadme(readme, store, README_TEXT["README.md"]);
-  assert.ok(out.indexOf("### At a glance") < out.indexOf("### Tokens and prompt cache"));
+  assert.ok(out.indexOf("### At a glance") < out.indexOf("<summary><b>Tokens and prompt cache</b> · Claude Code 2.83x"));
+  assert.match(out, /<img src="assets\/bench\/summary\.en\.svg" alt="At a glance" width="100%">/);
   assert.match(out, /\| Talos \| \*\*1\.00x\*\* \| \*\*12\.0 ms\*\* \| 36\.1 MB \|/);
   assert.match(out, /\| Claude Code \| 2\.83x \| 281\.5 ms \| - \|/);
   assert.match(out, /\| OpenCode \| - \| - \| - \|/);
@@ -90,13 +91,13 @@ test("renderReadme: sezione qualita' Terminal-Bench con risolte e esito per atti
     harnesses: { talos: { version: "0.1.15", total: 2, solved: 1, errors: 0, perTask: { "a-task": { reward: 1, agentSeconds: 120 }, "b-task": { reward: 0, agentSeconds: 240 } } },
       claude: { version: "2.1.332", total: 2, solved: 0, errors: 1, perTask: { "a-task": { reward: 0, agentSeconds: 60, error: "AgentTimeoutError" }, "b-task": { reward: 0, agentSeconds: 180 } } } } };
   const out = renderReadme(readme.replace("## Contributing", "## Contribuire"), { quality }, README_TEXT["README.it.md"]);
-  assert.match(out, /### Qualita': Terminal-Bench 2\.0/);
+  assert.match(out, /<summary><b>Qualita': Terminal-Bench 2\.0 \(stima indicativa\)<\/b> · Talos 1\/2<\/summary>/);
   assert.match(out, /\| Talos \| 0\.1\.15 \| \*\*1\/2\*\* \| 3,0 min \|/);
   assert.match(out, /\| Claude Code \| 2\.1\.332 \| 0\/2 \| 2,0 min \|/);
   assert.match(out, /\| a-task \| risolta \| errore \|/);
   assert.match(out, /\| b-task \| non risolta \| non risolta \|/);
   assert.match(out, /> \*\*Stime indicative\.\*\*/);
   assert.match(out, /Stima indicativa: 2 attivita'/);
-  assert.match(out, /<img src="assets\/bench\/quality\.it\.svg" alt="Terminal-Bench 2\.0: attivita' risolte" width="60%">/);
+  assert.match(out, /<img src="assets\/bench\/quality\.it\.svg" alt="Terminal-Bench 2\.0: attivita' risolte" width="70%">/);
   assert.doesNotMatch(renderReadme(readme, {}, README_TEXT["README.md"]), /Terminal-Bench/);
 });

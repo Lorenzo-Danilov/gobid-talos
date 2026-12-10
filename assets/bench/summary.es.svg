@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="214" viewBox="0 86 960 214" role="img" aria-label="En resumen">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect y="86" width="960" height="214" rx="6" class="canvas"/>
+<rect x="0.5" y="86.5" width="227" height="213" rx="6" class="box"/>
+<path d="M1 126 V93 Q1 87 7 87 H221 Q227 87 227 93 V126 Z" class="head"/>
+<line x1="0" y1="126.5" x2="228" y2="126.5" class="rule"/>
+<text x="16" y="111" font-size="14" font-weight="600" class="fg">Coste en tokens</text>
+<text x="16" y="170" font-size="30" font-weight="600" class="fg">2,8x</text>
+<text x="16" y="192" font-size="12.5" class="muted">tokens efectivos menos que</text>
+<text x="16" y="209" font-size="12.5" class="muted">Claude Code, mismas tareas</text>
+<text x="16" y="238" font-size="11" class="muted">Talos</text>
+<rect x="90" y="230" width="25" height="9" rx="3" fill="#FEC426"/>
+<text x="121" y="238.5" font-size="11" font-weight="600" class="fg">1,00x</text>
+<text x="16" y="255" font-size="11" class="muted">OpenCode</text>
+<rect x="90" y="247" width="26" height="9" rx="3" fill="#4C8BF5"/>
+<text x="122" y="255.5" font-size="11" font-weight="600" class="fg">1,06x</text>
+<text x="16" y="272" font-size="11" class="muted">Claude Code</text>
+<rect x="90" y="264" width="70" height="9" rx="3" fill="#D97757"/>
+<text x="166" y="272.5" font-size="11" font-weight="600" class="fg">2,81x</text>
+<rect x="244.5" y="86.5" width="227" height="213" rx="6" class="box"/>
+<path d="M245 126 V93 Q245 87 251 87 H465 Q471 87 471 93 V126 Z" class="head"/>
+<line x1="244" y1="126.5" x2="472" y2="126.5" class="rule"/>
+<text x="260" y="111" font-size="14" font-weight="600" class="fg">Arranque</text>
+<text x="260" y="170" font-size="30" font-weight="600" class="fg">10,6 ms</text>
+<text x="260" y="192" font-size="12.5" class="muted">hasta el primer frame,</text>
+<text x="260" y="209" font-size="12.5" class="muted">binario nativo</text>
+<text x="260" y="238" font-size="11" class="muted">Talos</text>
+<rect x="334" y="230" width="2" height="9" rx="3" fill="#FEC426"/>
+<text x="342" y="238.5" font-size="11" font-weight="600" class="fg">11 ms</text>
+<text x="260" y="255" font-size="11" class="muted">jcode</text>
+<rect x="334" y="247" width="2" height="9" rx="3" fill="#3FB950"/>
+<text x="342" y="255.5" font-size="11" font-weight="600" class="fg">22 ms</text>
+<text x="260" y="272" font-size="11" class="muted">Claude Code</text>
+<rect x="334" y="264" width="27" height="9" rx="3" fill="#D97757"/>
+<text x="367" y="272.5" font-size="11" font-weight="600" class="fg">272 ms</text>
+<text x="260" y="289" font-size="11" class="muted">OpenCode</text>
+<rect x="334" y="281" width="70" height="9" rx="3" fill="#4C8BF5"/>
+<text x="410" y="289.5" font-size="11" font-weight="600" class="fg">701 ms</text>
+<rect x="488.5" y="86.5" width="227" height="213" rx="6" class="box"/>
+<path d="M489 126 V93 Q489 87 495 87 H709 Q715 87 715 93 V126 Z" class="head"/>
+<line x1="488" y1="126.5" x2="716" y2="126.5" class="rule"/>
+<text x="504" y="111" font-size="14" font-weight="600" class="fg">Memoria</text>
+<text x="504" y="170" font-size="30" font-weight="600" class="fg">8,2 MB</text>
+<text x="504" y="192" font-size="12.5" class="muted">por cada sesión extra con</text>
+<text x="504" y="209" font-size="12.5" class="muted">talos --thin</text>
+<text x="504" y="238" font-size="11" class="muted">--thin</text>
+<rect x="578" y="230" width="10" height="9" rx="3" fill="#FEC426"/>
+<text x="594" y="238.5" font-size="11" font-weight="600" class="fg">8 MB</text>
+<text x="504" y="255" font-size="11" class="muted">nativo</text>
+<rect x="578" y="247" width="44" height="9" rx="3" fill="#FEC426"/>
+<text x="628" y="255.5" font-size="11" font-weight="600" class="fg">35 MB</text>
+<text x="504" y="272" font-size="11" class="muted">Bun</text>
+<rect x="578" y="264" width="70" height="9" rx="3" fill="#FEC426"/>
+<text x="654" y="272.5" font-size="11" font-weight="600" class="fg">55 MB</text>
+<rect x="732.5" y="86.5" width="227" height="213" rx="6" class="box"/>
+<path d="M733 126 V93 Q733 87 739 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="732" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<text x="748" y="111" font-size="14" font-weight="600" class="fg">Calidad</text>
+<text x="748" y="170" font-size="30" font-weight="600" class="fg">7/10</text>
+<text x="748" y="192" font-size="12.5" class="muted">tareas de Terminal-Bench 2.0</text>
+<text x="748" y="209" font-size="12.5" class="muted">resueltas</text>
+<rect x="748" y="236" width="196" height="10" rx="5" class="track"/>
+<rect x="748" y="236" width="137" height="10" rx="5" fill="#FEC426"/>
+<text x="748" y="268" font-size="11" class="muted">orientativo: primeras 10 tareas, 1 intento</text>
+</svg>

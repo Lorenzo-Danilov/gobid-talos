@@ -250,17 +250,17 @@ const STYLE = [
   "</style>",
 ].join("\n");
 
-const escape = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const KIND_CLASS = ["attention", "success", "accent", "done", "neutral"];
+export const escape = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const KIND_CLASS = ["attention", "success", "accent", "done", "neutral"];
 
-function text(x, y, value, { size = 14, weight = 400, cls = "fg", anchor = "start", mono = false } = {}) {
+export function text(x, y, value, { size = 14, weight = 400, cls = "fg", anchor = "start", mono = false } = {}) {
   const classes = [cls, mono ? "mono" : ""].filter(Boolean).join(" ");
   return `<text x="${x}" y="${y}" font-size="${size}"${weight !== 400 ? ` font-weight="${weight}"` : ""} class="${classes}"${anchor !== "start" ? ` text-anchor="${anchor}"` : ""}>${escape(value)}</text>`;
 }
 
-const textWidth = (value, size, mono) => value.length * size * (mono ? 0.61 : 0.55);
+export const textWidth = (value, size, mono) => value.length * size * (mono ? 0.61 : 0.55);
 
-function label(x, y, value, { kind = "", anchor = "start", mono = false } = {}) {
+export function label(x, y, value, { kind = "", anchor = "start", mono = false } = {}) {
   const width = Math.round(textWidth(value, 12, mono) + 16);
   const left = anchor === "middle" ? x - width / 2 : x;
   const cls = kind ? `label-${kind}` : "label";
@@ -272,7 +272,7 @@ function label(x, y, value, { kind = "", anchor = "start", mono = false } = {}) 
   ].join("\n");
 }
 
-function box(x, y, w, h, title, { counter, note, noteMono = false } = {}) {
+export function box(x, y, w, h, title, { counter, note, noteMono = false } = {}) {
   const out = [
     `<rect x="${x + 0.5}" y="${y + 0.5}" width="${w - 1}" height="${h - 1}" rx="6" class="box"/>`,
     `<path d="M${x + 1} ${y + 40} V${y + 7} Q${x + 1} ${y + 1} ${x + 7} ${y + 1} H${x + w - 7} Q${x + w - 1} ${y + 1} ${x + w - 1} ${y + 7} V${y + 40} Z" class="head"/>`,
@@ -288,13 +288,13 @@ function box(x, y, w, h, title, { counter, note, noteMono = false } = {}) {
   return out.join("\n");
 }
 
-function folder(x, y, cls) {
+export function folder(x, y, cls) {
   return `<path d="M${x} ${y + 2.5} q0 -1.5 1.5 -1.5 h4 l1.5 2 h7.5 q1.5 0 1.5 1.5 v8 q0 1.5 -1.5 1.5 h-13 q-1.5 0 -1.5 -1.5 z" class="${cls}"/>`;
 }
 
-const TOP = 86;
+export const TOP = 86;
 
-function page(width, height, title) {
+export function page(width, height, title) {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height - TOP}" viewBox="0 ${TOP} ${width} ${height - TOP}" role="img" aria-label="${escape(title)}">`,
     STYLE,
@@ -454,7 +454,7 @@ export function renderTalosmemDiagram(t) {
   return parts.join("\n") + "\n";
 }
 
-function wrap(value, max) {
+export function wrap(value, max) {
   const lines = [];
   for (const word of value.split(" ")) {
     const last = lines[lines.length - 1];
