@@ -116,6 +116,14 @@ The first time, `/login` connects a provider (API key or account sign-in) and `/
 
 Write what you need in plain words, for example *“add a dark mode toggle to the settings page and test it”*. Talos explores the code, shows a plan when the task is large, edits and verifies. Type `/` to see every command.
 
+<p align="center">
+  <img src="assets/terminal/session.en.svg" alt="A task in the Talos terminal" width="100%">
+</p>
+
+<p align="center">
+  <img src="assets/terminal/commands.en.svg" alt="The / command menu" width="100%">
+</p>
+
 <details>
 <summary><b>More ways to start</b></summary>
 

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="488.4" viewBox="0 0 960 488.4" role="img" aria-label="talos — ~/my-project · Una tarea, de principio a fin" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" font-size="14">
+<rect x="0.5" y="0.5" width="959" height="487.4" rx="10" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M1 36 V11 Q1 1 11 1 H949 Q959 1 959 11 V36 Z" fill="#F6F8FA"/>
+<line x1="0" y1="36.5" x2="960" y2="36.5" stroke="#D0D7DE"/>
+<circle cx="20" cy="18" r="6" fill="#FF5F57"/>
+<circle cx="38" cy="18" r="6" fill="#FEBC2E"/>
+<circle cx="56" cy="18" r="6" fill="#28C840"/>
+<text x="480" y="22" text-anchor="middle" font-size="12.5" fill="#59636E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">talos — ~/my-project · Una tarea, de principio a fin</text>
+<rect x="14" y="48" width="932" height="28" fill="#F0F1F3"/>
+<text x="22" y="66" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">› </tspan><tspan fill="#1F2328">añade un interruptor de modo oscuro a la página de ajustes y pruébalo</tspan></text>
+<text x="22" y="110" xml:space="preserve"><tspan fill="#0969DA" font-weight="700">● </tspan><tspan fill="#1F2328" font-weight="700">Plan · 3 tareas</tspan></text>
+<text x="38.8" y="132" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">✓ </tspan><tspan fill="#59636E">T01 </tspan><tspan fill="#1F2328">Encontrar la página de ajustes y el store del tema</tspan></text>
+<text x="38.8" y="154" xml:space="preserve"><tspan fill="#9A6700" font-weight="700">● </tspan><tspan fill="#59636E">T02 </tspan><tspan fill="#1F2328">Añadir el interruptor y recordar la elección</tspan></text>
+<text x="38.8" y="176" xml:space="preserve"><tspan fill="#818B98" font-weight="700">○ </tspan><tspan fill="#59636E">T03 </tspan><tspan fill="#59636E">Probar en modo claro y oscuro</tspan></text>
+<text x="22" y="211.2" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">⏺ </tspan><tspan fill="#1F2328" font-weight="700">read_file</tspan><tspan fill="#59636E"> src/settings/page.tsx</tspan></text>
+<text x="22" y="233.2" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">⏺ </tspan><tspan fill="#1F2328" font-weight="700">edit_file</tspan><tspan fill="#59636E"> src/settings/page.tsx</tspan><tspan fill="#1A7F37" font-weight="700">  +18</tspan><tspan fill="#CF222E" font-weight="700"> −2</tspan></text>
+<text x="22" y="255.2" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">⏺ </tspan><tspan fill="#1F2328" font-weight="700">edit_file</tspan><tspan fill="#59636E"> src/theme/store.ts</tspan><tspan fill="#1A7F37" font-weight="700">  +9</tspan><tspan fill="#CF222E" font-weight="700"> −1</tspan></text>
+<text x="22" y="277.2" xml:space="preserve"><tspan fill="#1A7F37" font-weight="700">⏺ </tspan><tspan fill="#1F2328" font-weight="700">bash</tspan><tspan fill="#59636E"> npm test -- settings</tspan><tspan fill="#1A7F37" font-weight="700">  ✓ 12 superadas</tspan></text>
+<text x="22" y="312.4" fill="#1F2328" xml:space="preserve">Añadí el interruptor Modo oscuro en Ajustes › Apariencia. La elección se</text>
+<text x="22" y="334.4" fill="#1F2328" xml:space="preserve">guarda en el store del tema y vuelve al arrancar; 12 pruebas superadas.</text>
+<rect x="14" y="366.4" width="932" height="54" fill="#F0F1F3"/>
+<text x="22" y="398.4" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">› </tspan><tspan fill="#1F2328"></tspan></text>
+<rect x="39.8" y="383.4" width="8.4" height="19" fill="none" stroke="#1F2328" stroke-width="1.4"/>
+<text x="22" y="446.4" xml:space="preserve"><tspan fill="#1F2328">claude-opus-5-5 · medium · </tspan><tspan fill="#1F2328" font-weight="700">[ Actividades 2/3 ]</tspan><tspan fill="#818B98"> Ctrl+G</tspan></text>
+<text x="938" y="446.4" fill="#1F2328" text-anchor="end" xml:space="preserve">Ctx~ act 31.4k (3%) · arc 48k</text>
+<rect x="22" y="455.4" width="75.60000000000001" height="20" fill="#24292F"/>
+<text x="22" y="470.4" fill="#FFFFFF" xml:space="preserve"> 1 shell </text>
+<text x="97.60000000000001" y="470.4" fill="#59636E" xml:space="preserve"> · Alt+B gestionar</text>
+</svg>

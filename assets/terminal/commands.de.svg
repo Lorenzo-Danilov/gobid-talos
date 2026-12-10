@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="350" viewBox="0 0 960 350" role="img" aria-label="talos — ~/my-project · Tippe / für alle Befehle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" font-size="14">
+<rect x="0.5" y="0.5" width="959" height="349" rx="10" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M1 36 V11 Q1 1 11 1 H949 Q959 1 959 11 V36 Z" fill="#F6F8FA"/>
+<line x1="0" y1="36.5" x2="960" y2="36.5" stroke="#D0D7DE"/>
+<circle cx="20" cy="18" r="6" fill="#FF5F57"/>
+<circle cx="38" cy="18" r="6" fill="#FEBC2E"/>
+<circle cx="56" cy="18" r="6" fill="#28C840"/>
+<text x="480" y="22" text-anchor="middle" font-size="12.5" fill="#59636E" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">talos — ~/my-project · Tippe / für alle Befehle</text>
+<rect x="14" y="52" width="932" height="22" fill="#D7E65C"/>
+<text x="22" y="68" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">› </tspan><tspan fill="#1F2328" font-weight="700">/model</tspan></text>
+<text x="248.8" y="68" fill="#1F2328" font-weight="700" xml:space="preserve">Modell wählen oder festlegen</text>
+<text x="22" y="90" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">  </tspan><tspan fill="#1F2328">/todo</tspan></text>
+<text x="248.8" y="90" fill="#1F2328" xml:space="preserve">Aufgabenliste: offen, laufend, erledigt und fehlgeschlagen; Ctrl+G</text>
+<text x="22" y="112" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">  </tspan><tspan fill="#1F2328">/rewind</tspan></text>
+<text x="248.8" y="112" fill="#1F2328" xml:space="preserve">Dateien und Unterhaltung aus einem Checkpoint wiederherstellen</text>
+<text x="22" y="134" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">  </tspan><tspan fill="#1F2328">/memory</tspan></text>
+<text x="248.8" y="134" fill="#1F2328" xml:space="preserve">Projektspeicher zeigen; open öffnet den Ordner</text>
+<text x="22" y="156" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">  </tspan><tspan fill="#1F2328">/voult</tspan></text>
+<text x="248.8" y="156" fill="#1F2328" xml:space="preserve">Geheime Variablen des Projekts</text>
+<text x="22" y="178" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">  </tspan><tspan fill="#1F2328">/collab</tspan></text>
+<text x="248.8" y="178" fill="#1F2328" xml:space="preserve">Parallele Aufgaben an Mitarbeiter vergeben</text>
+<text x="22" y="200" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">  </tspan><tspan fill="#1F2328">/permissions</tspan></text>
+<text x="248.8" y="200" fill="#1F2328" xml:space="preserve">Berechtigungsmodus, Bypass safe/risk und Regeln allow, ask, deny</text>
+<text x="22" y="222" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">  </tspan><tspan fill="#1F2328">/usage</tspan></text>
+<text x="248.8" y="222" fill="#1F2328" xml:space="preserve">Sitzungs-Tokens, Abo-Limits und Resets</text>
+<rect x="14" y="244" width="932" height="54" fill="#F0F1F3"/>
+<text x="22" y="276" xml:space="preserve"><tspan fill="#1F2328" font-weight="700">› </tspan><tspan fill="#1F2328">/</tspan></text>
+<rect x="48.2" y="261" width="8.4" height="19" fill="none" stroke="#1F2328" stroke-width="1.4"/>
+<text x="22" y="324" fill="#1F2328" xml:space="preserve">claude-opus-5-5 · medium</text>
+<text x="938" y="324" fill="#1F2328" text-anchor="end" xml:space="preserve">Ctx~ active 25.9k (3%) · model 1M · archive 23k</text>
+</svg>
