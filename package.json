@@ -9,7 +9,7 @@
   "homepage": "https://gobidgroup.com/talos",
   "type": "module",
   "bin": {
-    "talos": "./dist/index.js"
+    "talos": "dist/index.js"
   },
   "exports": {
     ".": "./dist/sdk.js"
