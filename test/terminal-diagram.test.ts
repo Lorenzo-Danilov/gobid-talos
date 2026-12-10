@@ -47,3 +47,17 @@ test("terminal diagram: il logo della schermata iniziale e' quello disegnato dal
   expect(svg).toContain("prefers-color-scheme:dark");
   expect(svg).toContain("/model  \u00b7  /resume  \u00b7  /help");
 });
+
+test("terminal diagram: sessione e menu animati in CSS, fermi e completi con movimento ridotto", () => {
+  for (const text of Object.values(TERMINAL_TEXT)) {
+    const session = renderSession(text), commands = renderCommands(text);
+    for (const svg of [session, commands]) {
+      expect(svg).toContain("prefers-reduced-motion:reduce");
+      expect(svg).not.toContain("<script");
+      expect(svg.match(/<g/g)?.length).toBe(svg.match(/<\/g>/g)?.length);
+    }
+    for (let step = 1; step <= 9; step++) expect(session).toContain(`class="a${step}"`);
+    expect(session).toContain("@keyframes type");
+    expect(commands).toContain("@keyframes pick");
+  }
+});

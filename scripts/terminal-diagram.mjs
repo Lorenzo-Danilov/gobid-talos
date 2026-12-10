@@ -136,25 +136,41 @@ function footer(parts, y, left, right) {
 }
 
 export function renderCommands(x) {
-  const height = BAR + 16 + x.commands.length * LINE + 16 + LINE * 2 + 10 + 18 + LINE + 12;
-  const parts = windowFrame(height, `talos — ~/my-project · ${x.commandsTitle}`);
-  let y = BAR + 16;
+  const body = [], top = BAR + 16, rows = x.commands.length;
+  const pick = `<rect x="${PAD - 8}" y="${top}" width="${W - 2 * PAD + 16}" height="${LINE}" style="fill:var(--pick)"/>` + t(PAD, top + 16, "\u203a", { weight: 700 });
+  const hops = Array.from({ length: rows }, (_, i) => { const at = 16 + i * 10; return `${at}%,${Math.min(at + 9.6, 96)}%{transform:translateY(${i * LINE}px)}`; }).join("");
+  const keys = `@keyframes pick{0%,16%{transform:translateY(0)}${hops}100%{transform:translateY(0)}}.pick{animation:pick ${CYCLE_COMMANDS}s linear infinite}`;
+  body.push(`<g class="a-menu">`, `<g class="pick">${pick}</g>`);
   x.commands.forEach(([name, desc], index) => {
-    if (index === 0) parts.push(`<rect x="${PAD - 8}" y="${y}" width="${W - 2 * PAD + 16}" height="${LINE}" fill="${C.pick}"/>`);
-    const bold = index === 0 ? 700 : 400;
-    parts.push(spans(PAD, y + 16, [[index === 0 ? "› " : "  ", C.fg, 700], [`/${name}`, C.fg, bold]]), t(PAD + 18 * CHAR, y + 16, desc.length > 70 ? desc.slice(0, 69) + "…" : desc, { weight: bold }));
-    y += LINE;
+    const y = top + index * LINE;
+    body.push(t(PAD + 2 * CHAR, y + 16, `/${name}`, { weight: 700 }), t(PAD + 18 * CHAR, y + 16, desc.length > 70 ? desc.slice(0, 69) + "\u2026" : desc));
   });
-  y = inputBox(parts, y + 16, "/");
-  footer(parts, y + 26, ["claude-opus-5-5 · medium"], "Ctx~ active 25.9k (3%) · model 1M · archive 23k");
-  parts.push("</svg>");
-  return parts.join("\n") + "\n";
+  body.push("</g>");
+  let y = top + rows * LINE + 16;
+  body.push(`<rect x="${PAD + 8}" y="${y - 6}" width="${W - 2 * PAD - 16}" height="${LINE * 2 + 6}" fill="${C.input}"/>`);
+  y += LINE + 2;
+  body.push(t(PAD + 6, y, "\u203a", { weight: 700 }), t(PAD + 3 * CHAR + 6, y, "/"),
+    `<rect class="blink" x="${PAD + 4 * CHAR + 6}" y="${y - 15}" width="${CHAR}" height="19" fill="none" stroke="${C.fg}" stroke-width="1.4"/>`);
+  y += LINE + 14;
+  body.push(t(PAD + 2 * CHAR, y, "claude-opus-5-5 \u00b7 medium"),
+    spans(W - PAD - 1, y, [["Ctx~ "], ["active 25.9k (3%)", C.ok], [" \u00b7 model 1M \u00b7 archive 23k"]]).replace("<text ", '<text text-anchor="end" '));
+  const height = y + 16;
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height - BAR}" viewBox="0 ${BAR} ${W} ${height - BAR}" role="img" aria-label="${escape(x.commandsTitle)}" font-family="${MONO}" font-size="14">`;
+  const style = `<style>${appear("a-menu", 8, CYCLE_COMMANDS)}${keys}${BLINK}${CALM}</style>`;
+  return [open, THEME_STYLE, style, ...body.map(themed), "</svg>"].join("\n") + "\n";
+}
+
+const CYCLE_SESSION = 16, CYCLE_COMMANDS = 10;
+const BLINK = "@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}.blink{animation:blink 1.1s step-end infinite}";
+const CALM = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}";
+export function appear(name, start, cycle, end = 96) {
+  return `@keyframes ${name}{0%,${(start - 0.5).toFixed(1)}%{opacity:0}${start}%,${end}%{opacity:1}100%{opacity:0}}.${name}{animation:${name} ${cycle}s linear infinite}`;
 }
 
 const THEME = { "#1F2328": "fg", "#59636E": "muted", "#818B98": "faint", "#F0F1F3": "input", "#F6F8FA": "bar", "#1A7F37": "ok", "#9A6700": "run", "#CF222E": "del", "#24292F": "chip", "#FFFFFF": "chipfg", "#57606A": "pill", "#BC4C00": "spin" };
 const THEME_STYLE = ["<style>",
-  "svg{--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00;--logo:#8C959F;--gold:#BF8700}",
-  "@media (prefers-color-scheme:dark){svg{--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E;--logo:#6E7681;--gold:#FEC426}}",
+  "svg{--pick:#D7E65C;--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00;--logo:#8C959F;--gold:#BF8700}",
+  "@media (prefers-color-scheme:dark){svg{--pick:#4B5A14;--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E;--logo:#6E7681;--gold:#FEC426}}",
   "</style>"].join("\n");
 const themed = svg => svg.replace(/(fill|stroke)="(#[0-9A-F]{6})"/g, (match, attr, hex) => THEME[hex] ? `style="${attr}:var(--${THEME[hex]})"` : match);
 
@@ -166,41 +182,53 @@ export function renderSession(x) {
   let y = BAR + 26;
   body.push(t(col(2), y, `GOBIDGROUP TALOS \u00b7 my-project`, { fill: C.muted }), t(W - PAD, y, x.mode, { fill: C.del, anchor: "end" }));
   y += LINE + 4;
-  body.push(`<rect x="${PAD - 2}" y="${y - 15}" width="${W - 2 * PAD + 4}" height="21" fill="${C.chip}"/>`, t(col(0), y, `\u203a ${x.prompt}`, { fill: "#FFFFFF" }));
+  const typed = x.prompt.length * CHAR + 4;
+  body.push(`<rect x="${PAD - 2}" y="${y - 15}" width="${W - 2 * PAD + 4}" height="21" fill="${C.chip}"/>`, t(col(0), y, `\u203a ${x.prompt}`, { fill: "#FFFFFF" }),
+    `<rect class="type" x="${col(2) + typed}" y="${y - 15}" width="${typed}" height="21" fill="${C.chip}"/>`);
+  const typing = `@keyframes type{0%{transform:translateX(-${typed}px)}14%,100%{transform:translateX(0)}}.type{animation:type ${CYCLE_SESSION}s steps(${x.prompt.length}) infinite}`;
   y += LINE;
-  body.push(t(col(2), y, `\u2514 ${x.refs} `, { fill: C.muted }));
+  body.push(`<g class="a1">`, t(col(2), y, `\u2514 ${x.refs} `, { fill: C.muted }));
   details(4 + x.refs.length + 1, y);
+  body.push("</g>");
   y += LINE * 2;
-  body.push(t(col(0), y, `\u2022 ${x.ops}`));
+  body.push(`<g class="a2">`, t(col(0), y, `\u2022 ${x.ops}`));
   const bash = (cmd, extra) => { y += LINE; body.push(spans(col(0), y, [["\u25cf  ", C.ok, 700], ["Bash", C.fg, 700], [`  ${cmd}`, C.muted]])); if (extra) details(9 + cmd.length + 1, y); };
   bash("rg -n 'theme' src/settings src/theme", false);
+  body.push("</g>", `<g class="a3">`);
   bash("sed -n 1,60p src/theme/store.ts", true);
+  body.push("</g>", `<g class="a4">`);
   y += LINE * 2;
   for (const line of x.say1) { body.push(t(col(0), y, line)); y += LINE; }
+  body.push("</g>");
+  let step = 5;
   const update = (file, note) => {
+    body.push(`<g class="a${step++}">`);
     y += LINE;
     body.push(spans(col(1), y, [["\u25b8 ", C.run, 700], ["Update ", C.fg, 700]]));
     chip(10, y, file);
     y += LINE;
-    body.push(t(col(1), y, `\u2514 ${x.verb}: ${file}${note ? ` (${note})` : ""}`, { fill: C.muted }));
+    body.push(t(col(1), y, `\u2514 ${x.verb}: ${file}${note ? ` (${note})` : ""}`, { fill: C.muted }), "</g>");
     y += LINE;
   };
   update("src/settings/page.tsx", x.changes);
   update("src/theme/store.ts", "");
   y += LINE;
-  body.push(spans(col(1), y, [["\u25cf  ", C.ok, 700], ["Bash", C.fg, 700], [`  shell12 \u00b7 ${x.completed} \u00b7 ${x.lines}  \u00b7  npm test -- settings`, C.muted]]));
+  body.push(`<g class="a7">`, spans(col(1), y, [["\u25cf  ", C.ok, 700], ["Bash", C.fg, 700], [`  shell12 \u00b7 ${x.completed} \u00b7 ${x.lines}  \u00b7  npm test -- settings`, C.muted]]));
   y += LINE;
-  body.push(`<rect x="${col(1)}" y="${y - 15}" width="3" height="20" fill="${C.muted}"/>`, spans(col(3), y, [[`\u2713 ${x.passed} `, C.ok, 700]]));
+  body.push("</g>", `<g class="a8">`, `<rect x="${col(1)}" y="${y - 15}" width="3" height="20" fill="${C.muted}"/>`, spans(col(3), y, [[`\u2713 ${x.passed} `, C.ok, 700]]));
   details(3 + x.passed.length + 3, y);
+  body.push("</g>", `<g class="a9">`);
   y += LINE * 2;
   for (const line of x.answer) { body.push(t(col(0), y, line)); y += LINE; }
+  body.push("</g>");
   y += 8;
-  body.push(`<rect x="${PAD - 2}" y="${y - 15}" width="${W - 2 * PAD + 4}" height="21" fill="${C.bar}"/>`,
-    spans(col(1), y, [["\u2733 ", "#BC4C00", 700], ["Surfing abstractions\u2026", C.muted]]), t(W - PAD - 4, y, `\u00b7 1m 12s \u00b7 9.4k ${x.tokens}`, { fill: C.muted, anchor: "end" }));
+  body.push(`<g class="spin">`, `<rect x="${PAD - 2}" y="${y - 15}" width="${W - 2 * PAD + 4}" height="21" fill="${C.bar}"/>`,
+    `<text class="star" x="${col(1)}" y="${y}" fill="#BC4C00" font-weight="700">\u2733</text>`, t(col(3), y, "Surfing abstractions\u2026", { fill: C.muted }),
+    t(W - PAD - 4, y, `\u00b7 1m 12s \u00b7 9.4k ${x.tokens}`, { fill: C.muted, anchor: "end" }), "</g>");
   y += LINE + 16;
   body.push(`<rect x="${PAD + 8}" y="${y - 6}" width="${W - 2 * PAD - 16}" height="${LINE * 2 + 6}" fill="${C.input}"/>`);
   y += LINE + 2;
-  body.push(`<rect x="${col(2) + 6}" y="${y - 15}" width="${CHAR}" height="19" fill="none" stroke="${C.fg}" stroke-width="1.4"/>`,
+  body.push(`<rect class="blink" x="${col(2) + 6}" y="${y - 15}" width="${CHAR}" height="19" fill="none" stroke="${C.fg}" stroke-width="1.4"/>`,
     t(col(0) + 6, y, "\u203a", { weight: 700 }), t(col(3) + 6, y, `${x.ask} \u00b7 ${x.usage}`, { fill: C.muted }));
   y += LINE + 14;
   body.push(t(col(2), y, "claude-opus-5-5 \u00b7 medium"),
@@ -209,7 +237,10 @@ export function renderSession(x) {
   body.push(t(col(2), y, x.queue, { fill: C.muted }));
   const height = y + 16;
   const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height - BAR}" viewBox="0 ${BAR} ${W} ${height - BAR}" role="img" aria-label="${escape(x.sessionTitle)}" font-family="${MONO}" font-size="14">`;
-  return [open, THEME_STYLE, ...body.map(themed), "</svg>"].join("\n") + "\n";
+  const steps = [16, 20, 25, 31, 39, 47, 55, 61, 69].map((at, index) => appear(`a${index + 1}`, at, CYCLE_SESSION)).join("");
+  const spin = `@keyframes spin{0%,15.5%{opacity:0}16%,68%{opacity:1}68.5%,100%{opacity:0}}.spin{animation:spin ${CYCLE_SESSION}s linear infinite}@keyframes star{0%,100%{opacity:1}50%{opacity:.25}}.star{animation:star .9s ease-in-out infinite}`;
+  const style = `<style>${typing}${steps}${spin}${BLINK}${CALM}</style>`;
+  return [open, THEME_STYLE, style, ...body.map(themed), "</svg>"].join("\n") + "\n";
 }
 
 export const HOME_LOGO = ["   ...                        ...", "   #####                    #####", "   ######..              ..######", "   ## +####..          ..####+ ##", "   ##  ######...    ...######  ##", "   ##   ########    ########   ##", "   ###. .#######....#######. .###", "    ############################", "    ############################", "  ################################", " .########++############+ .########", "###########...########...###########", "  .############++++++############.", " ##############      ##############", " ++++  #######        #######  ++++", "       ++#####        #####++", "         ##### ###### #####", "           ### +####+ ###", "           +###......###+", "              #######+", "               ++++++"];
