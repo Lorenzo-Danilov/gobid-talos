@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://gobidgroup.com"><img src="assets/branding/talos-screenshot.png" alt="GobidGroup Talos" width="100%"></a>
+  <a href="https://gobidgroup.com"><img src="assets/terminal/home.it.svg" alt="GobidGroup Talos" width="100%"></a>
 </p>
 
 <p align="center">

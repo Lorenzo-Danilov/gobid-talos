@@ -153,8 +153,8 @@ export function renderCommands(x) {
 
 const THEME = { "#1F2328": "fg", "#59636E": "muted", "#818B98": "faint", "#F0F1F3": "input", "#F6F8FA": "bar", "#1A7F37": "ok", "#9A6700": "run", "#CF222E": "del", "#24292F": "chip", "#FFFFFF": "chipfg", "#57606A": "pill", "#BC4C00": "spin" };
 const THEME_STYLE = ["<style>",
-  "svg{--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00}",
-  "@media (prefers-color-scheme:dark){svg{--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E}}",
+  "svg{--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00;--logo:#8C959F;--gold:#BF8700}",
+  "@media (prefers-color-scheme:dark){svg{--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E;--logo:#6E7681;--gold:#FEC426}}",
   "</style>"].join("\n");
 const themed = svg => svg.replace(/(fill|stroke)="(#[0-9A-F]{6})"/g, (match, attr, hex) => THEME[hex] ? `style="${attr}:var(--${THEME[hex]})"` : match);
 
@@ -212,10 +212,45 @@ export function renderSession(x) {
   return [open, THEME_STYLE, ...body.map(themed), "</svg>"].join("\n") + "\n";
 }
 
+export const HOME_LOGO = ["   ...                        ...", "   #####                    #####", "   ######..              ..######", "   ## +####..          ..####+ ##", "   ##  ######...    ...######  ##", "   ##   ########    ########   ##", "   ###. .#######....#######. .###", "    ############################", "    ############################", "  ################################", " .########++############+ .########", "###########...########...###########", "  .############++++++############.", " ##############      ##############", " ++++  #######        #######  ++++", "       ++#####        #####++", "         ##### ###### #####", "           ### +####+ ###", "           +###......###+", "              #######+", "               ++++++"];
+
+export function renderHome(x) {
+  const body = [];
+  const col = n => PAD + n * CHAR;
+  let y = BAR + 26;
+  body.push(t(col(2), y, "GOBIDGROUP TALOS \u00b7 my-project", { fill: C.muted }), t(W - PAD, y, x.mode, { fill: C.del, anchor: "end" }));
+  const size = 15, cell = 9.05, row = 18;
+  const logoW = Math.max(...HOME_LOGO.map(line => line.length)) * cell, left = (W - logoW) / 2;
+  const top = y + 46, bottom = top + HOME_LOGO.length * row;
+  body.push(`<defs><linearGradient id="sweep" gradientUnits="userSpaceOnUse" x1="${left - 160}" y1="${top}" x2="${left}" y2="${top + 110}">`,
+    `<stop offset="0" style="stop-color:var(--logo)"/><stop offset="0.42" style="stop-color:var(--logo)"/><stop offset="0.5" style="stop-color:var(--gold)"/><stop offset="0.58" style="stop-color:var(--logo)"/><stop offset="1" style="stop-color:var(--logo)"/>`,
+    `<animateTransform attributeName="gradientTransform" type="translate" values="-80 0;${logoW + 240} 0" dur="4.5s" repeatCount="indefinite"/></linearGradient></defs>`,
+    `<g font-size="${size}" fill="url(#sweep)">`);
+  HOME_LOGO.forEach((line, index) => body.push(`<text x="${left}" y="${top + index * row}" textLength="${(line.length * cell).toFixed(1)}" xml:space="preserve">${escape(line)}</text>`));
+  body.push("</g>");
+  y = bottom + 30;
+  body.push(t(W / 2, y, "GOBIDGROUP TALOS", { anchor: "middle" }));
+  y += LINE;
+  body.push(t(W / 2, y, "/model  \u00b7  /resume  \u00b7  /help", { fill: C.muted, anchor: "middle" }));
+  y += LINE * 2 + 6;
+  body.push(`<rect x="${PAD + 8}" y="${y - 6}" width="${W - 2 * PAD - 16}" height="${LINE * 2 + 6}" fill="${C.input}"/>`);
+  y += LINE + 2;
+  body.push(`<rect x="${col(2) + 6}" y="${y - 15}" width="${CHAR}" height="19" fill="none" stroke="${C.fg}" stroke-width="1.4"><animate attributeName="opacity" values="1;1;0;0" dur="1.1s" repeatCount="indefinite"/></rect>`,
+    t(col(0) + 6, y, "\u203a", { weight: 700 }), t(col(3) + 6, y, `${x.ask} \u00b7 ${x.usage}`, { fill: C.muted }));
+  y += LINE + 14;
+  body.push(t(col(2), y, "claude-opus-5-5 \u00b7 medium \u00b7 ~/my-project"),
+    spans(W - PAD - 1, y, [["Ctx~ "], ["active 18.2k (2%)", C.ok], [" \u00b7 model 1M \u00b7 archive 0"]]).replace("<text ", '<text text-anchor="end" '));
+  y += LINE;
+  body.push(t(col(2), y, x.queue, { fill: C.muted }));
+  const height = y + 16;
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height - BAR}" viewBox="0 ${BAR} ${W} ${height - BAR}" role="img" aria-label="GobidGroup Talos" font-family="${MONO}" font-size="14">`;
+  return [open, THEME_STYLE, ...body.map(themed), "</svg>"].join("\n") + "\n";
+}
+
 export const terminalDiagramPath = (name, lang) => join(root, "assets", "terminal", `${name}.${lang}.svg`);
 
 export function terminalFiles() {
-  return Object.entries(TERMINAL_TEXT).flatMap(([lang, x]) => [[terminalDiagramPath("session", lang), renderSession(x)], [terminalDiagramPath("commands", lang), renderCommands(x)]]);
+  return Object.entries(TERMINAL_TEXT).flatMap(([lang, x]) => [[terminalDiagramPath("home", lang), renderHome(x)], [terminalDiagramPath("session", lang), renderSession(x)], [terminalDiagramPath("commands", lang), renderCommands(x)]]);
 }
 
 function main() {

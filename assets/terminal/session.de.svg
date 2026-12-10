@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="658" viewBox="0 36 960 658" role="img" aria-label="Eine Aufgabe, von Anfang bis Ende" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace" font-size="14">
 <style>
-svg{--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00}
-@media (prefers-color-scheme:dark){svg{--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E}}
+svg{--fg:#1F2328;--muted:#59636E;--faint:#818B98;--input:#F0F1F3;--bar:#F6F8FA;--ok:#1A7F37;--run:#9A6700;--del:#CF222E;--chip:#24292F;--chipfg:#FFFFFF;--pill:#57606A;--spin:#BC4C00;--logo:#8C959F;--gold:#BF8700}
+@media (prefers-color-scheme:dark){svg{--fg:#E6EDF3;--muted:#9198A1;--faint:#6E7681;--input:#262C36;--bar:#161B22;--ok:#3FB950;--run:#D29922;--del:#F85149;--chip:#E6EDF3;--chipfg:#0D1117;--pill:#3D444D;--spin:#F0883E;--logo:#6E7681;--gold:#FEC426}}
 </style>
 <text x="37.5" y="62" style="fill:var(--muted)" xml:space="preserve">GOBIDGROUP TALOS · my-project</text>
 <text x="938" y="62" style="fill:var(--del)" text-anchor="end" xml:space="preserve">Berechtigungen umgehen</text>
