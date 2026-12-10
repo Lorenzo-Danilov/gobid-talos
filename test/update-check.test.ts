@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { parseCliArgs } from "../src/core/cli-args.js";
 import { checkForTalosUpdate, productionTagCandidates, shouldCheckForUpdate, taggedCommitIsOnBranch, updateFromRelease } from "../src/core/update-check.js";
 
-const api = "https://api.github.com/repos/GobidGroup/gobidgroup-talos";
+const api = "https://api.github.com/repos/Lorenzo-Danilov/gobid-talos";
 const tags = (...names: string[]) => names.map(name => ({ name }));
 
 const release = (tag_name: unknown) => ({ tag_name, draft: false, prerelease: false });
@@ -83,8 +83,8 @@ test("private repositories use the authenticated gh CLI when anonymous API acces
   });
   assert.equal(update?.version, "0.2.0");
   assert.deepEqual(calls, [
-    ["api", "--hostname", "github.com", "repos/GobidGroup/gobidgroup-talos/tags?per_page=100"],
-    ["api", "--hostname", "github.com", "repos/GobidGroup/gobidgroup-talos/compare/v0.2.0...Production"],
+    ["api", "--hostname", "github.com", "repos/Lorenzo-Danilov/gobid-talos/tags?per_page=100"],
+    ["api", "--hostname", "github.com", "repos/Lorenzo-Danilov/gobid-talos/compare/v0.2.0...Production"],
   ]);
 });
 

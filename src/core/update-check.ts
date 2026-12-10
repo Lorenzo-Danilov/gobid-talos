@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 
-export const TALOS_REPOSITORY = "GobidGroup/gobidgroup-talos";
+export const TALOS_REPOSITORY = "Lorenzo-Danilov/gobid-talos";
 export const TALOS_RELEASES_URL = `https://github.com/${TALOS_REPOSITORY}/releases`;
 export const TALOS_UPDATE_BRANCH = "Production";
 const GITHUB_API = "https://api.github.com/";

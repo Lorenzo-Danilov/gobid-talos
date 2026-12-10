@@ -8,7 +8,7 @@ import { installTalosUpdate } from "../src/core/self-update.js";
 import { runUpdateCommand, type UpdateCommand, type UpdateRunner } from "../src/core/update-process.js";
 
 const update = { currentVersion: "0.1.0", version: "0.2.0", tag: "v0.2.0" };
-const official = "https://github.com/GobidGroup/gobidgroup-talos.git";
+const official = "https://github.com/Lorenzo-Danilov/gobid-talos.git";
 const git = (cwd: string, ...args: string[]): string => execFileSync("git", [
   "-c", "user.name=Talos Update Test", "-c", "user.email=talos-update@example.invalid",
   "-c", "commit.gpgsign=false", ...args,
