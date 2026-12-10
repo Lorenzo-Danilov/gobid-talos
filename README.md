@@ -31,6 +31,15 @@ Talos reads your code, plans the change, edits files, runs commands and checks t
 - **Remembers your project**: memories, code map and a private vault survive between sessions
 - **Fast and light**: first frame in ~11 ms, a single executable, zero runtime dependencies
 
+<p align="center">
+  <a href="#get-started-in-one-minute">Get started in one minute</a> &middot;
+  <a href="#how-it-works">How it works</a> &middot;
+  <a href="#how-talos-remembers">How Talos remembers</a> &middot;
+  <a href="#agents-and-safety">Agents and safety</a> &middot;
+  <a href="#what-it-can-do">What it can do</a> &middot;
+  <a href="#benchmarks">Benchmarks</a>
+</p>
+
 ## Get started in one minute
 
 **1. Install**
@@ -119,6 +128,30 @@ talos --doctor                 # check providers, model and sessions
 
 </details>
 
+## How it works
+
+Talos is written from scratch in TypeScript with zero runtime dependencies. One agent loop serves every interface, speaks to any model and reaches its tools through a single, small protocol. Everything it learns about a project lives on disk, so the model's window stays small.
+
+<p align="center">
+  <img src="assets/architecture/overview.en.svg" alt="How it works" width="100%">
+</p>
+
+### A turn built for the prompt cache
+
+<p align="center">
+  <img src="assets/architecture/turn.en.svg" alt="A turn built for the prompt cache" width="100%">
+</p>
+
+Providers charge cached tokens at a fraction of the price (a tenth on Anthropic), but only while the start of the request stays identical. Talos keeps that prefix byte-for-byte stable and moves everything that changes to the end, so long sessions are mostly read from the cache. Together with archived tool outputs, this is where the 2.8x saving in the benchmarks comes from.
+
+### Tools on demand
+
+<p align="center">
+  <img src="assets/architecture/tools.en.svg" alt="Tools on demand" width="100%">
+</p>
+
+Most agents put every tool schema in the prompt, and every MCP server makes it longer. Talos sends only `resolve` and `execute`: the model looks up the tools it needs, by capability, by name or by direction on the tool map, receives their exact contracts and runs them one at a time or inside a short JavaScript program. Adding a hundred tools does not add a single token to the prompt.
+
 ## How Talos remembers
 
 <p align="center">
@@ -140,15 +173,23 @@ Recall and code map search do not scan text files: they query a graph saved in `
   <img src="assets/memory/talosmem.en.svg" alt="Inside a .talosmem file" width="100%">
 </p>
 
-## What it can do
+## Agents and safety
 
-| | |
-|---|---|
-| **Models** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, any OpenAI-compatible endpoint; sign in with Claude Code, Codex or ChatGPT |
-| **Agents** | sub-agents and teams with mailboxes, isolated git worktrees, workflows, live task board (`/todo`) |
-| **Extensions** | MCP servers, plugins, skills and hooks, compatible with Claude Code and Codex packages |
-| **Safety** | six permission modes, sandbox with network filter, secret scan on commits, vault |
-| **Interfaces** | terminal UI in English, Italian, Spanish and German; [VS Code extension](editors/vscode/README.md) (also Cursor); SDK, RPC, HTTP/WebSocket backend, `/remote` |
+### Agents in parallel
+
+<p align="center">
+  <img src="assets/architecture/team.en.svg" alt="Agents in parallel" width="100%">
+</p>
+
+Ask for several agents and Talos creates one collaborator per workstream, each with its own context, model and, if you want, its own git worktree. They share the task board, write to each other through mailboxes and report back; your session reviews and merges the result.
+
+### Safety in layers
+
+<p align="center">
+  <img src="assets/architecture/safety.en.svg" alt="Safety in layers" width="100%">
+</p>
+
+The permission mode decides how much Talos does on its own, but it is only the first layer. Rules, the reviewer model, the operating system sandbox, the vault and the commit check stay in force in every mode, including `bypassPermissions`.
 
 <details>
 <summary><b>Permission modes</b></summary>
@@ -167,6 +208,16 @@ Switch with `Shift+Tab`.
 Permission rules, sandbox, vault and the secret scan stay active in every mode.
 
 </details>
+
+## What it can do
+
+| | |
+|---|---|
+| **Models** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, any OpenAI-compatible endpoint; sign in with Claude Code, Codex or ChatGPT |
+| **Agents** | sub-agents and teams with mailboxes, isolated git worktrees, workflows, live task board (`/todo`) |
+| **Extensions** | MCP servers, plugins, skills and hooks, compatible with Claude Code and Codex packages |
+| **Safety** | six permission modes, sandbox with network filter, secret scan on commits, vault |
+| **Interfaces** | terminal UI in English, Italian, Spanish and German; [VS Code extension](editors/vscode/README.md) (also Cursor); SDK, RPC, HTTP/WebSocket backend, `/remote` |
 
 > [!TIP]
 > Many sessions open at once? Start them with `talos --thin`: each extra session then needs about 8 MB instead of 35-90 MB.

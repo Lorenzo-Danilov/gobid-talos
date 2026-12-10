@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 86 960 520" role="img" aria-label="Agentes en paralelo">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect y="86" width="960" height="520" rx="6" class="canvas"/>
+<rect x="260.5" y="86.5" width="439" height="175" rx="6" class="box"/>
+<path d="M261 126 V93 Q261 87 267 87 H693 Q699 87 699 93 V126 Z" class="head"/>
+<line x1="260" y1="126.5" x2="700" y2="126.5" class="rule"/>
+<text x="276" y="111" font-size="14" font-weight="600" class="fg">Tu sesión coordina</text>
+<text x="684" y="111" font-size="12" class="muted" text-anchor="end">tablero, revisión, merge</text>
+<circle cx="284" cy="152" r="5" class="success"/>
+<text x="298" y="157" font-size="12.5" font-weight="600" class="fg mono">T01</text>
+<text x="340" y="157" font-size="13" class="fg">endpoint API</text>
+<rect x="602" y="143" width="82" height="20" rx="10" class="canvas"/>
+<rect x="602" y="143" width="82" height="20" rx="10" class="label"/>
+<text x="643" y="157" font-size="12" font-weight="500" class="muted" text-anchor="middle">completada</text>
+<circle cx="284" cy="186" r="5" class="attention"/>
+<text x="298" y="191" font-size="12.5" font-weight="600" class="fg mono">T02</text>
+<text x="340" y="191" font-size="13" class="fg">formulario UI</text>
+<rect x="615" y="177" width="69" height="20" rx="10" class="canvas"/>
+<rect x="615" y="177" width="69" height="20" rx="10" class="label-attention"/>
+<text x="649.5" y="191" font-size="12" font-weight="500" class="attention" text-anchor="middle">en curso</text>
+<circle cx="284" cy="220" r="5" class="neutral"/>
+<text x="298" y="225" font-size="12.5" font-weight="600" class="fg mono">T03</text>
+<text x="340" y="225" font-size="13" class="fg">test end-to-end</text>
+<rect x="609" y="211" width="75" height="20" rx="10" class="canvas"/>
+<rect x="609" y="211" width="75" height="20" rx="10" class="label"/>
+<text x="646.5" y="225" font-size="12" font-weight="500" class="muted" text-anchor="middle">pendiente</text>
+<rect x="0.5" y="336.5" width="359" height="145" rx="6" class="box"/>
+<path d="M1 376 V343 Q1 337 7 337 H353 Q359 337 359 343 V376 Z" class="head"/>
+<line x1="0" y1="376.5" x2="360" y2="376.5" class="rule"/>
+<text x="16" y="361" font-size="14" font-weight="600" class="fg">Colaborador A</text>
+<text x="16" y="402" font-size="13" class="fg mono">área: src/api</text>
+<circle cx="19" cy="428" r="2.5" class="success"/>
+<text x="30" y="432" font-size="12.5" class="muted">contexto y modelo propios</text>
+<circle cx="19" cy="450" r="2.5" class="success"/>
+<text x="30" y="454" font-size="12.5" class="muted">git worktree talos/a</text>
+<rect x="600.5" y="336.5" width="359" height="145" rx="6" class="box"/>
+<path d="M601 376 V343 Q601 337 607 337 H953 Q959 337 959 343 V376 Z" class="head"/>
+<line x1="600" y1="376.5" x2="960" y2="376.5" class="rule"/>
+<text x="616" y="361" font-size="14" font-weight="600" class="fg">Colaborador B</text>
+<text x="616" y="402" font-size="13" class="fg mono">área: src/ui</text>
+<circle cx="619" cy="428" r="2.5" class="done"/>
+<text x="630" y="432" font-size="12.5" class="muted">contexto y modelo propios</text>
+<circle cx="619" cy="450" r="2.5" class="done"/>
+<text x="630" y="454" font-size="12.5" class="muted">git worktree talos/b</text>
+<path d="M300 266 C300 300 180 292 180 330" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M660 266 C660 300 780 292 780 330" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<rect x="85.5" y="300" width="97" height="20" rx="10" class="canvas"/>
+<rect x="85.5" y="300" width="97" height="20" rx="10" class="label"/>
+<text x="134" y="314" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">team_engage</text>
+<rect x="777.5" y="300" width="97" height="20" rx="10" class="canvas"/>
+<rect x="777.5" y="300" width="97" height="20" rx="10" class="label"/>
+<text x="826" y="314" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">team_engage</text>
+<rect x="422" y="383" width="116" height="52" rx="6" class="label-attention"/>
+<path d="M468 395 h24 v14 h-24 z M468 395 l12 8 l12 -8" fill="none" class="line" style="stroke:var(--attention)" stroke-width="1.4"/>
+<text x="480" y="427" font-size="12" font-weight="600" class="attention" text-anchor="middle">buzón</text>
+<path d="M366 399 L416 399" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<text x="391" y="391" font-size="11" class="accent mono" text-anchor="middle">team_say</text>
+<path d="M416 419 L366 419" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<text x="391" y="435" font-size="11" class="muted mono" text-anchor="middle">team_inbox</text>
+<path d="M594 399 L544 399" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<text x="569" y="391" font-size="11" class="accent mono" text-anchor="middle">team_say</text>
+<path d="M544 419 L594 419" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<text x="569" y="435" font-size="11" class="muted mono" text-anchor="middle">team_inbox</text>
+<path d="M240 332 C240 312 380 300 380 268" class="line-accent" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow-accent)"/>
+<path d="M720 332 C720 312 580 300 580 268" class="line-accent" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="431.5" y="288" width="97" height="20" rx="10" class="canvas"/>
+<rect x="431.5" y="288" width="97" height="20" rx="10" class="label-accent"/>
+<text x="480" y="302" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">team_report</text>
+<rect x="0.5" y="506.5" width="959" height="99" rx="6" class="box"/>
+<circle cx="19" cy="532" r="2.5" class="muted"/>
+<text x="30" y="536" font-size="13" class="fg">Áreas solapadas sin worktree se ejecutan una tras otra, nunca sobre los mismos archivos a la vez.</text>
+<circle cx="19" cy="556" r="2.5" class="muted"/>
+<text x="30" y="560" font-size="13" class="fg">Las shells en segundo plano despiertan la sesión al terminar: nadie hace polling.</text>
+<circle cx="19" cy="580" r="2.5" class="muted"/>
+<text x="30" y="584" font-size="13" class="fg">Otras sesiones de Talos en la misma carpeta se escriben con workspace_sessions.</text>
+</svg>

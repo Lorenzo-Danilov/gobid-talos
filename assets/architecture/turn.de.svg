@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="486" viewBox="0 86 960 486" role="img" aria-label="Eine Runde, gebaut für den Prompt-Cache">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect y="86" width="960" height="486" rx="6" class="canvas"/>
+<rect x="0.5" y="86.5" width="959" height="253" rx="6" class="box"/>
+<path d="M1 126 V93 Q1 87 7 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="0" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<text x="16" y="111" font-size="14" font-weight="600" class="fg">Was das Modell Runde für Runde erhält</text>
+<text x="16" y="162" font-size="12.5" class="muted">Runde 1</text>
+<rect x="90" y="150" width="854" height="16" rx="4" class="track" opacity="0.5"/>
+<rect x="90.0" y="150" width="220.0" height="16" rx="3" class="attention"/>
+<rect x="312.0" y="150" width="40.7" height="16" rx="3" class="done"/>
+<text x="16" y="196" font-size="12.5" class="muted">Runde 2</text>
+<rect x="90" y="184" width="854" height="16" rx="4" class="track" opacity="0.5"/>
+<rect x="90.0" y="184" width="262.7" height="16" rx="3" class="success"/>
+<rect x="354.7" y="184" width="117.6" height="16" rx="3" class="attention"/>
+<rect x="474.3" y="184" width="40.7" height="16" rx="3" class="done"/>
+<text x="16" y="230" font-size="12.5" class="muted">Runde 3</text>
+<rect x="90" y="218" width="854" height="16" rx="4" class="track" opacity="0.5"/>
+<rect x="90.0" y="218" width="382.3" height="16" rx="3" class="success"/>
+<rect x="474.3" y="218" width="134.6" height="16" rx="3" class="attention"/>
+<rect x="610.9" y="218" width="40.7" height="16" rx="3" class="done"/>
+<text x="16" y="264" font-size="12.5" class="muted">Runde 4</text>
+<rect x="90" y="252" width="854" height="16" rx="4" class="track" opacity="0.5"/>
+<rect x="90.0" y="252" width="518.9" height="16" rx="3" class="success"/>
+<rect x="610.9" y="252" width="100.5" height="16" rx="3" class="attention"/>
+<rect x="713.4" y="252" width="40.7" height="16" rx="3" class="done"/>
+<line x1="609.9" y1="142" x2="609.9" y2="282" class="line" stroke-dasharray="3 3"/>
+<rect x="16" y="302" width="12" height="12" rx="3" class="success"/>
+<text x="36" y="312" font-size="12.5" class="muted">aus dem Cache: ein Bruchteil des Preises</text>
+<rect x="341" y="302" width="12" height="12" rx="3" class="attention"/>
+<text x="361" y="312" font-size="12.5" class="muted">neue Tokens</text>
+<rect x="466.625" y="302" width="12" height="12" rx="3" class="done"/>
+<text x="486.625" y="312" font-size="12.5" class="muted">Live-Kontext: Ziel, Plan, Speicheränderungen</text>
+<rect x="0.5" y="362.5" width="471" height="95" rx="6" class="box"/>
+<circle cx="26" cy="390" r="11" class="success"/>
+<text x="26" y="394" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">1</text>
+<text x="46" y="395" font-size="14.5" font-weight="600" class="fg">Stabiler Präfix</text>
+<text x="16" y="424" font-size="12.5" class="muted">Systemprompt und die wenigen nativen Werkzeuge ändern sich in der</text>
+<text x="16" y="443" font-size="12.5" class="muted">Sitzung nicht: der Anbieter cacht sie einmal.</text>
+<rect x="488.5" y="362.5" width="471" height="95" rx="6" class="box"/>
+<circle cx="514" cy="390" r="11" class="done"/>
+<text x="514" y="394" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
+<text x="534" y="395" font-size="14.5" font-weight="600" class="fg">Live-Kontext kommt zuletzt</text>
+<text x="504" y="424" font-size="12.5" class="muted">Ziel, Plan und Speicheränderungen stehen hinter dem Cache-Punkt: ihr</text>
+<text x="504" y="443" font-size="12.5" class="muted">Update macht den Präfix nie ungültig.</text>
+<rect x="0.5" y="474.5" width="471" height="95" rx="6" class="box"/>
+<circle cx="26" cy="502" r="11" class="attention"/>
+<text x="26" y="506" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
+<text x="46" y="507" font-size="14.5" font-weight="600" class="fg">Der Verlauf wächst nur</text>
+<text x="16" y="536" font-size="12.5" class="muted">Alte Nachrichten werden nicht umgeschrieben. Große Ausgaben werden beim</text>
+<text x="16" y="555" font-size="12.5" class="muted">Auslagern zu kurzen Verweisen.</text>
+<rect x="488.5" y="474.5" width="471" height="95" rx="6" class="box"/>
+<circle cx="514" cy="502" r="11" class="accent"/>
+<text x="514" y="506" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
+<text x="534" y="507" font-size="14.5" font-weight="600" class="fg">Cache-Fehler werden erklärt</text>
+<text x="504" y="536" font-size="12.5" class="muted">Talos vergleicht jede Anfrage mit der vorigen und nennt den Grund:</text>
+<text x="504" y="555" font-size="12.5" class="muted">Modell, Werkzeuge oder Leerlauf.</text>
+</svg>

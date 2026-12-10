@@ -31,6 +31,15 @@ Talos liest deinen Code, plant die Änderung, bearbeitet Dateien, führt Befehle
 - **Merkt sich dein Projekt**: Erinnerungen, Code-Map und ein privater Tresor bleiben über Sitzungen erhalten
 - **Schnell und leicht**: erstes Bild nach ~11 ms, eine einzige Datei, keine Laufzeitabhängigkeiten
 
+<p align="center">
+  <a href="#in-einer-minute-starten">In einer Minute starten</a> &middot;
+  <a href="#wie-es-funktioniert">Wie es funktioniert</a> &middot;
+  <a href="#wie-talos-sich-erinnert">Wie Talos sich erinnert</a> &middot;
+  <a href="#agenten-und-sicherheit">Agenten und Sicherheit</a> &middot;
+  <a href="#was-es-kann">Was es kann</a> &middot;
+  <a href="#benchmarks">Benchmarks</a>
+</p>
+
 ## In einer Minute starten
 
 **1. Installieren**
@@ -119,6 +128,30 @@ talos --doctor                 # Provider, Modell und Sitzungen prüfen
 
 </details>
 
+## Wie es funktioniert
+
+Talos ist von Grund auf in TypeScript geschrieben, ohne Laufzeitabhängigkeiten. Eine einzige Agentenschleife bedient jede Oberfläche, spricht mit jedem Modell und erreicht ihre Werkzeuge über ein einziges, kleines Protokoll. Alles, was sie über ein Projekt lernt, liegt auf der Platte, deshalb bleibt das Modellfenster klein.
+
+<p align="center">
+  <img src="assets/architecture/overview.de.svg" alt="Wie es funktioniert" width="100%">
+</p>
+
+### Eine Runde, gebaut für den Prompt-Cache
+
+<p align="center">
+  <img src="assets/architecture/turn.de.svg" alt="Eine Runde, gebaut für den Prompt-Cache" width="100%">
+</p>
+
+Anbieter berechnen gecachte Tokens zu einem Bruchteil des Preises (bei Anthropic ein Zehntel), aber nur solange der Anfang der Anfrage identisch bleibt. Talos hält diesen Präfix Byte für Byte stabil und verschiebt alles, was sich ändert, ans Ende, sodass lange Sitzungen fast nur aus dem Cache lesen. Zusammen mit ausgelagerten Ausgaben kommt daher die 2,8-fache Ersparnis in den Benchmarks.
+
+### Werkzeuge auf Abruf
+
+<p align="center">
+  <img src="assets/architecture/tools.de.svg" alt="Werkzeuge auf Abruf" width="100%">
+</p>
+
+Viele Agenten legen das Schema jedes Werkzeugs in den Prompt, und jeder MCP-Server verlängert ihn. Talos sendet nur `resolve` und `execute`: das Modell sucht die nötigen Werkzeuge nach Fähigkeit, Name oder Richtung auf der Werkzeugkarte, erhält ihre genauen Verträge und führt sie einzeln oder in einem kurzen JavaScript-Programm aus. Hundert zusätzliche Werkzeuge kosten keinen einzigen Token im Prompt.
+
 ## Wie Talos sich erinnert
 
 <p align="center">
@@ -140,15 +173,23 @@ Recall und die Code-Map-Suche durchsuchen keine Textdateien: sie fragen einen Gr
   <img src="assets/memory/talosmem.de.svg" alt="Im Inneren einer .talosmem-Datei" width="100%">
 </p>
 
-## Was es kann
+## Agenten und Sicherheit
 
-| | |
-|---|---|
-| **Modelle** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, jeder OpenAI-kompatible Endpunkt; Anmeldung mit Claude Code, Codex oder ChatGPT |
-| **Agenten** | Sub-Agenten und Teams mit Postfächern, isolierte Git-Worktrees, Workflows, Live-Aufgabenplan (`/todo`) |
-| **Erweiterungen** | MCP-Server, Plugins, Skills und Hooks, kompatibel mit Paketen für Claude Code und Codex |
-| **Sicherheit** | sechs Berechtigungsmodi, Sandbox mit Netzwerkfilter, Geheimnisprüfung bei Commits, Tresor |
-| **Oberflächen** | Terminal-Oberfläche auf Deutsch, Englisch, Italienisch und Spanisch; [VS-Code-Erweiterung](editors/vscode/README.md) (auch Cursor); SDK, RPC, HTTP/WebSocket-Backend, `/remote` |
+### Agenten parallel
+
+<p align="center">
+  <img src="assets/architecture/team.de.svg" alt="Agenten parallel" width="100%">
+</p>
+
+Bittest du um mehrere Agenten, legt Talos pro Arbeitsstrang einen Mitarbeiter an, jeder mit eigenem Kontext, eigenem Modell und auf Wunsch eigenem git-Worktree. Sie teilen das Aufgabenboard, schreiben sich über Postfächer und berichten zurück; deine Sitzung prüft und führt das Ergebnis zusammen.
+
+### Sicherheit in Schichten
+
+<p align="center">
+  <img src="assets/architecture/safety.de.svg" alt="Sicherheit in Schichten" width="100%">
+</p>
+
+Der Berechtigungsmodus legt fest, wie viel Talos selbst tut, ist aber nur die erste Schicht. Regeln, Prüfmodell, Betriebssystem-Sandbox, Vault und Commit-Prüfung bleiben in jedem Modus aktiv, auch in `bypassPermissions`.
 
 <details>
 <summary><b>Berechtigungsmodi</b></summary>
@@ -167,6 +208,16 @@ Wechsel mit `Shift+Tab`.
 Berechtigungsregeln, Sandbox, Tresor und Geheimnisprüfung bleiben in jedem Modus aktiv.
 
 </details>
+
+## Was es kann
+
+| | |
+|---|---|
+| **Modelle** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, jeder OpenAI-kompatible Endpunkt; Anmeldung mit Claude Code, Codex oder ChatGPT |
+| **Agenten** | Sub-Agenten und Teams mit Postfächern, isolierte Git-Worktrees, Workflows, Live-Aufgabenplan (`/todo`) |
+| **Erweiterungen** | MCP-Server, Plugins, Skills und Hooks, kompatibel mit Paketen für Claude Code und Codex |
+| **Sicherheit** | sechs Berechtigungsmodi, Sandbox mit Netzwerkfilter, Geheimnisprüfung bei Commits, Tresor |
+| **Oberflächen** | Terminal-Oberfläche auf Deutsch, Englisch, Italienisch und Spanisch; [VS-Code-Erweiterung](editors/vscode/README.md) (auch Cursor); SDK, RPC, HTTP/WebSocket-Backend, `/remote` |
 
 > [!TIP]
 > Viele Sitzungen gleichzeitig? Starte sie mit `talos --thin`: jede weitere Sitzung braucht dann etwa 8 MB statt 35-90 MB.
