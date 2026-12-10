@@ -15,6 +15,16 @@ export const TERMINAL_TEXT = {
     commands: [["model", "Choose or set the model"], ["todo", "Task list: pending, running, completed and failed; Ctrl+G"], ["rewind", "Restore files and conversation from a checkpoint"],
       ["memory", "Show project memory; open opens the folder"], ["voult", "Project secret variables"], ["collab", "Assign parallel tasks to collaborators"],
       ["permissions", "Permission mode, bypass safe/risk and allow, ask, deny rules"], ["usage", "Session tokens, subscription limits and resets"]],
+    vaultTitle: "A secret, without the agent ever seeing it",
+    vPrompt: "deploy the app to staging",
+    vSay: ["The deploy needs the staging API key, which is not in the vault yet:", "I open the private panel, type it there, not in the chat."],
+    vTool: "Private secret",
+    vPanel: "Vault · my-project · 2/2 · Protected value for STAGING_API_KEY",
+    vHint: "Enter saves to vault · Esc cancel · the value is not sent to the agent",
+    vSaved: "saved: STAGING_API_KEY · the agent receives only the name",
+    vEnv: "vault: API_KEY ← STAGING_API_KEY",
+    vDeployed: "deployed to staging",
+    vAnswer: ["Deployed to staging. The key stays encrypted in the vault: commands get it as an", "environment variable and any echo is masked."],
     sessionTitle: "A task, start to finish",
     prompt: "add a dark mode toggle to the settings page and test it",
     mode: "Bypass permissions",
@@ -38,6 +48,16 @@ export const TERMINAL_TEXT = {
     commands: [["model", "Scegli o imposta il modello"], ["todo", "Lista delle attività: da fare, in corso, completate e fallite · Ctrl+G"], ["rewind", "Ripristina file e conversazione da un checkpoint"],
       ["memory", "Mostra la memoria del progetto; open apre la cartella"], ["voult", "Variabili segrete del progetto"], ["collab", "Assegna attività a collaboratori in parallelo"],
       ["permissions", "Modalità dei permessi, bypass sicuro/rischio e regole allow, ask, deny"], ["usage", "Token della sessione, quote dell'abbonamento e reset"]],
+    vaultTitle: "Un segreto, senza che l'agente lo veda mai",
+    vPrompt: "pubblica l'app su staging",
+    vSay: ["Il deploy richiede la API key di staging, che nel vault non c'è ancora:", "apro il pannello privato, la scrivi lì e non in chat."],
+    vTool: "Segreto privato",
+    vPanel: "Vault · my-project · 2/2 · Valore protetto di STAGING_API_KEY",
+    vHint: "Invio salva nel vault · Esc annulla · il valore non viene inviato all’agente",
+    vSaved: "salvato: STAGING_API_KEY · l'agente riceve solo il nome",
+    vEnv: "vault: API_KEY ← STAGING_API_KEY",
+    vDeployed: "pubblicata su staging",
+    vAnswer: ["Pubblicata su staging. La chiave resta cifrata nel vault: i comandi la ricevono come", "variabile d'ambiente e ogni eco viene mascherato."],
     sessionTitle: "Un'attività, dall'inizio alla fine",
     prompt: "aggiungi alla pagina impostazioni un interruttore per il tema scuro e provalo",
     mode: "Bypass permessi",
@@ -61,6 +81,16 @@ export const TERMINAL_TEXT = {
     commands: [["model", "Elige o establece el modelo"], ["todo", "Lista de tareas: pendientes, en curso, completadas y fallidas; Ctrl+G"], ["rewind", "Restaura archivos y conversación desde un checkpoint"],
       ["memory", "Muestra la memoria del proyecto; open abre la carpeta"], ["voult", "Variables secretas del proyecto"], ["collab", "Asigna tareas en paralelo a colaboradores"],
       ["permissions", "Modo de permisos, bypass safe/risk y reglas allow, ask, deny"], ["usage", "Tokens de la sesión, límites de la suscripción y reinicios"]],
+    vaultTitle: "Un secreto, sin que el agente lo vea nunca",
+    vPrompt: "publica la app en staging",
+    vSay: ["El deploy necesita la API key de staging, que aún no está en el vault:", "abro el panel privado, la escribes ahí y no en el chat."],
+    vTool: "Secreto privado",
+    vPanel: "Vault · my-project · 2/2 · Valor protegido de STAGING_API_KEY",
+    vHint: "Enter guarda en el vault · Esc cancela · el valor no se envía al agente",
+    vSaved: "guardado: STAGING_API_KEY · el agente recibe solo el nombre",
+    vEnv: "vault: API_KEY ← STAGING_API_KEY",
+    vDeployed: "publicada en staging",
+    vAnswer: ["Publicada en staging. La clave sigue cifrada en el vault: los comandos la reciben como", "variable de entorno y cualquier eco se enmascara."],
     sessionTitle: "Una tarea, de principio a fin",
     prompt: "añade un interruptor de modo oscuro a la página de ajustes y pruébalo",
     mode: "Omitir permisos",
@@ -84,6 +114,16 @@ export const TERMINAL_TEXT = {
     commands: [["model", "Modell wählen oder festlegen"], ["todo", "Aufgabenliste: offen, laufend, erledigt und fehlgeschlagen; Ctrl+G"], ["rewind", "Dateien und Unterhaltung aus einem Checkpoint wiederherstellen"],
       ["memory", "Projektspeicher zeigen; open öffnet den Ordner"], ["voult", "Geheime Variablen des Projekts"], ["collab", "Parallele Aufgaben an Mitarbeiter vergeben"],
       ["permissions", "Berechtigungsmodus, Bypass safe/risk und Regeln allow, ask, deny"], ["usage", "Sitzungs-Tokens, Abo-Limits und Resets"]],
+    vaultTitle: "Ein Geheimnis, ohne dass der Agent es je sieht",
+    vPrompt: "veröffentliche die App auf Staging",
+    vSay: ["Der Deploy braucht den Staging-API-Key, der noch nicht im Vault ist:", "ich öffne das private Feld, du tippst ihn dort, nicht im Chat."],
+    vTool: "Privates Geheimnis",
+    vPanel: "Vault · my-project · 2/2 · Geschützter Wert für STAGING_API_KEY",
+    vHint: "Enter speichert im Vault · Esc abbrechen · der Wert wird nicht an den Agenten gesendet",
+    vSaved: "gespeichert: STAGING_API_KEY · der Agent erhält nur den Namen",
+    vEnv: "vault: API_KEY ← STAGING_API_KEY",
+    vDeployed: "auf Staging veröffentlicht",
+    vAnswer: ["Auf Staging veröffentlicht. Der Key bleibt verschlüsselt im Vault: Befehle erhalten ihn", "als Umgebungsvariable, und jedes Echo wird maskiert."],
     sessionTitle: "Eine Aufgabe, von Anfang bis Ende",
     prompt: "füge der Einstellungsseite einen Schalter für den Dunkelmodus hinzu und teste ihn",
     mode: "Berechtigungen umgehen",
@@ -243,6 +283,65 @@ export function renderSession(x) {
   return [open, THEME_STYLE, style, ...body.map(themed), "</svg>"].join("\n") + "\n";
 }
 
+export function renderVault(x) {
+  const body = [];
+  const col = n => PAD + n * CHAR;
+  let y = BAR + 26;
+  body.push(t(col(2), y, "GOBIDGROUP TALOS \u00b7 my-project", { fill: C.muted }), t(W - PAD, y, x.mode, { fill: C.del, anchor: "end" }));
+  y += LINE + 4;
+  const typed = x.vPrompt.length * CHAR + 4;
+  body.push(`<rect x="${PAD - 2}" y="${y - 15}" width="${W - 2 * PAD + 4}" height="21" fill="${C.chip}"/>`, t(col(0), y, `\u203a ${x.vPrompt}`, { fill: "#FFFFFF" }),
+    `<rect class="type" x="${col(2) + typed}" y="${y - 15}" width="${typed}" height="21" fill="${C.chip}"/>`);
+  y += LINE * 2;
+  body.push(`<g class="a1">`);
+  for (const line of x.vSay) { body.push(t(col(0), y, line)); y += LINE; }
+  y += 6;
+  body.push(spans(col(0), y, [["\u25cf  ", C.ok, 700], [x.vTool, C.fg, 700], ["  STAGING_API_KEY", C.muted]]), "</g>");
+  y += LINE + 10;
+  const panelTop = y - 16, panelH = LINE * 4 + 8;
+  body.push(`<g class="panel">`, `<rect x="${PAD + 8}" y="${panelTop}" width="${W - 2 * PAD - 16}" height="${panelH}" fill="${C.input}"/>`,
+    `<rect x="${PAD + 8}" y="${panelTop}" width="3" height="${panelH}" fill="#9A6700"/>`,
+    t(col(2), y + 2, x.vPanel, { weight: 700 }));
+  y += LINE + 8;
+  const dots = "\u2022".repeat(28);
+  body.push(t(col(2), y, "\u203a", { weight: 700 }), t(col(4), y, dots),
+    `<rect class="mask" x="${col(4)}" y="${y - 15}" width="${dots.length * CHAR + 2}" height="21" fill="${C.input}"/>`,
+    `<g class="mask"><rect class="blink" x="${col(4) + 2}" y="${y - 15}" width="${CHAR}" height="19" fill="none" stroke="${C.fg}" stroke-width="1.4"/></g>`);
+  y += LINE + 4;
+  body.push(t(col(2), y, x.vHint, { fill: C.muted }), "</g>");
+  y += LINE * 2 - 2;
+  body.push(`<g class="a3">`, t(col(1), y, `\u2514 ${x.vSaved}`, { fill: C.ok }), "</g>");
+  y += LINE * 2;
+  body.push(`<g class="a4">`, spans(col(0), y, [["\u25cf  ", C.ok, 700], ["Bash", C.fg, 700], ["  ./deploy.sh staging", C.muted]]));
+  y += LINE;
+  body.push(t(col(3), y, `\u2514 ${x.vEnv}`, { fill: "#9A6700" }), "</g>");
+  y += LINE;
+  body.push(`<g class="a5">`, `<rect x="${col(3)}" y="${y - 15}" width="3" height="${LINE * 2}" fill="${C.muted}"/>`,
+    spans(col(5), y, [["Authorization: Bearer ", C.muted], ["<vault:redacted>", C.del, 700]]));
+  y += LINE;
+  body.push(spans(col(5), y, [[`\u2713 ${x.vDeployed}`, C.ok, 700]]), "</g>");
+  y += LINE * 2;
+  body.push(`<g class="a6">`);
+  for (const line of x.vAnswer) { body.push(t(col(0), y, line)); y += LINE; }
+  body.push("</g>");
+  y += 8;
+  body.push(`<rect x="${PAD + 8}" y="${y - 6}" width="${W - 2 * PAD - 16}" height="${LINE * 2 + 6}" fill="${C.input}"/>`);
+  y += LINE + 2;
+  body.push(t(col(0) + 6, y, "\u203a", { weight: 700 }), t(col(3) + 6, y, `${x.ask} \u00b7 ${x.usage}`, { fill: C.muted }));
+  y += LINE + 14;
+  body.push(t(col(2), y, "claude-opus-5-5 \u00b7 medium"),
+    spans(W - PAD - 1, y, [["Ctx~ "], ["active 22.7k (2%)", C.ok], [" \u00b7 model 1M \u00b7 archive 12k"]]).replace("<text ", '<text text-anchor="end" '));
+  const height = y + 16;
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height - BAR}" viewBox="0 ${BAR} ${W} ${height - BAR}" role="img" aria-label="${escape(x.vaultTitle)}" font-family="${MONO}" font-size="14">`;
+  const c = CYCLE_SESSION;
+  const typing = `@keyframes type{0%{transform:translateX(-${typed}px)}10%,100%{transform:translateX(0)}}.type{animation:type ${c}s steps(${x.vPrompt.length}) infinite}`;
+  const panel = `@keyframes panel{0%,21.5%{opacity:0}22%,96%{opacity:1}100%{opacity:0}}.panel{animation:panel ${c}s linear infinite}`;
+  const mask = `@keyframes mask{0%,26%{transform:translateX(0)}44%,100%{transform:translateX(${dots.length * CHAR + 2}px)}}.mask{animation:mask ${c}s steps(${dots.length}) infinite}`;
+  const steps = [[1, 12], [3, 48], [4, 56], [5, 64], [6, 72]].map(([n, at]) => appear(`a${n}`, at, c)).join("");
+  const style = `<style>${typing}${panel}${mask}${steps}${BLINK}${CALM}</style>`;
+  return [open, THEME_STYLE, style, ...body.map(themed), "</svg>"].join("\n") + "\n";
+}
+
 export const HOME_LOGO = ["   ...                        ...", "   #####                    #####", "   ######..              ..######", "   ## +####..          ..####+ ##", "   ##  ######...    ...######  ##", "   ##   ########    ########   ##", "   ###. .#######....#######. .###", "    ############################", "    ############################", "  ################################", " .########++############+ .########", "###########...########...###########", "  .############++++++############.", " ##############      ##############", " ++++  #######        #######  ++++", "       ++#####        #####++", "         ##### ###### #####", "           ### +####+ ###", "           +###......###+", "              #######+", "               ++++++"];
 
 export function renderHome(x) {
@@ -281,7 +380,7 @@ export function renderHome(x) {
 export const terminalDiagramPath = (name, lang) => join(root, "assets", "terminal", `${name}.${lang}.svg`);
 
 export function terminalFiles() {
-  return Object.entries(TERMINAL_TEXT).flatMap(([lang, x]) => [[terminalDiagramPath("home", lang), renderHome(x)], [terminalDiagramPath("session", lang), renderSession(x)], [terminalDiagramPath("commands", lang), renderCommands(x)]]);
+  return Object.entries(TERMINAL_TEXT).flatMap(([lang, x]) => [[terminalDiagramPath("home", lang), renderHome(x)], [terminalDiagramPath("session", lang), renderSession(x)], [terminalDiagramPath("vault", lang), renderVault(x)], [terminalDiagramPath("commands", lang), renderCommands(x)]]);
 }
 
 function main() {
