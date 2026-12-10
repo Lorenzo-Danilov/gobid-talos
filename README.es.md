@@ -24,14 +24,19 @@
 
 ---
 
-Talos lee tu código, planifica el cambio, edita archivos, ejecuta comandos y comprueba el resultado. Tú decides cuánto puede hacer por su cuenta. Todo está escrito desde cero: ciclo del agente, proveedores, herramientas, permisos, sandbox, interfaz de terminal, sesiones y memoria, sin dependencias en tiempo de ejecución.
+Talos lee tu código, planifica el cambio, edita archivos, ejecuta comandos y comprueba el resultado. Tú decides cuánto puede hacer por su cuenta.
 
-### Instalación
+- **Cualquier modelo**: Claude, GPT, Gemini, modelos locales y más de 10 proveedores, o tu cuenta de Claude Code / ChatGPT
+- **Turnos más baratos**: unas **2,8 veces menos tokens efectivos** que Claude Code en nuestras pruebas, gracias a una caché del prompt estable y a las salidas archivadas
+- **Recuerda tu proyecto**: memorias, code map y un vault privado se mantienen entre sesiones
+- **Rápido y ligero**: primer frame en ~11 ms, un solo ejecutable, cero dependencias en tiempo de ejecución
 
-Elige tu caso y copia un solo comando.
+## Empieza en un minuto
+
+**1. Instala**
 
 <details open>
-<summary><b>Con npm — lo más sencillo, en cualquier sistema</b></summary>
+<summary><b>Con npm (cualquier sistema)</b></summary>
 
 Necesita [Node.js](https://nodejs.org) 20 o superior.
 
@@ -39,38 +44,38 @@ Necesita [Node.js](https://nodejs.org) 20 o superior.
 npm install -g gobidgroup-talos
 ```
 
-Talos instalado así se actualiza solo; también puedes ejecutar `talos update`.
+Talos instalado con npm se actualiza solo.
 
 </details>
 
 <details>
-<summary><b>Linux sin Node.js — binario nativo, arranca más rápido</b></summary>
+<summary><b>Linux, sin Node.js</b></summary>
 
-Descarga la última versión para tu procesador (x64 o arm64), comprueba su checksum y la instala en `~/.local/bin`, sin `sudo`.
+Un único ejecutable nativo para x64 y arm64, instalado en `~/.local/bin` sin `sudo`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/Production/install.sh | sh
 ```
 
-Para actualizar, vuelve a ejecutar el mismo comando. Si después no se encuentra `talos`, el comando muestra la línea que debes añadir al `PATH`.
+Vuelve a ejecutarlo para actualizar.
 
 </details>
 
 <details>
-<summary><b>Windows sin Node.js — binario nativo</b></summary>
+<summary><b>Windows, sin Node.js</b></summary>
 
-En **PowerShell**, sin permisos de administrador. Lo instala en `%LOCALAPPDATA%\Talos` y lo añade al `PATH`; en la misma carpeta está también la extensión de VS Code (`.vsix`).
+En **PowerShell**, sin permisos de administrador. Instala en `%LOCALAPPDATA%\Talos`, lo añade al `PATH` e incluye la extensión de VS Code.
 
 ```powershell
 irm https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/Production/install.ps1 | iex
 ```
 
-Después abre un terminal nuevo. Para actualizar, vuelve a ejecutar el mismo comando.
+Después abre un terminal nuevo. Vuelve a ejecutarlo para actualizar.
 
 </details>
 
 <details>
-<summary><b>Desde el código — para desarrollar</b></summary>
+<summary><b>Desde el código</b></summary>
 
 Necesita [Bun](https://bun.sh).
 
@@ -85,62 +90,85 @@ Para el binario nativo usa `npm run build:native` en lugar de la última línea.
 
 </details>
 
-Para comprobarlo: `talos --version`. Luego ejecuta `talos` en la carpeta de tu proyecto.
-
-> [!TIP]
-> Si tienes muchas sesiones abiertas a la vez, arráncalas con `talos --thin`: cada sesión es un cliente ligero conectado a un único proceso de agente compartido, y cada sesión extra necesita mucha menos memoria que la TUI completa (consulta [Memoria por sesion](#memoria-por-sesion)).
-
-### Uso
+**2. Ábrelo en tu proyecto**
 
 ```bash
-talos                          # interfaz interactiva de terminal
-talos -m <provider>/<model-id> # elige proveedor y modelo
-talos -p "explica src/sdk.ts"  # prompt único
+cd my-project
+talos
+```
+
+La primera vez, `/login` conecta un proveedor (clave API o acceso con tu cuenta) y `/model` elige el modelo.
+
+**3. Pide**
+
+Escribe lo que necesitas con tus palabras, por ejemplo *“añade el modo oscuro a la página de ajustes y pruébalo”*. Talos explora el código, en los trabajos grandes te muestra un plan, edita y verifica. Escribe `/` para ver todos los comandos.
+
+<details>
+<summary><b>Otras formas de arrancarlo</b></summary>
+
+```bash
 talos -c                       # continúa la última sesión
 talos --resume                 # elige una sesión para retomar
+talos -p "explica src/sdk.ts"  # respuesta única, sin interfaz
+talos -m <provider>/<model-id> # arranca con un modelo concreto
+talos --thin                   # cliente ligero para muchas sesiones
 talos --doctor                 # revisa proveedores, modelo y sesiones
 ```
 
-Escribe `/` en el prompt para ver los más de 60 comandos, o ejecuta `talos --help` para todas las opciones.
+`talos --help` muestra todas las opciones.
 
-### Modos de permisos
+</details>
 
-Talos tiene seis modos de permisos. Cambia entre ellos con `Shift+Tab`.
+## Cómo recuerda Talos
 
-- **normal** - Predeterminado, pregunta antes de cambios y comandos
-- **acceptEdits** - Aplica los cambios en archivos, sigue preguntando antes de los comandos
-- **plan** - Agente de solo lectura para análisis y planificación
-  - Rechaza los cambios en archivos
-  - Ideal para explorar código desconocido antes de modificarlo
-- **auto** - Un modelo revisor aprueba o bloquea cada acción
-- **dontAsk** - Rechaza todo lo que necesitaría aprobación
-- **bypassPermissions** - Ejecuta todo sin preguntar
+<p align="center">
+  <img src="assets/memory/memory.es.svg" alt="Cómo recuerda Talos: ventana del modelo y disco" width="100%">
+</p>
 
-En todos los modos siguen activas las reglas de permisos, el sandbox con filtro de red, el vault para secretos y la detección de secretos en los commits.
+En el pie ves dos números. **Activos** es lo que el modelo lee en cada turno y lo que pagas. **Archivo** es todo lo que Talos guarda en disco fuera de la ventana: turnos antiguos, salidas grandes de herramientas y su texto completo. El archivo puede superar la ventana del modelo sin gastar tokens: Talos recupera solo la parte que necesita, por id o con una búsqueda.
 
-### Modelos
+- **Las sesiones largas siguen siendo baratas**: las salidas viejas y grandes se cambian por una referencia corta y, cuando la ventana se llena, el historial se resume. No se pierde nada: `/rewind` y `output_page` llegan a los originales.
+- **Memoria del proyecto**: decisiones, preferencias y referencias viven en `~/.talos/projects/<proyecto>/memory/`, un archivo Markdown cada una. Solo el breve índice `MEMORY.md` se carga siempre.
+- **Code map**: un grafo de archivos, símbolos e imports con notas de wiki, que se actualiza solo cuando cambian los archivos.
+- **Vault**: contraseñas y claves API se cifran (AES-256-GCM). El modelo solo ve sus nombres; los comandos reciben los valores como variables de entorno y cualquier eco se enmascara.
 
-Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio y cualquier endpoint compatible con OpenAI. También puedes iniciar sesión con tu cuenta de Claude Code, Codex o ChatGPT.
+## Qué puede hacer
 
-Usa `/login` para conectar un proveedor, `/model` para cambiar de modelo y `/effort` para ajustar el razonamiento.
+| | |
+|---|---|
+| **Modelos** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, cualquier endpoint compatible con OpenAI; acceso con Claude Code, Codex o ChatGPT |
+| **Agentes** | subagentes y equipos con buzones, worktrees de git aislados, workflows, tablero de tareas en vivo (`/todo`) |
+| **Extensiones** | servidores MCP, plugins, skills y hooks, compatibles con paquetes de Claude Code y Codex |
+| **Seguridad** | seis modos de permisos, sandbox con filtro de red, control de secretos en commits, vault |
+| **Interfaces** | interfaz de terminal en español, inglés, italiano y alemán; [extensión de VS Code](editors/vscode/README.md) (también Cursor); SDK, RPC, backend HTTP/WebSocket, `/remote` |
 
-### Agentes y extensiones
+<details>
+<summary><b>Modos de permisos</b></summary>
 
-- **Subagentes y equipos** con buzones, worktrees aislados y flujos de trabajo para tareas grandes
-- **Memoria** que persiste entre sesiones, además de `/rewind`, reanudación de sesiones y un plan de tareas en vivo (`/todo`)
-- **MCP, plugins, skills y hooks**, compatibles con los paquetes de Claude Code y Codex
-- **Interfaces**: TUI en español, inglés, italiano y alemán, SDK, servidor RPC, backend HTTP/WebSocket y `/remote`
+Se cambian con `Shift+Tab`.
 
-### Editores
+| | |
+|---|---|
+| `normal` | predeterminado: pregunta antes de cambios y comandos |
+| `acceptEdits` | aplica los cambios, sigue preguntando antes de comandos |
+| `plan` | solo lectura, para explorar y planificar |
+| `auto` | un modelo revisor aprueba o bloquea cada acción |
+| `dontAsk` | deniega todo lo que necesitaría aprobación |
+| `bypassPermissions` | ejecuta todo sin preguntar |
 
-La [extensión para VS Code](editors/vscode/README.md) lleva Talos a VS Code, Cursor y Grok Build. Se compila con `npm run package:vscode`.
+Las reglas de permisos, la sandbox, el vault y el control de secretos siguen activos en todos los modos.
+
+</details>
+
+> [!TIP]
+> ¿Muchas sesiones abiertas a la vez? Ábrelas con `talos --thin`: cada sesión extra ocupa unos 8 MB en lugar de 35-90 MB.
 
 <!-- talos-bench:start -->
-### Benchmarks
+## Benchmarks
 
 > **Estimaciones orientativas.** Medidas con los scripts de este repositorio en una sola maquina, con escenarios simulados y muestras pequenas. Sirven para hacerse una idea de las diferencias; no son resultados oficiales.
 
-#### En resumen
+### En resumen
 
 Los tokens efectivos son la media geometrica de los 5 escenarios de abajo, relativa a Talos (1,00x); menos es mejor. En negrita el mejor valor. Detalles y advertencias en las secciones siguientes.
 
@@ -164,7 +192,10 @@ Los tokens efectivos son la media geometrica de los 5 escenarios de abajo, relat
 | OpenCode | 1,06x | 700,6 ms | - |
 | jcode | - | 22,2 ms | 9,5 MB _(solo cliente, no comparable)_ |
 
-#### Tokens y cache del prompt
+<details>
+<summary><b>Todos los resultados, los detalles y cómo reproducirlos</b></summary>
+
+### Tokens y cache del prompt
 
 **3 turnos**
 
@@ -218,7 +249,7 @@ Mismo escenario para cada harness: 16 turnos con una llamada a la shell cada uno
 
 Tokens efectivos = sin cache + 1,25 x escrituras en cache (2 x con TTL de 1 h) + 0,1 x lecturas de cache, las proporciones de precio de Anthropic. Los tokens se estiman como bytes UTF-8 / 4, igual para todos.
 
-#### Arranque y memoria
+### Arranque y memoria
 
 Arranques interactivos en un pseudoterminal de 120x40: el primer frame es el primer caracter visible, la primera entrada es cuando la app dibuja el texto escrito.
 
@@ -233,7 +264,7 @@ Arranques interactivos en un pseudoterminal de 120x40: el primer frame es el pri
 
 El primer frame de Talos es un marcador dibujado antes de cargar la app; las teclas escritas mientras tanto se muestran y se pasan a la TUI. El tiempo hasta la TUI completa aun no se mide.
 
-#### Calidad: Terminal-Bench 2.0 (estimacion orientativa)
+### Calidad: Terminal-Bench 2.0 (estimacion orientativa)
 
 Estimacion orientativa: 10 tareas de Terminal-Bench 2.0 (las primeras del dataset) ejecutadas con Harbor, 1 intento cada una, modelo claude-opus-5-5 con suscripcion de Claude. Una tarea cuenta como resuelta solo si pasa su verificador; un tiempo agotado cuenta como no resuelta. Con tan pocas tareas la incertidumbre es amplia: no es comparable con la clasificacion oficial ni con Artificial Analysis.
 
@@ -258,7 +289,7 @@ Estimacion orientativa: 10 tareas de Terminal-Bench 2.0 (las primeras del datase
 | chess-best-move | resuelta |
 | circuit-fibsqrt | resuelta |
 
-#### Memoria por sesion
+### Memoria por sesion
 
 Suma del PSS de todos los procesos que inician las sesiones, de 1 a 3 sesiones, mediana de 3. En jcode solo se cuenta el cliente (su servidor no arranca aqui), asi que no es comparable: jcode.sh declara unos 10,4 MB por sesion extra.
 
@@ -270,7 +301,7 @@ Suma del PSS de todos los procesos que inician las sesiones, de 1 a 3 sesiones, 
 | Talos (--thin) | 70,2 MB | 8,2 MB | 2 |
 | jcode _(solo cliente, no comparable)_ | 66,8 MB | 9,5 MB | 2 |
 
-#### Renderizado Mermaid
+### Renderizado Mermaid
 
 Milisegundos por render dentro del mismo proceso, media de 200 (node v24.19.0). Los valores de la libreria mmdr son sus cifras Criterion publicadas; el binario mmdr incluye el arranque del proceso. Talos cubre 4 tipos de diagrama, mmdr 23.
 
@@ -318,7 +349,7 @@ Milisegundos por render dentro del mismo proceso, media de 200 (node v24.19.0). 
 | state_medium | 0,083 ms | 0,099 ms | - | 8,3 ms |
 | state_tiny | 0,013 ms | 0,013 ms | - | 4,7 ms |
 
-#### Busqueda de codigo para agentes
+### Busqueda de codigo para agentes
 
 Repositorio de 1615 archivos, media de 20, bun 1.4.2. Talos se ejecuta dentro del proceso del agente tras construir los vocabularios en segundo plano; agentgrep y rg son procesos externos, asi que su tiempo incluye el arranque.
 
@@ -353,9 +384,11 @@ bun scripts/bench-code-search.mjs --runs 20 --agentgrep <bin>
 node scripts/bench-harbor.mjs --job talos=<jobs> --job claude=<jobs> --save-results bench/results.json
 node scripts/bench-readme.mjs
 ```
+
+</details>
 <!-- talos-bench:end -->
 
-### Contribuir
+## Contribuir
 
 ```bash
 bun run src/index.ts            # ejecuta desde el código fuente
@@ -366,7 +399,7 @@ npm run build                   # compila en dist/
 
 Antes de abrir una pull request, lee las convenciones del proyecto en [AGENTS.md](AGENTS.md).
 
-### Licencia
+## Licencia
 
 Talos está disponible con la **[PolyForm Internal Use License 1.0.0](LICENSE)**: las empresas pueden usar y modificar Talos para sus propias operaciones internas.
 

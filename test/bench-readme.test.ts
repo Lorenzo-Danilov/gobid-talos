@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // @ts-expect-error script JavaScript senza dichiarazioni di tipo
 import { BENCH_MARKERS, README_TEXT, renderReadme } from "../scripts/bench-readme.mjs";
 
-const readme = "# Talos\n\n### Usage\n\ntext\n\n### Contributing\n\nend\n";
+const readme = "# Talos\n\n## Usage\n\ntext\n\n## Contributing\n\nend\n";
 const report = (turns: number) => ({ turns, runs: 5, model: "claude-sonnet-4-6", measuredAt: "2026-12-09T10:00:00.000Z",
   versions: { talos: "0.1.15", claude: "2.1.332", opencode: "1.19.6" }, machine: { cpu: "CPU", os: "linux" },
   results: [
@@ -14,7 +14,7 @@ const report = (turns: number) => ({ turns, runs: 5, model: "claude-sonnet-4-6",
 
 test("la sezione benchmark entra prima di Contributing con tabelle token e segnaposto dei ms", () => {
   const out = renderReadme(readme, { tokens: { scenarios: { "3-turns": report(3) } } }, README_TEXT["README.md"]);
-  assert.ok(out.indexOf(BENCH_MARKERS.start) < out.indexOf("### Contributing"));
+  assert.ok(out.indexOf(BENCH_MARKERS.start) < out.indexOf("## Contributing"));
   assert.match(out, /\| Talos \| 0\.1\.15 \| 48,691 \| \*\*13,708\*\* \| 84\.2% \| 0 \|/);
   assert.match(out, /\| OpenCode \| 1\.19\.6 \| - \| - \| - \| - \|/);
   assert.match(out, /\| Talos \| - \| _not measured yet_/);
@@ -26,7 +26,7 @@ test("rigenerare sostituisce solo il blocco tra i marcatori e accetta i ms misur
     startup: { measuredAt: "2026-12-09T11:00:00.000Z", machine: { cpu: "CPU", os: "linux" },
       harnesses: { talos: { version: "0.1.15", firstFrameMs: { median: 12.345 }, firstInputMs: 30.1, pssMb: 50, runs: 10 },
         jcode: { version: "0.92.14", firstFrameMs: 15, firstInputMs: 40, pssMb: 9.9, runs: 10 } } } };
-  const italian = readme.replace("### Contributing", "### Contribuire");
+  const italian = readme.replace("## Contributing", "## Contribuire");
   const once = renderReadme(italian, store, README_TEXT["README.it.md"]);
   const twice = renderReadme(once, store, README_TEXT["README.it.md"]);
   assert.equal(twice, once);
@@ -40,7 +40,7 @@ test("rigenerare sostituisce solo il blocco tra i marcatori e accetta i ms misur
   const partial = renderReadme(italian, { startup: { harnesses: { claude: { version: "2.1.332", firstFrameMs: 281.5, runs: 10 } } } }, README_TEXT["README.it.md"]);
   assert.match(partial, /\| Claude Code \| 2\.1\.332 \| 281,5 ms \| _il testo digitato all'avvio non compare_ \|/);
   assert.match(partial, /\| OpenCode \| - \| _non ancora misurato_ \|/);
-  assert.ok(once.indexOf(BENCH_MARKERS.end) < once.indexOf("### Contribuire"));
+  assert.ok(once.indexOf(BENCH_MARKERS.end) < once.indexOf("## Contribuire"));
 });
 
 test("ogni README ha il proprio punto di inserimento", () => {
@@ -78,7 +78,7 @@ test("la sintesi confronta gli harness dai dati, con il migliore in grassetto", 
     startup: { harnesses: { talos: { firstFrameMs: 12 }, claude: { firstFrameMs: 281.5 }, jcode: { firstFrameMs: 24.7 } } },
     memory: { sessions: 3, rounds: 3, report: [{ target: "native", firstSessionMb: 83.8, extraPerSessionMb: 36.1 }, { target: "jcode", firstSessionMb: 28.6, extraPerSessionMb: 10.6 }] } };
   const out = renderReadme(readme, store, README_TEXT["README.md"]);
-  assert.ok(out.indexOf("#### At a glance") < out.indexOf("#### Tokens and prompt cache"));
+  assert.ok(out.indexOf("### At a glance") < out.indexOf("### Tokens and prompt cache"));
   assert.match(out, /\| Talos \| \*\*1\.00x\*\* \| \*\*12\.0 ms\*\* \| 36\.1 MB \|/);
   assert.match(out, /\| Claude Code \| 2\.83x \| 281\.5 ms \| - \|/);
   assert.match(out, /\| OpenCode \| - \| - \| - \|/);
@@ -89,8 +89,8 @@ test("renderReadme: sezione qualita' Terminal-Bench con risolte e esito per atti
   const quality = { benchmark: "terminal-bench@2.0", model: "claude-opus-5-5", attempts: 1, tasks: ["a-task", "b-task"],
     harnesses: { talos: { version: "0.1.15", total: 2, solved: 1, errors: 0, perTask: { "a-task": { reward: 1, agentSeconds: 120 }, "b-task": { reward: 0, agentSeconds: 240 } } },
       claude: { version: "2.1.332", total: 2, solved: 0, errors: 1, perTask: { "a-task": { reward: 0, agentSeconds: 60, error: "AgentTimeoutError" }, "b-task": { reward: 0, agentSeconds: 180 } } } } };
-  const out = renderReadme(readme.replace("### Contributing", "### Contribuire"), { quality }, README_TEXT["README.it.md"]);
-  assert.match(out, /#### Qualita': Terminal-Bench 2\.0/);
+  const out = renderReadme(readme.replace("## Contributing", "## Contribuire"), { quality }, README_TEXT["README.it.md"]);
+  assert.match(out, /### Qualita': Terminal-Bench 2\.0/);
   assert.match(out, /\| Talos \| 0\.1\.15 \| \*\*1\/2\*\* \| 3,0 min \|/);
   assert.match(out, /\| Claude Code \| 2\.1\.332 \| 0\/2 \| 2,0 min \|/);
   assert.match(out, /\| a-task \| risolta \| errore \|/);

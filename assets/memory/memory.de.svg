@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="748" viewBox="0 0 960 748" role="img" aria-label="Wie Talos sich erinnert" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<defs>
+<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161B22"/><stop offset="1" stop-color="#0D1117"/></linearGradient>
+<marker id="to" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8B949E"/></marker>
+<marker id="back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FEC426"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="959" height="747" rx="16" fill="url(#card)" stroke="#30363D"/>
+<text x="28" y="42" font-size="21" font-weight="700" fill="#E6EDF3">Wie Talos sich erinnert</text>
+<text x="28" y="66" font-size="13" fill="#8B949E">Was das Modell in dieser Runde liest, was auf der Platte bleibt und wie es zurückkommt.</text>
+<rect x="20" y="92" width="396" height="560" rx="12" fill="#FEC426" fill-opacity="0.06" stroke="#FEC426" stroke-opacity="0.55"/>
+<text x="32" y="116" font-size="12" font-weight="700" letter-spacing="1.2" fill="#FEC426">MODELLFENSTER</text>
+<text x="32" y="134" font-size="11.5" fill="#8B949E">„aktiv“ in der Fußzeile: geht jede Runde ans Modell</text>
+<rect x="544" y="92" width="396" height="560" rx="12" fill="#58A6FF" fill-opacity="0.04" stroke="#30363D"/>
+<text x="556" y="116" font-size="12" font-weight="700" letter-spacing="1.2" fill="#58A6FF">AUF DER PLATTE</text>
+<text x="556" y="134" font-size="11.5" fill="#8B949E">~/.talos/projects/&lt;projekt&gt;/  —  „Archiv“ in der Fußzeile</text>
+<rect x="28" y="150" width="380" height="70" rx="9" fill="#FEC426" fill-opacity="0.12" stroke="#FEC426" stroke-opacity="0.5"/>
+<text x="46" y="179" font-size="14.5" font-weight="600" fill="#FEC426">Immer geladen</text>
+<text x="46" y="201" font-size="12.5" fill="#C9D1D9">Systemprompt, AGENTS.md, MEMORY.md-Index, Ziel und Plan</text>
+<rect x="28" y="236" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="28" y="236" width="4" height="70" rx="2" fill="#8B949E"/>
+<text x="46" y="265" font-size="14.5" font-weight="600" fill="#E6EDF3">Letzte Runden</text>
+<text x="46" y="287" font-size="12.5" fill="#8B949E">Nachrichten, Antworten, letzte Werkzeugergebnisse</text>
+<rect x="28" y="322" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="28" y="322" width="4" height="70" rx="2" fill="#8B949E"/>
+<text x="46" y="351" font-size="14.5" font-weight="600" fill="#E6EDF3">Zusammenfassungen, Verweise</text>
+<text x="46" y="373" font-size="12.5" fill="#8B949E">kompakter Verlauf, IDs archivierter Ausgaben</text>
+<rect x="28" y="408" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="28" y="408" width="4" height="70" rx="2" fill="#8B949E"/>
+<text x="46" y="437" font-size="14.5" font-weight="600" fill="#E6EDF3">Abgerufene Erinnerungen</text>
+<text x="46" y="459" font-size="12.5" fill="#8B949E">ganze Speicherdateien, nur bei Bedarf gelesen</text>
+<rect x="28" y="494" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="28" y="494" width="4" height="70" rx="2" fill="#8B949E"/>
+<text x="46" y="523" font-size="14.5" font-weight="600" fill="#E6EDF3">Code-Kontext</text>
+<text x="46" y="545" font-size="12.5" fill="#8B949E">Code-Map-Treffer und Wiki-Notizen</text>
+<rect x="28" y="580" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="28" y="580" width="4" height="70" rx="2" fill="#8B949E"/>
+<text x="46" y="609" font-size="14.5" font-weight="600" fill="#E6EDF3">Werkzeugaufrufe</text>
+<text x="46" y="631" font-size="12.5" fill="#8B949E">Befehle nennen Geheimnisse nur beim Namen</text>
+<rect x="552" y="236" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="552" y="236" width="4" height="70" rx="2" fill="#FEC426"/>
+<text x="570" y="265" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">sessions/</text>
+<text x="570" y="287" font-size="12.5" fill="#8B949E">jede Runde als Baum: /rewind, Fortsetzen, Zweige</text>
+<rect x="552" y="322" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="552" y="322" width="4" height="70" rx="2" fill="#58A6FF"/>
+<text x="570" y="351" font-size="14.5" font-weight="600" fill="#E6EDF3">archivierte Ausgaben</text>
+<text x="570" y="373" font-size="12.5" fill="#8B949E">alte große Ausgaben, voller Text per ID</text>
+<rect x="552" y="408" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="552" y="408" width="4" height="70" rx="2" fill="#3FB950"/>
+<text x="570" y="437" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">memory/</text>
+<text x="570" y="459" font-size="12.5" fill="#8B949E">eine .md pro Fakt: user, feedback, project, reference</text>
+<rect x="552" y="494" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="552" y="494" width="4" height="70" rx="2" fill="#BC8CFF"/>
+<text x="570" y="523" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">code-wiki/</text>
+<text x="570" y="545" font-size="12.5" fill="#8B949E">Code-Map-Graph und Notizen, aktualisiert sich selbst</text>
+<rect x="552" y="580" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
+<rect x="552" y="580" width="4" height="70" rx="2" fill="#F85149"/>
+<text x="570" y="609" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">vault/</text>
+<text x="570" y="631" font-size="12.5" fill="#8B949E">Geheimnisse, AES-256-GCM, Schlüssel nur für dich lesbar</text>
+<line x1="418" y1="262" x2="542" y2="262" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
+<text x="480" y="256" font-size="11" fill="#C9D1D9" text-anchor="middle">Kompaktierung</text>
+<line x1="542" y1="280" x2="418" y2="280" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
+<text x="480" y="296" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">recall</text>
+<line x1="418" y1="348" x2="542" y2="348" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
+<text x="480" y="342" font-size="11" fill="#C9D1D9" text-anchor="middle">Auslagerung</text>
+<line x1="542" y1="366" x2="418" y2="366" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
+<text x="480" y="382" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">output_page</text>
+<line x1="418" y1="434" x2="542" y2="434" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
+<text x="480" y="428" font-size="11" fill="#C9D1D9" text-anchor="middle">memory_save</text>
+<line x1="542" y1="452" x2="418" y2="452" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
+<text x="480" y="468" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">memory_read</text>
+<line x1="418" y1="520" x2="542" y2="520" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
+<text x="480" y="514" font-size="11" fill="#C9D1D9" text-anchor="middle">build · note</text>
+<line x1="542" y1="538" x2="418" y2="538" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
+<text x="480" y="554" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">code_map</text>
+<line x1="418" y1="606" x2="542" y2="606" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
+<text x="480" y="600" font-size="11" fill="#C9D1D9" text-anchor="middle">nur Namen</text>
+<line x1="542" y1="624" x2="418" y2="624" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
+<text x="480" y="640" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">Env für Befehle</text>
+<rect x="20" y="670" width="920" height="58" rx="10" fill="#161B22" stroke="#30363D"/>
+<text x="36" y="693" font-size="12.5" fill="#E6EDF3">aktiv = was das Modell jetzt liest und du bezahlst  ·  Archiv = außerhalb des Fensters, darf es übersteigen, bei Bedarf geholt</text>
+<text x="36" y="714" font-size="12.5" fill="#F85149">Geheime Werte kommen nie in den Kontext: Befehle erhalten sie als Umgebungsvariablen, ihre Ausgabe wird maskiert.</text>
+</svg>
