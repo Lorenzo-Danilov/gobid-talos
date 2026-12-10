@@ -132,6 +132,14 @@ The footer shows two numbers. **Active** is what the model reads on every turn a
 - **Code map**: a graph of files, symbols and imports with wiki notes, refreshed by itself when files change.
 - **Vault**: passwords and API keys are encrypted (AES-256-GCM). The model only sees their names; commands receive the values as environment variables and any echo is masked.
 
+### Inside `.talosmem`
+
+Recall and code map search do not scan text files: they query a graph saved in `.talosmem` files, one per session scope and one per code map. The file is append-only and survives crashes; related items are grouped into topics, so a question first picks the right topics and then ranks only their items.
+
+<p align="center">
+  <img src="assets/memory/talosmem.en.svg" alt="Inside a .talosmem file" width="100%">
+</p>
+
 ## What it can do
 
 | | |

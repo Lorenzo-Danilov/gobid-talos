@@ -132,6 +132,14 @@ In der Fußzeile siehst du zwei Zahlen. **Aktiv** ist, was das Modell in jeder R
 - **Code-Map**: ein Graph aus Dateien, Symbolen und Imports mit Wiki-Notizen, der sich bei Änderungen selbst aktualisiert.
 - **Tresor**: Passwörter und API-Schlüssel werden verschlüsselt (AES-256-GCM). Das Modell sieht nur ihre Namen; Befehle erhalten die Werte als Umgebungsvariablen, und jedes Echo wird maskiert.
 
+### Im Inneren von `.talosmem`
+
+Recall und die Code-Map-Suche durchsuchen keine Textdateien: sie fragen einen Graphen ab, der in `.talosmem`-Dateien liegt, eine pro Sitzungsbereich und eine pro Code-Map. Die Datei wird nur angehängt und übersteht Abstürze; verwandte Einträge sind zu Themen gruppiert, daher wählt eine Frage zuerst die passenden Themen und ordnet dann nur deren Einträge.
+
+<p align="center">
+  <img src="assets/memory/talosmem.de.svg" alt="Im Inneren einer .talosmem-Datei" width="100%">
+</p>
+
 ## Was es kann
 
 | | |

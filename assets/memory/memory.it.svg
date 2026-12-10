@@ -1,82 +1,147 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="748" viewBox="0 0 960 748" role="img" aria-label="Come ricorda Talos" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="696" viewBox="0 0 960 696" role="img" aria-label="Come ricorda Talos">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
 <defs>
-<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161B22"/><stop offset="1" stop-color="#0D1117"/></linearGradient>
-<marker id="to" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8B949E"/></marker>
-<marker id="back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FEC426"/></marker>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
 </defs>
-<rect x="0.5" y="0.5" width="959" height="747" rx="16" fill="url(#card)" stroke="#30363D"/>
-<text x="28" y="42" font-size="21" font-weight="700" fill="#E6EDF3">Come ricorda Talos</text>
-<text x="28" y="66" font-size="13" fill="#8B949E">Cosa legge il modello in questo turno, cosa resta su disco e come torna indietro.</text>
-<rect x="20" y="92" width="396" height="560" rx="12" fill="#FEC426" fill-opacity="0.06" stroke="#FEC426" stroke-opacity="0.55"/>
-<text x="32" y="116" font-size="12" font-weight="700" letter-spacing="1.2" fill="#FEC426">FINESTRA DEL MODELLO</text>
-<text x="32" y="134" font-size="11.5" fill="#8B949E">“attivo” nel footer: inviato al modello a ogni turno</text>
-<rect x="544" y="92" width="396" height="560" rx="12" fill="#58A6FF" fill-opacity="0.04" stroke="#30363D"/>
-<text x="556" y="116" font-size="12" font-weight="700" letter-spacing="1.2" fill="#58A6FF">SU DISCO</text>
-<text x="556" y="134" font-size="11.5" fill="#8B949E">~/.talos/projects/&lt;progetto&gt;/  —  “archivio” nel footer</text>
-<rect x="28" y="150" width="380" height="70" rx="9" fill="#FEC426" fill-opacity="0.12" stroke="#FEC426" stroke-opacity="0.5"/>
-<text x="46" y="179" font-size="14.5" font-weight="600" fill="#FEC426">Sempre caricato</text>
-<text x="46" y="201" font-size="12.5" fill="#C9D1D9">prompt di sistema, AGENTS.md, indice MEMORY.md, obiettivo e piano</text>
-<rect x="28" y="236" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="28" y="236" width="4" height="70" rx="2" fill="#8B949E"/>
-<text x="46" y="265" font-size="14.5" font-weight="600" fill="#E6EDF3">Turni recenti</text>
-<text x="46" y="287" font-size="12.5" fill="#8B949E">messaggi, risposte, ultimi risultati degli strumenti</text>
-<rect x="28" y="322" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="28" y="322" width="4" height="70" rx="2" fill="#8B949E"/>
-<text x="46" y="351" font-size="14.5" font-weight="600" fill="#E6EDF3">Riassunti e riferimenti</text>
-<text x="46" y="373" font-size="12.5" fill="#8B949E">cronologia compattata, id degli output archiviati</text>
-<rect x="28" y="408" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="28" y="408" width="4" height="70" rx="2" fill="#8B949E"/>
-<text x="46" y="437" font-size="14.5" font-weight="600" fill="#E6EDF3">Memorie richiamate</text>
-<text x="46" y="459" font-size="12.5" fill="#8B949E">file di memoria interi, letti solo se servono</text>
-<rect x="28" y="494" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="28" y="494" width="4" height="70" rx="2" fill="#8B949E"/>
-<text x="46" y="523" font-size="14.5" font-weight="600" fill="#E6EDF3">Contesto del codice</text>
-<text x="46" y="545" font-size="12.5" fill="#8B949E">risultati della code map e note della wiki</text>
-<rect x="28" y="580" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="28" y="580" width="4" height="70" rx="2" fill="#8B949E"/>
-<text x="46" y="609" font-size="14.5" font-weight="600" fill="#E6EDF3">Chiamate agli strumenti</text>
-<text x="46" y="631" font-size="12.5" fill="#8B949E">i comandi citano i segreti solo per nome</text>
-<rect x="552" y="236" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="552" y="236" width="4" height="70" rx="2" fill="#FEC426"/>
-<text x="570" y="265" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">sessions/</text>
-<text x="570" y="287" font-size="12.5" fill="#8B949E">ogni turno in un albero: /rewind, ripresa, rami</text>
-<rect x="552" y="322" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="552" y="322" width="4" height="70" rx="2" fill="#58A6FF"/>
-<text x="570" y="351" font-size="14.5" font-weight="600" fill="#E6EDF3">output archiviati</text>
-<text x="570" y="373" font-size="12.5" fill="#8B949E">output vecchi e grandi, testo intero per id</text>
-<rect x="552" y="408" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="552" y="408" width="4" height="70" rx="2" fill="#3FB950"/>
-<text x="570" y="437" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">memory/</text>
-<text x="570" y="459" font-size="12.5" fill="#8B949E">un .md per fatto: user, feedback, project, reference</text>
-<rect x="552" y="494" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="552" y="494" width="4" height="70" rx="2" fill="#BC8CFF"/>
-<text x="570" y="523" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">code-wiki/</text>
-<text x="570" y="545" font-size="12.5" fill="#8B949E">grafo della code map e note, aggiornato da solo</text>
-<rect x="552" y="580" width="380" height="70" rx="9" fill="#0D1117" stroke="#30363D"/>
-<rect x="552" y="580" width="4" height="70" rx="2" fill="#F85149"/>
-<text x="570" y="609" font-size="14.5" font-weight="600" fill="#E6EDF3" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">vault/</text>
-<text x="570" y="631" font-size="12.5" fill="#8B949E">segreti, AES-256-GCM, chiave leggibile solo da te</text>
-<line x1="418" y1="262" x2="542" y2="262" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
-<text x="480" y="256" font-size="11" fill="#C9D1D9" text-anchor="middle">compattazione</text>
-<line x1="542" y1="280" x2="418" y2="280" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
-<text x="480" y="296" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">recall</text>
-<line x1="418" y1="348" x2="542" y2="348" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
-<text x="480" y="342" font-size="11" fill="#C9D1D9" text-anchor="middle">archiviazione</text>
-<line x1="542" y1="366" x2="418" y2="366" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
-<text x="480" y="382" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">output_page</text>
-<line x1="418" y1="434" x2="542" y2="434" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
-<text x="480" y="428" font-size="11" fill="#C9D1D9" text-anchor="middle">memory_save</text>
-<line x1="542" y1="452" x2="418" y2="452" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
-<text x="480" y="468" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">memory_read</text>
-<line x1="418" y1="520" x2="542" y2="520" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
-<text x="480" y="514" font-size="11" fill="#C9D1D9" text-anchor="middle">build · note</text>
-<line x1="542" y1="538" x2="418" y2="538" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
-<text x="480" y="554" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">code_map</text>
-<line x1="418" y1="606" x2="542" y2="606" stroke="#8B949E" stroke-width="1.5" marker-end="url(#to)"/>
-<text x="480" y="600" font-size="11" fill="#C9D1D9" text-anchor="middle">solo i nomi</text>
-<line x1="542" y1="624" x2="418" y2="624" stroke="#FEC426" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#back)"/>
-<text x="480" y="640" font-size="11" fill="#FEC426" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">env ai comandi</text>
-<rect x="20" y="670" width="920" height="58" rx="10" fill="#161B22" stroke="#30363D"/>
-<text x="36" y="693" font-size="12.5" fill="#E6EDF3">attivo = cio' che il modello legge ora e paghi  ·  archivio = fuori dalla finestra, puo' superarla, si recupera quando serve</text>
-<text x="36" y="714" font-size="12.5" fill="#F85149">I valori segreti non entrano mai nel contesto: i comandi li ricevono come variabili d'ambiente e il loro output e' mascherato.</text>
+<rect width="960" height="696" rx="6" class="canvas"/>
+<text x="0" y="26" font-size="22" font-weight="600" class="fg">Come ricorda Talos</text>
+<text x="0" y="50" font-size="14" class="muted">Il modello legge una finestra piccola a ogni turno. Il resto aspetta su disco e torna solo quando serve.</text>
+<line x1="0" y1="66.5" x2="960" y2="66.5" class="sep"/>
+<rect x="0.5" y="86.5" width="959" height="123" rx="6" class="box"/>
+<path d="M1 126 V93 Q1 87 7 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="0" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<text x="16" y="111" font-size="14" font-weight="600" class="fg">I due numeri del footer</text>
+<rect x="16" y="136" width="56" height="20" rx="10" class="canvas"/>
+<rect x="16" y="136" width="56" height="20" rx="10" class="label-accent"/>
+<text x="44" y="150" font-size="12" font-weight="500" class="accent" text-anchor="middle">attivo</text>
+<text x="85.6" y="151" font-size="13" class="muted">letto dal modello a ogni turno, la parte che paghi</text>
+<rect x="16" y="174" width="69" height="20" rx="10" class="canvas"/>
+<rect x="16" y="174" width="69" height="20" rx="10" class="label"/>
+<text x="50.5" y="188" font-size="12" font-weight="500" class="muted" text-anchor="middle">archivio</text>
+<text x="98.80000000000001" y="189" font-size="13" class="muted">su disco, gratis finché non serve, può superare la finestra</text>
+<text x="600" y="128" font-size="11" class="muted">finestra del modello</text>
+<rect x="600" y="141" width="220" height="10" rx="5" class="track"/>
+<rect x="600" y="141" width="96" height="10" rx="5" class="accent"/>
+<rect x="600" y="179" width="330" height="10" rx="5" class="neutral" opacity="0.55"/>
+<line x1="820.5" y1="134" x2="820.5" y2="196" class="line" stroke-dasharray="3 3"/>
+<rect x="0.5" y="232.5" width="371" height="375" rx="6" class="box"/>
+<path d="M1 272 V239 Q1 233 7 233 H365 Q371 233 371 239 V272 Z" class="head"/>
+<line x1="0" y1="272.5" x2="372" y2="272.5" class="rule"/>
+<text x="16" y="257" font-size="14" font-weight="600" class="fg">Finestra del modello</text>
+<text x="356" y="257" font-size="12" class="muted" text-anchor="end">inviata a ogni turno</text>
+<rect x="588.5" y="232.5" width="371" height="375" rx="6" class="box"/>
+<path d="M589 272 V239 Q589 233 595 233 H953 Q959 233 959 239 V272 Z" class="head"/>
+<line x1="588" y1="272.5" x2="960" y2="272.5" class="rule"/>
+<text x="604" y="257" font-size="14" font-weight="600" class="fg">Su disco</text>
+<text x="944" y="257" font-size="12" class="muted mono" text-anchor="end">~/.talos/projects/&lt;progetto&gt;/</text>
+<rect x="1" y="273" width="370" height="55" class="pinned"/>
+<text x="16" y="296" font-size="14" font-weight="600" class="fg">Sempre caricato</text>
+<text x="16" y="315" font-size="12" class="muted">prompt, AGENTS.md, indice MEMORY.md, obiettivo</text>
+<rect x="307" y="282" width="49" height="20" rx="10" class="canvas"/>
+<rect x="307" y="282" width="49" height="20" rx="10" class="label-attention"/>
+<text x="331.5" y="296" font-size="12" font-weight="500" class="attention" text-anchor="middle">fisso</text>
+<rect x="605" y="284" width="14" height="16" rx="2" class="accent"/>
+<text x="630" y="297" font-size="14" font-weight="600" class="fg mono">*.talosmem</text>
+<text x="630" y="315" font-size="12" class="muted">grafo di ricerca su sessioni e code map</text>
+<line x1="0" y1="328.5" x2="372" y2="328.5" class="sep"/>
+<line x1="588" y1="328.5" x2="960" y2="328.5" class="sep"/>
+<text x="16" y="352" font-size="14" font-weight="600" class="fg">Turni recenti</text>
+<text x="16" y="371" font-size="12" class="muted">messaggi, risposte, ultimi risultati</text>
+<path d="M604 342.5 q0 -1.5 1.5 -1.5 h4 l1.5 2 h7.5 q1.5 0 1.5 1.5 v8 q0 1.5 -1.5 1.5 h-13 q-1.5 0 -1.5 -1.5 z" class="attention"/>
+<text x="630" y="353" font-size="14" font-weight="600" class="fg mono">sessions/</text>
+<text x="630" y="371" font-size="12" class="muted">ogni turno in un albero: /rewind, ripresa</text>
+<line x1="0" y1="384.5" x2="372" y2="384.5" class="sep"/>
+<line x1="588" y1="384.5" x2="960" y2="384.5" class="sep"/>
+<text x="16" y="408" font-size="14" font-weight="600" class="fg">Riassunti e riferimenti</text>
+<text x="16" y="427" font-size="12" class="muted">cronologia compattata, id degli output</text>
+<rect x="605" y="396" width="14" height="16" rx="2" class="neutral"/>
+<text x="630" y="409" font-size="14" font-weight="600" class="fg">output strumenti</text>
+<text x="630" y="427" font-size="12" class="muted">output vecchi e grandi, testo intero per id</text>
+<line x1="0" y1="440.5" x2="372" y2="440.5" class="sep"/>
+<line x1="588" y1="440.5" x2="960" y2="440.5" class="sep"/>
+<text x="16" y="464" font-size="14" font-weight="600" class="fg">Memorie richiamate</text>
+<text x="16" y="483" font-size="12" class="muted">file di memoria interi, solo se servono</text>
+<path d="M604 454.5 q0 -1.5 1.5 -1.5 h4 l1.5 2 h7.5 q1.5 0 1.5 1.5 v8 q0 1.5 -1.5 1.5 h-13 q-1.5 0 -1.5 -1.5 z" class="success"/>
+<text x="630" y="465" font-size="14" font-weight="600" class="fg mono">memory/</text>
+<text x="630" y="483" font-size="12" class="muted">un .md per fatto, elencato in MEMORY.md</text>
+<line x1="0" y1="496.5" x2="372" y2="496.5" class="sep"/>
+<line x1="588" y1="496.5" x2="960" y2="496.5" class="sep"/>
+<text x="16" y="520" font-size="14" font-weight="600" class="fg">Contesto del codice</text>
+<text x="16" y="539" font-size="12" class="muted">risultati della code map e note wiki</text>
+<path d="M604 510.5 q0 -1.5 1.5 -1.5 h4 l1.5 2 h7.5 q1.5 0 1.5 1.5 v8 q0 1.5 -1.5 1.5 h-13 q-1.5 0 -1.5 -1.5 z" class="done"/>
+<text x="630" y="521" font-size="14" font-weight="600" class="fg mono">code-wiki/</text>
+<text x="630" y="539" font-size="12" class="muted">file, simboli, import, note wiki</text>
+<line x1="0" y1="552.5" x2="372" y2="552.5" class="sep"/>
+<line x1="588" y1="552.5" x2="960" y2="552.5" class="sep"/>
+<text x="16" y="576" font-size="14" font-weight="600" class="fg">Chiamate agli strumenti</text>
+<text x="16" y="595" font-size="12" class="muted">i comandi nominano i segreti, non li vedono</text>
+<path d="M604 566.5 q0 -1.5 1.5 -1.5 h4 l1.5 2 h7.5 q1.5 0 1.5 1.5 v8 q0 1.5 -1.5 1.5 h-13 q-1.5 0 -1.5 -1.5 z" class="danger"/>
+<text x="630" y="577" font-size="14" font-weight="600" class="fg mono">vault/</text>
+<text x="630" y="595" font-size="12" class="muted">segreti, AES-256-GCM, chiave solo tua</text>
+<path d="M382 347 H578" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M578 365 H382" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="429" y="337" width="102" height="20" rx="10" class="canvas"/>
+<rect x="429" y="337" width="102" height="20" rx="10" class="label"/>
+<text x="480" y="351" font-size="12" font-weight="500" class="muted" text-anchor="middle">compattazione</text>
+<rect x="450" y="355" width="60" height="20" rx="10" class="canvas"/>
+<rect x="450" y="355" width="60" height="20" rx="10" class="label-accent"/>
+<text x="480" y="369" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">recall</text>
+<path d="M382 403 H578" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M578 421 H382" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="429" y="393" width="102" height="20" rx="10" class="canvas"/>
+<rect x="429" y="393" width="102" height="20" rx="10" class="label"/>
+<text x="480" y="407" font-size="12" font-weight="500" class="muted" text-anchor="middle">archiviazione</text>
+<rect x="431.5" y="411" width="97" height="20" rx="10" class="canvas"/>
+<rect x="431.5" y="411" width="97" height="20" rx="10" class="label-accent"/>
+<text x="480" y="425" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">output_page</text>
+<path d="M382 459 H578" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M578 477 H382" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="435.5" y="449" width="89" height="20" rx="10" class="canvas"/>
+<rect x="435.5" y="449" width="89" height="20" rx="10" class="label"/>
+<text x="480" y="463" font-size="12" font-weight="500" class="muted" text-anchor="middle">memory_save</text>
+<rect x="431.5" y="467" width="97" height="20" rx="10" class="canvas"/>
+<rect x="431.5" y="467" width="97" height="20" rx="10" class="label-accent"/>
+<text x="480" y="481" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">memory_read</text>
+<path d="M382 515 H578" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M578 533 H382" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="432.5" y="505" width="95" height="20" rx="10" class="canvas"/>
+<rect x="432.5" y="505" width="95" height="20" rx="10" class="label"/>
+<text x="480" y="519" font-size="12" font-weight="500" class="muted" text-anchor="middle">build · note</text>
+<rect x="442.5" y="523" width="75" height="20" rx="10" class="canvas"/>
+<rect x="442.5" y="523" width="75" height="20" rx="10" class="label-accent"/>
+<text x="480" y="537" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">code_map</text>
+<path d="M382 571 H578" class="line" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+<path d="M578 589 H382" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="442.5" y="561" width="75" height="20" rx="10" class="canvas"/>
+<rect x="442.5" y="561" width="75" height="20" rx="10" class="label"/>
+<text x="480" y="575" font-size="12" font-weight="500" class="muted" text-anchor="middle">solo nomi</text>
+<rect x="424.5" y="579" width="111" height="20" rx="10" class="canvas"/>
+<rect x="424.5" y="579" width="111" height="20" rx="10" class="label-accent"/>
+<text x="480" y="593" font-size="12" font-weight="500" class="accent mono" text-anchor="middle">variabili env</text>
+<path d="M386 291 h18" class="line" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="412" y="295" font-size="12" class="muted">salvato su disco</text>
+<path d="M404 313 h-18" class="line-accent" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+<text x="412" y="317" font-size="12" class="accent">riportato</text>
+<rect x="0.5" y="628.5" width="959" height="45" rx="6" class="flash"/>
+<circle cx="22" cy="651" r="7" fill="none" class="line" style="stroke:var(--danger)" stroke-width="1.5"/>
+<rect x="21.2" y="646" width="1.6" height="6" class="danger"/>
+<circle cx="22" cy="655" r="1" class="danger"/>
+<text x="40" y="656" font-size="13" class="fg">I valori segreti non entrano mai nel contesto: i comandi li ricevono come variabili d'ambiente e ogni eco viene mascherato.</text>
 </svg>

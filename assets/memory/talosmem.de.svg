@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="846" viewBox="0 0 960 846" role="img" aria-label="Im Inneren einer .talosmem-Datei">
+<style>
+svg{--canvas:#ffffff;--subtle:#f6f8fa;--border:#d0d7de;--muted-border:#d8dee4;--fg:#1f2328;--muted:#59636e;
+--accent:#0969da;--accent-subtle:#ddf4ff;--accent-border:#54aeff;--success:#1a7f37;--attention:#9a6700;--attention-subtle:#fff8c5;
+--attention-border:#d4a72c;--done:#8250df;--danger:#d1242f;--danger-subtle:#ffebe9;--danger-border:#ff8182;--neutral:#818b98;--track:#eaeef2}
+@media (prefers-color-scheme:dark){svg{--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--muted-border:#2f353d;--fg:#f0f6fc;--muted:#9198a1;
+--accent:#4493f8;--accent-subtle:#388bfd1a;--accent-border:#1f6feb;--success:#3fb950;--attention:#d29922;--attention-subtle:#bb800926;
+--attention-border:#9e6a03;--done:#ab7df8;--danger:#f85149;--danger-subtle:#f851491a;--danger-border:#da3633;--neutral:#656c76;--track:#262c36}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+.canvas{fill:var(--canvas)}.box{fill:var(--canvas);stroke:var(--border)}.head{fill:var(--subtle)}.sep{stroke:var(--muted-border)}.rule{stroke:var(--border)}
+.fg{fill:var(--fg)}.muted{fill:var(--muted)}.accent{fill:var(--accent)}.success{fill:var(--success)}.attention{fill:var(--attention)}.done{fill:var(--done)}
+.danger{fill:var(--danger)}.neutral{fill:var(--neutral)}.track{fill:var(--track)}
+.label{fill:var(--canvas);stroke:var(--border)}.label-accent{fill:var(--accent-subtle);stroke:var(--accent-border)}
+.label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
+.pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
+.dot-ring{stroke:var(--canvas)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>
+</defs>
+<rect width="960" height="846" rx="6" class="canvas"/>
+<text x="0" y="26" font-size="22" font-weight="600" class="fg">Im Inneren einer .talosmem-Datei</text>
+<text x="0" y="50" font-size="14" class="muted">Der Suchgraph hinter recall und der Code-Map-Suche: eine Datei pro Sitzungsbereich und eine pro Code-Map.</text>
+<line x1="0" y1="66.5" x2="960" y2="66.5" class="sep"/>
+<rect x="0.5" y="86.5" width="959" height="213" rx="6" class="box"/>
+<path d="M1 126 V93 Q1 87 7 87 H953 Q959 87 959 93 V126 Z" class="head"/>
+<line x1="0" y1="126.5" x2="960" y2="126.5" class="rule"/>
+<circle cx="26" cy="106" r="10" class="track"/>
+<text x="26" y="110" font-size="12" font-weight="600" class="fg" text-anchor="middle">1</text>
+<text x="44" y="111" font-size="14" font-weight="600" class="fg">Auf der Platte: ein Keyframe plus kleine Deltas</text>
+<rect x="16" y="150" width="928" height="10" rx="5" class="track"/>
+<rect x="16.0" y="150" width="63.0" height="10" rx="5" class="neutral"/>
+<rect x="81.0" y="150" width="480.6" height="10" rx="1" class="attention"/>
+<rect x="563.5" y="150" width="44.4" height="10" rx="1" class="accent"/>
+<rect x="609.9" y="150" width="44.4" height="10" rx="1" class="accent"/>
+<rect x="656.3" y="150" width="44.4" height="10" rx="1" class="accent"/>
+<rect x="702.7" y="150" width="44.4" height="10" rx="1" class="accent"/>
+<rect x="749.1" y="150" width="44.4" height="10" rx="1" class="accent"/>
+<rect x="795.5" y="150" width="148.5" height="10" rx="5" fill="none" class="line" stroke-dasharray="3 3"/>
+<circle cx="20" cy="180" r="4" class="neutral"/>
+<text x="30" y="184" font-size="12" class="muted">Header</text>
+<circle cx="99.6" cy="180" r="4" class="attention"/>
+<text x="109.6" y="184" font-size="12" class="muted">Keyframe: der ganze Graph, kompakt</text>
+<circle cx="364" cy="180" r="4" class="accent"/>
+<text x="374" y="184" font-size="12" class="muted">Delta: eine Änderung</text>
+<circle cx="536" cy="180" r="3.5" fill="none" class="line" stroke-dasharray="2 1.5"/>
+<text x="546" y="184" font-size="12" class="muted">nächste Änderung</text>
+<circle cx="21" cy="222" r="2.5" class="muted"/>
+<text x="32" y="226" font-size="13" class="fg">Nur anhängen: jede Änderung ist ein kleines Delta mit CRC32, sofort auf die Platte geschrieben.</text>
+<circle cx="21" cy="244" r="2.5" class="muted"/>
+<text x="32" y="248" font-size="13" class="fg">Erreichen die Deltas etwa 25% des Graphen, wird ein neuer Keyframe atomar geschrieben.</text>
+<circle cx="21" cy="266" r="2.5" class="muted"/>
+<text x="32" y="270" font-size="13" class="fg">Beim Öffnen wird ein beschädigtes Ende abgeschnitten: der letzte gute Stand lädt immer.</text>
+<rect x="0.5" y="320.5" width="959" height="299" rx="6" class="box"/>
+<path d="M1 360 V327 Q1 321 7 321 H953 Q959 321 959 327 V360 Z" class="head"/>
+<line x1="0" y1="360.5" x2="960" y2="360.5" class="rule"/>
+<circle cx="26" cy="340" r="10" class="track"/>
+<text x="26" y="344" font-size="12" font-weight="600" class="fg" text-anchor="middle">2</text>
+<text x="44" y="345" font-size="14" font-weight="600" class="fg">Im Speicher: Themen, Einträge und Verbindungen</text>
+<circle cx="138" cy="452" r="74" class="topic" stroke-dasharray="4 3"/>
+<rect x="97" y="368" width="82" height="20" rx="10" class="canvas"/>
+<rect x="97" y="368" width="82" height="20" rx="10" class="label-attention"/>
+<text x="138" y="382" font-size="12" font-weight="500" class="attention mono" text-anchor="middle">K0 · auth</text>
+<circle cx="310" cy="448" r="64" class="topic" stroke-dasharray="4 3"/>
+<rect x="261.5" y="374" width="97" height="20" rx="10" class="canvas"/>
+<rect x="261.5" y="374" width="97" height="20" rx="10" class="label-attention"/>
+<text x="310" y="388" font-size="12" font-weight="500" class="attention mono" text-anchor="middle">K1 · deploy</text>
+<circle cx="486" cy="462" r="58" class="topic" stroke-dasharray="4 3"/>
+<rect x="437.5" y="394" width="97" height="20" rx="10" class="canvas"/>
+<rect x="437.5" y="394" width="97" height="20" rx="10" class="label-attention"/>
+<text x="486" y="408" font-size="12" font-weight="500" class="attention mono" text-anchor="middle">K2 · readme</text>
+<line x1="92" y1="436" x2="140" y2="402" class="line" stroke-width="1.6"/>
+<line x1="92" y1="436" x2="128" y2="472" class="line" stroke-width="1.6"/>
+<line x1="140" y1="402" x2="178" y2="450" class="line" stroke-width="1.6"/>
+<line x1="178" y1="450" x2="168" y2="504" class="line" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="128" y1="472" x2="178" y2="450" class="line" stroke-width="1.6"/>
+<line x1="300" y1="412" x2="352" y2="444" class="line" stroke-width="1.6"/>
+<line x1="300" y1="412" x2="312" y2="482" class="line" stroke-width="1.6"/>
+<line x1="312" y1="482" x2="268" y2="464" class="line" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="300" y1="412" x2="268" y2="464" class="line" stroke-width="1.6"/>
+<line x1="468" y1="432" x2="512" y2="470" class="line" stroke-width="1.6"/>
+<line x1="512" y1="470" x2="462" y2="490" class="line" stroke-width="1.6"/>
+<line x1="178" y1="450" x2="268" y2="464" class="line" stroke-width="1.2" stroke-dasharray="3 3"/>
+<line x1="352" y1="444" x2="468" y2="432" class="line" stroke-width="1.2" stroke-dasharray="3 3"/>
+<circle cx="92" cy="436" r="7" class="attention dot-ring" stroke-width="2"/>
+<circle cx="140" cy="402" r="7" class="success dot-ring" stroke-width="2"/>
+<circle cx="128" cy="472" r="7" class="accent dot-ring" stroke-width="2"/>
+<circle cx="178" cy="450" r="7" class="attention dot-ring" stroke-width="2"/>
+<circle cx="168" cy="504" r="7" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="300" cy="412" r="7" class="accent dot-ring" stroke-width="2"/>
+<circle cx="352" cy="444" r="7" class="done dot-ring" stroke-width="2"/>
+<circle cx="312" cy="482" r="7" class="attention dot-ring" stroke-width="2"/>
+<circle cx="268" cy="464" r="7" class="success dot-ring" stroke-width="2"/>
+<circle cx="468" cy="432" r="7" class="success dot-ring" stroke-width="2"/>
+<circle cx="512" cy="470" r="7" class="neutral dot-ring" stroke-width="2"/>
+<circle cx="462" cy="490" r="7" class="done dot-ring" stroke-width="2"/>
+<circle cx="20" cy="588" r="4" class="attention"/>
+<text x="30" y="592" font-size="12" class="muted">Entscheidung</text>
+<circle cx="135.2" cy="588" r="4" class="success"/>
+<text x="145.2" y="592" font-size="12" class="muted">Notiz</text>
+<circle cx="204.2" cy="588" r="4" class="accent"/>
+<text x="214.2" y="592" font-size="12" class="muted">Aufgabe</text>
+<circle cx="286.4" cy="588" r="4" class="done"/>
+<text x="296.4" y="592" font-size="12" class="muted">Ereignis</text>
+<circle cx="375.2" cy="588" r="4" class="neutral"/>
+<text x="385.2" y="592" font-size="12" class="muted">Datei</text>
+<line x1="446.2" y1="588" x2="470.2" y2="588" class="line" stroke-width="1.6"/>
+<text x="476.2" y="592" font-size="12" class="muted">Verbindung</text>
+<line x1="558.2" y1="588" x2="582.2" y2="588" class="line" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="588.2" y="592" font-size="12" class="muted">Erwähnung</text>
+<line x1="589.5" y1="376" x2="589.5" y2="564" class="sep"/>
+<text x="610" y="394" font-size="14" font-weight="600" class="fg">Was hineinkommt</text>
+<circle cx="613" cy="416" r="2.5" class="muted"/>
+<text x="624" y="420" font-size="12.5" class="muted">Entscheidungen, Notizen, Aufgaben</text>
+<circle cx="613" cy="437" r="2.5" class="muted"/>
+<text x="624" y="441" font-size="12.5" class="muted">Dateien, Symbole, Notizen der Code-Maps</text>
+<circle cx="613" cy="458" r="2.5" class="muted"/>
+<text x="624" y="462" font-size="12.5" class="muted">Ähnliches bildet Themen bis 64</text>
+<text x="610" y="484" font-size="14" font-weight="600" class="fg">Wo und wie groß</text>
+<circle cx="613" cy="506" r="2.5" class="muted"/>
+<text x="624" y="510" font-size="12.5" class="fg mono">sessions/&lt;bereich&gt;/memoria-*.talosmem</text>
+<circle cx="613" cy="527" r="2.5" class="muted"/>
+<text x="624" y="531" font-size="12.5" class="fg mono">code-wiki/maps/&lt;map&gt;.talosmem</text>
+<circle cx="613" cy="548" r="2.5" class="muted"/>
+<text x="624" y="552" font-size="12.5" class="muted">64 MB pro Datei, etwa 90 MB RAM</text>
+<circle cx="613" cy="569" r="2.5" class="muted"/>
+<text x="624" y="573" font-size="12.5" class="muted">Ungenutztes verfällt</text>
+<rect x="0.5" y="640.5" width="959" height="205" rx="6" class="box"/>
+<path d="M1 680 V647 Q1 641 7 641 H953 Q959 641 959 647 V680 Z" class="head"/>
+<line x1="0" y1="680.5" x2="960" y2="680.5" class="rule"/>
+<circle cx="26" cy="660" r="10" class="track"/>
+<text x="26" y="664" font-size="12" font-weight="600" class="fg" text-anchor="middle">3</text>
+<text x="44" y="665" font-size="14" font-weight="600" class="fg">Recall: von der Frage zu den richtigen Einträgen</text>
+<rect x="16.5" y="700.5" width="209" height="83" rx="6" class="box"/>
+<circle cx="38" cy="724" r="11" class="accent"/>
+<text x="38" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">1</text>
+<text x="58" y="729" font-size="14" font-weight="600" class="fg">Wörter</text>
+<text x="30" y="756" font-size="12" class="muted">Frage zerlegen, Synonyme dazu</text>
+<path d="M229 742 H249" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="252.5" y="700.5" width="209" height="83" rx="6" class="box"/>
+<circle cx="274" cy="724" r="11" class="accent"/>
+<text x="274" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
+<text x="294" y="729" font-size="14" font-weight="600" class="fg">Themen</text>
+<text x="266" y="756" font-size="12" class="muted">beste Themen und seltene</text>
+<text x="266" y="773" font-size="12" class="muted">Wörter</text>
+<path d="M465 742 H485" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="488.5" y="700.5" width="209" height="83" rx="6" class="box"/>
+<circle cx="510" cy="724" r="11" class="accent"/>
+<text x="510" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
+<text x="530" y="729" font-size="14" font-weight="600" class="fg">Einträge</text>
+<text x="502" y="756" font-size="12" class="muted">Einträge dieser Themen ordnen</text>
+<path d="M701 742 H721" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="724.5" y="700.5" width="209" height="83" rx="6" class="box"/>
+<circle cx="746" cy="724" r="11" class="accent"/>
+<text x="746" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
+<text x="766" y="729" font-size="14" font-weight="600" class="fg">Verbindungen</text>
+<text x="738" y="756" font-size="12" class="muted">Kanten zu Nachbarn folgen</text>
+<path d="M829 787 V804" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
+<rect x="702" y="808" width="254" height="20" rx="10" class="canvas"/>
+<rect x="702" y="808" width="254" height="20" rx="10" class="label-accent"/>
+<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">Ergebnisse, erweitert wenn zu wenige</text>
+</svg>
