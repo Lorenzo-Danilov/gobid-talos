@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 import type { FeedbackDraft } from "./feedback-draft.js";
 
 export function feedbackUrl(title: string, description: string): string {
-  const url = new URL("https://github.com/GobidGroup/gobidgroup-talos/issues/new");
+  const url = new URL("https://github.com/Lorenzo-Danilov/gobid-talos/issues/new");
   url.searchParams.set("title", title);
   url.searchParams.set("body", description);
   return url.href;

@@ -1,0 +1,47 @@
+name: Pubblica su npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: La versione del tag coincide con package.json
+        if: github.event_name == 'release'
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "${tag#v}" != "$version" ]; then
+            echo "Il tag $tag non corrisponde alla versione $version di package.json"
+            exit 1
+          fi
+
+      - name: La versione non e' gia' pubblicata
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if npm view "gobidgroup-talos@$version" version >/dev/null 2>&1; then
+            echo "gobidgroup-talos@$version e' gia' su npm"
+            exit 1
+          fi
+
+      - run: bun install --frozen-lockfile
+      - run: npm run typecheck
+      - run: npm publish

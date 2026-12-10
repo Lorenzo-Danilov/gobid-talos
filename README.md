@@ -7,7 +7,7 @@
 <p align="center">The coding agent for your terminal, built from scratch.</p>
 <p align="center"><sub>by <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, created and maintained by <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.17-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.18-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use%20%7C%20Noncommercial-lightgrey?style=flat-square" /></a>
@@ -28,11 +28,12 @@ Talos reads your code, plans the change, edits files, runs commands and checks t
 
 ### Installation
 
-The options are ordered by the startup time and memory measured in the [benchmarks](#startup-and-memory): if you are not sure which one to pick, use the first.
+Open the section for your system and copy the block as it is: there is nothing to replace. If you are not sure, on Linux and Windows use the first one, which starts fastest (see the [benchmarks](#startup-and-memory)).
 
-**1. Native binary (recommended).** A single executable, no Node.js or Bun needed, and the fastest way to start Talos.
+<details>
+<summary><b>Linux (x64 and arm64) — native binary, recommended</b></summary>
 
-On **Linux**, copy and paste the whole block into the terminal as it is: it downloads the latest version for your processor (x64 or arm64), installs it in `/usr/local/bin` (asking for your password for `sudo`) and prints the installed version.
+A single executable, no Node.js or Bun needed. Paste the whole block into the terminal: it downloads the latest version for your processor, installs it in `/usr/local/bin` (asking for your password for `sudo`) and prints the version.
 
 ```bash
 mkdir -p ~/talos-install && cd ~/talos-install
@@ -44,30 +45,73 @@ sudo install -m 755 talos /usr/local/bin/talos
 talos --version
 ```
 
-To update Talos, run the same block again. If `talos --version` says `command not found`, close and reopen the terminal.
+To update, run the same block again. If `talos --version` says `command not found`, close and reopen the terminal.
 
-On **Windows**:
+</details>
 
-1. open the [latest release](https://github.com/Lorenzo-Danilov/gobid-talos/releases/latest) page and download `talos-<version>-windows-x64.zip` (`<version>` is the number shown on the page, for example `0.1.17`);
-2. extract the zip into a folder, for example `C:\Talos`;
-3. add that folder to the `PATH` variable (Settings > System > About > Advanced system settings > Environment Variables);
-4. open a new terminal and run `talos`. The zip also contains the VS Code extension.
+<details>
+<summary><b>Windows (x64) — native binary</b></summary>
 
-**2. Native binary built from source.** Same result, built on your machine. It needs [Bun](https://bun.sh); the clone uses HTTPS and does not require an SSH key.
+Open **PowerShell** (no administrator rights needed) and paste the whole block: it downloads the latest version into `%LOCALAPPDATA%\Talos`, adds it to your user `PATH` and prints the version. The same folder also contains the VS Code extension (`.vsix`).
+
+```powershell
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+$v = (Invoke-RestMethod https://api.github.com/repos/Lorenzo-Danilov/gobid-talos/releases/latest).tag_name.TrimStart('v')
+$dir = "$env:LOCALAPPDATA\Talos"
+$tmp = Join-Path $env:TEMP "talos-$v"
+New-Item -ItemType Directory -Force $tmp, $dir | Out-Null
+Invoke-WebRequest "https://github.com/Lorenzo-Danilov/gobid-talos/releases/download/v$v/talos-$v-windows-x64.zip" -OutFile "$tmp\talos.zip"
+Expand-Archive "$tmp\talos.zip" $tmp -Force
+Copy-Item "$tmp\talos-$v-windows-x64\*" $dir -Recurse -Force
+[IO.Directory]::Delete($tmp, $true)
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (($path -split ';') -notcontains $dir) { [Environment]::SetEnvironmentVariable('Path', "$path;$dir", 'User') }
+& "$dir\talos.exe" --version
+```
+
+Then close and reopen the terminal and run `talos`. To update, run the same block again.
+
+</details>
+
+<details>
+<summary><b>macOS and any system with Node.js — npm</b></summary>
+
+Requires [Node.js](https://nodejs.org) 20 or later. Works on macOS, Linux and Windows.
+
+```bash
+npm install -g gobidgroup-talos
+talos --version
+```
+
+Talos installed with npm updates itself; you can also run `talos update`.
+
+</details>
+
+<details>
+<summary><b>From source — for development</b></summary>
+
+Requires [Bun](https://bun.sh). The clone uses HTTPS and does not need an SSH key.
 
 ```bash
 git clone https://github.com/Lorenzo-Danilov/gobid-talos.git
 cd gobid-talos
 bun install
+```
+
+To build the native binary on your machine:
+
+```bash
 npm run build:native   # creates output/native/v<version>/<system>/talos
 ```
 
-**3. From source with Bun or Node.js.** Handy for development. Of the two runtimes, Bun starts faster and uses less memory; Node.js 20 or later stays supported. From the `gobid-talos` folder cloned as in option 2:
+Or, to work on the code (Bun starts faster than Node.js, which stays supported from version 20):
 
 ```bash
 npm run install:cli   # builds dist/ and links the talos command
 bun run src/index.ts  # or run the source directly with Bun
 ```
+
+</details>
 
 > [!TIP]
 > If you keep many sessions open at once, start them with `talos --thin`: each session is a light client attached to one shared agent process, so each extra session needs far less memory than the full TUI (see [Memory per session](#memory-per-session)).

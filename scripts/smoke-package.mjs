@@ -27,7 +27,7 @@ try {
   const prefix = join(temp, process.platform === "win32" ? "global é %TALOS_PATH_TEST%" : "global");
   run(npm[0], [...npm[1], "install", "--global", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund", join(temp, artifact.filename)]);
   const modules = process.platform === "win32" ? join(prefix, "node_modules") : join(prefix, "lib/node_modules");
-  const root = join(modules, "@gobidgroup/talos");
+  const root = join(modules, "gobidgroup-talos");
   const entry = join(root, "dist/index.js");
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const { finalizeCliInstallation } = await import(pathToFileURL(join(root, "dist/core/cli-installation.js")).href);

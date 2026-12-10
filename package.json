@@ -1,21 +1,23 @@
 {
-  "name": "@gobidgroup/talos",
-  "version": "0.1.17",
+  "name": "gobidgroup-talos",
+  "version": "0.1.18",
   "description": "GobidGroup Talos - extensible coding agent for your terminal",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/GobidGroup/gobidgroup-talos.git"
+    "url": "git+https://github.com/Lorenzo-Danilov/gobid-talos.git"
   },
   "homepage": "https://gobidgroup.com/talos",
   "type": "module",
   "bin": {
-    "talos": "./dist/index.js"
+    "talos": "dist/index.js"
   },
   "exports": {
     ".": "./dist/sdk.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/windows",
+    "!dist/vsix"
   ],
   "scripts": {
     "dev": "bun run src/index.ts",
@@ -45,5 +47,8 @@
     "typescript": "^5.7.0"
   },
   "license": "SEE LICENSE IN LICENSE",
-  "private": true
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

@@ -8,7 +8,7 @@ import { installTalosUpdate } from "../src/core/self-update.js";
 import { runUpdateCommand, type UpdateCommand, type UpdateRunner } from "../src/core/update-process.js";
 
 const update = { currentVersion: "0.1.0", version: "0.2.0", tag: "v0.2.0" };
-const official = "https://github.com/GobidGroup/gobidgroup-talos.git";
+const official = "https://github.com/Lorenzo-Danilov/gobid-talos.git";
 const git = (cwd: string, ...args: string[]): string => execFileSync("git", [
   "-c", "user.name=Talos Update Test", "-c", "user.email=talos-update@example.invalid",
   "-c", "commit.gpgsign=false", ...args,
@@ -21,7 +21,7 @@ function fixture(t: TestContext, version = "0.2.0") {
   const root = join(base, "installed checkout");
   mkdirSync(source);
   git(source, "init", "--initial-branch=Production");
-  const pkg = (v: string) => JSON.stringify({ name: "@gobidgroup/talos", version: v });
+  const pkg = (v: string) => JSON.stringify({ name: "gobidgroup-talos", version: v });
   writeFileSync(join(source, "package.json"), pkg("0.1.0"));
   git(source, "add", "package.json");
   git(source, "commit", "-m", "initial");
@@ -88,7 +88,7 @@ test("a tag that is not on the Production branch cannot change the installed che
   const f = fixture(t);
   git(f.source, "tag", "-d", "v0.2.0");
   git(f.source, "checkout", "--quiet", "-b", "feature", "HEAD~1");
-  writeFileSync(join(f.source, "package.json"), JSON.stringify({ name: "@gobidgroup/talos", version: "0.2.0" }));
+  writeFileSync(join(f.source, "package.json"), JSON.stringify({ name: "gobidgroup-talos", version: "0.2.0" }));
   writeFileSync(join(f.source, "feature.txt"), "unreleased");
   git(f.source, "add", ".");
   git(f.source, "commit", "-m", "feature");
