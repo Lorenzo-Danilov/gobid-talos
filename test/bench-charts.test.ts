@@ -5,7 +5,7 @@ import { barChart, renderCharts } from "../scripts/bench-charts.mjs";
 // @ts-expect-error script JavaScript senza dichiarazioni di tipo
 import { README_TEXT, chartLabels, renderReadme } from "../scripts/bench-readme.mjs";
 
-const labels = { locale: "en-US", turns: "turns", realistic: "realistic", native: "native", clientOnly: "client only",
+const labels = { ...chartLabels(README_TEXT["README.md"]), locale: "en-US", turns: "turns", realistic: "realistic", native: "native", clientOnly: "client only",
   tokensTitle: "Effective tokens", startupTitle: "First frame", memoryTitle: "Memory per extra session", lowerIsBetter: "lower is better",
   positionTitle: "Where Talos stands", positionHint: "bottom left is better", axisFrame: "First frame (ms, log scale)", axisTokens: "Effective tokens vs Talos", better: "faster and cheaper",
   worse: "slower and more expensive", tokensWord: "tokens", positionSource: (n: number) => `Tokens: geometric mean of ${n} scenarios.` };
@@ -22,7 +22,7 @@ const store = {
 
 test("renderCharts produce un SVG per grafico con il codice lingua nel nome", () => {
   const charts = renderCharts(store, labels);
-  assert.deepEqual(Object.keys(charts), ["assets/bench/position.en.svg", "assets/bench/tokens.en.svg", "assets/bench/startup.en.svg", "assets/bench/memory.en.svg"]);
+  assert.deepEqual(Object.keys(charts), ["assets/bench/summary.en.svg", "assets/bench/position.en.svg", "assets/bench/tokens.en.svg", "assets/bench/startup.en.svg", "assets/bench/memory.en.svg"]);
   for (const svg of Object.values(charts)) assert.match(String(svg), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[\s\S]*<\/svg>\n$/);
 });
 
@@ -56,7 +56,9 @@ test("la sintesi del README mostra i grafici della sua lingua prima della tabell
   const readme = "# Talos\n\n### Contributing\n";
   const english = renderReadme(readme, store, README_TEXT["README.md"]);
   assert.match(english, /<img src="assets\/bench\/tokens\.en\.svg" alt="Effective tokens per scenario" width="100%">/);
-  assert.match(english, /<img src="assets\/bench\/startup\.en\.svg"[^>]*width="49%">\n  <img src="assets\/bench\/memory\.en\.svg"/);
+  assert.match(english, /<img src="assets\/bench\/startup\.en\.svg"[^>]*width="70%">/);
+  assert.ok(english.indexOf("summary.en.svg") < english.indexOf("<details>"));
+  assert.ok(english.indexOf("<details>") < english.indexOf("tokens.en.svg"));
   assert.ok(english.indexOf("tokens.en.svg") < english.indexOf("| Harness |"));
   const german = renderReadme("# Talos\n\n### Mitwirken\n", store, README_TEXT["README.de.md"]);
   assert.match(german, /tokens\.de\.svg/);
@@ -81,4 +83,29 @@ test("il grafico di posizionamento mette un punto per harness con token e avvio 
   assert.match(svg, /viewBox="0 0 24 24"><path fill="#FFFFFF"/);
   const onlyTalos = renderCharts({ ...store, startup: { harnesses: { talos: { firstFrameMs: 10.6 } } } }, labels);
   assert.equal(onlyTalos["assets/bench/position.en.svg"], undefined);
+});
+
+test("quadro riassuntivo, Mermaid e ricerca: chiaro e scuro, scala logaritmica, solo con i dati", () => {
+  const full = { ...store, quality: { harnesses: { talos: { solved: 7, total: 10 } } },
+    mermaid: { rows: [{ case: "flowchart", svgMs: { mean: 0.143 }, mmdrLibraryMs: 1.49, mmdrCliMs: { mean: 87.2 } }, { case: "pie", supported: false }] },
+    search: [{ talos: { grep: { warmMs: { mean: 5.96 } }, outline: { warmMs: { mean: 0.094 } } }, rgProcessMs: { mean: 9.04 }, agentgrepProcessMs: { grep: { mean: 14.6 } } }] };
+  const charts = renderCharts(full, labels);
+  const summary = charts["assets/bench/summary.en.svg"];
+  assert.match(summary, />3\.0x</);
+  assert.match(summary, />10\.6 ms</);
+  assert.match(summary, />7\/10</);
+  const mermaid = charts["assets/bench/mermaid.en.svg"];
+  assert.match(mermaid, />0\.143 ms</);
+  assert.match(mermaid, />87\.2 ms</);
+  assert.match(mermaid, /log scale/);
+  assert.doesNotMatch(mermaid, /pie/);
+  assert.match(charts["assets/bench/search.en.svg"], />9\.04 ms</);
+  const position = charts["assets/bench/position.en.svg"];
+  assert.match(position, />38\.8k · 2\.99x</);
+  assert.match(position, /Token use · 3 turns/);
+  for (const svg of Object.values(charts)) {
+    assert.match(String(svg), /prefers-color-scheme:dark/);
+    assert.doesNotMatch(String(svg), /undefined|NaN/);
+  }
+  assert.equal(renderCharts({ quality: full.quality }, labels)["assets/bench/mermaid.en.svg"], undefined);
 });
