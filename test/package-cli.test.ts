@@ -20,7 +20,7 @@ test("package: distribuisce talos dalla build compilata", () => {
   expect(pkg.license).toBe("SEE LICENSE IN LICENSE");
   const license = readFileSync(resolve(import.meta.dir, "../LICENSE"), "utf8");
   expect(license).toContain("# PolyForm Internal Use License 1.0.0");
-  expect(license).toContain("# PolyForm Noncommercial License 1.0.0");
+  expect(license).not.toContain("Noncommercial");
   expect(license).toContain("Required Notice: To request a commercial license, contact l.danilov@gobidgroup.com.");
   expect(pkg.publishConfig).toEqual({ access: "public", provenance: true });
   expect(pkg.repository?.url).toBe("git+https://github.com/Lorenzo-Danilov/gobid-talos.git");
