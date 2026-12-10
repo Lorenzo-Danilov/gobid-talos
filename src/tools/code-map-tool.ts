@@ -4,8 +4,9 @@ import { containsSecret } from "../core/secrets.js";
 import { MemoryBusyError } from "../core/memory-lock.js";
 import { paginate } from "./pagination.js";
 import {
-  applyBuild, buildCodeMap, CodeWikiError, emptyState, orphanNotes, rebaseState, removeNote, removeRoot, upsertNote, type CodeWikiState,
+  applyBuild, buildCodeMap, CodeWikiError, emptyState, orphanNotes, rebaseState, removeNote, removeRoot, stampsOf, upsertNote, type CodeWikiState,
 } from "../gobidgroup/code-wiki-model.js";
+import { refreshLine, refreshState } from "../gobidgroup/code-wiki-refresh.js";
 import { renderNeighborhood, renderNote, renderStatus } from "../gobidgroup/code-wiki-graph.js";
 import { CodeWikiCatalog, commonAncestor, mapName, relativeInside, scanSources, searchGraph } from "../gobidgroup/code-wiki-store.js";
 import { patchReadConfig, planFor, READ_CONFIG_HELP, rebaseReadConfig, renderReadConfig } from "../gobidgroup/code-wiki-read.js";
@@ -109,6 +110,23 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
         : "nessuna code map nel progetto: creala con action=build (path = cartella del codice).", all.length ? "ambiguous" : "empty");
     };
     const isState = (value: CodeWikiState | ToolHandlerOutput): value is CodeWikiState => "nodes" in value;
+    const fresh = (state: CodeWikiState): { state: CodeWikiState; line: string[] } => {
+      if (!state.roots.length) return { state, line: [] };
+      try {
+        const done = catalog.update(state.name, (current) => {
+          const result = current && refreshState(current, { now, ...(ctx.filePolicy?.visible ? { fileVisible: ctx.filePolicy.visible } : {}) });
+          return result ? { state: result.state, value: result } : undefined;
+        });
+        return done ? { state: done.state, line: [refreshLine(done.summary)] } : { state, line: [] };
+      } catch {
+        return { state, line: [] };
+      }
+    };
+    const pickFresh = (): { state: CodeWikiState; line: string[] } | ToolHandlerOutput => {
+      const picked = pick();
+      return isState(picked) ? fresh(picked) : picked;
+    };
+    const isFresh = (value: { state: CodeWikiState; line: string[] } | ToolHandlerOutput): value is { state: CodeWikiState; line: string[] } => "line" in value;
 
     try {
       switch (action) {
@@ -153,12 +171,13 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
               state = rebaseState(state, base, relativeInside(base, state.base) ?? "");
             }
             const root = relativeInside(state.base, abs) ?? "";
-            const files = scan.files.map((file) => ({ path: root ? `${root}/${file.path}` : file.path, source: file.source }));
+            const files = scan.files.map((file) => ({ ...file, path: root ? `${root}/${file.path}` : file.path }));
             const knownFiles = new Set(state.nodes.filter((node) => node.kind === "file").map((node) => node.id));
-            const build = buildCodeMap(files, { query, knownFiles, plan: planFor(state.read), symbols: input["symbols"] === "all" ? "all" : "exported" });
+            const symbols = input["symbols"] === "all" ? "all" : "exported";
+            const build = buildCodeMap(files, { query, knownFiles, plan: planFor(state.read), symbols });
             if (query && !build.matched) return undefined;
             const before = state.nodes.filter((node) => node.kind === "file").length;
-            const next = applyBuild(state, build, { root, merge: input["merge"] === true, query, truncated: scan.truncated, now });
+            const next = applyBuild(state, build, { root, merge: input["merge"] === true, query, truncated: scan.truncated, now, stamps: stampsOf(files), symbols });
             const after = next.nodes.filter((node) => node.kind === "file").length;
             return { state: next, value: { state: next, build, root, added: after - before, rebased: current ? current.base !== next.base : false } };
           });
@@ -189,37 +208,40 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
         case "search": {
           const query = String(input["query"] ?? "").trim();
           if (!query) return fail("search richiede query", "invalid");
-          const state = pick();
-          if (!isState(state)) return state;
+          const picked = pickFresh();
+          if (!isFresh(picked)) return picked;
+          const { state, line } = picked;
           const hint = emptyHint(state);
           if (hint) return fail(hint, "empty");
           const limit = typeof input["limit"] === "number" && input["limit"] > 0 ? Math.min(50, Math.floor(input["limit"])) : 12;
           const found = searchGraph(catalog.capsulePath(state.name), state, query, limit);
-          if (!found.results.length) return ok(`nessun risultato per "${query}" nella mappa "${state.name}" (rev ${state.revision}). Aggiungi codice con action=build.`, { map: state.name, results: [] }, ctx, "code_map search");
+          if (!found.results.length) return ok([...line, `nessun risultato per "${query}" nella mappa "${state.name}" (rev ${state.revision}). Aggiungi codice con action=build.`].join("\n"), { map: state.name, results: [] }, ctx, "code_map search");
           const lines = found.results.map((item) => {
             const c = item.candidate;
             const note = c.kind === "note" ? `\n    ${c.body.split("\n")[0]!.slice(0, 220)}` : "";
             return `- [${c.id}] ${c.summary}${item.viaLink ? " (via grafo)" : ""}${note}`;
           });
-          return ok(`ricerca "${query}" nella mappa "${state.name}" (${found.engine}, rev ${state.revision}):\n${lines.join("\n")}\napri un punto con action=node id=<id>.`,
+          return ok([...line, `ricerca "${query}" nella mappa "${state.name}" (${found.engine}, rev ${state.revision}):\n${lines.join("\n")}\napri un punto con action=node id=<id>.`].join("\n"),
             { map: state.name, engine: found.engine, results: found.results.map((item) => ({ id: item.candidate.id, viaLink: item.viaLink, score: item.retrievalScore })) }, ctx, "code_map search");
         }
         case "node": {
           const id = String(input["id"] ?? "").trim();
           if (!id) return fail("node richiede id (es. src/a.ts, src/a.ts#fn, mod:src, wiki:slug)", "invalid");
-          const state = pick();
-          if (!isState(state)) return state;
+          const picked = pickFresh();
+          if (!isFresh(picked)) return picked;
+          const { state, line } = picked;
           const depth = typeof input["depth"] === "number" ? Math.floor(input["depth"]) : 1;
           const view = renderNeighborhood(state, id, depth);
           if (!view) return fail(`id non presente nella mappa "${state.name}": ${id}. Cercalo con action=search o aggiungi codice con action=build.`, "not_found");
-          return ok(view, { map: state.name, id }, ctx, `code_map ${id}`);
+          return ok([...line, view].join("\n"), { map: state.name, id }, ctx, `code_map ${id}`);
         }
         case "note": {
           const body = String(input["body"] ?? "");
           const title = String(input["title"] ?? "");
           if (containsSecret(`${title}\n${body}`)) return fail("la nota sembra contenere un segreto: non viene salvata. Togli il valore e descrivi solo dove si trova.", "secret");
-          const picked = pick();
-          if (!isState(picked)) return picked;
+          const chosen = pickFresh();
+          if (!isFresh(chosen)) return chosen;
+          const picked = chosen.state;
           const result = catalog.update(picked.name, (current) => {
             const done = upsertNote(current ?? picked, {
               ...(typeof input["id"] === "string" && input["id"].trim() ? { id: input["id"] } : {}),
@@ -230,7 +252,7 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
             }, now);
             return { state: done.state, value: done };
           })!;
-          return ok(`${result.created ? "nota creata" : "nota aggiornata"} nella mappa "${picked.name}":\n${renderNote(result.note, false)}`, { map: picked.name, id: result.note.id, created: result.created }, ctx, "code_map note");
+          return ok([...chosen.line, `${result.created ? "nota creata" : "nota aggiornata"} nella mappa "${picked.name}":\n${renderNote(result.note, false)}`].join("\n"), { map: picked.name, id: result.note.id, created: result.created }, ctx, "code_map note");
         }
         case "unnote": {
           const id = String(input["id"] ?? "").trim();
@@ -241,8 +263,9 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
           return removed ? ok(`nota rimossa: ${id}`, { map: picked.name, id }, ctx, "code_map unnote") : fail(`nota non trovata nella mappa "${picked.name}": ${id}`, "not_found");
         }
         case "notes": {
-          const state = pick();
-          if (!isState(state)) return state;
+          const picked = pickFresh();
+          if (!isFresh(picked)) return picked;
+          const { state } = picked;
           const tags = strings(input["tags"]).map((tag) => tag.toLowerCase());
           const anchor = typeof input["id"] === "string" ? input["id"].trim() : "";
           const list = state.notes.filter((note) => (!tags.length || tags.some((tag) => note.tags.includes(tag))) && (!anchor || note.anchors.includes(anchor) || note.links.includes(anchor)));
@@ -250,9 +273,10 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
           return ok(list.map((note) => renderNote(note, false)).join("\n"), { map: state.name, notes: list.map((note) => note.id) }, ctx, "code_map notes");
         }
         default: {
-          const state = pick();
-          if (!isState(state)) return state;
-          return ok(emptyHint(state) ?? `${renderStatus(state, orphanNotes(state))}\n${renderReadConfig(state.read)}`, { map: state.name, revision: state.revision, nodes: state.nodes.length, notes: state.notes.length }, ctx, "code_map status");
+          const picked = pickFresh();
+          if (!isFresh(picked)) return picked;
+          const { state, line } = picked;
+          return ok(emptyHint(state) ?? [...line, renderStatus(state, orphanNotes(state)), renderReadConfig(state.read)].join("\n"), { map: state.name, revision: state.revision, nodes: state.nodes.length, notes: state.notes.length }, ctx, "code_map status");
         }
       }
     } catch (err) {

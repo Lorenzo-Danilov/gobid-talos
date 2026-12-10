@@ -28,27 +28,41 @@ Talos legge il tuo codice, pianifica la modifica, cambia i file, esegue i comand
 
 ### Installazione
 
-Le modalita' sono in ordine di avvio e memoria misurati nei [benchmark](#avvio-e-memoria): conviene usare la prima disponibile.
+Le modalita' sono in ordine di avvio e memoria misurati nei [benchmark](#avvio-e-memoria): se non sai quale scegliere, usa la prima.
 
-**1. Binario nativo (consigliato).** Un solo eseguibile, senza Node.js ne' Bun: e' la modalita' che si avvia piu' in fretta. Scarica l'archivio per il tuo sistema dalle [release](https://github.com/Lorenzo-Danilov/gobid-talos/releases/latest).
+**1. Binario nativo (consigliato).** Un solo eseguibile, senza Node.js ne' Bun: e' la modalita' che si avvia piu' in fretta.
+
+Su **Linux** copia e incolla tutto il blocco nel terminale, cosi' com'e': scarica da solo l'ultima versione per il tuo processore (x64 o arm64), la installa in `/usr/local/bin` (ti chiede la password per `sudo`) e stampa la versione installata.
 
 ```bash
-tar -xzf talos-v<versione>-linux-x64.tar.gz
+mkdir -p ~/talos-install && cd ~/talos-install
+VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/Lorenzo-Danilov/gobid-talos/releases/latest | sed 's#.*/v##')
+ARCH=$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
+curl -fLO "https://github.com/Lorenzo-Danilov/gobid-talos/releases/download/v$VERSION/talos-v$VERSION-linux-$ARCH.tar.gz"
+tar -xzf "talos-v$VERSION-linux-$ARCH.tar.gz"
 sudo install -m 755 talos /usr/local/bin/talos
+talos --version
 ```
 
-Su Windows estrai `talos-<versione>-windows-x64.zip`, aggiungi la cartella al `PATH` e lancia `talos`; nello zip c'e' anche l'estensione per VS Code.
+Per aggiornare Talos rilancia lo stesso blocco. Se `talos --version` risponde `command not found`, chiudi e riapri il terminale.
 
-**2. Binario nativo compilato dal sorgente.** Stesso risultato, per la tua macchina:
+Su **Windows**:
+
+1. apri la pagina dell'[ultima release](https://github.com/Lorenzo-Danilov/gobid-talos/releases/latest) e scarica `talos-<versione>-windows-x64.zip` (`<versione>` e' il numero indicato nella pagina, per esempio `0.1.17`);
+2. estrai lo zip in una cartella, per esempio `C:\Talos`;
+3. aggiungi quella cartella alla variabile `PATH` (Impostazioni > Sistema > Informazioni > Impostazioni di sistema avanzate > Variabili d'ambiente);
+4. apri un nuovo terminale e lancia `talos`. Nello zip c'e' anche l'estensione per VS Code.
+
+**2. Binario nativo compilato dal sorgente.** Stesso risultato, compilato sulla tua macchina. Serve [Bun](https://bun.sh); il clone usa HTTPS e non richiede una chiave SSH.
 
 ```bash
-git clone git@github.com:Lorenzo-Danilov/gobid-talos.git
+git clone https://github.com/Lorenzo-Danilov/gobid-talos.git
 cd gobid-talos
 bun install
 npm run build:native   # crea output/native/v<versione>/<sistema>/talos
 ```
 
-**3. Dal sorgente con Bun o Node.js.** Utile per sviluppare. Tra i due runtime Bun si avvia prima e usa meno memoria; Node.js resta supportato dalla versione 20.
+**3. Dal sorgente con Bun o Node.js.** Utile per sviluppare. Tra i due runtime Bun si avvia prima e usa meno memoria; Node.js resta supportato dalla versione 20. Dalla cartella `gobid-talos` clonata come al punto 2:
 
 ```bash
 npm run install:cli   # compila dist/ e collega il comando talos

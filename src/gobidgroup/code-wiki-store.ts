@@ -6,7 +6,7 @@ import { retrieve, type RetrievedCandidate } from "./context-retriever.js";
 import { planFor, type ReadPlan } from "./code-wiki-read.js";
 import { openTalosMem, type TalosMem } from "./talosmem-store.js";
 import { talosRecall } from "./talosmem-recall.js";
-import { slugify, underRoot, type CodeWikiState, type SourceFile } from "./code-wiki-model.js";
+import { slugify, underRoot, type CodeWikiState, type FileStamp, type SourceFile } from "./code-wiki-model.js";
 import { stateCandidates } from "./code-wiki-graph.js";
 
 const SCAN_IGNORE: ReadonlySet<string> = new Set([
@@ -31,13 +31,34 @@ export interface ScanResult {
 const NOT_CODE = new Set([".md", ".txt", ".json", ".lock", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".pdf", ".zip",
   ".gz", ".tar", ".map", ".log", ".csv", ".woff", ".woff2", ".ttf", ".eot", ".mp4", ".mp3", ".wav", ".db", ".sqlite", ".bin", ".exe", ".dll", ".so", ".dylib", ".o", ".a", ".class", ".jar", ".pyc"]);
 
+export interface ListedSource {
+  readonly path: string;
+  readonly full: string;
+  readonly stamp: FileStamp;
+}
+
+export interface ListResult {
+  readonly files: ListedSource[];
+  readonly truncated: boolean;
+  readonly skipped: ReadonlyMap<string, number>;
+}
+
 export function scanSources(root: string, options: ScanOptions = {}): ScanResult {
+  const listed = listSources(root, options);
+  const files: SourceFile[] = [];
+  for (const file of listed.files) {
+    try { files.push({ path: file.path, source: readFileSync(file.full, "utf8"), stamp: file.stamp }); } catch { }
+  }
+  return { files, truncated: listed.truncated, skipped: listed.skipped };
+}
+
+export function listSources(root: string, options: ScanOptions = {}): ListResult {
   const plan = options.plan ?? planFor(undefined);
   const maxFiles = Math.max(10, options.maxFiles ?? plan.maxFiles ?? 4000);
   const maxBytes = Math.max(4096, options.maxFileBytes ?? plan.maxFileBytes ?? 1024 * 1024);
   const skipped = new Map<string, number>();
   const mapPath = (rel: string) => options.prefix ? (rel ? `${options.prefix}/${rel}` : options.prefix) : rel;
-  const files: SourceFile[] = [];
+  const files: ListedSource[] = [];
   const stack = [root];
   while (stack.length) {
     const dir = stack.pop()!;
@@ -61,7 +82,7 @@ export function scanSources(root: string, options: ScanOptions = {}): ScanResult
         if (ext && ext.length <= 12 && !NOT_CODE.has(ext)) skipped.set(ext, (skipped.get(ext) ?? 0) + 1);
         continue;
       }
-      try { files.push({ path: rel, source: readFileSync(full, "utf8") }); } catch { }
+      files.push({ path: rel, full, stamp: { mtime: Math.floor(stat.mtimeMs), size: stat.size } });
     }
   }
   return { files, truncated: false, skipped };
