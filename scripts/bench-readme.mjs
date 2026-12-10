@@ -13,28 +13,28 @@ const END = "<!-- talos-bench:end -->";
 const HARNESSES = [["talos", "Talos"], ["claude", "Claude Code"], ["opencode", "OpenCode"], ["jcode", "jcode"]];
 
 const TEXT = {
-  "README.md": { locale: "en-US", turns: "turns", realistic: "requests of realistic length (about 60 words)", anchor: "### Contributing", title: "### Benchmarks", tokens: "Tokens and prompt cache", startup: "Startup and memory",
+  "README.md": { locale: "en-US", turns: "turns", realistic: "requests of realistic length (about 60 words)", anchor: "## Contributing", title: "## Benchmarks", fullResults: "All results, details and how to reproduce", tokens: "Tokens and prompt cache", startup: "Startup and memory",
     harness: "Harness", version: "Version", input: "Input tokens", effective: "Effective tokens", hit: "Read from cache", breaks: "Cache breaks",
     frame: "First frame", typed: "First typed input", memory: "Memory (PSS)", pending: "not measured yet", noEcho: "typed text not shown during startup", claimed: "claimed by jcode.sh, not measured here",
     scenario: (r) => `Same scenario for every harness: ${r.turns} turns with one shell call each, mock Anthropic API, model ${r.model}, median of ${r.runs} runs.`,
     pricing: "Effective tokens = uncached + 1.25 x cache writes (2 x with 1 h TTL) + 0.1 x cache reads, the Anthropic price ratios. Tokens are estimated as UTF-8 bytes / 4, identical for all harnesses.",
     startupNote: "Interactive launches in a 120x40 pseudo-terminal: first frame is the first visible character, first typed input is when typed text is drawn by the app.",
     reproduce: "Reproduce", machine: "Machine", measured: "Measured" },
-  "README.it.md": { locale: "it-IT", turns: "turni", realistic: "richieste di lunghezza realistica (circa 60 parole)", anchor: "### Contribuire", title: "### Benchmark", tokens: "Token e cache del prompt", startup: "Avvio e memoria",
+  "README.it.md": { locale: "it-IT", turns: "turni", realistic: "richieste di lunghezza realistica (circa 60 parole)", anchor: "## Contribuire", title: "## Benchmark", fullResults: "Tutti i risultati, i dettagli e come riprodurli", tokens: "Token e cache del prompt", startup: "Avvio e memoria",
     harness: "Harness", version: "Versione", input: "Token in ingresso", effective: "Token effettivi", hit: "Letti dalla cache", breaks: "Rotture della cache",
     frame: "Primo frame", typed: "Primo input digitato", memory: "Memoria (PSS)", pending: "non ancora misurato", noEcho: "il testo digitato all'avvio non compare", claimed: "dichiarato da jcode.sh, non misurato qui",
     scenario: (r) => `Stesso scenario per ogni harness: ${r.turns} turni con una chiamata alla shell ciascuno, API Anthropic simulata, modello ${r.model}, mediana di ${r.runs} esecuzioni.`,
     pricing: "Token effettivi = non in cache + 1,25 x scritture in cache (2 x con TTL di 1 h) + 0,1 x letture dalla cache, i rapporti di prezzo di Anthropic. I token sono stimati come byte UTF-8 / 4, uguale per tutti gli harness.",
     startupNote: "Avvii interattivi in uno pseudo-terminale 120x40: il primo frame e' il primo carattere visibile, il primo input e' quando il testo digitato viene disegnato dall'app.",
     reproduce: "Riprodurre", machine: "Macchina", measured: "Misurato il" },
-  "README.es.md": { locale: "es-ES", turns: "turnos", realistic: "peticiones de longitud realista (unas 60 palabras)", anchor: "### Contribuir", title: "### Benchmarks", tokens: "Tokens y cache del prompt", startup: "Arranque y memoria",
+  "README.es.md": { locale: "es-ES", turns: "turnos", realistic: "peticiones de longitud realista (unas 60 palabras)", anchor: "## Contribuir", title: "## Benchmarks", fullResults: "Todos los resultados, los detalles y cómo reproducirlos", tokens: "Tokens y cache del prompt", startup: "Arranque y memoria",
     harness: "Harness", version: "Version", input: "Tokens de entrada", effective: "Tokens efectivos", hit: "Leidos de la cache", breaks: "Roturas de cache",
     frame: "Primer frame", typed: "Primera entrada", memory: "Memoria (PSS)", pending: "aun no medido", noEcho: "el texto escrito al arrancar no aparece", claimed: "declarado por jcode.sh, no medido aqui",
     scenario: (r) => `Mismo escenario para cada harness: ${r.turns} turnos con una llamada a la shell cada uno, API de Anthropic simulada, modelo ${r.model}, mediana de ${r.runs} ejecuciones.`,
     pricing: "Tokens efectivos = sin cache + 1,25 x escrituras en cache (2 x con TTL de 1 h) + 0,1 x lecturas de cache, las proporciones de precio de Anthropic. Los tokens se estiman como bytes UTF-8 / 4, igual para todos.",
     startupNote: "Arranques interactivos en un pseudoterminal de 120x40: el primer frame es el primer caracter visible, la primera entrada es cuando la app dibuja el texto escrito.",
     reproduce: "Reproducir", machine: "Maquina", measured: "Medido el" },
-  "README.de.md": { locale: "de-DE", turns: "Runden", realistic: "Anfragen realistischer Laenge (etwa 60 Woerter)", anchor: "### Mitwirken", title: "### Benchmarks", tokens: "Tokens und Prompt-Cache", startup: "Start und Speicher",
+  "README.de.md": { locale: "de-DE", turns: "Runden", realistic: "Anfragen realistischer Laenge (etwa 60 Woerter)", anchor: "## Mitwirken", title: "## Benchmarks", fullResults: "Alle Ergebnisse, Details und Reproduktion", tokens: "Tokens und Prompt-Cache", startup: "Start und Speicher",
     harness: "Harness", version: "Version", input: "Eingabe-Tokens", effective: "Effektive Tokens", hit: "Aus dem Cache", breaks: "Cache-Brueche",
     frame: "Erster Frame", typed: "Erste Eingabe", memory: "Speicher (PSS)", pending: "noch nicht gemessen", noEcho: "beim Start getippter Text erscheint nicht", claimed: "laut jcode.sh, hier nicht gemessen",
     scenario: (r) => `Gleiches Szenario fuer jedes Harness: ${r.turns} Runden mit je einem Shell-Aufruf, simulierte Anthropic-API, Modell ${r.model}, Median aus ${r.runs} Laeufen.`,
@@ -112,7 +112,7 @@ function summaryTable(store, t) {
   });
   const best = (key) => Math.min(...rows.map(row => row[key]).filter(value => value !== undefined));
   const mark = (value, key, text) => value !== undefined && value === best(key) ? `**${text}**` : text;
-  return [`#### ${t.summaryTitle}`, "", t.summaryNote(scenarios), "", ...chartImages(store, t),
+  return [`### ${t.summaryTitle}`, "", t.summaryNote(scenarios), "", ...chartImages(store, t),
     `| ${t.harness} | ${t.summaryTokens} | ${t.frame} | ${t.extraSession} |`, "|---|---:|---:|---:|",
     ...rows.map(row => `| ${row.label} | ${row.ratio === undefined ? "-" : mark(row.ratio, "ratio", `${number(row.ratio, 2)}x`)} | ${row.frame === undefined ? "-" : mark(row.frame, "frame", `${number(row.frame, 1)} ms`)} | ${row.memoryCell} |`), ""];
 }
@@ -145,7 +145,7 @@ function memoryTable(store, t) {
     const note = row.target === "jcode" ? ` _(${t.clientOnly})_` : "";
     return `| ${label}${note} | ${number(row.firstSessionMb, 1)} MB | ${row.extraPerSessionMb === null ? "-" : `${number(row.extraPerSessionMb, 1)} MB`} | ${row.totals?.[0]?.processes ?? "-"} |`;
   });
-  return [`#### ${t.memoryTitle}`, "", t.memoryNote(memory), "", `| ${t.harness} | ${t.firstSession} | ${t.extraSession} | ${t.processes} |`, "|---|---:|---:|---:|", ...rows, ""];
+  return [`### ${t.memoryTitle}`, "", t.memoryNote(memory), "", `| ${t.harness} | ${t.firstSession} | ${t.extraSession} | ${t.processes} |`, "|---|---:|---:|---:|", ...rows, ""];
 }
 
 function mermaidTable(store, t) {
@@ -154,13 +154,13 @@ function mermaidTable(store, t) {
   const rows = mermaid.rows.map(row => row.supported === false
     ? `| ${row.case} | _${t.unsupported}_ | - | - | - |`
     : `| ${row.case} | ${ms(mean(row.svgMs), 3)} | ${ms(mean(row.terminalMs), 3)} | ${ms(row.mmdrLibraryMs, 2)} | ${row.mmdrCliMs?.error ? "-" : ms(mean(row.mmdrCliMs), 1)} |`);
-  return [`#### ${t.mermaidTitle}`, "", t.mermaidNote(mermaid), "", `| ${t.diagram} | ${t.talosSvg} | ${t.talosTerminal} | ${t.mmdrLibrary} | ${t.mmdrCli} |`, "|---|---:|---:|---:|---:|", ...rows, ""];
+  return [`### ${t.mermaidTitle}`, "", t.mermaidNote(mermaid), "", `| ${t.diagram} | ${t.talosSvg} | ${t.talosTerminal} | ${t.mmdrLibrary} | ${t.mmdrCli} |`, "|---|---:|---:|---:|---:|", ...rows, ""];
 }
 
 function searchTables(store, t) {
   const reports = [store.search].flat().filter(report => report?.talos);
   if (!reports.length) return [];
-  return [`#### ${t.searchTitle}`, "", ...reports.flatMap(report => {
+  return [`### ${t.searchTitle}`, "", ...reports.flatMap(report => {
     const rows = ["grep", "find", "outline"].map(op => `| ${op} | ${ms(mean(report.talos[op]?.warmMs), 2)} | ${ms(report.talos[op]?.coldMs, 1)} | ${ms(mean(report.agentgrepProcessMs?.[op]), 1)} | ${op === "grep" ? ms(mean(report.rgProcessMs), 1) : "-"} |`);
     return [t.searchNote(report), "", `| ${t.operation} | ${t.warm} | ${t.cold} | ${t.agentgrep} | ${t.rg} |`, "|---|---:|---:|---:|---:|", ...rows, ""];
   })];
@@ -209,7 +209,7 @@ function qualityTables(store, t) {
   const cell = (task) => !task ? "-" : task.error ? t.errored : task.reward >= 1 ? t.passed : t.failed;
   const perTask = quality.tasks.map(name => `| ${name} | ${ids.map(([id]) => cell(quality.harnesses[id].perTask[name])).join(" | ")} |`);
   const chart = Object.keys(renderCharts(store, chartLabels(t))).find(name => name.includes("/quality."));
-  return [`#### ${t.qualityTitle}`, "", t.qualityNote(quality), "",
+  return [`### ${t.qualityTitle}`, "", t.qualityNote(quality), "",
     ...(chart ? ["<p align=\"center\">", `  <img src="${chart}" alt="${t.qualityChart}" width="60%">`, "</p>", ""] : []),
     `| Harness | ${t.version} | ${t.solved} | ${t.agentTime} |`, "|---|---|---:|---:|", ...totals, "",
     `| ${t.task} | ${ids.map(([, name]) => name).join(" | ")} |`, `|---|${ids.map(() => "---").join("|")}|`, ...perTask, ""];
@@ -219,7 +219,7 @@ function section(store, t) {
   const tokenReport = Object.values(store.tokens?.scenarios ?? {})[0];
   const machine = store.startup?.machine ?? tokenReport?.machine;
   const dates = [tokenReport?.measuredAt, store.startup?.measuredAt].filter(Boolean).map(date => date.slice(0, 10));
-  return [START, t.title, "", `> ${t.indicative}`, "", ...summaryTable(store, t), `#### ${t.tokens}`, "", ...tokenTables(store, t), t.pricing, "", `#### ${t.startup}`, "", ...startupTable(store, t), "",
+  return [START, t.title, "", `> ${t.indicative}`, "", ...summaryTable(store, t), "<details>", `<summary><b>${t.fullResults}</b></summary>`, "", `### ${t.tokens}`, "", ...tokenTables(store, t), t.pricing, "", `### ${t.startup}`, "", ...startupTable(store, t), "",
     ...qualityTables(store, t), ...memoryTable(store, t), ...mermaidTable(store, t), ...searchTables(store, t),
     ...(machine ? [`${t.machine}: ${machine.cpu}, ${machine.os}${dates.length ? ` · ${t.measured} ${[...new Set(dates)].join(", ")}` : ""}`, ""] : []),
     `${t.reproduce}:`, "", "```sh", "node scripts/bench-tokens.mjs --runs 5 --turns 3 --save-results bench/results.json",
@@ -232,7 +232,7 @@ function section(store, t) {
     "node scripts/bench-mermaid.mjs --fixtures <mmdr>/benches/fixtures --mmdr <bin>",
     "bun scripts/bench-code-search.mjs --runs 20 --agentgrep <bin>",
     "node scripts/bench-harbor.mjs --job talos=<jobs> --job claude=<jobs> --save-results bench/results.json",
-    "node scripts/bench-readme.mjs", "```", END].join("\n");
+    "node scripts/bench-readme.mjs", "```", "", "</details>", END].join("\n");
 }
 
 const QUALITY_TEXT = {
