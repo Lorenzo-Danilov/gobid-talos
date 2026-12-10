@@ -16,10 +16,10 @@ test("terminal diagram: comandi reali, testo che sta nella finestra, footer con 
   const commands = readFileSync(resolve(root, "src/tui/commands.ts"), "utf8");
   for (const text of Object.values(TERMINAL_TEXT)) {
     for (const [name] of text.commands) expect(commands).toContain(`name: "${name}"`);
-    expect(text.tasks).toHaveLength(3);
-    expect(Math.max(text.prompt.length, ...text.answer.map((line: string) => line.length))).toBeLessThanOrEqual(100);
+    expect(text.say1).toHaveLength(2);
+    expect(Math.max(text.prompt.length, ...text.answer.map((line: string) => line.length), ...text.say1.map((line: string) => line.length))).toBeLessThanOrEqual(100);
     for (const svg of [renderCommands(text), renderSession(text)]) {
-      expect(svg).toMatch(/Ctx~ act/);
+      expect(svg).toMatch(/Ctx~ (<\/tspan><tspan[^>]*>)?act/);
       expect(svg).not.toContain("undefined");
     }
   }

@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { escape } from "./memory-diagram.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const W = 960, CHAR = 8.4, LINE = 22, PAD = 22, BAR = 36;
+const W = 960, CHAR = 7.75, LINE = 22, PAD = 22, BAR = 36;
 const MONO = "ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace";
 const C = { bg: "#FFFFFF", frame: "#D0D7DE", bar: "#F6F8FA", fg: "#1F2328", muted: "#59636E", faint: "#818B98", input: "#F0F1F3",
   pick: "#D7E65C", ok: "#1A7F37", run: "#9A6700", accent: "#0969DA", add: "#1A7F37", del: "#CF222E", chip: "#24292F" };
@@ -17,10 +17,21 @@ export const TERMINAL_TEXT = {
       ["permissions", "Permission mode, bypass safe/risk and allow, ask, deny rules"], ["usage", "Session tokens, subscription limits and resets"]],
     sessionTitle: "A task, start to finish",
     prompt: "add a dark mode toggle to the settings page and test it",
-    plan: "Plan · 3 tasks", tasks: ["Find the settings page and the theme store", "Add the toggle and remember the choice", "Test it in light and dark mode"],
-    tests: "12 passed",
-    answer: ["Added a Dark mode switch in Settings › Appearance. The choice is saved", "in the theme store and restored at startup; 12 tests pass."],
-    activities: "Activities", manage: "Alt+B manage", shell: "1 shell",
+    mode: "Bypass permissions",
+    refs: "3 references",
+    details: "Show details",
+    ops: "2 operations",
+    verb: "modified",
+    changes: "3 changes",
+    completed: "completed",
+    lines: "14 lines",
+    say1: ["The theme already lives in a store: I add the switch to the settings page", "and save the choice there."],
+    passed: "12 passed",
+    answer: ["Added a Dark mode switch in Settings › Appearance. The choice is saved in the", "theme store and restored at startup; 12 tests pass."],
+    ask: "Ask Talos to do anything",
+    usage: "Your usage left: 5h 91% left · 7d 50% left",
+    queue: "Tab to queue message · Ctrl+Enter to send now",
+    tokens: "tokens",
   },
   it: {
     commandsTitle: "Scrivi / per vedere tutti i comandi",
@@ -29,10 +40,21 @@ export const TERMINAL_TEXT = {
       ["permissions", "Modalità dei permessi, bypass sicuro/rischio e regole allow, ask, deny"], ["usage", "Token della sessione, quote dell'abbonamento e reset"]],
     sessionTitle: "Un'attività, dall'inizio alla fine",
     prompt: "aggiungi alla pagina impostazioni un interruttore per il tema scuro e provalo",
-    plan: "Piano · 3 attività", tasks: ["Trova la pagina impostazioni e lo store del tema", "Aggiungi l'interruttore e ricorda la scelta", "Prova in tema chiaro e scuro"],
-    tests: "12 superati",
-    answer: ["Ho aggiunto l'interruttore Tema scuro in Impostazioni › Aspetto. La scelta", "resta nello store del tema e torna all'avvio; 12 test superati."],
-    activities: "Attività", manage: "Alt+B gestisci", shell: "1 shell",
+    mode: "Bypass permessi",
+    refs: "3 riferimenti",
+    details: "Mostra dettagli",
+    ops: "2 operazioni",
+    verb: "modificato",
+    changes: "3 modifiche",
+    completed: "completata",
+    lines: "14 righe",
+    say1: ["Il tema sta già in uno store: aggiungo l'interruttore alla pagina", "impostazioni e salvo lì la scelta."],
+    passed: "12 superati",
+    answer: ["Ho aggiunto l'interruttore Tema scuro in Impostazioni › Aspetto. La scelta resta", "nello store del tema e torna all'avvio; 12 test superati."],
+    ask: "Chiedi a Talos di fare qualcosa",
+    usage: "Quota rimasta: 5h 91% · 7d 50%",
+    queue: "Tab mette in coda · Ctrl+Enter invia subito",
+    tokens: "token",
   },
   es: {
     commandsTitle: "Escribe / para ver todos los comandos",
@@ -41,10 +63,21 @@ export const TERMINAL_TEXT = {
       ["permissions", "Modo de permisos, bypass safe/risk y reglas allow, ask, deny"], ["usage", "Tokens de la sesión, límites de la suscripción y reinicios"]],
     sessionTitle: "Una tarea, de principio a fin",
     prompt: "añade un interruptor de modo oscuro a la página de ajustes y pruébalo",
-    plan: "Plan · 3 tareas", tasks: ["Encontrar la página de ajustes y el store del tema", "Añadir el interruptor y recordar la elección", "Probar en modo claro y oscuro"],
-    tests: "12 superadas",
-    answer: ["Añadí el interruptor Modo oscuro en Ajustes › Apariencia. La elección se", "guarda en el store del tema y vuelve al arrancar; 12 pruebas superadas."],
-    activities: "Actividades", manage: "Alt+B gestionar", shell: "1 shell",
+    mode: "Omitir permisos",
+    refs: "3 referencias",
+    details: "Mostrar detalles",
+    ops: "2 operaciones",
+    verb: "modificado",
+    changes: "3 cambios",
+    completed: "completado",
+    lines: "14 líneas",
+    say1: ["El tema ya vive en un store: añado el interruptor a la página de ajustes", "y guardo allí la elección."],
+    passed: "12 superadas",
+    answer: ["Añadí el interruptor Modo oscuro en Ajustes › Apariencia. La elección se guarda", "en el store del tema y vuelve al arrancar; 12 pruebas superadas."],
+    ask: "Pide a Talos que haga algo",
+    usage: "Tu uso restante: 5h 91% · 7d 50%",
+    queue: "Tab para poner en cola · Ctrl+Enter para enviar ahora",
+    tokens: "tokens",
   },
   de: {
     commandsTitle: "Tippe / für alle Befehle",
@@ -53,10 +86,21 @@ export const TERMINAL_TEXT = {
       ["permissions", "Berechtigungsmodus, Bypass safe/risk und Regeln allow, ask, deny"], ["usage", "Sitzungs-Tokens, Abo-Limits und Resets"]],
     sessionTitle: "Eine Aufgabe, von Anfang bis Ende",
     prompt: "füge der Einstellungsseite einen Schalter für den Dunkelmodus hinzu und teste ihn",
-    plan: "Plan · 3 Aufgaben", tasks: ["Einstellungsseite und Theme-Store finden", "Schalter hinzufügen und Auswahl speichern", "Im hellen und dunklen Modus testen"],
-    tests: "12 bestanden",
+    mode: "Berechtigungen umgehen",
+    refs: "3 Verweise",
+    details: "Details anzeigen",
+    ops: "2 Vorgänge",
+    verb: "geändert",
+    changes: "3 Änderungen",
+    completed: "fertig",
+    lines: "14 Zeilen",
+    say1: ["Das Theme liegt schon in einem Store: ich füge den Schalter in die", "Einstellungsseite ein und speichere die Wahl dort."],
+    passed: "12 bestanden",
     answer: ["Schalter Dunkelmodus unter Einstellungen › Darstellung hinzugefügt. Die Wahl", "liegt im Theme-Store und wird beim Start geladen; 12 Tests bestanden."],
-    activities: "Aktivitäten", manage: "Alt+B verwalten", shell: "1 Shell",
+    ask: "Sag Talos, was es tun soll",
+    usage: "Verbleibend: 5h 91% · 7d 50%",
+    queue: "Tab zum Einreihen · Ctrl+Enter zum sofortigen Senden",
+    tokens: "Tokens",
   },
 };
 
@@ -98,7 +142,7 @@ export function renderCommands(x) {
   x.commands.forEach(([name, desc], index) => {
     if (index === 0) parts.push(`<rect x="${PAD - 8}" y="${y}" width="${W - 2 * PAD + 16}" height="${LINE}" fill="${C.pick}"/>`);
     const bold = index === 0 ? 700 : 400;
-    parts.push(spans(PAD, y + 16, [[index === 0 ? "› " : "  ", C.fg, 700], [`/${name}`, C.fg, bold]]), t(PAD + 27 * CHAR, y + 16, desc.length > 70 ? desc.slice(0, 69) + "…" : desc, { weight: bold }));
+    parts.push(spans(PAD, y + 16, [[index === 0 ? "› " : "  ", C.fg, 700], [`/${name}`, C.fg, bold]]), t(PAD + 18 * CHAR, y + 16, desc.length > 70 ? desc.slice(0, 69) + "…" : desc, { weight: bold }));
     y += LINE;
   });
   y = inputBox(parts, y + 16, "/");
@@ -108,33 +152,56 @@ export function renderCommands(x) {
 }
 
 export function renderSession(x) {
-  let y = BAR + 30;
   const body = [];
-  body.push(`<rect x="${PAD - 8}" y="${y - 18}" width="${W - 2 * PAD + 16}" height="${LINE + 6}" fill="${C.input}"/>`, spans(PAD, y, [["› ", C.fg, 700], [x.prompt]]));
+  const col = n => PAD + n * CHAR;
+  const chip = (n, y, value, { bg = C.chip, fg = "#FFFFFF" } = {}) => { body.push(`<rect x="${col(n) - 1}" y="${y - 15}" width="${value.length * CHAR + 2}" height="20" fill="${bg}"/>`, t(col(n), y, value, { fill: fg })); return n + value.length; };
+  const details = (n, y) => chip(n, y, `[ + ${x.details} ]`, { bg: "#57606A", fg: "#F6F8FA" });
+  let y = BAR + 26;
+  body.push(t(col(2), y, `GOBIDGROUP TALOS \u00b7 my-project`, { fill: C.muted }), t(W - PAD, y, x.mode, { fill: C.del, anchor: "end" }));
+  y += LINE + 4;
+  body.push(`<rect x="${PAD - 2}" y="${y - 15}" width="${W - 2 * PAD + 4}" height="21" fill="${C.chip}"/>`, t(col(0), y, `\u203a ${x.prompt}`, { fill: "#FFFFFF" }));
+  y += LINE;
+  body.push(t(col(2), y, `\u2514 ${x.refs} `, { fill: C.muted }));
+  details(4 + x.refs.length + 1, y);
   y += LINE * 2;
-  body.push(spans(PAD, y, [["● ", C.accent, 700], [x.plan, C.fg, 700]]));
-  const marks = [["✓", C.ok], ["●", C.run], ["○", C.faint]];
-  x.tasks.forEach((task, index) => { y += LINE; body.push(spans(PAD + 2 * CHAR, y, [[`${marks[index][0]} `, marks[index][1], 700], [`T0${index + 1} `, C.muted], [task, index === 2 ? C.muted : C.fg]])); });
-  y += LINE * 1.6;
-  const tool = (name, arg, tail = []) => { body.push(spans(PAD, y, [["⏺ ", C.ok, 700], [name, C.fg, 700], [` ${arg}`, C.muted], ...tail])); y += LINE; };
-  tool("read_file", "src/settings/page.tsx");
-  tool("edit_file", "src/settings/page.tsx", [["  +18", C.add, 700], [" −2", C.del, 700]]);
-  tool("edit_file", "src/theme/store.ts", [["  +9", C.add, 700], [" −1", C.del, 700]]);
-  tool("bash", "npm test -- settings", [[`  ✓ ${x.tests}`, C.ok, 700]]);
-  y += LINE * 0.6;
-  for (const line of x.answer) { body.push(t(PAD, y, line)); y += LINE; }
-  y += 10;
-  y = (() => { const out = []; const end = inputBox(out, y, ""); body.push(...out); return end; })();
-  y += 26;
-  const left = `claude-opus-5-5 · medium · `;
-  const chip = `[ ${x.activities} 2/3 ]`;
-  body.push(spans(PAD, y, [[left], [chip, C.fg, 700], [" Ctrl+G", C.faint]]), t(W - PAD, y, "Ctx~ act 31.4k (3%) · arc 48k", { anchor: "end" }));
+  body.push(t(col(0), y, `\u2022 ${x.ops}`));
+  const bash = (cmd, extra) => { y += LINE; body.push(spans(col(0), y, [["\u25cf  ", C.ok, 700], ["Bash", C.fg, 700], [`  ${cmd}`, C.muted]])); if (extra) details(9 + cmd.length + 1, y); };
+  bash("rg -n 'theme' src/settings src/theme", false);
+  bash("sed -n 1,60p src/theme/store.ts", true);
+  y += LINE * 2;
+  for (const line of x.say1) { body.push(t(col(0), y, line)); y += LINE; }
+  const update = (file, note) => {
+    y += LINE;
+    body.push(spans(col(1), y, [["\u25b8 ", C.run, 700], ["Update ", C.fg, 700]]));
+    chip(10, y, file);
+    y += LINE;
+    body.push(t(col(1), y, `\u2514 ${x.verb}: ${file}${note ? ` (${note})` : ""}`, { fill: C.muted }));
+    y += LINE;
+  };
+  update("src/settings/page.tsx", x.changes);
+  update("src/theme/store.ts", "");
+  y += LINE;
+  body.push(spans(col(1), y, [["\u25cf  ", C.ok, 700], ["Bash", C.fg, 700], [`  shell12 \u00b7 ${x.completed} \u00b7 ${x.lines}  \u00b7  npm test -- settings`, C.muted]]));
+  y += LINE;
+  body.push(`<rect x="${col(1)}" y="${y - 15}" width="3" height="20" fill="${C.muted}"/>`, spans(col(3), y, [[`\u2713 ${x.passed} `, C.ok, 700]]));
+  details(3 + x.passed.length + 3, y);
+  y += LINE * 2;
+  for (const line of x.answer) { body.push(t(col(0), y, line)); y += LINE; }
+  y += 8;
+  body.push(`<rect x="${PAD - 2}" y="${y - 15}" width="${W - 2 * PAD + 4}" height="21" fill="${C.bar}"/>`,
+    spans(col(1), y, [["\u2733 ", "#BC4C00", 700], ["Surfing abstractions\u2026", C.muted]]), t(W - PAD - 4, y, `\u00b7 1m 12s \u00b7 9.4k ${x.tokens}`, { fill: C.muted, anchor: "end" }));
+  y += LINE + 16;
+  body.push(`<rect x="${PAD + 8}" y="${y - 6}" width="${W - 2 * PAD - 16}" height="${LINE * 2 + 6}" fill="${C.input}"/>`);
   y += LINE + 2;
-  const shell = ` ${x.shell} `;
-  body.push(`<rect x="${PAD}" y="${y - 15}" width="${shell.length * CHAR}" height="20" fill="${C.chip}"/>`, t(PAD, y, shell, { fill: "#FFFFFF" }), t(PAD + shell.length * CHAR, y, ` · ${x.manage}`, { fill: C.muted }));
-  const height = y + 18;
-  const frame = windowFrame(height, `talos — ~/my-project · ${x.sessionTitle}`);
-  return [...frame, ...body, "</svg>"].join("\n") + "\n";
+  body.push(`<rect x="${col(2) + 6}" y="${y - 15}" width="${CHAR}" height="19" fill="none" stroke="${C.fg}" stroke-width="1.4"/>`,
+    t(col(0) + 6, y, "\u203a", { weight: 700 }), t(col(3) + 6, y, `${x.ask} \u00b7 ${x.usage}`, { fill: C.muted }));
+  y += LINE + 14;
+  body.push(t(col(2), y, "claude-opus-5-5 \u00b7 medium"),
+    spans(W - PAD - 1, y, [["Ctx~ "], ["active 31.4k (3%)", C.ok], [" \u00b7 model 1M \u00b7 archive 48k"]]).replace("<text ", '<text text-anchor="end" '));
+  y += LINE;
+  body.push(t(col(2), y, x.queue, { fill: C.muted }));
+  const height = y + 16;
+  return [...windowFrame(height, `talos \u2014 ~/my-project \u00b7 ${x.sessionTitle}`), ...body, "</svg>"].join("\n") + "\n";
 }
 
 export const terminalDiagramPath = (name, lang) => join(root, "assets", "terminal", `${name}.${lang}.svg`);
