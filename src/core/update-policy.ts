@@ -73,7 +73,7 @@ export function detectInstallMethod(root: string, native: boolean): InstallMetho
   if (native) return "native";
   if (existsSync(join(root, ".git"))) return "git";
   const pkg = readObject(join(root, "package.json"));
-  if (pkg?.["name"] === "@gobidgroup/talos" && root.split(/[\\/]/).includes("node_modules")) return "package";
+  if (pkg?.["name"] === "gobidgroup-talos" && root.split(/[\\/]/).includes("node_modules")) return "package";
   return "unknown";
 }
 

@@ -43,7 +43,7 @@ export async function installTalosUpdate(update: TalosUpdate, options: {
     const commit = await git("rev-parse", "--verify", "FETCH_HEAD^{commit}");
     if (!/^[a-f0-9]{40,64}$/.test(commit)) return { ok: false, reason: "version", changed: false };
     const pkg = JSON.parse(await git("show", `${commit}:package.json`)) as Record<string, unknown>;
-    if (pkg.name !== "@gobidgroup/talos" || pkg.version !== update.version) {
+    if (pkg.name !== "gobidgroup-talos" || pkg.version !== update.version) {
       return { ok: false, reason: "version", changed: false };
     }
     await git("fetch", "--no-tags", "origin", `refs/heads/${TALOS_UPDATE_BRANCH}`);

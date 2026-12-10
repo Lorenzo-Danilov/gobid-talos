@@ -97,9 +97,9 @@ test("registry installs discover public npm releases without sending GitHub cred
     fetch: (async (url, init) => {
       assert.equal(new Headers(init?.headers).has("Authorization"), false);
       if (url === "https://registry.npmjs.org/-/npm/v1/keys") return Response.json({ keys: [key] });
-      assert.equal(url, "https://registry.npmjs.org/@gobidgroup%2ftalos/latest");
-      return Response.json({ name: "@gobidgroup/talos", version: "0.2.0", dist: { integrity, signatures: [{ keyid: "fixture",
-        sig: sign("sha256", Buffer.from(`@gobidgroup/talos@0.2.0:${integrity}`), pair.privateKey).toString("base64") }] } });
+      assert.equal(url, "https://registry.npmjs.org/gobidgroup-talos/latest");
+      return Response.json({ name: "gobidgroup-talos", version: "0.2.0", dist: { integrity, signatures: [{ keyid: "fixture",
+        sig: sign("sha256", Buffer.from(`gobidgroup-talos@0.2.0:${integrity}`), pair.privateKey).toString("base64") }] } });
     }) as typeof fetch,
     run: async () => { throw new Error("registry installs must not query private GitHub releases"); },
   });
@@ -108,7 +108,7 @@ test("registry installs discover public npm releases without sending GitHub cred
 
 test("an unsigned latest version never reaches the update prompt", async () => {
   const update = await checkForTalosUpdate({ source: "npm", currentVersion: "0.1.0", env: {}, cwd: ".",
-    fetch: (async () => Response.json({ name: "@gobidgroup/talos", version: "99.0.0" })) as typeof fetch,
+    fetch: (async () => Response.json({ name: "gobidgroup-talos", version: "99.0.0" })) as typeof fetch,
   });
   assert.equal(update, null);
 });

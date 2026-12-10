@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { homeDirFromEnv } from "./env-paths.js";
 import type { TalosUpdate } from "./update-check.js";
 import { runUpdateCommand, type UpdateCommand, type UpdateRunner } from "./update-process.js";
@@ -8,7 +8,7 @@ import { downloadVerifiedPackage } from "./signed-release.js";
 import { finalizeCliInstallation } from "./cli-installation.js";
 
 export type PackageManager = "npm" | "bun" | "pnpm" | "yarn";
-const PACKAGE = "@gobidgroup/talos";
+const PACKAGE = "gobidgroup-talos";
 const REGISTRY = "https://registry.npmjs.org";
 
 export function managerCommand(manager: PackageManager, env: NodeJS.ProcessEnv): {
@@ -42,14 +42,14 @@ function samePath(a: string, b: string): boolean {
 }
 
 function npmPrefix(root: string): string | null {
-  const modules = dirname(dirname(root));
-  if (dirname(root).split(/[\\/]/).pop() !== "@gobidgroup" || modules.split(/[\\/]/).pop() !== "node_modules") return null;
+  const modules = dirname(root);
+  if (basename(root) !== "gobidgroup-talos" || modules.split(/[\\/]/).pop() !== "node_modules") return null;
   const prefix = process.platform === "win32" ? dirname(modules) : dirname(dirname(modules));
   if (process.platform !== "win32") {
     return samePath(join(prefix, "bin", "talos"), join(root, "dist", "index.js")) ? prefix : null;
   }
   try {
-    return /node_modules[\\/]@gobidgroup[\\/]talos[\\/]dist[\\/]index\.js/i.test(readFileSync(join(prefix, "talos.cmd"), "utf8"))
+    return /node_modules[\\/]gobidgroup-talos[\\/]dist[\\/]index\.js/i.test(readFileSync(join(prefix, "talos.cmd"), "utf8"))
       ? prefix : null;
   } catch { return null; }
 }

@@ -21,7 +21,7 @@ function fixture(t: TestContext, version = "0.2.0") {
   const root = join(base, "installed checkout");
   mkdirSync(source);
   git(source, "init", "--initial-branch=Production");
-  const pkg = (v: string) => JSON.stringify({ name: "@gobidgroup/talos", version: v });
+  const pkg = (v: string) => JSON.stringify({ name: "gobidgroup-talos", version: v });
   writeFileSync(join(source, "package.json"), pkg("0.1.0"));
   git(source, "add", "package.json");
   git(source, "commit", "-m", "initial");
@@ -88,7 +88,7 @@ test("a tag that is not on the Production branch cannot change the installed che
   const f = fixture(t);
   git(f.source, "tag", "-d", "v0.2.0");
   git(f.source, "checkout", "--quiet", "-b", "feature", "HEAD~1");
-  writeFileSync(join(f.source, "package.json"), JSON.stringify({ name: "@gobidgroup/talos", version: "0.2.0" }));
+  writeFileSync(join(f.source, "package.json"), JSON.stringify({ name: "gobidgroup-talos", version: "0.2.0" }));
   writeFileSync(join(f.source, "feature.txt"), "unreleased");
   git(f.source, "add", ".");
   git(f.source, "commit", "-m", "feature");

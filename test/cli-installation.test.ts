@@ -17,10 +17,10 @@ test("installation paths are absolute and cannot inject extra PATH entries", () 
 test("Windows launchers preserve other commands and work without changing execution policy", { skip: process.platform !== "win32" }, t => {
   const prefix = mkdtempSync(join(tmpdir(), "talos shim test "));
   t.after(() => rmSync(prefix, { recursive: true, force: true }));
-  const root = join(prefix, "node_modules/@gobidgroup/talos");
+  const root = join(prefix, "node_modules/gobidgroup-talos");
   mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "@gobidgroup/talos", version: "0.2.0" }));
-  const npmShim = 'node "$basedir/node_modules/@gobidgroup/talos/dist/index.js"';
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "gobidgroup-talos", version: "0.2.0" }));
+  const npmShim = 'node "$basedir/node_modules/gobidgroup-talos/dist/index.js"';
   writeFileSync(join(prefix, "talos.cmd"), npmShim);
   writeFileSync(join(prefix, "talos.ps1"), npmShim);
   writeFileSync(join(prefix, "other.cmd"), "another package");

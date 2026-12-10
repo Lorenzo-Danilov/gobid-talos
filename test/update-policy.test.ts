@@ -67,10 +67,10 @@ test("saving writes update to the user config and drops legacy keys", t => {
 
 test("install methods are detected and auto never rewrites a git checkout", t => {
   const w = workspace(t);
-  const git = join(w.base, "checkout"), pkg = join(w.base, "lib", "node_modules", "@gobidgroup", "talos"), zip = join(w.base, "zip");
+  const git = join(w.base, "checkout"), pkg = join(w.base, "lib", "node_modules", "gobidgroup-talos"), zip = join(w.base, "zip");
   mkdirSync(join(git, ".git"), { recursive: true }); mkdirSync(pkg, { recursive: true }); mkdirSync(zip);
-  writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "@gobidgroup/talos" }));
-  writeFileSync(join(zip, "package.json"), JSON.stringify({ name: "@gobidgroup/talos" }));
+  writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "gobidgroup-talos" }));
+  writeFileSync(join(zip, "package.json"), JSON.stringify({ name: "gobidgroup-talos" }));
   assert.equal(detectInstallMethod(git, false), "git");
   assert.equal(detectInstallMethod(pkg, false), "package");
   assert.equal(detectInstallMethod(zip, false), "unknown");

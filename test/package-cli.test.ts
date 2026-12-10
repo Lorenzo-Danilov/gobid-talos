@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 test("package: distribuisce talos dalla build compilata", () => {
   const file = resolve(import.meta.dir, "..", "package.json");
   const pkg = JSON.parse(readFileSync(file, "utf8")) as {
+    name?: string;
     private?: boolean;
     license?: string;
     publishConfig?: { access?: string; provenance?: boolean };
@@ -14,6 +15,7 @@ test("package: distribuisce talos dalla build compilata", () => {
     scripts?: Record<string, string>;
   };
 
+  expect(pkg.name).toBe("gobidgroup-talos");
   expect(pkg.private).toBeUndefined();
   expect(pkg.license).toBe("SEE LICENSE IN LICENSE");
   const license = readFileSync(resolve(import.meta.dir, "../LICENSE"), "utf8");

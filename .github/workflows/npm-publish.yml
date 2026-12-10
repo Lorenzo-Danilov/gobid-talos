@@ -37,8 +37,8 @@ jobs:
       - name: La versione non e' gia' pubblicata
         run: |
           version="$(node -p "require('./package.json').version")"
-          if npm view "@gobidgroup/talos@$version" version >/dev/null 2>&1; then
-            echo "@gobidgroup/talos@$version e' gia' su npm"
+          if npm view "gobidgroup-talos@$version" version >/dev/null 2>&1; then
+            echo "gobidgroup-talos@$version e' gia' su npm"
             exit 1
           fi
 

@@ -10,8 +10,8 @@ const key = { keyid: "test-key", keytype: "ecdsa-sha2-nistp256", scheme: "ecdsa-
 const keys = { keys: [key] };
 const archive = Buffer.from("fixture package archive");
 const integrity = `sha512-${createHash("sha512").update(archive).digest("base64")}`;
-const release = { name: "@gobidgroup/talos", version: "0.2.0", dist: { integrity, signatures: [
-  { keyid: key.keyid, sig: sign("sha256", Buffer.from(`@gobidgroup/talos@0.2.0:${integrity}`), keypair.privateKey).toString("base64") },
+const release = { name: "gobidgroup-talos", version: "0.2.0", dist: { integrity, signatures: [
+  { keyid: key.keyid, sig: sign("sha256", Buffer.from(`gobidgroup-talos@0.2.0:${integrity}`), keypair.privateKey).toString("base64") },
 ] } };
 const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 
@@ -41,7 +41,7 @@ test("downloads obtain trust from npm, never the mirror, and verify before creat
     assert.equal(init?.redirect, "error");
     assert.equal(new Headers(init?.headers).has("authorization"), false);
     if (String(url) === "https://registry.npmjs.org/-/npm/v1/keys") return Response.json(keys);
-    if (String(url) === "https://registry.npmjs.org/@gobidgroup%2ftalos/0.2.0") return Response.json(release);
+    if (String(url) === "https://registry.npmjs.org/gobidgroup-talos/0.2.0") return Response.json(release);
     if (String(url) === "https://gobidgroup.com/talos/releases/0.2.0/gobidgroup-talos-0.2.0.tgz") return new Response(archive);
     throw new Error(`Unexpected URL: ${url}`);
   }) as typeof fetch;
@@ -61,11 +61,11 @@ test("latest comes from npm and an unavailable or altered mirror falls back only
     assert.equal(init?.redirect, "error");
     assert.equal(new Headers(init?.headers).has("authorization"), false);
     if (address === "https://registry.npmjs.org/-/npm/v1/keys") return Response.json(keys);
-    if (address === "https://registry.npmjs.org/@gobidgroup%2ftalos/latest" || address === "https://registry.npmjs.org/@gobidgroup%2ftalos/0.2.0") {
+    if (address === "https://registry.npmjs.org/gobidgroup-talos/latest" || address === "https://registry.npmjs.org/gobidgroup-talos/0.2.0") {
       return Response.json({ ...release, dist: { ...release.dist, tarball: "https://attacker.invalid/evil.tgz" } });
     }
     if (address === "https://gobidgroup.com/talos/releases/0.2.0/gobidgroup-talos-0.2.0.tgz") return new Response("tampered");
-    if (address === "https://registry.npmjs.org/@gobidgroup/talos/-/talos-0.2.0.tgz") return new Response(archive);
+    if (address === "https://registry.npmjs.org/gobidgroup-talos/-/gobidgroup-talos-0.2.0.tgz") return new Response(archive);
     throw new Error(`Unexpected URL: ${address}`);
   }) as typeof fetch;
   assert.equal((await fetchSignedRelease("latest", { fetch: fakeFetch })).version, "0.2.0");
