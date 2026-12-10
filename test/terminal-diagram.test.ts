@@ -25,12 +25,13 @@ test("terminal diagram: comandi reali, testo che sta nella finestra, footer con 
   }
 });
 
-test("i README mostrano il terminale nel passo 3, prima del ciclo dell'agente", () => {
+test("i README affiancano la sessione alla schermata iniziale e mostrano il menu / nel passo 3", () => {
   for (const [lang, file] of Object.entries(readmes)) {
     const text = readFileSync(resolve(root, file), "utf8");
     const session = text.indexOf(`assets/terminal/session.${lang}.svg`), commands = text.indexOf(`assets/terminal/commands.${lang}.svg`);
-    expect(session).toBeGreaterThan(text.indexOf("**3. "));
-    expect(commands).toBeGreaterThan(session);
+    expect(session).toBeGreaterThan(text.indexOf("assets/branding/talos-screenshot.png"));
+    expect(session).toBeLessThan(text.indexOf("**3. "));
+    expect(commands).toBeGreaterThan(text.indexOf("**3. "));
     expect(commands).toBeLessThan(text.indexOf(`assets/architecture/overview.${lang}.svg`));
   }
 });
