@@ -7,7 +7,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const MEMORY_TEXT = {
   en: {
     title: "How Talos remembers",
-    subtitle: "The model reads a small window every turn. Everything else waits on disk and comes back only when needed.",
     meter: "The two numbers in the footer",
     activeLabel: "active", activeNote: "read by the model every turn, the part you pay for",
     archiveLabel: "archive", archiveNote: "kept on disk, free until recalled, can exceed the window",
@@ -37,7 +36,6 @@ export const MEMORY_TEXT = {
   },
   it: {
     title: "Come ricorda Talos",
-    subtitle: "Il modello legge una finestra piccola a ogni turno. Il resto aspetta su disco e torna solo quando serve.",
     meter: "I due numeri del footer",
     activeLabel: "attivo", activeNote: "letto dal modello a ogni turno, la parte che paghi",
     archiveLabel: "archivio", archiveNote: "su disco, gratis finch\u00e9 non serve, pu\u00f2 superare la finestra",
@@ -67,7 +65,6 @@ export const MEMORY_TEXT = {
   },
   es: {
     title: "C\u00f3mo recuerda Talos",
-    subtitle: "El modelo lee una ventana peque\u00f1a en cada turno. El resto espera en disco y vuelve solo cuando hace falta.",
     meter: "Los dos n\u00fameros del pie",
     activeLabel: "activos", activeNote: "lo lee el modelo en cada turno, la parte que pagas",
     archiveLabel: "archivo", archiveNote: "en disco, gratis hasta que se usa, puede superar la ventana",
@@ -97,7 +94,6 @@ export const MEMORY_TEXT = {
   },
   de: {
     title: "Wie Talos sich erinnert",
-    subtitle: "Das Modell liest jede Runde ein kleines Fenster. Der Rest wartet auf der Platte und kommt nur bei Bedarf zur\u00fcck.",
     meter: "Die zwei Zahlen in der Fu\u00dfzeile",
     activeLabel: "aktiv", activeNote: "liest das Modell jede Runde, der Teil, den du bezahlst",
     archiveLabel: "Archiv", archiveNote: "auf der Platte, kostenlos bis zum Abruf, darf gr\u00f6\u00dfer sein",
@@ -130,7 +126,6 @@ export const MEMORY_TEXT = {
 export const TALOSMEM_TEXT = {
   en: {
     title: "Inside a .talosmem file",
-    subtitle: "The searchable graph behind recall and code map search: one file per session scope and one per code map.",
     fileTitle: "On disk: one keyframe plus small deltas",
     parts: ["header", "keyframe: the whole graph, compact", "delta: one change", "next change"],
     file: [
@@ -157,7 +152,6 @@ export const TALOSMEM_TEXT = {
   },
   it: {
     title: "Dentro un file .talosmem",
-    subtitle: "Il grafo di ricerca dietro recall e la ricerca nella code map: un file per ambito di sessione e uno per code map.",
     fileTitle: "Su disco: un keyframe pi\u00f9 piccoli delta",
     parts: ["header", "keyframe: tutto il grafo, compatto", "delta: una modifica", "prossima modifica"],
     file: [
@@ -184,7 +178,6 @@ export const TALOSMEM_TEXT = {
   },
   es: {
     title: "Dentro de un archivo .talosmem",
-    subtitle: "El grafo de b\u00fasqueda detr\u00e1s de recall y del code map: un archivo por \u00e1mbito de sesi\u00f3n y uno por code map.",
     fileTitle: "En disco: un keyframe m\u00e1s peque\u00f1os deltas",
     parts: ["cabecera", "keyframe: todo el grafo, compacto", "delta: un cambio", "pr\u00f3ximo cambio"],
     file: [
@@ -211,7 +204,6 @@ export const TALOSMEM_TEXT = {
   },
   de: {
     title: "Im Inneren einer .talosmem-Datei",
-    subtitle: "Der Suchgraph hinter recall und der Code-Map-Suche: eine Datei pro Sitzungsbereich und eine pro Code-Map.",
     fileTitle: "Auf der Platte: ein Keyframe plus kleine Deltas",
     parts: ["Header", "Keyframe: der ganze Graph, kompakt", "Delta: eine \u00c4nderung", "n\u00e4chste \u00c4nderung"],
     file: [
@@ -300,24 +292,23 @@ function folder(x, y, cls) {
   return `<path d="M${x} ${y + 2.5} q0 -1.5 1.5 -1.5 h4 l1.5 2 h7.5 q1.5 0 1.5 1.5 v8 q0 1.5 -1.5 1.5 h-13 q-1.5 0 -1.5 -1.5 z" class="${cls}"/>`;
 }
 
-function page(width, height, title, subtitle) {
+const TOP = 86;
+
+function page(width, height, title) {
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(title)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height - TOP}" viewBox="0 ${TOP} ${width} ${height - TOP}" role="img" aria-label="${escape(title)}">`,
     STYLE,
     "<defs>",
     '<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>',
     '<marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="accent"/></marker>',
     "</defs>",
-    `<rect width="${width}" height="${height}" rx="6" class="canvas"/>`,
-    text(0, 26, title, { size: 22, weight: 600 }),
-    text(0, 50, subtitle, { size: 14, cls: "muted" }),
-    `<line x1="0" y1="66.5" x2="${width}" y2="66.5" class="sep"/>`,
+    `<rect y="${TOP}" width="${width}" height="${height - TOP}" rx="6" class="canvas"/>`,
   ];
 }
 
 export function renderMemoryDiagram(t) {
   const width = 960, height = 696;
-  const parts = page(width, height, t.title, t.subtitle);
+  const parts = page(width, height, t.title);
   parts.push(box(0, 86, width, 124, t.meter));
   const barX = 600, barW = 330;
   const meterRow = (y, name, note, kind) => parts.push(label(16, y, name, { kind }), text(16 + textWidth(name, 12, false) + 30, y + 5, note, { size: 13, cls: "muted" }));
@@ -388,7 +379,7 @@ const TOPICS = [[138, 400, 74], [310, 396, 64], [486, 410, 58]];
 
 export function renderTalosmemDiagram(t) {
   const width = 960, height = 846;
-  const parts = page(width, height, t.title, t.subtitle);
+  const parts = page(width, height, t.title);
   parts.push(box(0, 86, width, 214, t.fileTitle, { counter: 1 }));
   const barY = 150, barX = 16, barW = width - 32;
   const shares = [0.07, 0.52, 0.05, 0.05, 0.05, 0.05, 0.05, 0.16];
