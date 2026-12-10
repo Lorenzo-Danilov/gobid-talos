@@ -38,6 +38,13 @@ export interface WikiNote {
   readonly updatedAt: number;
 }
 
+export interface FileStamp {
+  readonly mtime: number;
+  readonly size: number;
+}
+
+export type SymbolMode = "exported" | "all";
+
 export interface CodeWikiState {
   readonly version: 2;
   readonly name: string;
@@ -51,14 +58,17 @@ export interface CodeWikiState {
   readonly edges: readonly CodeMapEdge[];
   readonly notes: readonly WikiNote[];
   readonly read?: ReadConfig;
+  readonly stamps?: Readonly<Record<string, FileStamp>>;
+  readonly symbols?: SymbolMode;
+  readonly refreshedAt?: number;
 }
 
-export interface SourceFile { readonly path: string; readonly source: string }
+export interface SourceFile { readonly path: string; readonly source: string; readonly stamp?: FileStamp }
 
 export interface BuildOptions {
   readonly query?: string;
   readonly knownFiles?: ReadonlySet<string>;
-  readonly symbols?: "exported" | "all";
+  readonly symbols?: SymbolMode;
   readonly plan?: ReadPlan;
 }
 
@@ -195,6 +205,17 @@ export interface ApplyOptions {
   readonly query: string;
   readonly truncated: boolean;
   readonly now: number;
+  readonly stamps?: Readonly<Record<string, FileStamp>>;
+  readonly symbols?: SymbolMode;
+  readonly refresh?: boolean;
+}
+
+export function stampsOf(files: readonly SourceFile[]): Record<string, FileStamp> {
+  return Object.fromEntries(files.flatMap((file) => file.stamp ? [[file.path, file.stamp]] : []));
+}
+
+function keptStamps(state: CodeWikiState, keep: (file: string) => boolean): Record<string, FileStamp> {
+  return Object.fromEntries(Object.entries(state.stamps ?? {}).filter(([file]) => keep(file)));
 }
 
 export function applyBuild(state: CodeWikiState, build: CodeMapBuild, opts: ApplyOptions): CodeWikiState {
@@ -213,12 +234,32 @@ export function applyBuild(state: CodeWikiState, build: CodeMapBuild, opts: Appl
   for (const edge of [...state.edges.filter((edge) => !stale(edge)), ...build.edges]) {
     if (byId.has(edge.from) && byId.has(edge.to)) keyed.set(`${edge.from}>${edge.to}>${edge.kind}`, edge);
   }
+  const stamps = keptStamps(state, (file) => byId.has(file) && !rebuilt.has(file));
+  for (const file of rebuilt) { const stamp = opts.stamps?.[file]; if (stamp) stamps[file] = stamp; }
+  const symbols = opts.symbols ?? state.symbols;
+  const graph = { nodes: [...byId.values()], edges: [...keyed.values()], stamps, ...(symbols ? { symbols } : {}) };
+  if (opts.refresh) return { ...state, ...graph, revision: state.revision + 1, refreshedAt: opts.now };
   const label = opts.root || ".";
   const entry = `${label}: ${opts.query || "(tutto)"}`;
   const queries = [...new Set([...state.queries.filter((query) => opts.merge || !query.startsWith(`${label}: `)), entry])];
+  const { refreshedAt: _refreshed, ...rest } = state;
   return {
-    ...state, revision: state.revision + 1, builtAt: opts.now, queries, roots: addRoot(state.roots, opts.root),
-    truncated: opts.truncated || state.truncated && opts.merge, nodes: [...byId.values()], edges: [...keyed.values()],
+    ...rest, ...graph, revision: state.revision + 1, builtAt: opts.now, queries, roots: addRoot(state.roots, opts.root),
+    truncated: opts.truncated || state.truncated && opts.merge,
+  };
+}
+
+export function removeFiles(state: CodeWikiState, files: ReadonlySet<string>, now: number): CodeWikiState {
+  if (!files.size) return state;
+  const kept = state.nodes.filter((node) => node.kind !== "module" && !(node.file && files.has(node.file)));
+  const byId = new Map(kept.map((node) => [node.id, node]));
+  for (const node of state.nodes) {
+    if (node.kind === "module" && kept.some((item) => item.kind === "file" && moduleOf(item.id) === node.id)) byId.set(node.id, node);
+  }
+  return {
+    ...state, revision: state.revision + 1, refreshedAt: now, nodes: [...byId.values()],
+    edges: state.edges.filter((edge) => byId.has(edge.from) && byId.has(edge.to)),
+    stamps: keptStamps(state, (file) => !files.has(file)),
   };
 }
 
@@ -236,6 +277,7 @@ export function removeRoot(state: CodeWikiState, root: string): CodeWikiState | 
   const gone = new Set(state.nodes.filter((node) => inside(node.id)).map((node) => node.id));
   return {
     ...state, revision: state.revision + 1, roots: state.roots.filter((item) => item !== root),
+    stamps: keptStamps(state, (file) => !underRoot(file, root)),
     queries: state.queries.filter((query) => !query.startsWith(`${root || "."}: `)),
     nodes: state.nodes.filter((node) => !gone.has(node.id)),
     edges: state.edges.filter((edge) => !gone.has(edge.from) && !gone.has(edge.to)),
@@ -253,6 +295,7 @@ export function rebaseState(state: CodeWikiState, base: string, prefix: string):
   };
   return {
     ...state, base, revision: state.revision + 1, ...(read ? { read } : {}),
+    ...(state.stamps ? { stamps: Object.fromEntries(Object.entries(state.stamps).map(([file, stamp]) => [join(file), stamp])) } : {}),
     roots: state.roots.map(join),
     queries: state.queries.map((query) => { const at = query.indexOf(": "); return at < 0 ? query : `${join(query.slice(0, at) === "." ? "" : query.slice(0, at))}${query.slice(at)}`; }),
     nodes: state.nodes.map((node) => ({

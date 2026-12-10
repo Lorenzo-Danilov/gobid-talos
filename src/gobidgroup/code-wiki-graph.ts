@@ -119,7 +119,7 @@ export function renderStatus(state: CodeWikiState, orphans: readonly WikiNote[])
   const count = (kind: string) => state.nodes.filter((node) => node.kind === kind).length;
   const at = state.builtAt ? new Date(state.builtAt).toISOString().slice(0, 16).replace("T", " ") : "mai";
   return [
-    `code map "${state.name}" (rev ${state.revision}, costruita ${at})`,
+    `code map "${state.name}" (rev ${state.revision}, costruita ${at}${state.refreshedAt ? `, aggiornata da sola ${new Date(state.refreshedAt).toISOString().slice(0, 16).replace("T", " ")}` : ""})`,
     `  base: ${state.base}`,
     `  cartelle: ${state.roots.map((root) => root || ".").join(", ") || "nessuna"}${state.truncated ? "  [scansione troncata]" : ""}`,
     `  letture: ${state.queries.join(" | ") || "nessuna"}`,
