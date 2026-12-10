@@ -15,6 +15,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 .label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
 .pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
 .dot-ring{stroke:var(--canvas)}
+path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-12}}
+.grow{transform-box:fill-box;transform-origin:left center;animation:grow 1.4s cubic-bezier(.2,.8,.2,1) both}@keyframes grow{from{transform:scaleX(0)}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,16%,100%{transform:scale(1)}8%{transform:scale(1.3)}}
+.twinkle{animation:twinkle 2.6s ease-in-out infinite}@keyframes twinkle{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
@@ -61,7 +66,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text x="26" y="313" font-size="12.5" class="muted" text-anchor="middle" transform="rotate(-90 26 313)">Effektive Tokens relativ zu Talos</text>
 <text x="90" y="432" font-size="12.5" font-weight="600" class="attention">schneller und günstiger</text>
 <text x="536" y="202" font-size="12.5" class="muted" text-anchor="end">langsamer und teurer</text>
-<circle cx="180.4" cy="369.1" r="44" fill="url(#glow)"/>
+<circle cx="180.4" cy="369.1" r="44" fill="url(#glow)" class="twinkle"/>
 <circle cx="180.4" cy="369.1" r="24" fill="#161B22" stroke="#FEC426" stroke-width="2.5"/>
 <svg x="162.4" y="351.1" width="36" height="36" viewBox="0 0 1536 1536"><g transform="translate(40, 283) scale(0.9479)">
 <g transform="translate(0.000000,1024.000000) scale(0.100000,-0.100000)"

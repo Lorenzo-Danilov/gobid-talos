@@ -45,3 +45,12 @@ test("i README mostrano i diagrammi dell'architettura in ordine e nella propria 
     for (const anchor of anchors) expect(slugs).toContain(anchor);
   }
 });
+
+test("architecture diagram: animazioni solo CSS, ferme con movimento ridotto", () => {
+  for (const [path, svg] of architectureFiles()) {
+    expect(svg, path).toContain("@keyframes flow");
+    expect(svg, path).toContain("pulse");
+    expect(svg, path).toContain("prefers-reduced-motion:reduce");
+    expect(svg, path).not.toContain("<script");
+  }
+});

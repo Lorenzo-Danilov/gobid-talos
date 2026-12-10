@@ -36,7 +36,7 @@ function scale(values, span, log) {
 }
 
 function bar(x, y, width, height, id) {
-  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="3" fill="${colorOf(id)}"/>`;
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="3" fill="${colorOf(id)}" class="grow"/>`;
 }
 
 export function barChart({ title, subtitle, rows, width = 480, max = Math.max(...rows.map(row => row.value)) }) {
@@ -187,7 +187,7 @@ function positionChart(store, labels) {
     const cx = sx(point.x), cy = sy(point.y), radius = point.id === "talos" ? 24 : 20, size = point.id === "talos" ? 36 : 24;
     const flip = cx > right - 200;
     const tx = flip ? cx - radius - 10 : cx + radius + 10, anchor = flip ? "end" : "start";
-    if (point.id === "talos") parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius + 20}" fill="url(#glow)"/>`);
+    if (point.id === "talos") parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius + 20}" fill="url(#glow)" class="twinkle"/>`);
     parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}" fill="${logo?.badge ?? colorOf(point.id)}" stroke="${logo?.ring ?? colorOf(point.id)}" stroke-width="2.5"/>`);
     if (logo) parts.push(`<svg x="${(cx - size / 2).toFixed(1)}" y="${(cy - size / 2).toFixed(1)}" width="${size}" height="${size}" viewBox="${logo.viewBox}">${logo.body}</svg>`);
     parts.push(
@@ -298,7 +298,7 @@ function summaryChart(store, labels) {
     }
     if (card.progress !== undefined) {
       const span = w - 32;
-      parts.push(`<rect x="${x + 16}" y="${TOP + 150}" width="${span}" height="10" rx="5" class="track"/>`, `<rect x="${x + 16}" y="${TOP + 150}" width="${Math.round(span * card.progress)}" height="10" rx="5" fill="${COLORS.talos}"/>`,
+      parts.push(`<rect x="${x + 16}" y="${TOP + 150}" width="${span}" height="10" rx="5" class="track"/>`, `<rect x="${x + 16}" y="${TOP + 150}" width="${Math.round(span * card.progress)}" height="10" rx="5" fill="${COLORS.talos}" class="grow"/>`,
         text(x + 16, TOP + 182, labels.cardQualityNote, { size: 11, cls: "muted" }));
     }
   });

@@ -15,6 +15,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 .label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
 .pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
 .dot-ring{stroke:var(--canvas)}
+path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-12}}
+.grow{transform-box:fill-box;transform-origin:left center;animation:grow 1.4s cubic-bezier(.2,.8,.2,1) both}@keyframes grow{from{transform:scaleX(0)}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,16%,100%{transform:scale(1)}8%{transform:scale(1.3)}}
+.twinkle{animation:twinkle 2.6s ease-in-out infinite}@keyframes twinkle{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
@@ -28,13 +33,13 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text x="26" y="110" font-size="12" font-weight="600" class="fg" text-anchor="middle">1</text>
 <text x="44" y="111" font-size="14" font-weight="600" class="fg">On disk: one keyframe plus small deltas</text>
 <rect x="16" y="150" width="928" height="10" rx="5" class="track"/>
-<rect x="16.0" y="150" width="63.0" height="10" rx="5" class="neutral"/>
-<rect x="81.0" y="150" width="480.6" height="10" rx="1" class="attention"/>
-<rect x="563.5" y="150" width="44.4" height="10" rx="1" class="accent"/>
-<rect x="609.9" y="150" width="44.4" height="10" rx="1" class="accent"/>
-<rect x="656.3" y="150" width="44.4" height="10" rx="1" class="accent"/>
-<rect x="702.7" y="150" width="44.4" height="10" rx="1" class="accent"/>
-<rect x="749.1" y="150" width="44.4" height="10" rx="1" class="accent"/>
+<rect x="16.0" y="150" width="63.0" height="10" rx="5" class="neutral grow" style="animation-delay:0.00s"/>
+<rect x="81.0" y="150" width="480.6" height="10" rx="1" class="attention grow" style="animation-delay:0.25s"/>
+<rect x="563.5" y="150" width="44.4" height="10" rx="1" class="accent grow" style="animation-delay:0.50s"/>
+<rect x="609.9" y="150" width="44.4" height="10" rx="1" class="accent grow" style="animation-delay:0.75s"/>
+<rect x="656.3" y="150" width="44.4" height="10" rx="1" class="accent grow" style="animation-delay:1.00s"/>
+<rect x="702.7" y="150" width="44.4" height="10" rx="1" class="accent grow" style="animation-delay:1.25s"/>
+<rect x="749.1" y="150" width="44.4" height="10" rx="1" class="accent grow" style="animation-delay:1.50s"/>
 <rect x="795.5" y="150" width="148.5" height="10" rx="5" fill="none" class="line" stroke-dasharray="3 3"/>
 <circle cx="20" cy="180" r="4" class="neutral"/>
 <text x="30" y="184" font-size="12" class="muted">header</text>
@@ -81,18 +86,18 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <line x1="512" y1="470" x2="462" y2="490" class="line" stroke-width="1.6"/>
 <line x1="178" y1="450" x2="268" y2="464" class="line" stroke-width="1.2" stroke-dasharray="3 3"/>
 <line x1="352" y1="444" x2="468" y2="432" class="line" stroke-width="1.2" stroke-dasharray="3 3"/>
-<circle cx="92" cy="436" r="7" class="attention dot-ring" stroke-width="2"/>
-<circle cx="140" cy="402" r="7" class="success dot-ring" stroke-width="2"/>
-<circle cx="128" cy="472" r="7" class="accent dot-ring" stroke-width="2"/>
-<circle cx="178" cy="450" r="7" class="attention dot-ring" stroke-width="2"/>
-<circle cx="168" cy="504" r="7" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="300" cy="412" r="7" class="accent dot-ring" stroke-width="2"/>
-<circle cx="352" cy="444" r="7" class="done dot-ring" stroke-width="2"/>
-<circle cx="312" cy="482" r="7" class="attention dot-ring" stroke-width="2"/>
-<circle cx="268" cy="464" r="7" class="success dot-ring" stroke-width="2"/>
-<circle cx="468" cy="432" r="7" class="success dot-ring" stroke-width="2"/>
-<circle cx="512" cy="470" r="7" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="462" cy="490" r="7" class="done dot-ring" stroke-width="2"/>
+<circle cx="92" cy="436" r="7" class="attention dot-ring twinkle" stroke-width="2" style="animation-delay:1.4s"/>
+<circle cx="140" cy="402" r="7" class="success dot-ring twinkle" stroke-width="2" style="animation-delay:0.4s"/>
+<circle cx="128" cy="472" r="7" class="accent dot-ring twinkle" stroke-width="2" style="animation-delay:1.6s"/>
+<circle cx="178" cy="450" r="7" class="attention dot-ring twinkle" stroke-width="2" style="animation-delay:0.6s"/>
+<circle cx="168" cy="504" r="7" class="neutral dot-ring twinkle" stroke-width="2" style="animation-delay:1.6s"/>
+<circle cx="300" cy="412" r="7" class="accent dot-ring twinkle" stroke-width="2" style="animation-delay:1.6s"/>
+<circle cx="352" cy="444" r="7" class="done dot-ring twinkle" stroke-width="2" style="animation-delay:2.2s"/>
+<circle cx="312" cy="482" r="7" class="attention dot-ring twinkle" stroke-width="2" style="animation-delay:1.4s"/>
+<circle cx="268" cy="464" r="7" class="success dot-ring twinkle" stroke-width="2" style="animation-delay:0s"/>
+<circle cx="468" cy="432" r="7" class="success dot-ring twinkle" stroke-width="2" style="animation-delay:1.6s"/>
+<circle cx="512" cy="470" r="7" class="neutral dot-ring twinkle" stroke-width="2" style="animation-delay:2.4s"/>
+<circle cx="462" cy="490" r="7" class="done dot-ring twinkle" stroke-width="2" style="animation-delay:0.6s"/>
 <circle cx="20" cy="588" r="4" class="attention"/>
 <text x="30" y="592" font-size="12" class="muted">decision</text>
 <circle cx="108.80000000000001" cy="588" r="4" class="success"/>
@@ -131,28 +136,28 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text x="26" y="664" font-size="12" font-weight="600" class="fg" text-anchor="middle">3</text>
 <text x="44" y="665" font-size="14" font-weight="600" class="fg">Recall: from a question to the right items</text>
 <rect x="16.5" y="700.5" width="209" height="83" rx="6" class="box"/>
-<circle cx="38" cy="724" r="11" class="accent"/>
+<circle cx="38" cy="724" r="11" class="accent pulse" style="animation-delay:0s"/>
 <text x="38" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">1</text>
 <text x="58" y="729" font-size="14" font-weight="600" class="fg">Words</text>
 <text x="30" y="756" font-size="12" class="muted">split the question and add</text>
 <text x="30" y="773" font-size="12" class="muted">synonyms</text>
 <path d="M229 742 H249" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="252.5" y="700.5" width="209" height="83" rx="6" class="box"/>
-<circle cx="274" cy="724" r="11" class="accent"/>
+<circle cx="274" cy="724" r="11" class="accent pulse" style="animation-delay:1.25s"/>
 <text x="274" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
 <text x="294" y="729" font-size="14" font-weight="600" class="fg">Topics</text>
 <text x="266" y="756" font-size="12" class="muted">pick the best topics and rare</text>
 <text x="266" y="773" font-size="12" class="muted">words</text>
 <path d="M465 742 H485" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="488.5" y="700.5" width="209" height="83" rx="6" class="box"/>
-<circle cx="510" cy="724" r="11" class="accent"/>
+<circle cx="510" cy="724" r="11" class="accent pulse" style="animation-delay:2.5s"/>
 <text x="510" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
 <text x="530" y="729" font-size="14" font-weight="600" class="fg">Items</text>
 <text x="502" y="756" font-size="12" class="muted">rank the items inside those</text>
 <text x="502" y="773" font-size="12" class="muted">topics</text>
 <path d="M701 742 H721" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="724.5" y="700.5" width="209" height="83" rx="6" class="box"/>
-<circle cx="746" cy="724" r="11" class="accent"/>
+<circle cx="746" cy="724" r="11" class="accent pulse" style="animation-delay:3.75s"/>
 <text x="746" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
 <text x="766" y="729" font-size="14" font-weight="600" class="fg">Links</text>
 <text x="738" y="756" font-size="12" class="muted">follow graph links to</text>

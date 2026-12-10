@@ -15,6 +15,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 .label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
 .pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
 .dot-ring{stroke:var(--canvas)}
+path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-12}}
+.grow{transform-box:fill-box;transform-origin:left center;animation:grow 1.4s cubic-bezier(.2,.8,.2,1) both}@keyframes grow{from{transform:scaleX(0)}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,16%,100%{transform:scale(1)}8%{transform:scale(1.3)}}
+.twinkle{animation:twinkle 2.6s ease-in-out infinite}@keyframes twinkle{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
@@ -25,7 +30,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <path d="M101 126 V93 Q101 87 107 87 H953 Q959 87 959 93 V126 Z" class="head"/>
 <line x1="100" y1="126.5" x2="960" y2="126.5" class="rule"/>
 <text x="116" y="111" font-size="14" font-weight="600" class="fg">Cada acción pasa por todas las capas</text>
-<path d="M126 140 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="accent"/>
+<path d="M126 140 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="accent pulse" style="animation-delay:0s"/>
 <text x="126" y="159" font-size="11" font-weight="700" class="canvas" text-anchor="middle">1</text>
 <text x="152" y="152" font-size="14" font-weight="600" class="fg">Modo de permisos</text>
 <text x="152" y="172" font-size="12.5" class="muted">cuánto puede hacer Talos por su cuenta (Shift+Tab)</text>
@@ -48,27 +53,27 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <rect x="804" y="138" width="140" height="20" rx="10" class="label"/>
 <text x="874" y="152" font-size="12" font-weight="500" class="muted mono" text-anchor="middle">bypassPermissions</text>
 <line x1="100" y1="188.5" x2="960" y2="188.5" class="sep"/>
-<path d="M126 202 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="accent"/>
+<path d="M126 202 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="accent pulse" style="animation-delay:0.8s"/>
 <text x="126" y="221" font-size="11" font-weight="700" class="canvas" text-anchor="middle">2</text>
 <text x="152" y="214" font-size="14" font-weight="600" class="fg">Reglas</text>
 <text x="152" y="234" font-size="12.5" class="muted">patrones de permitir y denegar por herramienta, comando y ruta</text>
 <line x1="100" y1="250.5" x2="960" y2="250.5" class="sep"/>
-<path d="M126 264 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="done"/>
+<path d="M126 264 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="done pulse" style="animation-delay:1.6s"/>
 <text x="126" y="283" font-size="11" font-weight="700" class="canvas" text-anchor="middle">3</text>
 <text x="152" y="276" font-size="14" font-weight="600" class="fg">Modelo revisor</text>
 <text x="152" y="296" font-size="12.5" class="muted">en modo auto un segundo modelo responde permitir, denegar o preguntar</text>
 <line x1="100" y1="312.5" x2="960" y2="312.5" class="sep"/>
-<path d="M126 326 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="success"/>
+<path d="M126 326 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="success pulse" style="animation-delay:2.4000000000000004s"/>
 <text x="126" y="345" font-size="11" font-weight="700" class="canvas" text-anchor="middle">4</text>
 <text x="152" y="338" font-size="14" font-weight="600" class="fg">Sandbox</text>
 <text x="152" y="358" font-size="12.5" class="muted">bubblewrap o sandbox-exec: escribe solo en el workspace, credenciales ocultas, red en lista</text>
 <line x1="100" y1="374.5" x2="960" y2="374.5" class="sep"/>
-<path d="M126 388 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="danger"/>
+<path d="M126 388 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="danger pulse" style="animation-delay:3.2s"/>
 <text x="126" y="407" font-size="11" font-weight="700" class="canvas" text-anchor="middle">5</text>
 <text x="152" y="400" font-size="14" font-weight="600" class="fg">Vault</text>
 <text x="152" y="420" font-size="12.5" class="muted">secretos solo por nombre, valores como variables de entorno, eco enmascarado</text>
 <line x1="100" y1="436.5" x2="960" y2="436.5" class="sep"/>
-<path d="M126 450 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="attention"/>
+<path d="M126 450 l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="attention pulse" style="animation-delay:4s"/>
 <text x="126" y="469" font-size="11" font-weight="700" class="canvas" text-anchor="middle">6</text>
 <text x="152" y="462" font-size="14" font-weight="600" class="fg">Control de commits</text>
 <text x="152" y="482" font-size="12.5" class="muted">git add y commit se analizan en busca de secretos antes de ejecutarse</text>

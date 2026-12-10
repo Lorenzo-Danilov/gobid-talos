@@ -15,6 +15,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 .label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
 .pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
 .dot-ring{stroke:var(--canvas)}
+path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-12}}
+.grow{transform-box:fill-box;transform-origin:left center;animation:grow 1.4s cubic-bezier(.2,.8,.2,1) both}@keyframes grow{from{transform:scaleX(0)}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,16%,100%{transform:scale(1)}8%{transform:scale(1.3)}}
+.twinkle{animation:twinkle 2.6s ease-in-out infinite}@keyframes twinkle{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
@@ -52,25 +57,25 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <rect x="466.625" y="302" width="12" height="12" rx="3" class="done"/>
 <text x="486.625" y="312" font-size="12.5" class="muted">Live-Kontext: Ziel, Plan, Speicheränderungen</text>
 <rect x="0.5" y="362.5" width="471" height="95" rx="6" class="box"/>
-<circle cx="26" cy="390" r="11" class="success"/>
+<circle cx="26" cy="390" r="11" class="success pulse" style="animation-delay:0s"/>
 <text x="26" y="394" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">1</text>
 <text x="46" y="395" font-size="14.5" font-weight="600" class="fg">Stabiler Präfix</text>
 <text x="16" y="424" font-size="12.5" class="muted">Systemprompt und die wenigen nativen Werkzeuge ändern sich in der</text>
 <text x="16" y="443" font-size="12.5" class="muted">Sitzung nicht: der Anbieter cacht sie einmal.</text>
 <rect x="488.5" y="362.5" width="471" height="95" rx="6" class="box"/>
-<circle cx="514" cy="390" r="11" class="done"/>
+<circle cx="514" cy="390" r="11" class="done pulse" style="animation-delay:1s"/>
 <text x="514" y="394" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
 <text x="534" y="395" font-size="14.5" font-weight="600" class="fg">Live-Kontext kommt zuletzt</text>
 <text x="504" y="424" font-size="12.5" class="muted">Ziel, Plan und Speicheränderungen stehen hinter dem Cache-Punkt: ihr</text>
 <text x="504" y="443" font-size="12.5" class="muted">Update macht den Präfix nie ungültig.</text>
 <rect x="0.5" y="474.5" width="471" height="95" rx="6" class="box"/>
-<circle cx="26" cy="502" r="11" class="attention"/>
+<circle cx="26" cy="502" r="11" class="attention pulse" style="animation-delay:2s"/>
 <text x="26" y="506" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
 <text x="46" y="507" font-size="14.5" font-weight="600" class="fg">Der Verlauf wächst nur</text>
 <text x="16" y="536" font-size="12.5" class="muted">Alte Nachrichten werden nicht umgeschrieben. Große Ausgaben werden beim</text>
 <text x="16" y="555" font-size="12.5" class="muted">Auslagern zu kurzen Verweisen.</text>
 <rect x="488.5" y="474.5" width="471" height="95" rx="6" class="box"/>
-<circle cx="514" cy="502" r="11" class="accent"/>
+<circle cx="514" cy="502" r="11" class="accent pulse" style="animation-delay:3s"/>
 <text x="514" y="506" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
 <text x="534" y="507" font-size="14.5" font-weight="600" class="fg">Cache-Fehler werden erklärt</text>
 <text x="504" y="536" font-size="12.5" class="muted">Talos vergleicht jede Anfrage mit der vorigen und nennt den Grund:</text>

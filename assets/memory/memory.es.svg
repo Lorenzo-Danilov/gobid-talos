@@ -15,6 +15,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 .label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
 .pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
 .dot-ring{stroke:var(--canvas)}
+path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-12}}
+.grow{transform-box:fill-box;transform-origin:left center;animation:grow 1.4s cubic-bezier(.2,.8,.2,1) both}@keyframes grow{from{transform:scaleX(0)}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,16%,100%{transform:scale(1)}8%{transform:scale(1.3)}}
+.twinkle{animation:twinkle 2.6s ease-in-out infinite}@keyframes twinkle{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
@@ -35,8 +40,8 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text x="92.2" y="189" font-size="13" class="muted">en disco, gratis hasta que se usa, puede superar la ventana</text>
 <text x="600" y="128" font-size="11" class="muted">ventana del modelo</text>
 <rect x="600" y="141" width="220" height="10" rx="5" class="track"/>
-<rect x="600" y="141" width="96" height="10" rx="5" class="accent"/>
-<rect x="600" y="179" width="330" height="10" rx="5" class="neutral" opacity="0.55"/>
+<rect x="600" y="141" width="96" height="10" rx="5" class="accent grow"/>
+<rect x="600" y="179" width="330" height="10" rx="5" class="neutral grow" opacity="0.55" style="animation-delay:.3s"/>
 <line x1="820.5" y1="134" x2="820.5" y2="196" class="line" stroke-dasharray="3 3"/>
 <rect x="0.5" y="232.5" width="371" height="375" rx="6" class="box"/>
 <path d="M1 272 V239 Q1 233 7 233 H365 Q371 233 371 239 V272 Z" class="head"/>

@@ -247,6 +247,11 @@ const STYLE = [
   ".label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}",
   ".pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}",
   ".dot-ring{stroke:var(--canvas)}",
+  "path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-12}}",
+  ".grow{transform-box:fill-box;transform-origin:left center;animation:grow 1.4s cubic-bezier(.2,.8,.2,1) both}@keyframes grow{from{transform:scaleX(0)}}",
+  ".pulse{transform-box:fill-box;transform-origin:center;animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,16%,100%{transform:scale(1)}8%{transform:scale(1.3)}}",
+  ".twinkle{animation:twinkle 2.6s ease-in-out infinite}@keyframes twinkle{50%{opacity:.4}}",
+  "@media (prefers-reduced-motion:reduce){*{animation:none!important}}",
   "</style>",
 ].join("\n");
 
@@ -317,8 +322,8 @@ export function renderMemoryDiagram(t) {
   parts.push(
     text(barX, 128, t.windowLabel, { size: 11, cls: "muted" }),
     `<rect x="${barX}" y="141" width="220" height="10" rx="5" class="track"/>`,
-    `<rect x="${barX}" y="141" width="96" height="10" rx="5" class="accent"/>`,
-    `<rect x="${barX}" y="179" width="${barW}" height="10" rx="5" class="neutral" opacity="0.55"/>`,
+    `<rect x="${barX}" y="141" width="96" height="10" rx="5" class="accent grow"/>`,
+    `<rect x="${barX}" y="179" width="${barW}" height="10" rx="5" class="neutral grow" opacity="0.55" style="animation-delay:.3s"/>`,
     `<line x1="${barX + 220.5}" y1="134" x2="${barX + 220.5}" y2="196" class="line" stroke-dasharray="3 3"/>`,
   );
   const top = 232, colW = 372, rowH = 56, rows = 6, boxH = 40 + rows * rowH;
@@ -388,7 +393,7 @@ export function renderTalosmemDiagram(t) {
   let at = barX;
   shares.forEach((share, index) => {
     const w = barW * share;
-    if (index < shares.length - 1) parts.push(`<rect x="${at.toFixed(1)}" y="${barY}" width="${(w - 2).toFixed(1)}" height="10" rx="${index === 0 ? 5 : 1}" class="${classes[index]}"/>`);
+    if (index < shares.length - 1) parts.push(`<rect x="${at.toFixed(1)}" y="${barY}" width="${(w - 2).toFixed(1)}" height="10" rx="${index === 0 ? 5 : 1}" class="${classes[index]} grow" style="animation-delay:${(index * 0.25).toFixed(2)}s"/>`);
     at += w;
   });
   parts.push(`<rect x="${(barX + barW * 0.84).toFixed(1)}" y="${barY}" width="${(barW * 0.16).toFixed(1)}" height="10" rx="5" fill="none" class="line" stroke-dasharray="3 3"/>`);
@@ -411,7 +416,7 @@ export function renderTalosmemDiagram(t) {
     const [, x1, y1] = NODES[a], [, x2, y2] = NODES[b];
     parts.push(`<line x1="${x1}" y1="${y1 + dy}" x2="${x2}" y2="${y2 + dy}" class="line" stroke-width="${strong ? 1.6 : 1.2}"${strong ? "" : ' stroke-dasharray="3 3"'}/>`);
   }
-  for (const [, cx, cy, kind] of NODES) parts.push(`<circle cx="${cx}" cy="${cy + dy}" r="7" class="${KIND_CLASS[kind]} dot-ring" stroke-width="2"/>`);
+  for (const [, cx, cy, kind] of NODES) parts.push(`<circle cx="${cx}" cy="${cy + dy}" r="7" class="${KIND_CLASS[kind]} dot-ring twinkle" stroke-width="2" style="animation-delay:${((cx * 7 + cy) % 26) / 10}s"/>`);
   let kindX = 16;
   t.kinds.forEach((name, index) => {
     parts.push(`<circle cx="${kindX + 4}" cy="${graphTop + 268}" r="4" class="${KIND_CLASS[index]}"/>`, text(kindX + 14, graphTop + 272, name, { size: 12, cls: "muted" }));
@@ -438,7 +443,7 @@ export function renderTalosmemDiagram(t) {
     const sx = 16 + index * (stepW + gap);
     parts.push(
       `<rect x="${sx + 0.5}" y="${stepY + 0.5}" width="${stepW - 1}" height="${stepH - 1}" rx="6" class="box"/>`,
-      `<circle cx="${sx + 22}" cy="${stepY + 24}" r="11" class="accent"/>`,
+      `<circle cx="${sx + 22}" cy="${stepY + 24}" r="11" class="accent pulse" style="animation-delay:${index * 1.25}s"/>`,
       `<text x="${sx + 22}" y="${stepY + 28}" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">${index + 1}</text>`,
       text(sx + 42, stepY + 29, name, { size: 14, weight: 600 }),
       ...wrap(detail, 30).slice(0, 2).map((line, row) => text(sx + 14, stepY + 56 + row * 17, line, { size: 12, cls: "muted" })),

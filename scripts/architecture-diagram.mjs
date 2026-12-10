@@ -282,7 +282,7 @@ function bullets(x, y, lines, { step = 21, size = 12.5, cls = "muted", dot = "mu
 
 function numbered(cx, cy, n, cls = "accent") {
   return [
-    `<circle cx="${cx}" cy="${cy}" r="11" class="${cls}"/>`,
+    `<circle cx="${cx}" cy="${cy}" r="11" class="${cls} pulse" style="animation-delay:${(n - 1) * 1}s"/>`,
     `<text x="${cx}" y="${cy + 4}" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">${n}</text>`,
   ].join("\n");
 }
@@ -406,7 +406,7 @@ export function renderTools(t) {
   const dots = [[0.3, 92], [1.2, 70], [1.9, 104], [2.6, 58], [3.3, 96], [3.9, 76], [4.4, 108], [5.4, 50], [q - 0.25, 98], [q + 0.1, 66], [q + 0.35, 110], [q - 0.05, 40]];
   dots.forEach(([a, r], index) => {
     const [x, y] = point(a, r), hit = index >= 8;
-    parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${hit ? 6 : 5}" class="${hit ? "accent" : "neutral"} dot-ring" stroke-width="2"/>`);
+    parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${hit ? 6 : 5}" class="${hit ? "accent twinkle" : "neutral"} dot-ring" stroke-width="2" style="animation-delay:${index * 0.3}s"/>`);
   });
   const [qx, qy] = point(q, rad - 6);
   parts.push(`<path d="M${cx} ${cy} L${qx.toFixed(1)} ${qy.toFixed(1)}" class="line-accent" stroke-width="2" marker-end="url(#arrow-accent)"/>`);
@@ -471,7 +471,7 @@ export function renderSafety(t) {
     const y = y0 + 40 + index * rowH;
     if (index) parts.push(`<line x1="${bx}" y1="${y + 0.5}" x2="${W}" y2="${y + 0.5}" class="sep"/>`);
     parts.push(
-      `<path d="M${bx + 26} ${y + 14} l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="${classes[index]}"/>`,
+      `<path d="M${bx + 26} ${y + 14} l11 4 v8 q0 9 -11 14 q-11 -5 -11 -14 v-8 z" class="${classes[index]} pulse" style="animation-delay:${index * 0.8}s"/>`,
       text(bx + 26, y + 33, String(index + 1), { size: 11, weight: 700, anchor: "middle", cls: "canvas" }),
       text(bx + 52, y + 26, name, { size: 14, weight: 600 }),
       text(bx + 52, y + 46, detail, { size: 12.5, cls: "muted" }),

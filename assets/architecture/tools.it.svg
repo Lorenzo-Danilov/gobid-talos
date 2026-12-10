@@ -15,6 +15,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 .label-attention{fill:var(--attention-subtle);stroke:var(--attention-border)}.flash{fill:var(--danger-subtle);stroke:var(--danger-border)}
 .pinned{fill:var(--attention-subtle)}.line{stroke:var(--neutral)}.line-accent{stroke:var(--accent)}.topic{fill:var(--subtle);stroke:var(--border)}
 .dot-ring{stroke:var(--canvas)}
+path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-12}}
+.grow{transform-box:fill-box;transform-origin:left center;animation:grow 1.4s cubic-bezier(.2,.8,.2,1) both}@keyframes grow{from{transform:scaleX(0)}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,16%,100%{transform:scale(1)}8%{transform:scale(1.3)}}
+.twinkle{animation:twinkle 2.6s ease-in-out infinite}@keyframes twinkle{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="neutral"/></marker>
@@ -49,26 +54,26 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <rect x="207" y="214" width="82" height="20" rx="10" class="label"/>
 <text x="248" y="228" font-size="12" font-weight="500" class="muted" text-anchor="middle">estensioni</text>
 <rect x="16.5" y="262.5" width="507" height="67" rx="6" class="box"/>
-<circle cx="42" cy="288" r="11" class="accent"/>
+<circle cx="42" cy="288" r="11" class="accent pulse" style="animation-delay:0s"/>
 <text x="42" y="292" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">1</text>
 <text x="62" y="293" font-size="14.5" font-weight="600" class="fg mono">resolve</text>
 <text x="62" y="314" font-size="12.5" class="muted">il modello chiede per capacità, nome o angolo sulla mappa</text>
 <path d="M42 332 L42 346" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="16.5" y="348.5" width="507" height="67" rx="6" class="box"/>
-<circle cx="42" cy="374" r="11" class="accent"/>
+<circle cx="42" cy="374" r="11" class="accent pulse" style="animation-delay:1s"/>
 <text x="42" y="378" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
 <text x="62" y="379" font-size="14.5" font-weight="600" class="fg">contratti + revisione</text>
 <text x="62" y="400" font-size="12.5" class="muted">schemi di input esatti, solo per gli strumenti che servono</text>
 <path d="M42 418 L42 432" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="16.5" y="434.5" width="507" height="67" rx="6" class="box"/>
-<circle cx="42" cy="460" r="11" class="accent"/>
+<circle cx="42" cy="460" r="11" class="accent pulse" style="animation-delay:2s"/>
 <text x="42" y="464" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
 <text x="62" y="465" font-size="14.5" font-weight="600" class="fg mono">execute</text>
 <text x="62" y="486" font-size="12.5" class="muted">call: uno strumento · program: JavaScript asincrono con più</text>
 <text x="62" y="503" font-size="12.5" class="muted">strumenti</text>
 <path d="M42 504 L42 518" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="16.5" y="520.5" width="507" height="67" rx="6" class="box"/>
-<circle cx="42" cy="546" r="11" class="accent"/>
+<circle cx="42" cy="546" r="11" class="accent pulse" style="animation-delay:3s"/>
 <text x="42" y="550" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
 <text x="62" y="551" font-size="14.5" font-weight="600" class="fg">risultato</text>
 <text x="62" y="572" font-size="12.5" class="muted">gli output grandi si archiviano e si sfogliano con output_page</text>
@@ -104,18 +109,18 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helveti
 <text x="620.6" y="313.3" font-size="11" class="muted" text-anchor="end">segreti</text>
 <text x="665.0" y="224.0" font-size="11" class="muted" text-anchor="end">codice</text>
 <path d="M758 322 L645.2 270.5 A124 124 0 0 1 746.2 198.6 Z" class="label-accent" fill-opacity="0.8" stroke-dasharray="4 3"/>
-<circle cx="845.9" cy="349.2" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="783.4" cy="387.2" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="724.4" cy="420.4" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="708.3" cy="351.9" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="663.2" cy="306.9" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="702.8" cy="269.7" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="724.8" cy="219.2" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="789.7" cy="283.4" r="5" class="neutral dot-ring" stroke-width="2"/>
-<circle cx="683.1" cy="258.7" r="6" class="accent dot-ring" stroke-width="2"/>
-<circle cx="725.3" cy="264.7" r="6" class="accent dot-ring" stroke-width="2"/>
-<circle cx="728.7" cy="216.0" r="6" class="accent dot-ring" stroke-width="2"/>
-<circle cx="733.2" cy="290.6" r="6" class="accent dot-ring" stroke-width="2"/>
+<circle cx="845.9" cy="349.2" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:0s"/>
+<circle cx="783.4" cy="387.2" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:0.3s"/>
+<circle cx="724.4" cy="420.4" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:0.6s"/>
+<circle cx="708.3" cy="351.9" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:0.8999999999999999s"/>
+<circle cx="663.2" cy="306.9" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:1.2s"/>
+<circle cx="702.8" cy="269.7" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:1.5s"/>
+<circle cx="724.8" cy="219.2" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:1.7999999999999998s"/>
+<circle cx="789.7" cy="283.4" r="5" class="neutral dot-ring" stroke-width="2" style="animation-delay:2.1s"/>
+<circle cx="683.1" cy="258.7" r="6" class="accent twinkle dot-ring" stroke-width="2" style="animation-delay:2.4s"/>
+<circle cx="725.3" cy="264.7" r="6" class="accent twinkle dot-ring" stroke-width="2" style="animation-delay:2.6999999999999997s"/>
+<circle cx="728.7" cy="216.0" r="6" class="accent twinkle dot-ring" stroke-width="2" style="animation-delay:3s"/>
+<circle cx="733.2" cy="290.6" r="6" class="accent twinkle dot-ring" stroke-width="2" style="animation-delay:3.3s"/>
 <path d="M758 322 L689.5 225.9" class="line-accent" stroke-width="2" marker-end="url(#arrow-accent)"/>
 <rect x="668.5" y="480" width="75" height="20" rx="10" class="canvas"/>
 <rect x="668.5" y="480" width="75" height="20" rx="10" class="label-accent"/>
