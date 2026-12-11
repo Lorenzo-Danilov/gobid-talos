@@ -39,19 +39,17 @@
 
 <p><sub>Jeder Clip unten ist eine echte Aufnahme des Talos-Terminals, neu erzeugt mit <code>node scripts/readme-video.mjs</code>.</sub></p>
 
-<p><sub>Jeder Clip unten ist eine echte Aufnahme des Talos-Terminals, neu erzeugt mit <code>node scripts/readme-video.mjs</code>.</sub></p>
-
 <table>
 <tr>
 <td width="50%" valign="middle">
 
 ### Ein Plan, den du vorankommen siehst
 
-Größere Aufgaben bekommen ein Live-Aufgabenboard. Die Seitenspalte zeigt die Sitzung, den genutzten Kontext und jeden Schritt, während er von <code>[ ]</code> über <code>[•]</code> zu <code>[✓]</code> wandert.
+Größere Aufgaben bekommen ein Live-Aufgabenboard. Die Seitenspalte zeigt die Sitzung, den genutzten Kontext und jeden Schritt, während er von <code>[ ]</code> über <code>[•]</code> zu <code>[✓]</code> wandert. Jede Arbeit bekommt ihre eigene Liste statt einer einzigen, die immer weiter wächst, und du kannst künftige Listen der Reihe nach vorbereiten: Jede startet, sobald die vorherige fertig ist.
 
 </td>
 <td width="50%">
-  <img src="assets/video/board.de.svg" alt="Das Aufgabenboard füllt sich in der Seitenspalte, während Talos drei Dateien bearbeitet" width="100%" />
+  <img src="assets/video/board.de.svg" alt="Drei Aufgabenlisten in der Seitenspalte, jede startet, sobald die vorherige fertig ist" width="100%" />
 </td>
 </tr>
 <tr>

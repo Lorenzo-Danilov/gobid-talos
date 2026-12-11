@@ -39,19 +39,17 @@
 
 <p><sub>Cada clip de abajo es una grabación real del terminal de Talos, regenerada con <code>node scripts/readme-video.mjs</code>.</sub></p>
 
-<p><sub>Cada clip de abajo es una grabación real del terminal de Talos, regenerada con <code>node scripts/readme-video.mjs</code>.</sub></p>
-
 <table>
 <tr>
 <td width="50%" valign="middle">
 
 ### Un plan que ves avanzar
 
-Las tareas grandes tienen un tablero de tareas en vivo. La columna lateral muestra la sesión, el contexto en uso y cada paso mientras pasa de <code>[ ]</code> a <code>[•]</code> a <code>[✓]</code>.
+Las tareas grandes tienen un tablero de tareas en vivo. La columna lateral muestra la sesión, el contexto en uso y cada paso mientras pasa de <code>[ ]</code> a <code>[•]</code> a <code>[✓]</code>. Cada trabajo tiene su propia lista en lugar de una sola que no deja de crecer, y puedes preparar por adelantado varias listas futuras en orden: cada una empieza cuando termina la anterior.
 
 </td>
 <td width="50%">
-  <img src="assets/video/board.es.svg" alt="El tablero de tareas llenándose en la columna lateral mientras Talos edita tres archivos" width="100%" />
+  <img src="assets/video/board.es.svg" alt="Tres listas de tareas en cola en la columna lateral, cada una empieza cuando termina la anterior" width="100%" />
 </td>
 </tr>
 <tr>

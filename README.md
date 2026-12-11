@@ -39,19 +39,17 @@
 
 <p><sub>Every clip below is a real recording of the Talos terminal, regenerated with <code>node scripts/readme-video.mjs</code>.</sub></p>
 
-<p><sub>Every clip below is a real recording of the Talos terminal, regenerated with <code>node scripts/readme-video.mjs</code>.</sub></p>
-
 <table>
 <tr>
 <td width="50%" valign="middle">
 
 ### A plan you watch move
 
-Larger tasks get a live task board. The side column shows the session, context in use and each step as it goes from <code>[ ]</code> to <code>[•]</code> to <code>[✓]</code>.
+Larger tasks get a live task board. The side column shows the session, context in use and each step as it goes from <code>[ ]</code> to <code>[•]</code> to <code>[✓]</code>. Every piece of work gets its own list instead of one list that keeps growing, and you can line up future lists in order: each one starts when the previous one is done.
 
 </td>
 <td width="50%">
-  <img src="assets/video/board.en.svg" alt="The task board filling up in the side column while Talos edits three files" width="100%" />
+  <img src="assets/video/board.en.svg" alt="Three task lists queued in order in the side column, each starting when the previous one is done" width="100%" />
 </td>
 </tr>
 <tr>

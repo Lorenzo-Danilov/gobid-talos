@@ -80,7 +80,8 @@ export const gobidgroupStatusTool: Tool = {
         matching_tasks: matching.length,
         next_offset: offset + page.length < matching.length ? offset + page.length : null,
         guidance: !rows.length ? "Nessun piano. Per lavori con piu' passi usa gobidgroup_plan; per richieste semplici procedi direttamente."
-          : "Conserva il piano: gobidgroup_addtasks aggiunge passi, gobidgroup_note salva decisioni. "
+          : "Conserva il piano: una lista per lavoro; un nuovo lavoro va in una lista nuova (gobidgroup_plan con group nuovo, after per metterla in coda), "
+            + "gobidgroup_addtasks solo per passi dello stesso lavoro aperto, gobidgroup_note salva decisioni. "
             + "Avvia/riprendi con gobidgroup_mark status=running, chiudi con completed e prove concrete. "
             + "Le prove sono registrazioni da verificare, non una certificazione. Per dettagli omessi usa recall.",
       };

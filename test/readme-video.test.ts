@@ -76,6 +76,7 @@ test("i README mostrano le registrazioni reali nella propria lingua: la sessione
   for (const [lang, file] of Object.entries(readmes)) {
     const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(text, /assets\/terminal\//);
+    assert.equal(text.split("node scripts/readme-video.mjs").length - 1, 1, `${file}: la nota sulle registrazioni compare una sola volta`);
     const table = text.indexOf("<table>"), end = text.indexOf("</table>");
     const hero = text.indexOf(`assets/video/session.${lang}.svg`);
     assert.ok(hero > 0 && hero < table, file);

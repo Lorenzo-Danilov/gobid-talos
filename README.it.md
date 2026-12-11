@@ -39,19 +39,17 @@
 
 <p><sub>Ogni clip qui sotto è una registrazione reale del terminale di Talos, rigenerata con <code>node scripts/readme-video.mjs</code>.</sub></p>
 
-<p><sub>Ogni clip qui sotto è una registrazione reale del terminale di Talos, rigenerata con <code>node scripts/readme-video.mjs</code>.</sub></p>
-
 <table>
 <tr>
 <td width="50%" valign="middle">
 
 ### Un piano che vedi avanzare
 
-I compiti più grandi hanno un piano attività in tempo reale. La colonna laterale mostra la sessione, il contesto in uso e ogni passo mentre va da <code>[ ]</code> a <code>[•]</code> a <code>[✓]</code>.
+I compiti più grandi hanno un piano attività in tempo reale. La colonna laterale mostra la sessione, il contesto in uso e ogni passo mentre va da <code>[ ]</code> a <code>[•]</code> a <code>[✓]</code>. Ogni lavoro ha la sua lista, invece di una sola che continua ad allungarsi, e puoi preparare in anticipo più liste future in ordine: ognuna parte quando la precedente è finita.
 
 </td>
 <td width="50%">
-  <img src="assets/video/board.it.svg" alt="Il piano attività che si riempie nella colonna laterale mentre Talos modifica tre file" width="100%" />
+  <img src="assets/video/board.it.svg" alt="Tre liste di attività in coda nella colonna laterale, ognuna parte quando la precedente è finita" width="100%" />
 </td>
 </tr>
 <tr>
