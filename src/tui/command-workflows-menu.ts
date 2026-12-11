@@ -3,7 +3,7 @@ import type { ToolContext } from "../core/types.js";
 import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
 import { discoverWorkflows } from "../core/workflows.js";
 import {
-  CommandWorkflowStore, commandWorkflowJobs, stepSymbol,
+  CommandWorkflowStore, commandWorkflowJobs, stepSymbol, toolStepText,
   type CommandWorkflow, type CommandWorkflowRun, type RunState, type StepRecord, type StepState, type WorkflowStep,
 } from "../core/command-workflows.js";
 import { modelCompleter, startCommandWorkflow } from "../tools/command-workflow-tool.js";
@@ -47,8 +47,14 @@ export function runSummary(run: CommandWorkflowRun): string {
 
 export function stepRow(step: StepRecord, index: number): SelectOption<number> {
   const reason = step.reason && step.reason !== `exit ${step.exit_code}` ? step.reason : "";
-  const facts = [stateLabel(step.state), step.kind === "prompt" ? "prompt" : "", seconds(step.duration_ms), step.exit_code !== undefined && step.exit_code !== null ? tr("uscita {code}", "exit {code}", { code: step.exit_code }) : "", reason, step.command.split("\n")[0]!.slice(0, 120)];
+  const facts = [stateLabel(step.state), step.kind === "prompt" ? "prompt" : step.kind === "tool" ? tr("strumento", "tool") : "", seconds(step.duration_ms), step.exit_code !== undefined && step.exit_code !== null ? tr("uscita {code}", "exit {code}", { code: step.exit_code }) : "", reason, step.command.split("\n")[0]!.slice(0, 120)];
   return { key: `step:${index}`, label: `${stepSymbol(step.state)} ${index + 1}. ${step.name}`, detail: facts.filter(Boolean).join(" · "), value: index, ...(tone(step.state) ? { tone: tone(step.state)! } : {}) };
+}
+
+export function definitionText(step: WorkflowStep): string {
+  if (step.prompt !== undefined) return "prompt: " + step.prompt;
+  if (step.tool !== undefined) return tr("strumento", "tool") + " " + toolStepText(step.tool, step.args);
+  return step.run ?? "";
 }
 
 export function conditionLabel(step: WorkflowStep): string {
@@ -99,7 +105,7 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
       const step = choice.value >= 0 ? run?.steps[choice.value] : undefined;
       if (choice.value === -3 && run?.result) await show(tr("Risultato", "Result"), run.result);
       if (choice.value === -4 && run?.vars) await show(tr("Variabili", "Variables"), Object.entries(run.vars).map(([key, value]) => `${key} = ${value}`).join("\n"));
-      if (step) await show(`${stepSymbol(step.state)} ${step.name}`, `${step.kind === "prompt" ? "prompt:" : "$"} ${step.command}${step.reason ? `\n${tr("Motivo", "Reason")}: ${step.reason}` : ""}\n\n${store.readLog(step).trim() || tr("(nessun output)", "(no output)")}`);
+      if (step) await show(`${stepSymbol(step.state)} ${step.name}`, `${step.kind === "prompt" ? "prompt:" : step.kind === "tool" ? tr("strumento:", "tool:") : "$"} ${step.command}${step.reason ? `\n${tr("Motivo", "Reason")}: ${step.reason}` : ""}\n\n${store.readLog(step).trim() || tr("(nessun output)", "(no output)")}`);
     }
   };
 
@@ -111,12 +117,12 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
           { key: "run", label: tr("▶ Esegui", "▶ Run"), detail: tr("Esegue i {count} passi qui sotto", "Runs the {count} steps below", { count: workflow.steps.length }), value: "run", tone: "action" as const },
           { key: "cancel", label: tr("Annulla", "Cancel"), detail: tr("Nessuna modifica", "No changes"), value: "cancel" },
           ...workflow.steps.map((step, index) => ({ key: "step" + index, label: `${index + 1}. ${step.name}`, value: index,
-            detail: [step.prompt !== undefined ? "prompt: " + step.prompt.replace(/\s*\n\s*/g, " ⏎ ") : (step.run ?? "").replace(/\s*\n\s*/g, " ⏎ "), conditionLabel(step), step.continue_on_error ? tr("prosegue se fallisce", "continues on failure") : "", step.vault_env ? "vault: " + Object.entries(step.vault_env).map(([key, name]) => `${key} ← ${name}`).join(", ") : ""].filter(Boolean).join(" · ") })),
+            detail: [definitionText(step).replace(/\s*\n\s*/g, " ⏎ "), conditionLabel(step), step.continue_on_error ? tr("prosegue se fallisce", "continues on failure") : "", step.vault_env ? "vault: " + Object.entries(step.vault_env).map(([key, name]) => `${key} ← ${name}`).join(", ") : ""].filter(Boolean).join(" · ") })),
         ] });
       if (!choice || choice.value === "cancel") return false;
       if (choice.value === "run") return true;
       const step = workflow.steps[choice.value as number]!;
-      await show(`${(choice.value as number) + 1}. ${step.name}`, step.run ?? step.prompt ?? "");
+      await show(`${(choice.value as number) + 1}. ${step.name}`, definitionText(step));
     }
   };
 
@@ -173,8 +179,8 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
       else if (action.value === "steps") {
         const step = await selectOption({ ...common, title: `/workflow · ${workflow.name} · ${tr("passi", "steps")}`, options: workflow.steps.map((item, index) => ({
           key: "s" + index, label: `${index + 1}. ${item.name}`, value: index,
-          detail: [item.prompt !== undefined ? "prompt: " + item.prompt.split("\n")[0]! : (item.run ?? "").split("\n")[0]!, conditionLabel(item), item.continue_on_error ? tr("prosegue se fallisce", "continues on failure") : "", item.vault_env ? "vault: " + Object.keys(item.vault_env).join(", ") : ""].filter(Boolean).join(" · ") })) });
-        if (step) { const item = workflow.steps[step.value]!; await show(item.name, item.run ?? item.prompt ?? ""); }
+          detail: [definitionText(item).split("\n")[0]!, conditionLabel(item), item.continue_on_error ? tr("prosegue se fallisce", "continues on failure") : "", item.vault_env ? "vault: " + Object.keys(item.vault_env).join(", ") : ""].filter(Boolean).join(" · ") })) });
+        if (step) { const item = workflow.steps[step.value]!; await show(item.name, definitionText(item)); }
       }
       else if (action.value === "history") {
         const rows = () => store.runs(name).map(run => ({ key: run.id, label: `${stepSymbol(run.state)} ${when(run.started_at)}`, detail: runSummary(run), value: run.id, ...(tone(run.state) ? { tone: tone(run.state)! } : {}) }));
@@ -198,7 +204,7 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
         { key: "new", label: tr("+ Nuovo workflow", "+ New workflow"), detail: tr("Descrivi la procedura: il modello prepara i passi", "Describe the procedure: the model prepares the steps"), value: { kind: "new" }, tone: "action" },
         ...inventory.workflows.map(workflow => workflowRow(workflow, store.lastRun(workflow.name))),
         ...inventory.errors.map(error => ({ key: "error:" + error, label: tr("File non valido", "Invalid file"), detail: error, value: { kind: "error" } as MenuValue, tone: "error" as const })),
-        ...(scripts ? [{ key: "scripts", label: tr("Workflow script di agenti", "Agent script workflows"), detail: tr("{count} script JavaScript · /workflows", "{count} JavaScript scripts · /workflows", { count: scripts }), value: { kind: "scripts" } as MenuValue }] : []),
+        ...(scripts ? [{ key: "scripts", label: tr("Workflow script di agenti", "Agent script workflows"), detail: tr("{count} script JavaScript che coordinano sotto-agenti", "{count} JavaScript scripts that coordinate sub-agents", { count: scripts }), value: { kind: "scripts" } as MenuValue }] : []),
       ];
     };
     const choice = await selectOption({ ...common, title: "/workflow", filterable: true, searchPlaceholder: tr("Cerca workflow", "Search workflows"),

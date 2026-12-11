@@ -3097,8 +3097,7 @@ async function handleSlashCommand(
       });
       return null;
     }
-    case "workflow": { const input = await (await loadCommandWorkflowsMenu()).showCommandWorkflowsMenu(harness, { ctl, theme, terminalColumns, signal }); return input ? { input } : null; }
-    case "workflows": { const input = await (await loadWorkflowsMenu()).showWorkflowsMenu(harness, { ctl, theme, terminalColumns, signal }); return input ? { input } : null; }
+    case "workflow": case "workflows": { const input = await (await loadCommandWorkflowsMenu()).showCommandWorkflowsMenu(harness, { ctl, theme, terminalColumns, signal }); return input ? { input } : null; }
     case "sandbox": case "permissions": { await (await loadSecurityMenu()).showSecurityMenu(cmd, harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "goal": case "loop": { await (await loadAutomationMenu()).showAutomationMenu(cmd, args, harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "monitor": { await (await loadMonitorsMenu()).showMonitorsMenu(harness.session.id, { ctl, theme, terminalColumns, signal }); return null; }
@@ -5316,6 +5315,5 @@ const loadThemeMenu = () => import("./theme-menu.js");
 const loadUsageEntryScreen = () => import("./usage-entry-screen.js");
 const loadVaultMenu = () => import("./vault-menu.js");
 const loadVibeMenu = () => import("./vibe-menu.js");
-const loadWorkflowsMenu = () => import("./workflows-menu.js");
 const loadCommandWorkflowsMenu = () => import("./command-workflows-menu.js");
 const loadWorkspaceMenu = () => import("./workspace-menu.js");

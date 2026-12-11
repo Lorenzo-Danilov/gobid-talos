@@ -147,3 +147,24 @@ test("le istruzioni degli strumenti indicano al modello lo strumento workflow qu
   assert.match(COMPACT_TOOL_GUIDANCE, /Families:[\s\S]{0,200}automation, toolspace/);
   assert.match(COMPACT_TOOL_GUIDANCE, /automation\.workflow, tool workflow[\s\S]*action=create instead of proposing a script, extension or CI pipeline[\s\S]*\/workflow/);
 });
+
+test("i passi tool usano gli strumenti interni con i loro permessi e conferme", async () => {
+  const deny = (call: ToolCallPart) => call.name === "danger_tool" ? "deny" as const : "none" as const;
+  const { call, ctx, confirms } = setup(deny);
+  const registry = ctx.tools as ToolRegistry, received: Record<string, unknown>[] = [];
+  registry.register({ name: "note_tool", description: "nota", schema: { type: "object", properties: { text: { type: "string" } } },
+    handler: async (input, toolCtx) => { if (!await toolCtx.confirm("note_tool", String(input["text"]))) return "negato"; received.push(input); return `nota salvata: ${String(input["text"])}`; } });
+  registry.register({ name: "danger_tool", description: "pericoloso", schema: { type: "object", properties: {} }, handler: async () => "mai" });
+  const unknown = await call({ action: "create", workflow: { name: "bad", description: "x", steps: [{ name: "a", tool: "no_such_tool" }] } });
+  assert.match(unknown.output, /Strumenti sconosciuti nei passi tool: no_such_tool/);
+  await call({ action: "create", workflow: { name: "note", description: "Nota", steps: [
+    { name: "version", run: `node -e "console.log('v=3.0.1')"`, capture: { V: "v=(\\S+)" } },
+    { name: "save", tool: "note_tool", args: { text: "rilascio {{V}}" }, success_if: "salvata" }] } });
+  const result = await call({ action: "run", name: "note", background: false });
+  assert.match(result.output, /✓ note[\s\S]*✓ save \(succeeded · tool/);
+  assert.deepEqual(received, [{ text: "rilascio 3.0.1" }]);
+  assert.deepEqual(confirms.map(item => item.action), ["workflow", "note_tool"]);
+  assert.match(confirms[0]!.detail, /2\. save \[strumento note_tool\][\s\S]*"text": "rilascio \{\{V\}\}"/);
+  await call({ action: "create", workflow: { name: "danger", description: "x", steps: [{ name: "boom", tool: "danger_tool" }] } });
+  assert.match((await call({ action: "run", name: "danger", background: false })).output, /negano i passi boom/);
+});

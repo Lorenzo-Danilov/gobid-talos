@@ -9,7 +9,7 @@ export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEn
   tools.register({ name: "workflow", execution: "serial", capabilities: ["automation.workflow"],
     description: "Workflow del progetto, due tipi. 1) Workflow ordinari (kind=commands): sequenze di comandi ripetibili come deploy, rilascio, migrazioni, setup. " +
       "Quando una procedura a piu' comandi si ripete o l'utente la descrive, salvala con action=create workflow={name,description,inputs?,steps,output?}. " +
-      "Ogni passo ha run (comando o script su piu' righe, bash nella sandbox) oppure prompt (una chiamata al modello senza strumenti che legge l'output dei passi precedenti e risponde in qualunque formato chiesto: la risposta e' l'output del passo; model facoltativo). " +
+      "Ogni passo ha run (comando o script su piu' righe, bash nella sandbox) oppure prompt (una chiamata al modello senza strumenti che legge l'output dei passi precedenti e risponde in qualunque formato chiesto: la risposta e' l'output del passo; model facoltativo) oppure tool + args (uno strumento interno di Talos per nome esatto, es. read_file, write_file, web_fetch, memory_save, gobidgroup_plan, vault_list; i {{VAR}} valgono dentro le stringhe di args; passa dai permessi e dalle conferme normali di quello strumento; l'output e' la sua risposta; workflow/resolve/execute esclusi). " +
       "L'output e' malleabile: {{VAR}} inserisce input dichiarati (inputs:[{name,default?,required?,description?}], valori passati con run inputs={...}) e variabili catturate con capture:{VAR:'regex con gruppo'} (anche dai passi falliti); " +
       "{{previous.output}}, {{previous.state}}, {{steps.<nome>.output|state|exit_code}} usano i passi precedenti (nei run diventano argomenti shell gia' quotati, non metterli fra virgolette). " +
       "Il successo non e' solo l'exit code: success_exit_codes:[0,1], success_if e fail_if (regex sull'output). Passi condizionali: if success (predefinito) | failure (es. rollback) | always (pulizia), when:'{{VAR}}' salta se vuoto/false/0. " +
@@ -21,7 +21,7 @@ export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEn
     schema: { type: "object", properties: {
       action: { type: "string", enum: ["list", "show", "create", "update", "delete", "runs", "run", "resume", "stop"] },
       name: { type: "string" },
-      workflow: { type: "object", description: "Per create/update: {name, description, inputs?:[{name, default?, required?, description?}], steps:[{name, run | prompt, model? (solo prompt), shell?, timeout_seconds?, continue_on_error?, vault_env?, if?: success|failure|always, when?, success_exit_codes?, success_if?, fail_if?, capture?: {VAR: regex}}], output?: template}" },
+      workflow: { type: "object", description: "Per create/update: {name, description, inputs?:[{name, default?, required?, description?}], steps:[{name, run | prompt | tool + args?, model? (solo prompt), shell?, timeout_seconds?, continue_on_error?, vault_env?, if?: success|failure|always, when?, success_exit_codes?, success_if?, fail_if?, capture?: {VAR: regex}}], output?: template}" },
       inputs: { type: "object", description: "Per run di un workflow ordinario: valori degli input dichiarati, es. {\"env\": \"staging\"}" },
       args: { type: "string" }, run_id: { type: "string" }, background: { type: "boolean", default: true }, concurrency: { type: "integer", minimum: 1, maximum: 256 } }, required: ["action"] },
     handler: async (input, ctx) => {

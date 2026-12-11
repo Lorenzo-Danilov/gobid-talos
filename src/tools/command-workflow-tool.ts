@@ -24,12 +24,12 @@ export function stepCall(workflow: CommandWorkflow, step: WorkflowStep, command:
 }
 
 export function runApprovalText(workflow: CommandWorkflow, inputs: Readonly<Record<string, string>> = {}): string {
-  const lines = [`Workflow ${workflow.name}: ${workflow.description}`, `${workflow.steps.length} passi in ordine; i comandi girano come bash nella sandbox, i prompt sono una chiamata al modello senza strumenti. I {{segnaposto}} diventano argomenti quotati.`];
+  const lines = [`Workflow ${workflow.name}: ${workflow.description}`, `${workflow.steps.length} passi in ordine; i comandi girano come bash nella sandbox, i prompt sono una chiamata al modello senza strumenti, i passi tool usano uno strumento di Talos con i suoi permessi. I {{segnaposto}} diventano argomenti quotati.`];
   if (Object.keys(inputs).length) lines.push("Input: " + Object.entries(inputs).map(([key, value]) => `${key}=${value}`).join(", "));
   workflow.steps.forEach((step, index) => {
     const flags = [step.if && step.if !== "success" ? `if ${step.if}` : "", step.when ? `when ${step.when}` : "", step.continue_on_error ? "prosegue anche se fallisce" : ""].filter(Boolean);
-    lines.push(`${index + 1}. ${step.name}${step.prompt !== undefined ? " [prompt]" : ""}${flags.length ? ` (${flags.join(", ")})` : ""}`);
-    lines.push(...(step.run ?? step.prompt ?? "").split("\n").map(line => "   " + line));
+    lines.push(`${index + 1}. ${step.name}${step.prompt !== undefined ? " [prompt]" : step.tool !== undefined ? ` [strumento ${step.tool}]` : ""}${flags.length ? ` (${flags.join(", ")})` : ""}`);
+    lines.push(...(step.run ?? step.prompt ?? JSON.stringify(step.args ?? {}, null, 2)).split("\n").map(line => "   " + line));
     if (step.vault_env) lines.push("   Vault: " + Object.entries(step.vault_env).map(([key, name]) => `${key} ← ${name}`).join(", "));
   });
   return lines.join("\n");
@@ -38,7 +38,8 @@ export function runApprovalText(workflow: CommandWorkflow, inputs: Readonly<Reco
 export function deniedSteps(workflow: CommandWorkflow, ctx: ToolContext, trusted: boolean): string[] {
   const env = ctx.env ?? process.env;
   const decide = ctx.permissionDecision ?? ((call: ToolCallPart) => permissionDecision(loadPermissionRules(env, ctx.cwd, trusted), call, ctx.cwd, env));
-  return workflow.steps.filter(step => step.run !== undefined && decide(stepCall(workflow, step)) === "deny").map(step => step.name);
+  return workflow.steps.filter(step => step.run !== undefined ? decide(stepCall(workflow, step)) === "deny"
+    : step.tool !== undefined && decide({ type: "tool_call", id: "workflow-check", name: step.tool, input: { ...step.args } }) === "deny").map(step => step.name);
 }
 
 function approvedBash(command: string, detail: string): boolean {
@@ -66,6 +67,12 @@ export function modelCompleter(providers: { resolve(model: string): { readonly p
 export function bashStepRunner(workflow: CommandWorkflow, run: CommandWorkflowRun, ctx: ToolContext, registry: NonNullable<ToolContext["tools"]>, complete?: WorkflowCompleter): StepRunner {
   const env = { ...(ctx.env ?? process.env), TALOS_BASH_AUTO_BACKGROUND_MS: "0" };
   return async (step, signal, text) => {
+    if (step.tool !== undefined) {
+      if (!registry.get(step.tool)) return { ok: false, output: `Strumento ${step.tool} non disponibile in questa sessione` };
+      const timed = step.timeout_seconds ? AbortSignal.any([signal, AbortSignal.timeout(step.timeout_seconds * 1000)]) : signal;
+      const result = await invokeToolCall({ type: "tool_call", id: "workflow-tool-" + randomUUID(), name: step.tool, input: JSON.parse(text) as Record<string, unknown> }, { ...ctx, signal: timed, tools: registry });
+      return { ok: !result.isError, output: result.output };
+    }
     if (step.prompt !== undefined) {
       if (!complete) return { ok: false, output: "Passo prompt non eseguibile: nessun modello configurato in questo contesto" };
       return { ok: true, output: await complete({ prompt: text, signal, ...(step.model ? { model: step.model } : {}) }) };
@@ -137,7 +144,10 @@ export async function commandWorkflowAction(input: Record<string, unknown>, ctx:
     if (action === "create" && existing) throw new Error(`Esiste gia' il workflow ${existing.name}: usa action=update per modificarlo`);
     if (action === "update" && !existing) throw new Error("Workflow da aggiornare non trovato: usa action=create");
     if (action === "create" && options.scriptNames.includes(String(draft["name"]))) throw new Error(`Il nome ${String(draft["name"])} e' gia' usato da un workflow script`);
-    const saved = store.save(validateWorkflow({ ...draft, created_by: existing?.created_by ?? "model", updated_at: new Date().toISOString() }));
+    const validated = validateWorkflow({ ...draft, created_by: existing?.created_by ?? "model", updated_at: new Date().toISOString() });
+    const unknownTools = validated.steps.filter(step => step.tool !== undefined && !options.registry.get(step.tool)).map(step => step.tool!);
+    if (unknownTools.length) throw new Error(`Strumenti sconosciuti nei passi tool: ${[...new Set(unknownTools)].join(", ")}. Usa il nome esatto restituito da resolve (es. read_file, web_fetch, memory_save).`);
+    const saved = store.save(validated);
     return `${action === "create" ? "Creato" : "Aggiornato"} il workflow ${saved.name} (${saved.steps.length} passi) in ${store.directory}. L'utente lo vede in /workflow; si avvia con action=run name=${saved.name}.`;
   }
   if (action === "delete") {

@@ -114,3 +114,17 @@ test("le variabili si catturano anche dal passo fallito e i flag in linea delle 
   assert.deepEqual(run.vars, { URL: "https://s.test", ERR: "ERROR: 502" });
   assert.equal(run.steps[1]!.command, "echo 'https://s.test' 'ERROR: 502'");
 });
+
+test("un passo tool riceve gli args con i segnaposto risolti e il suo output alimenta i passi successivi", async () => {
+  const seen: string[] = [];
+  const { run } = await execute({ name: "tools", description: "x", inputs: [{ name: "file", default: "package.json" }], steps: [
+    { name: "leggi", tool: "read_file", args: { path: "{{file}}", nested: ["{{file}}", 3] }, capture: { VERSION: '"version": "([^"]+)"' } },
+    { name: "annota", tool: "memory_save", args: { name: "rilascio", body: "versione {{VERSION}}" } }] },
+    async (step, _signal, text) => { seen.push(`${step.tool} ${text}`); return step.tool === "read_file" ? { ok: true, output: '{ "version": "2.1.0" }' } : { ok: true, output: "salvata" }; });
+  assert.deepEqual(seen, ['read_file {"path":"package.json","nested":["package.json",3]}', 'memory_save {"name":"rilascio","body":"versione 2.1.0"}']);
+  assert.deepEqual(run.steps.map(step => [step.kind, step.state]), [["tool", "succeeded"], ["tool", "succeeded"]]);
+  assert.equal(run.steps[1]!.command, 'memory_save {"name":"rilascio","body":"versione 2.1.0"}');
+  assert.throws(() => validateWorkflow({ name: "x", description: "x", steps: [{ name: "a", tool: "workflow", args: { action: "run" } }] }), /non avvia altri workflow/);
+  assert.throws(() => validateWorkflow({ name: "x", description: "x", steps: [{ name: "a", tool: "read_file", args: { path: "{{NOPE}}" } }] }), /args: segnaposto sconosciuti/);
+  assert.throws(() => validateWorkflow({ name: "x", description: "x", steps: [{ name: "a", run: "ls", args: {} }] }), /solo per i passi tool/);
+});

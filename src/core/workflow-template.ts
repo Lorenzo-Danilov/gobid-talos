@@ -39,6 +39,13 @@ export function render(text: string, scope: TemplateScope, quote?: (value: strin
   });
 }
 
+export function renderValue(value: unknown, scope: TemplateScope): unknown {
+  if (typeof value === "string") return render(value, scope);
+  if (Array.isArray(value)) return value.map(item => renderValue(item, scope));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renderValue(item, scope)]));
+  return value;
+}
+
 export function truthy(value: string): boolean {
   const normalized = value.trim().toLowerCase();
   return normalized !== "" && !["false", "0", "no", "off", "null", "undefined"].includes(normalized);

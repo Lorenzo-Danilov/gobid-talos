@@ -49,14 +49,15 @@ test("l'elenco riassume l'ultima esecuzione nella lingua dell'utente", () => {
   } finally { setLanguage(original); }
 });
 
-test("/workflow apre il pannello dei workflow ordinari e /workflows resta per gli script", async () => {
+test("/workflow e' l'unico comando dei workflow: /workflows e' un alias dello stesso pannello", async () => {
   const workflowCommand = BUILTIN_COMMANDS.find(command => command.name === "workflow");
   assert.ok(workflowCommand);
   assert.match(workflowCommand.desc, /workflow/i);
-  assert.ok(BUILTIN_COMMANDS.find(command => command.name === "workflows"));
+  assert.deepEqual(workflowCommand.aliases, ["workflows"]);
+  assert.equal(BUILTIN_COMMANDS.filter(command => /^workflows?$/.test(command.name)).length, 1);
   const { readFileSync } = await import("node:fs");
   const repl = readFileSync(new URL("../src/tui/repl.ts", import.meta.url), "utf8");
-  assert.match(repl, /case "workflow": \{ const input = await \(await loadCommandWorkflowsMenu\(\)\)\.showCommandWorkflowsMenu/);
+  assert.match(repl, /case "workflow": case "workflows": \{ const input = await \(await loadCommandWorkflowsMenu\(\)\)\.showCommandWorkflowsMenu/);
 });
 
 test("il pannello mostra motivo, passi prompt, condizioni, variabili e risultato", async () => {

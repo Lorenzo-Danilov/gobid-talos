@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { projectStateDir } from "./env-paths.js";
 import {
-  PREVIOUS_NAMES, RESERVED_NAMES, RUN_NAMES, VARIABLE_NAME, capture, compilePattern, quoteFor, render, stepKey, stepScopeNames, truthy, unknownPlaceholders,
+  PREVIOUS_NAMES, RESERVED_NAMES, RUN_NAMES, VARIABLE_NAME, capture, compilePattern, quoteFor, render, renderValue, stepKey, stepScopeNames, truthy, unknownPlaceholders,
 } from "./workflow-template.js";
 
 export const WORKFLOW_SHELLS = ["auto", "bash", "sh", "powershell"] as const;
@@ -17,6 +17,8 @@ export interface WorkflowStep {
   readonly name: string;
   readonly run?: string;
   readonly prompt?: string;
+  readonly tool?: string;
+  readonly args?: Readonly<Record<string, unknown>>;
   readonly model?: string;
   readonly shell?: WorkflowShell;
   readonly timeout_seconds?: number;
@@ -45,7 +47,7 @@ export type RunState = "running" | "succeeded" | "failed" | "stopped" | "interru
 
 export interface StepRecord {
   readonly name: string;
-  readonly kind?: "run" | "prompt";
+  readonly kind?: "run" | "prompt" | "tool";
   readonly command: string;
   readonly state: StepState;
   readonly started_at?: string;
@@ -75,6 +77,11 @@ export interface StepOutcome { readonly ok: boolean; readonly output: string; re
 export type StepRunner = (step: WorkflowStep, signal: AbortSignal, text: string) => Promise<StepOutcome>;
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const BLOCKED_STEP_TOOLS = new Set(["workflow", "resolve", "execute"]);
+
+export function toolStepText(tool: string, args: unknown): string {
+  return `${tool} ${JSON.stringify(args ?? {})}`;
+}
 const OUTPUT_TAIL = 8000;
 const LOG_LIMIT = 2_000_000;
 const SCOPE_OUTPUT_LIMIT = 64000;
@@ -133,11 +140,24 @@ function validateInputs(value: unknown): WorkflowInput[] {
 
 export function validateStep(value: unknown, index: number, known: ReadonlySet<string> = new Set(), takenVariables: ReadonlySet<string> = new Set()): WorkflowStep {
   const raw = record(value, `Passo ${index + 1}`), label = `Passo ${index + 1}`;
-  onlyKnown(raw, ["name", "run", "prompt", "model", "shell", "timeout_seconds", "continue_on_error", "vault_env", "if", "when", "success_exit_codes", "success_if", "fail_if", "capture"], label);
-  if ((raw["run"] === undefined) === (raw["prompt"] === undefined)) throw new Error(`${label}: serve esattamente uno fra run (comando) e prompt (sotto-agente)`);
+  onlyKnown(raw, ["name", "run", "prompt", "tool", "args", "model", "shell", "timeout_seconds", "continue_on_error", "vault_env", "if", "when", "success_exit_codes", "success_if", "fail_if", "capture"], label);
+  if (["run", "prompt", "tool"].filter(key => raw[key] !== undefined).length !== 1) throw new Error(`${label}: serve esattamente uno fra run (comando), prompt (modello) e tool (strumento interno di Talos)`);
   const step: { -readonly [K in keyof WorkflowStep]: WorkflowStep[K] } = { name: text(raw["name"], `${label}.name`, 100).trim() };
   if (raw["run"] !== undefined) step.run = text(raw["run"], `${label}.run`, 20000);
-  else step.prompt = text(raw["prompt"], `${label}.prompt`, 20000);
+  else if (raw["prompt"] !== undefined) step.prompt = text(raw["prompt"], `${label}.prompt`, 20000);
+  else {
+    const tool = typeof raw["tool"] === "string" ? raw["tool"].trim() : "";
+    if (!/^[A-Za-z][\w.:-]{0,99}$/.test(tool)) throw new Error(`${label}.tool: nome esatto di uno strumento di Talos (es. read_file, web_fetch, memory_save)`);
+    if (BLOCKED_STEP_TOOLS.has(tool)) throw new Error(`${label}.tool: ${tool} non si usa come passo (un workflow non avvia altri workflow ne' il protocollo resolve/execute)`);
+    step.tool = tool;
+    step.args = {};
+  }
+  if (raw["args"] !== undefined) {
+    if (!step.tool) throw new Error(`${label}.args: solo per i passi tool`);
+    const args = record(raw["args"], `${label}.args`);
+    if (JSON.stringify(args).length > 100000) throw new Error(`${label}.args: massimo 100000 caratteri`);
+    step.args = JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
+  }
   if (raw["model"] !== undefined) {
     if (!step.prompt || typeof raw["model"] !== "string" || !/^[\w./:@-]{1,200}$/.test(raw["model"])) throw new Error(`${label}.model: solo per prompt, es. anthropic/claude-haiku-4-5`);
     step.model = raw["model"];
@@ -180,7 +200,7 @@ export function validateStep(value: unknown, index: number, known: ReadonlySet<s
       return [name, source];
     }));
   }
-  for (const [field, value] of [["run", step.run], ["prompt", step.prompt], ["when", step.when]] as const) {
+  for (const [field, value] of [["run", step.run], ["prompt", step.prompt], ["args", step.args ? JSON.stringify(step.args) : undefined], ["when", step.when]] as const) {
     const unknown = value ? unknownPlaceholders(value, known) : [];
     if (unknown.length) throw new Error(`${label}.${field}: segnaposto sconosciuti ${unknown.map(name => `{{${name}}}`).join(", ")}; disponibili qui: ${[...known].map(name => `{{${name}}}`).join(", ") || "nessuno"}`);
   }
@@ -342,7 +362,7 @@ export function newRun(workflow: CommandWorkflow, sessionId: string, origin: "mo
   return {
     id, workflow: workflow.name, session_id: sessionId, origin, pid: process.pid, started_at: now.toISOString(), state: "running",
     ...(Object.keys(inputs).length ? { inputs } : {}),
-    steps: workflow.steps.map(step => ({ name: step.name, kind: step.prompt !== undefined ? "prompt" : "run", command: step.run ?? step.prompt ?? "", state: "pending", output: "" })),
+    steps: workflow.steps.map(step => ({ name: step.name, kind: step.prompt !== undefined ? "prompt" : step.tool !== undefined ? "tool" : "run", command: step.run ?? step.prompt ?? toolStepText(step.tool ?? "", step.args), state: "pending", output: "" })),
   };
 }
 
@@ -384,9 +404,10 @@ export async function executeCommandWorkflow(workflow: CommandWorkflow, run: Com
     }
     const scope = scopeOf(current, vars, index);
     if (step.when !== undefined && !truthy(render(step.when, scope))) { setStep(index, { ...base, state: "skipped", reason: `when falso: ${step.when}` }); continue; }
-    const resolved = step.run !== undefined ? render(step.run, scope, value => quoteFor(step.shell, value)) : render(step.prompt ?? "", scope);
+    const resolved = step.run !== undefined ? render(step.run, scope, value => quoteFor(step.shell, value))
+      : step.tool !== undefined ? JSON.stringify(renderValue(step.args ?? {}, scope)) : render(step.prompt ?? "", scope);
     const started = Date.now();
-    setStep(index, { ...base, command: resolved, state: "running", started_at: new Date(started).toISOString() });
+    setStep(index, { ...base, command: step.tool !== undefined ? `${step.tool} ${resolved}` : resolved, state: "running", started_at: new Date(started).toISOString() });
     let outcome: StepOutcome;
     try { outcome = await options.runStep(step, options.signal, resolved); }
     catch (error) { outcome = { ok: false, output: (error as Error).message ?? String(error) }; }
@@ -436,7 +457,7 @@ export function formatRun(run: CommandWorkflowRun): string {
   const lines = [`${stepSymbol(run.state)} ${run.workflow} · ${run.state} · ${run.id}`];
   if (run.inputs && Object.keys(run.inputs).length) lines.push("  input: " + Object.entries(run.inputs).map(([key, value]) => `${key}=${value}`).join(", "));
   for (const step of run.steps) {
-    const facts = [step.state, step.kind === "prompt" ? "prompt" : "", step.duration_ms !== undefined ? `${(step.duration_ms / 1000).toFixed(1)} s` : "", step.exit_code !== undefined && step.exit_code !== null ? `exit ${step.exit_code}` : "", step.reason && step.reason !== `exit ${step.exit_code}` ? step.reason : ""].filter(Boolean).join(" · ");
+    const facts = [step.state, step.kind === "prompt" ? "prompt" : step.kind === "tool" ? "tool" : "", step.duration_ms !== undefined ? `${(step.duration_ms / 1000).toFixed(1)} s` : "", step.exit_code !== undefined && step.exit_code !== null ? `exit ${step.exit_code}` : "", step.reason && step.reason !== `exit ${step.exit_code}` ? step.reason : ""].filter(Boolean).join(" · ");
     lines.push(`  ${stepSymbol(step.state)} ${step.name} (${facts})`);
     if ((step.state === "failed" || step.kind === "prompt" && step.state === "succeeded") && step.output.trim()) lines.push(...step.output.trim().split("\n").slice(-12).map(line => "      " + line));
     if (step.log) lines.push(`      log completo: ${step.log}`);
