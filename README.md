@@ -1,16 +1,13 @@
+<h1 align="center">
+  <a href="https://gobidgroup.com"><img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos" width="64" valign="middle" /></a> GobidGroup Talos
+</h1>
+
 <p align="center">
-  <a href="https://gobidgroup.com">
-    <img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos" width="120">
-  </a>
-</p>
-<h1 align="center">GobidGroup Talos</h1>
-<p align="center">The coding agent for your terminal, built from scratch.</p>
-<p align="center"><sub>by <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, created and maintained by <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
-<p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.18-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.19-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square" />
 </p>
 
 <p align="center">
@@ -20,38 +17,174 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
+<h2 align="center">The coding agent that remembers your project and spends fewer tokens.</h2>
+
 <p align="center">
-  <a href="https://gobidgroup.com"><img src="assets/terminal/home.en.svg" alt="GobidGroup Talos" width="100%"></a>
+  Written from scratch, with zero runtime dependencies. Bring any model: Claude, GPT, Gemini, a local one or your Claude Code / ChatGPT account. Talos reads, plans, edits and verifies; you decide how much it does on its own.
+</p>
+
+<h3 align="center"><a href="#get-started-in-one-minute"><ins>Install Talos</ins></a> &nbsp;·&nbsp; <a href="editors/vscode/README.md"><ins>VS Code extension →</ins></a></h3>
+
+<p align="center">
+  <img src="assets/video/session.en.svg" alt="A real Talos session: the request, the plan, an edit approved in the permission panel and the tests run" width="960" />
 </p>
 
 <p align="center">
-  <img src="assets/terminal/session.en.svg" alt="A task in the Talos terminal" width="100%">
+  <b>~11 ms</b> to the first frame &nbsp;·&nbsp; <b>2.8x</b> fewer tokens than Claude Code &nbsp;·&nbsp; <b>0</b> runtime dependencies &nbsp;·&nbsp; <b>12+</b> model providers
 </p>
 
-<p align="center">
-  <img src="assets/terminal/vault.en.svg" alt="A secret, without the agent ever seeing it" width="100%">
-</p>
+<p align="center"><sub>by <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, created and maintained by <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
+
+## Features
+
+<p><sub>Every clip below is a real recording of the Talos terminal, regenerated with <code>node scripts/readme-video.mjs</code>.</sub></p>
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+
+### A plan you watch move
+
+Larger tasks get a live task board. The side column shows the session, context in use and each step as it goes from <code>[ ]</code> to <code>[•]</code> to <code>[✓]</code>. Every piece of work gets its own list instead of one list that keeps growing, and you can line up future lists in order: each one starts when the previous one is done.
+
+</td>
+<td width="50%">
+  <img src="assets/video/board.en.svg" alt="Three task lists queued in order in the side column, each starting when the previous one is done" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Secrets it never sees
+
+Talos asks for the token in a private field, saves it to the encrypted vault and passes it to the script as an environment variable. The script prints it; what reaches the model and the chat is <code>&lt;vault:redacted&gt;</code>.
+
+</td>
+<td width="50%">
+  <img src="assets/video/vault.en.svg" alt="Talos asks for a token in a private field, deploys with it and the printed token appears masked" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Nothing risky without asking
+
+A force push stops at the permission panel: the exact command, the choices side by side, <kbd>Esc</kbd> to refuse. The model hears the refusal and changes course.
+
+[Permission modes →](#how-it-works)
+
+</td>
+<td width="50%">
+  <img src="assets/video/safety.en.svg" alt="A git push --force stopped by the permission panel and refused with Esc" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### It remembers your project
+
+Tell it a rule once. It is saved as project memory and a brand new session already knows it, without you repeating anything.
+
+[Inside .talosmem →](#inside-talosmem)
+
+</td>
+<td width="50%">
+  <img src="assets/video/memory.en.svg" alt="A rule saved to project memory and used in a new session" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Everything one <code>/</code> away
+
+More than 60 slash commands for models, sessions, rewind, memory, plugins and themes, filtered as you type. In English, Italian, Spanish and German, in the terminal or in VS Code and Cursor.
+
+[VS Code extension →](editors/vscode/README.md)
+
+</td>
+<td width="50%">
+  <img src="assets/video/commands.en.svg" alt="The / menu filtering commands as you type" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Long sessions that stay cheap
+
+The start of every request stays byte-for-byte identical, so providers bill it from the prompt cache, and large tool outputs move to disk. About 2.8x fewer effective tokens than Claude Code in our tests.
+
+[Benchmarks →](#benchmarks)
+
+</td>
+<td width="50%">
+  <img src="assets/architecture/turn.en.svg" alt="A turn built for the prompt cache" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### A hundred tools, zero extra tokens
+
+Instead of every tool schema, the model gets two: <code>resolve</code> and <code>execute</code>. It looks up what it needs and runs it, even inside a short JavaScript program. MCP servers no longer bloat the prompt.
+
+[How it works →](#how-it-works)
+
+</td>
+<td width="50%">
+  <img src="assets/architecture/tools.en.svg" alt="Tools on demand" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### A team, not just an agent
+
+Ask for several agents and each workstream gets its own collaborator, context, model and, if you like, git worktree. They share the task board, talk through mailboxes and report back to you.
+
+</td>
+<td width="50%">
+  <img src="assets/architecture/team.en.svg" alt="Agents working in parallel" width="100%" />
+</td>
+</tr>
+</table>
+
+**Also in the box:**
+
+- **Any model**: 12+ providers, any OpenAI-compatible endpoint or your Claude Code, Codex and ChatGPT accounts, with effort per model and an advisor model.
+- **Claude Code and Codex packages**: MCP servers, plugins, marketplaces, skills and hooks install as they are.
+- **Rewind and session tree**: go back to any turn, resume where you left off, branch a session.
+- **Code map**: a graph of files, symbols and imports with wiki notes, refreshed when files change.
+- **Browser and computer use**: Talos drives web pages and desktop apps when there is no CLI or API.
+- **Background processes**: long builds keep running and wake the agent when they finish.
+- **Thin client**: <code>talos --thin</code>: each extra session needs about 8 MB instead of 35-90 MB.
+- **SDK, RPC, HTTP/WebSocket and <code>/remote</code>**: drive Talos from other processes and devices.
+- **Updates your way**: off, notify only or automatic.
 
 ---
 
-Talos reads your code, plans the change, edits files, runs commands and checks the result. You decide how much it may do on its own.
+## Supported models
 
-- **Any model**: Claude, GPT, Gemini, local models and 10+ providers, or your Claude Code / ChatGPT account
-- **Cheaper turns**: about **2.8x fewer effective tokens** than Claude Code in our tests, thanks to a stable prompt cache and archived tool outputs
-- **Remembers your project**: memories, code map and a private vault survive between sessions
-- **Fast and light**: first frame in ~11 ms, a single executable, zero runtime dependencies
-
-<p align="center">
-  <img src="assets/bench/position.en.svg" alt="Where Talos stands" width="100%">
+<p>
+  <a href="https://www.anthropic.com"><kbd><img src="assets/provider-icons/anthropic.svg" alt="" width="16" valign="middle" /> Anthropic</kbd></a> &nbsp;
+  <a href="https://openai.com"><kbd><img src="assets/provider-icons/openai.svg" alt="" width="16" valign="middle" /> OpenAI</kbd></a> &nbsp;
+  <a href="https://ai.google.dev"><kbd><img src="https://www.google.com/s2/favicons?domain=ai.google.dev&sz=64" alt="" width="16" valign="middle" /> Google</kbd></a> &nbsp;
+  <a href="https://openrouter.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=openrouter.ai&sz=64" alt="" width="16" valign="middle" /> OpenRouter</kbd></a> &nbsp;
+  <a href="https://x.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=x.ai&sz=64" alt="" width="16" valign="middle" /> xAI</kbd></a> &nbsp;
+  <a href="https://www.deepseek.com"><kbd><img src="https://www.google.com/s2/favicons?domain=deepseek.com&sz=64" alt="" width="16" valign="middle" /> DeepSeek</kbd></a> &nbsp;
+  <a href="https://mistral.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=mistral.ai&sz=64" alt="" width="16" valign="middle" /> Mistral</kbd></a> &nbsp;
+  <a href="https://www.together.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=together.ai&sz=64" alt="" width="16" valign="middle" /> Together</kbd></a> &nbsp;
+  <a href="https://build.nvidia.com"><kbd><img src="https://www.google.com/s2/favicons?domain=nvidia.com&sz=64" alt="" width="16" valign="middle" /> NVIDIA</kbd></a> &nbsp;
+  <a href="https://www.minimax.io"><kbd><img src="https://www.google.com/s2/favicons?domain=minimax.io&sz=64" alt="" width="16" valign="middle" /> MiniMax</kbd></a> &nbsp;
+  <a href="https://ollama.com"><kbd><img src="https://www.google.com/s2/favicons?domain=ollama.com&sz=64" alt="" width="16" valign="middle" /> Ollama</kbd></a> &nbsp;
+  <a href="https://lmstudio.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=lmstudio.ai&sz=64" alt="" width="16" valign="middle" /> LM Studio</kbd></a>
 </p>
 
-<p align="center">
-  <a href="#get-started-in-one-minute">Get started in one minute</a> &middot;
-  <a href="#how-it-works">How it works</a> &middot;
-  <a href="#how-talos-remembers">How Talos remembers</a> &middot;
-  <a href="#agents-and-safety">Agents and safety</a> &middot;
-  <a href="#what-it-can-do">What it can do</a> &middot;
-  <a href="#benchmarks">Benchmarks</a>
+Any OpenAI-compatible endpoint works too. Or sign in with the account you already have:
+
+<p>
+  <a href="https://www.anthropic.com/claude-code"><kbd><img src="assets/provider-icons/anthropic.svg" alt="" width="16" valign="middle" /> Claude Code</kbd></a> &nbsp;
+  <a href="https://github.com/openai/codex"><kbd><img src="assets/provider-icons/openai.svg" alt="" width="16" valign="middle" /> Codex</kbd></a> &nbsp;
+  <a href="https://chatgpt.com"><kbd><img src="assets/provider-icons/openai.svg" alt="" width="16" valign="middle" /> ChatGPT</kbd></a>
 </p>
 
 ## Get started in one minute
@@ -126,10 +259,6 @@ The first time, `/login` connects a provider (API key or account sign-in) and `/
 
 Write what you need in plain words, for example *“add a dark mode toggle to the settings page and test it”*. Talos explores the code, shows a plan when the task is large, edits and verifies. Type `/` to see every command.
 
-<p align="center">
-  <img src="assets/terminal/commands.en.svg" alt="The / command menu" width="100%">
-</p>
-
 <details>
 <summary><b>More ways to start</b></summary>
 
@@ -154,23 +283,7 @@ Talos is written from scratch in TypeScript with zero runtime dependencies. One 
   <img src="assets/architecture/overview.en.svg" alt="How it works" width="100%">
 </p>
 
-### A turn built for the prompt cache
-
-<p align="center">
-  <img src="assets/architecture/turn.en.svg" alt="A turn built for the prompt cache" width="100%">
-</p>
-
-Providers charge cached tokens at a fraction of the price (a tenth on Anthropic), but only while the start of the request stays identical. Talos keeps that prefix byte-for-byte stable and moves everything that changes to the end, so long sessions are mostly read from the cache. Together with archived tool outputs, this is where the 2.8x saving in the benchmarks comes from.
-
-### Tools on demand
-
-<p align="center">
-  <img src="assets/architecture/tools.en.svg" alt="Tools on demand" width="100%">
-</p>
-
-Most agents put every tool schema in the prompt, and every MCP server makes it longer. Talos sends only `resolve` and `execute`: the model looks up the tools it needs, by capability, by name or by direction on the tool map, receives their exact contracts and runs them one at a time or inside a short JavaScript program. Adding a hundred tools does not add a single token to the prompt.
-
-## How Talos remembers
+### How Talos remembers
 
 <p align="center">
   <img src="assets/memory/memory.en.svg" alt="How Talos remembers: model window and disk" width="100%">
@@ -191,23 +304,9 @@ Recall and code map search do not scan text files: they query a graph saved in `
   <img src="assets/memory/talosmem.en.svg" alt="Inside a .talosmem file" width="100%">
 </p>
 
-## Agents and safety
-
-### Agents in parallel
-
-<p align="center">
-  <img src="assets/architecture/team.en.svg" alt="Agents in parallel" width="100%">
-</p>
-
-Ask for several agents and Talos creates one collaborator per workstream, each with its own context, model and, if you want, its own git worktree. They share the task board, write to each other through mailboxes and report back; your session reviews and merges the result.
-
-### Safety in layers
-
 <p align="center">
   <img src="assets/architecture/safety.en.svg" alt="Safety in layers" width="100%">
 </p>
-
-The permission mode decides how much Talos does on its own, but it is only the first layer. Rules, the reviewer model, the operating system sandbox, the vault and the commit check stay in force in every mode, including `bypassPermissions`.
 
 <details>
 <summary><b>Permission modes</b></summary>
@@ -227,18 +326,11 @@ Permission rules, sandbox, vault and the secret scan stay active in every mode.
 
 </details>
 
-## What it can do
+### Where Talos stands
 
-| | |
-|---|---|
-| **Models** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, any OpenAI-compatible endpoint; sign in with Claude Code, Codex or ChatGPT |
-| **Agents** | sub-agents and teams with mailboxes, isolated git worktrees, workflows, live task board (`/todo`) |
-| **Extensions** | MCP servers, plugins, skills and hooks, compatible with Claude Code and Codex packages |
-| **Safety** | six permission modes, sandbox with network filter, secret scan on commits, vault |
-| **Interfaces** | terminal UI in English, Italian, Spanish and German; [VS Code extension](editors/vscode/README.md) (also Cursor); SDK, RPC, HTTP/WebSocket backend, `/remote` |
-
-> [!TIP]
-> Many sessions open at once? Start them with `talos --thin`: each extra session then needs about 8 MB instead of 35-90 MB.
+<p align="center">
+  <img src="assets/bench/position.en.svg" alt="Where Talos stands" width="100%">
+</p>
 
 <!-- talos-bench:start -->
 ## Benchmarks

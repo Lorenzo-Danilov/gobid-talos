@@ -70,6 +70,7 @@ class ChatHost {
       slashUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "slash.js")).toString(),
       galleryUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "gallery.js")).toString(),
       environmentUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "environment.js")).toString(),
+      modPaneUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "mod-pane.js")).toString(),
       scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(media, "chat.js")).toString(),
     });
     this.subscription = webview.onDidReceiveMessage((message) => this.receive(message));

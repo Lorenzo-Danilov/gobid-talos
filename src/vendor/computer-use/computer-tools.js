@@ -1517,13 +1517,29 @@ function computerUseTools(options = {}) {
     },
     {
       name: 'computer_type',
-      description: 'Fallback: digita testo nella finestra ATTIVA senza passare da un campo identificato. Preferisci computer_fill. I testi lunghi passano dagli appunti. Non usarlo mai per password o segreti.',
+      description: 'Fallback: digita testo nella finestra ATTIVA senza passare da un campo identificato. Preferisci computer_fill. I testi lunghi passano dagli appunti. Per password o segreti non usare text: usa vault_secret o vault_text, digitati senza appunti e senza eco.',
       inputSchema: { type: 'object', properties: {
         text: { type: 'string' },
         submit: { type: 'boolean', description: 'Premi Invio dopo la digitazione.' },
         verify: { type: 'string', enum: ['delta', 'none'] },
       }, required: ['text'] },
       handler: async (input, ctx) => {
+        const secret = typeof (input && input[SECRET_INPUT]) === 'string' ? input[SECRET_INPUT] : '';
+        if (secret) {
+          if (secret.length > MAX_TEXT) return JSON.stringify(fail('BAD_INPUT', 'Valore del vault troppo lungo.', ['Usa un valore piu corto']));
+          const allowedSecret = await authorized(ctx, `Digita un valore del vault nella finestra attiva${input && input.submit === true ? ' e premi Invio' : ''}`);
+          if (!allowedSecret) return JSON.stringify(denied('Azione sul computer'));
+          const verifySecret = wantsVerification(input);
+          const baselineSecret = baselineFor(verifySecret);
+          stateEvent({ type: 'action', phase: 'start', action: 'computer_type', attached: attachedTarget,
+            input: { keyboard: { secret: true, ...(input && input.submit === true ? { keys: ['Enter'] } : {}) } } });
+          const typed = await performAction('type', {
+            text: secret, secret: true, submit: input && input.submit === true,
+            ...(attachedTarget && attachedTarget.windowId ? { windowId: attachedTarget.windowId } : {}),
+          });
+          const clean = typed && typed.ok === true ? { ok: true, method: 'VaultType' } : { ok: false, error: 'Digitazione del valore del vault non riuscita.' };
+          return JSON.stringify(await actionOutcome('computer_type', clean, { baseline: baselineSecret, verify: verifySecret, extra: { vaultSecret: true } }));
+        }
         const text = String(input && input.text || '').slice(0, MAX_TEXT);
         if (!text) return JSON.stringify(fail('BAD_INPUT', 'Testo mancante.', ['Passa text con il contenuto da digitare']));
         const allowed = await authorized(ctx, `Digita ${text.length} caratteri nella finestra attiva${input && input.submit === true ? ' e premi Invio' : ''}`);
@@ -1779,7 +1795,7 @@ function computerUseTools(options = {}) {
                 button: { type: 'string', description: 'left, right o middle per click.' },
                 clicks: { type: 'number', description: '1, 2 o 3 per click.' },
                 text: { type: 'string', description: 'Testo non sensibile per fill o type.' },
-                vault_secret: { type: 'string', description: 'Solo per fill: nome di un valore del vault da digitare al posto di text.' },
+                vault_secret: { type: 'string', description: 'Per fill e type: nome di un valore del vault da digitare al posto di text.' },
                 submit: { type: 'boolean' },
                 clear: { type: 'boolean', description: 'Svuota il campo prima di scrivere.' },
                 keys: { type: 'array', items: { type: 'string' } },
@@ -1830,8 +1846,8 @@ function computerUseTools(options = {}) {
           return JSON.stringify(fail('BAD_INPUT', 'Ogni passaggio activate/fill/scroll richiede un target_id da computer_inspect.',
             ['computer_inspect per ottenere i target, poi riprova la sequenza']));
         }
-        if (steps.some((step) => step.secret && step.action !== 'fill')) {
-          return JSON.stringify(fail('BAD_INPUT', 'vault_secret vale solo per i passaggi fill.', ['Sposta vault_secret su un passaggio fill']));
+        if (steps.some((step) => step.secret && step.action !== 'fill' && step.action !== 'type')) {
+          return JSON.stringify(fail('BAD_INPUT', 'vault_secret vale solo per i passaggi fill e type.', ['Sposta vault_secret su un passaggio fill o type']));
         }
         if (steps.some((step) => ['fill', 'type'].includes(step.action) && !step.secret && (!step.text || step.text.length > MAX_TEXT))) {
           return JSON.stringify(fail('BAD_INPUT', `Ogni testo deve contenere da 1 a ${MAX_TEXT} caratteri.`,
@@ -1867,7 +1883,7 @@ function computerUseTools(options = {}) {
             index: index + 1,
             action: 'computer_' + step.action,
             ...(step.targetId ? { targetId: step.targetId } : {}),
-            ...(['fill', 'type'].includes(step.action) ? { characterCount: step.text.length, submit: step.submit, ...(step.secret ? { vaultSecret: true } : {}) } : {}),
+            ...(['fill', 'type'].includes(step.action) ? { ...(step.secret ? { vaultSecret: true } : { characterCount: step.text.length }), submit: step.submit } : {}),
             ...(step.action === 'click' ? { pointer: visualPointers.get(index), button: step.button, clicks: step.clicks } : {}),
             ...(step.action === 'key' ? { keys: step.keys } : {}),
             ...(step.action === 'scroll' ? { amount: step.amount } : {}),
@@ -1928,6 +1944,12 @@ function computerUseTools(options = {}) {
             }
           } else if (step.action === 'click') {
             result = await clickAt(pointer, { button: step.button, clicks: step.clicks });
+          } else if (step.action === 'type' && step.secret) {
+            const typed = await performAction('type', {
+              text: step.secret, secret: true, submit: step.submit,
+              ...(attachedTarget && attachedTarget.windowId ? { windowId: attachedTarget.windowId } : {}),
+            });
+            result = typed && typed.ok === true ? { ok: true, method: 'VaultType' } : { ok: false, error: 'Digitazione del valore del vault non riuscita.' };
           } else if (step.action === 'type') {
             result = await performAction('type', {
               text: step.text, submit: step.submit,

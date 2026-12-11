@@ -10,6 +10,19 @@ import {nextStepsMarkdown} from "./next-step.js";
 import type {ModelCatalog} from "../providers/model-catalog.js";
 import {randomUUID} from "node:crypto";
 import {ModChatRender} from "./mod-chat-render.js";
+import {ModPlacedRows} from "./mod-placed.js";
+import {ModStatusLines} from "./mod-status-lines.js";
+import {toolNotices} from "../core/tool-notices.js";
+import {judgeWithMods, modMentionGate, observeModEvent} from "../core/mod-native-events.js";
+import {ModSiteCache} from "./mod-site-cache.js";
+import {createModSites} from "./mod-sites.js";
+import {ModTipChoice} from "./mod-tip-choice.js";
+import {modThemeSpec} from "./mod-theme.js";
+import {LatestModEvent, PromptChangeFeed} from "./mod-prompt-change.js";
+import {sessionMeasureFor} from "./mod-session-measure.js";
+import {createModSession} from "../plugins/mod-session.js";
+import {ModAutocomplete} from "./mod-autocomplete.js";
+import {hookToolContext} from "../hooks/tool-context.js";
 import {hiddenConversationMessage} from "../core/message-visibility.js";
 import {ModAbovePromptHost} from "./mod-above-prompt-host.js";
 import { promptLifecycleEvent } from "../plugins/mod-prompt-lifecycle.js";
@@ -31,10 +44,11 @@ import { providerPanelControl } from "./provider-panel-control.js";
 import { ActivityLifecycle } from "./activity-lifecycle.js";
 import { saveActivityArchive, readActivityArchive, activityArchiveLink } from "./activity-history.js";
 import { ActivityScreen, activityRows } from "./activity-screen.js";
+import { SessionSidebarSource } from "./session-sidebar-source.js";
 import { ProcessScreen } from "./process-screen.js";
 import { BackgroundCompletionCards, backgroundNoticeText } from "./background-notice.js";
 import { composeFeedbackDraft } from "./feedback-draft.js";
-import { expandFileMentions } from "./file-mentions.js";
+import { expandFileMentions, expandFileMentionsWith } from "./file-mentions.js";
 import { modelProviderOptions } from "./model-provider-options.js";
 import { needsSetup } from "./setup-state.js";
 import { ModPaneScreen } from "./mod-pane-screen.js";
@@ -470,8 +484,14 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   let activeSpec = findTheme(store.themes, activeName) ?? findTheme(store.themes, defaultThemeName(env));
   let theme = makeTheme(harness.config.ui, activeSpec);
 
-  const taskColumnFill = (): string | undefined =>
-    themeCtl.spec()?.mode === "light" ? tokenAnsi(GOBIDGROUP_DARK, "background", true) : undefined;
+  const taskColumnSpec = (): ThemeSpec | undefined => {
+    const spec = themeCtl.spec();
+    return spec?.mode === "light" ? GOBIDGROUP_DARK : spec;
+  };
+  const taskColumnFill = (): string | undefined => {
+    const spec = taskColumnSpec();
+    return spec ? tokenAnsi(spec, "rowBg", true) : undefined;
+  };
   const themeCtl: ThemeControl = {
     available: store.themes,
     activeName: () => autoTheme ? "auto" : activeName,
@@ -722,7 +742,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         userDrawing.push({type:'user_message',id:randomUUID(),text:line,at:Date.now()});await userDrawing.finish();
         if(signal.aborted||harness.session.id!==userSession)return;
         const imageParts = queued ? queued.parts.filter(part => part.type === "image") : imageRegistry.imagePartsFor(line);
-        const prepared = gobidgroup.prepareUserInput(queued ? pendingText(queued) : expandForModel(line));
+        const prepared = gobidgroup.prepareUserInput(queued ? pendingText(queued) : await expandFileMentionsWith(pasteRegistry.expand(imageRegistry.withPaths(line)),
+          harness.config.cwd, harness.fsRoots, modMentionGate(harness.tools.middleware, signal)));
         await drive(deps, prepared.input, ctl, theme, terminalColumns, stats, signal, getPermMode, prepared.active ? gobidgroup : undefined, line, imageParts);
         return;
       }
@@ -829,6 +850,17 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       activityLifecycle.observe(groups);
       return groups;
     };
+    const sessionSidebar = new SessionSidebarSource({
+      title: () => harness.session.name,
+      started: () => Boolean(harness.session.head),
+      cwd: () => harness.config.cwd,
+      branch: cwd => currentBranch(cwd),
+      context: () => stats.context?.read(harness),
+      cost: () => costTracker.snapshot(harness.config.model).totalCost,
+      mcp: () => [harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime),
+      groups: () => { const groups = activityGroups(); return activityLifecycle.visible ? groups : []; },
+      refresh: () => activeInput?.refresh(),
+    });
     const processTasks = () => backgroundManager.snapshots(harness.session.id);
     const statusData = () => {
       const m = uiMeta("pronto");
@@ -859,8 +891,19 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         width: activeInput?.conversationWidth() ?? terminalColumns(),
       };
     };
-    const abovePrompt=new ModAbovePromptHost(()=>theme,()=>input.refresh());
+    const abovePrompt=new ModAbovePromptHost(()=>theme,()=>input.refresh(),(plugins,state)=>modSites.abovePromptList(plugins,state));
     workspaceCleanup.push(()=>abovePrompt.dispose());
+    const modStatus=new ModStatusLines(()=>activeInput?.refresh());
+    const siteLifetime=new AbortController();workspaceCleanup.push(()=>siteLifetime.abort());
+    const modSites=createModSites(new ModSiteCache({registry:harness.tools.middleware,lifetime:siteLifetime.signal,context:signal=>harness.host.currentContext().createToolContext?.(signal),
+      theme:()=>theme,changed:()=>activeInput?.refresh()}));
+    const promptChanges=new PromptChangeFeed(harness.tools.middleware,siteLifetime.signal);
+    const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
+    const modAutocomplete=new ModAutocomplete({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
+    const tipChoice=new ModTipChoice({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
+    const modSitesWithTip={...modSites,tip:(slot:number,candidates:readonly {id:string;label:string}[])=>tipChoice.choose(slot,candidates)};
+    const placedRows=new ModPlacedRows({registry:harness.tools.middleware,session:()=>harness.session.id,context:signal=>harness.host.currentContext().createToolContext?.(signal),
+      theme:()=>theme,columns:()=>input.conversationWidth(),write:text=>input.write(text)});
     const backgroundCompletions = new BackgroundCompletionCards();
     const finishBackgroundRow = (task: import("../core/background.js").BgTask): boolean => {
       const row = backgroundRows.get(task.id);
@@ -878,6 +921,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const input: BottomInput = new BottomInput({
       abovePrompt,
       review,
+      onPromptChange:promptChanges.push,
+      onState:sessionStates.push,
+      onStop:event=>observeModEvent(harness.tools.middleware,"session.stop",{...event},siteLifetime.signal),
+      modCompletions:(buffer,cursor)=>modAutocomplete.suggestions(buffer,cursor),
       onPromptEdit:async event=>{
         if(!harness.tools.middleware.has("prompt.edit"))return{text:event.text.slice(0,event.start)+event.inputText+event.text.slice(event.end),cursor:event.start+event.inputText.length};
         const controller=new AbortController();
@@ -894,12 +941,13 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const tasks = activityGroups().flatMap(group => group.tasks);
         return tasks.length ? `${tr("Attività", "Activities")} ${tasks.filter(task => task.status === "completed").length}/${tasks.length}` : null;
       },
-      taskSidebar: width => {
-        const groups = activityGroups();
-        if (!activityLifecycle.visible || !groups.some(group => group.tasks.length)) return null;
-        const fill = taskColumnFill();
-        return fill ? activityRows(groups, width, makeTheme(harness.config.ui, GOBIDGROUP_DARK), { fill }) : activityRows(groups, width, theme);
+      taskSidebar: (width, height) => {
+        const spec = taskColumnSpec();
+        if (!spec) return sessionSidebar.rows(width, height, theme);
+        const columnTheme = spec === themeCtl.spec() ? theme : makeTheme(harness.config.ui, spec);
+        return sessionSidebar.rows(width, height, columnTheme, tokenAnsi(spec, "rowBg", true));
       },
+      onSidebarToggle: section => sessionSidebar.toggle(section),
       taskSidebarFill: () => taskColumnFill(),
       onOpenActivityArchive: href => {
         try {
@@ -944,9 +992,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       currentModel: () => harness.config.model,
       limitWarningStyle: s => theme.yellow(s),
       belowInputLines: () => {
-        if (!harness.session.head) return [buildStartupRuntime(statusData(), theme)];
+        const width = activeInput?.conversationWidth() ?? terminalColumns();
+        const modes = modSites.sessionMode(getPermMode() === "normal" ? [] : [permModeLabel(getPermMode())], width);
+        const plugins = [...(modes ? [theme.dim(fitLine(modes, Math.max(1, width - 1)))] : []), ...modStatus.lines(width, theme)];
+        if (!harness.session.head) return [...plugins, buildStartupRuntime(statusData(), theme)];
         const providerId = harness.providers.resolve(harness.config.model)?.provider.id ?? "";
-        return buildUsageFooter(statusData(), theme, stats, providerId, { ...statusOpts(), quotaInComposer: true }).slice(1);
+        return [...plugins, ...buildUsageFooter(statusData(), theme, stats, providerId, { ...statusOpts(), quotaInComposer: true }).slice(1)];
       },
       footerLines: () => [],
       warningLines: () => storageWarning(storageHealth.snapshot(harness.config.sessionDir), terminalColumns(), theme.yellow),
@@ -966,7 +1017,16 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
           .filter(row => !commandDescriptions || commandDescriptions.has(row.name))
           .map(row => ({ ...row, description: commandDescriptions?.get(row.name) ?? row.description }));
       },
-      hint: (buffer) => parseShellInput(buffer) ? shellModeHint(theme) : slashHint(buffer),
+      hint: (buffer) => {
+        const original = parseShellInput(buffer) ? shellModeHint(theme) : slashHint(buffer);
+        return modSites.promptHint(original, !!buffer.trim(), activeInput?.isWorking ?? false, activeInput?.conversationWidth() ?? terminalColumns());
+      },
+      modSites: modSitesWithTip,
+      composerBadge: () => {
+        const room = Math.max(4, Math.floor((activeInput?.conversationWidth() ?? terminalColumns()) / 3));
+        const cells = modSites.besidePrompt(room, activeInput?.isWorking ?? false, {});
+        return cells.length ? fitLine(cells.join(" │ "), room) : "";
+      },
       statusStyle: (s) => theme.dark(s),
       boxStyle: (s) => theme.chatBorder(s),
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
@@ -1164,8 +1224,18 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     harness.host.bind({
       mode: "tui",
       startQueuedCommand: task => input.runQueuedCommand(task),
+      abortTurn: source => input.stopTurn(source),
+      modTheme: {
+        set: (colors, override) => {
+          const base = activeSpec ?? GOBIDGROUP_DARK, { spec, applied } = modThemeSpec(base, colors, override);
+          if (!applied) return { reason: tr("nessun colore riconosciuto dal terminale", "no color the terminal recognizes") };
+          theme = makeTheme(harness.config.ui, spec); input.refresh();
+          return { applied };
+        },
+        clear: () => { theme = makeTheme(harness.config.ui, activeSpec ?? GOBIDGROUP_DARK); input.refresh(); },
+      },
       promptBox: { sessionId: () => harness.session.id, read: () => input.readPromptBox(),
-        fill: (text, mode) => input.fillPromptBox(text, mode), suggest: text => input.suggestPromptBox(text) },
+        fill: (text, mode, origin) => input.fillPromptBox(text, mode, origin), suggest: text => input.suggestPromptBox(text) },
       commandRunner: {
         submit: async (text, origin, signal, accepted) => {
           input.write(renderAssistantSegment(`Plugin ${origin.name}\n${typeof text === "string" ? text : text.flatMap(part=>part.type === "text" ? [part.text] : []).join("\n")}`, theme, input.conversationWidth()));
@@ -1218,14 +1288,17 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       ui: {
         setAbovePrompt:pane=>abovePrompt.set(pane),
+        place:(plugin,id)=>placedRows.place(plugin,id),
+        view:agentId=>activeInput?.viewAgent(agentId)??false,
         openPane: pane => {
           const screen = new ModPaneScreen(pane, () => theme, () => input.refresh(), undefined, () => input.dismissScreen(screen));
           input.showScreen(screen);
         },
         confirm: async (title, message, signal, origin) => {
+          const notices = toolNotices.lines(hookToolContext.getStore()?.currentToolCall?.().id);
           const c = await selectOption<boolean>({
             title,
-            hint: message,
+            hint: [...notices.map(line => "· " + line), message].join("\n"),
             permission: !!origin?.permission,permissionPrompt: origin?.permission,
             options: [
               { key: "yes", label: "Sì", detail: "", value: true },
@@ -1247,7 +1320,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         },
         input: async (title) => input.promptInput(title),
         notify: (m, t) => commit(`\n  ${t === "error" ? "✗" : t === "warn" ? "!" : "·"} ${m}\n`),
-        setStatus: () => {},
+        setStatus: (id, text) => modStatus.set(id, text),
         setWidget: () => {},
       },
     });
@@ -1462,12 +1535,13 @@ async function drive(
         const tracked = trackSessionUsage(provider.provider, deps.harness.config.sessionDir, deps.harness.session.id, event => {
           if (event.type === "usage") stats.observe?.(event);
         });
-        const decision = await (await loadPermissionReview()).reviewPermission({ provider: tracked, model: provider.modelId,
-          cwd: deps.harness.config.cwd, action, detail, history: deps.harness.session.history(), goal: rawGoal ?? input, signal: requestSignal });
+        const decision = await judgeWithMods(deps.harness.tools.middleware, hookToolContext.getStore()?.currentToolCall?.(), requestSignal,
+          async () => (await loadPermissionReview()).reviewPermission({ provider: tracked, model: provider.modelId,
+            cwd: deps.harness.config.cwd, action, detail, history: deps.harness.session.history(), goal: rawGoal ?? input, signal: requestSignal }));
         if (requestSignal.aborted) return false;
         if (getPermMode() !== mode) return confirm(action, detail, requestSignal, origin);
         if (decision.decision === "allow") return true;
-        notifyStatus(ctl, (decision.decision === "deny" ? theme.red : theme.yellow)("Auto: " + decision.reason));
+        notifyStatus(ctl, (decision.decision === "deny" ? theme.red : theme.yellow)("Auto: " + (decision.reason ?? decision.decision)));
         if (decision.decision === "deny") return false;
       }
     }
@@ -1662,6 +1736,11 @@ async function drive(
     ctl.review?.record(event);
     if (event.type === "usage" && stats.observe) stats.observe(event);
     if (event.type === "context_window") stats.context?.observe(deps.harness, event.ledger);
+    if (event.type === "turn_end" && deps.harness.tools.middleware.has("session.measure")) sessionMeasureFor(deps.harness.tools.middleware, () => {
+      const context = deps.harness.host.currentContext(), probe = new AbortController();
+      try { return createModSession(context, () => context.createToolContext?.(probe.signal), () => deps.harness.session.id).usage({}) as { context?: unknown }; }
+      finally { probe.abort(); }
+    }).observe();
     if (event.type === "turn_end" && event.usage && !stats.observe) {
       stats.last = event.usage;
       stats.cost?.record(deps.harness.config.model, event.usage);
@@ -3805,6 +3884,13 @@ async function handleSlashCommand(
       await (await loadHooksMenu()).showHooksMenu({ harness, ctl, theme, terminalColumns, signal, args });
       return null;
     }
+    case "reload-plugins": {
+      ctl.setStatus(tr("ricarico i plugin...", "reloading plugins..."));
+      const outcome = await (await import("./reload-plugins.js")).reloadPlugins(harness.plugins, () => harness.reloadSkills(), signal);
+      ctl.setStatus(null);
+      ctl.write((outcome.ok ? theme.green : theme.yellow)("\n  " + outcome.text.replaceAll("\n", "\n  ")) + "\n");
+      return null;
+    }
     case "plugins":
     case "plugin": {
       await (await loadPluginsMenu()).showPluginsMenu({ harness, ctl, theme, terminalColumns, signal, args });
@@ -5175,6 +5261,7 @@ function gobidgroupRoomGlyph(status: string): string {
   if (status === "completed") return "✦";
   if (status === "running") return "▸";
   if (status === "failed") return "✗";
+  if (status === "suspended") return "‖";
   return "·";
 }
 

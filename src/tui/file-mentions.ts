@@ -41,18 +41,38 @@ function resolveMention(path: string, cwd: string, roots: readonly string[], hom
   try { return statSync(real).isFile() ? real : null; } catch { return null; }
 }
 
-export function expandFileMentions(text: string, cwd: string, roots: readonly string[] = [], home = process.env["HOME"] ?? cwd): string {
-  if (!text.includes("@")) return text;
-  const blocks: string[] = [];
-  const seen = new Set<string>();
-  let total = 0;
+export interface MentionCandidate { readonly mention: FileMention; readonly file: string }
+
+function mentionCandidates(text: string, cwd: string, roots: readonly string[], home: string): MentionCandidate[] {
+  const out: MentionCandidate[] = [], seen = new Set<string>();
   for (const mention of parseFileMentions(text)) {
-    if (blocks.length >= MAX_FILES) break;
     const file = resolveMention(mention.path, cwd, roots, home);
     if (!file) continue;
     const key = `${file}#${mention.start ?? ""}-${mention.end ?? ""}`;
     if (seen.has(key)) continue;
-    seen.add(key);
+    seen.add(key); out.push({ mention, file });
+  }
+  return out;
+}
+
+export async function expandFileMentionsWith(text: string, cwd: string, roots: readonly string[], attach: (candidate: MentionCandidate) => Promise<boolean>,
+  home = process.env["HOME"] ?? cwd): Promise<string> {
+  if (!text.includes("@")) return text;
+  const chosen: MentionCandidate[] = [];
+  for (const candidate of mentionCandidates(text, cwd, roots, home)) if (await attach(candidate)) chosen.push(candidate);
+  return renderMentions(text, cwd, chosen);
+}
+
+export function expandFileMentions(text: string, cwd: string, roots: readonly string[] = [], home = process.env["HOME"] ?? cwd): string {
+  if (!text.includes("@")) return text;
+  return renderMentions(text, cwd, mentionCandidates(text, cwd, roots, home));
+}
+
+function renderMentions(text: string, cwd: string, candidates: readonly MentionCandidate[]): string {
+  const blocks: string[] = [];
+  let total = 0;
+  for (const { mention, file } of candidates) {
+    if (blocks.length >= MAX_FILES) break;
     const label = relative(cwd, file) || file;
     const size = statSync(file).size;
     if (size > MAX_FILE_BYTES * 80) continue;

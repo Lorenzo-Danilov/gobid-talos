@@ -36,7 +36,7 @@ export function modPromptUi(plugin: string, ctx: ExtensionContext, current: () =
         if (!isDeepStrictEqual(value.origin, origin)) throw new Error("Origine prompt.fill immutabile");
         const nextMode = value.mode ?? mode;
         if (!["replace", "append", "insert"].includes(String(nextMode))) throw new Error("Modalità prompt.fill non valida");
-        const filled = box()?.fill(text(value), nextMode as "replace" | "append" | "insert");
+        const filled = box()?.fill(text(value), nextMode as "replace" | "append" | "insert", { kind: "plugin", name: plugin });
         return { isFilled: filled?.isFilled ?? false, ...await readAfterFill() };
       }) as Data;
       return canRead() ? result : { isFilled: result?.isFilled === true, ...empty() };

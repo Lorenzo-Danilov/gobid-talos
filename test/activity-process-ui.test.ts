@@ -58,7 +58,7 @@ test("the task column on a light theme stays inside the frame with a uniform bac
       assert.doesNotMatch(side, /\x1b\[0m(?!\x1b\[48;2;19;27;36m|\x1b\]8;;|$)/, `background restored after every reset at ${width}`);
     }
     const columns = body.map(row => plainText(row).split("│")[1] ?? "");
-    assert.ok(columns.some(text => /^ \[ \S.*\d+\/\d+ \]$/.test(text.trimEnd())), "header is closed");
+    assert.ok(columns.some(text => /^ \S.*\s\d+\/\d+$/.test(text.trimEnd()) && !text.includes("[")), "panel header carries the counter on the right");
     const heading = columns.findIndex(text => text.includes("▸ Margini"));
     assert.ok(heading > 0);
     assert.match(columns[heading + 1]!, /^ {3}\S/, "wrapped title is indented under the text");

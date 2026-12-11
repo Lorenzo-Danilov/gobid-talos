@@ -4,7 +4,7 @@
   const vscode = acquireVsCodeApi();
   const strings = JSON.parse(document.body.dataset.strings || "{}");
   const meta = JSON.parse(document.body.dataset.meta || "{}");
-  const { renderMarkdown, escapeHtml, stableBoundary } = window.TalosMarkdown;
+  const { renderMarkdown, escapeHtml, stableBoundary, markSecrets } = window.TalosMarkdown;
   const log = document.getElementById("log");
   const welcome = document.getElementById("welcome");
   const input = document.getElementById("input");
@@ -38,6 +38,8 @@
   const gallery = window.TalosGallery ? window.TalosGallery.create({ strings, onOpenFile: (item) => vscode.postMessage({ type: "openFile", path: item.path }) }) : null;
   const environmentSide = window.TalosEnvironment ? window.TalosEnvironment.create({ vscode, strings, gallery, language: document.documentElement.lang, aside: document.getElementById("env-side"), toggle: document.getElementById("env-toggle") }) : null;
   const shellHint = document.getElementById("shell-hint");
+  const modPanes = window.TalosModPane ? window.TalosModPane.create({ document, container: document.getElementById("mod-panes"), closeLabel: strings.galleryClose,
+    post: (message) => vscode.postMessage(message) }) : null;
   const composer = document.querySelector(".composer");
   const Slash = window.TalosSlash;
   const CLIENT_COMMANDS = [
@@ -886,7 +888,7 @@
     const clipped = output && output.length > 8000 ? `${output.slice(0, 8000)}\n...` : output || "";
     ref.shell.classList.remove("running");
     ref.shell.classList.toggle("error", Boolean(result.isError));
-    if (clipped.trim()) ref.shell.appendChild(element("pre", "shell-output", escapeHtml(clipped)));
+    if (clipped.trim()) ref.shell.appendChild(element("pre", "shell-output", markSecrets(escapeHtml(clipped))));
     else ref.shell.appendChild(element("div", "shell-empty", escapeHtml(strings.noOutput)));
     scrollToEnd();
     showThinking(ref.turn);
@@ -1198,6 +1200,7 @@
   }
 
   function handleUi(event) {
+    if (modPanes && modPanes.handle(event)) return;
     switch (event.type) {
       case "ui_request":
         appendUiRequest(event);
@@ -1587,7 +1590,7 @@
     if (result.isError) entry.row.appendChild(element("span", "failed", escapeHtml(strings.failed)));
     const output = typeof result.output === "string" ? result.output : JSON.stringify(result.output);
     const clipped = output && output.length > 8000 ? `${output.slice(0, 8000)}\n...` : output || "";
-    if (clipped.trim()) entry.io.appendChild(element("pre", `output${result.isError ? " error" : ""}`, escapeHtml(clipped)));
+    if (clipped.trim()) entry.io.appendChild(element("pre", `output${result.isError ? " error" : ""}`, markSecrets(escapeHtml(clipped))));
     else entry.io.appendChild(element("div", "empty", escapeHtml(result.isError ? strings.failedNoOutput : strings.noOutput)));
     renderGroup(group);
     const images = resultImages(result);

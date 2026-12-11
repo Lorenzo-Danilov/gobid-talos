@@ -1,16 +1,13 @@
+<h1 align="center">
+  <a href="https://gobidgroup.com"><img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos" width="64" valign="middle" /></a> GobidGroup Talos
+</h1>
+
 <p align="center">
-  <a href="https://gobidgroup.com">
-    <img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos" width="120">
-  </a>
-</p>
-<h1 align="center">GobidGroup Talos</h1>
-<p align="center">El agente de programación para tu terminal, escrito desde cero.</p>
-<p align="center"><sub>de <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, creado y mantenido por <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
-<p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.18-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.19-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square" />
 </p>
 
 <p align="center">
@@ -20,38 +17,174 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
+<h2 align="center">El agente de programación que recuerda tu proyecto y gasta menos tokens.</h2>
+
 <p align="center">
-  <a href="https://gobidgroup.com"><img src="assets/terminal/home.es.svg" alt="GobidGroup Talos" width="100%"></a>
+  Escrito desde cero, sin dependencias en tiempo de ejecución. Usa cualquier modelo: Claude, GPT, Gemini, uno local o tu cuenta de Claude Code / ChatGPT. Talos lee, planifica, edita y verifica; tú decides cuánto hace por su cuenta.
+</p>
+
+<h3 align="center"><a href="#empieza-en-un-minuto"><ins>Instalar Talos</ins></a> &nbsp;·&nbsp; <a href="editors/vscode/README.md"><ins>Extensión para VS Code →</ins></a></h3>
+
+<p align="center">
+  <img src="assets/video/session.es.svg" alt="Una sesión real de Talos: la petición, el plan, un cambio aprobado en el panel de permisos y las pruebas ejecutadas" width="960" />
 </p>
 
 <p align="center">
-  <img src="assets/terminal/session.es.svg" alt="Una tarea en el terminal de Talos" width="100%">
+  <b>~11 ms</b> hasta el primer frame &nbsp;·&nbsp; <b>2,8x</b> menos tokens que Claude Code &nbsp;·&nbsp; <b>0</b> dependencias en ejecución &nbsp;·&nbsp; <b>12+</b> proveedores de modelos
 </p>
 
-<p align="center">
-  <img src="assets/terminal/vault.es.svg" alt="Un secreto, sin que el agente lo vea nunca" width="100%">
-</p>
+<p align="center"><sub>de <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, creado y mantenido por <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
+
+## Funciones
+
+<p><sub>Cada clip de abajo es una grabación real del terminal de Talos, regenerada con <code>node scripts/readme-video.mjs</code>.</sub></p>
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+
+### Un plan que ves avanzar
+
+Las tareas grandes tienen un tablero de tareas en vivo. La columna lateral muestra la sesión, el contexto en uso y cada paso mientras pasa de <code>[ ]</code> a <code>[•]</code> a <code>[✓]</code>. Cada trabajo tiene su propia lista en lugar de una sola que no deja de crecer, y puedes preparar por adelantado varias listas futuras en orden: cada una empieza cuando termina la anterior.
+
+</td>
+<td width="50%">
+  <img src="assets/video/board.es.svg" alt="Tres listas de tareas en cola en la columna lateral, cada una empieza cuando termina la anterior" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Secretos que nunca ve
+
+Talos pide el token en un campo privado, lo guarda en el vault cifrado y se lo pasa al script como variable de entorno. El script lo imprime; al modelo y al chat llega <code>&lt;vault:redacted&gt;</code>.
+
+</td>
+<td width="50%">
+  <img src="assets/video/vault.es.svg" alt="Talos pide un token en un campo privado, despliega con él y el token impreso aparece enmascarado" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Nada arriesgado sin preguntar
+
+Un push forzado se detiene en el panel de permisos: el comando exacto, las opciones una al lado de otra, <kbd>Esc</kbd> para rechazar. El modelo recibe el rechazo y cambia de rumbo.
+
+[Modos de permisos →](#cómo-funciona)
+
+</td>
+<td width="50%">
+  <img src="assets/video/safety.es.svg" alt="Un git push --force detenido por el panel de permisos y rechazado con Esc" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Recuerda tu proyecto
+
+Dices una regla una vez. Queda en la memoria del proyecto y una sesión nueva ya la conoce, sin que la repitas.
+
+[Dentro de .talosmem →](#dentro-de-talosmem)
+
+</td>
+<td width="50%">
+  <img src="assets/video/memory.es.svg" alt="Una regla guardada en la memoria del proyecto y usada en una sesión nueva" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Todo a un <code>/</code> de distancia
+
+Más de 60 comandos slash para modelos, sesiones, rewind, memoria, plugins y temas, filtrados mientras escribes. En español, inglés, italiano y alemán, en el terminal o en VS Code y Cursor.
+
+[Extensión para VS Code →](editors/vscode/README.md)
+
+</td>
+<td width="50%">
+  <img src="assets/video/commands.es.svg" alt="El menú / filtrando comandos mientras escribes" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Sesiones largas que siguen siendo baratas
+
+El inicio de cada petición se mantiene idéntico byte a byte, así los proveedores lo cobran desde la caché del prompt, y las salidas grandes de las herramientas pasan al disco. Unas 2,8 veces menos tokens efectivos que Claude Code en nuestras pruebas.
+
+[Benchmarks →](#benchmarks)
+
+</td>
+<td width="50%">
+  <img src="assets/architecture/turn.es.svg" alt="Un turno pensado para la caché del prompt" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Cien herramientas, cero tokens de más
+
+En lugar de todos los esquemas de herramientas, el modelo recibe dos: <code>resolve</code> y <code>execute</code>. Busca lo que necesita y lo ejecuta, incluso dentro de un breve programa JavaScript. Los servidores MCP ya no inflan el prompt.
+
+[Cómo funciona →](#cómo-funciona)
+
+</td>
+<td width="50%">
+  <img src="assets/architecture/tools.es.svg" alt="Herramientas bajo demanda" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Un equipo, no solo un agente
+
+Pide varios agentes y cada línea de trabajo recibe su propio colaborador, con contexto, modelo y, si quieres, worktree git propios. Comparten el tablero de tareas, se escriben por buzones y te informan.
+
+</td>
+<td width="50%">
+  <img src="assets/architecture/team.es.svg" alt="Agentes trabajando en paralelo" width="100%" />
+</td>
+</tr>
+</table>
+
+**Y además:**
+
+- **Cualquier modelo**: más de 12 proveedores, cualquier endpoint compatible con OpenAI o tus cuentas de Claude Code, Codex y ChatGPT, con effort por modelo y un modelo asesor.
+- **Paquetes de Claude Code y Codex**: servidores MCP, plugins, marketplaces, skills y hooks se instalan tal cual.
+- **Rewind y árbol de sesiones**: vuelve a cualquier turno, retoma donde lo dejaste, ramifica una sesión.
+- **Mapa de código**: un grafo de archivos, símbolos e imports con notas wiki, actualizado cuando cambian los archivos.
+- **Navegador y computer use**: Talos maneja páginas web y apps de escritorio cuando no hay CLI ni API.
+- **Procesos en segundo plano**: las compilaciones largas siguen en marcha y despiertan al agente al terminar.
+- **Cliente ligero**: <code>talos --thin</code>: cada sesión adicional ocupa unos 8 MB en lugar de 35-90 MB.
+- **SDK, RPC, HTTP/WebSocket y <code>/remote</code>**: maneja Talos desde otros procesos y dispositivos.
+- **Actualizaciones a tu manera**: desactivadas, solo aviso o automáticas.
 
 ---
 
-Talos lee tu código, planifica el cambio, edita archivos, ejecuta comandos y comprueba el resultado. Tú decides cuánto puede hacer por su cuenta.
+## Modelos compatibles
 
-- **Cualquier modelo**: Claude, GPT, Gemini, modelos locales y más de 10 proveedores, o tu cuenta de Claude Code / ChatGPT
-- **Turnos más baratos**: unas **2,8 veces menos tokens efectivos** que Claude Code en nuestras pruebas, gracias a una caché del prompt estable y a las salidas archivadas
-- **Recuerda tu proyecto**: memorias, code map y un vault privado se mantienen entre sesiones
-- **Rápido y ligero**: primer frame en ~11 ms, un solo ejecutable, cero dependencias en tiempo de ejecución
-
-<p align="center">
-  <img src="assets/bench/position.es.svg" alt="Dónde se sitúa Talos" width="100%">
+<p>
+  <a href="https://www.anthropic.com"><kbd><img src="assets/provider-icons/anthropic.svg" alt="" width="16" valign="middle" /> Anthropic</kbd></a> &nbsp;
+  <a href="https://openai.com"><kbd><img src="assets/provider-icons/openai.svg" alt="" width="16" valign="middle" /> OpenAI</kbd></a> &nbsp;
+  <a href="https://ai.google.dev"><kbd><img src="https://www.google.com/s2/favicons?domain=ai.google.dev&sz=64" alt="" width="16" valign="middle" /> Google</kbd></a> &nbsp;
+  <a href="https://openrouter.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=openrouter.ai&sz=64" alt="" width="16" valign="middle" /> OpenRouter</kbd></a> &nbsp;
+  <a href="https://x.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=x.ai&sz=64" alt="" width="16" valign="middle" /> xAI</kbd></a> &nbsp;
+  <a href="https://www.deepseek.com"><kbd><img src="https://www.google.com/s2/favicons?domain=deepseek.com&sz=64" alt="" width="16" valign="middle" /> DeepSeek</kbd></a> &nbsp;
+  <a href="https://mistral.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=mistral.ai&sz=64" alt="" width="16" valign="middle" /> Mistral</kbd></a> &nbsp;
+  <a href="https://www.together.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=together.ai&sz=64" alt="" width="16" valign="middle" /> Together</kbd></a> &nbsp;
+  <a href="https://build.nvidia.com"><kbd><img src="https://www.google.com/s2/favicons?domain=nvidia.com&sz=64" alt="" width="16" valign="middle" /> NVIDIA</kbd></a> &nbsp;
+  <a href="https://www.minimax.io"><kbd><img src="https://www.google.com/s2/favicons?domain=minimax.io&sz=64" alt="" width="16" valign="middle" /> MiniMax</kbd></a> &nbsp;
+  <a href="https://ollama.com"><kbd><img src="https://www.google.com/s2/favicons?domain=ollama.com&sz=64" alt="" width="16" valign="middle" /> Ollama</kbd></a> &nbsp;
+  <a href="https://lmstudio.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=lmstudio.ai&sz=64" alt="" width="16" valign="middle" /> LM Studio</kbd></a>
 </p>
 
-<p align="center">
-  <a href="#empieza-en-un-minuto">Empieza en un minuto</a> &middot;
-  <a href="#cómo-funciona">Cómo funciona</a> &middot;
-  <a href="#cómo-recuerda-talos">Cómo recuerda Talos</a> &middot;
-  <a href="#agentes-y-seguridad">Agentes y seguridad</a> &middot;
-  <a href="#qué-puede-hacer">Qué puede hacer</a> &middot;
-  <a href="#benchmarks">Benchmarks</a>
+También funciona cualquier endpoint compatible con OpenAI. O inicia sesión con la cuenta que ya tienes:
+
+<p>
+  <a href="https://www.anthropic.com/claude-code"><kbd><img src="assets/provider-icons/anthropic.svg" alt="" width="16" valign="middle" /> Claude Code</kbd></a> &nbsp;
+  <a href="https://github.com/openai/codex"><kbd><img src="assets/provider-icons/openai.svg" alt="" width="16" valign="middle" /> Codex</kbd></a> &nbsp;
+  <a href="https://chatgpt.com"><kbd><img src="assets/provider-icons/openai.svg" alt="" width="16" valign="middle" /> ChatGPT</kbd></a>
 </p>
 
 ## Empieza en un minuto
@@ -126,10 +259,6 @@ La primera vez, `/login` conecta un proveedor (clave API o acceso con tu cuenta)
 
 Escribe lo que necesitas con tus palabras, por ejemplo *“añade el modo oscuro a la página de ajustes y pruébalo”*. Talos explora el código, en los trabajos grandes te muestra un plan, edita y verifica. Escribe `/` para ver todos los comandos.
 
-<p align="center">
-  <img src="assets/terminal/commands.es.svg" alt="El menú de comandos /" width="100%">
-</p>
-
 <details>
 <summary><b>Otras formas de arrancarlo</b></summary>
 
@@ -154,23 +283,7 @@ Talos está escrito desde cero en TypeScript, sin dependencias en tiempo de ejec
   <img src="assets/architecture/overview.es.svg" alt="Cómo funciona" width="100%">
 </p>
 
-### Un turno pensado para la caché del prompt
-
-<p align="center">
-  <img src="assets/architecture/turn.es.svg" alt="Un turno pensado para la caché del prompt" width="100%">
-</p>
-
-Los proveedores cobran los tokens en caché a una fracción del precio (un décimo en Anthropic), pero solo mientras el inicio de la petición sea idéntico. Talos mantiene ese prefijo estable byte a byte y mueve al final todo lo que cambia, así en las sesiones largas casi todo se lee de la caché. Junto con las salidas archivadas, de ahí sale el ahorro de 2,8 veces de los benchmarks.
-
-### Herramientas bajo demanda
-
-<p align="center">
-  <img src="assets/architecture/tools.es.svg" alt="Herramientas bajo demanda" width="100%">
-</p>
-
-Muchos agentes ponen en el prompt el esquema de cada herramienta, y cada servidor MCP lo alarga. Talos envía solo `resolve` y `execute`: el modelo busca las herramientas que necesita, por capacidad, por nombre o por dirección en el mapa de herramientas, recibe sus contratos exactos y las ejecuta de una en una o dentro de un breve programa JavaScript. Añadir cien herramientas no añade ni un token al prompt.
-
-## Cómo recuerda Talos
+### Cómo recuerda Talos
 
 <p align="center">
   <img src="assets/memory/memory.es.svg" alt="Cómo recuerda Talos: ventana del modelo y disco" width="100%">
@@ -191,23 +304,9 @@ Recall y la búsqueda en el code map no recorren archivos de texto: consultan un
   <img src="assets/memory/talosmem.es.svg" alt="Dentro de un archivo .talosmem" width="100%">
 </p>
 
-## Agentes y seguridad
-
-### Agentes en paralelo
-
-<p align="center">
-  <img src="assets/architecture/team.es.svg" alt="Agentes en paralelo" width="100%">
-</p>
-
-Si pides varios agentes, Talos crea un colaborador por línea de trabajo, cada uno con su contexto, su modelo y, si quieres, su propio worktree de git. Comparten el tablero de tareas, se escriben por buzones e informan; tu sesión revisa y une el resultado.
-
-### Seguridad por capas
-
 <p align="center">
   <img src="assets/architecture/safety.es.svg" alt="Seguridad por capas" width="100%">
 </p>
-
-El modo de permisos decide cuánto hace Talos por su cuenta, pero es solo la primera capa. Reglas, modelo revisor, sandbox del sistema operativo, vault y control de commits siguen activos en todos los modos, también en `bypassPermissions`.
 
 <details>
 <summary><b>Modos de permisos</b></summary>
@@ -227,18 +326,11 @@ Las reglas de permisos, la sandbox, el vault y el control de secretos siguen act
 
 </details>
 
-## Qué puede hacer
+### Dónde se sitúa Talos
 
-| | |
-|---|---|
-| **Modelos** | Anthropic, OpenAI, Google, OpenRouter, xAI, DeepSeek, Mistral, Together, NVIDIA, MiniMax, Ollama, LM Studio, cualquier endpoint compatible con OpenAI; acceso con Claude Code, Codex o ChatGPT |
-| **Agentes** | subagentes y equipos con buzones, worktrees de git aislados, workflows, tablero de tareas en vivo (`/todo`) |
-| **Extensiones** | servidores MCP, plugins, skills y hooks, compatibles con paquetes de Claude Code y Codex |
-| **Seguridad** | seis modos de permisos, sandbox con filtro de red, control de secretos en commits, vault |
-| **Interfaces** | interfaz de terminal en español, inglés, italiano y alemán; [extensión de VS Code](editors/vscode/README.md) (también Cursor); SDK, RPC, backend HTTP/WebSocket, `/remote` |
-
-> [!TIP]
-> ¿Muchas sesiones abiertas a la vez? Ábrelas con `talos --thin`: cada sesión extra ocupa unos 8 MB en lugar de 35-90 MB.
+<p align="center">
+  <img src="assets/bench/position.es.svg" alt="Dónde se sitúa Talos" width="100%">
+</p>
 
 <!-- talos-bench:start -->
 ## Benchmarks

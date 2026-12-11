@@ -3,15 +3,16 @@ import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, wrapText, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { renderActivityCard, type ActivityTask } from "./activity-card.js";
+import { activitySidebarRows } from "./activity-sidebar.js";
 
 export interface ActivityGroup { readonly key?: string; readonly slug?: string; readonly after?: string; readonly title: string; readonly tasks: readonly ActivityTask[] }
 const groupToken = (group: ActivityGroup, index: number) => encodeURIComponent(group.key ?? group.slug ?? String(index));
 interface ActivityRegion { readonly key: string; readonly start: number; readonly end: number }
 export function activityRows(groups: readonly ActivityGroup[], width: number, t: TuiTheme, options: {
   hovered?: string; selected?: string; expanded?: string; regions?: ActivityRegion[]; openGroups?: ReadonlySet<string>;
-  fill?: string;
+  fill?: string; highlight?: string;
 } = {}): readonly string[] {
-  const compact = !options.regions;
+  if (!options.regions) return activitySidebarRows(groups, width, t, { fill: options.fill, highlight: options.highlight, groupToken });
   const tasks = groups.flatMap(group => group.tasks);
   const done = tasks.filter(task => task.status === "completed").length;
   const running = tasks.filter(task => task.status === "running").length;
@@ -19,7 +20,7 @@ export function activityRows(groups: readonly ActivityGroup[], width: number, t:
   const filled = tasks.length ? Math.round(done / tasks.length * cells) : 0;
   const rows = [t.bold(t.silver(tr("ATTIVITÀ", "ACTIVITIES"))) + t.accent(`  ${done}/${tasks.length}`),
     t.accent("━".repeat(filled)) + t.dark("━".repeat(cells - filled)) + t.muted(`  ${tasks.length ? Math.round(done / tasks.length * 100) : 0}%`)];
-  if (!compact) rows.push(t.muted(tr("{running} in corso · {pending} da fare", "{running} running · {pending} to do", { running, pending: tasks.filter(task => task.status === "pending").length })));
+  rows.push(t.muted(tr("{running} in corso · {pending} da fare", "{running} running · {pending} to do", { running, pending: tasks.filter(task => task.status === "pending").length })));
   if (!tasks.length) return [...rows, "", t.muted(tr("Nessuna attività pianificata", "No planned activities"))];
   let index = 0;
   for (const [groupIndex, group] of groups.entries()) {
@@ -30,23 +31,14 @@ export function activityRows(groups: readonly ActivityGroup[], width: number, t:
     const phase = runningIndex >= 0 ? runningIndex : group.tasks.findIndex(task => task.status === "pending");
     const groupFill = group.tasks.length ? Math.round(groupDone / group.tasks.length * Math.min(12, cells)) : 0;
     const groupBar = t.accent("━".repeat(groupFill)) + t.dark("━".repeat(Math.min(12, cells) - groupFill));
-    const heading = compact ? (groups.length > 1 ? `${open ? "▾" : "▸"} ` : "") + oneLine(group.title)
-      : `${open ? "▾" : "▸"} ${tr("Lista", "List")} ${groupIndex + 1} · ${oneLine(group.title)}`;
+    const heading = `${open ? "▾" : "▸"} ${tr("Lista", "List")} ${groupIndex + 1} · ${oneLine(group.title)}`;
     rows.push("");
     const start = rows.length;
     const marker = /^[▸▾] /.test(heading) ? 2 : 0;
     const lines = wrapText(heading.slice(marker), w - marker, true).map((line, i) => (i ? " ".repeat(marker) : heading.slice(0, marker)) + line);
     for (const [i, line] of lines.entries()) {
       const text = options.hovered === groupKey ? t.selected(line + " ".repeat(Math.max(0, w - terminalWidth(line)))) : t.bold(t.silver(line));
-      rows.push(!i && !options.regions ? `\x1b]8;;talos-tasks:open:${encodeURIComponent(groupKey)}\x1b\\${text}\x1b]8;;\x1b\\` : text);
-    }
-    if (compact) {
-      if (groups.length > 1) rows.push(t.muted(`${groupDone}/${group.tasks.length}`));
-      options.regions?.push({ key: groupKey, start, end: rows.length });
-      if (!open) continue;
-      rows.push("");
-      for (const task of group.tasks) rows.push(...renderActivityCard(task, w, { key: `${token}:${task.id}`, index: index++, compact: true, inverted: Boolean(options.fill) }));
-      continue;
+      rows.push(text);
     }
     rows.push(groupBar + t.muted(`  ${groupDone}/${group.tasks.length}`));
     const phaseText = phase >= 0 ? tr("Fase {phase}/{total} · {title}", "Phase {phase}/{total} · {title}",

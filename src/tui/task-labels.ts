@@ -12,4 +12,5 @@ export const TASK_STATUS_LABELS: Readonly<Record<GobidGroupTaskStatus, string>> 
   get running() { return tr("in corso", "running"); },
   get completed() { return tr("completata", "completed"); },
   get failed() { return tr("fallita", "failed"); },
+  get suspended() { return tr("sospesa", "suspended"); },
 };

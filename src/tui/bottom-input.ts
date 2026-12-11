@@ -1,3 +1,4 @@
+import { applyCompletion } from "./mod-autocomplete.js";
 import { StringDecoder } from "node:string_decoder";
 import { isPartialLegacyMouse, parseLegacyMouse } from "./legacy-mouse.js";
 import { runtimeFailureCard } from "./runtime-failure-card.js";
@@ -41,6 +42,9 @@ import { AgentDirectoryScreen } from "./agent-directory-screen.js";
 import { SessionNamingNotice } from "./session-naming-notice.js";
 import { backgroundRows, backgroundTaskId } from "./command-transcript.js";
 import { renderCompactionStatus, shimmerText } from "./compaction-status.js";
+import { composeUnderlay } from "./underlay-composite.js";
+import { markSecretPlaceholders } from "./secret-mark.js";
+import { reflowStyledLine } from "./reflow-line.js";
 
 
 export interface BottomInputHandlers {
@@ -60,7 +64,8 @@ export interface BottomInputHandlers {
   readonly backgroundButtons?: () => readonly { id: string; label: string; status?: string }[];
   readonly onOpenActivityArchive?: (href: string) => void;
   readonly activityButton?: () => string | null;
-  readonly taskSidebar?: (width: number) => readonly string[] | null;
+  readonly taskSidebar?: (width: number, height?: number) => readonly string[] | null;
+  readonly onSidebarToggle?: (section: string) => boolean;
   readonly taskSidebarFill?: () => string | undefined;
   readonly createReviewScreen?: (section?: string) => TerminalScreen;
   readonly headerLines?: () => readonly string[];
@@ -87,11 +92,15 @@ export interface BottomInputHandlers {
   readonly limitWarningStyle?: (s: string) => string;
   readonly warningLines?: () => readonly string[];
   readonly commandSuggestions?: (buffer: string) => readonly { name: string; description: string }[];
+  readonly modCompletions?: (buffer: string, cursor: number) => readonly import("./mod-autocomplete.js").ModCompletion[];
   readonly completion: (buffer: string) => string | null;
   readonly hint: (buffer: string) => string;
   readonly errorStyle?: (text: string) => string;
   readonly statusStyle?: (s: string) => string;
   readonly boxStyle?: (s: string) => string;
+  readonly onState?: (state: { status: "busy" | "waiting" | "idle"; waitingFor?: "permission prompt" | "input needed" | "dialog open" }) => void;
+  readonly onStop?: (event: { isTurnRunning: boolean; source: "user" | "session" | "system"; via: "terminal" }) => void;
+  readonly onPromptChange?: (event: { text: string; cursor: number; origin: { kind: "history" | "clear" | "undo" | "app" } | { kind: "plugin"; name: string } }) => void;
   readonly onPromptEdit?: (event: {text:string;cursor:number;start:number;end:number;inputText:string;origin:{kind:"composer"}})=>Promise<{text:string;cursor:number}>;
   readonly onSubmit: (line: string, signal: AbortSignal, fromQueue?: boolean, queued?: QueuedPrompt) => Promise<void>;
   readonly onCommandDuringRun?: (line: string, signal: AbortSignal) => Promise<void>;
@@ -112,6 +121,7 @@ export interface BottomInputHandlers {
   readonly onQueued?: (line: string) => void;
   readonly onDequeue?: (line: string) => void;
   readonly runningHint?: () => string | null;
+  readonly modSites?: import("./mod-sites.js").ModSitesHooks;
   readonly onReady?: () => void;
   readonly openLink?: (href: string) => Promise<boolean>;
   readonly readClipboard?: () => Promise<string | null>;
@@ -200,14 +210,14 @@ export class BottomInput {
     return { text: this.buffer, cursor: this.cursor };
   }
 
-  fillPromptBox(text: string, mode: "replace" | "append" | "insert") {
+  fillPromptBox(text: string, mode: "replace" | "append" | "insert", origin: { kind: "plugin"; name: string } = { kind: "plugin", name: "host" }) {
     const before = this.readPromptBox();
     if (!this.active || this.quitting || this.composerSession !== "main" || this.modal || this.overlay || this.screen || this.queueEditor || this.workerVisible) return { isFilled: false, ...before };
     if (typeof text !== "string" || text.length > 256000 || /[\x00-\x08\x0b-\x1f\x7f]/.test(text) || !["replace", "append", "insert"].includes(mode)) throw new Error("Testo del prompt non valido");
     const next = mode === "replace" ? text : mode === "append" ? this.buffer + text : this.buffer.slice(0, this.cursor) + text + this.buffer.slice(this.cursor);
     if (next.length > 256000) throw new Error("Bozza del prompt troppo grande");
     this.cursor = mode === "insert" ? this.cursor + text.length : next.length;
-    this.buffer = next; this.histIdx = -1; this.promptSuggestion = null; this.render();
+    this.buffer = next; this.histIdx = -1; this.promptSuggestion = null; this.render(); this.promptChanged(origin);
     return { isFilled: true, text: this.buffer, cursor: this.cursor };
   }
 
@@ -318,12 +328,19 @@ export class BottomInput {
   private slashRows = new Map<number, number>();
   private slashChoices() {
     if (this.buffer !== this.slashQuery) { this.slashQuery = this.buffer; this.slashIndex = 0; this.slashHidden = false; }
-    if (this.modal || this.queueEditor || this.overlay || this.questions.focused || this.slashHidden || !/^\/[^\s]*$/.test(this.buffer)) return [];
+    if (this.modal || this.queueEditor || this.overlay || this.questions.focused || this.slashHidden) return [];
+    if (!/^\/[^\s]*$/.test(this.buffer)) return this.composerSession === "main" && !this.workerVisible ? this.h.modCompletions?.(this.buffer, this.cursor) ?? [] : [];
     return this.h.commandSuggestions?.(this.buffer) ?? [];
   }
   private acceptSlash(submit: boolean): void {
     const choice = this.slashChoices()[this.slashIndex];
     if (!choice) return;
+    if ("replace" in choice) {
+      if (submit) { this.slashHidden = true; this.submit(false); return; }
+      const next = applyCompletion(this.buffer, choice);
+      this.buffer = next.text; this.cursor = next.cursor; this.slashQuery = this.buffer; this.slashHidden = true; this.render();
+      return;
+    }
     this.buffer = "/" + choice.name;
     this.cursor = this.buffer.length;
     if (submit) this.submit(false);
@@ -413,7 +430,7 @@ export class BottomInput {
   constructor(private readonly h: BottomInputHandlers) {
     this.nativeScroll = h.nativeScroll === true;
     this.queue = this.createQueue();
-    if (h.review?.sessions) this.agentSessions = new AgentSessionsScreen(h.review.sessions, h.queueStyle, h.onSessionDelete);
+    if (h.review?.sessions) this.agentSessions = new AgentSessionsScreen(h.review.sessions, h.queueStyle, h.onSessionDelete, (session, width) => this.h.modSites?.agentRow?.(session, width));
   }
 
   private createQueue(): PromptQueue {
@@ -537,8 +554,17 @@ export class BottomInput {
     this.cancelCtrlC();
   }
 
+  get isWorking(): boolean { return this.running; }
+
   showAgents(): void {
     this.showAgentDirectory();
+  }
+
+  viewAgent(id?: string): boolean {
+    if (!this.agentSessions || this.modal || this.overlay || this.queueEditor) return false;
+    if (!id || id === "main") { this.agentSessions.returnToMain(); if (this.screen === this.agentSessions) this.screen = null; this.render(); return true; }
+    if (!this.agentSessions.open(id)) return false;
+    this.screen = this.agentSessions; this.render(); return true;
   }
 
   private focusAgentStrip(): void {
@@ -622,10 +648,10 @@ export class BottomInput {
 
   write(text: string): void {
     this.conversationRenderer = undefined;
-    if (!this.active) { stdout.write(text); return; }
+    if (!this.active) { stdout.write(text.split("\n").map(line => markSecretPlaceholders(line)).join("\n")); return; }
     if (this.scrollOffset > 0 && !this.scrollAnchor) this.scrollAnchor = this.transcriptRows.values().next().value;
     const lines = text.replace(/\n+$/, "").split("\n");
-    for (const l of lines) { this.log.push(l); this.logIds.push(++this.logSeq); }
+    for (const l of lines) { this.log.push(markSecretPlaceholders(l)); this.logIds.push(++this.logSeq); }
     this.touchLog();
     if (this.scrollOffset > 0) { this.scrollOffset += lines.length; if (text.trim()) this.newActivityCount++; }
     this.renderOutput();
@@ -759,7 +785,7 @@ export class BottomInput {
     const n = Math.min(count, this.log.length);
     const ids = this.logIds.splice(this.log.length - n, n);
     if (n > 0) this.log.splice(this.log.length - n, n);
-    for (const [i, line] of lines.entries()) { this.log.push(line); this.logIds.push(ids[i] ?? ++this.logSeq); }
+    for (const [i, line] of lines.entries()) { this.log.push(markSecretPlaceholders(line)); this.logIds.push(ids[i] ?? ++this.logSeq); }
     this.touchLog();
     this.render();
     this.trimLog();
@@ -767,6 +793,7 @@ export class BottomInput {
 
   setLogLine(index: number, text: string): void {
     if (index < 0 || index >= this.log.length) return;
+    text = markSecretPlaceholders(text);
     if (this.log[index] === text) return;
     this.log[index] = text;
     this.touchLog();
@@ -975,7 +1002,7 @@ export class BottomInput {
     const cache = this.sidebarWrapRows.rows;
     return entries.flatMap(entry => {
       let rows = cache.get(entry.text);
-      if (!rows) { rows = wrapStyledLine(entry.text, width); cache.set(entry.text, rows); }
+      if (!rows) { rows = reflowStyledLine(entry.text, width); cache.set(entry.text, rows); }
       return rows.length === 1 && rows[0] === entry.text ? [entry] : rows.map(text => ({ ...entry, text }));
     });
   }
@@ -998,8 +1025,9 @@ export class BottomInput {
       const task = tasks.splice(index, 1)[0]!;
       const details = button("talos-command-details:" + encodeURIComponent(callId), entry.expanded
         ? tr("Nascondi dettagli", "Hide details") : tr("Mostra dettagli", "Show details"));
+      const backgroundHint = tr("Ctrl+B · sposta in background", "Ctrl+B · move to background");
       const background = button("talos-command-background:" + encodeURIComponent(task.id),
-        tr("Ctrl+B · sposta in background", "Ctrl+B · move to background"));
+        oneLine(this.h.modSites?.toolProgress?.(callId, backgroundHint, columns) ?? backgroundHint));
       const escape = this.scrollOffset > 0 ? tr("Esc · torna in fondo", "Esc · back to bottom") : tr("Esc · interrompi", "Esc · interrupt");
       const rows = entry.expanded ? wrapText(plainText(entry.command), Math.max(1, columns - 6), true)
         .map(row => "   │ " + (this.h.commandStyle?.(row) ?? row)) : [];
@@ -1358,7 +1386,7 @@ export class BottomInput {
       } else if (liveHeaders.has(i)) {
       } else if (!covered.has(i) && !runGap.has(i) && (!group || plainText(raw).trim())) {
         const line = i < latestPrompt ? ageCommandRow(raw) : raw;
-        append(muted(gutter) + fitLine(line, Math.max(1, this.displayCols() - gutter.length - 1)), this.logIds[i]!);
+        append(muted(gutter) + (this.sidebarActive ? line : fitLine(line, Math.max(1, this.displayCols() - gutter.length - 1))), this.logIds[i]!);
       }
       if (group && i === group.end - 1) append(muted("     − Hide details"), this.logIds[group.start]!, this.logIds[group.end - 1]!);
       i++;
@@ -1483,7 +1511,19 @@ export class BottomInput {
     this.render();
   }
 
+  private reportedState = "idle:";
+  private reportState(): void {
+    if (!this.h.onState) return;
+    const waiting = this.modal ? "permission prompt" : this.questions.count ? "input needed" : this.overlay || this.screen ? "dialog open" : undefined;
+    const status = waiting ? "waiting" : this.running ? "busy" : "idle";
+    const key = status + ":" + (waiting ?? "");
+    if (key === this.reportedState) return;
+    this.reportedState = key;
+    this.h.onState({ status, ...(waiting ? { waitingFor: waiting } : {}) });
+  }
+
   private render(force = false): void {
+    this.reportState();
     if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
     this.renderCoalescer.measure(() => this.renderFrame(force));
   }
@@ -1515,7 +1555,7 @@ export class BottomInput {
     const W = this.cols();
     const sidebarWidth = W >= 140 && H >= 20 && !this.nativeScroll && !this.screenVisible && !this.workerVisible && !this.overlay && !this.modal
       ? Math.min(48, Math.floor(W * .28)) : 0;
-    const sidebar = sidebarWidth ? this.h.taskSidebar?.(sidebarWidth - 3) : null;
+    const sidebar = sidebarWidth ? this.h.taskSidebar?.(sidebarWidth - 3, Math.max(1, H - 1)) : null;
     const chatW = sidebar?.length ? W - sidebarWidth - 2 : W;
     const widthChanged = this.contentColumns !== chatW;
     this.contentColumns = chatW;
@@ -1548,7 +1588,7 @@ export class BottomInput {
       const text = this.conversationRenderer(chatW);
       const reset = this.resetConversationLog();
       for (const line of text.replace(/\n+$/, "").split("\n")) {
-        this.log.push(line);
+        this.log.push(markSecretPlaceholders(line));
         this.logIds.push(++this.logSeq);
       }
       this.applyReplayToolRegions();
@@ -1664,11 +1704,11 @@ export class BottomInput {
       this.sidebarScroll = Math.min(this.sidebarScroll, this.sidebarMax);
       for (let i = headerH; i < H; i++) {
         const left = fitLine(frameRows[i] ?? "", chatW - 1);
-        const right = i === headerH ? "\x1b]8;;talos-tasks:open\x1b\\[ " + plainText(sidebar[0] ?? tr("Attività", "Activities")).trim() + " ]\x1b]8;;\x1b\\"
+        const right = i === headerH ? "\x1b]8;;talos-tasks:open\x1b\\" + (sidebar[0] ?? tr("Attività", "Activities")) + "\x1b]8;;\x1b\\"
           : sidebar[this.sidebarScroll + i - headerH] ?? "";
         const fillBg = this.h.taskSidebarFill?.();
         const cell = fillBg ? fillBg + " " + right.replace(/\x1b\[0m/g, "\x1b[0m" + fillBg) + " ".repeat(Math.max(0, W - chatW - 3 - terminalWidth(right))) + "\x1b[0m" : " " + right;
-        frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[90m│\x1b[0m" + cell;
+        frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[0m\x1b]8;;\x1b\\\x1b[" + (chatW + 1) + "G\x1b[90m│\x1b[0m" + cell;
       }
     }
     const buttons = renderLinkButtons(frameRows, this.linkPointer, this.h.buttonPalette?.());
@@ -1680,6 +1720,8 @@ export class BottomInput {
   private paint(frameRows: readonly string[], W: number, H: number, cursorRow: number, cursorCol: number, force: boolean, hideCursor = false): void {
     const lay=this.lastLayout;
     if(!this.screenVisible&&!this.overlay&&!this.modal&&lay?.abovePromptRows)this.frameImages=(this.h.abovePrompt?.graphics?.()??[]).map(frame=>({...frame,y:frame.y+this.liveStartRow-1+(lay.abovePromptStart??0),clipTop:(frame.clipTop??0)+this.liveStartRow-1+(lay.abovePromptStart??0),clipBottom:(frame.clipBottom??lay.abovePromptRows!)+this.liveStartRow-1+(lay.abovePromptStart??0)}));
+    const underlay = !this.screenVisible && !this.overlay && !this.modal ? this.h.modSites?.underlay?.(Math.max(1, W - 1), H, this.running) : undefined;
+    if (underlay) frameRows = frameRows.map((line, row) => composeUnderlay(line, underlay[row]));
     if (this.h.surfaceStyle) frameRows = frameRows.map(line => this.h.surfaceStyle!(padLine(line, Math.max(1, W - 1))));
     if (this.textSelection.active) {
       if (W !== this.paintedColumns || H !== this.paintedHeight
@@ -1788,7 +1830,7 @@ export class BottomInput {
       if(this.nativeScroll&&!this.alternateScreen)lines.push(...this.backgroundReadingRows(cols),...this.waitingOutputCard(cols),...preparationCard(this.generationProgress,cols));
       lines.push(...this.streamingPreviewRows(cols));
       lines.push(this.statusLine());
-      const tip = this.startedAt > 0 && this.rows() >= 20 ? waitingTip(Date.now() - this.startedAt) : null;
+      const tip = this.startedAt > 0 && this.rows() >= 20 ? waitingTip(Date.now() - this.startedAt, (slot, candidates) => this.h.modSites?.tip?.(slot, candidates)) : null;
       if (tip) {
         const style = this.h.statusStyle ?? ((s: string) => s);
         lines.push(...renderWaitingTip(tip, cols, style));
@@ -1832,7 +1874,7 @@ export class BottomInput {
       for (let index = this.slashIndex; index < suggestions.length && painted < cap; index++) {
         const choice = suggestions[index]!;
         const active = index === this.slashIndex;
-        const name = fitLine((active ? "› " : "  ") + "/" + choice.name, nameWidth);
+        const name = fitLine((active ? "› " : "  ") + ("replace" in choice ? "" : "/") + choice.name, nameWidth);
         const descriptions = wrapText(choice.description, Math.max(1, cols - nameWidth - 5), true);
         for (const [part, description] of descriptions.entries()) {
           if (painted >= cap) break;
@@ -2000,7 +2042,8 @@ export class BottomInput {
     const metric = this.h.statusMetric;
     const colored = !metric || !parts.length ? style(suffix)
       : style(compact ? " · " : " (") + metrics.map(([kind, text]) => metric(kind, text)).join(style(" · ")) + (compact ? "" : style(")"));
-    const row = fitLine(`  ${bullet} ${shimmerText(visible, this.frame)}${padding}${colored}`, columns - 1);
+    const custom = this.h.modSites?.turnDuration?.(plainText(label), this.startedAt ? Date.now() - this.startedAt : 0, columns);
+    const row = custom !== undefined ? fitLine(`  ${bullet} ${custom}`, columns - 1) : fitLine(`  ${bullet} ${shimmerText(visible, this.frame)}${padding}${colored}`, columns - 1);
     return this.h.rowStripe ? this.h.rowStripe(padLine(row, columns - 1), 1) : row;
   }
 
@@ -2532,6 +2575,7 @@ export class BottomInput {
         }
         if (link.href.startsWith("talos-activities:")) { this.h.onOpenActivityArchive?.(link.href); return; }
         if (link.href === "talos-tasks:open") { this.h.onShowPlan?.(); return; }
+        if (link.href.startsWith("talos-sidebar:toggle:")) { if (this.h.onSidebarToggle?.(link.href.slice("talos-sidebar:toggle:".length))) this.render(); return; }
         if (link.href.startsWith("talos-tasks:open:")) { this.h.onShowPlan?.(decodeURIComponent(link.href.slice("talos-tasks:open:".length))); return; }
         if (link.href === "talos-error:details") { this.showReview("errors"); return; }
         if (link.href === "talos-error:resume") {
@@ -2607,7 +2651,7 @@ export class BottomInput {
     if (!lay || this.overlay) return;
     const slashHit = this.slashRows.get(y - this.liveStartRow);
     if (slashHit !== undefined && this.slashChoices().length) {
-      this.slashIndex = slashHit; this.acceptSlash(true); return;
+      this.slashIndex = slashHit; this.acceptSlash(!("replace" in (this.slashChoices()[slashHit] ?? {}))); return;
     }
     if (lay.backToBottom && y - this.liveStartRow === lay.backToBottom.row
       && x >= lay.backToBottom.start && x <= lay.backToBottom.end) { this.jumpToBottom(); return; }
@@ -2670,6 +2714,11 @@ export class BottomInput {
     }).catch(()=>{});
   }
 
+  private promptChanged(origin: { kind: "history" | "clear" | "undo" | "app" } | { kind: "plugin"; name: string }): void {
+    if (this.composerSession !== "main" || this.workerVisible) return;
+    this.h.onPromptChange?.({ text: this.buffer, cursor: this.cursor, origin });
+  }
+
   private deleteWord(): void {
     const left = this.buffer.slice(0, this.cursor).replace(/\s*\S+\s*$/, "");
     this.buffer = left + this.buffer.slice(this.cursor);
@@ -2686,7 +2735,7 @@ export class BottomInput {
     if (next === null || next === this.buffer) return;
     this.buffer = next;
     this.cursor = next.length;
-    this.render();
+    this.render(); this.promptChanged({ kind: "app" });
   }
 
   restoreClearedDraft(): boolean {
@@ -2695,7 +2744,7 @@ export class BottomInput {
     this.clearedDraft = null;
     this.buffer = saved.buffer;
     this.cursor = Math.min(saved.cursor, saved.buffer.length);
-    this.render();
+    this.render(); this.promptChanged({ kind: "undo" });
     return true;
   }
 
@@ -2706,7 +2755,7 @@ export class BottomInput {
     this.histIdx = this.histIdx === -1 ? this.history.length - 1 : Math.max(0, this.histIdx - 1);
     this.buffer = this.history[this.histIdx] ?? "";
     this.cursor = this.buffer.length;
-    this.render();
+    this.render(); this.promptChanged({ kind: "history" });
   }
 
   private historyNext(): void {
@@ -2715,7 +2764,7 @@ export class BottomInput {
     if (this.histIdx >= this.history.length) { this.histIdx = -1; this.buffer = this.draft; }
     else this.buffer = this.history[this.histIdx] ?? "";
     this.cursor = this.buffer.length;
-    this.render();
+    this.render(); this.promptChanged({ kind: "history" });
   }
 
   private onCtrlC(): void {
@@ -2725,7 +2774,7 @@ export class BottomInput {
     if (this.ctrlCConfirmation?.action === action && Date.now() < this.ctrlCConfirmation.until) {
       this.cancelCtrlC();
       if (action === "stop") { this.stopRun(); this.render(); return; }
-      if (action === "clear") { this.clearedDraft = { buffer: this.buffer, cursor: this.cursor }; this.inputGeneration++; this.buffer = ""; this.cursor = 0; this.histIdx = -1; this.render(); return; }
+      if (action === "clear") { this.clearedDraft = { buffer: this.buffer, cursor: this.cursor }; this.inputGeneration++; this.buffer = ""; this.cursor = 0; this.histIdx = -1; this.render(); this.promptChanged({ kind: "clear" }); return; }
       if (this.workerVisible) { this.agentSessions!.returnToMain(); this.screen = null; this.render(); }
       else this.quit();
       return;
@@ -2742,8 +2791,15 @@ export class BottomInput {
     this.ctrlCConfirmation = null;
   }
 
-  private stopRun(restorePrompt = false): void {
+  stopTurn(source: "user" | "session" | "system"): boolean {
+    if (!this.running || this.workerVisible) return false;
+    this.stopRun(false, source); this.render();
+    return true;
+  }
+
+  private stopRun(restorePrompt = false, source: "user" | "session" | "system" = "user"): void {
     this.cancelCtrlC();
+    if (!this.workerVisible) this.h.onStop?.({ isTurnRunning: this.running, source, via: "terminal" });
     if (this.workerVisible) {
       const session = this.agentSessions!.session;
       this.composerQueue.paused = true;

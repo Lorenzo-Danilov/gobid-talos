@@ -31,11 +31,12 @@ test("permission mouse clicks target only the visible options and focus reports 
   stdin.emit("data", Buffer.from(`\x1b[<0;5;${top + 1}M`));
   await new Promise(resolve => setImmediate(resolve)); assert.equal(settled, false);
   const noRow = top + view.optionRows[1]!;
-  stdin.emit("data", Buffer.from(`\x1b[<0;5;${noRow}M`));
+  const noCol = (view.optionRanges[1] as { x0?: number }).x0 ?? 5;
+  stdin.emit("data", Buffer.from(`\x1b[<0;${noCol};${noRow}M`));
   stdin.emit("data", Buffer.from("\x1b[O\x1b[I"));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(settled, false); assert.equal(redrawn, 1);
-  stdin.emit("data", Buffer.from(`\x1b[<0;5;${noRow}M`));
+  stdin.emit("data", Buffer.from(`\x1b[<0;${noCol};${noRow}M`));
   assert.equal((await chosen)?.value, false);
   assert.equal(resumed, 1);
 });

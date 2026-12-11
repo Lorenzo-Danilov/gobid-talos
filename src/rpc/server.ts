@@ -21,7 +21,8 @@ import { libraryOf, type RpcLibrary } from "./library.js";
 import { sessionScratchpad } from "../core/session-temp.js";
 import type { TalosPermMode } from "../core/config.js";
 import type { ExtensionUi, RunMode } from "../extensions/types.js";
-import { expandFileMentions } from "../tui/file-mentions.js";
+import { expandFileMentionsWith } from "../tui/file-mentions.js";
+import { modMentionGate } from "../core/mod-native-events.js";
 import { listRpcCommands, parseSlashInput, prepareRpcCommand, RpcCommandError, type RpcCommandEntry, type RpcCommandSources, type RpcPreparedCommand } from "./slash-commands.js";
 
 
@@ -44,6 +45,7 @@ type RpcRequest =
   | { readonly id: string; readonly type: "usage" }
   | { readonly id: string; readonly type: "library" }
   | { readonly id: string; readonly type: "ui_response"; readonly requestId?: unknown; readonly value?: unknown }
+  | { readonly id: string; readonly type: "ui_pane_event"; readonly paneId?: unknown; readonly kind?: unknown; readonly key?: unknown; readonly value?: unknown }
   | { readonly id: string; readonly type: "rename"; readonly name?: unknown }
   | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown; readonly computerUse?: unknown }
   | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown }
@@ -84,7 +86,7 @@ export interface RpcProtocolInfo {
 export const RPC_PROTOCOL: RpcProtocolInfo = Object.freeze({
   name: "gobidgroup.talos-rpc",
   version: 12,
-  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "ui_response", "usage", "library", "configure", "permission", "model"]) as readonly string[],
+  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "ui_response", "ui_pane_event", "usage", "library", "configure", "permission", "model"]) as readonly string[],
   singleFlight: true,
 });
 
@@ -282,6 +284,16 @@ export function startRpc(
         emit(id, { type: "done" });
         return;
       }
+      case "ui_pane_event": {
+        const kind = req.kind;
+        if (typeof req.paneId !== "string" || !["press", "input", "select", "close"].includes(String(kind))) {
+          emit(id, { type: "error", message: "evento del pannello non valido", code: "RPC_BAD_PANE_EVENT" });
+          return;
+        }
+        void extensionUi.panes.event(req.paneId, kind as "press" | "input" | "select" | "close", typeof req.key === "string" ? req.key : "", req.value)
+          .then(() => emit(id, { type: "done" }), error => emit(id, { type: "error", message: (error as Error).message, code: "RPC_PANE" }));
+        return;
+      }
       case "library": {
         try {
           emit(id, { type: "library", ...currentLibrary() });
@@ -430,7 +442,7 @@ export function startRpc(
             return;
           }
           if (!shell && !slash) lastGoal = text;
-          let input = shell || slash ? text : expandFileMentions(text, turnAgent.config.cwd, turnAgent.fsRoots ?? []);
+          let input = shell || slash ? text : await expandFileMentionsWith(text, turnAgent.config.cwd, turnAgent.fsRoots ?? [], modMentionGate(turnAgent.tools.middleware, signal));
           if (shell) {
             const ran = await executeUserShell(turnAgent, shell.command, (event) => emit(id, event), signal);
             if (!ran) { emit(id, { type: "done" }); return; }

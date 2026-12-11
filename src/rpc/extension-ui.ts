@@ -1,4 +1,5 @@
 import type { ExtensionUi } from "../extensions/types.js";
+import { RpcModPanes, type RpcPaneEvent } from "./rpc-mod-pane.js";
 
 export type RpcUiRequest =
   | { readonly requestId: string; readonly kind: "confirm"; readonly title: string; readonly message: string; readonly permission?: boolean }
@@ -10,7 +11,8 @@ export type RpcUiEvent =
   | { readonly type: "ui_cancel"; readonly requestId: string }
   | { readonly type: "ui_notify"; readonly message: string; readonly level: "info" | "warn" | "error" }
   | { readonly type: "ui_status"; readonly key: string; readonly text: string }
-  | { readonly type: "ui_widget"; readonly key: string; readonly lines: readonly string[] };
+  | { readonly type: "ui_widget"; readonly key: string; readonly lines: readonly string[] }
+  | RpcPaneEvent;
 
 type RpcUiRequestBody = RpcUiRequest extends infer Request ? Request extends RpcUiRequest ? Omit<Request, "requestId"> : never : never;
 
@@ -33,7 +35,8 @@ export class RpcExtensionUi {
   private readonly pending = new Map<string, Pending>();
   private counter = 0;
 
-  constructor(private readonly send: (event: RpcUiEvent) => void) {}
+  readonly panes: RpcModPanes;
+  constructor(private readonly send: (event: RpcUiEvent) => void) { this.panes = new RpcModPanes(event => this.send(event)); }
 
   get pendingCount(): number {
     return this.pending.size;
@@ -71,6 +74,7 @@ export class RpcExtensionUi {
   }
 
   cancelAll(): void {
+    this.panes.closeAll();
     for (const requestId of [...this.pending.keys()]) this.settle(requestId, undefined, true);
   }
 
@@ -97,5 +101,6 @@ export class RpcExtensionUi {
     notify: (message, type) => this.send({ type: "ui_notify", message: clip(message), level: type ?? "info" }),
     setStatus: (key, text) => this.send({ type: "ui_status", key: clip(key, 120), text: clip(text, 300) }),
     setWidget: (key, lines) => this.send({ type: "ui_widget", key: clip(key, 120), lines: lines.slice(0, UI_WIDGET_LINES_MAX).map((line) => clip(line, 400)) }),
+    openPane: (pane) => this.panes.open(pane),
   };
 }

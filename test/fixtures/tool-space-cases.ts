@@ -32,6 +32,7 @@ export const TOOL_SPACE_CASES: readonly ToolSpaceCase[] = [
   { expect: "hook_create", query: { estensioni: 1, automazione: 1, scrittura: 1 }, text: "crea un hook su un evento" },
   { expect: "vault_request", query: { segreti: 1, utente: 1 }, text: "chiedi una password all'utente" },
   { expect: "vault_generate", query: { segreti: 1, scrittura: 1 }, text: "genera un token casuale" },
+  { expect: "vault_env_import", query: { segreti: 1, file: 1 }, text: "importa le variabili del file .env nel vault" },
   { expect: "schedule", query: { automazione: 1 }, text: "pianifica un prompt con cron" },
   { expect: "code_map", query: { codice: 1, ricerca: 1 }, text: "code map e wiki del codice" },
   { expect: "image_generate", query: { media: 1, scrittura: 1 }, text: "genera un'immagine" },

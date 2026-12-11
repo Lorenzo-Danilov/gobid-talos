@@ -4,7 +4,7 @@ import type { VisionLike } from "./long-term-context.js";
 
 export type GobidGroupMode = "off" | "sticky";
 export type GobidGroupPromptMode = "one-shot" | "sticky";
-export type GobidGroupTaskStatus = "pending" | "running" | "completed" | "failed";
+export type GobidGroupTaskStatus = "pending" | "running" | "completed" | "failed" | "suspended";
 
 export interface GobidGroupTask {
   readonly id: string;

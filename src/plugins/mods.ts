@@ -23,6 +23,15 @@ import { inspectEnvironmentDeclarations } from "./mod-environment-source.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { createModUi, LOCAL_MOD_EVENTS } from "./mod-ui.js";
+import { createModUiBasics } from "./mod-ui-basics.js";
+import { createModSessionExtra } from "./mod-session-extra.js";
+import { createModProcessChildren } from "./mod-process-children.js";
+import { createVcsCore } from "./mod-vcs.js";
+import { createModThemeAudio } from "./mod-theme-audio.js";
+import { warmConcurrency } from "../gobidgroup/kingdom.js";
+import { configuredTeamDepth } from "../gobidgroup/granular-kingdom.js";
+import { takeChild } from "../tools/mod-process-children.js";
+import { CC_TOOL_NAMES } from "../core/mod-native-events.js";
 import { resolveModUiElements } from "./mod-ui-tree.js";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { createModClock } from "./mod-clock.js";
@@ -48,9 +57,10 @@ async function inInvocation<T>(signal: AbortSignal, frame: string, fn: () => T |
 type Next = ((event: Data) => Promise<unknown>) & { signal: AbortSignal; origin: { plugin: string; tier: string }; budget: { ms: number; readonly remainingMs: number }; error?: Data; called?: boolean };
 type Handler = ($: Data, event: Data, next: Next) => unknown | Promise<unknown>;
 interface Registration { event: string; matcher: Data; handler: Handler; catcher?: Handler }
-const aliases: Record<string, string> = { bash: "Bash", read_file: "Read", write_file: "Write", edit_file: "Edit", agent: "Agent", skill_invoke: "Skill" };
+const aliases: Readonly<Record<string, string>> = CC_TOOL_NAMES;
 const events: Record<string, EventName> = { "tool.call": "tool_call", "prompt.submit": "before_agent_start", "turn.start": "turn_start", "turn.complete": "turn_end", "session.start": "session_start", "session.end": "session_shutdown" };
 const sharedLifecycle = new Set(["session.start", "session.end", "turn.start", "turn.complete", "prompt.submit"]);
+export const MOD_CLASSIC_EVENTS: readonly string[] = Object.keys(events);
 function freeze<T>(value: T): T { if (value && typeof value === "object" && !Object.isFrozen(value)) { Object.freeze(value); for (const child of Object.values(value)) freeze(child); } return value; }
 function unsupported(name: string): never { throw new Error(`Mod API non supportata da Talos: ${name}`); }
 export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi, options: Record<string, string>, dataDirectory: string,
@@ -181,6 +191,11 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
     api.on("session_start",(_payload,ctx)=>{above.ensure(ctx);});
     const current=api.currentContext?.();if(current)above.ensure(current);
   }
+  const uiBasics = new WeakMap<object, ReturnType<typeof createModUiBasics>>();
+  const uiBasicsFor = (ctx: ExtensionContext) => {
+    const known = uiBasics.get(ctx.ui); if (known) return known;
+    const created = createModUiBasics(plugin.name, ctx.ui, lifetime, ctx.mode === "tui" ? "terminal" : null); uiBasics.set(ctx.ui, created); return created;
+  };
   const makeApi = (ctx: ExtensionContext, raw = false): Data => {
     streamContext=ctx;
     const caller = hookToolContext.getStore();
@@ -211,7 +226,14 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
       if (result.isError || !result.structuredContent) throw new Error(result.output);
       return options.as === "bytes" ? { base64: result.structuredContent.base64 } : result.structuredContent.text;
     },
-      write: async (value: Data | string, text?: string) => { await invoke("write_file", { path: typeof value === "string" ? value : value.path, content: typeof value === "string" ? text : value.content }); },
+      write: async (value: Data | string, text?: string, condition?: Data) => {
+        if (condition !== undefined) throw new Error("fs.write condizionale (ifVersion) non supportato in Talos");
+        await invoke("write_file", { path: typeof value === "string" ? value : value.path, content: typeof value === "string" ? text : value.content }); },
+      remove: async (path: string, condition?: Data) => {
+        if (condition !== undefined) throw new Error("fs.remove condizionale (ifVersion) non supportato in Talos");
+        await invoke("file_change", { action: "remove", path }); },
+      rename: async (from: string, to: string) => { await invoke("file_change", { action: "rename", path: from, to }); },
+      copy: async (from: string, to: string) => { await invoke("file_change", { action: "copy", path: from, to }); },
       list: async (value: string) => {
         const result = await perform("list_dir", { path: value, structured: true }, ctx);
         if (result.isError || !result.structuredContent) throw new Error(result.output);
@@ -234,6 +256,18 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
         return result;
       } }),
     model: strict("model", { complete: async (value: Data) => JSON.parse(await invoke("model_complete", { ...value, paginate: false, max_tokens: value.maxTokens ?? value.max_tokens, timeout_ms: value.timeoutMs ?? value.timeout_ms })) as unknown,
+      stream: (value: Data) => {
+        let settle!: (result: unknown) => void, fail!: (error: unknown) => void;
+        const result = new Promise<unknown>((resolve, reject) => { settle = resolve; fail = reject; }); result.catch(() => {});
+        const stream = (async function* () {
+          try {
+            const answer = await (base.model as { complete(request: Data): Promise<Data> }).complete(value);
+            if (typeof answer?.text === "string" && answer.text) yield { text: answer.text };
+            settle(answer); return answer;
+          } catch (error) { fail(error); throw error; }
+        })();
+        return Object.assign(stream, { result });
+      },
       classify: async (text: string, labels: readonly string[], options: Data = {}) => { const result = JSON.parse(await invoke("model_classify", { text, labels, options })) as { label?: string }; return result.label; },
       fork: async (value: Data) => JSON.parse(await invoke("model_complete", { ...value, fork: true, paginate: false, max_tokens: value.maxTokens ?? value.max_tokens, timeout_ms: value.timeoutMs ?? value.timeout_ms })) as unknown }),
     mcp: strict("mcp", { connect: (server: string) => { if (!Object.hasOwn(plugin.mcp, server)) throw new Error("Server non dichiarato dal plugin"); return invoke("mcp_manage", { name: `plugin.${plugin.name}.${server}`, action: "connect" }); },
@@ -243,7 +277,21 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
         if (typeof name !== "string" || !name.trim()) throw new Error("Nome strumento MCP non valido");
         return invoke(`mcp__plugin.${plugin.name}.${server}__${name}`, typeof value === "string" ? args ?? {} : value.input as Data ?? {});
       } }),
-    process: strict("process", { spawn: (request: Data) => {
+    process: strict("process", { ...createModProcessChildren(async request => {
+      const current=contextFor(ctx);if(!current?.sessionId)throw new Error("Processo figlio senza sessione");
+      const owner=current.extensionContextFactory?.(lifetime)??current;
+      const childSignal=AbortSignal.any([lifetime,owner.signal]);
+      const registry=owner.tools?.middleware??api.middleware?.registry;if(!registry)throw new Error("Middleware processo non disponibile");
+      const result=await registry.withOrigin({plugin:plugin.name,tier},()=>invokeToolCall({type:"tool_call",id:"mod-process-open-"+randomUUID(),name:"process_open",input:{...request,timeoutMs:request.timeoutMs??0}},{...owner,signal:childSignal,retainedSignal:childSignal}));
+      if(result.isError)throw new Error(result.output);
+      return takeChild(JSON.parse(result.output).ticket,owner.sessionId!);
+    },lifetime),
+    hookEnv: async () => {
+      const cwd = contextFor(ctx)?.cwd ?? ctx.cwd;
+      return { CLAUDE_PROJECT_DIR: cwd, TALOS_PROJECT_DIR: cwd, CLAUDE_PLUGIN_ROOT: plugin.root, PLUGIN_ROOT: plugin.root, CLAUDE_PLUGIN_DATA: dataDirectory, PLUGIN_DATA: dataDirectory,
+        ...Object.fromEntries(Object.entries(options).map(([key, value]) => ["CLAUDE_PLUGIN_OPTION_" + key.toUpperCase(), value])) };
+    },
+    spawn: (request: Data) => {
       const current=contextFor(ctx);if(!current?.sessionId)throw new Error("Stream processo senza sessione");
       const owner=current.extensionContextFactory?.(lifetime)??current;
       const signal=AbortSignal.any([lifetime,owner.signal]);
@@ -276,8 +324,43 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
       const result = await perform("web_fetch", { url: typeof value === "string" ? value : value.url, structured: true,
         ...options, ...(options.timeoutMs !== undefined ? { timeout_ms: options.timeoutMs } : {}) }, ctx);
       if (!result.structuredContent) throw new Error(result.output); return result.structuredContent;
+    }, stream: (value: Data | string, init: Data = {}, streamOptions: Data = {}) => {
+      if (Object.keys(init).some(key => !["method", "headers", "body", "timeoutMs", "auth", "socketPath"].includes(key))) throw new Error("Opzioni http.stream non supportate");
+      if (Object.keys(streamOptions).some(key => !["as", "signal"].includes(key)) || streamOptions.as !== undefined && !["text", "bytes"].includes(String(streamOptions.as))) throw new Error("Opzioni di stream non valide");
+      return (async function* () {
+        const result = await perform("web_fetch", { url: typeof value === "string" ? value : value.url, structured: true, ...init,
+          ...(init.timeoutMs !== undefined ? { timeout_ms: init.timeoutMs } : {}) }, ctx, streamOptions.signal as AbortSignal | undefined);
+        if (!result.structuredContent) throw new Error(result.output);
+        const { text: body, ...response } = result.structuredContent as Data & { text?: string };
+        const content = typeof body === "string" ? body : "";
+        for (let index = 0; index < content.length; index += 8192) {
+          const piece = content.slice(index, index + 8192);
+          yield streamOptions.as === "bytes" ? { base64: Buffer.from(piece, "utf8").toString("base64") } : { text: piece };
+        }
+        return response;
+      })();
     } }),
-    agent: strict("agent", { register:async(spec:Data)=>{const result=JSON.parse(await invoke("agent_register",{spec}));if(result.deny)throw new Error(result.deny);return result;}, spawn:async(value:Data)=>JSON.parse(await invoke("mod_agent_spawn",value)), list:async()=>JSON.parse(await invoke("mod_agent_list",{})) }),
+    vcs: strict("vcs", Object.fromEntries((["detect", "diff", "isolate", "list", "status", "release"] as const).map(op => [op, async (input: Data = {}) =>
+      local("vcs." + op, input, ctx, final => createVcsCore({ cwd: () => contextFor(ctx)?.cwd ?? ctx.cwd, signal: lifetime,
+        allowRead: async path => { const found = JSON.parse(await invoke("file_stat", { path, resolve: true })) as Data; if (found.exists !== true) throw new Error("ENOENT: " + path); return String(found.realPath ?? path); },
+        runMutating: async (cwd, argv) => { const run = await perform("process_run", { argv, cwd }, ctx); if (!run.structuredContent) throw new Error(run.output); return run.structuredContent as { exitCode: number; stdout: string; stderr: string }; } })[op](final))]))),
+    wasm: strict("wasm", { compile: async (source: string | ArrayBuffer | ArrayBufferView) => {
+      if (typeof source === "string") {
+        const read = await perform("read_file", { path: source, structured: true, as: "bytes" }, ctx);
+        if (read.isError || typeof read.structuredContent?.base64 !== "string") throw new Error(read.output);
+        return WebAssembly.compile(Buffer.from(read.structuredContent.base64 as string, "base64"));
+      }
+      if (source instanceof ArrayBuffer) return WebAssembly.compile(source);
+      if (ArrayBuffer.isView(source)) return WebAssembly.compile(new Uint8Array(source.buffer, source.byteOffset, source.byteLength).slice());
+      throw new Error("wasm.compile richiede un percorso o dei byte");
+    } }),
+    agent: strict("agent", { call: async (value: Data) => {
+      if (!value || typeof value !== "object" || typeof value.tool !== "string" || !value.input || typeof value.input !== "object" || Array.isArray(value.input)) throw new Error("agent.call richiede tool e input");
+      const name = Object.entries(CC_TOOL_NAMES).find(([, alias]) => alias === value.tool)?.[0] ?? value.tool;
+      const result = await perform(name, value.input as Data, ctx);
+      return { result: result.structuredContent ?? result.output, text: result.output, ...(result.isError ? { isError: true } : {}) };
+    }, limits: async () => ({ concurrent: warmConcurrency(contextFor(ctx)?.env ?? process.env), depth: configuredTeamDepth(contextFor(ctx)?.env ?? process.env), isBackgroundEnabled: true }),
+      register:async(spec:Data)=>{const result=JSON.parse(await invoke("agent_register",{spec}));if(result.deny)throw new Error(result.deny);return result;}, spawn:async(value:Data)=>JSON.parse(await invoke("mod_agent_spawn",value)), list:async()=>JSON.parse(await invoke("mod_agent_list",{})) }),
     command: strict("command", { ...modUi.command, run: async (input: Data) => {
       const invocation = invocationSignal.getStore();
       if (invocation?.active && invocation.frames.size && input.defer !== true) throw new Error("command.run non può attendere dentro un hook attivo; accoda il comando da un callback indipendente");
@@ -296,14 +379,19 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
       },
       set: async (name: string, value: string | undefined) => { await invoke("environment_set", { name, ...(value !== undefined ? { value } : {}) }); },
     }),
-    ui: strict("ui", { ...modUi.forContext(ctx), notify: (value: string | Data) => ctx.ui.notify(typeof value === "string" ? value : String(value["text"] ?? value["message"])),
-      toast: (value: string) => ctx.ui.notify(value), status: (value: Data) => ctx.ui.setStatus(plugin.name, String(value["text"] ?? "")), log: (value: string) => ctx.ui.notify(value), ask: (value: Data) => ctx.ui.input(String(value["text"] ?? value["question"])) }),
+    ui: strict("ui", { ...modUi.forContext(ctx), ...uiBasicsFor(ctx) }),
     session: strict("session", { append: async (value: Data) => JSON.parse(await invoke("session_append", value)), ...createModSession(ctx, () => hookToolContext.getStore() ?? ctx.createToolContext?.(lifetime), stateSession, async options=>{
       const plain=createModSession(ctx,()=>contextFor(ctx),stateSession).usage({breakdown:"summary",...(options.columns!==undefined?{columns:options.columns}:{})});
       const result=JSON.parse(await invoke("session_count",{...(options.columns!==undefined?{columns:options.columns}:{})}));
       if(!plain||typeof plain!=="object"||!("context" in plain))throw new Error("Riepilogo della sessione non disponibile");
       return {...plain,context:{...plain.context,breakdown:{...result.breakdown,apiUsage:plain.context.breakdown?.apiUsage??null}}};
-    }), authorize: async () => JSON.parse(await invoke("session_authorize", {})) }),
+    }), authorize: async () => JSON.parse(await invoke("session_authorize", {})),
+      ...createModSessionExtra({ plugin: plugin.name, api, ctx, current: () => hookToolContext.getStore() ?? ctx.createToolContext?.(lifetime), sessionId: stateSession, invoke, lifetime }) }),
+    turn: strict("turn", { abort: async (input: Data = {}) => {
+      if (Object.keys(input).some(key => key !== "turnId") || input.turnId !== undefined && typeof input.turnId !== "string") throw new Error("Argomenti turn.abort non validi");
+      if (!ctx.abortTurn) throw new Error("Interruzione del turno non disponibile nell'host");
+      ctx.abortTurn("session");
+    } }),
     prompt: strict("prompt", { compose:async (facts:Data={})=>{
       if(Object.keys(facts).some(key=>!["model","promptModel","surfaces","tools"].includes(key)))throw new Error("Fatti prompt.compose non validi");
       if(facts.model!==undefined&&typeof facts.model!=="string"||facts.promptModel!==undefined&&typeof facts.promptModel!=="string"||facts.surfaces!==undefined&&(!Array.isArray(facts.surfaces)||facts.surfaces.some(s=>typeof s!=="string"))||facts.tools!==undefined&&!Array.isArray(facts.tools))throw new Error("Fatti prompt.compose non validi");
@@ -317,6 +405,10 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
     } }),
     store: strict("store", store),
     clock: strict("clock", clock),
+    ...(() => { const themeAudio = createModThemeAudio({ ctx, pluginRoot: plugin.root, env: () => contextFor(ctx)?.env ?? process.env, lifetime,
+      run: async (argv, signal) => { const result = await perform("process_run", { argv: [...argv], timeoutMs: 600000 }, ctx, signal);
+        if (!result.structuredContent) throw new Error(result.output); return result.structuredContent as { exitCode: number; stderr: string }; } });
+      return { theme: strict("theme", themeAudio.theme), audio: strict("audio", themeAudio.audio) }; })(),
   }, async (event, input, core) => {
     try {
     let storeValue: unknown, storeRead = false;

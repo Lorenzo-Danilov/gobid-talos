@@ -31,7 +31,7 @@ export const gobidgroupStatusTool: Tool = {
       const rows = selected.flatMap((castle) => castle.tasks.filter((task) => !ctx.planTasks?.length
         || castle.slug !== ctx.planCastle || ctx.planTasks.includes(task.id)).map((task) => ({ castle, task })));
       if (taskId && !rows.some(({ task }) => task.id === taskId)) throw new Error(`attivita non trovata: ${slug}/${taskId}`);
-      const counts = { pending: 0, running: 0, completed: 0, failed: 0 };
+      const counts = { pending: 0, running: 0, completed: 0, failed: 0, suspended: 0 };
       for (const { task } of rows) counts[task.status] += 1;
       const withoutEvidence = rows.filter(({ task }) => task.status === "completed" && !hasTaskEvidence(task));
       const dependencies = new Map(selected.map((castle) => [castle.slug, planBlockers(castles, castle.slug)]));
@@ -80,7 +80,8 @@ export const gobidgroupStatusTool: Tool = {
         matching_tasks: matching.length,
         next_offset: offset + page.length < matching.length ? offset + page.length : null,
         guidance: !rows.length ? "Nessun piano. Per lavori con piu' passi usa gobidgroup_plan; per richieste semplici procedi direttamente."
-          : "Conserva il piano: gobidgroup_addtasks aggiunge passi, gobidgroup_note salva decisioni. "
+          : "Conserva il piano: una lista per lavoro; un nuovo lavoro va in una lista nuova (gobidgroup_plan con group nuovo, after per metterla in coda), "
+            + "gobidgroup_addtasks solo per passi dello stesso lavoro aperto, gobidgroup_note salva decisioni. "
             + "Avvia/riprendi con gobidgroup_mark status=running, chiudi con completed e prove concrete. "
             + "Le prove sono registrazioni da verificare, non una certificazione. Per dettagli omessi usa recall.",
       };

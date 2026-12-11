@@ -1,5 +1,6 @@
 import { ProjectVault, VAULT_ENV_SCHEMA, VaultOutputFilter, vaultDotenv, vaultProcessBindings } from "../core/project-vault.js";
 import { vaultGenerateTool, vaultListTool, vaultRequestTool } from "./vault.js";
+import { vaultEnvImportTool } from "./vault-env-import.js";
 import {hookToolContext} from "../hooks/tool-context.js";
 import { pageText } from "./html-text.js";
 import {readBoundedBinary} from './bounded-binary.js';
@@ -25,7 +26,7 @@ import {normalizeFsPath, expandHomePath, resolveFsPath} from "../core/fs-path.js
 import { basename, join, dirname, resolve, relative, isAbsolute, sep, extname } from "node:path";
 import { invokeToolCall } from "../core/tool-executor.js";
 import type { HostFilePolicy, Tool, ToolContext, ToolDef, ToolHandlerOutput } from "../core/types.js";
-import { containsSecret, maskSecretFile, redactSecrets, secretFileKind, secretMaskEnabled, secretMaskingOn, type SecretFileKind } from "../core/secrets.js";
+import { containsSecret, liveSecretValues, maskSecretFile, secretShape, redactSecrets, secretFileKind, secretMaskEnabled, secretMaskingOn, type SecretFileKind } from "../core/secrets.js";
 import { formatSessionHits, searchSessions } from "../gobidgroup/session-search.js";
 import { goalHistory } from "../gobidgroup/context-fabric.js";
 import { formatUserProfile, forgetUserFact, readUserProfile, rememberUserFact } from "../gobidgroup/user-profile.js";
@@ -63,7 +64,7 @@ import { createCodeSearchTool, createMermaidRenderTool } from "./code-search-too
 import { toolSpaceTools } from "./tool-space-tools.js";
 import { skillCreateTool } from "./skill-tools.js";
 export { askUserTool } from "./ask-user.js";
-import { hasTaskEvidence, isConcreteTaskEvidence, planBlockers, sameCastlePlan, taskTitles } from "../gobidgroup/plan-progress.js";
+import { freshGroupSlug, hasTaskEvidence, isCastleDone, isConcreteTaskEvidence, planBlockers, sameCastlePlan, taskTitles } from "../gobidgroup/plan-progress.js";
 import { fileActor, formatFileConflicts, type FileLease, type FilePresence } from "../core/file-coordination.js";
 import { isNoMatchExit } from "./search-exit.js";
 
@@ -255,10 +256,10 @@ export const bashTool: Tool = {
       ? Math.min(3_600_000, Math.max(1_000, Math.round(requestedTimeout * 1000)))
       : bashTimeout();
     const vault = new ProjectVault(ctx.cwd, ctx.env ?? process.env);
-    const vaultValues = vault.redactions();
+    const live = liveSecretValues(ctx);
     const bindings = input["vault_env"] === undefined ? {} : vaultProcessBindings(vault.resolve(input["vault_env"]));
     return runBashSpawn(command, ctx, {
-      vaultValues, vaultEnvironment:bindings,
+      vaultValues:live.vault, secretValues:live.other, vaultEnvironment:bindings,
       unsandboxed: input["unsandboxed"] === true,
       structured: input["structured"] === true,
       background: input["background"] === true,
@@ -291,7 +292,7 @@ export function spawnFailure(error: unknown, shell: string): string {
 async function runBashSpawn(
   command: string,
   ctx: ToolContext,
-  options: { readonly structured?: boolean; readonly unsandboxed?: boolean; readonly background: boolean; readonly timeoutMs: number; readonly yieldMs: number; readonly shell?: string; readonly backgroundTimeoutMs: number; readonly description?: string; readonly vaultValues?: readonly string[]; readonly vaultEnvironment?: Readonly<Record<string,string>> },
+  options: { readonly structured?: boolean; readonly unsandboxed?: boolean; readonly background: boolean; readonly timeoutMs: number; readonly yieldMs: number; readonly shell?: string; readonly backgroundTimeoutMs: number; readonly description?: string; readonly vaultValues?: readonly string[]; readonly secretValues?: readonly string[]; readonly vaultEnvironment?: Readonly<Record<string,string>> },
 ): Promise<string | ToolHandlerOutput> {
   ctx.signal.throwIfAborted();
   const mgr = backgroundManager;
@@ -370,9 +371,10 @@ async function runBashSpawn(
     child.stdout?.setEncoding("utf8");
     child.stderr?.setEncoding("utf8");
     const filters = {stdout:new VaultOutputFilter(options.vaultValues ?? []),stderr:new VaultOutputFilter(options.vaultValues ?? [])};
+    const shapes = {stdout:new VaultOutputFilter(options.secretValues ?? [],secretShape),stderr:new VaultOutputFilter(options.secretValues ?? [],secretShape)};
     let stderrSeen = false;
     const outputChunk = (stream:"stdout"|"stderr", raw:string, final=false):void => {
-      const text = filters[stream].push(raw,final);
+      const text = shapes[stream].push(filters[stream].push(raw,final),final);
       if (!text) return;
       if (stream === "stderr" && text.trim()) stderrSeen = true;
       mgr.appendOutput(task.id,text);
@@ -515,6 +517,7 @@ export const bashOutputTool: Tool = {
     const limit = t.detached ? `\nLimite background: ${t.backgroundTimeoutMs ? `${t.backgroundTimeoutMs / 1000}s` : "nessuno"}${t.deadlineAt && t.status === "running" ? ` · scade ${new Date(t.deadlineAt).toISOString()}` : ""}` : "";
     const head = `${t.id} [${t.status}${t.exitCode != null ? ` · uscita ${t.exitCode}` : ""}] ${t.command}${reason}${limit}`;
     const output = `${head}\n${clamp(t.output) || "(nessun output)"}${still}`;
+    if (t.status !== "running") mgr.acknowledgeCompletion(t.id);
     return t.status === "failed" || t.status === "killed" ? toolError(output) : output;
   },
 };
@@ -1747,14 +1750,17 @@ export const gobidgroupPlanTool: Tool = {
     + "compaiono sulla board mentre lavori. Se stai eseguendo un nodo di un piano a rami, questi sono i "
     + "passaggi DI QUEL NODO — il percorso lungo sta un livello sopra e non si tocca da qui. " +
     "Usalo per pianificare i passi reali invece dei task default. Ogni voce di `tasks` diventa una attivita T01, T02, ... " +
-    "Per piu' workstream crea PIU' gruppi chiamandolo con `group` diversi (piano multi-gruppo). " +
-    "Poi completa ogni attivita completata con gobidgroup_mark. Usa gobidgroup_status per riprendere; " +
-    "gobidgroup_addtasks aggiunge passi senza perdere progressi. Ridefinire un piano diverso richiede replace=true.",
+    "Ogni lavoro ha la SUA lista: per una nuova richiesta o un nuovo workstream crea un altro gruppo con un `group` nuovo, " +
+    "non allungare una lista esistente. Puoi preparare in anticipo piu' liste future in ordine: ognuna con `after` " +
+    "sullo slug della precedente parte quando quella e' completa. Senza `group`, se esiste gia' una lista diversa " +
+    "ne viene creata una nuova con slug ricavato dal titolo. " +
+    "Poi completa ogni attivita con gobidgroup_mark. Usa gobidgroup_status per riprendere; " +
+    "gobidgroup_addtasks serve solo per passi scoperti DENTRO lo stesso lavoro ancora aperto. Ridefinire un piano diverso richiede replace=true.",
   schema: {
     type: "object",
     properties: {
-      group: { type: "string", description: "slug del gruppo (default \"master\"); slug diversi = gruppi diversi" },
-      title: { type: "string", description: "Titolo del gruppo (sintesi del workstream)" },
+      group: { type: "string", description: "slug della lista (default \"master\"); slug nuovo = lista nuova" },
+      title: { type: "string", description: "Titolo della lista (sintesi del lavoro)" },
       tasks: {
         type: "array",
         minItems: 1,
@@ -1775,15 +1781,20 @@ export const gobidgroupPlanTool: Tool = {
     const tasks = taskTitles(input["tasks"]);
     const store = GobidGroupPlanStore.open(ctx.sessionDir, sid, { strict: true });
     if (ctx.planCastle) return { output: "il piano assegnato va conservato: usa gobidgroup_status, gobidgroup_mark e gobidgroup_note; chiedi al coordinatore di ridefinirlo", isError: true };
-    const slug = String(input["group"] ?? input["castle"] ?? ctx.kingdom?.self ?? "master").trim() || "master";
+    const requested = input["group"] ?? input["castle"] ?? ctx.kingdom?.self;
     const after = typeof input["after"] === "string" ? (input["after"] as string) : undefined;
     const title = String(input["title"] ?? "");
+    const defaultSlug = String(requested ?? "master").trim() || "master";
+    const defaultCastle = store.castle(defaultSlug);
+    const newList = requested === undefined && input["replace"] !== true && defaultCastle !== undefined
+      && !sameCastlePlan(defaultCastle, title, tasks, after);
+    const slug = newList ? freshGroupSlug(title || tasks[0]!, store.castles().map((castle) => castle.slug)) : defaultSlug;
     const existing = store.castle(slug);
     if (existing && sameCastlePlan(existing, title, tasks, after)) {
       return `piano [${slug}] gia' presente: stati, note e prove conservati. Usa gobidgroup_status per riprendere.`;
     }
     if (existing && input["replace"] !== true) {
-      return { output: `piano [${slug}] conservato: usa gobidgroup_addtasks per aggiungere passi, un altro group per un nuovo lavoro, oppure replace=true per ridefinirlo.`, isError: true };
+      return { output: `lista [${slug}] conservata: per un nuovo lavoro crea un'altra lista con un group nuovo (after="${slug}" per farla partire dopo), gobidgroup_addtasks solo per passi dello stesso lavoro, oppure replace=true per ridefinirla.`, isError: true };
     }
     const proposal = { slug, after: after?.trim(), tasks: [] };
     const candidate = { ...proposal, title, maskTarget: "0x0000", custom: true as const };
@@ -1873,13 +1884,15 @@ export const gobidgroupSkillTool: Tool = {
 export const gobidgroupAddRoomsTool: Tool = {
   name: "gobidgroup_addtasks",
   description:
-    "Aggiunge nuove attivita (pending) a un gruppo esistente senza toccare quelle gia' completate. " +
-    "I bit proseguono dopo l'ultimo e MASK_TARGET si estende. Stessi token inline di gobidgroup_plan (@skill,@file,@w,@compact).",
+    "Aggiunge passi (pending) a una lista ancora aperta, quando emergono DENTRO lo stesso lavoro, senza toccare quelli completati. " +
+    "Una nuova richiesta o un nuovo lavoro va in una lista nuova con gobidgroup_plan e un group nuovo (after per metterla in coda), non qui. " +
+    "Una lista gia' completa si riapre solo con reopen=true. Stessi token inline di gobidgroup_plan (@skill,@file,@w,@compact).",
   schema: {
     type: "object",
     properties: {
       group: { type: "string", description: "slug del gruppo (default \"master\")" },
       tasks: { type: "array", items: { type: "string" }, description: "nuove attivita in ordine" },
+      reopen: { type: "boolean", description: "riapre una lista gia' completa; di norma crea invece una lista nuova" },
     },
     required: ["tasks"],
   },
@@ -1892,6 +1905,9 @@ export const gobidgroupAddRoomsTool: Tool = {
     const current = store.castle(slug);
     if (!current) return { output: `gruppo non trovato: ${slug}`, isError: true };
     if (ctx.planCastle) return { output: "chiedi al coordinatore di estendere il piano condiviso; il tuo mandato copre le attivita gia' assegnate", isError: true };
+    if (isCastleDone(current) && input["reopen"] !== true) {
+      return { output: `la lista [${slug}] e' completa: per il nuovo lavoro crea un'altra lista con gobidgroup_plan (group nuovo, after="${slug}" se deve seguirla). reopen=true solo se manca davvero un passo di quel lavoro.`, isError: true };
+    }
     const tasks = taskTitles(input["tasks"], 16 - current.tasks.length);
     const added = store.addTasks(slug, tasks);
     if (!added.length) return `gruppo non trovato o limite attivita raggiunto: ${slug}`;
@@ -2006,7 +2022,7 @@ async function resolveFileBodies(cwd: string, files: readonly string[], fsRoots?
 export const gobidgroupMarkTool: Tool = {
   name: "gobidgroup_mark",
   description:
-    "Aggiorna una attivita: running avvia/riprende, completed conclude, failed registra un blocco, pending rimette in attesa. " +
+    "Aggiorna una attivita: running avvia/riprende, completed conclude, failed registra un errore da riprovare, suspended sospende per un motivo tecnico concreto (con evidence: motivo e cosa serve per riprendere), pending rimette in attesa. " +
     "Un solo running per gruppo; le dipendenze after devono essere concluse. Riaprire richiede nuove prove. " +
     "Per completed devi allegare evidence concreta (file modificati, test/comando e risultato osservato). " +
     "Indica la attivita per id (es. \"T02\") o numero bit (0-based), e il `group` se non e' \"master\". Richiede un piano creato con gobidgroup_plan. " +
@@ -2016,8 +2032,8 @@ export const gobidgroupMarkTool: Tool = {
     properties: {
       group: { type: "string", description: "slug del gruppo (default \"master\")" },
       task: { type: "string", description: "id attivita (T01) o numero bit (0-based)" },
-      status: { type: "string", enum: ["pending", "running", "completed", "failed"], description: "default: completed" },
-      evidence: { type: "string", description: "Prova concreta: file/path, test o comando eseguito e relativo risultato. Obbligatoria per completed." },
+      status: { type: "string", enum: ["pending", "running", "completed", "failed", "suspended"], description: "default: completed" },
+      evidence: { type: "string", description: "Prova concreta: file/path, test o comando eseguito e relativo risultato. Obbligatoria per completed; per suspended indica il motivo tecnico e cosa serve per riprendere." },
       next: { type: "string", description: "Con status=completed: id dell'attivita da avviare subito dopo (running), nella stessa chiamata" },
     },
     required: ["task"],
@@ -2028,8 +2044,8 @@ export const gobidgroupMarkTool: Tool = {
     const store = GobidGroupPlanStore.open(ctx.sessionDir, sid, { strict: true });
     if (!store.hasAny()) return "nessun gruppo pianificato: usa prima gobidgroup_plan";
     const st = String(input["status"] ?? "completed") as PlanTaskStatus;
-    const valid: PlanTaskStatus[] = ["pending", "running", "completed", "failed"];
-    if (!valid.includes(st)) return { output: "errore: status deve essere pending, running, completed o failed", isError: true };
+    const valid: PlanTaskStatus[] = ["pending", "running", "completed", "failed", "suspended"];
+    if (!valid.includes(st)) return { output: "errore: status deve essere pending, running, completed, failed o suspended", isError: true };
     const slug = String(input["group"] ?? input["castle"] ?? ctx.planCastle ?? ctx.kingdom?.self ?? "master").trim() || "master";
     const taskRef = String(input["task"] ?? "");
     const evidence = String(input["evidence"] ?? "").trim();
@@ -2050,6 +2066,9 @@ export const gobidgroupMarkTool: Tool = {
     }
     if (st === "completed" && !isConcreteTaskEvidence(evidence) && !hasTaskEvidence(existing)) {
       return "attivita NON completata: `evidence` obbligatoria e concreta (indica file/path, test/comando e risultato osservato)";
+    }
+    if (st === "suspended" && evidence.length < 12) {
+      return { output: "attivita NON sospesa: `evidence` obbligatoria con il motivo tecnico concreto e cio' che serve per riprenderla", isError: true };
     }
     const hit = store.mark(slug, taskRef, st, evidence || undefined);
     if (!hit) return `attivita non trovata: ${slug}/${taskRef}`;
@@ -2548,7 +2567,7 @@ export const workQueueTool: Tool = {
 };
 
 const legacyBuiltinTools: readonly Tool[] = [
-  vaultListTool, vaultRequestTool, vaultGenerateTool,
+  vaultListTool, vaultRequestTool, vaultGenerateTool, vaultEnvImportTool,
   agentTool,
   sendMessageTool,
   listAgentsTool,

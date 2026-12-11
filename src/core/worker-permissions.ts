@@ -2,6 +2,8 @@ import type { TalosBypassLevel, TalosPermMode } from "./config.js";
 import { bypassAccepts } from "./permission-policy.js";
 import type { ToolContext } from "./types.js";
 import type { PermissionDecision } from "./permission-review.js";
+import { hookToolContext } from "../hooks/tool-context.js";
+import { judgeWithMods } from "./mod-native-events.js";
 
 const edits = new Set(["write_file", "edit_file", "skill_create"]);
 const mandatory = new Set(["permission_rule_ask", "hook_permission_request", "sandbox_escape"]);
@@ -25,7 +27,8 @@ export function workerConfirmation(input: {
     if (mode === "bypassPermissions" && bypassAccepts(input.bypassLevel?.(), action)) return true;
     if (!mustAsk && mode === "acceptEdits" && edits.has(action)) return true;
     if (!mustAsk && mode === "auto" && input.review) {
-      const decision = await input.review(action, detail, signal);
+      const caller = hookToolContext.getStore();
+      const decision = await judgeWithMods(caller?.tools?.middleware, caller?.currentToolCall?.(), signal, () => input.review!(action, detail, signal));
       if (signal.aborted) return false;
       if (input.mode() !== mode) return confirm(action, detail, signal);
       if (decision.decision === "allow") return true;

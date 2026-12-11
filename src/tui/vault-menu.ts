@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { ProjectVault, vaultName } from "../core/project-vault.js";
+import { describeVaultSource, type VaultEntry } from "../core/vault-env-links.js";
 import type { TuiTheme } from "./branding.js";
 import type { InputControl } from "./repl.js";
 import { selectOption } from "./selector.js";
@@ -13,6 +14,15 @@ export interface VaultMenuOptions {
   readonly signal:AbortSignal;
   readonly terminalColumns:()=>number;
   readonly ctl:Pick<InputControl,"pause"|"resume"|"write"|"setOverlay"|"promptInput">;
+}
+
+export function vaultEntryDetail(entry:VaultEntry|undefined,cwd:string):string {
+  if(entry?.category!=="env")return tr("Valore protetto · aggiorna, elimina o scopri come usarlo","Protected value · update, delete or learn how to use it");
+  const source=describeVaultSource(entry.source,cwd);
+  if(!source)return tr("Variabile env · copia fissa, valore nascosto","Env variable · fixed copy, value hidden");
+  return entry.live
+    ?tr("Variabile env · collegata a {source}, sempre aggiornata","Env variable · linked to {source}, always up to date",{source})
+    :tr("Variabile env · {source} non fornisce un valore: si usa l'ultima copia","Env variable · {source} provides no value: the last copy is used",{source});
 }
 
 export async function showVaultMenu(opts:VaultMenuOptions,choose=selectOption):Promise<void> {
@@ -67,7 +77,8 @@ export async function showVaultMenu(opts:VaultMenuOptions,choose=selectOption):P
   };
   while(!opts.signal.aborted) {
     let names:string[];
-    try {names=store.names();} catch {
+    let entries=new Map<string,VaultEntry>();
+    try {names=store.names();entries=new Map(store.entries().map(entry=>[entry.name,entry]));} catch {
       await message(tr("Vault non disponibile","Vault unavailable"),tr("Non è possibile aprire l’archivio privato di questo progetto. Controlla i permessi locali e riprova.","The private store for this project could not be opened. Check local permissions and retry."));return;
     }
     const picked=await choose({...common,title:`Vault · ${project}`,filterable:true,
@@ -75,7 +86,7 @@ export async function showVaultMenu(opts:VaultMenuOptions,choose=selectOption):P
       hint:notice||(names.length?tr("Password, credenziali e altri valori del progetto. I contenuti restano nascosti.","Project passwords, credentials and other values. Contents stay hidden."):tr("Salva password, token o qualsiasi valore. Scegli Aggiungi segreto per iniziare.","Store passwords, tokens or any value. Choose Add secret to start.")),
       options:[
         {key:"add",label:tr("[ Aggiungi segreto ]","[ Add secret ]"),detail:tr("Password, API key, token o altri valori · 3 passaggi guidati","Passwords, API keys, tokens or other values · 3 guided steps"),value:"\0add",alwaysVisible:true,tone:"action" as const},
-        ...names.map(name=>({key:name,label:name,detail:tr("Valore protetto · aggiorna, elimina o scopri come usarlo","Protected value · update, delete or learn how to use it"),value:name})),
+        ...names.map(name=>({key:name,label:name,detail:vaultEntryDetail(entries.get(name),opts.cwd),value:name})),
         {key:"help",label:tr("Come funziona","How it works"),detail:tr("Usa le variabili nei comandi e nei file .env senza incollarle in chat","Use variables in commands and .env files without pasting them into chat"),value:"\0help",alwaysVisible:true},
       ]});
     if(!picked||opts.signal.aborted)return;

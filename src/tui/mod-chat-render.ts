@@ -10,7 +10,7 @@ import {oneLine,plainText} from './terminal-text.js';
 import {ModToolGroup,type ToolGroupSite} from './mod-tool-group.js';
 
 type Data=Record<string,unknown>;
-export interface ChatDrawing {event:AgentEvent;display?:string;tree?:ModUiChild;groupTitle?:string}
+export interface ChatDrawing {event:AgentEvent;display?:string;tree?:ModUiChild;groupTitle?:string;props?:Data}
 const wrappers=new Set(['execute','tool_invoke','run_program','bash_output']);
 export class ModChatRender {
   private tail=Promise.resolve();
@@ -104,11 +104,11 @@ export class ModChatRender {
       return {title:drawing.display??(drawing.event.type==='status'?drawing.event.label:text),...(drawing.tree?{tree:drawing.tree}:{})};
     }catch(error){this.options.signal.throwIfAborted();if(!this.options.alive())throw error;return {title:text};}
   }
-  async renderSite(site:{component:string;requestId:string;props:Data}):Promise<ChatDrawing>{
+  async renderSite(site:{component:string;requestId:string;props:Data},onlyPlugin?:string):Promise<ChatDrawing>{
     const event={type:'status' as const,label:typeof site.props.text==='string'?site.props.text:''};
-    try{return await this.draw(event,site);}catch{return {event};}
+    try{return await this.draw(event,site,false,onlyPlugin);}catch{return {event};}
   }
-  private async draw(event:AgentEvent,requested?:{component:string;requestId:string;props:Data},interactive=false):Promise<ChatDrawing>{
+  private async draw(event:AgentEvent,requested?:{component:string;requestId:string;props:Data},interactive=false,onlyPlugin?:string):Promise<ChatDrawing>{
     const site=requested??this.site(event),o=this.options;
     if(!site||!o.registry.matches('ui.render',{surface:'terminal',...site})||o.signal.aborted)return {event};
     const ref=randomUUID(),input={surface:'terminal',...site,viewport:{columns:o.columns(),rows:process.stdout.rows||24,isFullscreen:false}};
@@ -120,7 +120,7 @@ export class ModChatRender {
       if(props.text!==undefined&&(typeof props.text!=='string'||props.text.length>256000||/[\x00-\x08\x0b-\x1f\x7f]/.test(props.text)))throw Error('Testo grafico non valido');
       for(const [key,value] of pinned)if(JSON.stringify(props[key])!==value)throw Error('Identità della riga immutabile');
       return {type:'engine',ref};
-    },{signal:o.signal});
+    },{signal:o.signal,...(onlyPlugin?{onlyPlugin}:{})});
     const context=o.context(),tree=await(context?hookToolContext.run(context,run):run()) as ModUiChild;
     if(tree&&typeof tree==='object'&&!Array.isArray(tree)&&(tree as ModUiElement).type==='engine'){
       if((tree as unknown as Data).ref!==ref)throw Error('Riferimento grafico scaduto');
@@ -129,9 +129,9 @@ export class ModChatRender {
       if(typeof props.text==='string'){
         if(event.type==='text')return {event:{...event,delta:props.text}};
         if(event.type==='user_message')return {event:{...event,text:props.text}};
-        if(event.type==='status')return {event:{...event,label:props.text}};
+        if(event.type==='status')return {event:{...event,label:props.text},props};
       }
-      return {event};
+      return {event,props};
     }
     let count=0,controls=false;
     const check=(child:ModUiChild,depth=0):void=>{

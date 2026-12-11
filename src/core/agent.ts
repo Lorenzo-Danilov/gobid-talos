@@ -102,6 +102,8 @@ import { checkpointTasks, completedWaypoints, compactionCheckpoint } from "./com
 import { pendingText, type UserInbox } from "./user-inbox.js";
 import { completeWithSteering } from "./interruptible-completion.js";
 import { reviewContinuation } from "./continuation-review.js";
+import { PlanWakeTracker, planWakeContext } from "./plan-wake.js";
+import { gateCompaction, offerTools, receiveWithMods, runTurnStep } from "./mod-native-events.js";
 import { maintainSessionStorage, protectSessionStorage } from "./storage-retention.js";
 import type { ScoreWeights, TierThresholds } from "../gobidgroup/context-scorer.js";
 import { TunerBaselineStore } from "../gobidgroup/tuner-baseline-store.js";
@@ -407,7 +409,10 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   const text = typeof userInput === "string" ? userInput
     : userInput.filter((part) => part.type === "text").map((part) => part.text).join(" ");
   channel?.update({ state: "busy", task: text });
-  if (channel) backgroundManager.setCompletionChannel(deps.session.id, report => Boolean(channel.notify("shell", report)));
+  if (channel) backgroundManager.setCompletionChannel(deps.session.id, report => {
+    const message = channel.notify("shell", report);
+    return message ? () => channel.acknowledge(message.id) : false;
+  });
   const timing = new RunTiming(deps.config.sessionDir, deps.session.id, deps.env ?? process.env);
   const releaseStorage = protectSessionStorage(deps.config.sessionDir,
     [deps.session.id, deps.config.roomStoreId, deps.config.planStoreId].filter((value): value is string => Boolean(value)), deps.env ?? process.env, deps.config.cwd);
@@ -880,7 +885,11 @@ async function runAgentLoop(
     if (deps.workspaceSession && receivedPeerMessages.size < 16) {
       for (const message of deps.workspaceSession.pending(Math.min(4, 16 - receivedPeerMessages.size))) {
         if (!receivedPeerMessages.has(message.id)) {
-          const parts=[{type:"text" as const,text:workspaceMessageText(message)}];
+          const received = await receiveWithMods(tools.middleware, { origin: { kind: message.kind === "agent" ? "task-notification" : "peer-send-message" },
+            text: workspaceMessageText(message), ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal);
+          receivedPeerMessages.add(message.id);
+          if (received === null) { try { deps.workspaceSession.acknowledge(message.id); } catch { } continue; }
+          const parts=[{type:"text" as const,text:received}];
           await append(message.kind==='agent'?promptMessage(parts,{kind:'system'},true):{role:'user',content:parts});
           receivedPeerMessages.add(message.id);
           peerArrivals++;
@@ -942,7 +951,7 @@ async function runAgentLoop(
   };
   let transientGuardContext = "";
   let stepDirective: StepDirective | null = null;
-  let planCompletionRepairs = 0;
+  const planWake = new PlanWakeTracker(completionRepairCap);
   let planTouchedThisRun = false;
   let delegationObserved = false;
   let reviewedFailedTeam = "";
@@ -964,6 +973,7 @@ async function runAgentLoop(
       ].filter(Boolean),
     ),
   ].slice(0, MAX_COMPACTION_ANCHORS);
+  const runStartedAt = Date.now().toString(36);
   for (let turn = 0; ; turn += 1) {
     const permissions = deps.currentPermissionState?.(), revision = permissions ? JSON.stringify([permissions.mode, permissions.roots]) : appliedPermissions;
     if (permissions && revision !== appliedPermissions) { config = { ...config, permMode: permissions.mode, system: permissions.system }; deps = { ...deps, config, rewind: deps.rewind?.withRoots(permissions.roots) }; appliedPermissions = revision; }
@@ -1096,8 +1106,12 @@ async function runAgentLoop(
     const historyMessages = messages;
     const scopeGuidance = config.planStoreId ? "" : smallChangeGuidance(fabric?.rawUserText ?? latestUserText);
 
-    const requestTools = await describeModelTools(tools, signal, deps.createExtensionToolContext?.(signal),
+    const describedTools = await describeModelTools(tools, signal, deps.createExtensionToolContext?.(signal),
       { sessionId: session.id, cwd: config.cwd, env, fsRoots: deps.fsRoots, filePolicy: deps.filePolicy });
+    const requestTools = await offerTools(tools.middleware, describedTools, name => {
+      const owner = describedTools.find(tool => tool.name === name)?._meta?.["talos.modOwner"];
+      return typeof owner === "string" ? owner : undefined;
+    }, signal, deps.kingdom?.self);
     const ledgerInput: ContextLedgerInput = {
         model: config.model,
         turn,
@@ -1344,7 +1358,8 @@ async function runAgentLoop(
     }
     admissionCompactions = 0;
     saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:requestPlan.request.system,turnContext:requestPlan.request.turnContext,messages:requestPlan.request.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},requestPlan.request,deps.modelContextConfig);
-    const result = await completeWithSteering(provider, requestPlan.request, deps.inbox).catch(async error => {
+    const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: requestPlan.request.messages.length,
+      ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, requestPlan.request, deps.inbox)).catch(async error => {
       await persistProgressive(); await display?.finish(); throw error;
     });
     await progressive.settle();
@@ -1587,33 +1602,11 @@ async function runAgentLoop(
       const unresolved = (planTouchedThisRun || enforceExistingPlan) ? unresolvedPlanTasks(deps) : [];
       if (unresolved.length) {
         const refs = unresolved.map((task) => `${task.ref} (${task.status})`);
-        if (planCompletionRepairs < completionRepairCap) {
-          sink({ type: "status", label: "valuto se il task richiede altre azioni autorizzate" });
-          const review = await reviewContinuation({ provider, model: config.model, sessionId: session.id,
-            userRequest: [userText, latestUserText].join("\n"), history: session.history(), openTasks: unresolved,
-            trigger: "Il modello ha risposto ma il piano contiene attivita aperte. Valutare se il turno deve proseguire.",
-            signal, inbox: deps.inbox });
-          if (signal.aborted) return;
-          if (!review || await consumeInbox()) continue;
-          if (review.decision !== "continue") {
-            sink(review.decision === "unavailable" ? { type: "error", message: `Task incompleto: restano ${refs.join(", ")}. ${review.reason}` }
-              : { type: "status", label: review.reason });
-            if (review.decision !== "unavailable") {
-              await archiveCurrentRoom();
-              if (!await readyToFinish(text)) { if (finishBlocked) return; continue; }
-              sink({ type: "done" });
-            }
-            await host?.emit("agent_end", {});
-            return;
-          }
-          planCompletionRepairs += 1;
-          sink({
-            type: "status",
-            label: `prosecuzione valutata (${planCompletionRepairs}/${completionRepairCap}): ${review.reason}`,
-          });
-          transientGuardContext = `[TALOS_COMPLETION_GUARD]\nLa valutazione della richiesta indica un passo ancora necessario e autorizzato: ${review.nextAction}.\n`
-            + "Rispetta l'ambito richiesto e le eventuali correzioni dell'utente. Il piano non autorizza altre azioni. "
-            + "Se serve un intervento manuale o input esterno, fermati e spiegalo. Marca completed solo esiti verificati.";
+        if (await consumeInbox()) continue;
+        const wake = planWake.decide(unresolved.length);
+        if (wake.wake) {
+          sink({ type: "status", label: `todo incompleta: riprendo il lavoro (${unresolved.length} aperte)` });
+          transientGuardContext = planWakeContext(unresolved);
           continue;
         }
         sink({
@@ -1926,7 +1919,7 @@ function unresolvedPlanTasks(deps: AgentDeps): readonly UnresolvedPlanTask[] {
     const ownedCastle = deps.config.planCastle ?? deps.kingdom?.self?.trim() ?? "";
     const visible = ownedCastle ? castles.filter((castle) => castle.slug === ownedCastle) : castles;
     return visible.flatMap((castle) => castle.tasks
-      .filter((task) => task.status !== "completed" && (!deps.config.planTasks?.length || deps.config.planTasks.includes(task.id)))
+      .filter((task) => task.status !== "completed" && task.status !== "suspended" && (!deps.config.planTasks?.length || deps.config.planTasks.includes(task.id)))
       .map((task) => ({
         ref: `${castle.slug}/${task.id}`,
         title: task.title,
@@ -2152,7 +2145,11 @@ export async function compactNow(
       if (before.some(output => output.block) || signal.aborted) return false;
       hookInstructions = before.map(output => output.systemAppend).filter(Boolean).join("\n");
     }
-    const done = await performCompaction(deps, signal, sink, [instructions, hookInstructions].filter(Boolean).join("\n") || undefined, anchors);
+    const gate = deps.tools.middleware?.has("session.compact") ? await gateCompaction(deps.tools.middleware, { trigger: instructions ? "manual" : "auto",
+      ...(instructions ? { instructions } : {}), ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}), messages: deps.session.history() }, signal)
+      : { instructions };
+    if (gate.skip !== undefined || signal.aborted) return false;
+    const done = await performCompaction(deps, signal, sink, [gate.instructions, hookInstructions].filter(Boolean).join("\n") || undefined, anchors);
     if (done) {
       await deps.host?.emit("lifecycle", { event: "PostCompact", data: { source: instructions ? "manual" : "auto", ...agentFields }, signal });
       const started = await deps.host?.emit("lifecycle", { event: "SessionStart", data: { source: "compact", matcher: "compact", ...agentFields }, signal }) ?? [];

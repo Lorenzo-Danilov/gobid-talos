@@ -123,6 +123,11 @@ class ChatSession {
         this.reset(message.sessionId);
         this.ensureClient();
         return;
+      case "ui_pane_event":
+        if (this.client && this.client.running && typeof message.paneId === "string" && ["press", "input", "select", "close"].includes(message.kind)) {
+          this.client.request("ui_pane_event", { paneId: message.paneId, kind: message.kind, key: typeof message.key === "string" ? message.key : "", value: message.value });
+        }
+        return;
       case "ui_response":
         if (this.client && this.client.running && typeof message.requestId === "string") {
           this.client.request("ui_response", { requestId: message.requestId, value: message.value === undefined ? null : message.value });

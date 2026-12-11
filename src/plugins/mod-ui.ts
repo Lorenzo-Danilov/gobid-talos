@@ -1,9 +1,10 @@
+import { observeModEvent } from "../core/mod-native-events.js";
 import {ModGraphics} from "./mod-graphics.js";
 import {loadModImageSource} from './mod-image-source.js';
 import {ownedClient,type ClientOwner} from "./mod-client.js";
 import {withModClients} from "./mod-client-pane.js";
 import {invalidateAbovePrompt} from "./mod-above-prompt.js";
-import type { ExtensionApi, ExtensionContext, ExtensionPane } from "../extensions/types.js";
+import type { ExtensionApi, ExtensionContext, ExtensionPane, ModPaneDriver } from "../extensions/types.js";
 import { resolveModUiElements, type ModUiElement } from "./mod-ui-tree.js";
 import type { ModStateRegistry } from "./mod-state.js";
 import { builtinNames } from "../tui/commands.js";
@@ -15,6 +16,8 @@ export function createModUi(opts: { plugin: string; api: ExtensionApi; lifetime:
   const graphics = new ModGraphics(opts.lifetime);
   const panes = new Map<string, ExtensionPane>(), listeners = new Set<() => void>();
   const elements = new Map<string, Readonly<Record<string, (props: Data) => unknown>>>();
+  const drivers = new Map<string, ModPaneDriver>();
+  let renders = 0;
   const invalidate = (event = "ui.render") => {
     if (event === "tool.describe") { opts.api.invalidateToolDescriptions?.(); return; }
     if (event === "command.describe") { opts.api.invalidateCommands?.(); return; }
@@ -64,23 +67,60 @@ export function createModUi(opts: { plugin: string; api: ExtensionApi; lifetime:
       }}:{})};
     },
     blit: (input: Data) => graphics.blit(input),
+    render: async (value: Data) => {
+      if (!value || typeof value !== "object" || typeof value.plugin !== "string" || !value.plugin || typeof value.component !== "string" || !/^[a-z][\w-]{0,63}$/.test(value.component))
+        throw new Error("ui.render richiede plugin e un component con iniziale minuscola");
+      if (value.props !== undefined && (!value.props || typeof value.props !== "object" || Array.isArray(value.props))) throw new Error("props di ui.render non validi");
+      const registry = opts.api.middleware?.registry; if (!registry) throw new Error("ui.render non disponibile nell'host");
+      const empty = { type: "Box", props: {} };
+      const tree = await registry.dispatch("ui.render", { surface: "terminal", plugin: value.plugin, component: value.component, requestId: value.plugin + ":" + value.component + ":" + (++renders), props: structuredClone(value.props ?? {}) },
+        async () => empty, { signal: AbortSignal.any([opts.lifetime, ...(ctx.signal ? [ctx.signal] : [])]) });
+      return tree ?? empty;
+    },
+    focus: async (value: Data) => {
+      if (!value || typeof value !== "object" || typeof value.requestId !== "string" || typeof value.key !== "string") throw new Error("ui.focus richiede requestId e key");
+      const driver = drivers.get(value.requestId);
+      if (!driver) return { deny: "Il pannello " + value.requestId + " non e' aperto o non riceve i tasti" };
+      const key = value.key;
+      const result = await opts.invoke("ui.focus", { surface: "terminal", component: "Pane", requestId: value.requestId, element: key, key, origin: { kind: "plugin" } }, ctx,
+        async () => driver.focus(key) ? {} : { deny: "Elemento " + key + " non disegnato nel pannello" }) as Data | undefined;
+      return result && typeof result.deny === "string" ? { deny: result.deny } : {};
+    },
+    scroll: async (value: Data) => {
+      if (!value || typeof value !== "object") throw new Error("ui.scroll richiede to");
+      const to = value.to as unknown;
+      const target = to === "start" || to === "end" ? to : to && typeof to === "object" && typeof (to as Data).key === "string" ? { key: String((to as Data).key) }
+        : to && typeof to === "object" && typeof (to as Data).requestId === "string" ? "start" as const : undefined;
+      if (!target) throw new Error("ui.scroll: destinazione non valida");
+      const site = typeof value.in === "string" ? value.in : to && typeof to === "object" && typeof (to as Data).requestId === "string" ? String((to as Data).requestId) : undefined;
+      if (!site) return { deny: "ui.scroll richiede in per start, end e key" };
+      const driver = drivers.get(site);
+      if (!driver) return { deny: "Il pannello " + site + " non e' aperto" };
+      const result = await opts.invoke("ui.scroll", { surface: "terminal", component: "Pane", requestId: site, to: target, origin: { kind: "plugin" } }, ctx,
+        async () => driver.scroll(target) ? {} : { deny: "Elemento non disegnato nel pannello" }) as Data | undefined;
+      return result && typeof result.deny === "string" ? { deny: result.deny } : {};
+    },
     panes: () => [...panes].map(([id, pane]) => ({ id, title: pane.title })),
     invalidate,
     close: (value: string | Data) => closePane(ctx, typeof value === "string" ? value : String(value.id), "plugin"),
     open: async (value: Data) => {
       opts.lifetime.throwIfAborted();
-      if (ctx.mode !== "tui" || !ctx.ui.openPane) throw new Error("Il client corrente non supporta pannelli mod interattivi");
+      if (ctx.mode !== "tui" && ctx.mode !== "rpc" || !ctx.ui.openPane) {
+        if (typeof value.id !== "string" || !/^[\w.:-]{1,128}$/.test(value.id)) throw new Error("Identità pannello mod non valida");
+        return { isPlaced: false, reason: "no-surface" };
+      }
+      const surface = ctx.mode === "rpc" ? "vscode" : "terminal";
       if (typeof value.id !== "string" || !/^[\w.:-]{1,128}$/.test(value.id) || typeof value.title !== "string" && value.title !== undefined) throw new Error("Identità pannello mod non valida");
       if (panes.size >= 8 && !panes.has(value.id)) throw new Error("Massimo 8 pannelli per mod");
       panes.get(value.id)?.close();
       const ownerSignal = ctx.createToolContext?.(opts.lifetime).signal;
       const id = value.id, controller = new AbortController(), signal = AbortSignal.any([opts.lifetime, controller.signal, ...(ownerSignal ? [ownerSignal] : [])]);
       const paneContext: ExtensionContext = { ...ctx, signal };
-      const events = { surface: "terminal", component: "Pane", requestId: id };
-      if (!elements.has("terminal:Pane")) {
-        const resolved = await opts.invoke("ui.resolve", { surface: "terminal", component: "Pane" }, ctx);
+      const events = { surface, component: "Pane", requestId: id };
+      if (!elements.has(surface + ":Pane")) {
+        const resolved = await opts.invoke("ui.resolve", { surface, component: "Pane" }, ctx);
         if (!resolved || typeof resolved !== "object" || Object.keys(resolved).length > 128 || Object.values(resolved).some(value => typeof value !== "function")) throw new Error("Tabella elementi mod non valida");
-        elements.set("terminal:Pane", Object.freeze({ ...resolved }) as Readonly<Record<string, (props: Data) => unknown>>);
+        elements.set(surface + ":Pane", Object.freeze({ ...resolved }) as Readonly<Record<string, (props: Data) => unknown>>);
       }
       signal.throwIfAborted();
       const paneListeners = new Set<() => void>(), changed = () => { for (const listener of paneListeners) listener(); };
@@ -99,11 +139,14 @@ export function createModUi(opts: { plugin: string; api: ExtensionApi; lifetime:
           if (result?.deny) throw new Error(String(result.deny));
           changed();
         },
+        keyEvent: key => observeModEvent(opts.api.middleware?.registry, "ui.key", { ...key, component: "Pane", requestId: id, plugin: opts.plugin }, signal),
         subscribe: listener => { paneListeners.add(listener); return () => { paneListeners.delete(listener); }; },
         requestClose: async () => { await closePane(ctx, id, "person"); return signal.aborted; },
+        bindDriver: driver => { drivers.set(id, driver); return () => { if (drivers.get(id) === driver) drivers.delete(id); }; },
         close: () => { if (controller.signal.aborted) return; controller.abort(); release(); listeners.delete(changed); paneListeners.clear(); if (panes.get(id) === pane) panes.delete(id); },
       },events);
       panes.set(id, pane); signal.addEventListener("abort", () => pane.close(), { once: true }); ctx.ui.openPane(pane);
+      return { isPlaced: true };
     },
   });
   const command = {

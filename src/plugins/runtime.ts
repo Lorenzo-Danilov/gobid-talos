@@ -1,3 +1,5 @@
+import {raisePluginRegister} from "./plugin-register.js";
+import {pluginPolicy} from "./plugin-policy.js";
 import {loadNativePluginEntry} from "./native-entry.js";
 import {settleModEngines} from "./mod-engine.js";
 import {managedModTiers} from "./mod-policy.js";
@@ -80,6 +82,7 @@ export class PluginRuntime {
     this.mcp = new McpRuntime(tools, env, cwd, () => this.servers);
   }
   skills(): readonly Skill[] { return this.loaded.flatMap(item => item.skills); }
+  loadedNames(): readonly string[] { return this.loaded.map(item => item.record.name); }
   environment(): NodeJS.ProcessEnv {
     const directories = this.loaded.flatMap(entry => entry.plugin.bin ? [entry.plugin.bin] : []);
     const path = [...directories, this.env["PATH"] ?? this.env["Path"] ?? ""].join(delimiter);
@@ -130,7 +133,7 @@ export class PluginRuntime {
     this.reloadTail=operation.catch(()=>{});return operation;
   }
   private async reloadOnce(signal: AbortSignal | undefined, mcpMode: "wait" | "background"): Promise<void> {
-    const modTiers=managedModTiers(this.env);
+    const policy=pluginPolicy(this.env,this.cwd),modTiers=policy.tiers;
     rememberPluginProject(this.env);
     this.hookAbort.abort(); this.hookAbort = new AbortController();
     for (const client of this.languageServers) client.close(); this.languageServers.clear();
@@ -138,15 +141,25 @@ export class PluginRuntime {
     for (const id of this.ids) await this.host.setBundle(id, null);
     this.ids.clear(); this.loaded = []; this.releaseVersions?.(); this.releaseVersions = undefined;
     migratePluginConfigSecrets(this.env);
-    const resolved = resolvePluginDependencies(installedPlugins(this.env), name => inspectPlugin(installedPluginRoot(this.env, name)));
+    const dirRoots = new Map<string, string>();
+    for (const dir of policy.dirs) {
+      try { const found = inspectPlugin(dir); if (!dirRoots.has(found.name)) dirRoots.set(found.name, dir); }
+      catch (error) { this.errors.set(dir, (error as Error).message); }
+    }
+    const installed = installedPlugins(this.env).filter(record => !dirRoots.has(record.name));
+    const sessionRecords = [...dirRoots.keys()].map(name => ({ name, enabled: true, source: "dir:" + dirRoots.get(name), installedAt: 0, options: {} }));
+    const withConfigs = [...installed, ...sessionRecords].map(record => policy.configs.has(record.name) ? { ...record, options: { ...policy.configs.get(record.name), ...record.options } } : record);
+    const resolved = resolvePluginDependencies(withConfigs, name => inspectPlugin(dirRoots.get(name) ?? installedPluginRoot(this.env, name)));
     for (const [name, reason] of resolved.errors) this.errors.set(name, reason);
-    this.releaseVersions = retainPluginVersions(this.env, resolved.ordered.map(entry => entry.plugin.root));
+    this.releaseVersions = retainPluginVersions(this.env, resolved.ordered.filter(entry => !dirRoots.has(entry.record.name)).map(entry => entry.plugin.root));
     const modCohort=resolved.ordered.filter(entry=>entry.plugin.modules?.length).map(entry=>entry.plugin.name)
       .sort((a,b)=>(modTiers.get(a)==='prepend'?0:modTiers.get(a)==='append'?2:1)-(modTiers.get(b)==='prepend'?0:modTiers.get(b)==='append'?2:1));
     for (const { record, plugin } of resolved.ordered) {
       if(this.closed)throw new Error("Runtime plugin chiuso");
       if (signal?.aborted) break;
       try {
+        const tier = modTiers.get(plugin.name) ?? "user";
+        if (policy.safeMode && tier === "user") { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
         const unavailable = (plugin.dependencies ?? []).find(dependency => !this.loaded.some(entry => entry.record.name === dependency.name));
         if (unavailable) throw new Error(`Dipendenza non attiva: ${unavailable.name}`);
         if (!plugin.skills.length && !plugin.commands.length && !plugin.agents.length && !plugin.hooks.length && !Object.keys(plugin.mcp).length && !plugin.entry && !Object.keys(plugin.lsp ?? {}).length && !plugin.outputStyles?.length && !plugin.modules?.length && !plugin.workflows?.length && !plugin.monitors?.length) throw new Error("Il pacchetto non contiene componenti attivabili in Talos. Consulta l’anteprima compatibilità.");
@@ -156,7 +169,8 @@ export class PluginRuntime {
           return agent && [agent.name, `${plugin.name}:${agent.name}`].includes(String(defaultAgent));
         })) throw new Error(`Agente predefinito del plugin non trovato: ${String(defaultAgent)}`);
         const data = join(pluginsRoot(this.env), ".data", plugin.name); mkdirSync(data, { recursive: true, mode: 0o700 });
-        const options = { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => object(raw)["default"] === undefined ? [] : [[key, String(object(raw)["default"])]])), ...record.options };
+        const options = { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => object(raw)["default"] === undefined ? [] : [[key, String(object(raw)["default"])]])),
+          ...Object.fromEntries(Object.entries(record.options).filter(([key]) => Object.hasOwn(plugin.userConfig, key) || !policy.configs.get(plugin.name)?.[key])) };
         for (const [key, raw] of Object.entries(plugin.userConfig)) if (object(raw)["required"] === true && !options[key]) throw new Error(`Opzione obbligatoria da configurare: ${key}`);
         const expand = (text: string) => expandPluginValue(text, plugin.root, data, options);
         const safeOptions = promptPluginOptions(plugin.userConfig, options);
@@ -173,6 +187,7 @@ export class PluginRuntime {
         const hookSignal = this.hookAbort.signal;
       const processEnv = plugin.bin ? runtimeEnvironmentView(this.env, { PATH: plugin.bin + delimiter + (this.env["PATH"] ?? this.env["Path"] ?? "") }) : this.env;
         const factory: Extension = async api => {
+          await raisePluginRegister(api.middleware?.registry, plugin, modTiers.get(plugin.name) ?? "user", hookSignal);
           const names = new Set<string>();
           for (const skill of skills) if (skill.userInvocable !== false && !names.has(skill.name)) {
             names.add(skill.name);
@@ -211,7 +226,7 @@ export class PluginRuntime {
             options, signal: hookSignal, context: this.context, evaluate: this.evaluate, onSessionStart: this.onSessionStart, onRun: run => this.hookRuns.set(`plugin:${plugin.name}:${index}`, run) });
           registerPluginConfiguration(api, plugin.name, plugin.userConfig, options,
             next => updatePlugin(this.env, plugin.name, { options: next }));
-          if (plugin.modules?.length) await loadPluginMods(plugin, api, options, data, this.context, hookSignal, this.modState, modTiers.get(plugin.name)??"user",modCohort);
+          if (plugin.modules?.length && !(policy.managedOnly && tier === "user")) await loadPluginMods(plugin, api, options, data, this.context, hookSignal, this.modState, tier, modCohort);
           if (plugin.entry) {
             await loadNativePluginEntry(plugin,{ ...api, getSettings: () => ({ ...api.getSettings(), ...options }), setSetting: (key, value) => {
               const text = typeof value === "string" ? value : JSON.stringify(value);

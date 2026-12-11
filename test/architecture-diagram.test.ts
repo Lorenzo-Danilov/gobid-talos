@@ -35,13 +35,16 @@ test("i README mostrano i diagrammi dell'architettura in ordine e nella propria 
     const text = readFileSync(resolve(root, file), "utf8");
     const at = order.map(name => text.indexOf(`assets/architecture/${name}.${lang}.svg`));
     expect(at.every(index => index > 0)).toBe(true);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(at[2]!).toBeLessThan(text.indexOf(`assets/memory/memory.${lang}.svg`));
-    expect(at[3]!).toBeGreaterThan(text.indexOf(`assets/memory/talosmem.${lang}.svg`));
-    expect(at[4]!).toBeLessThan(text.indexOf("<!-- talos-bench:start -->"));
-    const slugs = [...text.matchAll(/^## (.+)$/gm)].map(match => match[1]!.trim().toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, "").replace(/ /g, "-"));
-    const anchors = [...text.matchAll(/href="#([^"]+)"/g)].map(match => match[1]);
-    expect(anchors.length).toBeGreaterThanOrEqual(6);
+    const table = text.indexOf("<table>"), end = text.indexOf("</table>");
+    const [overview, turn, tools, team, safety] = at as [number, number, number, number, number];
+    for (const index of [turn, tools, team]) { expect(index).toBeGreaterThan(table); expect(index).toBeLessThan(end); }
+    expect(turn).toBeLessThan(tools); expect(tools).toBeLessThan(team);
+    const talosmem = text.indexOf(`assets/memory/talosmem.${lang}.svg`);
+    expect(overview).toBeGreaterThan(end); expect(overview).toBeLessThan(talosmem);
+    expect(safety).toBeGreaterThan(talosmem); expect(safety).toBeLessThan(text.indexOf("<!-- talos-bench:start -->"));
+    const slugs = [...text.matchAll(/^#{2,3} (.+)$/gm)].map(match => match[1]!.trim().toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, "").replace(/ /g, "-"));
+    const anchors = [...text.matchAll(/(?:href="|\]\()#([^")]+)[")]/g)].map(match => match[1]);
+    expect(anchors.length).toBeGreaterThanOrEqual(5);
     for (const anchor of anchors) expect(slugs).toContain(anchor);
   }
 });

@@ -141,6 +141,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   vault_list: { segreti: 1, lettura: 0.5 },
   vault_request: { segreti: 1, utente: 0.6 },
   vault_generate: { segreti: 1, scrittura: 0.5 },
+  vault_env_import: { segreti: 1, file: 0.6, lettura: 0.4 },
   permissions_manage: { segreti: 0.9, scrittura: 0.5 },
   sandbox_settings: { segreti: 0.8, shell: 0.5 },
   environment_get: { segreti: 0.8, lettura: 0.5, shell: 0.3 },

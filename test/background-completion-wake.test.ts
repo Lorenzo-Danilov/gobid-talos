@@ -105,3 +105,32 @@ test('internal UI wake preserves the composer and never enters user prompt histo
   assert.deepEqual(submitted,[RUNTIME_EVENT_WAKE]);assert.deepEqual(probe.history,['Human request']);assert.equal(humanStarts,0);assert.equal(probe.buffer,'');
  }finally{input.requestQuit();stdout.write=write;}
 });
+
+test("una shell gia' attesa con bash_output non sveglia di nuovo la sessione", async t => {
+  const sessionId = `s-awaited-${Date.now()}`;
+  const delivered: string[] = [];
+  backgroundManager.setCompletionChannel(sessionId, text => { delivered.push(text); return true; });
+  t.after(() => backgroundManager.setCompletionChannel(sessionId, undefined));
+  const task = backgroundManager.createTask("npm run typecheck", { sessionId });
+  backgroundManager.markDetached(task.id, 0);
+  const waiting = backgroundManager.waitForTask(task.id, new AbortController().signal);
+  backgroundManager.finishTask(task.id, "done", 0);
+  await waiting;
+  assert.deepEqual(delivered, [], "chi aspettava ha gia' l'esito");
+  assert.deepEqual(backgroundManager.drainCompletions(sessionId), []);
+});
+
+test("leggere l'esito prima del risveglio ritira la notifica dalla casella", async t => {
+  const cwd = mkdtempSync(join(tmpdir(), "talos-bg-retract-"));
+  const env = { TALOS_NO_GLOBAL_CONFIG: "1", TALOS_SESSION_BUS_DIR: join(cwd, "bus") };
+  const sessionId = `s-retract-${Date.now()}`;
+  const channel = new WorkspaceSession({ cwd, env, sessionId });
+  t.after(() => { channel.close(); backgroundManager.setCompletionChannel(sessionId, undefined); rmSync(cwd, { recursive: true, force: true }); });
+  backgroundManager.setCompletionChannel(sessionId, report => { const message = channel.notify("shell", report); return message ? () => channel.acknowledge(message.id) : false; });
+  const task = backgroundManager.createTask("npm test", { sessionId });
+  backgroundManager.markDetached(task.id, 0);
+  backgroundManager.finishTask(task.id, "done", 0);
+  assert.equal(channel.pending().length, 1);
+  backgroundManager.acknowledgeCompletion(task.id);
+  assert.equal(channel.pending().length, 0, "letto con bash_output: niente turno in ritardo");
+});

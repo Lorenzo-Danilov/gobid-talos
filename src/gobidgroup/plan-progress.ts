@@ -1,5 +1,19 @@
 import { parseTaskTokens, type CastlePlan, type PlanTask } from "./plan-store.js";
 
+export function isCastleDone(castle: CastlePlan): boolean {
+  return castle.tasks.length > 0 && castle.tasks.every((task) => task.status === "completed");
+}
+
+export function freshGroupSlug(title: string, taken: readonly string[]): string {
+  const base = title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "lista";
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  let index = 2;
+  while (used.has(`${base}-${index}`)) index++;
+  return `${base}-${index}`;
+}
+
 export function taskTitles(input: unknown, available = 16): readonly string[] {
   if (!Array.isArray(input) || input.length === 0) throw new Error("tasks deve contenere almeno una attivita");
   if (input.some((title) => typeof title !== "string" || !parseTaskTokens(title).title)) {

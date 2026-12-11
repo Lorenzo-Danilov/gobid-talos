@@ -42,6 +42,8 @@ import type {
 
 export interface HostBindings {
   readonly promptBox?: import("./types.js").ExtensionPromptBox;
+  readonly abortTurn?: (source: "user" | "session" | "system") => boolean;
+  readonly modTheme?: import("./types.js").ExtensionModTheme;
   readonly recordCommandOutput?: (plugin: string, text: string) => void | Promise<void>;
   readonly startQueuedCommand?: (task: (signal: AbortSignal) => Promise<void>) => Promise<boolean>;
   readonly recordCommandContext?: (plugin: string, context: readonly string[]) => void | Promise<void>;
@@ -291,6 +293,8 @@ export class ExtensionHost {
       getSystemPromptOptions: () => ({ base, appended: [...this.systemAppends] }),
       get ui() { return live().ui ?? headlessUi; },
       get promptBox() { return live().promptBox; },
+      get abortTurn() { return live().abortTurn; },
+      get modTheme() { return live().modTheme; },
       recordCommandContext: (plugin, context) => {
         const active = hookToolContext.getStore();
         const owned = active?.recordCommandContext ?? (active?.extensionContextFactory ? active.extensionContextFactory(active.signal).recordCommandContext : undefined);

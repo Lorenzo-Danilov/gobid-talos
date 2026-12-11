@@ -25,6 +25,9 @@ export interface CliArgs {
   readonly promptTemplates: readonly string[];
   readonly skills: readonly string[];
   readonly noSkills: boolean;
+  readonly safeMode?: boolean;
+  readonly pluginDirs: readonly string[];
+  readonly pluginUrls: readonly string[];
   readonly approve?: boolean;
   readonly noApprove?: boolean;
   readonly sessionId?: string;
@@ -72,6 +75,9 @@ interface MutableArgs {
   promptTemplates: string[];
   skills: string[];
   noSkills: boolean;
+  safeMode?: boolean;
+  pluginDirs: string[];
+  pluginUrls: string[];
   approve?: boolean;
   noApprove?: boolean;
   sessionId?: string;
@@ -95,6 +101,8 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     promptTemplates: [],
     skills: [],
     noSkills: false,
+    pluginDirs: [],
+    pluginUrls: [],
     excludeTools: [],
     help: false,
     version: false,
@@ -227,6 +235,17 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         break;
       case "--no-skills":
         args.noSkills = true;
+        break;
+      case "--safe-mode":
+        args.safeMode = true;
+        break;
+      case "--plugin-dir":
+        args.pluginDirs.push(requireValue(i, token));
+        i += 1;
+        break;
+      case "--plugin-url":
+        args.pluginUrls.push(requireValue(i, token));
+        i += 1;
         break;
       case "--approve":
         args.approve = true;

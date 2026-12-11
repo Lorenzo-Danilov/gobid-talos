@@ -23,14 +23,15 @@ export const modProcessSpawn:Tool={...modProcessRun,name:'process_spawn',_meta:{
     return JSON.stringify({ticket});
   }};
 
-async function startProcessStream(input:Record<string,unknown>,ctx:ToolContext):Promise<ProcessStream>{
+export type ProcessControls=Parameters<NonNullable<NonNullable<ToolContext['processStream']>['interactive']>>[0];
+export async function startProcessStream(input:Record<string,unknown>,ctx:ToolContext,interactive?:(controls:ProcessControls)=>void):Promise<ProcessStream>{
   const controller=new AbortController(),signal=AbortSignal.any([ctx.signal,controller.signal]);
   let wake=()=>{},done=false,failure:unknown,exit:ProcessExit={code:null,signal:null};
   const chunks:{chunk:ProcessChunk;release():void}[]=[];
   const releases=new Set<()=>void>(),release=()=>{for(const resolve of releases)resolve();releases.clear();};
   let started!:()=>void,failed!:(error:unknown)=>void;
   const ready=new Promise<void>((resolve,reject)=>{started=resolve;failed=reject;});
-  const work=modProcessRun.handler(input,{...ctx,signal,processStream:{started,
+  const work=modProcessRun.handler(input,{...ctx,signal,processStream:{started,...(interactive?{interactive}:{}),
     chunk:async(stream,text)=>{signal.throwIfAborted();await new Promise<void>(resolve=>{releases.add(resolve);chunks.push({chunk:{stream,text},release:()=>{releases.delete(resolve);resolve();}});wake();});signal.throwIfAborted();}
   }}).then(result=>{
     const data=typeof result==='string'?JSON.parse(result):result.structuredContent;

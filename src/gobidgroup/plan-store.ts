@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { MemoryStore } from "./memory-store.js";
 
 
-export type PlanTaskStatus = "pending" | "running" | "completed" | "failed";
+export type PlanTaskStatus = "pending" | "running" | "completed" | "failed" | "suspended";
 
 export interface PlanTask {
   readonly id: string;
@@ -178,7 +178,7 @@ export class GobidGroupPlanStore {
       const tasks = c.tasks.map((t) => {
         if (t.id.toLowerCase() === idOrBit.trim().toLowerCase() || String(t.bit) === idOrBit.trim()) {
           const proof = evidence?.trim();
-          const restart = status === "pending" || status === "failed"
+          const restart = status === "pending" || status === "failed" || status === "suspended"
             || (status === "running" && t.status !== "running");
           const previousEvidence = restart ? [] : (t.evidence ?? []);
           hit = {
@@ -443,7 +443,7 @@ function validStoredCastle(value: unknown): value is CastlePlan {
   return typeof castle.slug === "string" && Boolean(castle.slug.trim()) && typeof castle.title === "string"
     && (castle.after === undefined || typeof castle.after === "string") && strings(castle.notes) && strings(castle.skills)
     && Array.isArray(castle.tasks) && castle.tasks.every((task) => task && typeof task.id === "string"
-      && typeof task.title === "string" && ["pending", "running", "completed", "failed"].includes(task.status)
+      && typeof task.title === "string" && ["pending", "running", "completed", "failed", "suspended"].includes(task.status)
       && strings(task.evidence) && strings(task.notes) && strings(task.files) && strings(task.skills))
     && new Set(castle.tasks.map((task) => task.id)).size === castle.tasks.length;
 }

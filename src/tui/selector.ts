@@ -11,7 +11,7 @@ import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { renderQuestionChoices } from "./question.js";
 import { renderSettingsPicker, settingsDetailLines } from "./settings-picker.js";
-import { renderPermissionPanel } from "./permission-panel.js";
+import { renderPermissionPanel, type PermissionOptionRange } from "./permission-panel.js";
 import { renderSessionPicker, sessionPickerLayout, type SessionPickerHit } from "./session-picker.js";
 import { renderModelPicker, type ModelPickerHit } from "./model-picker.js";
 
@@ -472,7 +472,8 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       if (event.button !== 0) return;
       if (opts.permission && permissionView) {
         const top = selectorOverlayTop(stdout.rows || 24, renderedRows);
-        const hit = permissionView.optionRanges.find(range => event.y - top >= range.start && event.y - top < range.end)?.index ?? -1;
+        const hit = (permissionView.optionRanges as readonly PermissionOptionRange[]).find(range => event.y - top >= range.start && event.y - top < range.end
+          && (range.x0 === undefined || event.x >= range.x0 && event.x < (range.x1 ?? range.x0)))?.index ?? -1;
         if (event.x < 2 || event.x > opts.terminalColumns() - 1 || hit < 0 || event.y - top >= renderedRows) return;
         if (index === hit) cleanup(filtered[hit] ?? null); else { index = hit; draw(); }
         return;
@@ -605,6 +606,10 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         const current = Math.max(0, values.indexOf(opts.rowControls.current(option)));
         const next = Math.max(0, Math.min(values.length - 1, current + (key.name === "left" ? -1 : 1)));
         if (values[next] !== undefined && next !== current) applyRow(option, values[next]!);
+        draw(); return;
+      }
+      if (opts.permission && !details && (key.name === "left" || key.name === "right") && filtered.length) {
+        index = Math.max(0, Math.min(filtered.length - 1, index + (key.name === "left" ? -1 : 1)));
         draw(); return;
       }
       if (key.name === "return") {

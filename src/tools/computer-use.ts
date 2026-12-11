@@ -9,7 +9,8 @@ import { captureComputerDesktop } from "./computer-capture.js";
 import { normalizeMcpToolResult } from "../mcp/protocol.js";
 import { posixComputerTools, type DesktopRunner } from "./computer-posix.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
-import { ProjectVault, maskVault, vaultName } from "../core/project-vault.js";
+import { ProjectVault, maskVault } from "../core/project-vault.js";
+import { expandVaultFill, fillVaultTemplate, vaultFieldSpec, withVaultSchema, type VaultFieldSpec } from "./computer-vault.js";
 
 export interface ComputerUseModule {
   withPowerShellRunner?: (runner: WindowsScriptRunner, work: () => Promise<unknown>) => Promise<unknown>;
@@ -21,29 +22,36 @@ const SECRET_INPUT = Symbol.for("talos.computer-use.secret");
 
 interface SecretBinding { readonly input: Record<string, unknown>; readonly names: readonly string[]; readonly values: readonly string[] }
 
-async function bindVaultSecrets(name: string, input: Record<string, unknown>, ctx: ToolContext): Promise<SecretBinding | string> {
-  const steps = name === "computer_batch" && Array.isArray(input["steps"]) ? input["steps"] as Record<string, unknown>[] : undefined;
-  const holders = name === "computer_fill" ? [input] : steps ?? [];
-  const wanted = holders.filter((item) => item && typeof item === "object" && item["vault_secret"] !== undefined);
+async function bindVaultSecrets(name: string, original: Record<string, unknown>, ctx: ToolContext): Promise<SecretBinding | string> {
+  let input = original;
+  const wanted: { item: Record<string, unknown>; spec: VaultFieldSpec }[] = [];
+  try {
+    if (name === "computer_batch") input = expandVaultFill(original);
+    const steps = name === "computer_batch" && Array.isArray(input["steps"]) ? input["steps"] as Record<string, unknown>[] : undefined;
+    const holders = name === "computer_fill" || name === "computer_type" ? [input] : steps ?? [];
+    for (const item of holders) {
+      const spec = item && typeof item === "object" ? vaultFieldSpec(item) : undefined;
+      if (spec) wanted.push({ item, spec });
+    }
+  } catch (error) { return error instanceof Error ? error.message : String(error); }
   if (!wanted.length) return { input, names: [], values: [] };
-  let names: string[];
-  try { names = wanted.map((item) => vaultName(item["vault_secret"])); }
-  catch (error) { return error instanceof Error ? error.message : String(error); }
-  if (wanted.some((item) => typeof item["text"] === "string" && item["text"] !== "")) return "Usa vault_secret oppure text, non entrambi.";
+  if (wanted.some(({ item }) => typeof item["text"] === "string" && item["text"] !== "")) return "Usa vault_secret o vault_text oppure text, non insieme.";
+  const names = [...new Set(wanted.flatMap(({ spec }) => spec.kind === "name" ? [spec.name] : spec.names))];
   let values: Record<string, string>;
   try { values = new ProjectVault(ctx.cwd, ctx.env ?? process.env).resolve(Object.fromEntries(names.map((value) => [value, value]))); }
   catch (error) { return error instanceof Error ? error.message : String(error); }
-  const fields = wanted.map((item, index) => `${names[index]} → campo ${String(item["target_id"] ?? "?")}`).join(", ");
-  if (ctx.signal.aborted || !await ctx.confirm("computer_use_secret", `Digita nel campo della finestra collegata il valore del vault (${fields}). Il valore non compare in chat, nei log o negli appunti.`, ctx.signal)) {
+  const typed = wanted.map(({ spec }) => spec.kind === "name" ? values[spec.name]! : fillVaultTemplate(spec.template, values));
+  const fields = wanted.map(({ item, spec }) => `${spec.kind === "name" ? spec.name : spec.names.join("+")} → campo ${String(item["target_id"] ?? "?")}`).join(", ");
+  if (ctx.signal.aborted || !await ctx.confirm("computer_use_secret", `Digita nei campi della finestra collegata i valori del vault (${fields}). I valori non compaiono in chat, nei log o negli appunti.`, ctx.signal)) {
     return "Uso del valore del vault non autorizzato dall'utente.";
   }
-  const bind = (item: Record<string, unknown>) => {
-    if (item["vault_secret"] === undefined) return item;
-    const { vault_secret: reference, ...rest } = item;
-    return Object.assign(rest, { [SECRET_INPUT]: values[vaultName(reference)] });
-  };
-  const bound = steps ? { ...input, steps: steps.map(bind) } : bind(input);
-  return { input: bound, names, values: Object.values(values) };
+  const bound = new Map(wanted.map(({ item }, index) => {
+    const { vault_secret: _name, vault_text: _template, ...rest } = item;
+    return [item, Object.assign(rest, { [SECRET_INPUT]: typed[index] })] as const;
+  }));
+  const bind = (item: Record<string, unknown>) => bound.get(item) ?? item;
+  const result = name === "computer_batch" ? { ...input, steps: (input["steps"] as Record<string, unknown>[]).map(bind) } : bind(input);
+  return { input: result, names, values: [...new Set([...Object.values(values), ...typed])] };
 }
 const CONSENT = COMPUTER_USE_CONSENT;
 const unavailable = (output: string) => ({ output, isError: true });
@@ -89,7 +97,7 @@ export function registerComputerUse(
     }
     if (/^computer_(control|control_reset|reactive_goal|reactive_status)$/.test(tool.name)) continue;
     if (excluded.has(tool.name) || registry.get(tool.name)) continue;
-    registry.register({ ...tool, execution: "serial", handler: async (input, ctx) => {
+    registry.register({ ...withVaultSchema(tool), execution: "serial", handler: async (input, ctx) => {
       const run = async () => {
         if (ctx.signal.aborted) return unavailable("Computer Use interrotto.");
         if (ctx.executionTarget && ctx.executionTarget.kind !== "local") {

@@ -35,6 +35,14 @@ export class MiddlewareRegistry {
   private generation = 0;
   private readonly changes = new Set<() => void>();
   subscribeChanges(listener: () => void): () => void {this.changes.add(listener);return () => {this.changes.delete(listener);};}
+  private raiseUiFault(event: string, value: MiddlewareData, plugin: string, error: unknown): void {
+    if (!event.startsWith("ui.") || event === "ui.fault" || !this.has("ui.fault")) return;
+    const phase = event === "ui.render" || event === "ui.resolve" ? "render" : "run";
+    const input = { surface: String(value.surface ?? "terminal"), component: String(value.component ?? ""), requestId: String(value.requestId ?? ""),
+      element: String(value.element ?? value.component ?? ""), module: plugin, phase, reason: (error instanceof Error ? error.message : String(error)).slice(0, 2000) };
+    const life = new AbortController(); setTimeout(() => life.abort(), 5000).unref?.();
+    queueMicrotask(() => { void this.dispatch("ui.fault", input, async () => undefined, { signal: life.signal }).catch(() => {}).finally(() => life.abort()); });
+  }
   private changed(): void {this.generation++;for(const listener of this.changes){try{listener();}catch{}}}
   get revision(): number { return this.generation; }
   private readonly diagnosticStore = new MiddlewareDiagnostics();
@@ -48,6 +56,7 @@ export class MiddlewareRegistry {
     options.signal.addEventListener("abort", remove, { once: true }); return remove;
   }
   has(event: string): boolean { return this.entries.some(entry => entry.event === event && !entry.signal.aborted); }
+  owners(event:string,input:MiddlewareData):readonly string[]{return [...new Set(this.entries.filter(entry=>entry.event===event&&!entry.signal.aborted&&(!entry.when||entry.when(input))).map(entry=>entry.plugin))];}
   matches(event:string,input:MiddlewareData):boolean{return this.entries.some(entry=>entry.event===event&&!entry.signal.aborted&&(!entry.when||entry.when(input)));}
   isDispatching(event: string): boolean { return (active.getStore() ?? []).some(frame => frame.active && frame.event === event); }
   currentOwner(): string | undefined { return (active.getStore() ?? []).filter(frame => frame.active).at(-1)?.owner; }
@@ -163,6 +172,7 @@ export class MiddlewareRegistry {
         } catch (error) {
           trace.unshift(Object.freeze({ plugin: entry.plugin, tier: entry.tier, state: "threw" }));
           if (callerSignal.aborted || entry.signal.aborted) throw error;
+          this.raiseUiFault(event, value, entry.plugin, error);
           if (!entry.catcher) {
             if (entry.failureMode === "absent") return lastCall ?? dispatch(index + 1, value, callerSignal);
             throw error;

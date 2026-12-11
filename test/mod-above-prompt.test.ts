@@ -91,3 +91,23 @@ test('a tall band scrolls within its row budget and maps pointer coordinates aft
  assert.equal(band.pointer(3,1,true),true);await tick();assert.equal(pressed,'4');
  band.dispose();
 });
+
+test('the band stacks one row per mod, follows AbovePromptList order and routes clicks to the mod under the pointer',async()=>{
+ const pressed:string[]=[];let order:readonly string[]|undefined;
+ const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{},plugins=>order?.filter(plugin=>plugins.includes(plugin)));
+ const candidate=(plugin:string):ExtensionPane=>{const controller=new AbortController();return{id:plugin+':AbovePrompt',title:'',signal:controller.signal,
+  render:async()=>({type:'Button',props:{key:plugin,label:'Run '+plugin,onPress:()=>pressed.push(plugin)}}),
+  invoke:async(_event,_key,_value,callback)=>{await (callback as Function)?.();},subscribe:()=>()=>{},close:()=>controller.abort()};};
+ band.set(candidate('weather'));band.set(candidate('tokens'));
+ band.frame(60,6,false,false);await tick();
+ let text=plainText(band.frame(60,6,false,false).join('\n'));
+ assert.ok(text.indexOf('Run weather')>=0&&text.indexOf('Run weather')<text.indexOf('Run tokens'));
+ order=['tokens','weather'];band.frame(60,6,false,false);await tick();
+ const lines=band.frame(60,6,false,false);text=plainText(lines.join('\n'));
+ assert.ok(text.indexOf('Run tokens')<text.indexOf('Run weather'));
+ const row=lines.findIndex(line=>plainText(line).includes('Run weather'))+1;
+ assert.equal(band.pointer(3,row,true),true);await tick();assert.deepEqual(pressed,['weather']);
+ order=['weather'];band.frame(60,6,false,false);await tick();
+ assert.doesNotMatch(plainText(band.frame(60,6,false,false).join('\n')),/Run tokens/);
+ band.dispose();
+});

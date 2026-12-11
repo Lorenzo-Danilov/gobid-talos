@@ -29,7 +29,7 @@ function renderChatHtml(options) {
   const s = options.strings;
   const strings = escapeAttribute(JSON.stringify(s));
   const meta = escapeAttribute(JSON.stringify({ workspace: options.workspace || "", mode: options.mode || "interactive", model: options.model || "" }));
-  const scripts = [options.logoUri, options.markdownUri, options.slashUri, options.galleryUri, options.environmentUri, options.scriptUri]
+  const scripts = [options.logoUri, options.markdownUri, options.slashUri, options.galleryUri, options.environmentUri, options.modPaneUri, options.scriptUri]
     .filter(Boolean)
     .map((uri) => `<script nonce="${nonce}" src="${escapeAttribute(uri)}"></script>`)
     .join("\n");
@@ -66,6 +66,7 @@ function renderChatHtml(options) {
 <footer class="dock">
   <div class="suggestions">${suggestions}</div>
   <div id="widgets" class="widgets" hidden></div>
+  <div id="mod-panes" class="mod-panes"></div>
   <section id="plan" class="plan" aria-live="polite" hidden></section>
   <div class="composer-wrap">
     <div id="plus-menu" class="menu menu-plus" role="menu" hidden></div>

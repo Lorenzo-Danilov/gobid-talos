@@ -1,3 +1,4 @@
+import { reportAgent } from "../core/mod-native-events.js";
 import {customWorktreeDirectoryOffset,worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots} from "./agent-worktree-directory.js";
 import {delegationContext,nestedAgentSpawner,type DelegationContext,type WorkerTurnReport} from "./agent-delegation.js";
 import {agentDirectory} from "../core/agent-directory.js";
@@ -582,7 +583,8 @@ export async function runKingdomWarm(opts: KingdomWarmOptions): Promise<VassalRe
         if (synced.code !== 0) throw new Error(`impossibile acquisire i prerequisiti in ${w.dir}: ${gitResultDetail(synced)}`);
       }
       opts.onMemberState?.(castle.slug, "running");
-      const report = await executeMember(castle, index);
+      const report = await reportAgent(opts.harness.tools.middleware, await executeMember(castle, index),
+        { subagentType: castle.role, parent: castle.parent, stopped: signal.aborted }, signal);
       if (!w || signal.aborted) return report;
       if(w.backend==='hook'){
         const note=`Workspace hook conservato in ${w.dir}; integrazione manuale richiesta, nessun merge Git o cleanup automatico.`;
@@ -1059,9 +1061,13 @@ function mandateCompletion(
     const refs = new Set(mandate.rooms.map((room) => room.ref.toLowerCase()));
     const assigned = current.tasks.filter((task) => refs.has(task.id.toLowerCase()));
     const failed = assigned.filter((task) => task.status === "failed");
-    const open = assigned.filter((task) => task.status !== "completed" && task.status !== "failed");
+    const suspended = assigned.filter((task) => task.status === "suspended");
+    const open = assigned.filter((task) => !["completed", "failed", "suspended"].includes(task.status));
     if (failed.length) {
       return { ok: false, error: `task falliti: ${failed.map((task) => task.id).join(", ")}` };
+    }
+    if (suspended.length && !open.length) {
+      return { ok: false, error: `task sospesi: ${suspended.map((task) => `${task.id} (${task.evidence?.at(-1) ?? "motivo non indicato"})`).join(", ")}` };
     }
     if (assigned.length !== refs.size || open.length) {
       const pending = open.map((task) => `${task.id} (${task.status})`);

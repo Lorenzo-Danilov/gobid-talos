@@ -2,6 +2,9 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { projectStateDir } from "./env-paths.js";
+import { liveSourceValue, parseVaultMeta, type VaultEntry, type VaultEntryMeta, type VaultSource } from "./vault-env-links.js";
+
+export interface VaultImportItem { readonly name: string; readonly value: string; readonly source?: VaultSource }
 
 export function vaultName(value: unknown): string {
   if (typeof value !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(value) || ["__proto__","constructor","prototype"].includes(value)) throw new Error("Nome variabile non valido: usa lettere, numeri e underscore.");
@@ -11,7 +14,9 @@ export function vaultName(value: unknown): string {
 export class ProjectVault {
   readonly directory: string;
   private readonly inProject: boolean;
+  private readonly env: NodeJS.ProcessEnv;
   constructor(cwd: string, env: NodeJS.ProcessEnv = process.env) {
+    this.env = env;
     this.directory = join(projectStateDir(cwd, env), "vault");
     const rel = relative(resolve(cwd), this.directory);
     this.inProject = !rel || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith("../") && !rel.startsWith("..\\"));
@@ -53,10 +58,51 @@ export class ProjectVault {
       return values as Record<string,string>;
     } catch { throw new Error("Vault non disponibile o danneggiato. Nessun valore è stato esposto."); }
   }
+  private readMeta(): Record<string,VaultEntryMeta> {
+    const path = this.path("entries.json");
+    if (!existsSync(this.directory) || !existsSync(path)) return Object.create(null);
+    try { this.check(path); return parseVaultMeta(JSON.parse(readFileSync(path,"utf8")), vaultName); }
+    catch { return Object.create(null); }
+  }
+  private saveMeta(meta: Record<string,VaultEntryMeta>): void {
+    const temporary = this.path(`entries-${randomBytes(8).toString("hex")}.tmp`);
+    try {
+      writeFileSync(temporary,JSON.stringify({version:1,entries:meta}),{flag:"wx",mode:0o600});
+      renameSync(temporary,this.path("entries.json"));
+      if (process.platform !== "win32") chmodSync(this.path("entries.json"),0o600);
+    } finally { if(existsSync(temporary)) unlinkSync(temporary); }
+  }
+  private current(): Record<string,string> {
+    const stored = this.read(), meta = this.readMeta(), result: Record<string,string> = Object.assign(Object.create(null), stored);
+    for (const [name,entry] of Object.entries(meta)) {
+      if (!entry.source || !Object.hasOwn(stored,name)) continue;
+      const live = liveSourceValue(entry.source,this.env);
+      if (live !== undefined) result[name] = live;
+    }
+    return result;
+  }
   names(): string[] { return Object.keys(this.read()).sort(); }
+  entries(): VaultEntry[] {
+    const meta = this.readMeta();
+    return this.names().map(name => {
+      const entry = meta[name];
+      const live = entry?.source ? liveSourceValue(entry.source,this.env) !== undefined : false;
+      return {name,category:entry?.category ?? "secret",...(entry?.source ? {source:entry.source} : {}),live};
+    });
+  }
+  importEntries(items: readonly VaultImportItem[]): void {
+    for (const item of items) { vaultName(item.name); if (!item.value || item.value.includes("\0") || Buffer.byteLength(item.value) > 65536) throw new Error(`Valore di ${item.name} vuoto, non valido o oltre 64 KiB.`); }
+    this.mutate((values,meta) => {
+      for (const item of items) {
+        if (!Object.hasOwn(values,item.name) && Object.keys(values).length >= 100) throw new Error("Il vault supporta al massimo 100 variabili.");
+        values[item.name] = item.value;
+        meta[item.name] = {category:"env",...(item.source ? {source:item.source} : {})};
+      }
+    });
+  }
   resolve(bindings: unknown): Record<string,string> {
     const references=vaultReferences(bindings);
-    const stored = this.read(), result: Record<string,string> = Object.create(null);
+    const stored = this.current(), result: Record<string,string> = Object.create(null);
     for (const [target,name] of Object.entries(references)) {
       if (!Object.hasOwn(stored,name)) throw new Error(`Variabile ${name} assente nel vault del progetto. Aggiungila con /voult.`);
       result[target] = stored[name]!;
@@ -66,14 +112,19 @@ export class ProjectVault {
   set(name: string, value: string): void {
     vaultName(name);
     if (!value || value.includes("\0") || Buffer.byteLength(value) > 65536) throw new Error("Valore vuoto, non valido o oltre 64 KiB.");
-    this.mutate(values => {if (!Object.hasOwn(values,name) && Object.keys(values).length >= 100) throw new Error("Il vault supporta al massimo 100 variabili."); values[name] = value;});
+    this.mutate((values,meta) => {if (!Object.hasOwn(values,name) && Object.keys(values).length >= 100) throw new Error("Il vault supporta al massimo 100 variabili."); values[name] = value; delete meta[name];});
   }
-  delete(name: string): void { vaultName(name); this.mutate(values => {delete values[name];}); }
-  private mutate(change:(values:Record<string,string>)=>void):void {
+  delete(name: string): void { vaultName(name); this.mutate((values,meta) => {delete values[name]; delete meta[name];}); }
+  private mutate(change:(values:Record<string,string>,meta:Record<string,VaultEntryMeta>)=>void):void {
     this.key(true);
     const lock=this.path("write.lock");
     try {mkdirSync(lock,{mode:0o700});} catch {throw new Error("Vault occupato: riprova tra un momento.");}
-    try { const values=this.read();change(values);this.save(values); }
+    try {
+      const values=this.read(), meta=this.readMeta(), before=JSON.stringify(meta);
+      change(values,meta);
+      this.save(values);
+      if (JSON.stringify(meta) !== before) this.saveMeta(meta);
+    }
     finally {rmdirSync(lock);}
   }
   private save(values: Record<string,string>): void {
@@ -87,7 +138,7 @@ export class ProjectVault {
       if (process.platform !== "win32") chmodSync(this.path("values.json"),0o600);
     } finally { if(existsSync(temporary)) unlinkSync(temporary); }
   }
-  redactions(): readonly string[] { return Object.values(this.read()); }
+  redactions(): readonly string[] { return [...new Set([...Object.values(this.read()), ...Object.values(this.current())])]; }
 }
 
 export function vaultReferences(bindings: unknown): Record<string,string> {
@@ -111,7 +162,9 @@ export class VaultOutputFilter {
   private pending = "";
   private readonly values: readonly string[];
   private readonly candidates = new Map<string, readonly string[]>();
-  constructor(values: readonly string[]) {
+  private readonly cover: (matched: string) => string;
+  constructor(values: readonly string[], cover: (matched: string) => string = () => "<vault:redacted>") {
+    this.cover = cover;
     this.values = vaultRedactions(values);
     for (const value of this.values) this.candidates.set(value[0]!, [...this.candidates.get(value[0]!) ?? [],value]);
   }
@@ -123,7 +176,7 @@ export class VaultOutputFilter {
       const remaining = this.pending.slice(index);
       const candidates=this.candidates.get(remaining[0]!) ?? [];
       if (candidates.some(value=>value.length>remaining.length && value.startsWith(remaining))) {
-        if (final) { output += "<vault:redacted>"; index = this.pending.length; }
+        if (final) { output += this.cover(remaining); index = this.pending.length; }
         break;
       }
       const full = candidates.find(value=>remaining.startsWith(value));
@@ -137,10 +190,10 @@ export class VaultOutputFilter {
           }
         }
         if (hold) {
-          if (final) { output += "<vault:redacted>"; index = this.pending.length; }
+          if (final) { output += this.cover(this.pending.slice(index)); index = this.pending.length; }
           break;
         }
-        output += "<vault:redacted>"; index = end; continue;
+        output += this.cover(this.pending.slice(index, end)); index = end; continue;
       }
       output += this.pending[index++];
     }

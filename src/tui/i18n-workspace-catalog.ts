@@ -34,6 +34,7 @@ export const WORKSPACE_TRANSLATIONS: readonly (readonly [string, string, string]
   ["ACTIVITIES", "ACTIVIDADES", "AKTIVITÄTEN"],
   ["{running} running · {pending} to do", "{running} en curso · {pending} pendientes", "{running} laufen · {pending} offen"],
   ["No planned activities", "Sin actividades planificadas", "Keine geplanten Aktivitäten"],
+  ["Ctrl+G full view", "Ctrl+G vista completa", "Ctrl+G Vollansicht"],
   ["List", "Lista", "Liste"],
   ["Phase {phase}/{total} · {title}", "Fase {phase}/{total} · {title}", "Phase {phase}/{total} · {title}"],
   ["All phases complete", "Todas las fases completadas", "Alle Phasen abgeschlossen"],
