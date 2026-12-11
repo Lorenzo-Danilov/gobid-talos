@@ -114,7 +114,8 @@ export interface ConfirmOrigin {
 }
 
 export interface ToolContext {
-  readonly processStream?: { started(): void; chunk(stream: "stdout" | "stderr", text: string): Promise<void> };
+  readonly processStream?: { started(): void; chunk(stream: "stdout" | "stderr", text: string): Promise<void>;
+    interactive?(controls: { write(data: Buffer): Promise<void>; end(): void; signal(name: NodeJS.Signals, to: "child" | "group"): void }): void };
   readonly commandClient?: import("../extensions/command-service.js").CommandClient;
   readonly ensureConnectorPermission?: (call: ToolCallPart) => Promise<void>;
   readonly publishSessionNotice?: (text: string, id: string) => void | Promise<void>;

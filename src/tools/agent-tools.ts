@@ -11,6 +11,7 @@ import type { ContentPart, Message, SpawnAgentSpec, Tool, ToolContext, ToolHandl
 import { kingdomLive } from "../gobidgroup/kingdom-live.js";
 import { AGENT_ASSIGNMENT, teamForSession, teamsForSession, type LiveTeam, type TeamMember } from "../gobidgroup/team-session.js";
 import { memberSlug } from "./team-input.js";
+import { gateSessionSend } from "../core/mod-native-events.js";
 
 
 function text(input: Record<string, unknown>, key: string): string {
@@ -199,8 +200,11 @@ export const sendMessageTool: Tool = {
   handler: async (input, ctx) => {
     if (ctx.signal.aborted) return failure("chiamata annullata");
     const to = text(input, "to");
-    const message = text(input, "message");
-    if (!to || !message) return failure("send_message richiede to e message");
+    const draft = text(input, "message");
+    if (!to || !draft) return failure("send_message richiede to e message");
+    const gated = await gateSessionSend(ctx.tools?.middleware, { to, text: draft, ...(ctx.kingdom?.self ? { agentId: ctx.kingdom.self } : {}) }, ctx.signal);
+    if ("refused" in gated) return failure("Messaggio fermato da una mod: " + gated.refused);
+    const message = gated.text;
     const owned=teamsForSession(ctx.sessionId??""),matches=owned.flatMap(team=>team.members.filter(member=>member.slug===to||member.slug===memberSlug(to)).map(member=>({team,member})));
     if(matches.length>1)return failure("Destinatario ambiguo fra squadre: "+to);
     if(matches[0])return messageAgent(ctx,matches[0].team,matches[0].member,message,"chi ti ha avviato",true);

@@ -30,17 +30,22 @@ export type MessageRenderer = (data: unknown, columns: number) => readonly strin
 
 export type RunMode = "tui" | "print" | "rpc" | "json" | "sdk";
 
+export interface ModPaneDriver { focus(key: string): boolean; scroll(to: "start" | "end" | { key: string }): boolean }
 export interface ExtensionPane {
   readonly id: string; readonly title: string; readonly signal: AbortSignal;
   render(columns: number, rows: number, state?:{isWorking?:boolean;isFocused?:boolean;scroll?:number;view?:{agentId?:string}}): Promise<unknown>;
   invoke(event: "press" | "input" | "select" | "focus" | "scroll", key: string, value?: unknown, callback?: unknown): Promise<void>;
   subscribe(listener: () => void): () => void;
   requestClose?(): Promise<boolean>;
+  bindDriver?(driver: ModPaneDriver): () => void;
+  keyEvent?(key: { key: string; ctrl?: true; shift?: true; meta?: true }): void;
   close(): void;
 }
 export interface ExtensionUi {
   openPane?(pane: ExtensionPane): void;
   setAbovePrompt?(pane: ExtensionPane): void;
+  view?(agentId?: string): boolean;
+  place?(plugin: string, id: string): Promise<import("../tui/mod-placed.js").ModPlaceResult>;
   confirm(title: string, message: string, signal?: AbortSignal, origin?: import("../core/types.js").ConfirmOrigin): Promise<boolean>;
   select<T>(title: string, items: readonly { label: string; value: T }[]): Promise<T | null>;
   input(title: string, opts?: { placeholder?: string }): Promise<string | null>;
@@ -131,6 +136,8 @@ export interface ExtensionSharedEvents {
 
 export interface ExtensionContext {
   readonly promptBox?: ExtensionPromptBox;
+  abortTurn?(source: "user" | "session" | "system"): boolean;
+  readonly modTheme?: ExtensionModTheme;
   recordCommandOutput?(plugin: string, text: string): void | Promise<void>;
   recordCommandContext?(plugin: string, context: readonly string[]): void | Promise<void>;
   readonly configuration?: import("./configuration.js").ConfigurationRegistry;
@@ -147,10 +154,15 @@ export interface ExtensionContext {
   readonly sessionManager: SessionView;
 }
 
+export interface ExtensionModTheme {
+  set(colors: import("../tui/mod-theme.js").ModThemeColors, override?: "light" | "dark"): { applied: number } | { reason: string };
+  clear(): void;
+}
+
 export interface ExtensionPromptBox {
   sessionId(): string;
   read(): { text: string; cursor: number };
-  fill(text: string, mode: "replace" | "append" | "insert"): { isFilled: boolean; text: string; cursor: number };
+  fill(text: string, mode: "replace" | "append" | "insert", origin?: { kind: "plugin"; name: string }): { isFilled: boolean; text: string; cursor: number };
   suggest(text: string): { isShown: boolean };
 }
 

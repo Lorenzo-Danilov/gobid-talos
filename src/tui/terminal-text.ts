@@ -12,7 +12,8 @@ const ansi = /\x1b\[[0-9;]*m|\x1b\][\s\S]*?(?:\x07|\x1b\\)/g;
 function cellWidth(s: string): number {
   const cp = s.codePointAt(0) ?? 0;
   if (/^[\p{Mark}\p{Cf}]+$/u.test(s) || cp < 32) return 0;
-  if (/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s)) return 2;
+  if (/\p{Emoji_Presentation}|\p{Regional_Indicator}/u.test(s)) return 2;
+  if (/\p{Extended_Pictographic}/u.test(s) && /[\ufe0f\u200d]/u.test(s)) return 2;
   return cp >= 0x1100 && (cp <= 0x115f || cp === 0x2329 || cp === 0x232a ||
     (cp >= 0x2e80 && cp <= 0xa4cf && cp !== 0x303f) ||
     (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) ||

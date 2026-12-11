@@ -88,6 +88,7 @@ export interface BgTask {
   output: string;
   detached?: boolean;
 }
+export type CompletionDelivery = (text: string) => boolean | (() => void);
 export interface BackgroundCompletion {
   readonly id: string; readonly command: string; readonly description?: string; readonly status: BgStatus;
   readonly exitCode?: number; readonly terminationReason?: BgTask["terminationReason"]; readonly backgroundTimeoutMs?: number;
@@ -140,7 +141,9 @@ export class BackgroundManager {
   private readonly trees = new Map<string, ProcessTree>();
   private readonly deadlines = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly completions = new Map<string, readonly BackgroundCompletion[]>();
-  private readonly completionChannels = new Map<string, (text: string) => boolean>();
+  private readonly completionChannels = new Map<string, CompletionDelivery>();
+  private readonly waiters = new Map<string, number>();
+  private readonly retractions = new Map<string, () => void>();
   private readonly order: string[] = [];
   private readonly completedOrder: string[] = [];
   private seq = 0;
@@ -196,11 +199,15 @@ export class BackgroundManager {
     this.processGroups.delete(id);
     this.trees.delete(id);
     clearTimeout(this.deadlines.get(id)); this.deadlines.delete(id);
-    if (t.detached && t.sessionId) {
+    if (t.detached && t.sessionId && !this.waiters.get(id)) {
       const item: BackgroundCompletion = { id, command: t.command.slice(0, 2000), description: t.description, status, exitCode,
         terminationReason: t.terminationReason, backgroundTimeoutMs: t.backgroundTimeoutMs, endedAt: t.endedAt };
       let delivered = false;
-      try { delivered = this.completionChannels.get(t.sessionId)?.(backgroundCompletionContext([item])) === true; } catch { delivered = false; }
+      try {
+        const outcome = this.completionChannels.get(t.sessionId)?.(backgroundCompletionContext([item]));
+        if (typeof outcome === "function") this.retractions.set(id, outcome);
+        delivered = outcome === true || typeof outcome === "function";
+      } catch { delivered = false; }
       if (!delivered) {
         this.completions.set(t.sessionId, [...(this.completions.get(t.sessionId) ?? []), item].slice(-30));
         while (this.completions.size > 100) this.completions.delete(this.completions.keys().next().value!);
@@ -258,7 +265,17 @@ export class BackgroundManager {
     }
     this.emitChange(); return true;
   }
-  setCompletionChannel(sessionId: string, deliver: ((text: string) => boolean) | undefined): void {
+  acknowledgeCompletion(id: string): void {
+    const task = this.get(id); if (!task || task.status === "running") return;
+    const retract = this.retractions.get(task.id); this.retractions.delete(task.id);
+    try { retract?.(); } catch {}
+    if (!task.sessionId) return;
+    const queued = this.completions.get(task.sessionId);
+    if (!queued) return;
+    const rest = queued.filter(item => item.id !== task.id);
+    if (rest.length) this.completions.set(task.sessionId, rest); else this.completions.delete(task.sessionId);
+  }
+  setCompletionChannel(sessionId: string, deliver: CompletionDelivery | undefined): void {
     if (deliver) this.completionChannels.set(sessionId, deliver); else this.completionChannels.delete(sessionId);
   }
   drainCompletions(sessionId: string): readonly BackgroundCompletion[] {
@@ -305,7 +322,9 @@ export class BackgroundManager {
     id = this.get(id)?.id ?? id;
     const task = this.tasks.get(id);
     if (!task || task.status !== "running" || options.interrupted?.()) return;
-    await new Promise<void>((resolve, reject) => {
+    this.waiters.set(id, (this.waiters.get(id) ?? 0) + 1);
+    const release = () => { const count = (this.waiters.get(id) ?? 1) - 1; if (count > 0) this.waiters.set(id, count); else this.waiters.delete(id); };
+    try { await new Promise<void>((resolve, reject) => {
       let timeout: ReturnType<typeof setTimeout> | undefined;
       let interruptCheck: ReturnType<typeof setInterval> | undefined;
       const cleanup = (): void => {
@@ -324,7 +343,7 @@ export class BackgroundManager {
       }, 100);
       if (signal.aborted) abort();
       else if (task.status !== "running") finish();
-    });
+    }); } finally { release(); }
   }
 
   list(): readonly BgTask[] {

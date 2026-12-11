@@ -26,7 +26,7 @@ export function containsSecret(text: string): boolean {
   return SECRET_PATTERNS.some((re) => re.test(text));
 }
 
-function secretShape(value: string): string {
+export function secretShape(value: string): string {
   const prefix = /^[A-Za-z]{1,10}(?:[-_][A-Za-z]{1,8})?[-_:]+(?:\/\/)?/.exec(value)?.[0] ?? "";
   const shown = prefix.length <= 12 && value.length - prefix.length >= 8 ? prefix : "";
   return `<segreto: ${value.length} caratteri${shown ? `, inizia con "${shown}"` : ""}>`;
@@ -172,12 +172,22 @@ function redactDeep(value: unknown, cover: (text: string) => string): unknown {
   return value;
 }
 
+export function environmentSecretValues(env: NodeJS.ProcessEnv | undefined): string[] {
+  return Object.entries(env ?? {}).flatMap(([name, value]) =>
+    /(?:^|_)(?:API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|DSN)(?:_|$)/i.test(name) && typeof value === "string" && value.length >= 8 ? [value] : []);
+}
+
+export function liveSecretValues(ctx: Pick<ToolContext, "filePolicy" | "env" | "cwd" | "fsRoots">): { readonly vault: readonly string[]; readonly other: readonly string[] } {
+  const vault = new ProjectVault(ctx.cwd, ctx.env ?? process.env).redactions();
+  if (!secretMaskingOn(ctx)) return { vault, other: [] };
+  const known = new Set(vault);
+  return { vault, other: [...new Set([...projectSecretValues([ctx.cwd, ...ctx.fsRoots ?? []]), ...environmentSecretValues(ctx.env)])].filter(value => !known.has(value)) };
+}
+
 export function redactToolResult(ctx: Pick<ToolContext, "filePolicy" | "env" | "cwd" | "fsRoots">, result: ToolResultPart): ToolResultPart {
   const vaultValues = new ProjectVault(ctx.cwd,ctx.env ?? process.env).redactions();
   if (!secretMaskingOn(ctx) && !vaultValues.length) return result;
-  const environmentValues = Object.entries(ctx.env ?? {}).flatMap(([name, value]) =>
-    /(?:^|_)(?:API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|DSN)(?:_|$)/i.test(name) && typeof value === "string" && value.length >= 8 ? [value] : []);
-  const values = [...projectSecretValues([ctx.cwd, ...ctx.fsRoots ?? []]), ...environmentValues];
+  const values = [...projectSecretValues([ctx.cwd, ...ctx.fsRoots ?? []]), ...environmentSecretValues(ctx.env)];
   const cover = (text: string) => maskVault(secretMaskingOn(ctx) ? redactText(text, values) : text, vaultValues);
   const output = cover(result.output);
   const content = result.content?.map((part) => {

@@ -31,7 +31,7 @@ export const gobidgroupStatusTool: Tool = {
       const rows = selected.flatMap((castle) => castle.tasks.filter((task) => !ctx.planTasks?.length
         || castle.slug !== ctx.planCastle || ctx.planTasks.includes(task.id)).map((task) => ({ castle, task })));
       if (taskId && !rows.some(({ task }) => task.id === taskId)) throw new Error(`attivita non trovata: ${slug}/${taskId}`);
-      const counts = { pending: 0, running: 0, completed: 0, failed: 0 };
+      const counts = { pending: 0, running: 0, completed: 0, failed: 0, suspended: 0 };
       for (const { task } of rows) counts[task.status] += 1;
       const withoutEvidence = rows.filter(({ task }) => task.status === "completed" && !hasTaskEvidence(task));
       const dependencies = new Map(selected.map((castle) => [castle.slug, planBlockers(castles, castle.slug)]));

@@ -50,7 +50,6 @@ function harness(turns: readonly ModelTurn[], env: NodeJS.ProcessEnv = {}) {
 }
 
 const end = (text: string): ModelTurn => ({ text, toolCalls: [], stopReason: "end" });
-const proceed = () => end(JSON.stringify({ decision: "continue", reason: "Implementazione richiesta ancora incompleta", nextAction: "Completa e verifica l'implementazione richiesta" }));
 
 test("finale vuota: un recupero bounded ottiene una conclusione reale", async () => {
   const h = harness([end(""), end("Completato e verificato.")]);
@@ -78,7 +77,7 @@ test("finale sempre vuota: errore esplicito, mai assistant vuoto o done", async 
   assert.ok(!h.session.history().some((message) => message.role === "assistant" && message.content.length === 0));
 });
 
-test("piano pending: il modello valuta la necessita prima della ripresa", async () => {
+test("piano pending: l'agente viene risvegliato subito per completare la todo", async () => {
   const h = harness([
     {
       text: "",
@@ -91,7 +90,6 @@ test("piano pending: il modello valuta la necessita prima della ripresa", async 
       stopReason: "tool_use",
     },
     end("Ho finito."),
-    proceed(),
     {
       text: "",
       toolCalls: [
@@ -104,10 +102,11 @@ test("piano pending: il modello valuta la necessita prima della ripresa", async 
   ]);
   await h.run();
 
-  assert.equal(h.calls(), 5);
-  assert.deepEqual(h.requests[2]?.tools, [], "la valutazione non puo eseguire strumenti");
-  assert.ok(h.events.some((event) => event.type === "status" && /prosecuzione valutata/.test(event.label)));
-  assert.doesNotMatch(JSON.stringify(h.session.history()), /TALOS_COMPLETION_GUARD|nextAction/);
+  assert.equal(h.calls(), 4);
+  assert.ok(h.requests[2]?.tools.length, "il risveglio ha gli strumenti per lavorare");
+  assert.match(h.requests[2]?.turnContext ?? "", /TALOS_PLAN_WAKE[\s\S]*master\/T01[\s\S]*suspended/);
+  assert.ok(h.events.some((event) => event.type === "status" && /todo incompleta/.test(event.label)));
+  assert.doesNotMatch(JSON.stringify(h.session.history()), /TALOS_PLAN_WAKE/);
   assert.ok(h.events.some((event) => event.type === "done"));
   assert.ok(!h.events.some((event) => event.type === "error"));
 });
@@ -125,12 +124,11 @@ test("piano ancora aperto al cap: segnala i ref e non dichiara successo", async 
       stopReason: "tool_use",
     },
     end("Fatto."),
-    proceed(),
     end("Fatto."),
   ], { TALOS_MAX_COMPLETION_REPAIRS: "1" } as NodeJS.ProcessEnv);
   await h.run();
 
-  assert.equal(h.calls(), 4);
+  assert.equal(h.calls(), 3);
   const failure = h.events.find((event): event is Extract<AgentEvent, { type: "error" }> => event.type === "error");
   assert.match(failure?.message ?? "", /api\/T01 \(pending\)/);
   assert.ok(!h.events.some((event) => event.type === "done"));
@@ -204,31 +202,35 @@ test("consiglio e setup manuale: errore e todo aperta non avviano gli script del
     { text: "", toolCalls: [{ type: "tool_call", id: "read", name: "read_file",
       input: { path: "missing-settings.json" } }], stopReason: "tool_use" },
     end("Puoi configurare le credenziali manualmente seguendo questi passaggi."),
-    end(JSON.stringify({ decision: "wait_for_user", reason: "La configurazione manuale spetta all'utente" })),
+    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "gobidgroup_mark",
+      input: { castle: "setup", task: "T01", status: "suspended", evidence: "La configurazione manuale delle credenziali spetta all'utente" } }], stopReason: "tool_use" },
+    end("Ho sospeso l'attivita': la configurazione spetta a te."),
     { text: "", toolCalls: [{ type: "tool_call", id: "unwanted", name: "bash",
       input: { command: "echo SHOULD_NOT_RUN" } }], stopReason: "tool_use" },
   ]);
   await h.run("Vorrei solo un consiglio: come posso configurarlo manualmente? Non eseguire lo script.");
-  assert.equal(h.calls(), 4);
+  assert.equal(h.calls(), 5);
   assert.match(h.requests[2]?.turnContext ?? "", /TALOS_ERROR_REVIEW/);
-  assert.deepEqual(h.requests[3]?.tools, []);
+  assert.match(h.requests[3]?.turnContext ?? "", /TALOS_PLAN_WAKE/);
   assert.ok(!h.events.some(event => event.type === "tool_call" && event.call.name === "bash"));
   assert.ok(h.events.some(event => event.type === "done"));
-  assert.equal(GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("setup")?.tasks[0]?.status, "pending");
+  assert.equal(GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("setup")?.tasks[0]?.status, "suspended");
 });
 
-test("consiglio concluso: il modello puo fermarsi senza completare una todo creata nel turno", async () => {
+test("consiglio concluso: la decisione spetta all'utente e l'agente sospende la todo", async () => {
   const h = harness([
     { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
       input: { castle: "options", title: "Opzioni", tasks: ["Installa la soluzione scelta"] } }], stopReason: "tool_use" },
     end("Queste sono le alternative, con vantaggi e limiti."),
-    end(JSON.stringify({ decision: "stop", reason: "Il confronto richiesto e stato consegnato" })),
+    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "gobidgroup_mark",
+      input: { castle: "options", task: "T01", status: "suspended", evidence: "L'utente deve scegliere quale soluzione installare" } }], stopReason: "tool_use" },
+    end("Scegli tu l'opzione: l'installazione resta sospesa."),
   ]);
   await h.run("Confronta le opzioni e consigliami, decidero io cosa installare.");
-  assert.equal(h.calls(), 3);
+  assert.equal(h.calls(), 4);
   assert.ok(h.events.some(event => event.type === "done"));
   assert.ok(!h.events.some(event => event.type === "error"));
-  assert.equal(GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("options")?.tasks[0]?.status, "pending");
+  assert.equal(GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("options")?.tasks[0]?.status, "suspended");
 });
 
 test("un vecchio task running non sequestra una nuova domanda di consiglio", async () => {
@@ -242,30 +244,37 @@ test("un vecchio task running non sequestra una nuova domanda di consiglio", asy
   assert.equal(store.castle("legacy")?.tasks[0]?.status, "running");
 });
 
-test("una valutazione con tool call non autorizza la ripresa e non viene eseguita", async () => {
-  const h = harness([
-    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
-      input: { castle: "setup", title: "Setup", tasks: ["Installa"] } }], stopReason: "tool_use" },
-    end("Attendo il tuo intervento."),
-    { text: "", toolCalls: [{ type: "tool_call", id: "unwanted", name: "bash",
-      input: { command: "echo SHOULD_NOT_RUN" } }], stopReason: "tool_use" },
-  ]);
-  await h.run("Spiegami il setup che dovro fare manualmente.");
-  assert.equal(h.calls(), 3);
-  assert.ok(!h.events.some(event => event.type === "tool_call" && event.call.name === "bash"));
-  assert.ok(h.events.some(event => event.type === "error" && /nessuna ripresa automatica/.test(event.message)));
-});
-
 test("i cambiamenti di stato della todo non azzerano il limite delle riprese", async () => {
   const h = harness([
     { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
       input: { castle: "work", title: "Work", tasks: ["Implementa"] } }], stopReason: "tool_use" },
-    end("Fatto."), proceed(),
+    end("Fatto."),
     { text: "", toolCalls: [{ type: "tool_call", id: "mark", name: "gobidgroup_mark",
       input: { castle: "work", task: "T01", status: "running" } }], stopReason: "tool_use" },
-    end("Fatto."), proceed(),
+    end("Fatto."),
   ], { TALOS_MAX_COMPLETION_REPAIRS: "1" });
   await h.run("Implementa il task e verifica il risultato.");
-  assert.equal(h.calls(), 5);
+  assert.equal(h.calls(), 4);
   assert.ok(h.events.some(event => event.type === "error" && /Task incompleto/.test(event.message)));
+});
+
+test("una attivita sospesa con motivo chiude il turno senza errore e senza altri risvegli", async () => {
+  const h = harness([
+    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
+      input: { castle: "deploy", title: "Deploy", tasks: ["Pubblica il pacchetto"] } }], stopReason: "tool_use" },
+    end("Ho preparato tutto."),
+    { text: "", toolCalls: [{ type: "tool_call", id: "short", name: "gobidgroup_mark",
+      input: { castle: "deploy", task: "T01", status: "suspended" } }], stopReason: "tool_use" },
+    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "gobidgroup_mark",
+      input: { castle: "deploy", task: "T01", status: "suspended", evidence: "npm publish richiede il token NPM_TOKEN che non e' nel vault" } }], stopReason: "tool_use" },
+    end("Pubblicazione sospesa: serve NPM_TOKEN."),
+  ]);
+  await h.run("Pubblica il pacchetto.");
+  assert.equal(h.calls(), 5);
+  const task = GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("deploy")?.tasks[0];
+  assert.equal(task?.status, "suspended");
+  assert.match(task?.evidence?.at(-1) ?? "", /NPM_TOKEN/);
+  assert.ok(h.events.some(event => event.type === "tool_result" && /NON sospesa/.test(JSON.stringify(event))));
+  assert.ok(h.events.some(event => event.type === "done"));
+  assert.ok(!h.events.some(event => event.type === "error"));
 });

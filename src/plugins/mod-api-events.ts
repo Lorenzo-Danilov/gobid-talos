@@ -30,7 +30,7 @@ const shapes: Readonly<Record<string, Shape>> = {
   "env.set": { encode: args => ({ name: args[0], value: args[1] }), decode: input => [input.name, input.value] },
 };
 export const MOD_API_EVENTS = Object.keys(shapes);
-export const MOD_NATIVE_EVENTS = ["agent.spawn","agent.offer","config.describe", "config.set", "command.describe", "tool.describe", "tool.check", "session.append", "skill.prompt", "prompt.section", "prompt.context", "prompt.compose", "prompt.attachment", "prompt.edit"];
+export const MOD_NATIVE_EVENTS = ["vcs.detect","vcs.diff","vcs.isolate","vcs.list","vcs.status","vcs.release","session.send","session.receive","session.compact","session.load","session.state","session.stop","session.measure","session.attach","session.detach","telemetry.log","telemetry.mark","plugin.register","turn.step","tool.offer","tool.judge","tool.run","attribution.text","agent.report","prompt.change","prompt.mention","prompt.autocomplete","ui.key","ui.pointer","ui.tip","ui.fault","ui.offer","agent.spawn","agent.offer","config.describe", "config.set", "command.describe", "tool.describe", "tool.check", "session.append", "skill.prompt", "prompt.section", "prompt.context", "prompt.compose", "prompt.attachment", "prompt.edit"];
 
 export function withModApiEvents(api: Data, invoke: (event: string, input: Data, core: (value: Data) => Promise<unknown>) => Promise<unknown>): Data {
   const namespaces = new Map<string, unknown>();

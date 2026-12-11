@@ -33,6 +33,11 @@ async function main(): Promise<void> {
     finally { process.removeListener("SIGINT", interrupt); process.removeListener("SIGTERM", interrupt); }
     return;
   }
+  if (raw[0] === "plugin" && (raw[1] === "validate" || raw[1] === "test")) {
+    const { runPluginDevCommand } = await import("./tui/plugin-dev-command.js");
+    process.exitCode = await runPluginDevCommand(raw.slice(1), text => process.stdout.write(text + "\n"));
+    return;
+  }
   if (raw[0] === "plugin" && raw[1] === "eval-report") {
     const { runEvalReportCommand } = await import("./plugins/eval-report-cli.js");
     process.exitCode = runEvalReportCommand(raw.slice(2), text => process.stdout.write(text + "\n"));
@@ -87,6 +92,19 @@ async function main(): Promise<void> {
     env.TALOS_SKILLS = [env.TALOS_SKILLS, ...args.skills].filter(Boolean).join(",");
   }
   if (args.noSkills) env.TALOS_NO_SKILLS = "1";
+  if (args.safeMode) env.TALOS_SAFE_MODE = "1";
+  if (args.pluginDirs.length || args.pluginUrls.length) {
+    const { sessionPluginDirs } = await import("./plugins/session-plugin-dirs.js");
+    try {
+      const prepared = await sessionPluginDirs(args.pluginDirs, args.pluginUrls, process.cwd(), env);
+      if (prepared.value) env.TALOS_PLUGIN_DIRS = prepared.value;
+      process.once("exit", prepared.cleanup);
+    } catch (err) {
+      process.stderr.write(`errore: ${(err as Error).message}\n`);
+      process.exitCode = 2;
+      return;
+    }
+  }
   if (args.vibeMode) env.TALOS_VIBE_MODE = args.vibeMode;
   if (args.yolo) env.TALOS_PERM_MODE = "bypassPermissions";
   if (args.dev) env.TALOS_NO_ONBOARDING = "1";

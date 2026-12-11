@@ -28,7 +28,7 @@ export class ModClient{
   this.signal=AbortSignal.any([signal,owner.signal,this.controller.signal]);
   this.module=String(events.module);
   const self=this;
-  const elements={...resolveModUiElements({surface:'terminal',component:'Pane'})};delete elements.Client;delete elements.Raster;delete elements.Image;
+  const elements={...resolveModUiElements({surface:'terminal',component:'Pane'})};delete elements.Client;delete elements.Raster;delete elements.Image;delete elements.Progress;
   this.surface=Object.freeze({elements:Object.freeze(elements),get state(){return self.state;},get columns(){return self.columns;},get rows(){return self.rows;},
    setState:(next:unknown)=>{this.check();this.state=next;if(this.inRender)this.changedState=true;else this.loop=0;this.schedule();},
    every:(ms:number,fn:Function)=>{this.check();if(!Number.isFinite(ms)||ms<0||ms>2147483647||typeof fn!=='function'||this.timers.size>=32)throw new Error('Timer Client non valido');

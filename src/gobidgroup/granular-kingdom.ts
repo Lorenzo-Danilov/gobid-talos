@@ -56,7 +56,11 @@ function nestedUnits(specs: readonly SpawnAgentSpec[]): TaskUnit[] {
 
 function maxTeamDepth(opts: GranularKingdomOptions): number {
   if (Number.isInteger(opts.maxDepth) && Number(opts.maxDepth) > 0) return Math.min(5, Number(opts.maxDepth));
-  const configured = Number(process.env["TALOS_KINGDOM_MAX_DEPTH"]);
+  return configuredTeamDepth(process.env);
+}
+
+export function configuredTeamDepth(env: NodeJS.ProcessEnv): number {
+  const configured = Number(env["TALOS_KINGDOM_MAX_DEPTH"]);
   return Number.isInteger(configured) && configured > 0 ? Math.min(5, configured) : 3;
 }
 

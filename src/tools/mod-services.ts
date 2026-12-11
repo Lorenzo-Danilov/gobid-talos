@@ -16,6 +16,8 @@ import { trackSessionUsage } from "../core/session-usage.js";
 import { hookToolContext } from "../hooks/tool-context.js";
 import { modProcessSpawn } from "./mod-process-stream.js";
 import { modProcessRun } from "./mod-process.js";
+import { modFileChange } from "./mod-file-change.js";
+import { modProcessOpen } from "./mod-process-children.js";
 import { modelText, modelTextSchema } from "../core/model-text-blocks.js";
 import { compiledForkMessages } from "../core/model-fork-context.js";
 import { isDeepStrictEqual } from "node:util";
@@ -42,6 +44,8 @@ export function registerModServices(tools: ToolRegistry, providers: () => Provid
   tools.register(modAgentList,true);
   tools.register(modAgentSpawn(providers,()=>config().model),true);
   tools.register(modProcessRun, true);
+  tools.register(modFileChange, true);
+  tools.register(modProcessOpen, true);
   tools.register(modProcessSpawn, true);
   tools.register(modToolCheck, true);
   tools.register(modSessionAppend, true);

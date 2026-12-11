@@ -53,3 +53,23 @@ test("permission mode choices remain visible and clickable in a short terminal",
     for (let i = 0; i < options.length; i++) assert.ok(plainText(view.lines[view.optionRows[i]!]!).includes(options[i]!.label));
   }
 });
+
+test("la richiesta di permesso ha barra a sinistra, △ e pulsanti affiancati con colonne cliccabili, come OpenCode", () => {
+  const options = [{ label: "Yes, run it", detail: "allow this action" }, { label: "Auto", detail: "" }, { label: "No, cancel", detail: "block the action" }];
+  const view = renderPermissionPanel({ title: "Allow: bash · normal", command: "npm test", options, index: 0, columns: 100, rows: 30, theme });
+  const text = view.lines.map(line => plainText(line));
+  assert.ok(text.every(row => row.startsWith(" ┃")));
+  assert.ok(text.some(row => /△ (Permesso richiesto|Permission required)/.test(row)));
+  assert.ok(text.some(row => row.includes("$ npm test")));
+  assert.ok(text.some(row => row.includes("allow this action")), "il dettaglio della scelta evidenziata e' visibile");
+  assert.equal(new Set(view.optionRows).size, 1, "tre pulsanti sulla stessa riga");
+  const row = text[view.optionRows[0]!]!;
+  for (const [index, range] of view.optionRanges.entries()) {
+    const r = range as { x0: number; x1: number };
+    assert.equal(row.slice(r.x0 - 1, r.x1 - 1), ` ${index + 1}. ${options[index]!.label} `);
+  }
+  assert.ok(text.some(row => /⇆/.test(row) && /Esc/.test(row)));
+  const narrow = renderPermissionPanel({ title: "Allow: bash", command: "npm test", options, index: 2, columns: 30, rows: 30, theme });
+  assert.equal(new Set(narrow.optionRows).size, 3, "se non c'e' spazio i pulsanti vanno in colonna");
+  assert.ok(narrow.lines.every(line => terminalWidth(line) < 30));
+});

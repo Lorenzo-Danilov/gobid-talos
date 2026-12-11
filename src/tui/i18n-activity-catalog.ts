@@ -142,6 +142,7 @@ export const ACTIVITY_TRANSLATIONS: readonly (readonly [string, string, string])
   ["{count} to do", "{count} pendientes", "{count} offen"],
   ["{count} completed", "{count} completadas", "{count} abgeschlossen"],
   ["{count} failed", "{count} fallidas", "{count} fehlgeschlagen"],
+  ["{count} suspended", "{count} suspendidas", "{count} ausgesetzt"],
   ["whole plan", "plan completo", "gesamter Plan"],
   ["whole plan, including completed", "plan completo, también completadas", "gesamter Plan, inklusive abgeschlossener"],
   ["Shell {id} stopped", "Shell {id} detenida", "Shell {id} gestoppt"],

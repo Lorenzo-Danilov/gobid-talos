@@ -44,7 +44,7 @@ export function compactionCheckpoint(
   }
   if (tasks?.length) {
     lines.push("Stato del piano al checkpoint; prima di agire verifica lo stato corrente con gobidgroup_status.");
-    const priority = { running: 0, failed: 1, pending: 2, completed: 3 };
+    const priority = { running: 0, failed: 1, pending: 2, suspended: 3, completed: 4 };
     const open = tasks.filter(task => task.status !== "completed")
       .sort((a, b) => priority[a.status] - priority[b.status]);
     const done = tasks.filter(task => task.status === "completed").slice(-8);

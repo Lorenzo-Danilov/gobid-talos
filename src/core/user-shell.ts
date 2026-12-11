@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { terminateChildProcess } from "./background.js";
-import { projectSecretValues, redactText, secretMaskingOn } from "./secrets.js";
+import { redactToolResult } from "./secrets.js";
 import type { Session } from "./session.js";
 import type { AgentEvent, ContentPart, ToolContext } from "./types.js";
 import { paginate } from "../tools/pagination.js";
@@ -148,8 +148,8 @@ export function formatShellMessage(
 ): string {
   const ctx = store as ToolContext | undefined;
   const outcome = shellOutcome(result);
-  const cover = (text: string) => store?.cwd && secretMaskingOn(store)
-    ? redactText(text, projectSecretValues([store.cwd])) : text;
+  const cover = (text: string) => store?.cwd
+    ? redactToolResult({ cwd: store.cwd, env: store.env }, { type: "tool_result", callId: "user-shell", output: text, isError: false }).output : text;
   const stdout = paginate(cover(result.stdout.replace(/\s+$/, "")), "stdout shell", ctx);
   const stderr = paginate(cover([result.stderr.replace(/\s+$/, ""), outcome ? `[${outcome}]` : ""].filter(Boolean).join("\n")),
     "stderr shell", ctx);

@@ -5,13 +5,19 @@
     return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  const SECRET_MARK = /&lt;vault:redacted&gt;|&lt;segreto: (?:(?!&lt;|&gt;)[^\n]){1,160}&gt;|&lt;chiave privata(?:(?!&lt;|&gt;)[^\n]){0,160}&gt;|&lt;riga nascosta&gt;/g;
+
+  function markSecrets(html) {
+    return String(html).replace(SECRET_MARK, (match) => `<span class="secret-mark">${match}</span>`);
+  }
+
   function inline(text) {
     const codes = [];
     const marked = String(text).replace(/`([^`\n]+)`/g, (match, code) => {
       codes.push(`<code>${escapeHtml(code)}</code>`);
       return `\u0000${codes.length - 1}\u0000`;
     });
-    return escapeHtml(marked)
+    return markSecrets(escapeHtml(marked))
       .replace(/\*\*\s*([^*\n]+?)\s*\*\*/g, "<strong>$1</strong>")
       .replace(/__([^_\n]+)__/g, "<strong>$1</strong>")
       .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\*)/g, "$1<em>$2</em>")
@@ -133,7 +139,7 @@
     return boundary;
   }
 
-  const api = { renderMarkdown, escapeHtml, stableBoundary };
+  const api = { renderMarkdown, escapeHtml, stableBoundary, markSecrets };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.TalosMarkdown = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

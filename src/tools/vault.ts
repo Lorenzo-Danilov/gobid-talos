@@ -1,14 +1,16 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { Tool } from "../core/types.js";
 import { ProjectVault, vaultName } from "../core/project-vault.js";
+import { publicVaultEntry } from "../core/vault-env-links.js";
 
 export const vaultListTool: Tool = {
   name:"vault_list",
-  description:"Elenca soltanto i nomi delle variabili nel vault del progetto, mai i valori. Per aggiungere un segreto mancante usa vault_request: apre il pannello privato all’utente, senza chiedere valori in chat. Per una password o un token nuovi che nessuno deve scegliere usa vault_generate. /voult (/vault) gestisce il vault. Usa bash vault_env:{VARIABILE:NOME_VAULT} per iniettarle nel processo senza inserirle nel comando, oppure write_file con path .env e vault_env per aggiornare il file senza esporre i valori. I permessi ordinari restano attivi.",
+  description:"Elenca soltanto i nomi delle variabili nel vault del progetto, mai i valori, con categoria (secret o env) e, per le voci collegate, l'origine (file .env#CHIAVE o env:CHIAVE) e se l'origine oggi fornisce un valore. Per creare il vault env da un file .env o dall'ambiente usa vault_env_import. Per aggiungere un segreto mancante usa vault_request: apre il pannello privato all’utente, senza chiedere valori in chat. Per una password o un token nuovi che nessuno deve scegliere usa vault_generate. /voult (/vault) gestisce il vault. Usa bash vault_env:{VARIABILE:NOME_VAULT} per iniettarle nel processo senza inserirle nel comando, oppure write_file con path .env e vault_env per aggiornare il file senza esporre i valori. I permessi ordinari restano attivi.",
   schema:{type:"object",properties:{},additionalProperties:false},
   handler:async (_input,ctx)=> {
-    const names=new ProjectVault(ctx.cwd,ctx.env ?? process.env).names();
-    return {output:JSON.stringify({names}),structuredContent:{names}};
+    const entries=new ProjectVault(ctx.cwd,ctx.env ?? process.env).entries().map(entry=>publicVaultEntry(entry,ctx.cwd));
+    const names=entries.map(entry=>String(entry["name"]));
+    return {output:JSON.stringify({names,entries}),structuredContent:{names,entries}};
   },
 };
 

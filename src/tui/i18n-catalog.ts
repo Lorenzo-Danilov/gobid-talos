@@ -326,7 +326,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["permissions:", "permisos:", "Berechtigungen:"], ["model:", "modelo:", "Modell:"], ["  /model change", "  /model cambiar", "  /model ändern"],
   ["directory:", "carpeta:", "Ordner:"], ["Project  ", "Proyecto  ", "Projekt  "],
   ["Tip: /help commands · /resume recent chats", "Consejo: /help comandos · /resume chats recientes", "Tipp: /help Befehle · /resume letzte Chats"],
-  ["pending", "pendiente", "ausstehend"], ["running", "en curso", "läuft"], ["completed", "completada", "abgeschlossen"], ["failed", "fallida", "fehlgeschlagen"],
+  ["pending", "pendiente", "ausstehend"], ["running", "en curso", "läuft"], ["completed", "completada", "abgeschlossen"], ["failed", "fallida", "fehlgeschlagen"], ["suspended", "suspendida", "ausgesetzt"],
   ["7d", "7d", "7T"], ["remaining", "disponible", "verbleibend"], ["quota unavailable", "cuota no disponible", "Kontingent nicht verfügbar"],
   ["Quota 2 (window unknown)", "Cuota 2 (duración desconocida)", "Kontingent 2 (Zeitraum unbekannt)"],
   ["Quota 1 (window unknown)", "Cuota 1 (duración desconocida)", "Kontingent 1 (Zeitraum unbekannt)"],
@@ -613,6 +613,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
     [" (automatic)", " (automático)", " (automatisch)"],
     [" The requested value ({p0}) exceeds the usable window: using the maximum. Use /window to enlarge it.", " El valor solicitado ({p0}) supera la ventana útil: se usa el máximo. Usa /window para ampliarla.", " Der angeforderte Wert ({p0}) überschreitet das nutzbare Fenster: Maximum wird verwendet. Mit /window vergrößern."],
     ["on at {p0} tokens", "activada a {p0} tokens", "an bei {p0} Tokens"],
+    ["no color the terminal recognizes", "ningún color que el terminal reconozca", "keine Farbe, die das Terminal erkennt"],
 ];
 export const TRANSLATIONS: ReadonlyMap<string, Readonly<{ es: string; de: string }>> = new Map(
   TRANSLATION_ROWS.map(([english, es, de]) => [english, { es, de }]),

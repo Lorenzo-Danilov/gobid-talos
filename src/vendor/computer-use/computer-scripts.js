@@ -999,7 +999,7 @@ async function defaultAction(action, input) {
     if (!text) return { ok: false, error: 'Testo mancante.' };
     const submit = input.submit === true
       ? '\n[GobidGroupComputerInput]::keybd_event(13,0,0,[UIntPtr]::Zero)\n[GobidGroupComputerInput]::keybd_event(13,0,2,[UIntPtr]::Zero)\n' : '';
-    if (text.length > PASTE_THRESHOLD || input.paste === true) {
+    if (input.secret !== true && (text.length > PASTE_THRESHOLD || input.paste === true)) {
       return runPowerShell(USER32_HEAD + focusGuard(input.windowId) + PASTE_BODY
         + '$text = [Console]::In.ReadToEnd()\n'
         + 'if (-not (Invoke-GobidGroupPaste $text)) { [Console]::Error.Write(\'Appunti non disponibili: il testo non e stato incollato.\'); exit 4 }\n'

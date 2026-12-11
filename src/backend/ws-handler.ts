@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { acceptUpgrade, type WsConnection } from "./ws.js";
@@ -44,6 +45,9 @@ export function handleUpgrade(req: IncomingMessage, socket: Duplex, deps: WsDeps
   if (!ws) return;
 
   const send = (msg: WsServerMessage) => ws.send(JSON.stringify(msg));
+  const clientId = randomUUID();
+  void engine.attach(conv.id, conv.model, clientId).catch(() => {});
+  ws.onClose(() => engine.detach(conv.id, clientId));
   send({ type: "ready", conversationId: conv.id });
 
   ws.onMessage(async (raw) => {

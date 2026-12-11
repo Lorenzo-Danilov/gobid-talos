@@ -1,5 +1,6 @@
 import { bootstrap, type Harness } from "../core/bootstrap.js";
 import { runTurn } from "../core/agent.js";
+import { observeModEvent } from "../core/mod-native-events.js";
 import type { AgentEvent, EventSink } from "../core/types.js";
 import type { BackendConfig } from "./config.js";
 
@@ -56,6 +57,17 @@ export class EngineBridge {
     } finally {
       live.controller = null;
     }
+  }
+
+  async attach(conversationId: string, model: string, clientId: string): Promise<void> {
+    const live = await this.ensure(conversationId, model);
+    const signal = AbortSignal.timeout(5000);
+    observeModEvent(live.harness.tools.middleware, "session.attach", { surface: "web", clientId }, signal);
+  }
+
+  detach(conversationId: string, clientId: string, reason: "detach" | "end" = "detach"): void {
+    const live = this.live.get(conversationId);
+    if (live) observeModEvent(live.harness.tools.middleware, "session.detach", { surface: "web", clientId, reason }, AbortSignal.timeout(5000));
   }
 
   abort(conversationId: string): boolean {

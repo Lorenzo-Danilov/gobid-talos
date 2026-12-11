@@ -2,6 +2,8 @@ import {clipPaneControls} from "./mod-pane-clip.js";
 import {columnWrap} from "./mod-pane-column-wrap.js";
 import {absoluteOverlay} from "./mod-pane-overlay.js";
 import {renderRaster,renderModImage} from "./mod-pane-raster.js";
+import {renderModProgress} from "./mod-pane-progress.js";
+import {paintBackground} from "./mod-pane-background.js";
 import {rowGroups,rowWidths,columnSizes,flexDimension} from "./mod-pane-flex.js";
 import { Fragment, ClientRegion, type ModUiChild, type ModUiElement } from "../plugins/mod-ui-tree.js";
 import type { TuiTheme } from "./branding.js";
@@ -80,6 +82,10 @@ export function renderModPaneBody(root: ModUiChild, columns: number, theme: TuiT
       if(props.key!==undefined){const key=String(node.type)+':'+String(props.key);if(keys.has(key))throw new Error('Chiave grafica mod duplicata');keys.add(key);}
       const lines=node.type==='Raster'?renderRaster(props,width):renderModImage(props,width);
       return {lines,controls:node.type==='Image'?[{key:'@image:'+path,kind:'Image',x:0,y:0,width:Math.min(width,Number(props.columns)),height:lines.length,props}]:[]};
+    }
+    if (node.type === "Progress") {
+      const tone = { color: props.color };
+      return { lines: [renderModProgress(props, width, { fill: text => paint(text, tone), rest: text => theme.dim(text), label: text => paint(text, tone) })], controls: [] };
     }
     if (node.type !== "Box" && node.type !== Fragment) {
       const control = ["Button", "Input", "Select", "Link"].includes(String(node.type));
@@ -203,7 +209,7 @@ export function renderModPaneBody(root: ModUiChild, columns: number, theme: TuiT
       const chars = props.borderStyle === "double" ? ["╔", "═", "╗", "║", "╚", "╝"] : props.borderStyle === "round" ? ["╭", "─", "╮", "│", "╰", "╯"] : ["┌", "─", "┐", "│", "└", "┘"];
       lines = [theme.frame(chars[0]! + chars[1]!.repeat(Math.max(0, width - 2)) + chars[2]!), ...lines.map(line => theme.frame(chars[3]!) + padLine(line, Math.max(1, width - 2)) + theme.frame(chars[3]!)), theme.frame(chars[4]! + chars[1]!.repeat(Math.max(0, width - 2)) + chars[5]!)];
     }
-    const clipped = lines.map(line => fitLine(line, width));
+    const clipped = paintBackground(lines.map(line => fitLine(line, width)), width, props.backgroundColor);
     return { lines: clipped, controls: controls.filter(control => control.x < width && control.y < clipped.length).map(control => ({ ...control, width: Math.min(control.width, width - control.x) })) };
   };
   const render=(child:ModUiChild,maxWidth:number,path:string,depth:number,availableHeight?:number):ModPaneBody=>{

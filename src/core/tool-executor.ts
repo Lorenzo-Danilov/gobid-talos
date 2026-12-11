@@ -34,6 +34,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
       if(!called){hooks.onCall?.(call,parentId);hooks.onResult?.(call,result,parentId);}return result;
     }
     hooks.onCall?.(call, parentId);
+    toolNotices.begin(call.id);
     const originalInput = structuredClone(call.input);
     let inputUpdated = false;
     let argsRetry = false;
@@ -127,8 +128,10 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
           else hooks.onResult?.(event.call, event.result, call.id);
         },
       }));
+      const runWithMods = () => runToolWithMods(ctx.tools?.middleware, call, signal, runHandler,
+        value => typeof value === "string" ? value : JSON.stringify(value));
       const handled = await (inputUpdated && !isDeepStrictEqual(originalInput, call.input) && ctx.tools?.middleware
-        ? ctx.tools.middleware.withRewrittenCall(runHandler) : runHandler());
+        ? ctx.tools.middleware.withRewrittenCall(runWithMods) : runWithMods());
       if (pendingInput) {
         if (normalizeMcpToolResult(handled).isError !== true) throw new Error("Il tool non ha rispettato il rifiuto della conferma: nessun replay automatico");
         call = { ...call, input: pendingInput }; inputUpdated = true; continue;
@@ -154,6 +157,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
       result = { type: "tool_result", callId: call.id, output, isError: true, content: [{ type: "text", text: output }],
         ...(argsRetry ? { _meta: { talosArgsRetry: true } } : {}) };
     }
+    toolNotices.end(call.id);
     if (inputUpdated) result = { ...result, _meta: { ...result._meta, talosHookUpdatedInput: call.input } };
     try {
       if (hooks.after) result = await hooks.after(call, result);
@@ -184,3 +188,5 @@ export async function invokeToolCall(call: ToolCallPart, ctx: ToolContext): Prom
 
 
 import { hookToolContext } from "../hooks/tool-context.js";
+import { toolNotices } from "./tool-notices.js";
+import { runToolWithMods } from "./mod-native-events.js";

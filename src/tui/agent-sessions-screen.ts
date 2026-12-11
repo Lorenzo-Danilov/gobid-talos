@@ -34,7 +34,8 @@ export class AgentSessionsScreen implements TerminalScreen {
   private deleteConfirmation?: { id: string; until: number };
 
   constructor(private readonly store: AgentSessions, private readonly style: QueueStyle = PLAIN_QUEUE_STYLE,
-    private readonly onDelete?: (session: AgentSession) => { ok: boolean; error?: string }) { store.view("main"); }
+    private readonly onDelete?: (session: AgentSession) => { ok: boolean; error?: string },
+    private readonly rowSite?: (session: AgentSession, width: number) => { lines?: readonly string[]; hidden?: boolean } | undefined) { store.view("main"); }
 
   private deleteSelected(): void {
     const session = this.store.get(this.selectedId);
@@ -138,8 +139,15 @@ export class AgentSessionsScreen implements TerminalScreen {
     const range = sessions.length > capacity ? ` [${start + 1}–${Math.min(sessions.length, start + capacity)}/${sessions.length}]` : "";
     const rows = [this.style.muted(fitLine(`  ${help}${range}`, width - 1))];
     for (const s of sessions.slice(start, start + capacity)) {
+      const drawn = this.rowSite?.(s, width);
+      if (drawn?.hidden) continue;
       const indicator = this.focused && s.id === this.selected ? ">" : " ";
       const name = `  ${indicator} ${s.id === this.active ? "*" : " "} ${oneLine(agentLabel(s.actor))}`;
+      if (drawn?.lines?.length) {
+        const custom = fitLine(`  ${indicator} ` + oneLine(drawn.lines[0]!), width - 1);
+        rows.push(s.id === this.selected && this.focused ? this.style.selected(custom) : this.style.muted(custom));
+        continue;
+      }
       const tail = `  ${metrics(s)}`;
       const room = Math.max(1, width - 1 - terminalWidth(tail));
       const activity = s.activity ? `  ${oneLine(s.activity)}` : "";

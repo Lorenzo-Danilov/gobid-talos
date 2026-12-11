@@ -33,9 +33,39 @@ export class ModPaneScreen implements TerminalScreen {
     private readonly onClose: () => void = () => {}, private readonly inline=false) {
     this.unsubscribe = pane.subscribe(() => { this.dirty = true; this.refresh(); });
     pane.signal.addEventListener("abort", this.onAbort, { once: true });
+    this.releaseDriver = pane.bindDriver?.({ focus: key => this.focusControl(key), scroll: to => this.scrollTo(to) }) ?? (() => {});
+  }
+  private readonly releaseDriver: () => void;
+  focusControl(key: string): boolean {
+    if (this.disposed) return false;
+    const control = this.controls.find(control => control.key === key && control.kind !== "ClientRegion" && control.kind !== "Image");
+    if (!control || control.props.disabled) return false;
+    this.focus = key;
+    this.revealRow(control.y);
+    return true;
+  }
+  scrollTo(to: "start" | "end" | { key: string }): boolean {
+    if (this.disposed) return false;
+    if (to === "start") this.offset = 0;
+    else if (to === "end") this.offset = Number.MAX_SAFE_INTEGER;
+    else {
+      const control = this.controls.find(control => control.key === to.key);
+      if (!control) return false;
+      this.revealRow(control.y);
+      return true;
+    }
+    this.dirty = true; this.refresh();
+    void this.pane.invoke("scroll", "", this.offset).catch(error => { this.error = plainText(String(error)); this.refresh(); });
+    return true;
+  }
+  private revealRow(row: number): void {
+    const page = Math.max(1, this.height - (this.inline ? 1 : 6));
+    if (row < this.offset) this.offset = row;
+    else if (row >= this.offset + page) this.offset = Math.max(0, row - page + 1);
+    this.dirty = true; this.refresh();
   }
   private readonly onAbort = () => { this.dispose(); this.onClose(); this.refresh(); };
-  dispose(): void { if (this.disposed) return; this.disposed = true;this.imageFrames=[]; this.unsubscribe(); this.pane.signal.removeEventListener("abort", this.onAbort); this.pane.close(); }
+  dispose(): void { if (this.disposed) return; this.disposed = true; this.releaseDriver();this.imageFrames=[]; this.unsubscribe(); this.pane.signal.removeEventListener("abort", this.onAbort); this.pane.close(); }
   private request(): void {
     if (!this.dirty || this.rendering || this.disposed) return;
     this.dirty = false; this.rendering = true;
@@ -56,6 +86,7 @@ export class ModPaneScreen implements TerminalScreen {
   get capturesPointer():boolean{return !!this.clientCapture&&!this.disposed;}
   releaseClientFocus():boolean{const active=!!this.clientFocus;this.clientFocus="";return active;}
   key(text: string, key: ScreenKey): "close" | void {
+    this.pane.keyEvent?.({ key: key.name ?? text, ...(key.ctrl ? { ctrl: true } : {}), ...(key.shift ? { shift: true } : {}), ...(key.meta ? { meta: true } : {}) });
     if(this.clientFocus&&key.name==='escape'){this.clientFocus='';return;}
     if(this.clientFocus&&!(key.ctrl&&key.name==='c')){
       const client=this.controls.find(control=>control.key===this.clientFocus&&control.kind==='ClientRegion');

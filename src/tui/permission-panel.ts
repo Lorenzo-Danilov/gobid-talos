@@ -2,8 +2,10 @@ import {renderHookPermissionPanel} from "./hook-permission-panel.js";
 import type {HookPermissionPrompt} from "../core/types.js";
 import type { TuiTheme } from "./branding.js";
 import { highlightCommand } from "./command-transcript.js";
-import { fitLine, padLine, plainText, wrapText } from "./terminal-text.js";
+import { fitLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+
+export interface PermissionOptionRange { start: number; end: number; index: number; x0?: number; x1?: number }
 
 export function renderPermissionPanel(opts: {
   prompt?: HookPermissionPrompt;
@@ -15,38 +17,60 @@ export function renderPermissionPanel(opts: {
   const width = Math.max(4, opts.columns - 2);
   const inner = Math.max(1, width - 4);
   const limit = Math.max(1, opts.rows - 1);
-  const paint = (text: string, selected = false) => " " + (selected ? t.selected : t.chatText)(padLine(fitLine(text, width), width));
-  const footer = wrapText(opts.details ? tr("↑↓ scorri · Tab scelte · Invio conferma · Esc annulla", "↑↓ scroll · Tab choices · Enter confirm · Esc cancel")
-    : tr("↑↓ / click · Invio conferma · Shift+Tab modalità · Esc annulla", "↑↓ / click · Enter confirm · Shift+Tab mode · Esc cancel"), inner, true).slice(0, 2);
-  const choices: { text: string; index: number }[] = [];
-  opts.options.forEach((option, index) => {
-    const prefix = `${index === opts.index ? "›" : " "} ${index + 1}. `;
-    const rows = wrapText(plainText(option.label + (option.detail ? " · " + option.detail : "")), Math.max(1, width - prefix.length), true);
-    rows.forEach((text, row) => choices.push({ index, text: (row ? " ".repeat(prefix.length) : prefix) + text }));
-  });
+  const bar = t.accent("┃");
+  const body = (text: string) => " " + bar + t.chatText(padLine(fitLine(text, width - 1), width - 1));
+  const strip = (text: string) => " " + bar + (t.questionPanel ?? t.chatText)(padLine(fitLine(text, width - 1), width - 1));
+  const hint = fitLine(t.muted(opts.details
+    ? tr("↑↓ scorri · Tab scelte · Invio conferma · Esc rifiuta", "↑↓ scroll · Tab choices · Enter confirm · Esc reject")
+    : tr("⇆ scegli · Invio conferma · Shift+Tab modalità · Esc rifiuta", "⇆ select · Enter confirm · Shift+Tab mode · Esc reject")), inner);
+  const labels = opts.options.map((option, index) => ` ${index + 1}. ${plainText(option.label)} `);
+  const horizontal = labels.reduce((sum, label) => sum + terminalWidth(label) + 1, 1) <= width - 2;
   const spaced = opts.rows >= 18;
-  const lines = [...(spaced ? [paint("")] : []), paint("  " + t.bold(opts.title)), ...(spaced ? [paint("")] : [])];
+  const lines = [
+    ...(spaced ? [body("")] : []),
+    body(" " + t.yellow("△") + " " + t.bold(tr("Permesso richiesto", "Permission required"))),
+    body("   " + t.muted(opts.title)),
+    ...(spaced ? [body("")] : []),
+  ];
+  const choiceRows = horizontal ? 1 : labels.length;
+  const selectedDetail = opts.options[opts.index]?.detail ? 1 : 0;
   const source = wrapText(plainText(opts.command).trim() || tr("Nessun dettaglio", "No details"), Math.max(1, inner - 2), true);
-  const capacity = Math.max(1, Math.min(spaced ? 7 : 2, limit - lines.length - footer.length - choices.length - 2));
+  const reserved = choiceRows + selectedDetail + 3 + (spaced ? 1 : 0);
+  const capacity = Math.max(1, Math.min(spaced ? 7 : 2, limit - lines.length - reserved));
   const maxOffset = Math.max(0, source.length - capacity);
   const offset = opts.details ? Math.max(0, Math.min(maxOffset, opts.offset ?? 0)) : 0;
   const shown = source.slice(offset, offset + capacity);
   if (!opts.details && maxOffset && capacity === 1) shown[0] = fitLine(shown[0]!, Math.max(1, inner - 10)) + " · Tab";
   else if (!opts.details && maxOffset) shown[shown.length - 1] = fitLine(tr("… {count} altre righe · Tab dettagli", "… {count} more lines · Tab details", { count: maxOffset + 1 }), inner);
-  lines.push(...shown.map((text, row) => paint("  " + (row === 0 ? "$ " : "  ") + highlightCommand(text, t))), paint(""));
-  const page = Math.max(1, limit - lines.length - footer.length - (spaced ? 1 : 0));
-  const focus = Math.max(0, choices.findIndex(row => row.index === opts.index));
-  const start = Math.max(0, Math.min(focus, choices.length - page));
-  const optionRanges: { start: number; end: number; index: number }[] = [];
+  lines.push(...shown.map((text, row) => body("   " + (row === 0 ? "$ " : "  ") + highlightCommand(text, t))));
+  if (selectedDetail) lines.push(body("   " + t.muted(plainText(opts.options[opts.index]!.detail))));
+  lines.push(body(""));
+  const face = (label: string, index: number) => index === opts.index ? t.selected(label) : t.silver(label);
+  const optionRanges: PermissionOptionRange[] = [];
   const optionRows: number[] = [];
-  choices.slice(start, start + page).forEach(choice => {
+  if (horizontal) {
     const row = lines.length;
-    const previous = optionRanges.at(-1);
-    if (previous?.index === choice.index) previous.end = row + 1;
-    else { optionRanges.push({ start: row, end: row + 1, index: choice.index }); optionRows[choice.index] = row; }
-    lines.push(paint(choice.text, choice.index === opts.index));
-  });
-  if (spaced) lines.push(paint(""));
-  lines.push(...footer.map(text => paint("  " + t.muted(text))));
+    let x = 4, text = " ";
+    labels.forEach((label, index) => {
+      const size = terminalWidth(plainText(face(label, index)));
+      optionRanges.push({ start: row, end: row + 1, index, x0: x, x1: x + size });
+      optionRows[index] = row;
+      text += face(label, index) + " ";
+      x += size + 1;
+    });
+    lines.push(strip(text));
+  } else {
+    const focus = Math.max(0, opts.index);
+    const page = Math.max(1, limit - lines.length - 1);
+    const first = Math.max(0, Math.min(focus, labels.length - page));
+    labels.slice(first, first + page).forEach((label, offsetIndex) => {
+      const index = first + offsetIndex, row = lines.length;
+      optionRanges.push({ start: row, end: row + 1, index });
+      optionRows[index] = row;
+      lines.push(strip(" " + face(fitLine(label, width - 4), index)));
+    });
+  }
+  lines.push(strip(" " + hint));
+  if (spaced) lines.push(strip(""));
   return { lines: lines.slice(0, limit), optionRows, optionRanges, maxOffset };
 }

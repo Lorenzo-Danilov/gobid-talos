@@ -47,6 +47,9 @@ SESSIONE E SICUREZZA
       --approve               considera fidate le risorse locali
       --no-approve            nega le risorse locali
       --yolo                  auto-approva i tool (anche in TUI; usare con cautela)
+      --safe-mode             spegne i plugin installati dalla persona, tiene quelli gestiti
+      --plugin-dir <path>     carica un plugin da una cartella solo per questa sessione (ripetibile)
+      --plugin-url <url>      clona un plugin da un repository Git HTTPS solo per questa sessione
       --dev                   salta lingua e termini all'avvio (sviluppo locale)
       --exclude-tools <a,b>   rimuove tool dal registry
 

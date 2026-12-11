@@ -68,7 +68,15 @@ export const modProcessRun: Tool = {
       };
       child.once("spawn", () => ctx.processStream?.started());
       child.stdout?.on("data", data => capture(data, "stdout")); child.stderr?.on("data", data => capture(data, "stderr"));
-      child.stdin?.on("error", () => {}); child.stdin?.end(input.stdin ?? "");
+      child.stdin?.on("error", () => {});
+      if (ctx.processStream?.interactive) {
+        if (input.stdin) child.stdin?.write(input.stdin);
+        ctx.processStream.interactive({
+          write: data => new Promise<void>((resolve, reject) => { if (!child.stdin || child.stdin.writableEnded) { reject(new Error("stdin chiuso")); return; } child.stdin.write(data, error => error ? reject(error) : resolve()); }),
+          end: () => { child.stdin?.end(); },
+          signal: (name, to) => { try { if (to === "group" && child.pid && process.platform !== "win32") process.kill(-child.pid, name); else child.kill(name); } catch { } },
+        });
+      } else child.stdin?.end(input.stdin ?? "");
       child.once("error", error => { failure = error; });
       child.once("close", (code, signal) => {
         if (bytes.stdout < 1048576) stdout += decoders.stdout.end();
