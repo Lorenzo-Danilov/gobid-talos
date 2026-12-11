@@ -35,6 +35,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   {"name": "loop", "category": "attivita", "output": "navigable", "mechanism": "panel", "argDependent": true, "longOutput": true, "note": "Gestione pianificazioni e consegne persistenti"},
   {"name": "monitor", "category": "attivita", "output": "navigable", "mechanism": "panel", "argDependent": true, "longOutput": true, "note": "Monitor attivi, risultati e arresto"},
   {"name": "mcp-tasks", "category": "sessione", "output": "navigable", "mechanism": "panel", "argDependent": true, "longOutput": true, "note": "Task remoti MCP con ripresa, risultati e annullamento"},
+  {"name": "workflow", "category": "attivita", "output": "navigable", "mechanism": "panel", "argDependent": false, "longOutput": true, "note": "Workflow ordinari, avvio e passi aggiornati dal vivo"},
   {"name": "workflows", "category": "sessione", "output": "navigable", "mechanism": "panel", "argDependent": true, "longOutput": true, "note": "Workflow e run aggiornati in tempo reale"},
   {"name": "rewind", "category": "sessione", "output": "navigable", "mechanism": "panel", "argDependent": true, "longOutput": true, "note": "Ripristino esplicito di codice e conversazione"},
   {"name": "plugins", "category": "sistema", "output": "navigable", "mechanism": "panel", "argDependent": true, "longOutput": true, "note": "Gestione plugin, marketplace, configurazione e valutazioni"},

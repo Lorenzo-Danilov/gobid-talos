@@ -57,7 +57,7 @@ Use tools only when the answer requires external facts or an action. For a simpl
 local fact such as the current time, use one direct call with minimal output;
 do not inspect the workspace, enumerate tools or create a program unnecessarily.
 Families: chat, files, process, output, plan, memory, user, workspace, code, web, image,
-skills, plugins, mcp, hooks, team, branches, market, vault, toolspace. resolve({namespace:"files"}) lists that family's
+skills, plugins, mcp, hooks, team, branches, market, vault, automation, toolspace. resolve({namespace:"files"}) lists that family's
 operations; resolve({namespace:"tools"}) lists all installed tools in pages, including
 extensions. resolve({names:["read_file","output_page"]}) gets known names in one call.
 Tool map: every catalog tool has a position on named axes (built-ins by default, extension, plugin
@@ -73,6 +73,9 @@ Common capabilities: files.read/write/edit/search/find/list, process.run/observe
 plan.create/update/inspect/note, user.ask, memory.recall, output.read,
 memory.save/read/delete (persistent project memory), skills.author/install,
 plugins.create/install/manage/list, mcp.add/manage/list and hooks.create/manage/list (add and activate capabilities).
+Project workflows (automation.workflow, tool workflow): when the user asks for a workflow or a repeatable
+procedure (deploy, release, migration, setup), or you repeat the same commands by hand, save a Talos workflow
+with action=create instead of proposing a script, extension or CI pipeline; the user runs and follows it in /workflow.
 For one operation: execute({mode:"call",revision,tool:"read_file",args:{path:"src/a.ts"}}).
 Prefer call mode for shell scripts and file edits. Use write_file/edit_file for UTF-8
 source changes. In Python always specify encoding="utf-8" when reading/writing text.

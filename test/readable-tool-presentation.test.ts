@@ -78,3 +78,27 @@ test("execute wrappers, other languages and hostile text stay readable", () => {
   assert.doesNotMatch(hostile, /[\u0000-\u001f\u007f-\u009f]/);
   assert.equal(readableToolSummary(call("read_file", {}), "{}"), null);
 });
+
+test("le righe del workflow dicono cosa succede invece di mostrare il JSON", async () => {
+  const { formatRun, newRun, validateWorkflow } = await import("../src/core/command-workflows.js");
+  setLanguage("it");
+  const definition = { name: "verifica-modifiche", description: "x", steps: [{ name: "typecheck", run: "tsc" }, { name: "test", run: "bun test" }, { name: "riepilogo", prompt: "riassumi", if: "always" }] };
+  assert.equal(toolLabel("workflow"), "Workflow");
+  assert.equal(toolArg(call("workflow", { action: "create", workflow: definition })), "crea verifica-modifiche · 3 passi");
+  assert.equal(toolArg(call("workflow", { action: "run", name: "verifica-modifiche", background: false, inputs: { extra: "test/a.test.ts" } })), "avvia verifica-modifiche · extra=test/a.test.ts · attende la fine");
+  assert.equal(toolArg(call("execute", { mode: "call", tool: "workflow", args: { action: "list" } })).includes("{"), true);
+  assert.equal(readableToolSummary(call("workflow", { action: "create" }), "Creato il workflow verifica-modifiche (3 passi) in /home/x/.talos/projects/p/workflows. L'utente lo vede in /workflow"), "Salvato · 3 passi · apri con /workflow");
+  const workflow = validateWorkflow(definition), base = newRun(workflow, "s", "model", "b2c7224e-75ae-4577-9f3d-bb1a93ee6e64");
+  const failed = { ...base, state: "failed" as const, result: "failed · DA SISTEMARE\nUn test fallito", steps: [
+    { ...base.steps[0]!, state: "succeeded" as const, duration_ms: 10500, exit_code: 0 },
+    { ...base.steps[1]!, state: "failed" as const, duration_ms: 700, exit_code: 1, output: "1 fail" },
+    { ...base.steps[2]!, state: "succeeded" as const, duration_ms: 1800 }] };
+  const wrapped = call("execute", { mode: "call", tool: "workflow", args: { action: "run", name: "verifica-modifiche" } });
+  assert.equal(readableToolSummary(wrapped, formatRun(failed)), "✗ fallito al passo test · 2/3 passi · 13,0 s · DA SISTEMARE");
+  const ok = { ...failed, state: "succeeded" as const, result: "succeeded · PRONTO", steps: failed.steps.map(step => ({ ...step, state: "succeeded" as const })) };
+  assert.equal(readableToolSummary(wrapped, formatRun(ok)), "✓ riuscito · 3/3 passi · 13,0 s · PRONTO");
+  assert.doesNotMatch(readableToolSummary(wrapped, formatRun(ok))!, /b2c7224e/);
+  assert.equal(readableToolSummary(wrapped, JSON.stringify({ run_id: "r", name: "x", steps: 3 })), "Avviato in background · 3 passi · esito in arrivo");
+  setLanguage("en");
+  assert.equal(readableToolSummary(wrapped, formatRun(failed)), "✗ failed at test · 2/3 steps · 13.0 s · DA SISTEMARE");
+});

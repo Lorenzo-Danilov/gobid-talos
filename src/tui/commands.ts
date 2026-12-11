@@ -54,6 +54,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "loop", hint: "[5m prompt]", get desc() { return tr("Pianifica prompt ricorrenti o promemoria", "Schedule recurring prompts or reminders"); }, category: "attivita" },
   { name: "monitor", hint: "", get desc() { return tr("Monitora e arresta le sorgenti di eventi attive", "Inspect and stop active event monitors"); }, category: "attivita" },
   { name: "mcp-tasks", hint: "", desc: "Task MCP remoti, risultati e cancellazione", category: "sessione" },
+  { name: "workflow", hint: "", get desc() { return tr("Pannello dei workflow del progetto: avvia procedure ripetibili e controlla l'esito di ogni passo", "Project workflow panel: start repeatable procedures and check each step's result"); }, category: "attivita" },
   { name: "workflows", hint: "", desc: "Workflow salvati e ripresa delle esecuzioni", category: "sessione" },
   { name: "rewind", hint: "", get desc() { return tr("Ripristina file e conversazione da un checkpoint", "Restore files and conversation from a checkpoint"); }, category: "sessione" },
   { name: "rename", hint: "[titolo]", get desc() { return tr("Rinomina la chat: scegli se rigenerare dall'ultimo prompt o scrivere il titolo", "Rename the chat: regenerate from the latest prompt or enter a title"); }, category: "sessione" },

@@ -1,6 +1,7 @@
 import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
 import { oneLine } from "./terminal-text.js";
+import { workflowToolArg, workflowToolSummary } from "./workflow-tool-presentation.js";
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -81,6 +82,7 @@ export function readableToolLabel(name: string): string | null {
     case "browser_screenshot": return "Screenshot";
     case "browser_close": return tr("Chiudi pagina", "Close page");
     case "workspace_sessions": return tr("Sessioni", "Sessions");
+    case "workflow": return "Workflow";
     default: return null;
   }
 }
@@ -101,6 +103,7 @@ export function readableToolArg(call: Pick<ToolCallPart, "name" | "input">): str
       return joined([page, typeof width === "number" && typeof height === "number" ? `${width}×${height}` : ""]);
     }
     case "process_stop": return clean(input["id"], 24);
+    case "workflow": return workflowToolArg(input);
     case "gobidgroup_status": {
       const group = clean(input["group"] ?? input["castle"], 40), task = clean(input["task"], 12);
       if (group) return task ? `${group}/${task.toUpperCase()}` : group;
@@ -129,6 +132,7 @@ function innerCall(call: Pick<ToolCallPart, "name" | "input">): Pick<ToolCallPar
 
 export function readableToolSummary(wrapped: Pick<ToolCallPart, "name" | "input"> | undefined, output: string): string | null {
   const call = wrapped && innerCall(wrapped);
+  if (call?.name === "workflow") return workflowToolSummary(call.input, output);
   if (!call || !READABLE.has(call.name)) return null;
   const value = parsed(output.trim());
   switch (call.name) {
