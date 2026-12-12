@@ -1,26 +1,28 @@
 import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { stdin, stdout } from "node:process";
-import type { Readable, Writable } from "node:stream";
 import type { CliArgs } from "../core/cli-args.js";
 import { TALOS_VERSION } from "../core/version.js";
-import { cachedTalosUpdate, checkForTalosUpdate, parseUpdateVersion, readUpdateCheck, shouldCheckForUpdate, TALOS_RELEASES_URL, UPDATE_CHECK_INTERVAL_MS, writeUpdateCheck, type TalosUpdate, type UpdateSource } from "../core/update-check.js";
+import { cachedTalosUpdate, checkForTalosUpdate, dismissUpdate, isDismissedUpdate, parseUpdateVersion, readUpdateCheck, shouldCheckForUpdate, TALOS_RELEASES_URL, UPDATE_CHECK_INTERVAL_MS, writeUpdateCheck, type TalosUpdate, type UpdateSource } from "../core/update-check.js";
 import { installTalosUpdate, TALOS_INSTALL_ROOT, type UpdateResult, type UpdateFailure } from "../core/self-update.js";
 import { detectInstallMethod, effectivePolicy, updatePolicy, type InstallMethod, type UpdatePolicy } from "../core/update-policy.js";
 import { claimAutoUpdate, releaseAutoUpdate, scheduleAutoUpdate, takeAutoUpdateResult, waitForExit, writeAutoUpdateResult, type AutoUpdateResult } from "../core/update-auto.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
 import { initializeLanguage } from "./language-preference.js";
 import { tr } from "./i18n.js";
+import { installLabel, promptForUpdate, updatePaint, type UpdateChoice, type UpdatePaint } from "./update-prompt.js";
+import { updateSteps } from "./update-steps.js";
+import type { UpdateReminder } from "./update-reminder.js";
 
-export const UPDATE_NOTICE_MS = 12_000;
+export { promptForUpdate, updatePromptText, type UpdateChoice } from "./update-prompt.js";
+
 const BACKGROUND_CHECK_TIMEOUT_MS = 10_000;
 const COMMAND_CHECK_TIMEOUT_MS = 15_000;
 
 type CheckUpdate = typeof checkForTalosUpdate;
 
-let backgroundNotice: Promise<string | null> = Promise.resolve(null);
+let backgroundNotice: Promise<UpdateReminder | null> = Promise.resolve(null);
 
-export function pendingUpdateNotice(): Promise<string | null> {
+export function pendingUpdateNotice(): Promise<UpdateReminder | null> {
   return backgroundNotice;
 }
 
@@ -32,21 +34,23 @@ export function sourceFor(method: InstallMethod): UpdateSource {
   return method === "git" ? "github" : "npm";
 }
 
-export function updateNotice(update: TalosUpdate, method: InstallMethod = "git", policy: UpdatePolicy = "notify"): string {
-  const values = { version: update.version, current: update.currentVersion, url: TALOS_RELEASES_URL };
-  if (policy === "auto") return tr("Talos {version} disponibile (ora {current}) · verra' installato automaticamente alla chiusura",
-    "Talos {version} available (current {current}) · it will be installed automatically when you quit", values);
-  if (method === "unknown") return tr("Talos {version} disponibile (ora {current}) · aggiorna con il gestore usato per installarlo o scarica la release: {url}",
-    "Talos {version} available (current {current}) · update with the package manager you used or download the release: {url}", values);
-  return tr("Talos {version} disponibile (ora {current}) · al prossimo avvio scegli se aggiornare, oppure esegui talos update",
-    "Talos {version} available (current {current}) · choose whether to update at next startup, or run talos update", values);
+export function updateNotice(update: TalosUpdate, method: InstallMethod = "git", policy: UpdatePolicy = "notify"): UpdateReminder {
+  const message = tr("Talos {current} → {version}", "Talos {current} → {version}", { version: update.version, current: update.currentVersion });
+  if (policy === "auto") return { tone: "info", title: tr("Aggiornamento pronto", "Update ready"), message,
+    hint: tr("Verra' installato automaticamente quando chiudi Talos", "It will be installed automatically when you quit Talos") };
+  const title = tr("Aggiornamento disponibile", "Update available");
+  if (method === "unknown") return { tone: "info", title, message,
+    hint: tr("Aggiorna con il gestore usato per installarlo o scarica la release: {url}", "Update with the package manager you used or download the release: {url}", { url: TALOS_RELEASES_URL }) };
+  return { tone: "info", title, message,
+    hint: tr("Scrivi ! talos update per aggiornare ora, oppure scegli Aggiorna al prossimo avvio", "Type ! talos update to update now, or choose Update at next startup") };
 }
 
-export function autoUpdateNotice(result: AutoUpdateResult): string {
+export function autoUpdateNotice(result: AutoUpdateResult): UpdateReminder {
   return result.ok
-    ? tr("Talos aggiornato automaticamente a {version}", "Talos was updated automatically to {version}", { version: result.version })
-    : tr("Aggiornamento automatico a {version} non riuscito ({reason}) · esegui talos update", "Automatic update to {version} failed ({reason}) · run talos update",
-      { version: result.version, reason: result.reason ?? "?" });
+    ? { tone: "success", title: tr("Talos aggiornato", "Talos updated"), message: tr("ora usi la versione {version}", "you are now on version {version}", { version: result.version }) }
+    : { tone: "warning", title: tr("Aggiornamento automatico non riuscito", "Automatic update failed"),
+      message: tr("Talos {version} ({reason})", "Talos {version} ({reason})", { version: result.version, reason: result.reason ?? "?" }),
+      hint: tr("Scrivi ! talos update per riprovare", "Type ! talos update to retry") };
 }
 
 export function checkUpdateInBackground(env: NodeJS.ProcessEnv, deps: {
@@ -64,47 +68,10 @@ export function checkUpdateInBackground(env: NodeJS.ProcessEnv, deps: {
   return (deps.check ?? checkForTalosUpdate)({ currentVersion, env, cwd: deps.cwd ?? process.cwd(),
     source: deps.source ?? sourceFor(installMethod()), timeoutMs: BACKGROUND_CHECK_TIMEOUT_MS })
     .then(update => {
-      writeUpdateCheck(env, { checkedAt: now(), tag: update?.tag ?? record?.tag ?? null });
+      writeUpdateCheck(env, { ...record, checkedAt: now(), tag: update?.tag ?? record?.tag ?? null });
       return update ?? cached;
     })
     .catch(() => cached);
-}
-
-export type UpdateChoice = "skip" | "update" | "cancel";
-
-export function updatePromptText(update: TalosUpdate): string {
-  return `\n  ${tr("Aggiornamento disponibile per Talos", "Talos update available")}\n\n`
-    + `  ${update.currentVersion} → ${update.version}\n\n`
-    + `  1. ${tr("Salta per ora", "Skip for now")}\n`
-    + `  2. ${tr("Aggiorna subito", "Update now")}\n\n`;
-}
-
-export function promptForUpdate(update: TalosUpdate, input: Readable = stdin, output: Writable = stdout): Promise<UpdateChoice> {
-  output.write(updatePromptText(update));
-  const rl = createInterface({ input, output });
-  return new Promise(resolve => {
-    let settled = false;
-    const finish = (choice: UpdateChoice): void => {
-      if (settled) return;
-      settled = true;
-      rl.close();
-      resolve(choice);
-    };
-    rl.on("SIGINT", () => { output.write("\n"); finish("cancel"); });
-    rl.on("close", () => finish("cancel"));
-    const ask = (): void => {
-      rl.question(`  ${tr("Scegli", "Choose")} [1/2] (1): `, answer => {
-        const value = answer.trim();
-        if (!value || value === "1") finish("skip");
-        else if (value === "2") finish("update");
-        else {
-          output.write(`  ${tr("Inserisci 1 o 2.", "Enter 1 or 2.")}\n`);
-          ask();
-        }
-      });
-    };
-    ask();
-  });
 }
 
 export function backgroundNoticeFor(update: TalosUpdate | null, offered: TalosUpdate | null): TalosUpdate | null {
@@ -130,7 +97,9 @@ export async function offerStartupUpdate(args: CliArgs, env: NodeJS.ProcessEnv, 
   if (!shouldCheckForUpdate(args, env, tty, tty)) return null;
   const method = deps.method ?? installMethod();
   const finished = takeAutoUpdateResult(env);
-  const offered = cachedTalosUpdate(TALOS_VERSION, readUpdateCheck(env));
+  const record = readUpdateCheck(env);
+  const cached = cachedTalosUpdate(TALOS_VERSION, record);
+  const offered = isDismissedUpdate(cached, record) ? null : cached;
   const plan = startupPlan(deps.policy ?? updatePolicy(env, [process.cwd(), TALOS_INSTALL_ROOT]), method, offered);
   const done = finished ? autoUpdateNotice(finished) : null;
   if (!plan.check) { backgroundNotice = Promise.resolve(done); return null; }
@@ -138,15 +107,19 @@ export async function offerStartupUpdate(args: CliArgs, env: NodeJS.ProcessEnv, 
   backgroundNotice = check(env, sourceFor(method)).then(update => {
     if (plan.policy === "auto" && update && (deps.schedule ?? scheduleAutoUpdate)(env)) return updateNotice(update, method, "auto");
     const fresh = plan.prompt ? backgroundNoticeFor(update, offered) : update;
-    return fresh ? updateNotice(fresh, method, "notify") : done;
+    return fresh && !isDismissedUpdate(fresh, record) ? updateNotice(fresh, method, "notify") : done;
   }).catch(() => done);
   if (!plan.prompt || !offered) return null;
   initializeLanguage(env);
+  const paint = updatePaint(stdout, env);
   return handleTalosUpdate(offered, {
-    prompt: promptForUpdate,
+    prompt: update => promptForUpdate(update, stdin, stdout, { method, paint }),
     install: update => installTalosUpdate(update, { env }),
     restart: () => restartTalos(env),
+    dismiss: update => dismissUpdate(env, update.tag),
     write: text => { stdout.write(text); },
+    tty: Boolean(stdout.isTTY),
+    paint,
   });
 }
 
@@ -184,18 +157,28 @@ export async function handleTalosUpdate(update: TalosUpdate, hooks: {
   readonly install: (update: TalosUpdate) => Promise<UpdateResult>;
   readonly restart: () => Promise<number>;
   readonly write: (text: string) => void;
+  readonly dismiss?: (update: TalosUpdate) => void;
+  readonly tty?: boolean;
+  readonly paint?: UpdatePaint;
 }): Promise<number | null> {
   const choice = await hooks.prompt(update);
   if (choice === "cancel") return 130;
+  if (choice === "dismiss") { hooks.dismiss?.(update); return null; }
   if (choice === "skip") return null;
-  hooks.write(`\n  ${tr("Aggiornamento di Talos a {version}…", "Updating Talos to {version}…", { version: update.version })}\n`);
-  const result = await hooks.install(update);
+  const steps = updateSteps(hooks.write, { tty: hooks.tty, paint: hooks.paint });
+  steps.intro(tr("Aggiornamento di Talos", "Talos update"));
+  const result = await steps.task(tr("Aggiornamento di Talos a {version}…", "Updating Talos to {version}…", { version: update.version }),
+    () => hooks.install(update), outcome => installedLabel(update, outcome));
   if (!result.ok) {
-    hooks.write(`\n  ${failureMessage(result.reason)}\n  ${TALOS_RELEASES_URL}\n\n`);
+    steps.failure(failureMessage(result.reason), TALOS_RELEASES_URL);
     return result.changed ? 1 : null;
   }
-  hooks.write(`\n  ${tr("Talos aggiornato a {version}. Riavvio…", "Talos updated to {version}. Restarting…", { version: update.version })}\n\n`);
+  steps.outro(tr("Talos aggiornato a {version}. Riavvio…", "Talos updated to {version}. Restarting…", { version: update.version }), "success");
   return hooks.restart();
+}
+
+function installedLabel(update: TalosUpdate, outcome: UpdateResult): string | null {
+  return outcome.ok ? tr("Installata la versione {version}", "Installed version {version}", { version: update.version }) : null;
 }
 
 function restartTalos(env: NodeJS.ProcessEnv): Promise<number> {
@@ -233,6 +216,8 @@ type UpdateCommandDeps = {
   readonly policy?: () => UpdatePolicy;
   readonly waitForParent?: (pid: number) => Promise<boolean>;
   readonly pid?: number;
+  readonly tty?: boolean;
+  readonly paint?: UpdatePaint;
 };
 
 export async function runAutoUpdateWorker(env: NodeJS.ProcessEnv, parentPid: number, write: (text: string) => void, deps: UpdateCommandDeps = {}): Promise<number> {
@@ -264,26 +249,32 @@ export async function runTalosUpdateCommand(env: NodeJS.ProcessEnv, write: (text
   if (parsed.kind === "worker") return runAutoUpdateWorker(env, parsed.parentPid, write, deps);
   const currentVersion = deps.currentVersion ?? TALOS_VERSION;
   const method = deps.method ?? installMethod();
+  const steps = updateSteps(write, { tty: deps.tty, paint: deps.paint });
+  steps.intro(tr("Aggiornamento di Talos", "Talos update"));
+  steps.info(tr("Installazione", "Install"), installLabel(method));
   if (method === "native") {
-    write(`\n  ${tr("Questa installazione di Talos non si aggiorna da sola: scarica la release da {url}", "This Talos installation cannot update itself: download the release from {url}", { url: TALOS_RELEASES_URL })}\n\n`);
+    steps.failure(tr("Questa installazione di Talos non si aggiorna da sola: scarica la release da {url}", "This Talos installation cannot update itself: download the release from {url}", { url: TALOS_RELEASES_URL }));
     return 1;
   }
-  write(`\n  ${method === "git" ? tr("Controllo dei tag di Talos sul ramo Production…", "Checking Talos tags on the Production branch…")
-    : tr("Controllo delle release di Talos…", "Checking Talos releases…")}\n`);
   const update = parsed.kind === "target"
     ? (parsed.version === parseUpdateVersion(currentVersion)?.version ? null : { currentVersion, version: parsed.version, tag: `v${parsed.version}` })
-    : await (deps.check ?? checkForTalosUpdate)({ currentVersion, env, cwd: process.cwd(),
-      source: deps.source ?? sourceFor(method), timeoutMs: COMMAND_CHECK_TIMEOUT_MS });
+    : await steps.task(method === "git" ? tr("Controllo dei tag di Talos sul ramo Production…", "Checking Talos tags on the Production branch…")
+      : tr("Controllo delle release di Talos…", "Checking Talos releases…"),
+    () => (deps.check ?? checkForTalosUpdate)({ currentVersion, env, cwd: process.cwd(),
+      source: deps.source ?? sourceFor(method), timeoutMs: COMMAND_CHECK_TIMEOUT_MS }),
+    found => found ? tr("Trovata la versione {version}", "Found version {version}", { version: found.version })
+      : tr("Nessuna versione piu' recente", "No newer version"));
   if (!update) {
-    write(`  ${tr("Talos {version} e' gia' aggiornato.", "Talos {version} is already up to date.", { version: currentVersion })}\n\n`);
+    steps.outro(tr("Talos {version} e' gia' aggiornato.", "Talos {version} is already up to date.", { version: currentVersion }), "success");
     return 0;
   }
-  write(`  ${tr("Aggiornamento di Talos a {version}…", "Updating Talos to {version}…", { version: update.version })}\n`);
-  const result = await (deps.install ?? (selected => installTalosUpdate(selected, { env })))(update);
+  steps.info(tr("Versione", "Version"), `${currentVersion} → ${update.version}`);
+  const result = await steps.task(tr("Aggiornamento di Talos a {version}…", "Updating Talos to {version}…", { version: update.version }),
+    () => (deps.install ?? (selected => installTalosUpdate(selected, { env })))(update), outcome => installedLabel(update, outcome));
   if (!result.ok) {
-    write(`\n  ${failureMessage(result.reason)}\n  ${TALOS_RELEASES_URL}\n\n`);
+    steps.failure(failureMessage(result.reason), TALOS_RELEASES_URL);
     return 1;
   }
-  write(`\n  ${tr("Talos aggiornato a {version}. Riavvia talos per usare la nuova versione.", "Talos updated to {version}. Restart talos to use the new version.", { version: update.version })}\n\n`);
+  steps.outro(tr("Talos aggiornato a {version}. Riavvia talos per usare la nuova versione.", "Talos updated to {version}. Restart talos to use the new version.", { version: update.version }), "success");
   return 0;
 }

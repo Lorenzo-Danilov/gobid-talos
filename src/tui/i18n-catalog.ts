@@ -1,5 +1,6 @@
 import { CONTEXT_TRANSLATIONS } from "./i18n-context-catalog.js";
 import { SETUP_TRANSLATIONS } from "./i18n-setup-catalog.js";
+import { UPDATE_TRANSLATIONS } from "./i18n-update-catalog.js";
 import { HOOK_TRANSLATIONS } from "./i18n-hooks-catalog.js";
 import { PANEL_TRANSLATIONS } from "./i18n-panels-catalog.js";
 import { WORKSPACE_TRANSLATIONS } from "./i18n-workspace-catalog.js";
@@ -10,6 +11,7 @@ import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
 import { WORKFLOW_TRANSLATIONS } from "./i18n-workflow-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...SETUP_TRANSLATIONS,
+  ...UPDATE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,
   ...ACTIVITY_TRANSLATIONS,
   ...PLUGIN_TRANSLATIONS,
@@ -159,15 +161,9 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["Skip for now", "Omitir por ahora", "Vorerst überspringen"],
   ["Update now", "Actualizar ahora", "Jetzt aktualisieren"],
   ["Choose", "Elige", "Auswählen"],
-  ["Enter 1 or 2.", "Introduce 1 o 2.", "1 oder 2 eingeben."],
-  ["Talos {version} available (current {current}) · it will be installed automatically when you quit", "Talos {version} disponible (actual {current}) · se instalará automáticamente al salir", "Talos {version} verfügbar (aktuell {current}) · wird beim Beenden automatisch installiert"],
-  ["Talos {version} available (current {current}) · update with the package manager you used or download the release: {url}", "Talos {version} disponible (actual {current}) · actualiza con el gestor de paquetes que usaste o descarga la versión: {url}", "Talos {version} verfügbar (aktuell {current}) · mit dem verwendeten Paketmanager aktualisieren oder die Version herunterladen: {url}"],
-  ["Talos was updated automatically to {version}", "Talos se actualizó automáticamente a {version}", "Talos wurde automatisch auf {version} aktualisiert"],
-  ["Automatic update to {version} failed ({reason}) · run talos update", "La actualización automática a {version} falló ({reason}) · ejecuta talos update", "Automatisches Update auf {version} fehlgeschlagen ({reason}) · talos update ausführen"],
   ["Usage: talos update [version]", "Uso: talos update [versión]", "Verwendung: talos update [Version]"],
   ["This Talos installation cannot update itself: download the release from {url}", "Esta instalación de Talos no se puede actualizar sola: descarga la versión desde {url}", "Diese Talos-Installation kann sich nicht selbst aktualisieren: Version herunterladen von {url}"],
   ["Checking Talos releases…", "Comprobando las versiones de Talos…", "Talos-Versionen werden geprüft…"],
-  ["Talos {version} available (current {current}) · choose whether to update at next startup, or run talos update", "Talos {version} disponible (actual {current}) · elige si actualizar en el próximo inicio o ejecuta talos update", "Talos {version} verfügbar (aktuell {current}) · beim nächsten Start über das Update entscheiden oder talos update ausführen"],
   ["Checking Talos tags on the Production branch…", "Comprobando las etiquetas de Talos en la rama Production…", "Talos-Tags im Branch Production werden geprüft…"],
   ["Talos {version} is already up to date.", "Talos {version} ya está actualizado.", "Talos {version} ist bereits aktuell."],
   ["Release unavailable or signature verification failed. No files installed. Try again later.", "Versión no disponible o firma no válida. No se ha instalado ningún archivo. Inténtalo más tarde.", "Version nicht verfügbar oder Signaturprüfung fehlgeschlagen. Es wurden keine Dateien installiert. Später erneut versuchen."],

@@ -204,7 +204,8 @@ import { loginRows, loginStatusLabel, type LoginRow } from "./login-menu.js";
 import { GobidGroupRuntime, validateKingdom, buildValidationSteer, type GobidGroupState } from "../gobidgroup/runtime.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
 import { failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS } from "./mcp-startup-notice.js";
-import { pendingUpdateNotice, UPDATE_NOTICE_MS } from "./talos-update.js";
+import { pendingUpdateNotice } from "./talos-update.js";
+import { UPDATE_REMINDER_MS, UpdateReminderSlot } from "./update-reminder.js";
 import { Session, listSessions, sessionFilePath, type SessionSummary } from "../core/session.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
@@ -840,6 +841,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       }
     }
     let activeInput: BottomInput | undefined;
+    const updateReminder = new UpdateReminderSlot();
     let stopRuntimeWake = () => {};
     let scheduleRuntimeWake: (delay?: number) => void = () => {};
     let planVersion = "";
@@ -1009,7 +1011,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       belowInputLines: () => {
         const width = activeInput?.conversationWidth() ?? terminalColumns();
         const modes = modSites.sessionMode(getPermMode() === "normal" ? [] : [permModeLabel(getPermMode())], width);
-        const plugins = [...(modes ? [theme.dim(fitLine(modes, Math.max(1, width - 1)))] : []), ...modStatus.lines(width, theme)];
+        const plugins = [...updateReminder.lines(width, theme, Date.now(), !harness.session.head),
+          ...(modes ? [theme.dim(fitLine(modes, Math.max(1, width - 1)))] : []), ...modStatus.lines(width, theme)];
         if (!harness.session.head) return [...plugins, buildStartupRuntime(statusData(), theme)];
         const providerId = harness.providers.resolve(harness.config.model)?.provider.id ?? "";
         return [...plugins, ...buildUsageFooter(statusData(), theme, stats, providerId, { ...statusOpts(), quotaInComposer: true }).slice(1)];
@@ -1402,7 +1405,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       if (notice) { input.setRoomStatus(notice, "done", MCP_STARTUP_NOTICE_MS); input.refresh(); }
     }).catch(() => {});
     void pendingUpdateNotice().then(notice => {
-      if (notice) { input.setRoomStatus(notice, "done", UPDATE_NOTICE_MS); input.refresh(); }
+      if (!notice) return;
+      updateReminder.show(notice);
+      input.refresh();
+      setTimeout(() => input.refresh(), UPDATE_REMINDER_MS + 50).unref();
     }).catch(() => {});
     const releaseTerminalPrompt = setTerminalPromptHandler((label, secret, promptSignal) => input.promptInput(plainText(label), {
       panelTitle: tr("Autenticazione", "Authentication"), secret, maxLength: 8000, signal: promptSignal }));

@@ -45,7 +45,9 @@ async function main(): Promise<void> {
   }
   if (raw[0] === "update") {
     const { runTalosUpdateCommand } = await import("./tui/talos-update.js");
-    process.exitCode = await runTalosUpdateCommand(process.env, text => process.stdout.write(text), {}, raw.slice(1));
+    const { updatePaint } = await import("./tui/update-prompt.js");
+    process.exitCode = await runTalosUpdateCommand(process.env, text => process.stdout.write(text),
+      { tty: Boolean(process.stdout.isTTY), paint: updatePaint(process.stdout) }, raw.slice(1));
     return;
   }
   if (raw[0] === "storage" && ["clean", "help", "--help", "-h"].includes(raw[1] ?? "")) {
