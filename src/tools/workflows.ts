@@ -3,15 +3,41 @@ import { checkOutputSchema, outputSchemaError, extractStructuredOutput } from ".
 import type { ToolRegistry } from "./registry.js";
 import { discoverWorkflows, runWorkflow, WorkflowStore } from "../core/workflows.js";
 import { invokeToolCall } from "../core/tool-executor.js";
-export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, trusted: boolean): void {
+import { CommandWorkflowStore } from "../core/command-workflows.js";
+import { commandWorkflowAction, summarizeWorkflow, type WorkflowCompleter } from "./command-workflow-tool.js";
+export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, trusted: boolean, complete?: WorkflowCompleter): void {
   tools.register({ name: "workflow", execution: "serial", capabilities: ["automation.workflow"],
-    description: "Elenca ed esegue workflow JavaScript salvati in .talos/workflows, .claude/workflows o nei plugin. Runtime OS isolato, nessun accesso diretto a shell/file/rete, agent/parallel/pipeline/phase/log/args. Richiede consenso. Le riprese riusano il prefisso di agenti completati; al primo cambiamento rieseguono il seguito. list/runs/run/resume/stop; background predefinito true, false attende; fino a 1000 agenti, concorrenza predefinita 16.",
-    schema: { type: "object", properties: { action: { type: "string", enum: ["list", "runs", "run", "resume", "stop"] }, name: { type: "string" }, args: { type: "string" }, run_id: { type: "string" }, background: { type: "boolean", default: true }, concurrency: { type: "integer", minimum: 1, maximum: 256 } }, required: ["action"] },
+    description: "Workflow del progetto, due tipi. 1) Workflow ordinari (kind=commands): sequenze di comandi ripetibili come deploy, rilascio, migrazioni, setup. " +
+      "Quando una procedura a piu' comandi si ripete o l'utente la descrive, salvala con action=create workflow={name,description,inputs?,steps,output?}. " +
+      "Ogni passo ha run (comando o script su piu' righe, bash nella sandbox) oppure prompt (una chiamata al modello senza strumenti che legge l'output dei passi precedenti e risponde in qualunque formato chiesto: la risposta e' l'output del passo; model facoltativo) oppure tool + args (uno strumento interno di Talos per nome esatto, es. read_file, write_file, web_fetch, memory_save, gobidgroup_plan, vault_list; i {{VAR}} valgono dentro le stringhe di args; passa dai permessi e dalle conferme normali di quello strumento; l'output e' la sua risposta; workflow/resolve/execute esclusi). " +
+      "L'output e' malleabile: {{VAR}} inserisce input dichiarati (inputs:[{name,default?,required?,description?}], valori passati con run inputs={...}) e variabili catturate con capture:{VAR:'regex con gruppo'} (anche dai passi falliti); " +
+      "{{previous.output}}, {{previous.state}}, {{steps.<nome>.output|state|exit_code}} usano i passi precedenti (nei run diventano argomenti shell gia' quotati, non metterli fra virgolette). " +
+      "Il successo non e' solo l'exit code: success_exit_codes:[0,1], success_if e fail_if (regex sull'output). Passi condizionali: if success (predefinito) | failure (es. rollback) | always (pulizia), when:'{{VAR}}' salta se vuoto/false/0. " +
+      "output e' un template del risultato finale ({{VAR}}, {{run.state}}, {{run.failed_step}}). Altri campi: shell, timeout_seconds (predefinito 600), continue_on_error, vault_env (VARIABILE -> nome del vault, mai valori). " +
+      "Si salvano in ~/.talos/projects/<progetto>/workflows, fuori dal repository; update sostituisce, show mostra definizione e ultima esecuzione, delete chiede conferma. " +
+      "run chiede UNA conferma con tutti i passi, gira in background con notifica dell'esito per passo (background=false attende); runs name=... o run_id=... mostra esiti, motivi, variabili e risultato; stop ferma. L'utente li gestisce in /workflow. " +
+      "2) Workflow script (kind=script): JavaScript in .talos/workflows, .claude/workflows o nei plugin che coordinano sotto-agenti in un runtime isolato senza shell/file/rete (agent/parallel/pipeline/phase/log/args); " +
+      "le riprese (resume) riusano il prefisso di agenti completati; fino a 1000 agenti, concorrenza predefinita 16. list mostra entrambi.",
+    schema: { type: "object", properties: {
+      action: { type: "string", enum: ["list", "show", "create", "update", "delete", "runs", "run", "resume", "stop"] },
+      name: { type: "string" },
+      workflow: { type: "object", description: "Per create/update: {name, description, inputs?:[{name, default?, required?, description?}], steps:[{name, run | prompt | tool + args?, model? (solo prompt), shell?, timeout_seconds?, continue_on_error?, vault_env?, if?: success|failure|always, when?, success_exit_codes?, success_if?, fail_if?, capture?: {VAR: regex}}], output?: template}" },
+      inputs: { type: "object", description: "Per run di un workflow ordinario: valori degli input dichiarati, es. {\"env\": \"staging\"}" },
+      args: { type: "string" }, run_id: { type: "string" }, background: { type: "boolean", default: true }, concurrency: { type: "integer", minimum: 1, maximum: 256 } }, required: ["action"] },
     handler: async (input, ctx) => {
       const inventory = discoverWorkflows(ctx.cwd, env, trusted), store = new WorkflowStore(env);
-      if (input["action"] === "list") return JSON.stringify(inventory.workflows.map(({ name, description, file }) => ({ name, description, file })).concat(inventory.errors.map(error => ({ name: "error", description: error, file: "" }))));
+      const commands = new CommandWorkflowStore(ctx.cwd, ctx.env ?? env);
+      const handled = await commandWorkflowAction(input, ctx, { registry: tools, trusted, scriptNames: inventory.workflows.map(workflow => workflow.name), ...(complete ? { complete } : {}) });
+      if (handled !== undefined) return handled;
+      if (input["action"] === "list") {
+        const ordinary = commands.list();
+        return JSON.stringify([...ordinary.workflows.map(workflow => summarizeWorkflow(workflow, commands)),
+          ...inventory.workflows.map(({ name, description, file }) => ({ kind: "script", name, description, file })),
+          ...[...ordinary.errors, ...inventory.errors].map(error => ({ name: "error", description: error, file: "" }))]);
+      }
+      if (["show", "update", "delete"].includes(String(input["action"]))) throw new Error("Workflow ordinario non trovato: usa list");
       if (!ctx.sessionId) throw new Error("Workflow senza sessione");
-      if (input["action"] === "runs") return JSON.stringify(store.list(ctx.sessionId));
+      if (input["action"] === "runs") return JSON.stringify({ commands: commands.runs().slice(0, 20).map(run => ({ id: run.id, name: run.workflow, state: run.state, started_at: run.started_at, steps: run.steps.map(step => `${step.name}:${step.state}`) })), scripts: store.list(ctx.sessionId) });
       if (input["action"] === "stop") {
         if (!await ctx.confirm("workflow_stop", String(input["run_id"]), ctx.signal)) throw new Error("Arresto workflow non autorizzato");
         workflowJobs.stop(String(input["run_id"]), ctx.sessionId); return "Workflow in arresto; lo stato e i risultati completati rimangono salvati";

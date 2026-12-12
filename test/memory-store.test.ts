@@ -99,3 +99,78 @@ test("memory-store: lazy search index sees concurrent appends after its first se
   assert.equal(a.search("gamma")[0]?.event.subject, "c");
   assert.equal(a.search("alpha", { domain: "notes" })[0]?.event.subject, "a");
 });
+
+test("memory-store: appendMany scrive il batch con id consecutivi e ricaricabili", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-memory-"));
+  const store = MemoryStore.open(dir, "s1");
+  store.append({ type: "note.added", domain: "notes", subject: "zero", summary: "prima del batch" });
+
+  const written = store.appendMany([
+    { type: "note.added", domain: "notes", subject: "a", summary: "uno" },
+    { type: "note.added", domain: "notes", subject: "b", summary: "due" },
+    { type: "note.added", domain: "notes", subject: "c", summary: "tre" },
+  ]);
+
+  assert.deepEqual(written.map((event) => event.id), ["E2", "E3", "E4"]);
+  assert.equal(store.count(), 4);
+  assert.deepEqual(MemoryStore.open(dir, "s1").all().map((event) => event.subject), ["zero", "a", "b", "c"]);
+  assert.deepEqual(store.appendMany([]), []);
+  assert.equal(MemoryStore.open(dir, "s1").count(), 4);
+});
+
+test("memory-store: appendBatch costruisce una volta sola sulla vista aggiornata", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-memory-"));
+  const stale = MemoryStore.open(dir, "shared");
+  const other = MemoryStore.open(dir, "shared");
+  other.appendMany([
+    { type: "note.added", domain: "notes", subject: "x", summary: "altro writer" },
+    { type: "note.added", domain: "notes", subject: "y", summary: "altro writer" },
+  ]);
+
+  let builds = 0;
+  let visible = 0;
+  const written = stale.appendBatch((draft) => {
+    builds++;
+    visible = draft.events.length;
+    const first = draft.allocateId();
+    const second = draft.allocateId();
+    return [
+      { id: first, type: "note.added", domain: "notes", subject: "a", summary: "uno" },
+      { id: second, type: "note.added", domain: "notes", subject: "b", summary: "due", links: [{ rel: "follows", target: first }] },
+      { type: "note.added", domain: "notes", subject: "c", summary: "tre" },
+    ];
+  });
+
+  assert.equal(builds, 1);
+  assert.equal(visible, 2);
+  assert.deepEqual(written.map((event) => event.id), ["E3", "E4", "E5"]);
+  assert.equal(written[1]?.links[0]?.target, "E3");
+  assert.deepEqual(MemoryStore.open(dir, "shared").all().map((event) => event.id), ["E1", "E2", "E3", "E4", "E5"]);
+});
+
+test("memory-store: un id duplicato nel batch non scrive nessun evento", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-memory-"));
+  const store = MemoryStore.open(dir, "s1");
+
+  assert.throws(
+    () => store.appendMany([
+      { id: "dup", type: "note.added", domain: "notes", subject: "a", summary: "uno" },
+      { id: "DUP", type: "note.added", domain: "notes", subject: "b", summary: "due" },
+    ]),
+    /id duplicato/i,
+  );
+  assert.equal(store.count(), 0);
+  assert.equal(MemoryStore.open(dir, "s1").count(), 0);
+});
+
+test("memory-store: refresh vede gli eventi di un altro writer senza scrivere", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-memory-"));
+  const reader = MemoryStore.open(dir, "shared");
+  const writer = MemoryStore.open(dir, "shared");
+  writer.append({ type: "note.added", domain: "notes", subject: "a", summary: "uno" });
+
+  assert.equal(reader.count(), 0);
+  reader.refresh();
+  assert.equal(reader.count(), 1);
+  assert.equal(reader.all()[0]?.subject, "a");
+});

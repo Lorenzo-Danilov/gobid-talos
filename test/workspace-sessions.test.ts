@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { WorkspaceSession, watchWorkspaceInbox, workspaceSessionKey } from "../src/core/workspace-sessions.js";
+import { WorkspaceSession, watchWorkspaceInbox, workspacePeersContext, workspaceSessionKey } from "../src/core/workspace-sessions.js";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "talos-workspace-sessions-"));
@@ -53,6 +53,23 @@ test("sessioni: lease scaduti, record corrotti e sessioni chiuse non sono attive
     assert.equal(a.peers()[0]?.task, "Modifico src/router.ts");
     b.close();
     assert.deepEqual(a.peers(), []);
+  } finally { a.close(); b.close(); }
+});
+
+test("sessioni: il contesto iniettato non cambia a ogni battito, solo quando cambia lo stato", () => {
+  const f = fixture();
+  let now = Date.now();
+  const a = new WorkspaceSession({ ...f, sessionId: "a", now: () => now });
+  const b = new WorkspaceSession({ ...f, sessionId: "b", now: () => now });
+  try {
+    const before = workspacePeersContext(a);
+    assert.doesNotMatch(before, /updatedAt/);
+    now += 12_000;
+    b.update({ state: "idle", task: "" });
+    assert.equal(a.peers()[0]?.updatedAt, now);
+    assert.equal(workspacePeersContext(a), before);
+    b.update({ state: "busy", task: "Modifico src/router.ts" });
+    assert.match(workspacePeersContext(a), /Modifico src\/router\.ts/);
   } finally { a.close(); b.close(); }
 });
 

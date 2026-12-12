@@ -10,23 +10,26 @@ import { plainText } from "../src/tui/terminal-text.js";
 
 const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
 
-test("model mouse and keyboard controls choose effort without committing, survive resize, and ignore the footer", async () => {
+test("model keyboard and mouse choose effort inline, favorite and connect without leaking listeners, and survive resize", async () => {
   let columns = 140, rows = 24, effort = "low", frames: string[] = [];
+  const favorites = new Set<number>();
   const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true],
     [stdin, "setRawMode", () => stdin], [stdin, "resume", () => stdin], [stdout, "rows", rows], [stdout, "write", () => true]];
   const descriptors = overrides.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
   for (const [target, key, value] of overrides) Object.defineProperty(target, key, { configurable: true, value });
   const baseline = stdin.listenerCount("data");
-  const options: SelectOption<number>[] = Array.from({ length: 30 }, (_, value) => ({ value, label: `Model ${value}`, detail: "" }));
-  const controls = { providers: [{ label: "ChatGPT OAuth", option: { value: -1, label: "manage", detail: "" } }],
-    connect: { value: -2, label: "connect", detail: "" }, efforts: () => ["", "low", "medium", "high"],
-    effort: () => effort, onEffort: (_option: SelectOption<number>, value: string) => { effort = value; } };
+  const options: SelectOption<number>[] = Array.from({ length: 30 }, (_, value) => ({ value, label: `Model ${value}`, detail: "", group: value < 15 ? "Anthropic" : "OpenAI" }));
+  const controls = { connect: { value: -2, label: "connect", detail: "" }, efforts: () => ["", "low", "medium", "high"],
+    effort: () => effort, onEffort: (_option: SelectOption<number>, value: string) => { effort = value; },
+    isFavorite: (option: SelectOption<number>) => favorites.has(option.value),
+    onFavorite: (option: SelectOption<number>) => { favorites.has(option.value) ? favorites.delete(option.value) : favorites.add(option.value); } };
   const controller = new AbortController();
+  const open = () => selectOption({ title: "Models", options, modelList: true, fullHeight: true, current: 15,
+    modelControls: controls, theme, signal: controller.signal, terminalColumns: () => columns,
+    ctl: { pause() {}, resume() {}, write() {}, setOverlay(lines) { frames = lines ?? []; } } });
   try {
     let settled = false;
-    const pending = selectOption({ title: "Models", options, modelList: true, fullHeight: true, current: 15,
-      modelControls: controls, theme, signal: controller.signal, terminalColumns: () => columns,
-      ctl: { pause() {}, resume() {}, write() {}, setOverlay(lines) { frames = lines ?? []; } } });
+    const pending = open();
     void pending.then(() => { settled = true; });
     const click = (target: ModelPickerHit<number>) => stdin.emit("data", Buffer.from(`\x1b[<0;${target.start};${target.row + 1}M`));
     const hits = () => {
@@ -35,11 +38,16 @@ test("model mouse and keyboard controls choose effort without committing, surviv
         columns, rows, theme, modelControls: controls }, targets);
       return targets;
     };
+    stdin.emit("data", Buffer.from("\x06"));
+    assert.deepEqual([...favorites], [15]);
+    assert.equal(settled, false);
     click(hits().find(hit => hit.effort === "high")!);
     await Promise.resolve();
-    assert.equal(effort, "high"); assert.equal(settled, false);
+    assert.equal(effort, "high");
     stdin.emit("data", Buffer.from("\x1b[D"));
     assert.equal(effort, "medium");
+    stdin.emit("data", Buffer.from("\t"));
+    assert.equal(settled, false, "effort changes and tab must not choose a model");
     columns = 48; rows = 30;
     Object.defineProperty(stdout, "rows", { configurable: true, value: rows });
     stdout.emit("resize");
@@ -47,19 +55,14 @@ test("model mouse and keyboard controls choose effort without committing, surviv
     stdin.emit("data", Buffer.from(`\x1b[<0;8;${rows - 1}M`));
     await Promise.resolve();
     assert.equal(settled, false, "footer click must never confirm a model");
-    click(hits().find(hit => hit.effort === "low")!);
-    assert.equal(effort, "low", "compact effort arrows must work with the mouse");
-    stdin.emit("data", Buffer.from("\r"));
+    click(hits().find(hit => hit.index === 15)!);
     assert.equal((await pending)?.value, 15);
-    assert.equal(effort, "low");
+    assert.equal(effort, "medium");
     assert.equal(stdin.listenerCount("data"), baseline);
-    for (const action of ["provider", "connect", "cancel"] as const) {
-      const next = selectOption({ title: "Models", options, modelList: true, fullHeight: true, current: 15,
-        modelControls: controls, theme, signal: controller.signal, terminalColumns: () => columns,
-        ctl: { pause() {}, resume() {}, write() {}, setOverlay(lines) { frames = lines ?? []; } } });
-      if (action === "provider") click(hits().find(hit => hit.option?.value === -1)!);
-      else stdin.emit("data", Buffer.from(action === "connect" ? "\x10" : "\x03"));
-      assert.equal((await next)?.value ?? null, action === "provider" ? -1 : action === "connect" ? -2 : null);
+    for (const action of ["connect", "cancel"] as const) {
+      const next = open();
+      stdin.emit("data", Buffer.from(action === "connect" ? "\x01" : "\x03"));
+      assert.equal((await next)?.value ?? null, action === "connect" ? -2 : null);
       assert.equal(stdin.listenerCount("data"), baseline);
     }
   } finally {

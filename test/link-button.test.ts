@@ -53,3 +53,13 @@ test("Windows and WSL document links preserve spaces and filesystem targets", ()
     assert.equal(target, expected);
   }
 });
+
+test("a stray hyperlink close before the side column does not hide the panel link from the terminal", () => {
+  const row = "chat text   \x1b[0m\x1b]8;;\x1b\\\x1b[60G\x1b[90m│\x1b[0m \x1b]8;;talos-tasks:open\x1b\\\x1b[1mRedesign della schermata\x1b[0m\x1b]8;;\x1b\\";
+  const painted = renderLinkButtons([row]);
+  assert.doesNotMatch(painted.rows[0]!, /talos-tasks/, "the terminal must never receive the internal link");
+  assert.equal(painted.links.length, 1);
+  assert.equal(painted.links[0]?.href, "talos-tasks:open");
+  assert.deepEqual([painted.links[0]?.start, painted.links[0]?.end], [62, 85], "the hit range follows the absolute column of the side panel");
+  assert.match(plainText(painted.rows[0]!), /Redesign della schermata$/);
+});

@@ -36,7 +36,8 @@ for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) {
       assert.ok(lines.every(line => terminalWidth(line) < columns));
       if (columns >= 48) {
         const text = plainText(lines.join("\n"));
-        assert.match(text, /\$0 \/ 1M\s+—\s+\$5 \/ 1M/);
+        if (columns >= 112) assert.match(text, /Input\s+\$0 \/ 1M[\s\S]*(Cached input|Input cache)\s+—[\s\S]*Output\s+\$5 \/ 1M/);
+        else assert.match(text, /\$0 \/ 1M\s+—\s+\$5 \/ 1M/);
         assert.match(text, /API/);
       }
     }

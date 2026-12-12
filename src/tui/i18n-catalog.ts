@@ -1,5 +1,6 @@
 import { CONTEXT_TRANSLATIONS } from "./i18n-context-catalog.js";
 import { SETUP_TRANSLATIONS } from "./i18n-setup-catalog.js";
+import { UPDATE_TRANSLATIONS } from "./i18n-update-catalog.js";
 import { HOOK_TRANSLATIONS } from "./i18n-hooks-catalog.js";
 import { PANEL_TRANSLATIONS } from "./i18n-panels-catalog.js";
 import { WORKSPACE_TRANSLATIONS } from "./i18n-workspace-catalog.js";
@@ -7,8 +8,10 @@ import { PLUGIN_TRANSLATIONS } from "./i18n-plugins-catalog.js";
 import { ACTIVITY_TRANSLATIONS } from "./i18n-activity-catalog.js";
 import { CONNECTION_TRANSLATIONS } from "./i18n-connections-catalog.js";
 import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
+import { WORKFLOW_TRANSLATIONS } from "./i18n-workflow-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...SETUP_TRANSLATIONS,
+  ...UPDATE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,
   ...ACTIVITY_TRANSLATIONS,
   ...PLUGIN_TRANSLATIONS,
@@ -17,6 +20,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...HOOK_TRANSLATIONS,
   ...CONTEXT_TRANSLATIONS,
   ...RUNTIME_TRANSLATIONS,
+  ...WORKFLOW_TRANSLATIONS,
   ["Browse MCP servers, tools and parameters", "Explora servidores MCP, herramientas y parámetros", "MCP-Server, Werkzeuge und Parameter durchsuchen"],
   ["Registered tools; connection not verified", "Herramientas registradas; conexión no verificada", "Registrierte Werkzeuge; Verbindung nicht geprüft"],
   ["Available on demand", "Disponible bajo demanda", "Bei Bedarf verfügbar"],
@@ -88,6 +92,16 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["API list price · not subscription charges", "Tarifa API · no cargos de suscripción", "API-Listenpreis · keine Abonnementkosten"],
   ["Compacting context", "Compactando el contexto", "Kontext wird komprimiert"],
   ["Making room to continue…", "Liberando espacio para continuar…", "Platz zum Fortfahren wird geschaffen…"],
+  ["Auto-compacting context", "Compactación automática del contexto", "Automatische Kontextkomprimierung"],
+  ["Context threshold reached: summarizing the conversation to continue…", "Umbral de contexto alcanzado: resumo la conversación para continuar…", "Kontextschwelle erreicht: Gespräch wird zusammengefasst, um fortzufahren…"],
+  ["Manual compaction (/compact)", "Compactación solicitada (/compact)", "Manuelle Komprimierung (/compact)"],
+  ["Summarizing the conversation as requested…", "Resumo la conversación como se pidió…", "Gespräch wird wie angefordert zusammengefasst…"],
+  ["Checkpoint compaction", "Compactación en el checkpoint", "Komprimierung am Checkpoint"],
+  ["Task finished: summarizing completed work to free up space…", "Tarea terminada: resumo el trabajo hecho para liberar espacio…", "Aufgabe erledigt: erledigte Arbeit wird zusammengefasst, um Platz zu schaffen…"],
+  ["Emergency compaction", "Compactación de emergencia", "Notfallkomprimierung"],
+  ["Context exceeds the model window: summarizing and retrying…", "El contexto supera la ventana del modelo: resumo y reintento…", "Kontext überschreitet das Modellfenster: Zusammenfassung und neuer Versuch…"],
+  ["Idle compaction", "Compactación en inactividad", "Komprimierung bei Inaktivität"],
+  ["Session idle: summarizing the conversation ahead of time…", "Sesión inactiva: resumo la conversación por adelantado…", "Sitzung inaktiv: Gespräch wird vorab zusammengefasst…"],
   ["Esc to interrupt", "Esc para interrumpir", "Esc zum Unterbrechen"],
   ["appended", "añadido", "angehängt"],
   ["modified", "modificado", "geändert"],
@@ -147,15 +161,9 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["Skip for now", "Omitir por ahora", "Vorerst überspringen"],
   ["Update now", "Actualizar ahora", "Jetzt aktualisieren"],
   ["Choose", "Elige", "Auswählen"],
-  ["Enter 1 or 2.", "Introduce 1 o 2.", "1 oder 2 eingeben."],
-  ["Talos {version} available (current {current}) · it will be installed automatically when you quit", "Talos {version} disponible (actual {current}) · se instalará automáticamente al salir", "Talos {version} verfügbar (aktuell {current}) · wird beim Beenden automatisch installiert"],
-  ["Talos {version} available (current {current}) · update with the package manager you used or download the release: {url}", "Talos {version} disponible (actual {current}) · actualiza con el gestor de paquetes que usaste o descarga la versión: {url}", "Talos {version} verfügbar (aktuell {current}) · mit dem verwendeten Paketmanager aktualisieren oder die Version herunterladen: {url}"],
-  ["Talos was updated automatically to {version}", "Talos se actualizó automáticamente a {version}", "Talos wurde automatisch auf {version} aktualisiert"],
-  ["Automatic update to {version} failed ({reason}) · run talos update", "La actualización automática a {version} falló ({reason}) · ejecuta talos update", "Automatisches Update auf {version} fehlgeschlagen ({reason}) · talos update ausführen"],
   ["Usage: talos update [version]", "Uso: talos update [versión]", "Verwendung: talos update [Version]"],
   ["This Talos installation cannot update itself: download the release from {url}", "Esta instalación de Talos no se puede actualizar sola: descarga la versión desde {url}", "Diese Talos-Installation kann sich nicht selbst aktualisieren: Version herunterladen von {url}"],
   ["Checking Talos releases…", "Comprobando las versiones de Talos…", "Talos-Versionen werden geprüft…"],
-  ["Talos {version} available (current {current}) · choose whether to update at next startup, or run talos update", "Talos {version} disponible (actual {current}) · elige si actualizar en el próximo inicio o ejecuta talos update", "Talos {version} verfügbar (aktuell {current}) · beim nächsten Start über das Update entscheiden oder talos update ausführen"],
   ["Checking Talos tags on the Production branch…", "Comprobando las etiquetas de Talos en la rama Production…", "Talos-Tags im Branch Production werden geprüft…"],
   ["Talos {version} is already up to date.", "Talos {version} ya está actualizado.", "Talos {version} ist bereits aktuell."],
   ["Release unavailable or signature verification failed. No files installed. Try again later.", "Versión no disponible o firma no válida. No se ha instalado ningún archivo. Inténtalo más tarde.", "Version nicht verfügbar oder Signaturprüfung fehlgeschlagen. Es wurden keine Dateien installiert. Später erneut versuchen."],
@@ -240,7 +248,6 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["Name the current chat", "Pon un nombre al chat actual", "Aktuellen Chat benennen"],
   ["Search and open all commands", "Busca y abre todos los comandos", "Alle Befehle suchen und öffnen"],
   ["Choose or set the model", "Elige o establece el modelo", "Modell auswählen oder festlegen"],
-  ["Browse available models", "Explora los modelos disponibles", "Verfügbare Modelle durchsuchen"],
   ["Manage configured providers", "Gestiona los proveedores configurados", "Konfigurierte Anbieter verwalten"],
   ["Manage sign-ins and subscriptions", "Gestiona accesos y suscripciones", "Anmeldungen und Abonnements verwalten"],
   ["Session tokens, subscription limits and resets", "Tokens de la sesión, límites de suscripción y restablecimientos", "Sitzungstokens, Abonnementlimits und Zurücksetzungen"],

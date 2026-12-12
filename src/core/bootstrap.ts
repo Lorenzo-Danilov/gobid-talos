@@ -13,6 +13,7 @@ import { registerModServices } from "../tools/mod-services.js";
 import { registerCoreConfiguration } from "./configuration-rows.js";
 import { readPlainSettings } from "./settings-view.js";
 import { registerWorkflowTools } from "../tools/workflows.js";
+import { modelCompleter } from "../tools/command-workflow-tool.js";
 import { registerSecurityTools } from "../tools/security.js";
 import { registerAutomationTools } from "../tools/automation.js";
 import { startScheduledPrompts } from "./scheduled-prompts.js";
@@ -269,7 +270,7 @@ export async function bootstrap(opts: {
   registerModServices(tools, () => providers, () => config);
   registerAutomationTools(tools, env);
   registerPluginEvalTools(tools, env, (model?: string) => { const resolved = providers.resolve(model ?? config.model); if (!resolved) throw new Error("Modello eval non disponibile"); return { provider: resolved.provider, config: { ...config, model: resolved.modelId } }; });
-  registerWorkflowTools(tools, env, projectTrusted);
+  registerWorkflowTools(tools, env, projectTrusted, modelCompleter(providers, () => config));
   registerSecurityTools(tools, env);
   registerMarketplaceTools(tools, env, async signal => { await plugins.reload(signal); refreshSkills(); });
   registerHookTools(tools, hooks, plugins);

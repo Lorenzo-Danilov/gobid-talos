@@ -20,6 +20,7 @@ export interface SelectOption<T> {
   readonly label: string;
   readonly detail: string;
   readonly group?: string;
+  readonly section?: string;
   readonly hint?: string;
   readonly value: T;
   readonly age?: string;
@@ -76,15 +77,13 @@ interface SelectorOptions<T> {
     readonly preview?: (option: SelectOption<T>) => readonly string[];
   };
   readonly modelList?: boolean;
-  readonly modelProviderOffset?: number;
-  readonly modelProviderIndex?: number;
-  readonly modelHover?: { row: number; x: number };
   readonly modelControls?: {
-    readonly providers: readonly { readonly label: string; readonly option: SelectOption<T> }[];
     readonly connect?: SelectOption<T>;
-    readonly efforts: (option: SelectOption<T>) => readonly string[];
-    readonly effort: (option: SelectOption<T>) => string;
-    readonly onEffort: (option: SelectOption<T>, effort: string) => void;
+    readonly isFavorite?: (option: SelectOption<T>) => boolean;
+    readonly onFavorite?: (option: SelectOption<T>) => void;
+    readonly efforts?: (option: SelectOption<T>) => readonly string[];
+    readonly effort?: (option: SelectOption<T>) => string;
+    readonly onEffort?: (option: SelectOption<T>, effort: string) => void;
   };
   readonly rowControls?: {
     values(option: SelectOption<T>): readonly string[];
@@ -328,11 +327,9 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   let questionOffset = 0;
   let questionView: ReturnType<typeof renderQuestionChoices> | undefined;
   let modelHits: ModelPickerHit<T>[] = [];
-  let modelProviderOffset = 0, modelProviderIndex = -1;
-  let modelHover: { row: number; x: number } | undefined;
   let sessionHits: SessionPickerHit[] = [];
   let sessionFocus = -1, sessionComfy = false;
-  const modelLayout = { headerRows: 4 };
+  const modelLayout = { headerRows: 3 };
   let permissionView: ReturnType<typeof renderPermissionPanel> | undefined;
   let renderedRows = 0;
   let controlError = "";
@@ -344,7 +341,9 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   const applyFilter = (): void => {
     const previous = filtered[index];
     filtered = filterOptions(sourceOptions, query);
-    index = Math.max(0, previous ? filtered.indexOf(previous) : 0);
+    const previousKey = previous ? previous.key ?? String(previous.value) : undefined;
+    const kept = previous ? filtered.indexOf(previous) : 0;
+    index = Math.max(0, kept >= 0 || previous?.key === undefined ? kept : filtered.findIndex(option => option.key === previousKey));
     details = false;
     detailOffset = 0;
   };
@@ -377,11 +376,10 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     if (opts.modelList && !details && opts.modelControls) {
       modelHits = [];
       const lines = renderModelPicker({ ...opts, options: filtered, index, pageSize: pageSize(),
-        columns: opts.terminalColumns(), query, totalCount: sourceOptions.length, rows: stdout.rows || 24,
-        modelProviderOffset, modelProviderIndex, modelHover }, modelHits, modelLayout);
+        columns: opts.terminalColumns(), query, totalCount: sourceOptions.length, rows: stdout.rows || 24 }, modelHits, modelLayout);
       renderedRows = lines.length;
       opts.ctl.setOverlay(lines);
-      pointerModes("\x1b[?1000h\x1b[?1003h\x1b[?1006h\x1b[?1004h");
+      pointerModes("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
       return;
     }
     if (opts.sessionList && details) {
@@ -446,26 +444,8 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     };
     const decoder = new SelectorMouseInput((data) => { if (!settled) keys.write(data); }, (event) => {
       if (opts.mouse === false || !event.press || settled) return;
-      if (opts.modelList && opts.modelControls && !details) {
-        const row = event.y - selectorOverlayTop(stdout.rows || 24, renderedRows);
-        const target = modelHits.find(hit => hit.row === row && event.x >= hit.start && event.x <= hit.end);
-        if (event.button & 32) {
-          const before = modelHits.find(hit => hit.row === modelHover?.row && modelHover.x >= hit.start && modelHover.x <= hit.end);
-          modelHover = { row, x: event.x };
-          if ((target?.option?.key ?? target?.option?.value) !== (before?.option?.key ?? before?.option?.value)) draw();
-          return;
-        }
-        if ((event.button === 64 || event.button === 65) && target?.provider !== undefined) {
-          const visible = modelHits.filter(hit => hit.provider !== undefined).length;
-          const first = modelHits.find(hit => hit.provider !== undefined)?.provider ?? modelProviderOffset;
-          modelProviderIndex = -1;
-          modelProviderOffset = Math.max(0, Math.min(opts.modelControls.providers.length - visible,
-            first + (event.button === 64 ? -1 : 1)));
-          draw(); return;
-        }
-      }
+      if (opts.modelList && opts.modelControls && !details && event.button & 32) return;
       if (event.button === 64 || event.button === 65) {
-        modelProviderIndex = -1;
         onKeypress("", { name: event.button === 64 ? "up" : "down" });
         return;
       }
@@ -488,9 +468,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
           else { index = target.index; draw(); }
           return;
         }
-        if (target?.effort !== undefined && filtered[index]) {
-          opts.modelControls.onEffort(filtered[index]!, target.effort); draw(); return;
-        }
+        if (target?.effort !== undefined && filtered[index]) { opts.modelControls.onEffort?.(filtered[index]!, target.effort); draw(); }
         return;
       }
       if (opts.question && questionView) {
@@ -555,32 +533,19 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         return;
       }
       if (opts.modelList && opts.modelControls) {
-        if (key.ctrl && key.name === "p" && opts.modelControls.connect) { cleanup(opts.modelControls.connect); return; }
-        if (key.name === "tab" && !details) {
-          modelProviderIndex = modelProviderIndex < 0 && opts.modelControls.providers.length ? 0 : -1;
-          draw(); return;
+        if (key.ctrl && (key.name === "a" || key.name === "p") && opts.modelControls.connect) { cleanup(opts.modelControls.connect); return; }
+        if (key.ctrl && key.name === "f" && opts.modelControls.onFavorite) {
+          if (filtered[index]) { opts.modelControls.onFavorite(filtered[index]!); draw(); }
+          return;
         }
-        if (!details && modelProviderIndex < 0 && key.name === "up" && index === 0 && opts.modelControls.providers.length) {
-          modelProviderIndex = opts.modelControls.providers.length - 1; draw(); return;
-        }
-        if (modelProviderIndex >= 0 && !details) {
-          if (key.name === "return") { cleanup(opts.modelControls.providers[modelProviderIndex]!.option); return; }
-          if (["up", "down", "home", "end"].includes(key.name ?? "")) {
-            if (key.name === "down" && modelProviderIndex === opts.modelControls.providers.length - 1) {
-              modelProviderIndex = -1; index = 0; draw(); return;
-            }
-            modelProviderIndex = key.name === "home" ? 0 : key.name === "end" ? opts.modelControls.providers.length - 1
-              : Math.max(0, Math.min(opts.modelControls.providers.length - 1, modelProviderIndex + (key.name === "up" ? -1 : 1)));
-            draw(); return;
-          }
-          if (key.name === "left" || key.name === "right") { modelProviderIndex = -1; draw(); return; }
-        }
-        if ((key.name === "left" || key.name === "right") && filtered[index]) {
-          const option = filtered[index]!;
+        if (key.name === "tab") return;
+        if ((key.name === "left" || key.name === "right") && !details && opts.modelControls.efforts) {
+          const option = filtered[index];
+          if (!option) return;
           const levels = opts.modelControls.efforts(option);
-          const current = levels.indexOf(opts.modelControls.effort(option));
-          const next = Math.max(0, Math.min(levels.length - 1, current + (key.name === "left" ? -1 : 1)));
-          if (levels[next] !== undefined) opts.modelControls.onEffort(option, levels[next]!);
+          const position = levels.indexOf(opts.modelControls.effort?.(option) ?? "");
+          const next = levels[Math.max(0, Math.min(levels.length - 1, position + (key.name === "left" ? -1 : 1)))];
+          if (next !== undefined) opts.modelControls.onEffort?.(option, next);
           draw(); return;
         }
       }
@@ -660,7 +625,6 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         return;
       }
       if (opts.filterable) {
-        if (opts.modelList) modelProviderIndex = -1;
         if (key.name === "backspace") query = Array.from(query).slice(0, -1).join("");
         else if (key.ctrl && key.name === "u") query = "";
         else if (!key.ctrl && !key.meta && typeof chunk === "string" && chunk && !/[\x00-\x1f\x7f-\x9f]/.test(chunk)) query += chunk;

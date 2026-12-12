@@ -45,7 +45,7 @@ export async function applyModelChoice(model: string, harness: Harness, ctl: Inp
   const resolved = harness.providers.resolve(model);
   if (!resolved) { notifyStatus(ctl, tr("Provider non configurato per {p0}", "Provider not configured for {p0}", { p0: model }), true); return false; }
   const fullModel = `${resolved.provider.id}/${resolved.modelId}`;
-  await loadModelsDev(harness.env);
+  if (selectedEffort === undefined) await loadModelsDev(harness.env);
   const effort = selectedEffort !== undefined ? (modelEfforts(fullModel).includes(selectedEffort) ? selectedEffort : "")
     : await pickEffort(fullModel, harness, ctl, theme, terminalColumns, select);
   if (effort === null) return false;

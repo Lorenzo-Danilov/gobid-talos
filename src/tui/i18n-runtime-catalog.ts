@@ -8,6 +8,8 @@ export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[
   ["Ambiguous text to replace ({count} matches); no changes applied.","Texto a reemplazar ambiguo ({count} coincidencias); no se aplicaron cambios.","Zu ersetzender Text mehrdeutig ({count} Treffer); keine Änderungen vorgenommen."],
   ["Edit not applicable to the protected file; no changes applied.","Edición no aplicable al archivo protegido; no se aplicaron cambios.","Änderung auf die geschützte Datei nicht anwendbar; keine Änderungen vorgenommen."],
   ["The file contains NUL bytes and cannot be edited as text.","El archivo contiene bytes NUL y no se puede editar como texto.","Die Datei enthält NUL-Bytes und kann nicht als Text bearbeitet werden."],
+  ["The program stopped with an error.","El programa se detuvo con un error.","Das Programm wurde mit einem Fehler beendet."],
+  ["Program","Programa","Programm"],
   ["Request interrupted","Solicitud interrumpida","Anfrage unterbrochen"],
   ["No answer received","No se recibió respuesta","Keine Antwort erhalten"],
   ["Questions unavailable in this interface","Preguntas no disponibles en esta interfaz","Fragen in dieser Oberfläche nicht verfügbar"],

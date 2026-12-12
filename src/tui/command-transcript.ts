@@ -42,10 +42,10 @@ function label(): string {
   return "Bash";
 }
 
-export function commandHeader(firstRow: string, state: CommandState, t: TuiTheme, columns: number, note?: string): string {
+export function commandHeader(firstRow: string, state: CommandState, t: TuiTheme, columns: number, note?: string, name = label()): string {
   const row = state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running";
   const detail = note ? plainText(note) : state === "stopped" ? tr("fermato", "stopped") : "";
-  return commandRow(label() + "  " + (detail ? detail + "  ·  " : "") + plainText(firstRow), row, Math.max(1, columns - 2), t);
+  return commandRow(name + "  " + (detail ? detail + "  ·  " : "") + plainText(firstRow), row, Math.max(1, columns - 2), t);
 }
 
 function moreRows(count: number, t: TuiTheme, width: number): string {

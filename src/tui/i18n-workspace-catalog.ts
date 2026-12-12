@@ -29,7 +29,7 @@ export const WORKSPACE_TRANSLATIONS: readonly (readonly [string, string, string]
   ["Messages to send immediately", "Mensajes para enviar inmediatamente", "Sofort zu sendende Nachrichten"],
   ["Queued follow-up inputs · paused", "Mensajes de seguimiento en cola · pausados", "Folgenachrichten in Warteschlange · pausiert"],
   ["Messages to be submitted after next tool call", "Mensajes que se enviarán después de la próxima llamada a herramienta", "Nachrichten nach dem nächsten Werkzeugaufruf senden"],
-  ["shift+← edit last queued message · Tab / Alt+Q", "shift+← editar último mensaje en cola · Tab / Alt+Q", "shift+← letzte Warteschlangennachricht bearbeiten · Tab / Alt+Q"],
+  ["edit last", "editar último", "letzte bearbeiten"],
   ["Ctrl+Enter / s send now · t timing · p pause/resume · Tab / Esc chat", "Ctrl+Enter / s enviar ahora · t momento · p pausar/reanudar · Tab / Esc chat", "Ctrl+Enter / s jetzt senden · t Zeitpunkt · p pausieren/fortsetzen · Tab / Esc Chat"],
   ["ACTIVITIES", "ACTIVIDADES", "AKTIVITÄTEN"],
   ["{running} running · {pending} to do", "{running} en curso · {pending} pendientes", "{running} laufen · {pending} offen"],

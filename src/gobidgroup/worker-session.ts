@@ -70,7 +70,7 @@ export function createWorkerSession(opts: {
       await opts.commands?.drain(controller.signal);
       for (const request of binding.inbox.drainCompactions?.() ?? []) {
         try {
-          const compacted = await compactNow(deps, controller.signal, sink, request.instructions);
+          const compacted = await compactNow(deps, controller.signal, sink, request.instructions, [], "manual");
           sink({ type: "status", category: "context", label: compacted
             ? "Contesto compattato nella stessa sessione."
             : "Nessuna compattazione necessaria; contesto conservato." });

@@ -7,10 +7,12 @@ import { PassThrough } from "node:stream";
 import { autoUpdateNotice, backgroundNoticeFor, checkUpdateInBackground, handleTalosUpdate, offerStartupUpdate, parseUpdateCommandArgs, pendingUpdateNotice, promptForUpdate, runAutoUpdateWorker, runTalosUpdateCommand, startupPlan, updateNotice, updatePromptText } from "../src/tui/talos-update.js";
 import { takeAutoUpdateResult, writeAutoUpdateResult } from "../src/core/update-auto.js";
 import { parseCliArgs } from "../src/core/cli-args.js";
-import { readUpdateCheck, writeUpdateCheck, UPDATE_CHECK_INTERVAL_MS } from "../src/core/update-check.js";
+import { dismissUpdate, readUpdateCheck, writeUpdateCheck, UPDATE_CHECK_INTERVAL_MS } from "../src/core/update-check.js";
 import { setLanguage } from "../src/tui/i18n.js";
+import type { UpdateReminder } from "../src/tui/update-reminder.js";
 
 const update = { currentVersion: "0.1.0", version: "0.2.0", tag: "v0.2.0" };
+const reminderText = (reminder: UpdateReminder | null): string => reminder ? [reminder.title, reminder.message, reminder.hint ?? ""].join(" · ") : "";
 
 function configDir(t: TestContext): NodeJS.ProcessEnv {
   const dir = mkdtempSync(join(tmpdir(), "talos update flow "));
@@ -20,9 +22,10 @@ function configDir(t: TestContext): NodeJS.ProcessEnv {
 
 test("the update notice names both versions and the install command in the selected language", () => {
   setLanguage("it");
-  assert.match(updateNotice(update), /Talos 0\.2\.0 disponibile \(ora 0\.1\.0\).*prossimo avvio.*talos update/);
+  assert.match(reminderText(updateNotice(update)), /Aggiornamento disponibile · Talos 0\.1\.0 → 0\.2\.0 · .*! talos update.*prossimo avvio/);
+  assert.equal(updateNotice(update).tone, "info");
   setLanguage("en");
-  assert.match(updateNotice(update), /Talos 0\.2\.0 available \(current 0\.1\.0\).*next startup.*talos update/);
+  assert.match(reminderText(updateNotice(update)), /Update available · Talos 0\.1\.0 → 0\.2\.0 · .*! talos update.*next startup/);
   setLanguage("it");
 });
 
@@ -96,6 +99,9 @@ test("the update prompt shows the version arrow and both actions in the selected
   assert.match(updatePromptText(update), /0\.1\.0 → 0\.2\.0/);
   assert.match(updatePromptText(update), /Salta per ora/);
   assert.match(updatePromptText(update), /Aggiorna subito/);
+  assert.match(updatePromptText(update), /3\. Salta questa versione/);
+  assert.match(updatePromptText(update), /checkout git · ramo Production/);
+  assert.match(updatePromptText(update), /releases\/tag\/v0\.2\.0/);
   setLanguage("en");
   assert.match(updatePromptText(update), /Skip for now/);
   assert.match(updatePromptText(update), /Update now/);
@@ -103,7 +109,7 @@ test("the update prompt shows the version arrow and both actions in the selected
 });
 
 test("Enter skips; choosing update requires 2; invalid answers and EOF are handled", async () => {
-  for (const [answer, expected] of [["\n", "skip"], ["1\n", "skip"], ["2\n", "update"], ["9\n2\n", "update"]]) {
+  for (const [answer, expected] of [["\n", "skip"], ["1\n", "skip"], ["2\n", "update"], ["3\n", "dismiss"], ["9\n2\n", "update"], ["x\n1\n", "skip"]]) {
     const input = new PassThrough();
     const output = new PassThrough();
     output.resume();
@@ -133,6 +139,31 @@ test("skip is temporary and never installs or restarts; cancelling exits", async
   assert.equal(await handleTalosUpdate(update, hooks), null);
   assert.equal(prompts, 2);
   assert.equal(await handleTalosUpdate(update, { ...hooks, prompt: async () => "cancel" }), 130);
+  const dismissed: string[] = [];
+  assert.equal(await handleTalosUpdate(update, { ...hooks, prompt: async () => "dismiss", dismiss: selected => { dismissed.push(selected.tag); } }), null);
+  assert.deepEqual(dismissed, ["v0.2.0"]);
+});
+
+test("a skipped version is not offered again at startup, while a newer one is", async t => {
+  setLanguage("it");
+  const env = configDir(t);
+  writeUpdateCheck(env, { checkedAt: Date.now(), tag: "v99.0.0" });
+  dismissUpdate(env, "v99.0.0");
+  assert.deepEqual(readUpdateCheck(env)?.dismissed, "v99.0.0");
+  const skipped = { currentVersion: "0.1.0", version: "99.0.0", tag: "v99.0.0" };
+  assert.equal(await offerStartupUpdate(parseCliArgs([]), env, { isTTY: true, method: "git", policy: "notify", check: async () => skipped }), null);
+  assert.equal(await pendingUpdateNotice(), null);
+  const newer = { currentVersion: "0.1.0", version: "99.1.0", tag: "v99.1.0" };
+  writeUpdateCheck(env, { checkedAt: Date.now(), tag: "v99.0.0", dismissed: "v99.0.0" });
+  assert.equal(await offerStartupUpdate(parseCliArgs([]), env, { isTTY: true, method: "git", policy: "notify", check: async () => newer }), null);
+  assert.match(reminderText(await pendingUpdateNotice()), /99\.1\.0/);
+});
+
+test("a background refresh keeps the skipped version", async t => {
+  const env = configDir(t);
+  writeUpdateCheck(env, { checkedAt: 1, tag: "v0.2.0", dismissed: "v0.2.0" });
+  await checkUpdateInBackground(env, { currentVersion: "0.1.0", now: () => 1 + UPDATE_CHECK_INTERVAL_MS, check: async () => update });
+  assert.equal(readUpdateCheck(env)?.dismissed, "v0.2.0");
 });
 
 test("successful update installs the selected version before restarting and preserves the child exit code", async () => {
@@ -203,11 +234,14 @@ test("auto schedules the install for after quitting and the next start reports t
   const deps = { isTTY: true, method: "package" as const, policy: "auto" as const, check: async () => update, schedule: () => { scheduled++; return true; } };
   assert.equal(await offerStartupUpdate(parseCliArgs([]), env, deps), null);
   assert.equal(scheduled, 1);
-  assert.match((await pendingUpdateNotice())!, /0\.2\.0 disponibile.*automaticamente alla chiusura/);
+  assert.match(reminderText(await pendingUpdateNotice()), /Aggiornamento pronto · Talos 0\.1\.\d+ → 0\.2\.0 · .*automaticamente quando chiudi/);
   writeAutoUpdateResult(env, { version: "0.2.0", ok: true, at: 1 });
   assert.equal(await offerStartupUpdate(parseCliArgs([]), env, { ...deps, check: async () => null }), null);
-  assert.equal(await pendingUpdateNotice(), autoUpdateNotice({ version: "0.2.0", ok: true, at: 1 }));
-  assert.match(autoUpdateNotice({ version: "0.2.0", ok: false, reason: "install", at: 1 }), /non riuscito \(install\).*talos update/);
+  assert.deepEqual(await pendingUpdateNotice(), autoUpdateNotice({ version: "0.2.0", ok: true, at: 1 }));
+  assert.equal(autoUpdateNotice({ version: "0.2.0", ok: true, at: 1 }).tone, "success");
+  const failed = autoUpdateNotice({ version: "0.2.0", ok: false, reason: "install", at: 1 });
+  assert.equal(failed.tone, "warning");
+  assert.match(reminderText(failed), /non riuscito.*\(install\).*! talos update/);
   assert.equal(await offerStartupUpdate(parseCliArgs([]), env, { ...deps, policy: "disable", check: async () => { throw new Error("must not check"); } }), null);
   assert.equal(await pendingUpdateNotice(), null);
 });
@@ -217,7 +251,7 @@ test("installs that cannot update themselves only get a notice with the release 
   const env = configDir(t);
   writeUpdateCheck(env, { checkedAt: Date.now(), tag: "v0.2.0" });
   assert.equal(await offerStartupUpdate(parseCliArgs([]), env, { isTTY: true, method: "unknown", policy: "notify", check: async () => update }), null);
-  assert.match((await pendingUpdateNotice())!, /gestore usato per installarlo.*releases/);
+  assert.match(reminderText(await pendingUpdateNotice()), /gestore usato per installarlo.*releases/);
 });
 
 test("the worker installs only after the session exits, still on auto, and records the result", async t => {

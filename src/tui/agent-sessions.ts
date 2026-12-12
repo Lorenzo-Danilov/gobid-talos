@@ -1,7 +1,7 @@
 import {GenerationProgressTracker,type GenerationProgress} from "./generation-progress.js";
 import type { ContextLedger } from "../core/context-ledger.js";
 import { WorkerTranscripts } from "./worker-transcripts.js";
-import type { AgentEvent, Usage } from "../core/types.js";
+import type { AgentEvent, CompactionReason, Usage } from "../core/types.js";
 import type { SessionUsageRecord } from "../core/session-usage.js";
 import { tr } from "./i18n.js";
 import { runtimeError } from "./runtime-error.js";
@@ -13,6 +13,7 @@ export interface AgentSession {
   readonly context?: ContextLedger;
   readonly compacting?: boolean;
   readonly compactingAt?: number;
+  readonly compactingReason?: CompactionReason;
   readonly notice?: string;
   readonly id: string;
   readonly actor: string;
@@ -106,7 +107,7 @@ export class AgentSessions {
 
   private snapshot(s: StoredSession, now: number): AgentSession {
     const usage = s.ledgerSeen ? s.ledger : s.fallback;
-    return { generation: s.generation, kingdomId: s.kingdomId, context: s.context, compacting: s.compacting, compactingAt: s.compactingAt, notice: s.notice, id: s.id, actor: s.actor, goal: s.goal, activity: s.activity, live: s.live, running: s.running,
+    return { generation: s.generation, kingdomId: s.kingdomId, context: s.context, compacting: s.compacting, compactingAt: s.compactingAt, compactingReason: s.compactingReason, notice: s.notice, id: s.id, actor: s.actor, goal: s.goal, activity: s.activity, live: s.live, running: s.running,
       startedAt: s.startedAt, elapsedMs: s.elapsedMs + (s.startedAt === undefined ? 0 : Math.max(0, now - s.startedAt)),
       inputTokens: usage.input, outputTokens: usage.output, usageKnown: s.usageKnown, usageMissing: s.usageMissing,
       transcript: s.streaming ? [...s.transcript, s.streaming] : s.transcript };
@@ -203,7 +204,7 @@ export class AgentSessions {
       s = { ...s, fallback: event.usage ? add(s.fallback, tokens(event.usage)) : s.fallback,
         usageKnown: s.usageKnown || !!event.usage };
     } else if (event.type === "context_window") s = { ...s, context: event.ledger };
-    else if (event.type === "compacting") s = { ...s, compacting: true, compactingAt: at };
+    else if (event.type === "compacting") s = { ...s, compacting: true, compactingAt: at, compactingReason: event.reason };
     else if (event.type === "compaction_end") s = { ...s, compacting: false };
     else if (event.type === "compacted") s = { ...s, compacting: false,
       context: s.context ? { ...s.context, tokens: event.tokensAfter, fraction: event.tokensAfter / s.context.window, pressure: event.tokensAfter / s.context.compactAt } : undefined };

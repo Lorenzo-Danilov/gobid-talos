@@ -105,6 +105,7 @@ export class RunTiming {
 
   event(event: AgentEvent): void {
     if (event.type === "done") this.completed = true;
+    if (event.type === "user_message" || event.type === "workspace_message" || event.type === "team_message") this.boundary = performance.now();
     if (event.type === "tool_call") {
       const key = `${event.parentId ?? ""}:${event.call.id}`;
       this.active.set(key, performance.now());

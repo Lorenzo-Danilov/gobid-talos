@@ -49,14 +49,15 @@ export function updateFromRelease(currentVersion: string, data: unknown): TalosU
 }
 
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-interface UpdateCheckRecord { readonly checkedAt: number; readonly tag: string | null }
+export interface UpdateCheckRecord { readonly checkedAt: number; readonly tag: string | null; readonly dismissed?: string }
 const updateCheckFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "update-check.json");
 
 export function readUpdateCheck(env: NodeJS.ProcessEnv): UpdateCheckRecord | null {
   try {
     const data = JSON.parse(readFileSync(updateCheckFile(env), "utf8")) as Partial<UpdateCheckRecord>;
     if (typeof data.checkedAt !== "number" || !(data.tag === null || typeof data.tag === "string" && parseUpdateVersion(data.tag))) return null;
-    return { checkedAt: data.checkedAt, tag: data.tag };
+    const dismissed = typeof data.dismissed === "string" && parseUpdateVersion(data.dismissed) ? { dismissed: data.dismissed } : {};
+    return { checkedAt: data.checkedAt, tag: data.tag, ...dismissed };
   } catch { return null; }
 }
 
@@ -71,6 +72,15 @@ export function writeUpdateCheck(env: NodeJS.ProcessEnv, record: UpdateCheckReco
 
 export function cachedTalosUpdate(currentVersion: string, record: UpdateCheckRecord | null): TalosUpdate | null {
   return record?.tag ? updateFromRelease(currentVersion, { tag_name: record.tag, draft: false, prerelease: false }) : null;
+}
+
+export function dismissUpdate(env: NodeJS.ProcessEnv, tag: string): void {
+  const record = readUpdateCheck(env);
+  writeUpdateCheck(env, { checkedAt: record?.checkedAt ?? 0, tag: record?.tag ?? tag, dismissed: tag });
+}
+
+export function isDismissedUpdate(update: TalosUpdate | null, record: UpdateCheckRecord | null): boolean {
+  return Boolean(update && record?.dismissed === update.tag);
 }
 
 export function shouldCheckForUpdate(

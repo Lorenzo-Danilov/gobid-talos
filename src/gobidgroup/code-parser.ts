@@ -14,10 +14,23 @@ export function isTestFile(file: string): boolean {
   );
 }
 
+function stripBlockComments(source: string): string {
+  const kept: string[] = [];
+  let from = 0;
+  for (;;) {
+    const open = source.indexOf("/*", from);
+    if (open < 0) break;
+    const close = source.indexOf("*/", open + 2);
+    if (close < 0) break;
+    kept.push(source.slice(from, open));
+    from = close + 2;
+  }
+  kept.push(source.slice(from));
+  return kept.join("");
+}
+
 function stripComments(source: string): string {
-  let s = source.replace(/\/\*[\s\S]*?\*\//g, "");
-  s = s.replace(/(^|[^:])\/\/[^\n]*/g, "$1");
-  return s;
+  return stripBlockComments(source).replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 }
 
 const IMPORT_RE =
@@ -91,11 +104,35 @@ const SYMBOL_PATTERNS: readonly SymbolPattern[] = [
   { re: /^\s*(?:export\s+)?(?:let|var)\s+([\w$]+)\s*[:=]/, kind: "variable" },
 ];
 
+const SIGNATURE_LIMIT = 200;
+const SIGNATURE_TAIL = 3;
+const HEAD_WINDOW = 512;
+
+function collapsed(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
+}
+
 function signatureOf(line: string): string {
-  const trimmed = line.trim().replace(/\s+/g, " ");
+  const trimmed = collapsed(line);
   const body = trimmed.search(/[{]/);
   const sig = body > 0 ? trimmed.slice(0, body).trim() : trimmed;
-  return sig.replace(/\s*=\s*$/, "").slice(0, 200);
+  return sig.replace(/\s*=\s*$/, "").slice(0, SIGNATURE_LIMIT);
+}
+
+function declarationHead(source: string, from: number): string {
+  for (let size = HEAD_WINDOW; ; size *= 2) {
+    const window = source.slice(from, from + size);
+    const brace = window.indexOf("{");
+    if (brace >= 0) return window.slice(0, brace).trim() ? window.slice(0, brace + 1) : source.slice(from);
+    if (from + size >= source.length) return window;
+    if (collapsed(window).length >= SIGNATURE_LIMIT + SIGNATURE_TAIL) return window;
+  }
+}
+
+function lineBreaks(source: string): readonly number[] {
+  const breaks: number[] = [];
+  for (let at = source.indexOf("\n"); at >= 0; at = source.indexOf("\n", at + 1)) breaks.push(at);
+  return breaks;
 }
 
 function isExportedLine(line: string): boolean {
@@ -116,10 +153,16 @@ function parseSymbols(file: string, source: string): CodeSymbol[] {
   const out: CodeSymbol[] = [];
   const seen = new Set<string>();
 
+  const breaks = lineBreaks(source);
   const lineOf = (offset: number): number => {
-    let n = 1;
-    for (let i = 0; i < offset && i < source.length; i++) if (source[i] === "\n") n++;
-    return n;
+    let low = 0;
+    let high = breaks.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (breaks[mid]! < offset) low = mid + 1;
+      else high = mid;
+    }
+    return low + 1;
   };
 
   for (const p of GLOBAL_PATTERNS) {
@@ -130,7 +173,6 @@ function parseSymbols(file: string, source: string): CodeSymbol[] {
       if (seen.has(id)) continue;
       seen.add(id);
       const line = lineOf(m.index ?? 0);
-      const tail = source.slice(m.index ?? 0);
       out.push({
         id,
         name,
@@ -138,7 +180,7 @@ function parseSymbols(file: string, source: string): CodeSymbol[] {
         file,
         exported: !!m[1],
         line,
-        signature: signatureOf(tail),
+        signature: signatureOf(declarationHead(source, m.index ?? 0)),
       });
     }
   }
@@ -174,15 +216,15 @@ function parseSymbols(file: string, source: string): CodeSymbol[] {
     if (seen.has(id)) continue;
     seen.add(id);
     const line = lineOf(m.index ?? 0);
-    const tail = source.slice(m.index ?? 0);
+    const from = m.index ?? 0;
     out.push({
       id,
       name,
-      kind: ARROW_OR_FN.test(tail.slice(0, 200)) ? "function" : "const",
+      kind: ARROW_OR_FN.test(source.slice(from, from + 200)) ? "function" : "const",
       file,
       exported: true,
       line,
-      signature: signatureOf(tail),
+      signature: signatureOf(declarationHead(source, from)),
     });
   }
 

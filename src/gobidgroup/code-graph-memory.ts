@@ -1,13 +1,14 @@
 import {
   type CodeEdge,
   type CodeEvent,
+  type CodeFileSnapshot,
   type CodeImport,
   type CodeSymbol,
   type FeatureArea,
   type TestMapping,
   featureAreaOf,
 } from "./code-graph-types.js";
-import { type CodeEventSink } from "./code-events.js";
+import { type CodeEventSink, limitCodeEvents } from "./code-events.js";
 import { isTestFile, parseSource, publicApiOf } from "./code-parser.js";
 
 interface FileState {
@@ -24,6 +25,11 @@ export interface CodeGraphMemoryOptions {
   readonly sink?: CodeEventSink;
   readonly reader?: SourceReader;
   readonly now?: () => number;
+  readonly maxEventsPerIndex?: number;
+}
+
+export interface IndexFileOptions {
+  readonly digest?: string;
 }
 
 export class CodeGraphMemory {
@@ -31,18 +37,20 @@ export class CodeGraphMemory {
   private readonly sink: CodeEventSink | null;
   private readonly reader: SourceReader | null;
   private readonly clock: () => number;
+  private readonly maxEventsPerIndex: number;
 
   constructor(opts: CodeGraphMemoryOptions = {}) {
     this.sink = opts.sink ?? null;
     this.reader = opts.reader ?? null;
     this.clock = opts.now ?? (() => Date.now());
+    this.maxEventsPerIndex = opts.maxEventsPerIndex ?? Number.POSITIVE_INFINITY;
   }
 
 
-  indexFile(file: string, source: string): readonly CodeEvent[] {
+  indexFile(file: string, source: string, opts: IndexFileOptions = {}): readonly CodeEvent[] {
     const norm = normPath(file);
     const parsed = parseSource(norm, source);
-    const prev = this.files.get(norm);
+    const prev = this.files.get(norm) ?? this.restoredState(norm);
     const at = this.clock();
     const area = featureAreaOf(norm);
     const events: CodeEvent[] = [];
@@ -55,7 +63,13 @@ export class CodeGraphMemory {
       isTest: parsed.isTest,
     };
 
-    events.push({ type: "code.file.touched", file: norm, area, at });
+    events.push({
+      type: "code.file.touched",
+      file: norm,
+      area,
+      at,
+      ...(opts.digest ? { digest: opts.digest } : {}),
+    });
 
     const prevSymbols = prev?.symbols ?? new Map<string, CodeSymbol>();
     for (const [id, sym] of next.symbols) {
@@ -103,8 +117,26 @@ export class CodeGraphMemory {
     }
 
     this.files.set(norm, next);
-    this.emitAll(events);
-    return events;
+    const emitted = limitCodeEvents(events, this.maxEventsPerIndex);
+    this.emitAll(emitted);
+    return emitted;
+  }
+
+  private restoredState(norm: string): FileState | undefined {
+    let snapshot: CodeFileSnapshot | null = null;
+    try {
+      snapshot = this.sink?.snapshotOf?.(norm) ?? null;
+    } catch {
+      return undefined;
+    }
+    if (!snapshot) return undefined;
+    return {
+      file: norm,
+      symbols: new Map(snapshot.symbols.map((s) => [s.id, s])),
+      imports: snapshot.imports,
+      api: [...new Set(snapshot.symbols.filter((s) => s.exported).map((s) => s.name))],
+      isTest: isTestFile(norm),
+    };
   }
 
   indexFromDisk(file: string): readonly CodeEvent[] {
@@ -133,7 +165,14 @@ export class CodeGraphMemory {
   }
 
   private emitAll(events: readonly CodeEvent[]): void {
-    if (!this.sink) return;
+    if (!this.sink || !events.length) return;
+    if (this.sink.emitBatch) {
+      try {
+        this.sink.emitBatch(events);
+      } catch {
+      }
+      return;
+    }
     for (const e of events) {
       try {
         this.sink.emit(e);

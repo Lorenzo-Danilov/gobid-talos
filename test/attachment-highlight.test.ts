@@ -71,8 +71,10 @@ test("pending preview: indented text follows the actual delivery mode, with no t
   const lines = queuePreview(queue, 100);
   assert.match(lines[0]!, /• Messaggi da inviare alla prossima chiamata tool · 2/);
   assert.match(plainText(lines[1]!), /^    ↳ seconda durante con img #1$/);
+  assert.equal(plainText(lines.at(-1)!), "    Shift+← modifica ultimo · Tab / Alt+Q coda", "shortcuts align with the queued text");
   queue.paused = true;
   assert.match(queuePreview(queue, 100, undefined, true).join(" "), /pausa.*Invio riprende/);
+  assert.equal(plainText(queuePreview(queue, 100, undefined, true).at(-1)!), "    Shift+← modifica ultimo · Tab / Alt+Q coda · Invio riprende");
   queue.sendNow(during.id);
   assert.match(queuePreview(queue, 100)[0]!, /da inviare subito/);
   assert.doesNotMatch(queuePreview(queue, 100)[0]!, /pausa/);

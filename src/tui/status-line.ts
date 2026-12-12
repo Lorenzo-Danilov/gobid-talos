@@ -177,19 +177,29 @@ export function buildStatusLine(d: StatusData, theme: TuiTheme, opts: StatusOpti
   return fitLine("  " + vis.join(sep), Math.max(0, d.width - 1));
 }
 
-export function buildTerminalHeader(d: StatusData, theme: TuiTheme): readonly string[] {
-  const width = Math.max(0, d.width - 3);
-  const project = oneLine(basename(d.cwd) || d.cwd);
+export function permissionModeLabel(mode: string | undefined): string {
   const labels: Record<string, string> = {
     normal: tr("Conferma azioni", "Ask before actions"),
     acceptEdits: tr("Modifiche automatiche", "Automatic edits"),
     plan: tr("Pianificazione", "Plan"), dontAsk: tr("Nega senza chiedere", "Don't ask"),
     bypassPermissions: tr("Bypass permessi", "Bypass permissions"), auto: tr("Revisione automatica", "Auto review"),
   };
-  const mode = labels[d.permissions ?? "normal"] ?? tr("Conferma azioni", "Ask before actions");
-  const brand = theme.silver("GOBIDGROUP TALOS");
-  const permission = d.permissions === "bypassPermissions" ? theme.red(mode)
-    : d.permissions === "auto" ? theme.yellow(mode) : theme.muted(mode);
+  return labels[mode ?? "normal"] ?? labels["normal"]!;
+}
+
+export function paintPermissionMode(mode: string | undefined, theme: TuiTheme): string {
+  const label = permissionModeLabel(mode);
+  return mode === "bypassPermissions" ? theme.red(label) : mode === "auto" ? theme.yellow(label) : theme.muted(label);
+}
+
+export const BRAND_NAME = "GOBIDGROUP TALOS";
+
+export function buildTerminalHeader(d: StatusData, theme: TuiTheme): readonly string[] {
+  const width = Math.max(0, d.width - 3);
+  const project = oneLine(basename(d.cwd) || d.cwd);
+  const mode = permissionModeLabel(d.permissions);
+  const brand = theme.silver(BRAND_NAME);
+  const permission = paintPermissionMode(d.permissions, theme);
   const right = terminalWidth(mode);
   const leftBudget = Math.max(0, width - right - 2);
   const left = leftBudget < terminalWidth(brand) ? "" : fitLine(brand + theme.muted(" · " + project), leftBudget);

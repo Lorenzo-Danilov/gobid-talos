@@ -173,6 +173,7 @@ export interface TalosUiConfig {
   readonly mutedColor: TalosColor;
   readonly showMeta: boolean;
   readonly theme: string;
+  readonly pets?: boolean;
 }
 
 export interface PiConfig {
@@ -218,6 +219,7 @@ export const DEFAULT_UI: TalosUiConfig = {
   accentColor: "cyan",
   mutedColor: "dim",
   showMeta: true,
+  pets: true,
   theme: "",
 };
 
@@ -367,6 +369,7 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     mutedColor: color(raw["mutedColor"]),
     showMeta: bool(raw["showMeta"]),
     theme: text(raw["theme"]),
+    pets: bool(raw["pets"]),
   };
 }
 
@@ -435,6 +438,7 @@ function envPatch(env: NodeJS.ProcessEnv): ConfigPatch {
       mutedColor: color(env["TALOS_MUTED_COLOR"]),
       showMeta: bool(env["TALOS_SHOW_META"]),
       theme: text(env["TALOS_THEME"]),
+      pets: bool(env["TALOS_PETS"]),
     },
     compaction: {
       enabled: bool(env["TALOS_COMPACTION"]),
@@ -478,6 +482,7 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     mutedColor: patch.mutedColor ?? base.mutedColor,
     showMeta: patch.showMeta ?? base.showMeta,
     theme: patch.theme ?? base.theme,
+    pets: patch.pets ?? base.pets,
   };
 }
 

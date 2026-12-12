@@ -1,4 +1,5 @@
 import { commandDisplayOutput } from "./command-transcript.js";
+import { editFailureText, programCode, programErrorText } from "./program-presentation.js";
 import {effectiveToolName} from "../core/effort.js";
 import type {ToolCallPart, ToolResultPart} from "../core/types.js";
 import { exceedsTerminalWidth, fitLine, oneLine, plainText, terminalWidth } from "./terminal-text.js";
@@ -42,6 +43,7 @@ export function backgroundOutputId(call:ToolCallPart):string|undefined{
 export function userQuestionOutput(call: ToolCallPart | undefined, result: Pick<ToolResultPart, "output" | "structuredContent"> & Partial<Pick<ToolResultPart, "isError">>): string {
   const name = call && effectiveToolName(call.name, call.input);
   if (name === "bash") return commandDisplayOutput(result.output, result.isError === true);
+  if (call && result.isError && programCode(call) !== undefined) return programErrorText(result.output, result.structuredContent);
   if (name === "vault_request" && !result.isError) {
     const metadata=result.structuredContent;
     if(metadata?.status === "saved" && typeof metadata.name === "string") return tr("Salvato nel vault: {name} · valore nascosto","Saved to vault: {name} · value hidden",{name:oneLine(metadata.name)});
@@ -54,15 +56,8 @@ export function userQuestionOutput(call: ToolCallPart | undefined, result: Pick<
     if (prefix) {
       const reason = text.slice(prefix[0].length);
       const index = prefix[1] ?? "";
-      if (/^old_string non trovata\./.test(reason))
-        return index + tr("Testo da sostituire non trovato; nessuna modifica applicata.", "Text to replace not found; no changes applied.");
-      const matches = /^old_string presente (\d+) volte/.exec(reason);
-      if (matches) return index + tr("Testo da sostituire ambiguo ({count} corrispondenze); nessuna modifica applicata.",
-        "Ambiguous text to replace ({count} matches); no changes applied.", { count: matches[1]! });
-      if (/^old_string non applicabile a questo file di segreti/.test(reason))
-        return index + tr("Modifica non applicabile al file protetto; nessuna modifica applicata.", "Edit not applicable to the protected file; no changes applied.");
-      if (/^il file contiene byte NUL/.test(reason))
-        return tr("Il file contiene byte NUL e non puo' essere modificato come testo.", "The file contains NUL bytes and cannot be edited as text.");
+      const known = editFailureText(reason);
+      if (known) return /^il file contiene byte NUL/.test(reason) ? known : index + known;
     }
   }
   if (name !== "ask_user") return result.output;

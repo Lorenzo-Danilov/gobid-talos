@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { basename } from "node:path";
 import type { TuiTheme } from "./branding.js";
 import type { ActivityGroup } from "./activity-screen.js";
 import { sessionSidebarRows, type SessionSidebarData, type SidebarMcpState, type SidebarSection } from "./session-sidebar.js";
@@ -15,11 +16,12 @@ export interface SessionSidebarSourceDeps {
   readonly started: () => boolean;
   readonly cwd: () => string;
   readonly branch: (cwd: string) => Promise<string | null>;
-  readonly context: () => { readonly tokens: number; readonly window: number } | undefined;
+  readonly context: () => { readonly tokens: number; readonly window: number; readonly archived?: readonly { readonly tokens: number }[] } | undefined;
   readonly cost: () => number;
   readonly mcp: () => readonly SidebarMcpRuntime[];
   readonly groups: () => readonly ActivityGroup[];
   readonly refresh: () => void;
+  readonly permissions?: () => string | undefined;
   readonly now?: () => number;
 }
 
@@ -58,8 +60,10 @@ export class SessionSidebarSource {
     let value: SessionSidebarData["context"];
     try {
       const reading = this.deps.context();
+      const archived = (reading?.archived ?? []).reduce((sum, block) => sum + (Number.isFinite(block.tokens) && block.tokens > 0 ? block.tokens : 0), 0);
       value = reading && reading.tokens > 0
-        ? { tokens: reading.tokens, ...(reading.window > 0 ? { percent: Math.min(100, Math.round(reading.tokens / reading.window * 100)) } : {}) } : undefined;
+        ? { tokens: reading.tokens, ...(reading.window > 0 ? { percent: Math.min(100, Math.round(reading.tokens / reading.window * 100)) } : {}),
+          ...(archived > 0 ? { archived: Math.round(archived) } : {}) } : undefined;
     } catch { value = undefined; }
     this.context = { at: now, value };
     return value;
@@ -89,6 +93,7 @@ export class SessionSidebarSource {
       mcp,
       groups: this.deps.groups(),
       location: displayLocation(cwd, this.readBranch(cwd)),
+      brand: { project: basename(cwd) || cwd, permissions: this.deps.permissions?.() },
     };
   }
 
