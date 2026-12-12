@@ -1,6 +1,6 @@
 {
   "name": "gobidgroup-talos",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "GobidGroup Talos - extensible coding agent for your terminal",
   "repository": {
     "type": "git",
