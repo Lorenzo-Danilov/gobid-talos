@@ -1,17 +1,20 @@
 import {
   type CodeEvent,
   type CodeEventType,
+  type CodeFileSnapshot,
   codeActionLabel,
 } from "./code-graph-types.js";
+import { CodeEventIndex } from "./code-event-index.js";
 import {
   MemoryStore,
-  type MemoryEvent,
   type MemoryEventInput,
   type MemoryLink,
 } from "./memory-store.js";
 
 export interface CodeEventSink {
   emit(event: CodeEvent): void;
+  emitBatch?(events: readonly CodeEvent[]): void;
+  snapshotOf?(file: string): CodeFileSnapshot | null;
 }
 
 
@@ -155,6 +158,7 @@ OUTPUT: ${summary}; richiamabile via recall.`;
       ...(event.symbol ? { symbol: event.symbol.id, signature: event.symbol.signature, exported: event.symbol.exported } : {}),
       ...(event.import ? { import: event.import.module } : {}),
       ...(event.testFile ? { testFile: event.testFile } : {}),
+      ...(event.digest ? { digest: event.digest } : {}),
     },
     createdAt: event.at,
   };
@@ -177,7 +181,41 @@ export class InMemoryCodeEventSink implements CodeEventSink {
   }
 }
 
+export function limitCodeEvents(events: readonly CodeEvent[], max: number): readonly CodeEvent[] {
+  if (!Number.isFinite(max) || events.length <= max) return events;
+  const keep = new Set(
+    events
+      .map((event, position) => ({ position, priority: eventPriority(event) }))
+      .sort((a, b) => a.priority - b.priority || a.position - b.position)
+      .slice(0, Math.max(0, Math.floor(max)))
+      .map((item) => item.position),
+  );
+  return events.filter((_, position) => keep.has(position));
+}
+
+function eventPriority(event: CodeEvent): number {
+  switch (event.type) {
+    case "code.file.touched": return 0;
+    case "code.test.failed": return 0;
+    case "code.test.passed": return 0;
+    case "code.api.changed": return 1;
+    case "code.contract.changed": return 2;
+    case "code.symbol.changed": return event.symbol?.exported || event.change === "removed" ? 3 : 5;
+    case "code.import.added": return 4;
+  }
+}
+
+export interface CodeEventSinkStats {
+  readonly batches: number;
+  readonly written: number;
+  readonly skipped: number;
+}
+
 export class MemoryStoreCodeEventSink implements CodeEventSink {
+  private store: MemoryStore | null = null;
+  private index = new CodeEventIndex();
+  private counters: CodeEventSinkStats = { batches: 0, written: 0, skipped: 0 };
+
   private constructor(
     private readonly sessionDir: string,
     private readonly storeId: string,
@@ -188,55 +226,78 @@ export class MemoryStoreCodeEventSink implements CodeEventSink {
   }
 
   emit(event: CodeEvent): void {
+    this.emitBatch([event]);
+  }
+
+  emitBatch(events: readonly CodeEvent[]): void {
+    if (!events.length) return;
     try {
-      const store = MemoryStore.open(this.sessionDir, this.storeId);
-      const input = codeEventToMemoryInput(event);
-      const eventLinks = relatedEventLinks(event, store.query({ domain: "code" }));
-      store.append({ ...input, links: dedupeLinks([...(input.links ?? []), ...eventLinks]) });
+      const { store, index } = this.current();
+      if (events.every((event) => index.isRedundant(event))) {
+        this.count(0, events.length);
+        return;
+      }
+      const written = store.appendBatch((draft) => {
+        index.sync(draft.events);
+        const inputs: MemoryEventInput[] = [];
+        for (const event of events) {
+          if (index.isRedundant(event)) continue;
+          const input = codeEventToMemoryInput(event);
+          const id = draft.allocateId();
+          const links = dedupeLinks([...(input.links ?? []), ...index.linksFor(event)]);
+          index.ingest({
+            id,
+            type: input.type,
+            domain: input.domain,
+            createdAt: input.createdAt ?? event.at,
+            payload: input.payload ?? {},
+            body: input.body ?? "",
+          });
+          inputs.push({ ...input, id, links });
+        }
+        return inputs;
+      });
+      index.sync(store.all());
+      this.count(written.length, events.length - written.length);
     } catch {
+      this.index = new CodeEventIndex();
     }
   }
-}
 
-interface RelatedEvent {
-  readonly event: MemoryEvent;
-  readonly rel: "same-symbol" | "imports" | "covers" | "same-file";
-  readonly score: number;
-}
-
-function relatedEventLinks(event: CodeEvent, previous: readonly MemoryEvent[]): readonly MemoryLink[] {
-  const related: RelatedEvent[] = [];
-  const wantedCovers = new Set((event.covers ?? []).map(normalizePath));
-  const importedStem = event.import && !event.import.external
-    ? importStem(event.file, event.import.module)
-    : "";
-  for (const candidate of previous) {
-    const file = payloadString(candidate, "file");
-    const symbol = payloadString(candidate, "symbol");
-    let rel: RelatedEvent["rel"] | null = null;
-    let score = 0;
-    if (event.symbol?.id && symbol === event.symbol.id) {
-      rel = "same-symbol";
-      score = 4;
-    } else if (file && wantedCovers.has(normalizePath(file))) {
-      rel = "covers";
-      score = 3;
-    } else if (file && importedStem && fileStem(file) === importedStem) {
-      rel = "imports";
-      score = 3;
-    } else if (file && normalizePath(file) === normalizePath(event.file)) {
-      rel = "same-file";
-      score = 2;
-    }
-    if (rel) related.push({ event: candidate, rel, score });
+  stats(): CodeEventSinkStats {
+    return this.counters;
   }
-  return related
-    .sort((a, b) =>
-      b.score - a.score ||
-      b.event.createdAt - a.event.createdAt ||
-      b.event.id.localeCompare(a.event.id))
-    .slice(0, 8)
-    .map((item) => ({ rel: item.rel, target: item.event.id, domain: "code" }));
+
+  private count(written: number, skipped: number): void {
+    this.counters = {
+      batches: this.counters.batches + (written > 0 ? 1 : 0),
+      written: this.counters.written + written,
+      skipped: this.counters.skipped + skipped,
+    };
+  }
+
+  snapshotOf(file: string): CodeFileSnapshot | null {
+    try {
+      return this.current().index.snapshotOf(file);
+    } catch {
+      return null;
+    }
+  }
+
+  digestOf(file: string): string {
+    try {
+      return this.current().index.digestOf(file);
+    } catch {
+      return "";
+    }
+  }
+
+  private current(): { readonly store: MemoryStore; readonly index: CodeEventIndex } {
+    if (this.store) this.store.refresh();
+    else this.store = MemoryStore.open(this.sessionDir, this.storeId);
+    this.index.sync(this.store.all());
+    return { store: this.store, index: this.index };
+  }
 }
 
 function dedupeLinks(links: readonly MemoryLink[]): readonly MemoryLink[] {
@@ -249,31 +310,6 @@ function dedupeLinks(links: readonly MemoryLink[]): readonly MemoryLink[] {
     out.push(link);
   }
   return out;
-}
-
-function payloadString(event: MemoryEvent, key: string): string {
-  const value = event.payload[key];
-  return typeof value === "string" ? value : "";
-}
-
-function normalizePath(value: string): string {
-  return value.replace(/\\/g, "/").replace(/^\.\//, "");
-}
-
-function fileStem(value: string): string {
-  return normalizePath(value)
-    .replace(/\/[Ii][Nn][Dd][Ee][Xx]\.[cm]?[jt]sx?$/, "")
-    .replace(/\.[cm]?[jt]sx?$/i, "");
-}
-
-function importStem(fromFile: string, module: string): string {
-  const base = normalizePath(fromFile).split("/").slice(0, -1);
-  for (const segment of normalizePath(module).split("/")) {
-    if (!segment || segment === ".") continue;
-    if (segment === "..") base.pop();
-    else base.push(segment);
-  }
-  return fileStem(base.join("/"));
 }
 
 export class FanoutCodeEventSink implements CodeEventSink {
@@ -290,5 +326,34 @@ export class FanoutCodeEventSink implements CodeEventSink {
       } catch {
       }
     }
+  }
+
+  emitBatch(events: readonly CodeEvent[]): void {
+    for (const sink of this.sinks) {
+      if (sink.emitBatch) {
+        try {
+          sink.emitBatch(events);
+        } catch {
+        }
+        continue;
+      }
+      for (const event of events) {
+        try {
+          sink.emit(event);
+        } catch {
+        }
+      }
+    }
+  }
+
+  snapshotOf(file: string): CodeFileSnapshot | null {
+    for (const sink of this.sinks) {
+      try {
+        const snapshot = sink.snapshotOf?.(file);
+        if (snapshot) return snapshot;
+      } catch {
+      }
+    }
+    return null;
   }
 }

@@ -72,7 +72,7 @@ import { contextPolicy } from "../core/context-policy.js";
 import { contextSettingsSummary, parseAutoCompactArg, parseWindowArg, shortTokens } from "./context-commands.js";
 import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromptText } from "./shell-mode.js";
 import { writeCollapsibleOutput } from "./collapsible-command.js";
-import type { AgentEvent, ContentPart, Provider, SpawnAgentSpec, SpawnKingdomOptions, ToolCallPart, Usage } from "../core/types.js";
+import type { AgentEvent, CompactionReason, ContentPart, Provider, SpawnAgentSpec, SpawnKingdomOptions, ToolCallPart, Usage } from "../core/types.js";
 import { renderDiffParts, type RenderedDiff } from "./diff.js";
 import { renderMarkdown, wrapPlain } from "./markdown.js";
 import { IdleCacheCompaction } from "./idle-cache-compaction.js";
@@ -154,6 +154,8 @@ import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal
 import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput } from "./live-output.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
 import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
+import { PET_TICK_MS } from "./pet-landscape.js";
+import { skyWelcome } from "./sky-welcome.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
 import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
@@ -309,7 +311,7 @@ export interface InputControl {
   refresh?(): void;
   setStatus(label: string | null): void;
   readonly busyCommands?: boolean;
-  setCompacting?(active: boolean): void;
+  setCompacting?(active: boolean, reason?: CompactionReason): void;
   showSessionNaming?(title: string): void;
   setSessionNaming?(phase: "start" | "end", title: string): void;
   setStatusTool?(name: string | null): void;
@@ -852,6 +854,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       activityLifecycle.observe(groups);
       return groups;
     };
+    const petsVisible = () => harness.config.ui.pets !== false && theme.bold("x") !== "x";
+    const petTick = () => Math.floor(Date.now() / PET_TICK_MS);
     const sessionSidebar = new SessionSidebarSource({
       title: () => harness.session.name,
       started: () => Boolean(harness.session.head),
@@ -975,7 +979,11 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1",
       headerLines: () => buildTerminalHeader(statusData(), theme),
       startupLines: () => buildTerminalStartup(statusData(), theme),
-      welcomeLines: (width, height, frame) => harness.session.head ? null : animatedWelcome(width, height, frame, theme),
+      welcomeLines: (width, height, frame) => {
+        if (harness.session.head) return null;
+        const sky = petsVisible() ? skyWelcome(width, height, petTick()) : [];
+        return sky.length ? sky : animatedWelcome(width, height, frame, theme);
+      },
       promptText: (buffer) => buffer && parseShellInput(buffer) ? shellPromptText(theme) : theme.bold(theme.silver(harness.config.ui.prompt)),
       placeholder: () => {
         const prompt = theme.muted(tr("Chiedi a Talos di fare qualcosa", "Ask Talos to do anything"));
@@ -1354,9 +1362,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       const done = await compactNow(harness.deps(async () => false), signal, event => {
         if (event.type === "usage") stats.observe(event);
         if (event.type === "context_window" && session === harness.session && model === harness.config.model) stats.context.observe(harness, event.ledger);
-        if (event.type === "compacting") input.setCompacting(true);
+        if (event.type === "compacting") input.setCompacting(true, event.reason);
         if (event.type === "compaction_end") input.setCompacting(false);
-      });
+      }, undefined, [], "idle");
       if (done && session === harness.session) {
         input.write("\n " + theme.muted("• " + (reason === "cache"
           ? tr("Contesto compattato durante l’inattività, prima della scadenza prevista della cache.", "Compacted while idle, before the expected prompt cache expiry.")
@@ -2411,7 +2419,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "compacting":
         stopDot();
         flushText();
-        ctl.setCompacting?.(true);
+        ctl.setCompacting?.(true, event.reason);
         break;
       case "compaction_end":
         ctl.setCompacting?.(false);
@@ -4071,10 +4079,12 @@ async function handleSlashCommand(
             controller.signal,
             (e) => {
               if (e.type === "usage") stats.observe?.(e);
-              if (e.type === "compacting") ctl.setCompacting?.(true);
+              if (e.type === "compacting") ctl.setCompacting?.(true, e.reason);
               if (e.type === "compaction_end") ctl.setCompacting?.(false);
             },
             args || undefined,
+            [],
+            "manual",
           );
           if (done) {
             const after = meter.read(harness);

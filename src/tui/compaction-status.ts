@@ -1,6 +1,7 @@
 import { frostPaint } from "./branding.js";
 import { tr } from "./i18n.js";
 import { fitLine, terminalWidth, plainText } from "./terminal-text.js";
+import type { CompactionReason } from "../core/types.js";
 
 const identity = (text: string): string => text;
 
@@ -21,15 +22,34 @@ export function shimmerText(text: string, frame: number): string {
   }).join("");
 }
 
+export function compactionCopy(reason?: CompactionReason): { readonly title: string; readonly detail: string } {
+  switch (reason) {
+    case "auto": return { title: tr("Compattazione automatica del contesto", "Auto-compacting context"),
+      detail: tr("Soglia del contesto raggiunta: riassumo la conversazione per continuare…", "Context threshold reached: summarizing the conversation to continue…") };
+    case "manual": return { title: tr("Compattazione richiesta (/compact)", "Manual compaction (/compact)"),
+      detail: tr("Riassumo la conversazione come richiesto…", "Summarizing the conversation as requested…") };
+    case "checkpoint": return { title: tr("Compattazione al checkpoint", "Checkpoint compaction"),
+      detail: tr("Attività conclusa: riassumo il lavoro fatto per liberare spazio…", "Task finished: summarizing completed work to free up space…") };
+    case "overflow": return { title: tr("Compattazione d'emergenza", "Emergency compaction"),
+      detail: tr("Il contesto supera la finestra del modello: riassumo e riprovo…", "Context exceeds the model window: summarizing and retrying…") };
+    case "idle": return { title: tr("Compattazione durante l'inattività", "Idle compaction"),
+      detail: tr("Sessione inattiva: riassumo la conversazione in anticipo…", "Session idle: summarizing the conversation ahead of time…") };
+    default: return { title: tr("Compattazione del contesto", "Compacting context"),
+      detail: tr("Creo spazio per continuare…", "Making room to continue…") };
+  }
+}
+
 export function renderCompactionStatus(input: {
   readonly frame: number;
   readonly elapsedSeconds: number;
   readonly columns: number;
   readonly style?: (text: string) => string;
+  readonly reason?: CompactionReason;
 }): readonly string[] {
   const width = Math.max(1, input.columns - 1);
   const style = input.style ?? identity;
-  const title = shimmerText(tr("Compattazione del contesto", "Compacting context"), input.frame);
+  const copy = compactionCopy(input.reason);
+  const title = shimmerText(copy.title, input.frame);
   const left = `  ${style("╭─")} ${frostPaint(0.72, "✦")} ${title}`;
   const elapsed = style(elapsedLabel(input.elapsedSeconds));
   const gap = Math.max(2, width - terminalWidth(left) - terminalWidth(elapsed));
@@ -39,7 +59,7 @@ export function renderCompactionStatus(input: {
 
   return [
     fitLine(headline, width),
-    fitLine(`  ${style("│")}  ${frostPaint(0.58, tr("Creo spazio per continuare…", "Making room to continue…"))}`, width),
+    fitLine(`  ${style("│")}  ${frostPaint(0.58, copy.detail)}`, width),
     fitLine(`  ${style("╰─")} ${style(tr("Esc interrompe", "Esc to interrupt"))}`, width),
   ];
 }

@@ -71,3 +71,21 @@ test("timing separates real retry attempts and transport from generated tokens w
   assert.equal(rows.find(row => row.event === "provider_end").httpAttempts, 2);
   assert.doesNotMatch(raw, /private/);
 });
+
+test("timing: preparation starts when a new input arrives, not at the end of the previous request", async () => {
+  const dir = root(), timing = new RunTiming(dir, "idle-gap", {});
+  const provider: Provider = { id: "test", models: [], complete: async () => ({ text: "ok", toolCalls: [], stopReason: "end" }) };
+  const wrapped = timing.provider(provider);
+  await wrapped.complete(request);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  timing.event({ type: "user_message", id: "m1", text: "next", at: Date.now() });
+  await wrapped.complete(request);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  timing.event({ type: "team_message", teamId: "t", from: "peer", seq: 1 } as Parameters<RunTiming["event"]>[0]);
+  await wrapped.complete(request);
+  timing.finish(false, false);
+  const rows = readFileSync(join(dir, "idle-gap.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line).data);
+  const prepares = rows.filter(row => row.event === "prepare_end").map(row => row.durationMs as number);
+  assert.equal(prepares.length, 3);
+  for (const duration of prepares.slice(1)) assert.ok(duration < 100, `preparazione ${duration.toFixed(1)} ms include l'attesa`);
+});

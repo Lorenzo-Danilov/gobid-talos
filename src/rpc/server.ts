@@ -452,7 +452,7 @@ export function startRpc(
           let prepared: RpcPreparedCommand | null = null;
           if (slash && opts.commands) {
             if (slash.command === "compact") {
-              const compacted = await compactNow({ ...turnAgent, confirm }, signal, (event) => emit(id, event), slash.args || undefined);
+              const compacted = await compactNow({ ...turnAgent, confirm }, signal, (event) => emit(id, event), slash.args || undefined, [], "manual");
               emit(id, { type: "command_output", command: "compact", text: "", status: compacted ? "compacted" : signal.aborted ? "aborted" : "unchanged" });
               emit(id, { type: "done" });
               return;

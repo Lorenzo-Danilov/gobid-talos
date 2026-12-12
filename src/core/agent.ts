@@ -58,6 +58,7 @@ import type {
   ToolResultPart,
   SpawnAgentSpec,
   HostFilePolicy,
+  CompactionReason,
 } from "./types.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { Session } from "./session.js";
@@ -990,7 +991,7 @@ async function runAgentLoop(
     const compactions = deps.inbox?.drainCompactions?.() ?? [];
     for (const request of compactions) {
       try {
-        const compacted = await compactNow(deps, signal, sink, request.instructions, compactionAnchors());
+        const compacted = await compactNow(deps, signal, sink, request.instructions, compactionAnchors(), "manual");
         contextDirty ||= compacted;
         sink({ type: "status", category: "context", label: compacted
           ? "Contesto compattato; proseguo nella stessa sessione."
@@ -1047,7 +1048,7 @@ async function runAgentLoop(
         - projectionSavings())
         * requestBudget.calibration;
       if (completed.some(task => task.compact) || activeTokens > limits.checkpoint) {
-        await compactNow(deps, signal, sink, undefined, compactionAnchors()).catch(() => {
+        await compactNow(deps, signal, sink, undefined, compactionAnchors(), "checkpoint").catch(() => {
           sink({ type: "status", label: "checkpoint non compattato; contesto conservato" });
         });
       }
@@ -1340,7 +1341,7 @@ async function runAgentLoop(
         sink({ type: "status", category: "context", label: "Il contesto non entra nella finestra: compatto e riprovo." });
         const target = admissionCompactions === 1 ? deps
           : withKeepRecentTokens(deps, Math.max(2_000, Math.floor(config.compaction.keepRecentTokens / 4)));
-        compacted = await compactNow(target, signal, sink, undefined, compactionAnchors()).catch(() => false);
+        compacted = await compactNow(target, signal, sink, undefined, compactionAnchors(), "overflow").catch(() => false);
       }
       if (compacted) {
         await host?.emit("turn_end", { stopReason: "compacted" });
@@ -1408,7 +1409,7 @@ async function runAgentLoop(
       && overflowCompactions < 1 && !signal.aborted) {
       overflowCompactions += 1;
       sink({ type: "status", category: "context", label: "Il provider dice che la richiesta è troppo lunga: compatto e riprovo." });
-      const compacted = await compactNow(deps, signal, sink, undefined, compactionAnchors()).catch(() => false);
+      const compacted = await compactNow(deps, signal, sink, undefined, compactionAnchors(), "overflow").catch(() => false);
       if (compacted) {
         await host?.emit("turn_end", { stopReason: "compacted" });
         turn -= 1;
@@ -2123,6 +2124,7 @@ export async function compactNow(
   sink: EventSink,
   instructions?: string,
   anchors: readonly string[] = [],
+  reason: CompactionReason = instructions ? "manual" : "auto",
 ): Promise<boolean> {
   let pending = pendingCompaction.get(deps.session);
   while (pending) {
@@ -2149,7 +2151,7 @@ export async function compactNow(
       ...(instructions ? { instructions } : {}), ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}), messages: deps.session.history() }, signal)
       : { instructions };
     if (gate.skip !== undefined || signal.aborted) return false;
-    const done = await performCompaction(deps, signal, sink, [gate.instructions, hookInstructions].filter(Boolean).join("\n") || undefined, anchors);
+    const done = await performCompaction(deps, signal, sink, [gate.instructions, hookInstructions].filter(Boolean).join("\n") || undefined, anchors, reason);
     if (done) {
       await deps.host?.emit("lifecycle", { event: "PostCompact", data: { source: instructions ? "manual" : "auto", ...agentFields }, signal });
       const started = await deps.host?.emit("lifecycle", { event: "SessionStart", data: { source: "compact", matcher: "compact", ...agentFields }, signal }) ?? [];
@@ -2165,7 +2167,7 @@ export async function compactNow(
 
 async function performCompaction(
   deps: AgentDeps, signal: AbortSignal, sink: EventSink,
-  instructions?: string, anchors: readonly string[] = [],
+  instructions?: string, anchors: readonly string[] = [], reason?: CompactionReason,
 ): Promise<boolean> {
   const { session, config } = deps;
   const provider = trackSessionUsage(deps.provider, config.sessionDir, session.id, sink);
@@ -2194,7 +2196,7 @@ async function performCompaction(
     signal,
     ...(previousCompaction?.summary && liveStart >= 0 ? { previousSummary: previousCompaction.summary } : {}),
   };
-  sink({ type: "compacting" });
+  sink(reason ? { type: "compacting", reason } : { type: "compacting" });
   try {
     let summary = await summarizeMessages(provider, plan.toSummarize, {
       ...base,

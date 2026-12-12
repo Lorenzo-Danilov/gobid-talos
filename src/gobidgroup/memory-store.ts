@@ -66,6 +66,11 @@ export interface MemorySearchHit {
   readonly score: number;
 }
 
+export interface MemoryBatchDraft {
+  readonly events: readonly MemoryEvent[];
+  allocateId(): string;
+}
+
 export interface ListMemoryScopesOptions {
   readonly excludeScope?: string;
   readonly limit?: number;
@@ -154,43 +159,48 @@ export class MemoryStore {
   }
 
   append(input: MemoryEventInput): MemoryEvent {
-    if (this.log) return this.appendToLog(this.log, input);
-    return withLockSync(this.file, () => {
+    return this.appendMany([input])[0]!;
+  }
+
+  appendMany(inputs: readonly MemoryEventInput[]): readonly MemoryEvent[] {
+    return this.appendBatch(() => inputs);
+  }
+
+  appendBatch(build: (draft: MemoryBatchDraft) => readonly MemoryEventInput[]): readonly MemoryEvent[] {
+    const log = this.log;
+    return withLockSync(log ? log.path : this.file, () => {
+      if (log) this.migrateLegacy(log);
       this.reloadTailFromDisk();
-      const id = input.id ?? this.nextId();
-      if (this.ids.has(id.toUpperCase())) {
-        throw new Error(`memory-store: id duplicato ${id}`);
-      }
-      const event = normalizeEvent({
-        ...input,
-        id,
-        createdAt: input.createdAt ?? Date.now(),
+      let cursor = this.maxNumericId;
+      const allocateId = (): string => `E${++cursor}`;
+      const inputs = build({ events: this.events, allocateId });
+      if (!inputs.length) return [];
+      const taken = new Set<string>();
+      const events = inputs.map((input) => {
+        const id = input.id ?? allocateId();
+        const key = id.toUpperCase();
+        if (this.ids.has(key) || taken.has(key)) {
+          throw new Error(`memory-store: id duplicato ${id}`);
+        }
+        taken.add(key);
+        const numeric = /^E(\d+)$/i.exec(id)?.[1];
+        if (numeric) cursor = Math.max(cursor, Number(numeric));
+        return normalizeEvent({ ...input, id, createdAt: input.createdAt ?? Date.now() });
       });
-      const line = JSON.stringify(event) + "\n";
-      appendFileSync(this.file, line, "utf8");
-      this.loadedBytes += Buffer.byteLength(line, "utf8");
-      this.addEvent(event);
-      return event;
+      if (log) {
+        appendSessionRecords(log.sessionDir, log.scope, events.map((data) => ({ type: "memory" as const, data })));
+      } else {
+        const text = events.map((event) => JSON.stringify(event) + "\n").join("");
+        appendFileSync(this.file, text, "utf8");
+        this.loadedBytes += Buffer.byteLength(text, "utf8");
+      }
+      for (const event of events) this.addEvent(event);
+      return events;
     });
   }
 
-  private appendToLog(log: ScopeLog, input: MemoryEventInput): MemoryEvent {
-    return withLockSync(log.path, () => {
-      this.migrateLegacy(log);
-      this.reloadTailFromDisk();
-      const id = input.id ?? this.nextId();
-      if (this.ids.has(id.toUpperCase())) {
-        throw new Error(`memory-store: id duplicato ${id}`);
-      }
-      const event = normalizeEvent({
-        ...input,
-        id,
-        createdAt: input.createdAt ?? Date.now(),
-      });
-      appendSessionRecords(log.sessionDir, log.scope, [{ type: "memory", data: event }]);
-      this.addEvent(event);
-      return event;
-    });
+  refresh(): void {
+    this.reloadTailFromDisk();
   }
 
   private migrateLegacy(log: ScopeLog): void {
@@ -262,10 +272,6 @@ export class MemoryStore {
     });
 
     return hits.filter((h) => h.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
-  }
-
-  private nextId(): string {
-    return `E${this.maxNumericId + 1}`;
   }
 
   private reloadFromDisk(): void {

@@ -76,7 +76,14 @@ export interface CodeEvent {
   readonly message?: string;
   readonly area?: string;
   readonly note?: string;
+  readonly digest?: string;
   readonly at: number;
+}
+
+export interface CodeFileSnapshot {
+  readonly symbols: readonly CodeSymbol[];
+  readonly imports: readonly CodeImport[];
+  readonly digest: string;
 }
 
 

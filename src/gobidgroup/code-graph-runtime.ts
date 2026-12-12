@@ -5,6 +5,7 @@ import type { Tool } from "../core/types.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import { CodeGraphMemory } from "./code-graph-memory.js";
 import { MemoryStoreCodeEventSink } from "./code-events.js";
+import { createDeferredQueue } from "./code-graph-queue.js";
 import { normalizeMcpToolResult, textFromMcpToolResult } from "../mcp/protocol.js";
 
 const SOURCE_EXTENSIONS = new Set([
@@ -13,11 +14,14 @@ const SOURCE_EXTENSIONS = new Set([
 ]);
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 const MAX_RUNTIMES = 16;
+const MAX_EVENTS_PER_INDEX = 1024;
+const MAX_PENDING_OBSERVATIONS = 64;
 const OBSERVED_TOOLS = new Set(["read_file", "write_file", "edit_file"]);
 const WRAPPED = Symbol("talos.code-graph-runtime");
 
 interface RuntimeState {
   readonly graph: CodeGraphMemory;
+  readonly sink: MemoryStoreCodeEventSink;
   readonly hashes: Map<string, string>;
   lastUsed: number;
 }
@@ -39,7 +43,15 @@ export interface CodeGraphObservationResult {
   readonly reason?: "unsupported" | "tool-error" | "outside-project" | "not-source" | "too-large" | "unchanged" | "unreadable";
 }
 
+type ObservationRejection = NonNullable<CodeGraphObservationResult["reason"]>;
+
 const runtimes = new Map<string, RuntimeState>();
+const pendingObservations = createDeferredQueue<CodeGraphToolObservation>(
+  (observation) => {
+    observeCodeGraphToolResult(observation);
+  },
+  { limit: MAX_PENDING_OBSERVATIONS },
+);
 
 export function installCodeGraphRuntime(registry: ToolRegistry): void {
   for (const name of OBSERVED_TOOLS) {
@@ -53,7 +65,7 @@ export function installCodeGraphRuntime(registry: ToolRegistry): void {
         const textOutput = textFromMcpToolResult(normalizeMcpToolResult(output));
         const scopeId = ctx.roomStoreId ?? ctx.sessionId;
         if (ctx.sessionDir && scopeId) {
-          observeCodeGraphToolResult({
+          scheduleCodeGraphObservation({
             toolName: name,
             input,
             output: textOutput,
@@ -71,21 +83,35 @@ export function installCodeGraphRuntime(registry: ToolRegistry): void {
   }
 }
 
+export function scheduleCodeGraphObservation(observation: CodeGraphToolObservation): boolean {
+  try {
+    if (rejectionOf(observation)) return false;
+    const path = observedPath(observation);
+    pendingObservations.push(
+      `${observation.cwd}\u0000${observation.sessionDir}\u0000${observation.scopeId}\u0000${path}`,
+      { ...observation, input: { path }, output: "" },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function flushCodeGraphObservations(): void {
+  pendingObservations.flush();
+}
+
+export function pendingCodeGraphObservations(): number {
+  return pendingObservations.size();
+}
+
 export function observeCodeGraphToolResult(
   observation: CodeGraphToolObservation,
 ): CodeGraphObservationResult {
   try {
-    if (!OBSERVED_TOOLS.has(observation.toolName)) {
-      return { indexed: false, reason: "unsupported" };
-    }
-    if (observation.isError || outputLooksFailed(observation.output)) {
-      return { indexed: false, reason: "tool-error" };
-    }
-
-    const args = toolArguments(observation.input);
-    const rawPath = stringArg(args, "path", "file", "file_path");
-    if (!rawPath) return { indexed: false, reason: "unreadable" };
-    const target = confinedSource(observation.cwd, rawPath);
+    const rejection = rejectionOf(observation);
+    if (rejection) return { indexed: false, reason: rejection };
+    const target = confinedSource(observation.cwd, observedPath(observation));
     if (!target) return { indexed: false, reason: "outside-project" };
     if (!SOURCE_EXTENSIONS.has(target.extension)) {
       return { indexed: false, file: target.relativePath, reason: "not-source" };
@@ -99,11 +125,14 @@ export function observeCodeGraphToolResult(
     const source = readFileSync(target.absolutePath, "utf8");
     const digest = createHash("sha1").update(source).digest("hex");
     const state = runtimeFor(observation);
-    if (state.hashes.get(target.relativePath) === digest) {
+    const known = state.hashes.get(target.relativePath) ?? state.sink.digestOf(target.relativePath);
+    if (known === digest) {
+      state.hashes.set(target.relativePath, digest);
+      state.lastUsed = Date.now();
       return { indexed: false, file: target.relativePath, reason: "unchanged" };
     }
 
-    const events = state.graph.indexFile(target.relativePath, source);
+    const events = state.graph.indexFile(target.relativePath, source, { digest });
     state.hashes.set(target.relativePath, digest);
     state.lastUsed = Date.now();
     return { indexed: true, file: target.relativePath, events: events.length };
@@ -113,7 +142,18 @@ export function observeCodeGraphToolResult(
 }
 
 export function resetCodeGraphRuntimes(): void {
+  pendingObservations.clear();
   runtimes.clear();
+}
+
+function rejectionOf(observation: CodeGraphToolObservation): ObservationRejection | null {
+  if (!OBSERVED_TOOLS.has(observation.toolName)) return "unsupported";
+  if (observation.isError || outputLooksFailed(observation.output)) return "tool-error";
+  return observedPath(observation) ? null : "unreadable";
+}
+
+function observedPath(observation: CodeGraphToolObservation): string {
+  return stringArg(toolArguments(observation.input), "path", "file", "file_path");
 }
 
 function runtimeFor(observation: CodeGraphToolObservation): RuntimeState {
@@ -124,10 +164,10 @@ function runtimeFor(observation: CodeGraphToolObservation): RuntimeState {
     current.lastUsed = Date.now();
     return current;
   }
+  const sink = MemoryStoreCodeEventSink.open(observation.sessionDir, observation.scopeId);
   const state: RuntimeState = {
-    graph: new CodeGraphMemory({
-      sink: MemoryStoreCodeEventSink.open(observation.sessionDir, observation.scopeId),
-    }),
+    graph: new CodeGraphMemory({ sink, maxEventsPerIndex: MAX_EVENTS_PER_INDEX }),
+    sink,
     hashes: new Map(),
     lastUsed: Date.now(),
   };

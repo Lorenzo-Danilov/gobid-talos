@@ -31,7 +31,7 @@ import { stdin, stdout } from "node:process";
 import type { ReviewEntry, ReviewStore } from "./review-store.js";
 import type { TerminalScreen, ScreenPointer } from "./terminal-screen.js";
 import { fitLine, padLine, plainText, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
-import type { ContentPart } from "../core/types.js";
+import type { CompactionReason, ContentPart } from "../core/types.js";
 import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import type { QueuePersistence } from "./prompt-queue-store.js";
 import { QueueScreen, queuePreview, type QueueStyle } from "./queue-screen.js";
@@ -143,6 +143,7 @@ export const INTERACTIVE_MOUSE_MODE = "\x1b[?1000l\x1b[?1003l\x1b[?1007l\x1b[?10
 export const NATIVE_SCROLL_MODE = "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1007l";
 const FOCUS_ON = "\x1b[?1004h";
 const FOCUS_OFF = "\x1b[?1004l";
+const STREAMING_ENTRY_ID = -200000;
 const PASTE_ON = "\x1b[?2004h";
 const PASTE_OFF = "\x1b[?2004l";
 const MAX_LOG = 5000;
@@ -374,6 +375,7 @@ export class BottomInput {
   private workerThinkingOwner="";
   private sessionLimitNotice: { model: string | undefined; text: string } | null = null;
   private compactionStartedAt: number | null = null;
+  private compactionReason: CompactionReason | undefined;
   private compactionPreviousStatus: string | null = null;
   private statusTool: string | null = null;
   private roomStatus: { label: string; state: "running" | "done" | "failed"; until?: number } | null = null;
@@ -839,8 +841,9 @@ export class BottomInput {
     if (this.active) this.renderOutput();
   }
 
-  setCompacting(active: boolean): void {
+  setCompacting(active: boolean, reason?: CompactionReason): void {
     if (active) {
+      if (reason) this.compactionReason = reason;
       if (this.compactionStartedAt === null) {
         this.compactionStartedAt = Date.now();
         this.compactionPreviousStatus = this.statusLabel;
@@ -850,6 +853,7 @@ export class BottomInput {
     }
     const previous = this.compactionPreviousStatus;
     this.compactionStartedAt = null;
+    this.compactionReason = undefined;
     this.compactionPreviousStatus = null;
     this.setStatus(previous);
     if (this.active) this.render();
@@ -895,6 +899,7 @@ export class BottomInput {
   setStreamingPreview(rows: readonly string[] | null): void {
     const next = rows ?? [];
     if (!next.length && !this.streamingRows.length) return;
+    if (this.scrollOffset > 0 && !this.scrollAnchor) this.scrollAnchor = this.transcriptRows.values().next().value;
     this.streamingRows = next;
     if (this.active) this.queueScrollRender();
   }
@@ -903,6 +908,10 @@ export class BottomInput {
     if (!this.streamingRows.length || this.workerVisible) return [];
     const room = Math.max(2, Math.min(10, this.rows() - 16));
     return this.streamingRows.slice(-room).map(row => fitLine(row, cols - 1));
+  }
+  private streamingEntries(): readonly ScrollbackLine[] {
+    if (!this.streamingRows.length || this.workerVisible) return [];
+    return this.streamingRows.map((text, index) => ({ id: STREAMING_ENTRY_ID - index, text }));
   }
 
   setStatusTool(name: string | null): void {
@@ -1652,11 +1661,12 @@ export class BottomInput {
     const reading=this.backgroundReadingRows(chatW), styled=!this.h.operationRow;
     const preparing=[...reading,...this.waitingOutputCard(chatW),...preparationCard(this.generationProgress,chatW)].map((text,index)=>({id:-100000-index,text:index<reading.length&&!styled?text:(this.h.statusStyle??((text:string)=>text))(text)}));
     const commandEntries = this.commandActionEntries(chatW);
-    let displayEntries = preparing.length?[...commandEntries,...preparing]:commandEntries;
-    if (sidebar?.length) {
-      const wrapped = this.wrapForSidebar(commandEntries, chatW - 1);
-      displayEntries = preparing.length ? [...wrapped, ...this.wrapEntries(preparing, chatW - 1)] : wrapped;
-    }
+    const streaming = this.streamingEntries();
+    const narrow = !!sidebar?.length;
+    const base = narrow ? this.wrapForSidebar(commandEntries, chatW - 1) : commandEntries;
+    const streamed = narrow ? this.wrapEntries(streaming, chatW - 1) : streaming.map(entry => ({ ...entry, text: fitLine(entry.text, chatW - 1) }));
+    const prepared = narrow ? this.wrapEntries(preparing, chatW - 1) : preparing;
+    const displayEntries = streamed.length || prepared.length ? [...base, ...streamed, ...prepared] : base;
     const view = this.promptViewport.view(displayEntries, chatRows, this.scrollOffset, this.scrollAnchor, this.expandedPrompt !== undefined && this.expandedPrompt === this.promptTarget?.id);
     this.scrollAnchor = undefined;
     const maxOffset = view.maxOffset;
@@ -1805,7 +1815,8 @@ export class BottomInput {
     const cols = this.displayCols();
     const lines: string[] = [];
     const worker = this.workerVisible ? this.agentSessions!.session : undefined;
-    const hasRunningStatus = worker ? worker.running : this.compactionStartedAt !== null || this.statusLabel !== null;
+    const statusHidden = !worker && this.compactionStartedAt === null && this.scrollOffset > 0;
+    const hasRunningStatus = worker ? worker.running : this.compactionStartedAt !== null || this.statusLabel !== null && !statusHidden;
     let statusGapRow = -1;
     if (worker) {
       const style = this.h.statusStyle ?? ((s: string) => s);
@@ -1817,7 +1828,7 @@ export class BottomInput {
       if(generated)lines.push(fitLine(style("  " + generated), cols - 1));
       if (worker.notice) lines.push(fitLine(style("  " + worker.notice), cols - 1));
       if (worker.compacting) lines.push(...renderCompactionStatus({ frame: this.frame,
-        elapsedSeconds: (Date.now() - (worker.compactingAt ?? Date.now())) / 1000, columns: cols, style: this.h.statusStyle }));
+        elapsedSeconds: (Date.now() - (worker.compactingAt ?? Date.now())) / 1000, columns: cols, style: this.h.statusStyle, reason: worker.compactingReason }));
     }
     if (!worker) {
     if (this.compactionStartedAt !== null) {
@@ -1827,10 +1838,10 @@ export class BottomInput {
         elapsedSeconds: (Date.now() - this.compactionStartedAt) / 1000,
         columns: cols,
         style: this.h.statusStyle,
+        reason: this.compactionReason,
       }));
-    } else if (this.statusLabel !== null && !this.sessionLimitNotice) {
-      if(this.nativeScroll&&!this.alternateScreen)lines.push(...this.backgroundReadingRows(cols),...this.waitingOutputCard(cols),...preparationCard(this.generationProgress,cols));
-      lines.push(...this.streamingPreviewRows(cols));
+    } else if (this.statusLabel !== null && !this.sessionLimitNotice && !statusHidden) {
+      if(this.nativeScroll&&!this.alternateScreen)lines.push(...this.backgroundReadingRows(cols),...this.waitingOutputCard(cols),...preparationCard(this.generationProgress,cols),...this.streamingPreviewRows(cols));
       lines.push(this.statusLine());
       const tip = this.startedAt > 0 && this.rows() >= 20 ? waitingTip(Date.now() - this.startedAt, (slot, candidates) => this.h.modSites?.tip?.(slot, candidates)) : null;
       if (tip) {

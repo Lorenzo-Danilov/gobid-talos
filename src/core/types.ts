@@ -381,6 +381,8 @@ export interface KingdomVassalSummary {
   readonly merged?: boolean;
 }
 
+export type CompactionReason = "auto" | "manual" | "checkpoint" | "overflow" | "idle";
+
 export type AgentEvent =
   | {readonly type: "team_message"; readonly teamId: string; readonly from: string; readonly seq: number}
   | {readonly type: "next_steps"; readonly sessionId: string; readonly steps: import("./next-step.js").NextSteps}
@@ -521,7 +523,7 @@ export type AgentEvent =
       readonly anchors?: readonly string[];
       readonly summary?: string;
     }
-  | { readonly type: "compacting" }
+  | { readonly type: "compacting"; readonly reason?: CompactionReason }
   | { readonly type: "session_naming"; readonly phase: "start" | "end"; readonly title: string }
   | { readonly type: "compaction_end" }
   | { readonly type: "user_message"; readonly id: string; readonly text: string; readonly at: number; readonly immediate?: boolean }
