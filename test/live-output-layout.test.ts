@@ -56,7 +56,7 @@ test("footer combined: pending message sits directly above input with status and
       assert.match(text, /Messaggi in coda · 3/);
       assert.match(text, /secondo messaggio completo/);
       assert.match(text, /terzo messaggio completo/);
-      assert.match(text, /shift\+←/);
+      assert.match(text, /^    Shift\+← modifica ultimo/m);
       assert.match(text, /gpt-6-astra · fast · medium/);
       assert.doesNotMatch(text, /166 risultati|895|7368|99.999|Invio accoda|\[GPT\]/);
       for (const line of view.lines) assert.ok(terminalWidth(line) < width);
@@ -214,7 +214,7 @@ test("sink: run_program ha un blocco compatto separato, codice completo in revis
   f.call("p", "run_program", { code: "const secretLongSource = 1;\nreturn secretLongSource;" });
   f.result("p");
   f.send({ type: "done" });
-  assert.match(f.visible(), /▸ Bash  const secretLongSource/);
+  assert.match(f.visible(), /▸ Programma  const secretLongSource/);
   assert.equal(f.folds.length, 0);
   assert.doesNotMatch(f.visible(), /run_program|\\n|\{"code"/);
   assert.match(String(f.review.entries()[0]?.input?.["code"]), /secretLongSource/);
@@ -381,8 +381,8 @@ test("sink: risultati generici paralleli ripetono la propria intestazione e sepa
   f.result("p", "VALORE 42");
   const text = f.visible();
   assert.match(text, /▸ Recall [^\n]+\n[^\n]+DATI DEL PROGETTO/);
-  assert.match(text, /▸ Bash  return 42;\n[^\n]+VALORE 42/);
-  assert.match(text, /DATI DEL PROGETTO\n\s*\n[^\n]+▸ Bash/);
+  assert.match(text, /▸ Programma  return 42;\n[^\n]+VALORE 42/);
+  assert.match(text, /DATI DEL PROGETTO\n\s*\n[^\n]+▸ Programma/);
   assert.equal(f.folds.length, 0);
 });
 

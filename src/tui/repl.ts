@@ -49,7 +49,7 @@ import { ProcessScreen } from "./process-screen.js";
 import { BackgroundCompletionCards, backgroundNoticeText } from "./background-notice.js";
 import { composeFeedbackDraft } from "./feedback-draft.js";
 import { expandFileMentions, expandFileMentionsWith } from "./file-mentions.js";
-import { modelProviderOptions } from "./model-provider-options.js";
+import { loadModelPreferences, saveModelPreferences, withFavoriteToggled, withRecentModel, type ModelPreferences } from "../core/model-preferences.js";
 import { needsSetup } from "./setup-state.js";
 import { ModPaneScreen } from "./mod-pane-screen.js";
 import type { TerminalScreen } from "./terminal-screen.js";
@@ -96,7 +96,7 @@ import { modelDetail } from "./model-details.js";
 import { providerLabel } from "./provider-label.js";
 import { applyModelChoice, pickEffort, preferredModelAccess } from "./model-selection.js";
 import { PROVIDER_CATALOG } from "../providers/catalog.js";
-import { fetchOpenRouterModels, openRouterDetail } from "../providers/openrouter.js";
+import { cachedOpenRouterModels, fetchOpenRouterModels, openRouterDetail, type OpenRouterModel } from "../providers/openrouter.js";
 import {
   providerRows,
   actionsFor,
@@ -152,6 +152,8 @@ import { ReviewStore } from "./review-store.js";
 import { ReviewScreen, reviewText } from "./review-screen.js";
 import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput } from "./live-output.js";
+import { programCode, programLabel, programTitle } from "./program-presentation.js";
+import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
 import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
@@ -860,6 +862,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       mcp: () => [harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime),
       groups: () => { const groups = activityGroups(); return activityLifecycle.visible ? groups : []; },
       refresh: () => activeInput?.refresh(),
+      permissions: () => getPermMode(),
     });
     const processTasks = () => backgroundManager.snapshots(harness.session.id);
     const statusData = () => {
@@ -989,6 +992,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       ...(theme.stripe ? { rowStripe: (s: string, index: number) => theme.stripe!(s, index) } : {}),
       operationRow: (state, label, width, old, trailing) => paintOperation(label, state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running", width, theme, old, trailing),
       statusMetric: (kind, s) => kind === "time" ? theme.accent(s) : kind === "tokens" ? theme.green(s) : theme.yellow(s),
+      statusSpinner: (frame, columns) => scannerDots(frame, {
+        trail: [s => theme.bold(theme.accent(s)), theme.accent, s => theme.dim(theme.accent(s)), theme.dark],
+        idle: theme.dark,
+      }, columns < 100 ? COMPACT_SCANNER_WIDTH : SCANNER_WIDTH),
       currentModel: () => harness.config.model,
       limitWarningStyle: s => theme.yellow(s),
       belowInputLines: () => {
@@ -2268,13 +2275,17 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           if (wrapper.child && (!event.result.isError || wrapper.isError && wrapper.output === event.result.output)) break;
           flushText();
           ensureAssistantStarted();
-          const source = call && commandSource(call);
+          const code = call && programCode(call);
+          const source = code === undefined ? call && commandSource(call) : undefined;
           const note = source !== undefined ? backgroundNote(event.result.output, event.result.isError) : undefined;
           if (note) {
             ctl.write("\n" + commandHeader(commandPreview(source!, theme, terminalColumns()).firstRow, "background", theme, terminalColumns(), note) + "\n");
             break;
           }
-          if (source !== undefined) {
+          if (code !== undefined) {
+            ctl.write("\n" + commandHeader(programTitle(code), commandResultState(event.result.output, event.result.isError),
+              theme, terminalColumns(), undefined, programLabel()) + "\n");
+          } else if (source !== undefined) {
             ctl.write("\n" + commandPreview(source, theme, terminalColumns(),
               commandResultState(event.result.output, event.result.isError)).lines.join("\n") + "\n");
           } else {
@@ -3405,17 +3416,13 @@ async function handleSlashCommand(
       );
       return null;
     }
-    case "model": {
+    case "model": case "models": {
       if (!args) {
-        await pickModel(harness, ctl, theme, terminalColumns);
+        await pickModel(harness, ctl, theme, terminalColumns, signal);
         return null;
       }
       if (args.trim().toLowerCase() === "fusion") await (await loadFusionMenu()).pickFusion(harness, ctl, theme, terminalColumns);
       else await applyModelChoice(args, harness, ctl, theme, terminalColumns);
-      return null;
-    }
-    case "models": {
-      await pickModel(harness, ctl, theme, terminalColumns,signal);
       return null;
     }
     case "theme":
@@ -4946,19 +4953,24 @@ async function pickModel(
   terminalColumns: () => number,
   signal?:AbortSignal,
 ): Promise<boolean> {
-  ctl.setStatus(tr("Aggiorno i modelli dai provider…","Refreshing provider models…"));
-  try{await harness.refreshModels({force:true,signal});}finally{ctl.setStatus(null);}
-  const providers = harness.providers.list();
-  const dynamic = await loadDynamicModels(providers, ctl, theme, harness.env);
-  const options: SelectOption<ModelChoice>[] = [{ key: "fusion", label: "Fusion",
+  const fusion: SelectOption<ModelChoice> = { key: "fusion", label: "Fusion",
     detail: tr("Jev decide (modello, focus, permessi), l'agente esegue · piani a pagamento", "Jev decides (model, focus, permissions), the agent executes · paid plans"),
-    value: { providerId: "fusion", modelId: "", fullModel: "fusion" } }, ...modelOptions(providers, dynamic,cachedModelCatalog(harness.env))];
-  if (!options.length) {
-    ctl.write(theme.yellow(("\n  " + tr("nessun provider configurato. Usa /login per collegare un abbonamento o una API key.", "No provider configured. Use /login to connect a subscription or an API key.") + "\n")));
-    return false;
-  }
+    value: { providerId: "fusion", modelId: "", fullModel: "fusion" } };
+  let preferences = loadModelPreferences(harness.env);
+  const pinned = preferences;
+  const build = (): readonly SelectOption<ModelChoice>[] => {
+    const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
+    return sectionedModelOptions([fusion, ...modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)], pinned);
+  };
+  let options = build();
+  let open = true;
+  const rebuild = (): void => { if (open) options = build(); };
+  void harness.refreshModels({ force: true, signal }).then(rebuild, () => {});
+  void loadModelsDev(harness.env).then(rebuild, () => {});
+  if (harness.providers.get("openrouter")) void fetchOpenRouterModels(harness.env).then(rebuild, () => {});
   const efforts = new Map<string, ModelEffort>();
-  const levels = (option: SelectOption<ModelChoice>) => modelEfforts(option.value.fullModel, cachedModelCatalog(harness.env).get(option.value.fullModel));
+  const levels = (option: SelectOption<ModelChoice>) => option.value.providerId === "fusion" ? []
+    : modelEfforts(option.value.fullModel, cachedModelCatalog(harness.env).get(option.value.fullModel));
   const effort = (option: SelectOption<ModelChoice>): ModelEffort => efforts.get(option.value.fullModel)
     ?? (levels(option).includes(harness.config.effort) ? harness.config.effort : "");
   const accessOption = (providerId: string): SelectOption<ModelChoice> => ({ label: providerId, detail: "",
@@ -4968,18 +4980,26 @@ async function pickModel(
     title: tr("Modelli", "Models"),
     modelList: true,
     modelControls: {
-      providers: modelProviderOptions(harness.env, harness.providers, harness.config.model).map(provider => ({ label: provider.label, option: accessOption(provider.id) })),
+      connect: accessOption("access:providers"),
+      isFavorite: option => preferences.favorites.includes(option.value.fullModel),
+      onFavorite: option => {
+        if (option.value.providerId === "fusion") return;
+        preferences = withFavoriteToggled(preferences, option.value.fullModel);
+        saveModelPreferences(harness.env, preferences);
+      },
       efforts: levels, effort,
       onEffort: (option, value) => { if (levels(option).includes(value as ModelEffort)) efforts.set(option.value.fullModel, value as ModelEffort); },
     },
     fullHeight: true,
     options,
+    refreshOptions: () => options,
     currentKey: current?.fullModel,
     ctl,
     theme,
     terminalColumns,
     filterable: true,
   });
+  open = false;
   if (!selected) return false;
   if (selected.value.providerId === "fusion") return (await loadFusionMenu()).pickFusion(harness, ctl, theme, terminalColumns);
   if (selected.value.providerId === "access:providers") {
@@ -5006,8 +5026,24 @@ async function pickModel(
   }
   const auth = await pickAuthMethod(selected.value, harness, ctl, theme, terminalColumns);
   if (!auth) return false;
-  return applyModelChoice(auth.value, harness, ctl, theme, terminalColumns, selectOption, effort(selected));
+  const applied = await applyModelChoice(auth.value, harness, ctl, theme, terminalColumns, selectOption, effort(selected));
+  if (applied) saveModelPreferences(harness.env, withRecentModel(preferences, selected.value.fullModel));
+  return applied;
 
+}
+
+export function sectionedModelOptions(options: readonly SelectOption<ModelChoice>[], preferences: ModelPreferences): readonly SelectOption<ModelChoice>[] {
+  const byKey = new Map(options.map(option => [option.key, option]));
+  const pinned = (models: readonly string[], section: string) => models.flatMap(model => {
+    const option = byKey.get(model);
+    return option && option.value.providerId !== "fusion" ? [{ ...option, section }] : [];
+  });
+  const favorites = pinned(preferences.favorites, tr("Preferiti", "Favorites"));
+  const taken = new Set(favorites.map(option => option.key));
+  const recent = pinned(preferences.recent.filter(model => !taken.has(model)), tr("Recenti", "Recent"));
+  for (const option of recent) taken.add(option.key);
+  const fusion = options.filter(option => option.value.providerId === "fusion");
+  return [...favorites, ...recent, ...fusion, ...options.filter(option => option.value.providerId !== "fusion" && !taken.has(option.key))];
 }
 
 async function pickAuthMethod(
@@ -5083,14 +5119,12 @@ export function modelOptions(
   return out;
 }
 
-async function loadDynamicModels(
+export function dynamicModels(
   providers: readonly Provider[],
-  ctl: InputControl,
-  theme: TuiTheme,
-  env: NodeJS.ProcessEnv,
-): Promise<ReadonlyMap<string, readonly DynModel[]>> {
+  catalog: ModelCatalog,
+  openRouter: readonly OpenRouterModel[],
+): ReadonlyMap<string, readonly DynModel[]> {
   const map = new Map<string, readonly DynModel[]>();
-  const catalog = await loadModelsDev(env);
   for (const spec of PROVIDER_CATALOG) {
     if (!providers.some(p => authProviderIds(spec.id).includes(p.id))) continue;
     map.set(spec.id, catalog.list(spec.id)
@@ -5098,18 +5132,10 @@ async function loadDynamicModels(
       .map(m => ({ id: m.id, detail: modelDetail(m), modelInfo: { context: m.context,
         reasoning: m.reasoning, cost: m.cost } })));
   }
-  if (providers.some((p) => p.id === "openrouter")) {
-    ctl.setStatus(tr("carico catalogo OpenRouter…", "Loading the OpenRouter catalog…"));
-    try {
-      const models = await fetchOpenRouterModels(env);
-      if (models.length) {
-        const existing = new Map((map.get("openrouter") ?? []).map(m => [m.id, m]));
-        for (const m of models) if (!existing.has(m.id)) existing.set(m.id, { id: m.id, detail: openRouterDetail(m) });
-        map.set("openrouter", [...existing.values()]);
-      }
-    } finally {
-      ctl.setStatus(null);
-    }
+  if (openRouter.length && providers.some((p) => p.id === "openrouter")) {
+    const existing = new Map((map.get("openrouter") ?? []).map(m => [m.id, m]));
+    for (const m of openRouter) if (!existing.has(m.id)) existing.set(m.id, { id: m.id, detail: openRouterDetail(m) });
+    map.set("openrouter", [...existing.values()]);
   }
   return map;
 }

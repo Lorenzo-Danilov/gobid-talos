@@ -59,13 +59,19 @@ export function styleBefore(text: string): string {
   return active;
 }
 
+function columnAt(prefix: string): number {
+  const jumps = [...prefix.matchAll(/\x1b\[(\d+)G/g)];
+  const jump = jumps.at(-1);
+  if (!jump) return terminalWidth(prefix) + 1;
+  return Number(jump[1]) + terminalWidth(prefix.slice(jump.index! + jump[0].length));
+}
+
 export function renderLinkButtons(rows: readonly string[], pointer?: { x: number; y: number }, palette: ButtonPalette = DEFAULT_PALETTE): { rows: string[]; links: LinkButton[] } {
   const links: LinkButton[] = [];
   const painted = rows.map((row, index) => {
-    const pattern = /\x1b\]8;[^;]*;([^\x1b\x07]*)(?:\x1b\\|\x07)([\s\S]*?)\x1b\]8;;(?:\x1b\\|\x07)/g;
-    return row.replace(pattern, (whole: string, href: string, label: string, offset: number) => {
-      if (!href) return whole;
-      const start = terminalWidth(row.slice(0, offset)) + 1;
+    const pattern = /\x1b\]8;[^;]*;([^\x1b\x07]+)(?:\x1b\\|\x07)([\s\S]*?)\x1b\]8;;(?:\x1b\\|\x07)/g;
+    return row.replace(pattern, (_whole: string, href: string, label: string, offset: number) => {
+      const start = columnAt(row.slice(0, offset));
       const end = start + terminalWidth(label) - 1;
       links.push({ row: index + 1, start, end, href });
       const active = pointer?.y === index + 1 && pointer.x >= start && pointer.x <= end;

@@ -35,10 +35,12 @@ export function queuePreview(queue: PromptQueue, width: number, style: QueueStyl
       + "\x1b[3m" + text + (index === 1 && preview.length > 2 ? "…" : "") + "\x1b[23m"));
   }
   if (queue.length > 3 && rows.length < maxRows - 1) rows.push(style.muted(`      … +${queue.length - 3}`));
-  const keys = tr("shift+← modifica ultimo · Tab / Alt+Q coda", "shift+← edit last queued message · Tab / Alt+Q");
-  rows.push((style.text ?? style.heading)("shift+←") + style.muted(keys.slice("shift+←".length)));
-  if (paused && idle) rows.push(style.muted(tr("Invio riprende", "Enter resume")));
-  if (queue.storageError) rows.push(queue.storageError);
+  const strong = style.text ?? style.heading;
+  const shortcut = (key: string, label: string) => strong(key) + style.muted(" " + label);
+  const shortcuts = [shortcut("Shift+←", tr("modifica ultimo", "edit last")), shortcut("Tab / Alt+Q", tr("coda", "queue")),
+    ...(paused && idle ? [style.muted(tr("Invio riprende", "Enter resume"))] : [])];
+  rows.push("    " + shortcuts.join(style.muted(" · ")));
+  if (queue.storageError) rows.push(`  ${queue.storageError}`);
   return rows.map(row => fitLine(row, width - 1));
 }
 

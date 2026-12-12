@@ -94,6 +94,10 @@ export function openRouterDetail(model: OpenRouterModel): string {
   return parts.join(" · ") || (model.name ?? "OpenRouter");
 }
 
+export function cachedOpenRouterModels(): readonly OpenRouterModel[] {
+  return cache ?? [];
+}
+
 export function _resetOpenRouterCache(): void {
   cache = null;
   inflight = null;

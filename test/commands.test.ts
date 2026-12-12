@@ -9,6 +9,7 @@ import {
   CATEGORY_ORDER,
   CATEGORY_LABELS,
   slashCommandSuggestions,
+  visibleBuiltinNames,
 } from "../src/tui/commands.js";
 import { outputEntry } from "../src/tui/command-output-registry.js";
 import { liveCommandAllowed } from "../src/tui/live-command.js";

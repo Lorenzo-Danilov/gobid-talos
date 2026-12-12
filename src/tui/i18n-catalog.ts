@@ -242,7 +242,6 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["Name the current chat", "Pon un nombre al chat actual", "Aktuellen Chat benennen"],
   ["Search and open all commands", "Busca y abre todos los comandos", "Alle Befehle suchen und öffnen"],
   ["Choose or set the model", "Elige o establece el modelo", "Modell auswählen oder festlegen"],
-  ["Browse available models", "Explora los modelos disponibles", "Verfügbare Modelle durchsuchen"],
   ["Manage configured providers", "Gestiona los proveedores configurados", "Konfigurierte Anbieter verwalten"],
   ["Manage sign-ins and subscriptions", "Gestiona accesos y suscripciones", "Anmeldungen und Abonnements verwalten"],
   ["Session tokens, subscription limits and resets", "Tokens de la sesión, límites de suscripción y restablecimientos", "Sitzungstokens, Abonnementlimits und Zurücksetzungen"],

@@ -52,7 +52,6 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "rename", category: "sessione", output: "navigable", mechanism: "panel", argDependent: true, longOutput: false, note: "Rinomina e rigenera il titolo mantenendo le scelte e l’input nel pannello" },
   { name: "commands", category: "sistema", output: "navigable", mechanism: "picker", argDependent: false, longOutput: true, note: "palette di TUTTI i comandi (builtin, estensioni, template, skill); Enter esegue la voce scelta" },
   { name: "model", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker modelli se senza arg; testo di conferma se passato un nome" },
-  { name: "models", category: "modello", output: "navigable", mechanism: "picker", argDependent: false, longOutput: false, note: "pickModel: selettore con frecce" },
   { name: "login", category: "modello", output: "navigable", mechanism: "picker", argDependent: false, longOutput: false, note: "stato abbonamenti, poche righe statiche" },
   { name: "usage", category: "modello", output: "transient", mechanism: "notice", argDependent: false, longOutput: false, note: "usage provider esatto separato dalla stima locale del contesto" },
   { name: "effort", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker livelli se senza arg; indicatore aggiornato se passato" },
