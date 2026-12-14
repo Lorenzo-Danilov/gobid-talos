@@ -77,7 +77,8 @@ export function renderLinkButtons(rows: readonly string[], pointer?: { x: number
       const active = pointer?.y === index + 1 && pointer.x >= start && pointer.x <= end;
       const context = styleBefore(row.slice(0, offset));
       if (href.startsWith(PANEL_LINK) && !active) return label + "\x1b[0m" + context;
-      const code = href === DETAILS_LINK ? (active ? palette.detailsHover ?? DETAILS_HOVER : palette.details ?? DETAILS_FACE)
+      if (href.startsWith("talos-detail:") && !active && /\x1b\[48;/.test(label)) return label + "\x1b[0m" + context;
+      const code = href === DETAILS_LINK || href.startsWith("talos-detail:") ? (active ? palette.detailsHover ?? DETAILS_HOVER : palette.details ?? DETAILS_FACE)
         : active ? palette.hover : palette.face;
       return code + label.replace(/\x1b\[[0-9;:]*m/g, "") + "\x1b[0m" + context;
     });

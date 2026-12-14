@@ -52,3 +52,19 @@ test("persistent highlighting allows unselected rows to update and detects moved
   assert.match(selection.render(next)[1]!, /new response/);
   assert.equal(selection.matches(["a different selected row", "new response"]), false);
 });
+
+test("with the sidebar open a selection copies only the chat column, never the sidebar", () => {
+  const pad = (text: string) => text + " ".repeat(20 - text.length);
+  const lines = [pad("{") + "\x1b[21G\x1b[90m│\x1b[0m Context   9%", pad('  "a": true,') + "\x1b[21G│ Active 91,515", pad("}") + "\x1b[21G│ MCP 1/1"];
+  const selection = new TextSelection();
+  selection.begin(1, 1, lines, 20);
+  selection.move(60, 3);
+  assert.equal(selection.text(), '{\n  "a": true,\n}');
+  for (const row of selection.render()) assert.doesNotMatch(row.split("│").slice(1).join("│"), /\x1b\[7m/);
+  const word = new TextSelection();
+  assert.equal(word.selectWord(25, 1, lines, 20), false);
+  const full = new TextSelection();
+  full.begin(1, 1, ["abc │ side"]);
+  full.move(20, 1);
+  assert.equal(full.text(), "abc │ side", "without a sidebar the whole row stays selectable");
+});

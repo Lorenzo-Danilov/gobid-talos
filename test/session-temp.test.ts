@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { sessionScratchpad, sessionTempDir, sweepSessionTemp, talosTempRoot } from "../src/core/session-temp.js";
+import { dirname, join } from "node:path";
+import { sessionScratchpad, sessionTempDir, sweepSessionTemp, talosTempRoot, withSessionTempRoot } from "../src/core/session-temp.js";
+import { safePath } from "../src/tools/builtin.js";
 import { environmentBlock } from "../src/core/environment-block.js";
 
 const DAY = 86_400_000;
@@ -58,4 +59,18 @@ test("la pulizia toglie le cartelle di conversazioni sparite o scadute, tiene le
   assert.ok(!existsSync(expired) && !existsSync(orphan));
   assert.ok(existsSync(recent) && existsSync(fresh));
   assert.ok(existsSync(join(outside, "importante.txt")), "il link non viene seguito");
+});
+
+test("le radici confinate dall'host includono la cartella temporanea della sessione, scratchpad e immagini", async () => {
+  const { env, sessions } = setup();
+  const pad = sessionScratchpad(env, sessions, "s-host")!;
+  const roots = withSessionTempRoot(["/repo"], pad)!;
+  assert.deepEqual(roots, ["/repo", dirname(pad)]);
+  assert.equal(withSessionTempRoot(undefined, pad), undefined);
+  assert.deepEqual(withSessionTempRoot(["/repo"], null), ["/repo"]);
+  assert.deepEqual(withSessionTempRoot(roots, pad), roots);
+  const target = join(pad, "prova.py");
+  assert.equal(await safePath("/repo", target, roots, undefined, "write"), target);
+  assert.equal(await safePath("/repo", join(dirname(pad), "images", "a.png"), roots), join(dirname(pad), "images", "a.png"));
+  await assert.rejects(safePath("/repo", target, ["/repo"], undefined, "write"), /fuori dalle radici consentite/);
 });

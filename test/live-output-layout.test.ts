@@ -662,7 +662,7 @@ test('memory tools stay attached to their Memories header like extension tools',
  const f=fixture(78);
  f.call('m','memory_save',{name:'note'});
  const header=f.lines.findIndex(line=>/Memorie|Memories/.test(plainText(line)));
- assert.ok(header>=0);assert.match(plainText(f.lines[header+1]!),/^ ├─ memory_save/);
+ assert.ok(header>=0);assert.match(plainText(f.lines[header+1]!),/^ ├─ (Memoria salvata|Memory saved) note/);
  f.result('m','memoria creata: /private/note.md');
  assert.match(f.visible(),/│  └/);f.send({type:'done'});
 });

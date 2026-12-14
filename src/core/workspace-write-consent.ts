@@ -39,22 +39,23 @@ export class WorkspaceWriteConsent {
   private allowed(path: string): boolean {
     return this.options.roots().some(root => existsSync(root) && within(realpathSync(root), path));
   }
-  async ensure(path: string, signal: AbortSignal, revalidate: () => void = () => {}): Promise<void> {
+  async ensure(path: string, signal: AbortSignal, revalidate: () => void = () => {}, outsideRoots = false): Promise<void> {
     signal.throwIfAborted();
     const canonical = this.options.mode === "read" ? canonicalReadTarget : canonicalWriteTarget;
     const target = canonical(path);
     let directory = this.options.mode === "read" && existsSync(target) && statSync(target).isDirectory() ? target : dirname(target);
     if (this.options.mode === "read") while (!existsSync(directory) && dirname(directory) !== directory) directory = dirname(directory);
     this.options.check(path); if (path !== target) this.options.check(target);
-    if (this.allowed(target)) return;
+    if (!outsideRoots && this.allowed(target)) return;
     if (this.options.refuseOutside?.()) throw new Error(this.options.mode === "read"
       ? "Lettura fuori dalle cartelle del workspace bloccata (TALOS_BLOCK_READS_OUTSIDE_WORKSPACE): " + target
       : "Scrittura fuori dalle cartelle del workspace bloccata (TALOS_BLOCK_WRITES_OUTSIDE_WORKSPACE): " + target);
-    let pending = this.pending.get(directory);
+    const key = outsideRoots ? "outside:" + directory : directory;
+    let pending = this.pending.get(key);
     if (!pending) {
       pending = this.tail.then(async () => {
         signal.throwIfAborted(); revalidate();
-        if (this.allowed(target)) return;
+        if (!outsideRoots && this.allowed(target)) return;
         if ([...this.denied].some(root => within(root, directory))) throw new Error("Accesso esterno non autorizzato: " + directory);
         if (!await this.options.approve(directory, target, signal)) {
           this.denied.add(directory); throw new Error("Accesso esterno rifiutato dall’utente: " + directory);
@@ -67,7 +68,7 @@ export class WorkspaceWriteConsent {
         if (realpathSync(directory) !== directory || canonical(path) !== target) throw new Error("Directory cambiata durante la conferma");
         revalidate(); await this.options.grant(directory, signal);
       });
-      this.pending.set(directory, pending); this.tail = pending.catch(() => {});
+      this.pending.set(key, pending); this.tail = pending.catch(() => {});
     }
     await pending; signal.throwIfAborted(); revalidate();
     if (canonical(path) !== target || !this.allowed(target)) throw new Error("Percorso non più autorizzato; rileggi e riprova");

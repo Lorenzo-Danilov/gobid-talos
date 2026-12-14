@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { QueuedQuestions } from "../src/tui/queued-questions.js";
+import { QUESTION_CHAT, QUESTION_SKIPPED } from "../src/core/user-input.js";
 import { getLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../src/tui/i18n.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
@@ -50,7 +51,7 @@ test("skip, cancellation and shutdown settle pending promises without selecting 
   const first = q.enqueue("first", ["default"]);
   const second = q.enqueue("second", [], controller.signal);
   q.open(); q.key("\x1d", { ctrl: true, name: "]" });
-  assert.equal(await first, null); assert.equal(q.count, 1); assert.equal(q.focused, false);
+  assert.equal(await first, QUESTION_SKIPPED); assert.equal(q.count, 1); assert.equal(q.focused, true);
   controller.abort(); assert.equal(await second, null); assert.equal(q.count, 0);
   const third = q.enqueue("third"); q.open(); q.clear(); assert.equal(await third, null);
   assert.equal(q.focused, false);
@@ -65,8 +66,8 @@ test("Delete skips only the open question, including an unfinished Other answer"
     if (freeText) probe.feed("\x1b[200~unfinished answer\x1b[201~");
     probe.feed("\x1b[3~");
     assert.equal(probe.questions.count, 1);
-    assert.equal(probe.questions.focused, false);
-    assert.equal(await first, null);
+    assert.equal(probe.questions.focused, true);
+    assert.equal(await first, QUESTION_SKIPPED);
     assert.equal(probe.buffer, "bozza img #1");
     assert.equal(probe.cursor, 5);
     assert.equal(probe.histIdx, 2);
@@ -132,4 +133,47 @@ test("mouse focuses queued questions and selects wrapped options without submitt
   assert.equal(settled, false);
   q.key("", { name: "return" });
   assert.equal(await answer, "Second long option that wraps over several rows");
+});
+
+test("every question always offers Other, Skip and Chat about this after the model options", async () => {
+  for (const options of [[], ["A", "B", "C"]]) {
+    const q = new QueuedQuestions(() => {});
+    const skipped = q.enqueue("Quale?", options);
+    q.open();
+    const text = plainText(q.render(80, 30).lines.join("\n"));
+    const n = options.length;
+    assert.match(text, new RegExp(`${n + 1}\\. Altro[^]*${n + 2}\\. Salta[^]*${n + 3}\\. Parlane in chat`));
+    for (let i = 0; i <= n; i++) q.key("", { name: "down" });
+    q.key("", { name: "return" });
+    assert.equal(await skipped, QUESTION_SKIPPED);
+    const chat = q.enqueue("Quale?", options);
+    const second = q.enqueue("Poi?");
+    q.open(); q.key("", { name: "up" }); q.key("", { name: "return" });
+    assert.equal(await chat, QUESTION_CHAT);
+    assert.equal(q.focused, false); assert.equal(q.count, 1);
+    q.clear(); assert.equal(await second, null);
+  }
+});
+
+test("left and right move between pending questions and answers go to the one shown", async () => {
+  const q = new QueuedQuestions(() => {});
+  const first = q.enqueue("Prima domanda", ["uno"]);
+  const second = q.enqueue("Seconda domanda", ["due"]);
+  const third = q.enqueue("Terza domanda", ["tre"]);
+  q.open();
+  assert.match(plainText(q.render(80, 30).lines.join("\n")), /Domanda 1 di 3[^]*Prima domanda/);
+  q.key("", { name: "right" }); q.key("", { name: "right" }); q.key("", { name: "right" });
+  assert.match(plainText(q.render(80, 30).lines.join("\n")), /Domanda 3 di 3[^]*Terza domanda/);
+  q.key("", { name: "left" });
+  q.key("", { name: "return" });
+  assert.equal(await second, "due");
+  assert.equal(q.focused, true);
+  assert.match(plainText(q.render(80, 30).lines.join("\n")), /Domanda 2 di 2[^]*Terza domanda/);
+  q.key("", { name: "down" }); q.paste("testo"); q.key("", { name: "left" });
+  assert.equal(q.position, 1, "while typing Other the arrows move the cursor");
+  q.key("", { name: "return" });
+  assert.equal(await third, "testo");
+  assert.doesNotMatch(plainText(q.render(80, 30).lines.join("\n")), /Domanda \d di/);
+  q.key("", { name: "return" });
+  assert.equal(await first, "uno");
 });

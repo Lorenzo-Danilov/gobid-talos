@@ -46,6 +46,9 @@ import { renderCompactionStatus, shimmerText } from "./compaction-status.js";
 import { composeUnderlay } from "./underlay-composite.js";
 import { markSecretPlaceholders } from "./secret-mark.js";
 import { reflowStyledLine } from "./reflow-line.js";
+import { TerminalTitle, terminalTitleEnabled, type TitleContext } from "./terminal-title.js";
+import { instantTitleSaved } from "./instant-frame.js";
+import { DETAIL_HREF, DetailModalScreen, detailEntry } from "./detail-modal.js";
 
 
 export interface BottomInputHandlers {
@@ -83,12 +86,14 @@ export interface BottomInputHandlers {
   readonly commandStyle?: (s: string) => string;
   readonly rowStripe?: (s: string, index: number) => string;
   readonly operationRow?: (state: string, label: string, width: number, old?: boolean, trailing?: string) => string;
+  readonly toolCardRows?: (callId: string, name: string, input: Readonly<Record<string, unknown>>, columns: number) => readonly string[] | undefined;
   readonly buttonPalette?: () => ButtonPalette;
   readonly statusMetric?: (kind: "time" | "tokens" | "key", s: string) => string;
   readonly statusSpinner?: (frame: number, columns: number) => string;
   readonly copySelection?: (text: string) => Promise<boolean>;
   readonly abovePrompt?: {graphics?():readonly TerminalImage[];frame(columns:number,rows:number,focused:boolean,working:boolean,view?:{agentId?:string}):readonly string[];readonly visible:boolean;readonly capturesPointer?:boolean;key(text:string,key:KeyInfo):"close"|void;pointer(x:number,y:number,press:boolean):boolean;pointerEvent?(x:number,y:number,event:ScreenPointer):boolean;scroll(delta:number):void;paste(text:string):void;toggle():void};
   readonly footerLines: () => readonly string[];
+  readonly titleContext?: () => TitleContext;
   readonly belowInputLines?: () => readonly string[];
   readonly currentModel?: () => string;
   readonly limitWarningStyle?: (s: string) => string;
@@ -385,6 +390,7 @@ export class BottomInput {
   private tokensCache = 0;
   private tokensOut = 0;
   private frame = 0;
+  private readonly title = new TerminalTitle(text => stdout.write(text), terminalTitleEnabled(process.env, Boolean(stdout.isTTY)), instantTitleSaved());
   private readonly textSelection = new TextSelection();
   private readonly toolRegions: { start: number; end: number; callId: string }[] = [];
   private readonly expandedTools = new Set<string>();
@@ -642,6 +648,7 @@ export class BottomInput {
     this.h.onReady?.();
     this.renderCoalescer.enabled = true;
     this.render(true);
+    this.updateTitle();
     return new Promise<void>((resolve) => { this.quitResolve = resolve; });
   }
 
@@ -839,6 +846,14 @@ export class BottomInput {
       this.spinnerTimer = undefined;
     }
     if (this.active) this.renderOutput();
+    this.updateTitle();
+  }
+
+  private updateTitle(): void {
+    if (!this.active) return;
+    let context: TitleContext = {};
+    try { context = this.h.titleContext?.() ?? {}; } catch { }
+    this.title.update({ ...context, busy: this.running || this.statusLabel !== null, waiting: Boolean(this.modal || this.questions.count) });
   }
 
   setCompacting(active: boolean, reason?: CompactionReason): void {
@@ -918,6 +933,7 @@ export class BottomInput {
     if (this.statusTool === name) return;
     this.statusTool = name;
     if (this.active && this.statusLabel !== null) this.renderOutput();
+    this.updateTitle();
   }
 
   setRoomStatus(label: string | null, state: "running" | "done" | "failed" = "running", durationMs = 3000): void {
@@ -1057,6 +1073,11 @@ export class BottomInput {
     this.toolRegions.push({ start: first, end: last, callId });
     this.touchLog();
     if (this.active) this.queueScrollRender();
+  }
+
+  private cardRows(callId: string, entry: ReviewEntry | undefined, columns = this.displayCols()): readonly string[] | undefined {
+    if (!entry || entry.state !== "ok" || !this.h.toolCardRows) return undefined;
+    return this.h.toolCardRows(callId, entry.tool ?? "", entry.input ?? {}, columns);
   }
 
   private clickTranscript(entry: ScrollbackLine): void {
@@ -1246,7 +1267,7 @@ export class BottomInput {
     const runOf = new Map<number, number[]>(), runGap = new Set<number>();
     {
       const groupOf = (index: number) => this.folds.find(fold => fold.expanded && index >= fold.start && index < fold.end)?.id;
-      const order = [...headers.keys()].filter(index => compactCard(this.h.review?.toolEntry(headers.get(index)!))).sort((a, b) => a - b);
+      const order = [...headers.keys()].filter(index => { const entry = this.h.review?.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
       let run: number[] = [];
       const close = () => { if (run.length > 1) for (const index of run) runOf.set(index, run); run = []; };
       for (const index of order) {
@@ -1348,8 +1369,11 @@ export class BottomInput {
         if (!group && firstOfRun === i && out.length && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
         append(this.h.operationRow ? muted(gutter + " ") + this.h.operationRow(this.rowState(entry), label, Math.max(1, this.displayCols() - 3 - gutter.length), i < latestPrompt)
           : position >= 0 ? this.striped(row, position) : row, id);
+        const card = this.cardRows(callId, entry, this.displayCols() - gutter.length);
         const run = runOf.get(i);
-        if (run && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
+        if (card && !expanded) {
+          for (const row of card) append(muted(gutter) + row, id);
+        } else if (run && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
           if (i === run.at(-1)) {
             const buttonId = -200000 - id;
             this.runButtons.set(buttonId, run.map(index => headers.get(index)!));
@@ -1537,6 +1561,7 @@ export class BottomInput {
     this.reportState();
     if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
     this.renderCoalescer.measure(() => this.renderFrame(force));
+    this.updateTitle();
   }
 
   private renderFrame(force: boolean): void {
@@ -2620,6 +2645,16 @@ export class BottomInput {
           if (entry) { this.textSelection.clear(); this.selectionEntry = undefined; this.clickTranscript(entry); }
           return;
         }
+        if (link.href.startsWith(DETAIL_HREF)) {
+          const entry = detailEntry(link.href);
+          if (entry) {
+            this.textSelection.clear(); this.selectionEntry = undefined;
+            let screen: TerminalScreen | undefined;
+            screen = entry.screen ? entry.screen(this.paintedRows, () => { if (screen) this.dismissScreen(screen); }) : new DetailModalScreen(entry, this.paintedRows);
+            this.showScreen(screen);
+          }
+          return;
+        }
         if (link.href === "talos-process:detach") { this.h.onBackground?.(); return; }
         if (link.href === "talos-agents:open") { this.showAgents(); return; }
         if (link.href.startsWith("talos-process:") && this.h.createProcessScreen) {
@@ -2659,8 +2694,9 @@ export class BottomInput {
       const previous = this.lastTextClick;
       const doubleClick = !isControl && previous && Date.now() - previous.at <= 400 && previous.y === y && Math.abs(previous.x - x) <= 1;
       this.lastTextClick = isControl || doubleClick ? undefined : { x, y, at: Date.now() };
-      if (doubleClick && this.textSelection.selectWord(x, y, this.paintedRows)) this.render();
-      else this.textSelection.begin(x, y, this.paintedRows);
+      const columns = this.sidebarActive ? this.displayCols() : Infinity;
+      if (doubleClick && this.textSelection.selectWord(x, y, this.paintedRows, columns)) this.render();
+      else this.textSelection.begin(x, y, this.paintedRows, columns);
       return;
     }
     if (this.screenVisible) {
@@ -3106,6 +3142,7 @@ export class BottomInput {
   private finishQuit(): void {
     if (!this.active) return;
     this.screen?.dispose?.();
+    this.title.restore();
     this.active = false;
     this.runAbort?.abort();
     this.namingNotice.clear();

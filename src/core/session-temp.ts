@@ -37,6 +37,12 @@ export function sessionScratchpad(env: NodeJS.ProcessEnv, sessionDir: string, se
   } catch { return null; }
 }
 
+export function withSessionTempRoot(roots: readonly string[] | undefined, scratchpad: string | null): readonly string[] | undefined {
+  if (roots === undefined || !scratchpad) return roots;
+  const sessionDir = dirname(scratchpad);
+  return roots.includes(sessionDir) ? roots : [...roots, sessionDir];
+}
+
 export function sessionImagesDir(env: NodeJS.ProcessEnv, sessionDir: string, sessionId: string): string | null {
   const scratchpad = sessionScratchpad(env, sessionDir, sessionId);
   if (!scratchpad) return null;

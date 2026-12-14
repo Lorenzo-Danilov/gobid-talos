@@ -7,8 +7,14 @@ function questionResult(result: Answer, question: string, required: boolean): To
   const labels = {
     unavailable: "L'host non dispone di un canale per le domande.",
     unanswered: "L'utente non ha risposto alla domanda.",
+    skipped: "L'utente ha saltato la domanda.",
     cancelled: "La richiesta e' stata interrotta.",
     failed: "Il canale delle domande ha restituito un errore.",
+  };
+  if (result.status === "chat") return {
+    output: "L'utente vuole parlarne in chat invece di scegliere una risposta. Non eseguire il lavoro che dipende da questa domanda: "
+      + "concludi il turno spiegando in breve il punto da decidere e le alternative, poi attendi il suo messaggio.",
+    structuredContent: { ...result, question, required },
   };
   const output = result.status === "answered" ? `risposta utente: ${result.answer}`
     : `${labels[result.status]} ${required
@@ -33,7 +39,7 @@ export const askUserTool: Tool = {
     type: "object",
     properties: {
       question: { type: "string", description: "domanda breve e autosufficiente, con il motivo della scelta" },
-      options: { type: "array", items: { type: "string" }, maxItems: 8, description: "di norma circa tre risposte plausibili: brevi, concrete, mutuamente esclusive, senza ripetere la domanda. Non aggiungere \"altro\" o \"nessuna delle precedenti\": l'utente puo' sempre rispondere liberamente" },
+      options: { type: "array", items: { type: "string" }, maxItems: 8, description: "di norma circa tre risposte plausibili: brevi, concrete, mutuamente esclusive, senza ripetere la domanda. Non aggiungere \"altro\", \"nessuna delle precedenti\", \"salta\" o \"parliamone\": l'interfaccia offre sempre risposta libera, salto della domanda e discussione in chat" },
       required: { type: "boolean", default: true, description: "false solo per una preferenza facoltativa; mai per chiedere un'autorizzazione" },
     },
     required: ["question"],

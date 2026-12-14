@@ -4,8 +4,10 @@ import type { GobidGroupState, GobidGroupTaskStatus } from "../gobidgroup/runtim
 import { renderGobidGroupTerminalLogo } from "./logo.js";
 import { renderMarkdown } from "./markdown.js";
 import { tokenAnsi, type ThemeSpec } from "./theme.js";
+import { memoryPalette, type MemoryPalette } from "./memory-palette.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText as wrapTerminalText } from "./terminal-text.js";
 import { attachmentColor } from "./attachment-color.js";
+import type { CodePainter, CodeToken } from "./code-highlight.js";
 import { createAttachmentHighlighter } from "./attachment-highlight.js";
 import { IMAGE_REF } from "./attachment-refs.js";
 import { tr } from "./i18n.js";
@@ -14,6 +16,16 @@ import { buttonFace, buttonPalette } from "./link-button.js";
 
 const RESET = "\x1b[0m";
 const QUESTION_PANEL_DARK = "\x1b[48;5;236m";
+const CODE_BLOCK_DARK = "\x1b[48;2;29;40;52m";
+const CODE_TOKEN_COLORS: Record<Exclude<CodeToken, "text">, Parameters<typeof tokenAnsi>[1]> = {
+  keyword: "syntaxKeyword", comment: "syntaxComment", string: "syntaxString", number: "syntaxNumber", literal: "syntaxNumber",
+  function: "syntaxFunction", type: "syntaxType", property: "syntaxType", operator: "syntaxOperator", punctuation: "syntaxPunctuation",
+};
+const FALLBACK_CODE_COLORS: Record<Exclude<CodeToken, "text">, string> = {
+  keyword: "\x1b[38;2;210;214;220m", comment: "\x1b[38;2;104;111;122m", string: "\x1b[38;2;167;189;170m", number: "\x1b[38;2;200;189;156m",
+  literal: "\x1b[38;2;200;189;156m", function: "\x1b[38;2;169;194;217m", type: "\x1b[38;2;134;178;198m", property: "\x1b[38;2;134;178;198m",
+  operator: "\x1b[38;2;127;150;180m", punctuation: "\x1b[38;2;107;116;128m",
+};
 const SILVER = "\x1b[38;2;210;214;220m";
 const DARK_SILVER = "\x1b[38;2;104;111;122m";
 const CHAT_TEXT = "\x1b[38;2;232;235;239m";
@@ -72,6 +84,9 @@ export interface TuiTheme {
   readonly danNum: (s: string) => string;
   readonly danPunct: (s: string) => string;
   readonly bashMode?: (s: string) => string;
+  readonly codeBlock?: (s: string) => string;
+  readonly memory?: MemoryPalette;
+  readonly codeToken?: CodePainter;
 }
 
 interface StartupLogo {
@@ -220,6 +235,9 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       danNum: (s) => wrap(fg("syntaxNumber"), s),
       danPunct: (s) => wrap(fg("syntaxPunctuation"), s),
       bashMode: (s) => wrap(fg("bashMode"), s),
+      codeBlock: (s) => filled(bg("rowBg") + fg("mdCodeBlock"), s),
+      memory: memoryPalette(spec),
+      codeToken: (kind, s) => kind === "text" ? s : wrap((kind === "keyword" ? "\x1b[1m" : "") + fg(CODE_TOKEN_COLORS[kind]), s),
     };
   }
   return {
@@ -263,6 +281,8 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
     danNum: (s) => `\x1b[38;2;200;189;156m${s}${RESET}`,
     danPunct: (s) => `\x1b[38;2;107;116;128m${s}${RESET}`,
     bashMode: (s) => `\x1b[38;2;194;184;159m${s}${RESET}`,
+    codeBlock: (s) => `${CODE_BLOCK_DARK}${CHAT_TEXT}${s.replace(/\x1b\[0m/g, RESET + CODE_BLOCK_DARK + CHAT_TEXT)}${RESET}`,
+    codeToken: (kind, s) => kind === "text" ? s : `${kind === "keyword" ? "\x1b[1m" : ""}${FALLBACK_CODE_COLORS[kind]}${s}${RESET}`,
   };
 }
 

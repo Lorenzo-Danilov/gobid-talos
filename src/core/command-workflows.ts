@@ -431,12 +431,21 @@ export async function executeCommandWorkflow(workflow: CommandWorkflow, run: Com
 
 class CommandWorkflowJobs {
   private readonly controllers = new Map<string, AbortController>();
+  private readonly listeners = new Set<(run: CommandWorkflowRun) => void>();
   start(workflow: CommandWorkflow, run: CommandWorkflowRun, options: Omit<Parameters<typeof executeCommandWorkflow>[2], "signal">): Promise<CommandWorkflowRun> {
     if (this.controllers.size >= 8) throw new Error("Troppi workflow in esecuzione: attendi o fermane uno");
     if ([...this.controllers.keys()].some(id => options.store.readRun(id)?.workflow === workflow.name)) throw new Error(`Il workflow ${workflow.name} e' gia' in esecuzione`);
     const controller = new AbortController();
     this.controllers.set(run.id, controller);
-    return executeCommandWorkflow(workflow, run, { ...options, signal: controller.signal }).finally(() => this.controllers.delete(run.id));
+    const onUpdate = (next: CommandWorkflowRun): void => {
+      options.onUpdate?.(next);
+      for (const listener of [...this.listeners]) { try { listener(next); } catch { } }
+    };
+    return executeCommandWorkflow(workflow, run, { ...options, onUpdate, signal: controller.signal }).finally(() => this.controllers.delete(run.id));
+  }
+  subscribe(listener: (run: CommandWorkflowRun) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
   }
   running(id: string): boolean { return this.controllers.has(id); }
   stop(id: string): boolean {

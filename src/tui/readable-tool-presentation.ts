@@ -133,6 +133,10 @@ function innerCall(call: Pick<ToolCallPart, "name" | "input">): Pick<ToolCallPar
 export function readableToolSummary(wrapped: Pick<ToolCallPart, "name" | "input"> | undefined, output: string): string | null {
   const call = wrapped && innerCall(wrapped);
   if (call?.name === "workflow") return workflowToolSummary(call.input, output);
+  if (call?.name === "memory_save") {
+    const saved = /^memoria (creata|aggiornata): (.+)$/m.exec(output);
+    if (saved) return (saved[1] === "creata" ? tr("creata", "created") : tr("aggiornata", "updated")) + " · " + saved[2]!.trim().replace(/^.*[\\/]/, "");
+  }
   if (!call || !READABLE.has(call.name)) return null;
   const value = parsed(output.trim());
   switch (call.name) {

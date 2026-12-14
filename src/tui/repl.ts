@@ -1,4 +1,5 @@
 import { requestVaultSecret } from "./vault-request.js";
+import { plainAnswer, type AskRequest } from "../core/user-input.js";
 import { runtimeFailure } from "./runtime-failure-card.js";
 import { authenticationRecovery, authRecoveryOptions, authRecoveryNotice, type AuthRecovery, type AuthRecoveryAction } from "./auth-recovery.js";
 import {ReasoningTranscript} from "./reasoning-transcript.js";
@@ -34,6 +35,12 @@ import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { inspectPromptExpansion } from "../hooks/prompt-expansion.js";
 import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
 import { workflowJobs } from "../core/workflow-jobs.js";
+import { commandWorkflowJobs } from "../core/command-workflows.js";
+import { WorkflowLiveCard } from "./workflow-live.js";
+import { memoryCard, memoryCardRows, memoryLinkHref, savedMemoryHref, savedMemoryInput, writeMemoryCard, type MemoryCardSource } from "./memory-card.js";
+import { projectMemoryLibrary } from "./memory-modal.js";
+import { currentActivityGroups } from "./activity-focus.js";
+import { DEFAULT_MEMORY_PALETTE } from "./memory-palette.js";
 import { monitors } from "../core/monitors.js";
 import { showContextDetails } from "./context-details.js";
 import { ExitScreen } from "./exit-screen.js";
@@ -488,6 +495,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   let activeName = autoTheme ? autoThemeName() : harness.config.ui.theme;
   let activeSpec = findTheme(store.themes, activeName) ?? findTheme(store.themes, defaultThemeName(env));
   let theme = makeTheme(harness.config.ui, activeSpec);
+  const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(harness.config.memoryDir ? { library: projectMemoryLibrary(harness.config.memoryDir)! } : {}) };
+  const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
 
   const taskColumnSpec = (): ThemeSpec | undefined => {
     const spec = themeCtl.spec();
@@ -866,14 +875,14 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       context: () => stats.context?.read(harness),
       cost: () => costTracker.snapshot(harness.config.model).totalCost,
       mcp: () => [harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime),
-      groups: () => { const groups = activityGroups(); return activityLifecycle.visible ? groups : []; },
+      groups: () => { const groups = currentActivityGroups(activityGroups()); return activityLifecycle.visible ? groups : []; },
       refresh: () => activeInput?.refresh(),
       permissions: () => getPermMode(),
     });
     const processTasks = () => backgroundManager.snapshots(harness.session.id);
     const statusData = () => {
       const m = uiMeta("pronto");
-      const castles = activityGroups();
+      const castles = currentActivityGroups(activityGroups());
       const all = castles.flatMap((c) => c.tasks);
       const regno = castles.length
         ? { done: all.filter((t) => t.status === "completed").length, total: all.length, castles: castles.length }
@@ -930,6 +939,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const input: BottomInput = new BottomInput({
       abovePrompt,
       review,
+      titleContext: () => {
+        const groups = currentActivityGroups(activityGroups());
+        return { name: harness.session.head ? harness.session.name || undefined : undefined, tasks: activityLifecycle.visible ? groups.flatMap(group => group.tasks) : [] };
+      },
       onPromptChange:promptChanges.push,
       onState:sessionStates.push,
       onStop:event=>observeModEvent(harness.tools.middleware,"session.stop",{...event},siteLifetime.signal),
@@ -947,7 +960,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       activityButton: () => {
         if (!activityLifecycle.visible) return null;
-        const tasks = activityGroups().flatMap(group => group.tasks);
+        const tasks = currentActivityGroups(activityGroups()).flatMap(group => group.tasks);
         return tasks.length ? `${tr("Attività", "Activities")} ${tasks.filter(task => task.status === "completed").length}/${tasks.length}` : null;
       },
       taskSidebar: (width, height) => {
@@ -1000,6 +1013,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       attachmentStyle: (s, reference) => theme.attachmentRef?.(s, reference) ?? s,
       commandStyle: s => highlightCommand(s, theme),
       ...(theme.stripe ? { rowStripe: (s: string, index: number) => theme.stripe!(s, index) } : {}),
+      toolCardRows: (callId, name, input, columns) => {
+        const memory = savedMemoryInput(name, input);
+        if (!memory) return undefined;
+        const card = memoryCard(memory, columns, theme, memoryDetails(callId, memory));
+        return card ? memoryCardRows(card) : undefined;
+      },
       operationRow: (state, label, width, old, trailing) => paintOperation(label, state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running", width, theme, old, trailing),
       statusMetric: (kind, s) => kind === "time" ? theme.accent(s) : kind === "tokens" ? theme.green(s) : theme.yellow(s),
       statusSpinner: (frame, columns) => scannerDots(frame, {
@@ -1608,7 +1627,7 @@ async function drive(
     return choice?.value === true;
   };
 
-  const ask = async (question: string, options?: readonly string[], requestSignal = signal): Promise<string | null> => {
+  const ask = async (question: string, options?: readonly string[], requestSignal = signal, request?: AskRequest): Promise<string | null> => {
     const session=deps.harness.session.id,questionSignal=AbortSignal.any([signal,requestSignal]);
     const drawing=new ModChatRender({registry:deps.harness.tools.middleware,signal:questionSignal,
       context:()=>deps.harness.host.currentContext().createToolContext?.(questionSignal),theme:()=>theme,
@@ -1628,7 +1647,7 @@ async function drive(
       }catch{questionSignal.throwIfAborted();}
     }
     questionSignal.throwIfAborted();
-    if (ctl.queueQuestion) return ctl.queueQuestion(question, options, questionSignal);
+    if (ctl.queueQuestion) return plainAnswer(await ctl.queueQuestion(question, options, questionSignal), request);
     if (options && options.length) {
       const choice = await selectOption<string>({
         signal: questionSignal,
@@ -1735,7 +1754,7 @@ async function drive(
 
   const sdir = deps.harness.config.sessionDir;
   const sid = deps.harness.session.id;
-  const baseSink = makeSink(theme, terminalColumns, deps.harness.config.cwd, env, ctl, gobidgroup ? { sdir, sid } : undefined, false, name => deps.harness.host.toolOwner(name));
+  const baseSink = makeSink(theme, terminalColumns, deps.harness.config.cwd, env, ctl, gobidgroup ? { sdir, sid } : undefined, false, name => deps.harness.host.toolOwner(name), deps.harness.config.memoryDir);
   const displaySession=deps.harness.session.id;
   const chatRender=new ModChatRender({registry:deps.harness.tools.middleware,signal,
     context:()=>deps.harness.host.currentContext().createToolContext?.(signal),theme:()=>theme,columns:()=>ctl.conversationWidth?.()??terminalColumns(),
@@ -1935,13 +1954,15 @@ async function runTeamReviewer(
   gobidgroup.loadPlan(sdir, sid);
 }
 
-export type TranscriptControl = Partial<Pick<InputControl, "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
+export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
   | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth">>;
 
 export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: string, env: NodeJS.ProcessEnv,
-  ctl: TranscriptControl, plan?: { sdir: string; sid: string }, replay = false, extensionOwner?: (name: string) => string | undefined) {
+  ctl: TranscriptControl, plan?: { sdir: string; sid: string }, replay = false, extensionOwner?: (name: string) => string | undefined, memoryDir?: string) {
   const terminalColumns = () => ctl.conversationWidth?.() ?? physicalColumns();
+  const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(memoryDir ? { library: projectMemoryLibrary(memoryDir)! } : {}) };
+  const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
   let extensionTree = false;
   const reasoning = new ReasoningTranscript(ctl,theme,terminalColumns,replay);
   let textBuffer = "";
@@ -1962,6 +1983,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   const wrappers = new Map<string, { child: boolean; output?: string; isError?: boolean }>();
   const mcpCards = new Map<string, { index: number; end: number; header: string }>();
   const toolCards = new Map<string, { index: number; end: number; header: string; painted?: { prefix: string; label: string; width: number } }>();
+  const workflowCards = new Map<string, WorkflowLiveCard>();
   const skillCards = new Map<string, { index: number; header: string; name: string }>();
   const discoveryCards = new Map<string, { index: number; header: string }>();
   const backgroundPolls = new Map<string, string>();
@@ -2223,6 +2245,10 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         const index = ctl.logLength();
         ctl.write(header + "\n");
         toolCards.set(event.call.id, { index, end: ctl.logLength(), header, ...(painted ? { painted } : {}) });
+        if (!replay && event.call.name === "workflow" && event.call.input["action"] === "run" && typeof event.call.input["name"] === "string") {
+          workflowCards.get(event.call.id)?.stop();
+          workflowCards.set(event.call.id, new WorkflowLiveCard({ name: event.call.input["name"], target: ctl, source: commandWorkflowJobs, style: theme, width: terminalColumns }));
+        }
         if (event.call.name === "ask_user") startDot(ctl.logLength() - 1, event.call.name, tail);
         break;
       }
@@ -2235,6 +2261,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         const before = preContent.get(event.result.callId);
         calls.delete(event.result.callId);
         preContent.delete(event.result.callId);
+        workflowCards.get(event.result.callId)?.stop();
+        workflowCards.delete(event.result.callId);
         const toolCard = toolCards.get(event.result.callId);
         toolCards.delete(event.result.callId);
         if (event.parentId) {
@@ -2398,6 +2426,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           break;
         }
         let finalHeader = toolCard?.header;
+        const memoryInput = call && !event.result.isError ? savedMemoryInput(call.name, call.input) : undefined;
+        const savedMemory = memoryInput ? memoryCard(memoryInput, terminalColumns(), theme, memoryDetails(event.result.callId, memoryInput)) : null;
+        const drawMemory = (): void => { if (savedMemory) writeMemoryCard({ write: text => ctl.write(text) }, savedMemory); };
         if (toolCard?.painted) {
           const publicOutput = userQuestionOutput(call, event.result);
           const summary = oneLine(plainText(liveResultSummary(publicOutput, event.result.isError ? null : resultSummary(call, publicOutput), terminalColumns())));
@@ -2405,6 +2436,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           finalHeader = toolCard.painted.prefix + paintOperation(toolCard.painted.label, event.result.isError ? "failure" : "success", toolCard.painted.width, theme, false, trailing);
           if (toolCard.end === ctl.logLength() && ctl.setLogLine && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header)) ctl.setLogLine(toolCard.index, finalHeader);
           else ctl.write("\n" + finalHeader + "\n");
+          drawMemory();
           break;
         }
         if (toolCard && toolCard.end !== ctl.logLength()) ctl.write("\n" + finalHeader + "\n");
@@ -2417,6 +2449,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
               (event.result.isError ? theme.red(summary) : theme.dim(summary)) + "\n",
           );
         }
+        drawMemory();
         break;
       }
       case "session_naming":

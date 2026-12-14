@@ -10,19 +10,23 @@ export class TextSelection {
   private snapshot: readonly string[] = [];
   private selecting = false;
   private word = false;
+  private columns = Infinity;
   get active(): boolean { return !!this.anchor; }
   get dragging(): boolean { return this.active && this.selecting; }
   get wordSelected(): boolean { return this.word; }
-  begin(x: number, y: number, lines: readonly string[]): void {
+  begin(x: number, y: number, lines: readonly string[], columns = Infinity): void {
+    this.columns = Math.max(1, columns);
+    x = Math.min(x, this.columns);
     this.anchor = this.end = { x, y };
     this.selecting = true; this.word = false;
     this.snapshot = [...lines];
   }
   move(x: number, y: number): void {
     this.word = false;
-    if (this.anchor) this.end = { x: Math.max(1, x), y: Math.max(1, Math.min(this.snapshot.length, y)) };
+    if (this.anchor) this.end = { x: Math.max(1, Math.min(this.columns, x)), y: Math.max(1, Math.min(this.snapshot.length, y)) };
   }
-  selectWord(x: number, y: number, lines: readonly string[]): boolean {
+  selectWord(x: number, y: number, lines: readonly string[], columns = Infinity): boolean {
+    if (x > columns) return false;
     const line = plainText(lines[y - 1] ?? "");
     let cell = 0, character = -1;
     for (const part of graphemes.segment(line)) {
@@ -35,7 +39,7 @@ export class TextSelection {
     if (!word?.segment.trim()) return false;
     const start = terminalWidth(line.slice(0, word.index));
     const end = start + terminalWidth(word.segment);
-    this.begin(start + 1, y, lines);
+    this.begin(start + 1, y, lines, columns);
     this.end = { x: end, y }; this.word = true;
     return true;
   }
@@ -44,13 +48,13 @@ export class TextSelection {
     return this.snapshot.every((line, index) => !this.range(index + 1)
       || plainText(line) === plainText(lines[index] ?? ""));
   }
-  clear(): void { this.anchor = this.end = undefined; this.snapshot = []; this.selecting = false; this.word = false; }
+  clear(): void { this.anchor = this.end = undefined; this.snapshot = []; this.selecting = false; this.word = false; this.columns = Infinity; }
   private range(row: number): readonly [number, number] | null {
     if (!this.anchor || !this.end || !this.word && this.anchor.x === this.end.x && this.anchor.y === this.end.y) return null;
     const ordered = this.anchor.y < this.end.y || this.anchor.y === this.end.y && this.anchor.x <= this.end.x;
     const start = ordered ? this.anchor : this.end, end = ordered ? this.end : this.anchor;
     if (row < start.y || row > end.y) return null;
-    return [row === start.y ? start.x - 1 : 0, row === end.y ? end.x : Infinity];
+    return [row === start.y ? start.x - 1 : 0, Math.min(this.columns, row === end.y ? end.x : Infinity)];
   }
   private pieces(line: string, range: readonly [number, number]) {
     let cell = 0;

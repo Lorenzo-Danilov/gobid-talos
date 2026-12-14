@@ -2,6 +2,7 @@ import { tr } from "./i18n.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { PLAIN_QUEUE_STYLE, type QueueStyle } from "./queue-screen.js";
 import type { ScreenKey } from "./terminal-screen.js";
+import { QUESTION_CHAT, QUESTION_SKIPPED } from "../core/user-input.js";
 
 interface PendingQuestion {
   readonly title: string;
@@ -13,12 +14,16 @@ interface PendingQuestion {
   offset: number;
 }
 
+const FIXED_CHOICES = 3;
+
 export class QueuedQuestions {
   private readonly pending: PendingQuestion[] = [];
   private hitRows = new Map<number, number>();
+  private current = 0;
   focused = false;
   constructor(private readonly changed: () => void) {}
   get count(): number { return this.pending.length; }
+  get position(): number { return this.current; }
 
   enqueue(title: string, options: readonly string[] = [], signal?: AbortSignal): Promise<string | null> {
     if (signal?.aborted) return Promise.resolve(null);
@@ -30,7 +35,9 @@ export class QueuedQuestions {
           const index = this.pending.indexOf(question);
           if (index < 0) return;
           this.pending.splice(index, 1);
-          if (index === 0) this.focused = false;
+          if (index < this.current) this.current--;
+          this.current = Math.min(this.current, Math.max(0, this.pending.length - 1));
+          if (!this.pending.length) this.focused = false;
           resolve(answer);
           this.changed();
         },
@@ -47,8 +54,22 @@ export class QueuedQuestions {
   hide(): void { this.focused = false; this.changed(); }
   clear(): void { for (const question of [...this.pending]) question.finish(null); }
 
+  select(position: number): void {
+    if (!this.count) return;
+    this.current = Math.max(0, Math.min(this.count - 1, position));
+    this.changed();
+  }
+
+  private openQuestion(): PendingQuestion | undefined { return this.pending[this.current]; }
+
+  private answer(question: PendingQuestion, value: string): void {
+    question.finish(value);
+    if (value === QUESTION_CHAT) this.focused = false;
+    this.changed();
+  }
+
   paste(text: string): void {
-    const q = this.pending[0];
+    const q = this.openQuestion();
     if (!q || !this.focused) return;
     const clean = plainText(text).replace(/[\r\n\t]+/g, " ");
     q.index = q.options.length;
@@ -59,20 +80,29 @@ export class QueuedQuestions {
   }
 
   key(text: string, key: ScreenKey): void {
-    const q = this.pending[0];
+    const q = this.openQuestion();
     if (!q || !this.focused) return;
+    const other = q.options.length;
     if (key.name === "escape" || key.meta && key.name === "down") { this.hide(); return; }
-    if (key.name === "delete" || text === "\x1d" || key.ctrl && key.name === "]") { q.finish(null); return; }
+    if (key.name === "delete" || text === "\x1d" || key.ctrl && key.name === "]") { this.answer(q, QUESTION_SKIPPED); return; }
     if (key.name === "return" || key.name === "enter") {
+      if (q.index === other + 1) { this.answer(q, QUESTION_SKIPPED); return; }
+      if (q.index === other + 2) { this.answer(q, QUESTION_CHAT); return; }
       const answer = q.options[q.index] ?? q.text.trim();
-      if (answer) q.finish(answer);
+      if (answer) this.answer(q, answer);
+      return;
+    }
+    const editing = q.index === other && q.text.length > 0;
+    if ((key.name === "left" || key.name === "right") && !editing && !key.shift) {
+      this.select(this.current + (key.name === "left" ? -1 : 1));
       return;
     }
     if (key.name === "pageup" || key.name === "pagedown") {
       q.offset = Math.max(0, q.offset + (key.name === "pageup" ? -3 : 3));
     } else if (key.name === "up" || key.name === "down" || key.name === "tab") {
       const delta = key.name === "up" || key.shift ? -1 : 1;
-      q.index = (q.index + delta + q.options.length + 1) % (q.options.length + 1);
+      const total = other + FIXED_CHOICES;
+      q.index = (q.index + delta + total) % total;
       q.offset = -1;
     } else if (key.ctrl && key.name === "a" || key.name === "home") q.cursor = 0;
     else if (key.ctrl && key.name === "e" || key.name === "end") q.cursor = q.text.length;
@@ -90,7 +120,7 @@ export class QueuedQuestions {
     if (!this.pending.length) return;
     if (!this.focused) { this.open(); return; }
     const index = this.hitRows.get(row);
-    const question = this.pending[0];
+    const question = this.openQuestion();
     if (index === undefined || !question) return;
     question.index = index;
     question.offset = -1;
@@ -108,13 +138,20 @@ export class QueuedQuestions {
         fitLine(style.muted("      " + tr("Shift+← per rispondere", "Shift+← to answer")), width)],
       cursorRow: 0, cursorCol: 1,
     };
-    const q = this.pending[0]!;
+    const q = this.openQuestion()!;
     const bodyWidth = Math.max(2, width - 4);
-    const body = wrapText(plainText(q.title), bodyWidth, true).map(row => style.heading("  " + row));
+    const body: string[] = [];
+    if (this.count > 1) {
+      const marks = this.pending.map((_, index) => index === this.current ? "●" : "○").join(" ");
+      const label = tr("Domanda {current} di {count}", "Question {current} of {count}", { current: this.current + 1, count: this.count });
+      body.push(style.muted(fitLine(`  ← ${marks} →  ${label}`, bodyWidth + 2)));
+    }
+    body.push(...wrapText(plainText(q.title), bodyWidth, true).map(row => style.heading("  " + row)));
     body.push("");
     const ranges: { start: number; end: number; index: number }[] = [];
     let selectedRow = 0, selectedEnd = 0, cursorCol = 3;
-    [...q.options, tr("Altro", "Other")].forEach((option, index) => {
+    const fixed = [tr("Altro", "Other"), tr("Salta", "Skip"), tr("Parlane in chat", "Chat about this")];
+    [...q.options, ...fixed].forEach((option, index) => {
       const start = body.length;
       const prefix = `${index === q.index ? "›" : " "} ${index + 1}. `;
       const available = Math.max(1, width - terminalWidth(prefix) - 2);
@@ -132,7 +169,8 @@ export class QueuedQuestions {
       ranges.push({ start, end: body.length, index });
       if (index === q.index) selectedEnd = body.length;
     });
-    const shortcuts = tr("Click / ↑↓ scegli · Invio invia · Canc salta · Alt+↓ prompt", "Click / ↑↓ select · Enter submit · Del skip · Alt+↓ main prompt");
+    const shortcuts = tr("Click / ↑↓ scegli · Invio invia · Canc salta · Alt+↓ prompt", "Click / ↑↓ select · Enter submit · Del skip · Alt+↓ main prompt")
+      + (this.count > 1 ? " · " + tr("←→ altre domande", "←→ other questions") : "");
     const footer = wrapText(shortcuts, bodyWidth, true).map(row => style.muted("  " + row));
     const page = Math.max(1, maxRows - footer.length - 2);
     if (q.offset < 0) q.offset = Math.max(0, Math.min(selectedRow, selectedEnd - page));

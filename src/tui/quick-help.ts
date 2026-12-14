@@ -24,7 +24,7 @@ Scrivi una richiesta e premi **Invio**. Talos mostra la risposta nella chat; l'i
 - **/quit** esce direttamente. Le chat già inviate restano salvate; le bozze non sono salvate.
 
 ### Messaggi in attesa
-- **Shift+←** apre le domande in coda. **Invio** invia la risposta; **Canc** salta la domanda aperta. **Alt+↓** torna al prompt conservando la domanda e la bozza della risposta.
+- **Shift+←** apre le domande in coda. **Invio** invia la risposta; **Canc** o la voce **Salta** saltano la domanda aperta; **Parlane in chat** la lascia senza risposta e torna al prompt per discuterne. Con piu' domande, **←/→** passa dall'una all'altra. **Alt+↓** torna al prompt conservando la domanda e la bozza della risposta.
 - Sopra l'input, il punto **•** indica i messaggi in attesa e quando verranno consegnati; la riga rientrata **↳** mostra il prossimo messaggio. Normalmente partono in ordine dopo la risposta corrente; **Alt+Q** mostra tutti i messaggi.
 - **Alt+Q** o **/queue** (anche **/coda**) apre subito la coda: frecce per scegliere, **Invio** modifica, **Canc** elimina, **Shift+Su/Giù** riordina, **p** mette in pausa o riprende.
 - **Alt+S** invia subito il testo che stai scrivendo, anche durante la risposta; se l'input è vuoto, invia la prima richiesta in coda. Nella coda, **s · Invia subito** invia il messaggio selezionato. Talos interrompe la generazione e riparte con il nuovo input; un'operazione già avviata termina prima. **Alt+Invio** è un alias nei terminali che lo inoltrano.

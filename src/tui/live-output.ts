@@ -66,6 +66,8 @@ export function userQuestionOutput(call: ToolCallPart | undefined, result: Pick<
   if (status === "answered") return result.output;
   if (status === "cancelled" || /^La richiesta e' stata interrotta\./.test(output)) return tr("Richiesta interrotta", "Request interrupted");
   if (status === "unanswered" || /^L'utente non ha risposto alla domanda\./.test(output)) return tr("Nessuna risposta ricevuta", "No answer received");
+  if (status === "skipped" || /^L'utente ha saltato la domanda\./.test(output)) return tr("Domanda saltata", "Question skipped");
+  if (status === "chat" || /^L'utente vuole parlarne in chat/.test(output)) return tr("L'utente rispondera' in chat", "The user will reply in chat");
   if (status === "unavailable" || /^L'host non dispone di un canale per le domande\./.test(output)) return tr("Domande non disponibili in questa interfaccia", "Questions unavailable in this interface");
   if (status === "failed" || /^Il canale delle domande ha restituito un errore\./.test(output)) return tr("Impossibile ricevere la risposta", "Could not receive an answer");
   if (status === "pending" || /^Domanda inviata all'utente\./.test(output)) return tr("Domanda inviata · risposta in attesa", "Question sent · awaiting answer");

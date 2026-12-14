@@ -1,5 +1,5 @@
 import { anchoredTurnContext, turnContextAnchorsFor } from "./turn-context-anchors.js";
-import { sessionScratchpad } from "./session-temp.js";
+import { sessionScratchpad, withSessionTempRoot } from "./session-temp.js";
 import { ProgressiveTools } from "./progressive-tools.js";
 import {resolveFsPath} from "./fs-path.js";
 import {fileMutationInput} from "../tools/file-mutation-input.js";
@@ -172,7 +172,7 @@ export interface AgentDeps {
   readonly liveTurnSystem?: () => string;
   readonly guardToolCall?: (call: ToolCallPart) => void;
   readonly confirm: (action: string, detail: string, signal?: AbortSignal, origin?: import("./types.js").ConfirmOrigin) => Promise<boolean>;
-  readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal) => Promise<string | null>;
+  readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: ToolContext["requestVaultSecret"];
   readonly askLater?: (question: string, options?: readonly string[]) => void;
   readonly spawnKingdom?: ToolContext["spawnKingdom"];
@@ -1176,7 +1176,7 @@ async function runAgentLoop(
           ctx.revalidatePermissionCall?.();
         });
       },
-      ensureFsAccess: (path, mode, accessSignal, revalidate) => (mode === "write" ? writeScope : readScope).ensure(path, accessSignal, revalidate),
+      ensureFsAccess: (path, mode, accessSignal, revalidate, outsideRoots) => (mode === "write" ? writeScope : readScope).ensure(path, accessSignal, revalidate, outsideRoots),
       beforeMutation: async (call, callSignal = signal) => {
         if (["write_file", "edit_file"].includes(call.name)) {
         const input = fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema);
@@ -1195,8 +1195,8 @@ async function runAgentLoop(
       waitInterrupted: () => Boolean(deps.inbox?.pending || deps.inbox?.pendingCompactions),
       ...(deps.workspaceSession ? { workspaceSession: deps.workspaceSession } : {}),
       ...(deps.executionTarget ? { executionTarget: deps.executionTarget } : {}),
-      get fsRoots() { const state = deps.currentPermissionState?.(); return state?.confined ? state.roots : deps.fsRoots; },
-      currentFsRoots: () => { const state = deps.currentPermissionState?.(); return state?.confined ? state.roots : deps.fsRoots; },
+      get fsRoots() { const state = deps.currentPermissionState?.(); return withSessionTempRoot(state?.confined ? state.roots : deps.fsRoots, scratchpad); },
+      currentFsRoots: () => { const state = deps.currentPermissionState?.(); return withSessionTempRoot(state?.confined ? state.roots : deps.fsRoots, scratchpad); },
       ...(deps.filePolicy ? { filePolicy: deps.filePolicy } : {}),
       signal,
       ...(fileCoordination ? {

@@ -10,7 +10,8 @@ import {Session} from '../src/core/session.js';
 import {createToolRegistry} from '../src/core/bootstrap.js';
 import {RewindStore} from '../src/core/rewind.js';
 import {sessionScratchpad} from '../src/core/session-temp.js';
-import type {AgentEvent,Provider} from '../src/core/types.js';
+import type {AgentEvent,Provider,ToolContext} from '../src/core/types.js';
+import {safeToolPath} from '../src/tools/builtin.js';
 function fixture(t:{after(fn:()=>void):void}){
  const root=mkdtempSync(join(tmpdir(),'talos-write-consent-')),cwd=join(root,'workspace'),outside=join(root,'new-project');mkdirSync(cwd);
  t.after(()=>rmSync(root,{recursive:true,force:true}));return{root,cwd,outside};
@@ -178,4 +179,16 @@ for(const mode of ['normal','bypassPermissions'] as const)for(const origin of ['
  assert.equal(asks,0);if(origin==='startup')return;
  assert.equal(readFileSync(path,'utf8'),'<?php echo 1;');
  assert.deepEqual(new RewindStore(f.cwd,config.sessionDir,session.id,[scratchpad]).list().flatMap(checkpoint=>Object.values(checkpoint.files).map(file=>file.path)),[path]);
+});
+
+test('fuori dalle radici consentite safeToolPath propone la cartella e riprova invece di fallire',async t=>{
+  const f=fixture(t);mkdirSync(f.outside,{recursive:true});
+  let roots:string[]=[];let asks=0;
+  const scope=new WorkspaceWriteConsent({roots:()=>[f.cwd,f.outside],check:()=>{},approve:async()=>{asks++;return true;},grant:async directory=>{roots=[...roots,directory];}});
+  const ctx={cwd:f.cwd,signal:new AbortController().signal,currentFsRoots:()=>roots,ensureFsAccess:(path:string,_mode:'read'|'write',signal:AbortSignal,revalidate:()=>void,force?:boolean)=>scope.ensure(path,signal,revalidate,force)} as unknown as ToolContext;
+  const target=join(f.outside,'a.txt');
+  assert.equal(await safeToolPath(ctx,target,'write'),target);assert.equal(asks,1);
+  const refusing=new WorkspaceWriteConsent({roots:()=>[f.cwd,f.outside],check:()=>{},approve:async()=>false,grant:async()=>{}});
+  const denied={...ctx,currentFsRoots:()=>[],ensureFsAccess:(path:string,_mode:'read'|'write',signal:AbortSignal,revalidate:()=>void,force?:boolean)=>refusing.ensure(path,signal,revalidate,force)} as unknown as ToolContext;
+  await assert.rejects(safeToolPath(denied,target,'write'),/rifiutato/);
 });
