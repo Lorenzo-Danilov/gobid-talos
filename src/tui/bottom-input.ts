@@ -75,6 +75,7 @@ export interface BottomInputHandlers {
   readonly taskSidebar?: (width: number, height?: number) => readonly string[] | null;
   readonly onSidebarToggle?: (section: string) => boolean;
   readonly taskSidebarFill?: () => string | undefined;
+  readonly taskSidebarRule?: () => string | undefined;
   readonly createReviewScreen?: (section?: string) => TerminalScreen;
   readonly headerLines?: () => readonly string[];
   readonly startupLines?: () => readonly string[];
@@ -1791,9 +1792,9 @@ export class BottomInput {
       for (let i = headerH; i < H; i++) {
         const left = fitLine(frameRows[i] ?? "", chatW - 1);
         const right = i === headerH ? sidebar[0] ?? "" : sidebar[this.sidebarScroll + i - headerH] ?? "";
-        const fillBg = this.h.taskSidebarFill?.();
+        const fillBg = this.h.taskSidebarFill?.(), rule = this.h.taskSidebarRule?.() || "\x1b[90m";
         const cell = fillBg ? fillBg + " " + right.replace(/\x1b\[0m/g, "\x1b[0m" + fillBg) + " ".repeat(Math.max(0, W - chatW - 3 - terminalWidth(right))) + "\x1b[0m" : " " + right;
-        frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[0m\x1b]8;;\x1b\\\x1b[" + (chatW + 1) + "G\x1b[90m│\x1b[0m" + cell;
+        frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[0m\x1b]8;;\x1b\\\x1b[" + (chatW + 1) + "G" + rule + "│\x1b[0m" + cell;
       }
     }
     const buttons = renderLinkButtons(frameRows, this.linkPointer, this.h.buttonPalette?.());

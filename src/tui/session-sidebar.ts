@@ -5,6 +5,7 @@ import { fitLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { BRAND_NAME, paintPermissionMode } from "./status-line.js";
 import { TALOS_WORDMARK, TALOS_WORDMARK_WIDTH } from "./talos-wordmark.js";
+import { contextInks, paintContext } from "./context-palette.js";
 
 export type SidebarMcpState = "connected" | "failed" | "auth" | "pending" | "disabled";
 export type SidebarSection = "mcp" | "todo";
@@ -82,10 +83,7 @@ function mcpDot(state: SidebarMcpState, t: TuiTheme): string {
 export const SIDEBAR_MCP_VISIBLE = 4;
 export const CONTEXT_COMPACTION_HREF = "talos-context:compaction";
 
-const CONTEXT_INKS: Readonly<Record<string, readonly [number, number, number]>> = {
-  messages: [92, 150, 235], tools: [235, 120, 64], mcp: [40, 180, 150], system: [150, 155, 162], archived: [120, 110, 170], buffer: [95, 98, 104],
-};
-const inkOf = (key: string) => (text: string): string => { const c = CONTEXT_INKS[key] ?? [150, 155, 162]; return `\x1b[38;2;${c[0]};${c[1]};${c[2]}m${text}\x1b[39m`; };
+const DEFAULT_CONTEXT_INKS = contextInks();
 const shortCount = (n: number): string => n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : n >= 1_000 ? `${Math.round(n / 100) / 10}k` : String(Math.max(0, Math.round(n)));
 
 export function contextCompactionLabel(compaction: NonNullable<NonNullable<SessionSidebarData["context"]>["compaction"]>): string {
@@ -94,6 +92,8 @@ export function contextCompactionLabel(compaction: NonNullable<NonNullable<Sessi
 }
 
 function contextDetailRows(context: NonNullable<SessionSidebarData["context"]>, width: number, t: TuiTheme): string[] {
+  const inks = t.contextInks ?? DEFAULT_CONTEXT_INKS;
+  const inkOf = (key: string) => (text: string): string => paintContext(inks, key, text);
   const window = Math.max(1, context.window ?? 0);
   const labels: Record<string, string> = {
     messages: tr("Messaggi", "Messages"), tools: tr("Strumenti di sistema", "System tools"), mcp: tr("Strumenti MCP", "MCP tools"),

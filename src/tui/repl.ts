@@ -503,13 +503,13 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(harness.config.memoryDir ? { library: projectMemoryLibrary(harness.config.memoryDir)! } : {}) };
   const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
 
-  const taskColumnSpec = (): ThemeSpec | undefined => {
-    const spec = themeCtl.spec();
-    return spec?.mode === "light" ? GOBIDGROUP_DARK : spec;
-  };
   const taskColumnFill = (): string | undefined => {
-    const spec = taskColumnSpec();
+    const spec = themeCtl.spec();
     return spec ? tokenAnsi(spec, "rowBg", true) : undefined;
+  };
+  const taskColumnRule = (): string | undefined => {
+    const spec = themeCtl.spec();
+    return spec ? tokenAnsi(spec, "border") : undefined;
   };
   const themeCtl: ThemeControl = {
     available: store.themes,
@@ -969,12 +969,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const tasks = currentActivityGroups(activityGroups()).flatMap(group => group.tasks);
         return tasks.length ? `${tr("Attività", "Activities")} ${tasks.filter(task => task.status === "completed").length}/${tasks.length}` : null;
       },
-      taskSidebar: (width, height) => {
-        const spec = taskColumnSpec();
-        if (!spec) return sessionSidebar.rows(width, height, theme);
-        const columnTheme = spec === themeCtl.spec() ? theme : makeTheme(harness.config.ui, spec);
-        return sessionSidebar.rows(width, height, columnTheme, tokenAnsi(spec, "rowBg", true));
-      },
+      taskSidebar: (width, height) => sessionSidebar.rows(width, height, theme, taskColumnFill()),
       onSidebarToggle: section => sessionSidebar.toggle(section),
       verbosity: () => harness.config.ui.verbosity ?? DEFAULT_VERBOSITY,
       createCompactionScreen: (backdrop, close, run) => new CompactionModalScreen({ backdrop, close, run, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
@@ -982,6 +977,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       createMcpScreen: (backdrop, close, manage) => new McpOverviewScreen({ backdrop, close, manage, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
         servers: () => mcpOverviewEntries([harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime), harness.tools.names()) }),
       taskSidebarFill: () => taskColumnFill(),
+      taskSidebarRule: () => taskColumnRule(),
       onOpenActivityArchive: href => {
         try {
           const archive = readActivityArchive(harness.config.sessionDir, href);

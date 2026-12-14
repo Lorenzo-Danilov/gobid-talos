@@ -5,6 +5,7 @@ import { renderGobidGroupTerminalLogo } from "./logo.js";
 import { renderMarkdown } from "./markdown.js";
 import { tokenAnsi, type ThemeSpec } from "./theme.js";
 import { memoryPalette, type MemoryPalette } from "./memory-palette.js";
+import { contextInks, type ContextInks } from "./context-palette.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText as wrapTerminalText } from "./terminal-text.js";
 import { attachmentColor } from "./attachment-color.js";
 import type { CodePainter, CodeToken } from "./code-highlight.js";
@@ -86,6 +87,7 @@ export interface TuiTheme {
   readonly bashMode?: (s: string) => string;
   readonly codeBlock?: (s: string) => string;
   readonly memory?: MemoryPalette;
+  readonly contextInks?: ContextInks;
   readonly codeToken?: CodePainter;
 }
 
@@ -237,6 +239,7 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       bashMode: (s) => wrap(fg("bashMode"), s),
       codeBlock: (s) => filled(bg("rowBg") + fg("mdCodeBlock"), s),
       memory: memoryPalette(spec),
+      contextInks: contextInks(spec),
       codeToken: (kind, s) => kind === "text" ? s : wrap((kind === "keyword" ? "\x1b[1m" : "") + fg(CODE_TOKEN_COLORS[kind]), s),
     };
   }
