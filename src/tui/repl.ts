@@ -42,6 +42,7 @@ import { projectMemoryLibrary } from "./memory-modal.js";
 import { currentActivityGroups } from "./activity-focus.js";
 import { McpOverviewScreen, mcpOverviewEntries } from "./mcp-overview.js";
 import { CompactionModalScreen } from "./compaction-modal.js";
+import { incompletePlanPrompt, incompletePlanQuestion, incompletePlanTasks } from "./incomplete-plan.js";
 import { DEFAULT_VERBOSITY, nextVerbosity, parseVerbosity, verbosityLabel } from "./transcript-verbosity.js";
 import { DEFAULT_MEMORY_PALETTE } from "./memory-palette.js";
 import { monitors } from "../core/monitors.js";
@@ -306,6 +307,7 @@ export interface InputControl {
   readonly userInbox?: UserInbox;
   showQueue?(): void;
   queueQuestion?(title: string, options?: readonly string[], signal?: AbortSignal): Promise<string | null>;
+  submitExternal?(line: string, immediate?: boolean): boolean;
   restoreQueue?(): void;
   acceptQueuedMessage?(id: string): string | undefined;
   pauseQueuedMessages?(): void;
@@ -1963,7 +1965,7 @@ async function runTeamReviewer(
   gobidgroup.loadPlan(sdir, sid);
 }
 
-export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
+export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
   | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth">>;
 
@@ -2515,7 +2517,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ctl.pauseQueuedMessages?.();
         stopDot();
         flushText("final");
-        closeAssistant(isUserInterruption(event.message) || ctl.setRoomStatus && runtimeFailure(event.message).resumable ? "completed" : "error");
+        closeAssistant(isUserInterruption(event.message) || incompletePlanTasks(event.message).length || ctl.setRoomStatus && runtimeFailure(event.message).resumable ? "completed" : "error");
         for (const card of commandCards.values()) {
           if (!ctl.getLogLine || ctl.getLogLine(card.index) === card.header) ctl.setLogLine?.(card.index, commandHeader(card.firstRow, "stopped", theme, card.columns));
         }
@@ -2524,6 +2526,13 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         for (const [id, call] of calls) if (call.name === "bash_output") ctl.clearBackgroundRead?.(id);
         if (isUserInterruption(event.message)) {
           if (!ctl.handlesInterruptionNotice) writeWarning(tr("Interrotto · puoi inviare un nuovo messaggio per continuare.", "Interrupted · send a new message to continue."));
+        } else if (!replay && ctl.queueQuestion && ctl.submitExternal && incompletePlanTasks(event.message).length) {
+          const tasks = incompletePlanTasks(event.message), question = incompletePlanQuestion(tasks);
+          writeWarning(question.title);
+          void ctl.queueQuestion(question.title, question.options).then(answer => {
+            const prompt = incompletePlanPrompt(answer, tasks);
+            if (prompt) ctl.submitExternal?.(prompt);
+          }, () => {});
         } else {
           const recovery = authenticationRecovery(event.providerId, event.message);
           writeNotice(recovery ? authRecoveryNotice(recovery) : `${tr("Errore", "Error")}: ${runtimeError(event.message)}`, true);
