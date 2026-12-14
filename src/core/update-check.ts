@@ -1,6 +1,6 @@
 import type { CliArgs } from "./cli-args.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
-import { fetchSignedRelease } from "./signed-release.js";
+import { fetchSignedRelease, type ReleaseTrust } from "./signed-release.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -102,11 +102,11 @@ export async function checkForTalosUpdate(options: {
   readonly fetch?: typeof fetch;
   readonly run?: UpdateRunner;
   readonly source?: UpdateSource;
-}): Promise<TalosUpdate | null> {
+} & ReleaseTrust): Promise<TalosUpdate | null> {
   if (!parseUpdateVersion(options.currentVersion)) return null;
   if (options.source === "gobidgroup" || options.source === "npm") {
     try {
-      const release = await fetchSignedRelease("latest", { fetch: options.fetch, timeoutMs: options.timeoutMs ?? 2_500 });
+      const release = await fetchSignedRelease("latest", { fetch: options.fetch, timeoutMs: options.timeoutMs ?? 2_500, trustedKeys: options.trustedKeys });
       return updateFromRelease(options.currentVersion, { tag_name: `v${release.version}`, draft: false, prerelease: false });
     } catch { return null; }
   }

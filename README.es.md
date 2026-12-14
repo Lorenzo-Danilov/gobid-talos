@@ -246,6 +246,17 @@ Para el binario nativo usa `npm run build:native` en lugar de la última línea.
 
 </details>
 
+<details>
+<summary><b>Qué verifica cada instalación</b></summary>
+
+- **npm**: antes de instalar una actualización, Talos comprueba la firma del registro npm con una clave incluida en Talos y después el SHA-512 del archivo. Si alguna comprobación falla, no instala nada. La firma es del registro, no una firma de GobidGroup como editor.
+- **Instaladores de Linux y Windows**: la descarga se compara con el archivo `SHA256SUMS` de la misma release de GitHub. Detecta una descarga dañada; la autenticidad depende de HTTPS. Todavía no hay firma del editor.
+- **Desde el código**: `talos update` toma el tag de la release del repositorio oficial de GitHub y exige que esté en la rama `Production`. La autenticidad depende de HTTPS o SSH hacia GitHub; las firmas de los tags no se comprueban.
+
+Detrás de un proxy que inspecciona TLS, solo la actualización por npm conserva una comprobación que no depende de la conexión.
+
+</details>
+
 **2. Ábrelo en tu proyecto**
 
 ```bash
