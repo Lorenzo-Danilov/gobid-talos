@@ -60,6 +60,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "arch", category: "vibe", output: "navigable", mechanism: "fold", argDependent: true, longOutput: true, note: "mappa architetturale collassabile: moduli, dipendenze, cicli, entry point, hotspot" },
   { name: "theme", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker temi se senza arg; indicatore aggiornato se passato" },
   { name: "window", category: "gobidgroup", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "mostra o imposta la finestra di contesto; salvata nella configurazione globale" },
+  { name: "verbosity", category: "sistema", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "imposta o fa ruotare il livello di dettaglio della chat (low/medium/high); salvato nella configurazione globale" },
   { name: "autocompact", category: "gobidgroup", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "mostra o imposta la soglia in token di autocompact e checkpoint; salvata nella configurazione globale" },
   { name: "compact", category: "gobidgroup", output: "transient", mechanism: "notice", argDependent: false, longOutput: false, note: "stream di progresso compattazione, poche righe" },
   { name: "todo", category: "attivita", output: "navigable", mechanism: "multi-level-picker", argDependent: false, longOutput: true, note: "lista dei gruppi e delle attività con stato; fallback testo se non TTY" },

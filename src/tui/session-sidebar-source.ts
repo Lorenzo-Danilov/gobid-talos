@@ -16,7 +16,9 @@ export interface SessionSidebarSourceDeps {
   readonly started: () => boolean;
   readonly cwd: () => string;
   readonly branch: (cwd: string) => Promise<string | null>;
-  readonly context: () => { readonly tokens: number; readonly window: number; readonly archived?: readonly { readonly tokens: number }[] } | undefined;
+  readonly context: () => { readonly tokens: number; readonly window: number; readonly archived?: readonly { readonly tokens: number }[]; readonly parts?: readonly { readonly key: string; readonly tokens: number }[] } | undefined;
+  readonly compaction?: () => { readonly enabled: boolean; readonly requested: number; readonly at: number | null };
+  readonly schedule?: (callback: () => void, ms: number) => void;
   readonly cost: () => number;
   readonly mcp: () => readonly SidebarMcpRuntime[];
   readonly groups: () => readonly ActivityGroup[];
@@ -26,6 +28,7 @@ export interface SessionSidebarSourceDeps {
 }
 
 const CONTEXT_TTL_MS = 1000;
+const CONTEXT_DETAILS_MS = 60_000;
 const BRANCH_TTL_MS = 5000;
 
 export function mcpSidebarState(runtime: SidebarMcpRuntime, name: string, enabled: boolean): SidebarMcpState {
@@ -46,7 +49,19 @@ export class SessionSidebarSource {
   private branch?: { at: number; cwd: string; value: string | null; pending: boolean };
   constructor(private readonly deps: SessionSidebarSourceDeps) {}
 
+  private contextDetailsUntil = 0;
+
   toggle(section: string): boolean {
+    if (section === "context") {
+      const open = this.contextDetailsUntil <= this.now();
+      this.contextDetailsUntil = open ? this.now() + CONTEXT_DETAILS_MS : 0;
+      if (open) {
+        const until = this.contextDetailsUntil;
+        const schedule = this.deps.schedule ?? ((callback: () => void, ms: number) => { setTimeout(callback, ms).unref?.(); });
+        schedule(() => { if (this.contextDetailsUntil === until) { this.contextDetailsUntil = 0; this.deps.refresh(); } }, CONTEXT_DETAILS_MS);
+      }
+      return true;
+    }
     if (section !== "mcp" && section !== "todo") return false;
     if (this.closed.has(section)) this.closed.delete(section); else this.closed.add(section);
     return true;
@@ -62,7 +77,8 @@ export class SessionSidebarSource {
       const reading = this.deps.context();
       const archived = (reading?.archived ?? []).reduce((sum, block) => sum + (Number.isFinite(block.tokens) && block.tokens > 0 ? block.tokens : 0), 0);
       value = reading && reading.tokens > 0
-        ? { tokens: reading.tokens, ...(reading.window > 0 ? { percent: Math.min(100, Math.round(reading.tokens / reading.window * 100)) } : {}),
+        ? { tokens: reading.tokens, ...(reading.window > 0 ? { window: reading.window, percent: Math.min(100, Math.round(reading.tokens / reading.window * 100)) } : {}),
+          ...(reading.parts ? { parts: reading.parts } : {}), ...(this.deps.compaction ? { compaction: this.deps.compaction() } : {}),
           ...(archived > 0 ? { archived: Math.round(archived) } : {}) } : undefined;
     } catch { value = undefined; }
     this.context = { at: now, value };
@@ -89,6 +105,7 @@ export class SessionSidebarSource {
     return {
       title: this.deps.title() ?? "",
       context: this.readContext(),
+      contextDetails: this.contextDetailsUntil > this.now(),
       cost: this.deps.cost(),
       mcp,
       groups: this.deps.groups(),

@@ -174,6 +174,7 @@ export interface TalosUiConfig {
   readonly showMeta: boolean;
   readonly theme: string;
   readonly pets?: boolean;
+  readonly verbosity?: "low" | "medium" | "high";
 }
 
 export interface PiConfig {
@@ -357,6 +358,10 @@ function loadProjectContext(cwd: string, contextFiles: readonly string[], env: N
   return {text:blocks.join("\n\n"),files:instructions.sources().map(file=>({...file,type:inside(cwd,file.path)?"Project":"User"}))};
 }
 
+function verbosityLevel(value: unknown): TalosUiConfig["verbosity"] {
+  return value === "low" || value === "medium" || value === "high" ? value : undefined;
+}
+
 function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
   if (!isRecord(raw)) return undefined;
   return {
@@ -370,6 +375,7 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     showMeta: bool(raw["showMeta"]),
     theme: text(raw["theme"]),
     pets: bool(raw["pets"]),
+    verbosity: verbosityLevel(raw["verbosity"]),
   };
 }
 
@@ -483,6 +489,7 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     showMeta: patch.showMeta ?? base.showMeta,
     theme: patch.theme ?? base.theme,
     pets: patch.pets ?? base.pets,
+    verbosity: patch.verbosity ?? base.verbosity,
   };
 }
 

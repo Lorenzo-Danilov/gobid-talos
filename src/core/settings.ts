@@ -12,7 +12,7 @@ export interface PersistableProvider {
 export interface PersistableSettings {
   readonly fusion?: FusionConfig | null;
   readonly model?: string;
-  readonly ui?: { readonly theme?: string };
+  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high" };
   readonly effort?: string;
   readonly fast?: boolean;
   readonly advisorModel?: string;

@@ -1,6 +1,6 @@
 import type { Harness } from "../core/bootstrap.js";
 import { buildContextLedger, type ContextLedger } from "../core/context-ledger.js";
-import { contextWindowFor, estimateMessagesTokens } from "../core/compaction.js";
+import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens } from "../core/compaction.js";
 import { applyToolResultDemotion, planToolResultDemotion, toolIndexPolicy,
   applyMediaEviction, mediaBudgetPolicy, planMediaEviction } from "../core/tool-result-index.js";
 import { ToolOutputStore } from "../core/tool-result-store.js";
@@ -13,7 +13,26 @@ export interface ContextArchiveBlock {
   readonly tokens: number;
   readonly at: number;
 }
+export type ContextPartKey = "messages" | "tools" | "mcp" | "system";
+export interface ContextPart {
+  readonly key: ContextPartKey;
+  readonly tokens: number;
+}
+
+export function contextParts(slices: readonly { readonly key: string; readonly tokens: number }[], mcpTokens: number): readonly ContextPart[] {
+  const sum = (test: (key: string) => boolean): number => slices.reduce((total, slice) => total + (test(slice.key) ? slice.tokens : 0), 0);
+  const toolTokens = sum(key => key === "tools");
+  const mcp = Math.min(toolTokens, Math.max(0, mcpTokens));
+  return [
+    { key: "messages" as const, tokens: sum(key => key.startsWith("history-")) },
+    { key: "tools" as const, tokens: toolTokens - mcp },
+    { key: "mcp" as const, tokens: mcp },
+    { key: "system" as const, tokens: sum(key => key !== "tools" && !key.startsWith("history-")) },
+  ];
+}
+
 export interface ContextReading {
+  readonly parts?: readonly ContextPart[];
   readonly tokens: number;
   readonly window: number;
   readonly archived: readonly ContextArchiveBlock[];
@@ -64,7 +83,9 @@ export class ContextMeter {
     const last = this.observed;
     if (!last || last.session !== source.session || last.model !== source.config.model
       || last.system !== source.config.system || last.window !== base.window) return base;
-    return { ...base, tokens: Math.max(0, base.tokens + last.offset) };
+    const tokens = Math.max(0, base.tokens + last.offset);
+    const parts = base.parts?.map(part => part.key === "messages" ? { ...part, tokens: Math.max(0, part.tokens + last.offset) } : part);
+    return { ...base, tokens, ...(parts ? { parts } : {}) };
   }
 
   private baseline(source: ContextSource): ContextReading {
@@ -96,7 +117,8 @@ export class ContextMeter {
         sum + (part.type === "tool_result" ? demoted.get(part.callId) ?? 0 : 0), 0);
       if (tokens > 0) archived.push({ tokens, at: node.ts });
     }
-    const reading = { tokens: ledger.tokens, window: ledger.window, archived, nodes: session.nodeCount,
+    const parts = contextParts(ledger.slices, estimateToolDefinitionTokens(defs.filter(def => def.name.startsWith("mcp__"))));
+    const reading = { parts, tokens: ledger.tokens, window: ledger.window, archived, nodes: session.nodeCount,
       ...(config.compaction.enabled ? { workingTarget: limits.active, autoCompactAt: autoCompactThreshold(contextPolicy(env), limits),
         ...(config.compaction.perRoom && contextPolicy(env).roomCompaction !== "never" ? { checkpointAt: limits.checkpoint } : {}),
       } : {}),

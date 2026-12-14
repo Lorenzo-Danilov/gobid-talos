@@ -76,11 +76,11 @@ test("la fonte dati legge stati MCP, posizione e cambia sezione con un clic", as
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(refreshed, 1);
   assert.equal(source.data().location, "/srv/app:develop");
-  assert.deepEqual(source.data().context, { tokens: 100, percent: 10 });
+  assert.deepEqual(source.data().context, { tokens: 100, window: 1000, percent: 10 });
   archived.push({ tokens: 700 }, { tokens: 300.4 });
   const later = new SessionSidebarSource({ title: () => "S", started: () => true, cwd: () => "/srv/app", branch: async () => null,
     context: () => ({ tokens: 100, window: 1000, archived }), cost: () => 0, mcp: () => [], groups: () => [], refresh: () => {} });
-  assert.deepEqual(later.data().context, { tokens: 100, percent: 10, archived: 1000 });
+  assert.deepEqual(later.data().context, { tokens: 100, window: 1000, percent: 10, archived: 1000 });
   assert.equal(source.rows(40, 10, theme), null, "chat nuova e vuota: niente colonna anche con MCP e contesto");
   started = true;
   assert.equal(source.toggle("mcp"), true);

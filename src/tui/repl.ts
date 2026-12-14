@@ -40,6 +40,9 @@ import { WorkflowLiveCard } from "./workflow-live.js";
 import { memoryCard, memoryCardRows, memoryLinkHref, savedMemoryHref, savedMemoryInput, writeMemoryCard, type MemoryCardSource } from "./memory-card.js";
 import { projectMemoryLibrary } from "./memory-modal.js";
 import { currentActivityGroups } from "./activity-focus.js";
+import { McpOverviewScreen, mcpOverviewEntries } from "./mcp-overview.js";
+import { CompactionModalScreen } from "./compaction-modal.js";
+import { DEFAULT_VERBOSITY, nextVerbosity, parseVerbosity, verbosityLabel } from "./transcript-verbosity.js";
 import { DEFAULT_MEMORY_PALETTE } from "./memory-palette.js";
 import { monitors } from "../core/monitors.js";
 import { showContextDetails } from "./context-details.js";
@@ -873,6 +876,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       cwd: () => harness.config.cwd,
       branch: cwd => currentBranch(cwd),
       context: () => stats.context?.read(harness),
+      compaction: () => { const s = contextSettingsSummary(harness.config, harness.env); return { enabled: s.enabled, requested: s.requested, at: s.autoCompactAt }; },
       cost: () => costTracker.snapshot(harness.config.model).totalCost,
       mcp: () => [harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime),
       groups: () => { const groups = currentActivityGroups(activityGroups()); return activityLifecycle.visible ? groups : []; },
@@ -970,6 +974,11 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         return sessionSidebar.rows(width, height, columnTheme, tokenAnsi(spec, "rowBg", true));
       },
       onSidebarToggle: section => sessionSidebar.toggle(section),
+      verbosity: () => harness.config.ui.verbosity ?? DEFAULT_VERBOSITY,
+      createCompactionScreen: (backdrop, close, run) => new CompactionModalScreen({ backdrop, close, run, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
+        summary: () => contextSettingsSummary(harness.config, harness.env) }),
+      createMcpScreen: (backdrop, close, manage) => new McpOverviewScreen({ backdrop, close, manage, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
+        servers: () => mcpOverviewEntries([harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime), harness.tools.names()) }),
       taskSidebarFill: () => taskColumnFill(),
       onOpenActivityArchive: href => {
         try {
@@ -4065,6 +4074,21 @@ async function handleSlashCommand(
         p0: shortTokens(s.window), p1: s.windowOverride ? "" : tr(" (dal modello)", " (from the model)"), p2: shortTokens(s.usable) })
         + (s.autoCompactAt !== null ? tr(" Autocompact a {p0}.", " Auto-compact at {p0}.", { p0: shortTokens(s.autoCompactAt) }) : "")
         + (s.clamped ? tr(" La soglia /autocompact supera la finestra utile: ridotta.", " The /autocompact threshold exceeds the usable window: reduced.") : "")
+        + (saved ? "" : tr(" Non salvata nella configurazione globale.", " Not saved to the global configuration.")));
+      return null;
+    }
+    case "verbosity": {
+      const current = harness.config.ui.verbosity ?? DEFAULT_VERBOSITY;
+      const requested = args.trim();
+      const level = requested ? parseVerbosity(requested) : nextVerbosity(current);
+      if (!level) {
+        notifyStatus(ctl, tr("Valore non valido: {p0}. Usa /verbosity low, medium o high", "Invalid value: {p0}. Use /verbosity low, medium or high", { p0: requested }), true);
+        return null;
+      }
+      harness.config = { ...harness.config, ui: { ...harness.config.ui, verbosity: level } };
+      const saved = saveGlobalSettings(harness.env, { ui: { verbosity: level } });
+      ctl.refresh?.();
+      notifyStatus(ctl, tr("Dettaglio della chat: {level}", "Transcript detail: {level}", { level: verbosityLabel(level) })
         + (saved ? "" : tr(" Non salvata nella configurazione globale.", " Not saved to the global configuration.")));
       return null;
     }
