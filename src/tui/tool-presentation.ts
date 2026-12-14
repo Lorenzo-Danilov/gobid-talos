@@ -69,6 +69,7 @@ export function toolLabel(name: string): string {
     gobidgroup_addtasks: tr("Aggiungi attività", "Add tasks"),
     gobidgroup_addrooms: tr("Aggiungi attività", "Add tasks"),
     gobidgroup_status: tr("Lista attività", "Task list"),
+    memory_save: tr("Memoria salvata", "Memory saved"), memory_read: tr("Memoria letta", "Memory read"), memory_delete: tr("Memoria eliminata", "Memory deleted"),
   };
   return labels[name] ?? name;
 }
@@ -110,6 +111,7 @@ export function toolArg(call: ToolCallPart): string {
     } catch { return truncate(oneLine(url), 80); }
   }
   if (call.name === "model_complete") return modelCompleteArg(call.input);
+  if (call.name === "memory_save" || call.name === "memory_delete" || call.name === "memory_read") return truncate(oneLine(String(call.input["title"] ?? call.input["name"] ?? call.input["query"] ?? "")), 80);
   const readable = readableToolArg(call);
   if (readable !== null) return readable;
   if (call.name === "run_program") {

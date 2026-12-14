@@ -147,8 +147,8 @@ export async function runFusionTurn(
   turnDeps = { ...turnDeps, confirm: gatedConfirm(deps.confirm, fusion.gate, decideAction, recordGate) };
   if (deps.ask) {
     const ask = deps.ask;
-    turnDeps = { ...turnDeps, ask: async (question, options, askSignal) => {
-      if (!options?.includes(COMPUTER_USE_CONSENT)) return ask(question, options, askSignal);
+    turnDeps = { ...turnDeps, ask: async (question, options, askSignal, request) => {
+      if (!options?.includes(COMPUTER_USE_CONSENT)) return ask(question, options, askSignal, request);
       const decision = await decideAction("computer_use", `Read the screen and control mouse and keyboard for this session. ${question}`, askSignal);
       recordGate("computer_use", decision);
       if (decision.verdict === "deny") return options.find(option => option !== COMPUTER_USE_CONSENT) ?? null;

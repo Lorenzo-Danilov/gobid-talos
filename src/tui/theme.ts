@@ -353,6 +353,13 @@ function hexToRgb(hex: string): readonly [number, number, number] | null {
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
 }
 
+export function colorRgb(spec: ThemeSpec, value: string | number | undefined, depth = 0): readonly [number, number, number] | null {
+  if (typeof value !== "string" || depth > 8) return null;
+  const raw = value.trim();
+  if (raw.startsWith("#")) return hexToRgb(raw);
+  return colorRgb(spec, spec.vars[raw], depth + 1);
+}
+
 export function ansiFor(spec: ThemeSpec, value: string | number, background = false): string {
   if (typeof value === "number") {
     return Number.isInteger(value) && value >= 0 && value <= 255

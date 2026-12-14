@@ -7,7 +7,8 @@ import { isAbsolute, resolve } from "node:path";
 import { wrapInline } from "./markdown-inline.js";
 import { isFileReference } from "./file-references.js";
 import { isTableSeparator, renderTable, tableCells } from "./markdown-table.js";
-import { terminalWidth, wrapText } from "./terminal-text.js";
+import { plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { highlightCode } from "./code-highlight.js";
 import { renderMermaidTerminal, renderMermaidTree } from "../mermaid/index.js";
 import { tr } from "./i18n.js";
 
@@ -155,12 +156,17 @@ function renderCodeBlock(lines: readonly string[], lang: string, opts: MarkdownR
   }
   const width = opts.width;
   const body = lines.length ? lines : [""];
-  return [
+  const panel = opts.theme.codeBlock;
+  const paint = opts.theme.codeToken;
+  const rows = [
     ...(lang && lang !== "text" ? [opts.theme.dark(lang)] : []),
     ...body.flatMap(line => shell
       ? wrapStyledLine(highlightCommand(line || " ",opts.theme),Math.max(1,width))
-      : wrapPlain(line || " ", Math.max(8, width)).map(part=>opts.theme.silver(part))),
+      : paint ? wrapStyledLine(highlightCode(line || " ", lang, paint), Math.max(8, width))
+        : wrapPlain(line || " ", Math.max(8, width)).map(part=>opts.theme.silver(part))),
   ];
+  if (!panel) return rows;
+  return rows.map(row => panel(row + " ".repeat(Math.max(0, width - terminalWidth(plainText(row))))));
 }
 
 function mermaidPending(lines: readonly string[], opts: MarkdownRenderOptions): readonly string[] {

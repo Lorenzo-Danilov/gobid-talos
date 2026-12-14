@@ -3,6 +3,8 @@ export const WORKFLOW_TRANSLATIONS: readonly (readonly [string, string, string])
   ["skipped", "omitido", "übersprungen"],
   ["interrupted", "interrumpido", "unterbrochen"],
   ["{done}/{total} steps", "{done}/{total} pasos", "{done}/{total} Schritte"],
+  ["… {count} earlier steps", "… {count} pasos anteriores", "… {count} vorherige Schritte"],
+  ["… {count} more steps", "… {count} pasos más", "… {count} weitere Schritte"],
   ["failed: {step}", "falló: {step}", "fehlgeschlagen: {step}"],
   ["{count} steps", "{count} pasos", "{count} Schritte"],
   ["never run", "nunca ejecutado", "nie ausgeführt"],

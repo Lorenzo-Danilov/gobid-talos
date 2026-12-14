@@ -93,7 +93,7 @@ test("registry installs discover public npm releases without sending GitHub cred
   const integrity = "sha512-" + createHash("sha512").update("fixture").digest("base64");
   const key = { keyid: "fixture", keytype: "ecdsa-sha2-nistp256", scheme: "ecdsa-sha2-nistp256", expires: null,
     key: pair.publicKey.export({ type: "spki", format: "der" }).toString("base64") };
-  const update = await checkForTalosUpdate({ source: "npm", currentVersion: "0.1.0", env: { GH_TOKEN: "must-not-leak" }, cwd: ".",
+  const update = await checkForTalosUpdate({ source: "npm", currentVersion: "0.1.0", env: { GH_TOKEN: "must-not-leak" }, cwd: ".", trustedKeys: [key],
     fetch: (async (url, init) => {
       assert.equal(new Headers(init?.headers).has("Authorization"), false);
       if (url === "https://registry.npmjs.org/-/npm/v1/keys") return Response.json({ keys: [key] });

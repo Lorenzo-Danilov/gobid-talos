@@ -131,6 +131,8 @@ function isWithin(root: string, target: string): boolean {
   return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
 }
 
+export class OutsideFsRootsError extends Error {}
+
 export async function safePath(cwd: string, raw: string, fsRoots?: readonly string[], policy?: HostFilePolicy, mode: "read" | "write" = "read"): Promise<string> {
   const p = normalizeFsPath(expandHomePath(raw));
   const abs = resolve(isAbsolute(p) ? p : resolve(cwd, p));
@@ -149,7 +151,7 @@ export async function safePath(cwd: string, raw: string, fsRoots?: readonly stri
   const hint = perTurn
     ? "La cartella deve essere autorizzata dall'host per questo turno."
     : "Confinamento CLI attivo: configura TALOS_EXTRA_ROOTS o disattiva TALOS_CONFINE_FS.";
-  throw new Error(`percorso fuori dalle radici consentite: ${p}. ${hint}`);
+  throw new OutsideFsRootsError(`percorso fuori dalle radici consentite: ${p}. ${hint}`);
 }
 
 export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" | "write" = "read"): Promise<string> {
@@ -158,7 +160,15 @@ export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" |
   revalidate();
   await ctx.ensureFsAccess?.(absolute, mode, ctx.signal, revalidate);
   revalidate();
-  return safePath(ctx.cwd, raw, ctx.currentFsRoots ? ctx.currentFsRoots() : ctx.fsRoots, ctx.filePolicy, mode);
+  const roots = (): readonly string[] | undefined => ctx.currentFsRoots ? ctx.currentFsRoots() : ctx.fsRoots;
+  try {
+    return await safePath(ctx.cwd, raw, roots(), ctx.filePolicy, mode);
+  } catch (error) {
+    if (!(error instanceof OutsideFsRootsError) || !ctx.ensureFsAccess) throw error;
+    await ctx.ensureFsAccess(absolute, mode, ctx.signal, revalidate, true);
+    revalidate();
+    return safePath(ctx.cwd, raw, roots(), ctx.filePolicy, mode);
+  }
 }
 
 function toolError(output: string): ToolHandlerOutput {

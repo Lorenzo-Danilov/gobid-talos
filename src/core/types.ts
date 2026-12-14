@@ -131,7 +131,7 @@ export interface ToolContext {
   readonly recordCommandOutput?: (plugin: string, text: string) => void | Promise<void>;
   readonly readSettings?: (input: Record<string, unknown>) => Readonly<Record<string, unknown>>;
   readonly extensionContextFactory?: (signal: AbortSignal) => ToolContext;
-  readonly ensureFsAccess?: (path: string, mode: "read" | "write", signal: AbortSignal, revalidate: () => void) => Promise<void>;
+  readonly ensureFsAccess?: (path: string, mode: "read" | "write", signal: AbortSignal, revalidate: () => void, outsideRoots?: boolean) => Promise<void>;
   readonly authorizeShellCwd?: (path: string) => Promise<void>;
   readonly currentFsRoots?: () => readonly string[] | undefined;
   readonly currentToolCall?: () => ToolCallPart;
@@ -160,7 +160,7 @@ export interface ToolContext {
   readonly waitInterrupted?: () => boolean;
   readonly fileCoordination?: FileCoordinationContext;
   readonly confirm: (action: string, detail: string, signal?: AbortSignal, origin?: ConfirmOrigin) => Promise<boolean>;
-  readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal) => Promise<string | null>;
+  readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: (request:{name?:string;reason?:string},signal:AbortSignal)=>Promise<{status:"saved"|"cancelled"|"unavailable";name?:string}>;
   readonly askLater?: (question: string, options?: readonly string[]) => void;
   readonly spawnKingdom?: SpawnKingdom;

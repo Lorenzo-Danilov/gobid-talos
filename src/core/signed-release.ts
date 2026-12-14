@@ -2,6 +2,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NPM_REGISTRY_KEYS, pinnedRegistryKey, type RegistryKey } from "./npm-registry-keys.js";
 
 export const TALOS_DOWNLOAD_ORIGIN = "https://gobidgroup.com";
 export const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -15,7 +16,9 @@ export function stableVersion(value: unknown): value is string {
   return typeof value === "string" && value.length <= 40 && STABLE_VERSION.exec(value)?.[0] === value;
 }
 
-export function verifyRelease(bytes: Uint8Array, registryKeys: unknown, options: { now?: number; version?: string } = {}): SignedRelease {
+export interface ReleaseTrust { readonly trustedKeys?: readonly RegistryKey[] }
+
+export function verifyRelease(bytes: Uint8Array, registryKeys: unknown, options: { now?: number; version?: string } & ReleaseTrust = {}): SignedRelease {
   if (bytes.length > 64 * 1024) throw new Error("Release metadata is too large.");
   const data = JSON.parse(Buffer.from(bytes).toString("utf8"));
   if (!data || data.name !== "gobidgroup-talos" || !stableVersion(data.version)
@@ -24,13 +27,16 @@ export function verifyRelease(bytes: Uint8Array, registryKeys: unknown, options:
     || data.dist.integrity.length !== 95 || !Array.isArray(data.dist.signatures) || data.dist.signatures.length > 10) throw new Error("Invalid npm release signature.");
   const keys = (registryKeys as { keys?: unknown } | null)?.keys;
   if (!Array.isArray(keys) || keys.length > 30) throw new Error("Invalid npm signing keys.");
+  const now = options.now ?? Date.now();
+  const pinned = options.trustedKeys ?? NPM_REGISTRY_KEYS;
   const payload = Buffer.from(`${data.name}@${data.version}:${data.dist.integrity}`);
   for (const signature of data.dist.signatures) {
     if (typeof signature?.sig !== "string" || signature.sig.length > 256 || typeof signature.keyid !== "string") continue;
     for (const trusted of keys) {
       if (!trusted || trusted.keyid !== signature.keyid || trusted.keytype !== "ecdsa-sha2-nistp256"
         || trusted.scheme !== "ecdsa-sha2-nistp256" || typeof trusted.key !== "string" || trusted.key.length > 512
-        || (trusted.expires !== null && !(Date.parse(trusted.expires) > (options.now ?? Date.now())))) continue;
+        || (trusted.expires !== null && !(Date.parse(trusted.expires) > now))
+        || !pinnedRegistryKey(trusted, pinned, now)) continue;
       try {
         const key = createPublicKey({ key: Buffer.from(trusted.key, "base64"), format: "der", type: "spki" });
         if (key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1"
@@ -70,16 +76,16 @@ export async function fetchReleaseBytes(url: string, limit: number, options: { f
   } finally { clearTimeout(timer); }
 }
 
-export async function fetchSignedRelease(version = "latest", options: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<SignedRelease> {
+export async function fetchSignedRelease(version = "latest", options: { fetch?: typeof fetch; timeoutMs?: number } & ReleaseTrust = {}): Promise<SignedRelease> {
   if (version !== "latest" && !stableVersion(version)) throw new Error("Invalid Talos version.");
   const [metadata, keys] = await Promise.all([
     fetchReleaseBytes(`https://registry.npmjs.org/gobidgroup-talos/${version}`, 64 * 1024, options),
     fetchReleaseBytes("https://registry.npmjs.org/-/npm/v1/keys", 64 * 1024, options),
   ]);
-  return verifyRelease(metadata, JSON.parse(keys.toString("utf8")), version === "latest" ? {} : { version });
+  return verifyRelease(metadata, JSON.parse(keys.toString("utf8")), { ...(version === "latest" ? {} : { version }), trustedKeys: options.trustedKeys });
 }
 
-export async function downloadVerifiedPackage(version: string, options: { fetch?: typeof fetch } = {}): Promise<{ path: string; dispose: () => Promise<void> }> {
+export async function downloadVerifiedPackage(version: string, options: { fetch?: typeof fetch } & ReleaseTrust = {}): Promise<{ path: string; dispose: () => Promise<void> }> {
   const release = await fetchSignedRelease(version, options);
   const filename = `gobidgroup-talos-${release.version}.tgz`;
   let bytes: Buffer;

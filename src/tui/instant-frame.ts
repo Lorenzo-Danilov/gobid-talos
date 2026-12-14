@@ -3,6 +3,17 @@ const ALT_OFF = "\x1b[?1049l";
 const PASTE_ON = "\x1b[?2004h";
 const PASTE_OFF = "\x1b[?2004l";
 const CTRL_C = 3;
+export const TITLE_SAVE = "\x1b[22;0t";
+export const TITLE_RESTORE = "\x1b]0;\x07\x1b[23;0t";
+export const STARTUP_TITLE = "Talos";
+
+let titleSaved = false;
+
+export function instantTitleSaved(): boolean { return titleSaved; }
+
+export function terminalTitleAllowed(env: NodeJS.ProcessEnv): boolean {
+  return !/^(0|false|no|off)$/i.test((env["TALOS_TERMINAL_TITLE"] ?? "").trim());
+}
 
 function baseName(path: string): string {
   const parts = path.split(/[\\/]+/).filter(Boolean);
@@ -132,7 +143,9 @@ export function paintInstantFrame(options: InstantFrameOptions = {}): boolean {
       if (chunks.length) stdin.unshift(Buffer.concat(chunks));
       if (keepScreen) return;
       try { stdin.setRawMode?.(false); } catch { }
-      write.call(stdout, PASTE_OFF + ALT_OFF);
+      const title = titleSaved ? TITLE_RESTORE : "";
+      titleSaved = false;
+      write.call(stdout, title + PASTE_OFF + ALT_OFF);
     },
   };
   try {
@@ -143,7 +156,9 @@ export function paintInstantFrame(options: InstantFrameOptions = {}): boolean {
   active = handle;
   stdin.on("data", onData);
   stdin.resume();
-  write.call(stdout, instantFrameScreen(options.cwd ?? process.cwd(), rows, columns));
+  titleSaved = terminalTitleAllowed(env);
+  const title = titleSaved ? `${TITLE_SAVE}\x1b]0;${STARTUP_TITLE}\x07` : "";
+  write.call(stdout, title + instantFrameScreen(options.cwd ?? process.cwd(), rows, columns));
   const releaseBefore = (original: WriteFunction, target: InstantFrameOutput): WriteFunction =>
     (chunk, ...rest) => {
       handle.release(false);

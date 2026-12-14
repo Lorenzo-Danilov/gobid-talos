@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.20-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.21-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -243,6 +243,17 @@ npm run install:cli
 ```
 
 Für das native Binary nimm `npm run build:native` statt der letzten Zeile.
+
+</details>
+
+<details>
+<summary><b>Was jede Installation prüft</b></summary>
+
+- **npm**: Vor einem Update prüft Talos die Signatur der npm-Registry mit einem in Talos enthaltenen Schlüssel und danach den SHA-512 des Archivs. Schlägt eine Prüfung fehl, wird nichts installiert. Die Signatur stammt von der Registry, nicht von GobidGroup als Herausgeber.
+- **Installer für Linux und Windows**: Der Download wird mit der Datei `SHA256SUMS` desselben GitHub-Release verglichen. Das erkennt einen beschädigten Download; die Echtheit hängt von HTTPS ab. Eine Herausgeber-Signatur gibt es noch nicht.
+- **Aus dem Quellcode**: `talos update` holt den Release-Tag aus dem offiziellen GitHub-Repository und verlangt, dass er auf dem Branch `Production` liegt. Die Echtheit hängt von HTTPS oder SSH zu GitHub ab; Tag-Signaturen werden nicht geprüft.
+
+Hinter einem Proxy, der TLS aufbricht, behält nur das npm-Update eine Prüfung, die nicht von der Verbindung abhängt.
 
 </details>
 

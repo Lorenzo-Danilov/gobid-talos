@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildConfig } from "../src/core/config.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { renderMarkdown } from "../src/tui/markdown.js";
+import { highlightCode } from "../src/tui/code-highlight.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
 const cfg = buildConfig({ cwd: process.cwd(), env: { TALOS_NO_GLOBAL_CONFIG: "1" } as NodeJS.ProcessEnv });
@@ -134,7 +135,7 @@ test("standalone fenced filesystem paths render as compact rows without code fra
     assert.ok(rows.every(row => terminalWidth(row) <= 24));
     assert.equal(rows.map(row => plainText(row)).join(""), path);
   }
-  const command = renderMarkdown("```sh\n/usr/bin/tool --help\ngit status\n```", { width: 50, theme }).map(row => plainText(row));
+  const command = renderMarkdown("```sh\n/usr/bin/tool --help\ngit status\n```", { width: 50, theme }).map(row => plainText(row).trimEnd());
   assert.deepEqual(command, ["sh", "/usr/bin/tool --help", "git status"]);
 });
 
@@ -217,4 +218,35 @@ test("single-line cd commands are colored and shell source cannot inject termina
  assert.ok(row.includes((theme.command??theme.danTag)("cd")));assert.doesNotMatch(plainText(row),/╭/);
  const injected=renderMarkdown('```bash\necho \x1b]8;;https://evil.test\x1b\\bad\x1b]8;;\x1b\\\n```',{width:80,theme}).join('\n');
  assert.ok(!injected.includes("https://evil.test"));
+});
+
+test("code blocks get their own background across the full width and colored syntax, and copy back as the original code", () => {
+  const rows = renderMarkdown('```json\n{\n  "tabs": true,\n  "n": 12\n}\n```', { width: 40, theme });
+  assert.deepEqual(rows.map(row => plainText(row).trimEnd()), ["json", "{", '  "tabs": true,', '  "n": 12', "}"]);
+  for (const row of rows) {
+    assert.equal(terminalWidth(row), 40);
+    assert.match(row, /\x1b\[48;2;/);
+  }
+  const joined = rows.join("\n");
+  const colors = new Set([...joined.matchAll(/\x1b\[38;2;(\d+;\d+;\d+)m/g)].map(match => match[1]));
+  assert.ok(colors.size >= 4, "keys, literals, numbers and punctuation have distinct colors");
+  const code = renderMarkdown("```ts\nconst x = await load(\"a\"); // nota\n```", { width: 60, theme });
+  assert.equal(plainText(code[1]!).trimEnd(), 'const x = await load("a"); // nota');
+  assert.match(code[1]!, /\x1b\[1m/);
+  const plain = { ...theme, codeBlock: undefined, codeToken: undefined };
+  assert.deepEqual(renderMarkdown("```\nabc\n```", { width: 20, theme: plain }).map(row => plainText(row)), ["abc"]);
+});
+
+test("the highlighter keeps every character and only treats comment markers as comments in languages that use them", () => {
+  const kinds: string[] = [];
+  const paint = (kind: string, text: string) => { kinds.push(`${kind}:${text}`); return text; };
+  for (const [line, lang] of [['{"a#b": "--x"} // c', "json"], ["x = 1  # commento", "python"], ["SELECT 1 -- c", "sql"], ["#include <a.h>", "c"]] as const) {
+    assert.equal(highlightCode(line, lang, paint), line);
+  }
+  kinds.length = 0; highlightCode("x = 1  # commento", "python", paint);
+  assert.ok(kinds.includes("comment:# commento"));
+  kinds.length = 0; highlightCode("SELECT 1 -- c", "sql", paint);
+  assert.ok(kinds.includes("comment:-- c"));
+  kinds.length = 0; highlightCode('{"a": "#b"}', "json", paint);
+  assert.deepEqual(kinds.filter(kind => !kind.startsWith("text:")), ["punctuation:{", 'property:"a"', "operator::", 'string:"#b"', "punctuation:}"]);
 });

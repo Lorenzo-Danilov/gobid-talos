@@ -21,6 +21,7 @@ import { renderLinkButtons, openLinkButton, buttonFace, detailsFace, linkDetails
 const DETAILS_LABEL = /^\s*[+−-]?\s*(?:Mostra dettagli|Nascondi dettagli|Show details|Hide details)/;
 const detailsButton = (label: string): string => label.trim();
 import { tr } from "./i18n.js";
+import { activitySummary, type TranscriptVerbosity } from "./transcript-verbosity.js";
 import { MEMORY_ACTIVITY_TOOLS, emptyMemoryActivity, recordMemoryActivity, memoryActivityTitle, type MemoryActivityCounts, isExplorationTool, toolActivityTitle, CODE_ACTIVITY_TOOLS, emptyCodeActivity, recordCodeActivity, codeActivityTitle, type CodeActivityCounts } from "./tool-activity.js";
 import { disclosureRow } from "./disclosure.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
@@ -46,6 +47,9 @@ import { renderCompactionStatus, shimmerText } from "./compaction-status.js";
 import { composeUnderlay } from "./underlay-composite.js";
 import { markSecretPlaceholders } from "./secret-mark.js";
 import { reflowStyledLine } from "./reflow-line.js";
+import { TerminalTitle, terminalTitleEnabled, type TitleContext } from "./terminal-title.js";
+import { instantTitleSaved } from "./instant-frame.js";
+import { DETAIL_HREF, DetailModalScreen, detailEntry } from "./detail-modal.js";
 
 
 export interface BottomInputHandlers {
@@ -62,6 +66,9 @@ export interface BottomInputHandlers {
   readonly nativeScroll?: boolean;
   readonly review?: ReviewStore;
   readonly createProcessScreen?: (id?: string) => TerminalScreen;
+  readonly createMcpScreen?: (backdrop: readonly string[], close: () => void, manage: (server?: string) => void) => TerminalScreen;
+  readonly verbosity?: () => TranscriptVerbosity;
+  readonly createCompactionScreen?: (backdrop: readonly string[], close: () => void, run: (command: string) => void) => TerminalScreen;
   readonly backgroundButtons?: () => readonly { id: string; label: string; status?: string }[];
   readonly onOpenActivityArchive?: (href: string) => void;
   readonly activityButton?: () => string | null;
@@ -83,12 +90,14 @@ export interface BottomInputHandlers {
   readonly commandStyle?: (s: string) => string;
   readonly rowStripe?: (s: string, index: number) => string;
   readonly operationRow?: (state: string, label: string, width: number, old?: boolean, trailing?: string) => string;
+  readonly toolCardRows?: (callId: string, name: string, input: Readonly<Record<string, unknown>>, columns: number) => readonly string[] | undefined;
   readonly buttonPalette?: () => ButtonPalette;
   readonly statusMetric?: (kind: "time" | "tokens" | "key", s: string) => string;
   readonly statusSpinner?: (frame: number, columns: number) => string;
   readonly copySelection?: (text: string) => Promise<boolean>;
   readonly abovePrompt?: {graphics?():readonly TerminalImage[];frame(columns:number,rows:number,focused:boolean,working:boolean,view?:{agentId?:string}):readonly string[];readonly visible:boolean;readonly capturesPointer?:boolean;key(text:string,key:KeyInfo):"close"|void;pointer(x:number,y:number,press:boolean):boolean;pointerEvent?(x:number,y:number,event:ScreenPointer):boolean;scroll(delta:number):void;paste(text:string):void;toggle():void};
   readonly footerLines: () => readonly string[];
+  readonly titleContext?: () => TitleContext;
   readonly belowInputLines?: () => readonly string[];
   readonly currentModel?: () => string;
   readonly limitWarningStyle?: (s: string) => string;
@@ -385,11 +394,15 @@ export class BottomInput {
   private tokensCache = 0;
   private tokensOut = 0;
   private frame = 0;
+  private readonly title = new TerminalTitle(text => stdout.write(text), terminalTitleEnabled(process.env, Boolean(stdout.isTTY)), instantTitleSaved());
   private readonly textSelection = new TextSelection();
   private readonly toolRegions: { start: number; end: number; callId: string }[] = [];
   private readonly expandedTools = new Set<string>();
   private readonly runButtons = new Map<number, readonly string[]>();
   private readonly runOfCall = new Map<string, readonly string[]>();
+  private readonly runSummaries = new Map<number, string>();
+  private readonly openRuns = new Set<string>();
+  private renderedVerbosity: TranscriptVerbosity | undefined;
   private readonly transcriptRows = new Map<number, ScrollbackLine>();
   private selectionEntry?: ScrollbackLine;
   private lastTextClick?: { x: number; y: number; at: number };
@@ -642,6 +655,7 @@ export class BottomInput {
     this.h.onReady?.();
     this.renderCoalescer.enabled = true;
     this.render(true);
+    this.updateTitle();
     return new Promise<void>((resolve) => { this.quitResolve = resolve; });
   }
 
@@ -839,6 +853,14 @@ export class BottomInput {
       this.spinnerTimer = undefined;
     }
     if (this.active) this.renderOutput();
+    this.updateTitle();
+  }
+
+  private updateTitle(): void {
+    if (!this.active) return;
+    let context: TitleContext = {};
+    try { context = this.h.titleContext?.() ?? {}; } catch { }
+    this.title.update({ ...context, busy: this.running || this.statusLabel !== null, waiting: Boolean(this.modal || this.questions.count) });
   }
 
   setCompacting(active: boolean, reason?: CompactionReason): void {
@@ -918,6 +940,7 @@ export class BottomInput {
     if (this.statusTool === name) return;
     this.statusTool = name;
     if (this.active && this.statusLabel !== null) this.renderOutput();
+    this.updateTitle();
   }
 
   setRoomStatus(label: string | null, state: "running" | "done" | "failed" = "running", durationMs = 3000): void {
@@ -1059,9 +1082,21 @@ export class BottomInput {
     if (this.active) this.queueScrollRender();
   }
 
+  private cardRows(callId: string, entry: ReviewEntry | undefined, columns = this.displayCols()): readonly string[] | undefined {
+    if (!entry || entry.state !== "ok" || !this.h.toolCardRows) return undefined;
+    return this.h.toolCardRows(callId, entry.tool ?? "", entry.input ?? {}, columns);
+  }
+
   private clickTranscript(entry: ScrollbackLine): void {
     const button = this.runButtons.get(entry.id);
     if (button) { this.toggleRun(button); return; }
+    const summary = this.runSummaries.get(entry.id);
+    if (summary !== undefined) {
+      const calls = this.runOfCall.get(summary) ?? [];
+      if (this.openRuns.has(summary) || calls.some(id => this.expandedTools.has(id))) { this.openRuns.delete(summary); for (const id of calls) this.expandedTools.delete(id); }
+      else this.openRuns.add(summary);
+      this.touchLog(); this.render(); return;
+    }
     if (entry.through !== undefined) {
       const fold = this.folds.find(f => this.logIds[f.start] === entry.id);
       if (fold) { this.toggleFold(fold.id); return; }
@@ -1203,6 +1238,8 @@ export class BottomInput {
   }
 
   private renderedLog(): readonly string[] {
+    const verbosity = this.h.verbosity?.() ?? "medium";
+    if (this.renderedVerbosity !== verbosity) { this.renderedVerbosity = verbosity; this.renderedLogRevision = -1; }
     if (this.renderedLogRevision === this.logRevision) return this.renderedLogCache;
     const active = this.folds.filter((f) => !f.expanded).sort((a, b) => a.start - b.start);
     if (!active.length && !this.folds.some(f => f.expanded) && !this.expandedTools.size && !this.toolRegions.length) {
@@ -1242,13 +1279,13 @@ export class BottomInput {
       if (blank(text) && out.length && blank(out[out.length - 1]!)) return;
       out.push(text); entries.push({ text, id, ...(through === undefined ? {} : { through }) });
     };
-    this.runButtons.clear(); this.runOfCall.clear();
+    this.runButtons.clear(); this.runOfCall.clear(); this.runSummaries.clear();
     const runOf = new Map<number, number[]>(), runGap = new Set<number>();
     {
       const groupOf = (index: number) => this.folds.find(fold => fold.expanded && index >= fold.start && index < fold.end)?.id;
-      const order = [...headers.keys()].filter(index => compactCard(this.h.review?.toolEntry(headers.get(index)!))).sort((a, b) => a - b);
+      const order = [...headers.keys()].filter(index => { const entry = this.h.review?.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
       let run: number[] = [];
-      const close = () => { if (run.length > 1) for (const index of run) runOf.set(index, run); run = []; };
+      const close = () => { if (run.length > 1 && verbosity !== "high") for (const index of run) runOf.set(index, run); run = []; };
       for (const index of order) {
         const last = run.at(-1);
         const gap: number[] = [];
@@ -1267,6 +1304,15 @@ export class BottomInput {
         for (const id of ids) this.runOfCall.set(id, ids);
       }
     }
+    const activityLabel = (start: number, end: number): string => {
+      const items = [...headers].filter(([index]) => index >= start && index < end).flatMap(([, callId]) => {
+        const item = this.h.review?.toolEntry(callId);
+        return item ? [{ tool: item.tool ?? "", input: item.input ?? {}, state: item.state }] : [];
+      });
+      const summary = activitySummary(items);
+      return summary.label + (summary.failed ? " · " + tr("{count} con errore", "{count} failed", { count: summary.failed }) : "")
+        + (summary.active ? " · " + tr("in corso", "running") + "…" : "");
+    };
     let latestPrompt = -1;
     for (let index = this.log.length - 1; index >= 0; index--) {
       const text = this.log[index] ?? "";
@@ -1280,7 +1326,8 @@ export class BottomInput {
     while (i < this.log.length) {
       let f = active[fi];
       while (f && f.start < i) { fi++; f = active[fi]; }
-      if (f && i === f.start) {
+      const openedByLevel = !!f && verbosity === "high" && [...headers.keys()].some(index => index >= f!.start && index < (f!.open ? this.log.length : f!.end));
+      if (f && i === f.start && !openedByLevel) {
         const end = f.open ? this.log.length : f.end;
         if (end > f.start) {
           const id = this.logIds[i]!;
@@ -1288,6 +1335,11 @@ export class BottomInput {
           const calls = [...headers].filter(([index]) => index >= i && index < end);
           if (!calls.length && PROMPT_ATTACHMENT_ROW.test(plainText(f.summary))) {
             append(fitLine(f.summary + " " + detailsFace(detailsButton("+ Show details"), this.h.buttonPalette?.()), this.displayCols() - 1), id, through);
+            i = end; fi++; continue;
+          }
+          if (verbosity === "low" && calls.length > 1) {
+            append(muted(" " + fitLine("+ " + activityLabel(i, end), Math.max(1, this.displayCols() - 3))), id, through);
+            append("", id);
             i = end; fi++; continue;
           }
           const single = calls.length === 1 && !!this.h.operationRow && !DETAILS_LABEL.test(plainText(f.summary));
@@ -1314,7 +1366,10 @@ export class BottomInput {
         }
       }
       const group = this.folds.find(fold => fold.expanded && i >= fold.start && i < fold.end);
-      if (group?.start === i) append(PROMPT_ATTACHMENT_ROW.test(plainText(group.summary))
+      const lowGroup = group?.start === i && verbosity === "low" && [...headers.keys()].filter(index => index >= group.start && index < group.end).length > 1;
+      if (lowGroup) append(muted(" " + fitLine("− " + activityLabel(group!.start, group!.end), Math.max(1, this.displayCols() - 3))),
+        this.logIds[i]!, this.logIds[Math.min(group!.end, this.log.length) - 1]!);
+      else if (group?.start === i) append(PROMPT_ATTACHMENT_ROW.test(plainText(group.summary))
         ? fitLine(group.summary + " " + detailsFace(detailsButton("− Hide details"), this.h.buttonPalette?.()), this.displayCols() - 1)
         : disclosureRow(group.summary, this.displayCols() - 1, true, accent),
         this.logIds[i]!, this.logIds[Math.min(group.end, this.log.length) - 1]!);
@@ -1346,10 +1401,27 @@ export class BottomInput {
         const op = Boolean(this.h.operationRow);
         const firstOfRun = runOf.get(i)?.[0] ?? i;
         if (!group && firstOfRun === i && out.length && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
+        const lowRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
+        const runKey = lowRun ? headers.get(lowRun[0]!)! : "";
+        const runOpen = !lowRun || this.openRuns.has(runKey) || lowRun.some(index => this.expandedTools.has(headers.get(index)!));
+        if (lowRun && i === lowRun[0]) {
+          const summaryId = -300000 - id;
+          this.runSummaries.set(summaryId, runKey);
+          const items = lowRun.flatMap(index => { const item = this.h.review?.toolEntry(headers.get(index)!); return item ? [{ tool: item.tool ?? "", input: item.input ?? {}, state: item.state }] : []; });
+          const summary = activitySummary(items);
+          const text = (runOpen ? "− " : "+ ") + summary.label + (summary.failed ? " · " + tr("{count} con errore", "{count} failed", { count: summary.failed }) : "") + (summary.active ? " · " + tr("in corso", "running") + "…" : "");
+          append(muted(gutter + " " + fitLine(text, Math.max(1, this.displayCols() - 3 - gutter.length))), summaryId);
+          if (!runOpen && !group) append("", summaryId);
+        }
+        tool: {
+        if (!runOpen) break tool;
         append(this.h.operationRow ? muted(gutter + " ") + this.h.operationRow(this.rowState(entry), label, Math.max(1, this.displayCols() - 3 - gutter.length), i < latestPrompt)
           : position >= 0 ? this.striped(row, position) : row, id);
+        const card = this.cardRows(callId, entry, this.displayCols() - gutter.length);
         const run = runOf.get(i);
-        if (run && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
+        if (card && !expanded) {
+          for (const row of card) append(muted(gutter) + row, id);
+        } else if (run && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
           if (i === run.at(-1)) {
             const buttonId = -200000 - id;
             this.runButtons.set(buttonId, run.map(index => headers.get(index)!));
@@ -1394,12 +1466,13 @@ export class BottomInput {
           append(muted(prefix) + text + button, id);
         }
         }
+        }
       } else if (liveHeaders.has(i)) {
       } else if (!covered.has(i) && !runGap.has(i) && (!group || plainText(raw).trim())) {
         const line = i < latestPrompt ? ageCommandRow(raw) : raw;
         append(muted(gutter) + (this.sidebarActive ? line : fitLine(line, Math.max(1, this.displayCols() - gutter.length - 1))), this.logIds[i]!);
       }
-      if (group && i === group.end - 1) append(muted("     − Hide details"), this.logIds[group.start]!, this.logIds[group.end - 1]!);
+      if (group && i === group.end - 1 && !(verbosity === "low" && [...headers.keys()].filter(index => index >= group.start && index < group.end).length > 1)) append(muted("     − Hide details"), this.logIds[group.start]!, this.logIds[group.end - 1]!);
       i++;
     }
     this.renderedLogRevision = this.logRevision;
@@ -1537,6 +1610,7 @@ export class BottomInput {
     this.reportState();
     if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
     this.renderCoalescer.measure(() => this.renderFrame(force));
+    this.updateTitle();
   }
 
   private renderFrame(force: boolean): void {
@@ -2599,6 +2673,22 @@ export class BottomInput {
         }
         if (link.href.startsWith("talos-activities:")) { this.h.onOpenActivityArchive?.(link.href); return; }
         if (link.href === "talos-tasks:open") { this.h.onShowPlan?.(); return; }
+        if (link.href === "talos-mcp:open" && this.h.createMcpScreen) {
+          this.textSelection.clear(); this.selectionEntry = undefined;
+          let screen: TerminalScreen | undefined;
+          const close = () => { if (screen) this.dismissScreen(screen); };
+          screen = this.h.createMcpScreen(this.paintedRows, close, server => { close(); this.dispatch(server ? `/mcp ${server}` : "/mcp"); });
+          this.showScreen(screen);
+          return;
+        }
+        if (link.href === "talos-context:compaction" && this.h.createCompactionScreen) {
+          this.textSelection.clear(); this.selectionEntry = undefined;
+          let screen: TerminalScreen | undefined;
+          const close = () => { if (screen) this.dismissScreen(screen); };
+          screen = this.h.createCompactionScreen(this.paintedRows, close, command => { close(); this.dispatch(command); });
+          this.showScreen(screen);
+          return;
+        }
         if (link.href.startsWith("talos-sidebar:toggle:")) { if (this.h.onSidebarToggle?.(link.href.slice("talos-sidebar:toggle:".length))) this.render(); return; }
         if (link.href.startsWith("talos-tasks:open:")) { this.h.onShowPlan?.(decodeURIComponent(link.href.slice("talos-tasks:open:".length))); return; }
         if (link.href === "talos-error:details") { this.showReview("errors"); return; }
@@ -2618,6 +2708,16 @@ export class BottomInput {
         if (link.href === DETAILS_LINK) {
           const entry = this.transcriptRows.get(y);
           if (entry) { this.textSelection.clear(); this.selectionEntry = undefined; this.clickTranscript(entry); }
+          return;
+        }
+        if (link.href.startsWith(DETAIL_HREF)) {
+          const entry = detailEntry(link.href);
+          if (entry) {
+            this.textSelection.clear(); this.selectionEntry = undefined;
+            let screen: TerminalScreen | undefined;
+            screen = entry.screen ? entry.screen(this.paintedRows, () => { if (screen) this.dismissScreen(screen); }) : new DetailModalScreen(entry, this.paintedRows);
+            this.showScreen(screen);
+          }
           return;
         }
         if (link.href === "talos-process:detach") { this.h.onBackground?.(); return; }
@@ -2659,8 +2759,9 @@ export class BottomInput {
       const previous = this.lastTextClick;
       const doubleClick = !isControl && previous && Date.now() - previous.at <= 400 && previous.y === y && Math.abs(previous.x - x) <= 1;
       this.lastTextClick = isControl || doubleClick ? undefined : { x, y, at: Date.now() };
-      if (doubleClick && this.textSelection.selectWord(x, y, this.paintedRows)) this.render();
-      else this.textSelection.begin(x, y, this.paintedRows);
+      const columns = this.sidebarActive ? this.displayCols() : Infinity;
+      if (doubleClick && this.textSelection.selectWord(x, y, this.paintedRows, columns)) this.render();
+      else this.textSelection.begin(x, y, this.paintedRows, columns);
       return;
     }
     if (this.screenVisible) {
@@ -3106,6 +3207,7 @@ export class BottomInput {
   private finishQuit(): void {
     if (!this.active) return;
     this.screen?.dispose?.();
+    this.title.restore();
     this.active = false;
     this.runAbort?.abort();
     this.namingNotice.clear();

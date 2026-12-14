@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { askUserTool } from "../src/tools/ask-user.js";
 import { QueuedQuestions } from "../src/tui/queued-questions.js";
+import { QUESTION_CHAT, QUESTION_SKIPPED, plainAnswer } from "../src/core/user-input.js";
 import type { ToolContext, ToolHandlerOutput } from "../src/core/types.js";
 
 const context = (extra: Partial<ToolContext> = {}): ToolContext => ({
@@ -111,4 +112,21 @@ test("stopping a worker closes its host question and releases the next requester
   assert.match((await second).output!, /keep/);
   assert.equal(main.signal.aborted, false);
   assert.equal(questions.count, 0);
+});
+
+test("skip and chat about this reach the model as distinct outcomes, other askers still see null", async () => {
+  const skipped = await ask({ question: "Quale ambiente?" }, context({ ask: async () => QUESTION_SKIPPED }));
+  assert.equal(skipped.structuredContent?.["status"], "skipped");
+  assert.equal(skipped.isError, true);
+  assert.match(skipped.output!, /saltato la domanda/);
+  let request: unknown;
+  const chat = await ask({ question: "Quale ambiente?" }, context({ ask: async (_q, _o, _s, req) => { request = req; return QUESTION_CHAT; } }));
+  assert.deepEqual(request, { outcomes: true });
+  assert.equal(chat.structuredContent?.["status"], "chat");
+  assert.notEqual(chat.isError, true);
+  assert.match(chat.output!, /parlarne in chat[^]*attendi il suo messaggio/);
+  assert.equal(plainAnswer(QUESTION_CHAT), null);
+  assert.equal(plainAnswer(QUESTION_SKIPPED, {}), null);
+  assert.equal(plainAnswer(QUESTION_SKIPPED, { outcomes: true }), QUESTION_SKIPPED);
+  assert.equal(plainAnswer("si"), "si");
 });

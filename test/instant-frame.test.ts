@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { echoTyped, instantFrameEnabled, instantFrameScreen, instantPromptLine, paintInstantFrame, takeInstantFrame } from "../src/tui/instant-frame.js";
+import { echoTyped, instantFrameEnabled, instantFrameScreen, instantPromptLine, instantTitleSaved, paintInstantFrame, takeInstantFrame } from "../src/tui/instant-frame.js";
+import { TerminalTitle } from "../src/tui/terminal-title.js";
 
 class FakeInput extends EventEmitter {
   readonly isTTY = true;
@@ -94,4 +95,31 @@ test("all'uscita del processo il terminale viene ripristinato", () => {
   for (const listener of exitListeners) listener();
   assert.match(stdout.text, /\x1b\[\?1049l$/);
   assert.equal(takeInstantFrame(), false);
+});
+
+test("il titolo Talos parte nella stessa scrittura del frame immediato e passa alla TUI", () => {
+  const { stdout } = setup();
+  assert.ok(stdout.text.startsWith("\x1b[22;0t\x1b]0;Talos\x07\x1b[?1049h"), "una sola scrittura: titolo e frame insieme");
+  assert.equal(instantTitleSaved(), true);
+  assert.equal(takeInstantFrame(), true);
+  assert.equal(instantTitleSaved(), true, "la TUI eredita il titolo gia' salvato");
+  const writes: string[] = [];
+  const title = new TerminalTitle(text => writes.push(text), true, instantTitleSaved());
+  title.update({ busy: false });
+  title.update({ busy: false, name: "chat" });
+  title.restore();
+  assert.deepEqual(writes, ["\x1b]0;chat\x07", "\x1b]0;\x07\x1b[23;0t"], "nessun secondo salvataggio, un solo ripristino");
+});
+
+test("se l'avvio stampa altro prima della TUI il titolo torna quello di prima; TALOS_TERMINAL_TITLE=0 non lo tocca", () => {
+  const { stdout } = setup();
+  stdout.write("x");
+  assert.match(stdout.text, /\x1b\]0;\x07\x1b\[23;0t\x1b\[\?2004l\x1b\[\?1049lx$/);
+  assert.equal(instantTitleSaved(), false);
+  const stdin = new FakeInput(), out = fakeOutput(), err = fakeOutput();
+  assert.equal(paintInstantFrame({ argv: [], env: { TALOS_TERMINAL_TITLE: "0" }, cwd: "/p", stdin, stdout: out, stderr: err, exit: () => {}, onExit: () => {} }), true);
+  assert.doesNotMatch(out.text, /\x1b\]0;/);
+  assert.equal(instantTitleSaved(), false);
+  out.write("y");
+  assert.doesNotMatch(out.text, /23;0t/);
 });

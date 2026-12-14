@@ -12,6 +12,8 @@ export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[
   ["Program","Programa","Programm"],
   ["Request interrupted","Solicitud interrumpida","Anfrage unterbrochen"],
   ["No answer received","No se recibió respuesta","Keine Antwort erhalten"],
+  ["Question skipped","Pregunta omitida","Frage übersprungen"],
+  ["The user will reply in chat","El usuario responderá en el chat","Der Benutzer antwortet im Chat"],
   ["Questions unavailable in this interface","Preguntas no disponibles en esta interfaz","Fragen in dieser Oberfläche nicht verfügbar"],
   ["Could not receive an answer","No se pudo recibir la respuesta","Antwort konnte nicht empfangen werden"],
   ["Question sent · awaiting answer","Pregunta enviada · esperando respuesta","Frage gesendet · Antwort ausstehend"],

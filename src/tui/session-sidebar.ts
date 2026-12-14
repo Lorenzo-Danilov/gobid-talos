@@ -10,7 +10,12 @@ export type SidebarMcpState = "connected" | "failed" | "auth" | "pending" | "dis
 export type SidebarSection = "mcp" | "todo";
 export interface SessionSidebarData {
   readonly title: string;
-  readonly context?: { readonly tokens: number; readonly percent?: number; readonly archived?: number };
+  readonly context?: {
+    readonly tokens: number; readonly percent?: number; readonly archived?: number; readonly window?: number;
+    readonly parts?: readonly { readonly key: string; readonly tokens: number }[];
+    readonly compaction?: { readonly enabled: boolean; readonly requested: number; readonly at: number | null };
+  };
+  readonly contextDetails?: boolean;
   readonly cost?: number;
   readonly mcp: readonly { readonly name: string; readonly state: SidebarMcpState }[];
   readonly groups: readonly ActivityGroup[];
@@ -74,10 +79,69 @@ function mcpDot(state: SidebarMcpState, t: TuiTheme): string {
   return t.dark("○");
 }
 
-function sectionHeader(section: SidebarSection, label: string, summary: string, count: string, collapsible: boolean, open: boolean, t: TuiTheme, width: number): string {
+export const SIDEBAR_MCP_VISIBLE = 4;
+export const CONTEXT_COMPACTION_HREF = "talos-context:compaction";
+
+const CONTEXT_INKS: Readonly<Record<string, readonly [number, number, number]>> = {
+  messages: [92, 150, 235], tools: [235, 120, 64], mcp: [40, 180, 150], system: [150, 155, 162], archived: [120, 110, 170], buffer: [95, 98, 104],
+};
+const inkOf = (key: string) => (text: string): string => { const c = CONTEXT_INKS[key] ?? [150, 155, 162]; return `\x1b[38;2;${c[0]};${c[1]};${c[2]}m${text}\x1b[39m`; };
+const shortCount = (n: number): string => n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : n >= 1_000 ? `${Math.round(n / 100) / 10}k` : String(Math.max(0, Math.round(n)));
+
+export function contextCompactionLabel(compaction: NonNullable<NonNullable<SessionSidebarData["context"]>["compaction"]>): string {
+  if (!compaction.enabled || compaction.at === null) return tr("Disattivata", "Off");
+  return compaction.requested > 0 ? shortCount(compaction.at) : tr("Automatico · {tokens}", "Automatic · {tokens}", { tokens: shortCount(compaction.at) });
+}
+
+function contextDetailRows(context: NonNullable<SessionSidebarData["context"]>, width: number, t: TuiTheme): string[] {
+  const window = Math.max(1, context.window ?? 0);
+  const labels: Record<string, string> = {
+    messages: tr("Messaggi", "Messages"), tools: tr("Strumenti di sistema", "System tools"), mcp: tr("Strumenti MCP", "MCP tools"),
+    system: tr("Prompt di sistema", "System prompt"),
+  };
+  const parts = (context.parts ?? []).filter(part => part.tokens > 0);
+  const used = parts.reduce((sum, part) => sum + part.tokens, 0);
+  const at = context.compaction?.enabled && context.compaction.at !== null ? Math.min(window, context.compaction.at) : window;
+  const buffer = Math.max(0, window - Math.max(at, used));
+  const free = Math.max(0, window - used - buffer);
+  const cells = Math.max(1, width);
+  let bar = "", drawn = 0;
+  for (const part of parts) {
+    const share = Math.max(1, Math.round(part.tokens / window * cells));
+    const count = Math.min(cells - drawn, share);
+    bar += inkOf(part.key)("━".repeat(count)); drawn += count;
+  }
+  const bufferCells = Math.min(cells - drawn, Math.round(buffer / window * cells));
+  bar += t.dark("─".repeat(Math.max(0, cells - drawn - bufferCells))) + inkOf("buffer")("┄".repeat(Math.max(0, bufferCells)));
+  const percent = (tokens: number): string => `${(tokens / window * 100).toFixed(1)}%`;
+  const row = (key: string, label: string, tokens: number, square = "■"): string => {
+    const right = shortCount(tokens).padStart(6) + " " + percent(tokens).padStart(6);
+    return spread(inkOf(key)(square) + " " + t.silver(fitLine(label, Math.max(1, width - 16))), t.muted(right), width);
+  };
+  const rows = [bar];
+  for (const part of parts) rows.push(row(part.key, labels[part.key] ?? part.key, part.tokens));
+  if (context.archived && context.archived > 0) rows.push(spread(inkOf("archived")("■") + " " + t.muted(tr("Archiviato", "Archived")), t.muted(shortCount(context.archived).padStart(6) + " " + "—".padStart(6)), width));
+  if (buffer > 0) rows.push(row("buffer", tr("Buffer compattazione", "Compaction buffer"), buffer));
+  rows.push(spread(t.dark("□") + " " + t.muted(tr("Spazio libero", "Free space")), t.muted(shortCount(free).padStart(6) + " " + percent(free).padStart(6)), width));
+  if (context.compaction) {
+    rows.push("");
+    const label = t.muted(tr("Compattazione auto", "Auto-compact"));
+    const value = link(CONTEXT_COMPACTION_HREF, t.silver("[ " + contextCompactionLabel(context.compaction) + " ▾ ]"));
+    if (terminalWidth(label) + 2 + terminalWidth(value) <= width) rows.push(spread(label, value, width));
+    else rows.push(label, value);
+  }
+  return rows;
+}
+
+
+const MCP_OPEN_HREF = "talos-mcp:open";
+
+function sectionHeader(section: SidebarSection, label: string, summary: string, count: string, collapsible: boolean, open: boolean, t: TuiTheme, width: number, labelHref?: string): string {
   const arrow = collapsible ? t.silver(open ? "▼ " : "▶ ") : "";
-  const text = arrow + t.bold(t.silver(label)) + (summary && !open ? t.muted(" " + summary) : "");
-  const head = collapsible ? link(`talos-sidebar:toggle:${section}`, text) : text;
+  const title = labelHref ? link(labelHref, t.bold(t.silver(label))) : t.bold(t.silver(label));
+  const rest = summary && !open ? t.muted(" " + summary) : "";
+  const head = labelHref ? (collapsible ? link(`talos-sidebar:toggle:${section}`, arrow) : "") + title + rest
+    : collapsible ? link(`talos-sidebar:toggle:${section}`, arrow + title + rest) : title + rest;
   return open ? spread(head, t.muted(count), width) : head;
 }
 
@@ -95,6 +159,12 @@ function contextRows(data: SessionSidebarData, width: number, t: TuiTheme): stri
   if (context) rows.push(amount(tr("Attivo", "Active"), context.tokens, t.silver));
   if (context?.archived && context.archived > 0) rows.push(amount(tr("Archiviato", "Archived"), context.archived, t.muted));
   if (cost) rows.push(t.muted(cost));
+  if (context && (context.parts?.length || context.compaction)) {
+    const pinned = !data.groups.some(group => group.tasks.length);
+    const open = pinned || data.contextDetails === true;
+    if (!pinned) rows.push(link("talos-sidebar:toggle:context", t.silver(open ? "▼ " : "▶ ") + t.muted(open ? tr("Nascondi dettagli", "Hide details") : tr("Dettagli contesto", "Context details"))));
+    if (open) rows.push(...contextDetailRows(context, width, t));
+  }
   return rows;
 }
 
@@ -105,14 +175,16 @@ function mcpRows(data: SessionSidebarData, width: number, t: TuiTheme, closed: R
   const active = list.filter(item => item.state === "connected").length, failed = list.filter(item => item.state === "failed").length;
   const summary = "(" + tr("{count} attivi", "{count} active", { count: active })
     + (failed ? ", " + tr("{count} con errore", "{count} failed", { count: failed }) : "") + ")";
-  const rows = [sectionHeader("mcp", "MCP", summary, `${active}/${list.length}`, collapsible, open, t, width)];
+  const rows = [sectionHeader("mcp", "MCP", summary, `${active}/${list.length}`, collapsible, open, t, width, MCP_OPEN_HREF)];
   if (!open) return rows;
-  for (const item of list) {
+  for (const item of list.slice(0, SIDEBAR_MCP_VISIBLE)) {
     const status = item.state === "connected" ? "" : mcpLabel(item.state);
     const name = fitLine(oneLine(item.name), Math.max(1, width - 2 - (status ? terminalWidth(status) + 1 : 0)));
     const left = mcpDot(item.state, t) + " " + (item.state === "disabled" ? t.muted : t.silver)(name);
     rows.push(status ? spread(left, (item.state === "failed" ? t.red : t.muted)(status), width) : left);
   }
+  const hidden = list.length - SIDEBAR_MCP_VISIBLE;
+  if (hidden > 0) rows.push(link(MCP_OPEN_HREF, t.muted(tr("+{count} altri · mostra tutti", "+{count} more · show all", { count: hidden }))));
   return rows;
 }
 
@@ -122,8 +194,8 @@ function todoRows(data: SessionSidebarData, width: number, t: TuiTheme, closed: 
   if (!tasks.length) return [];
   const collapsible = tasks.length > 2, open = !collapsible || !closed.has("todo");
   const remaining = tasks.filter(task => task.status !== "completed").length;
-  const summary = "(" + tr("{count} da fare", "{count} remaining", { count: remaining }) + ")";
-  const rows = [sectionHeader("todo", tr("Attività", "Todo"), summary, `${tasks.length - remaining}/${tasks.length}`, collapsible, open, t, width)];
+  const summary = "(" + (remaining ? tr("{count} da fare", "{count} remaining", { count: remaining }) : tr("completata", "completed")) + ")";
+  const rows = [sectionHeader("todo", tr("Attività", "To do"), summary, `${tasks.length - remaining}/${tasks.length}`, collapsible, open, t, width)];
   if (!open) return rows;
   for (const group of groups) {
     if (groups.length > 1) rows.push(...wrapText(oneLine(group.title), width, true).map(line => t.dark(line)));
