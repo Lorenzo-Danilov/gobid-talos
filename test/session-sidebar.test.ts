@@ -164,3 +164,10 @@ test("con la colonna visibile marchio, progetto e permessi passano in cima alla 
     }
   }
 });
+
+test("a finished todo list shows as completed instead of 0 remaining", () => {
+  const groups = [{ title: "L", tasks: ["a", "b", "c"].map(id => ({ id, title: id, status: "completed" })) }] as never;
+  const text = sessionSidebarRows({ title: "s", mcp: [], groups }, 40, theme, { closed: new Set(["todo"]) }).map(row => plainText(row).trim());
+  assert.ok(text.some(row => /^▶ (Attività \(completata\)|To do \(completed\))$/.test(row)), text.join("\n"));
+  assert.ok(!text.some(row => /0 (da fare|remaining)/.test(row)));
+});

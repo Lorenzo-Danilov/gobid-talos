@@ -160,8 +160,9 @@ function contextRows(data: SessionSidebarData, width: number, t: TuiTheme): stri
   if (context?.archived && context.archived > 0) rows.push(amount(tr("Archiviato", "Archived"), context.archived, t.muted));
   if (cost) rows.push(t.muted(cost));
   if (context && (context.parts?.length || context.compaction)) {
-    const open = data.contextDetails === true;
-    rows.push(link("talos-sidebar:toggle:context", t.silver(open ? "▼ " : "▶ ") + t.muted(open ? tr("Nascondi dettagli", "Hide details") : tr("Dettagli contesto", "Context details"))));
+    const pinned = !data.groups.some(group => group.tasks.length);
+    const open = pinned || data.contextDetails === true;
+    if (!pinned) rows.push(link("talos-sidebar:toggle:context", t.silver(open ? "▼ " : "▶ ") + t.muted(open ? tr("Nascondi dettagli", "Hide details") : tr("Dettagli contesto", "Context details"))));
     if (open) rows.push(...contextDetailRows(context, width, t));
   }
   return rows;
@@ -193,8 +194,8 @@ function todoRows(data: SessionSidebarData, width: number, t: TuiTheme, closed: 
   if (!tasks.length) return [];
   const collapsible = tasks.length > 2, open = !collapsible || !closed.has("todo");
   const remaining = tasks.filter(task => task.status !== "completed").length;
-  const summary = "(" + tr("{count} da fare", "{count} remaining", { count: remaining }) + ")";
-  const rows = [sectionHeader("todo", tr("Attività", "Todo"), summary, `${tasks.length - remaining}/${tasks.length}`, collapsible, open, t, width)];
+  const summary = "(" + (remaining ? tr("{count} da fare", "{count} remaining", { count: remaining }) : tr("completata", "completed")) + ")";
+  const rows = [sectionHeader("todo", tr("Attività", "To do"), summary, `${tasks.length - remaining}/${tasks.length}`, collapsible, open, t, width)];
   if (!open) return rows;
   for (const group of groups) {
     if (groups.length > 1) rows.push(...wrapText(oneLine(group.title), width, true).map(line => t.dark(line)));

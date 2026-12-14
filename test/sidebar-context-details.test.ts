@@ -13,7 +13,8 @@ const context = {
   parts: [{ key: "messages" as const, tokens: 50_100 }, { key: "tools" as const, tokens: 16_100 }, { key: "mcp" as const, tokens: 13_400 }, { key: "system" as const, tokens: 14_700 }],
   compaction: { enabled: true, requested: 0, at: 967_000 },
 };
-const data = { title: "s", context, mcp: [], groups: [] };
+const groups = [{ title: "L", tasks: [{ id: "T01", title: "a", status: "pending" }] }] as never;
+const data = { title: "s", context, mcp: [], groups };
 
 test("the context section has a details button; open, it lists the token categories, buffer, free space and the auto-compact button", () => {
   const closed = sessionSidebarRows(data, 44, theme).map(row => plainText(row).trim());
@@ -28,6 +29,15 @@ test("the context section has a details button; open, it lists the token categor
   assert.ok(raw.some(row => row.includes("talos-context:compaction")));
   assert.ok(raw.some(row => row.includes("talos-sidebar:toggle:context")));
   assert.ok(raw.every(row => plainText(row).length <= 44));
+});
+
+test("without todos the details stay open and the toggle button is hidden", () => {
+  const raw = sessionSidebarRows({ ...data, groups: [] }, 44, theme);
+  const text = raw.map(row => plainText(row).trim());
+  assert.ok(text.some(row => /^■ (Messaggi|Messages)/.test(row)));
+  assert.ok(!text.some(row => /Nascondi dettagli|Hide details|Dettagli contesto|Context details/.test(row)));
+  assert.ok(!raw.some(row => row.includes("talos-sidebar:toggle:context")));
+  assert.ok(raw.some(row => row.includes("talos-context:compaction")));
 });
 
 test("MCP schemas are split from the other tools and history slices count as messages", () => {
