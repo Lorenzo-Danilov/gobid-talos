@@ -8,7 +8,7 @@ import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import type { InputControl } from "../src/tui/repl.js";
-import { pixelScene, renderPixels } from "../src/tui/setup-pixels.js";
+import { pixelScene, renderPixelScene } from "../src/tui/setup-pixels.js";
 
 test("each built-in theme has distinct artwork bounded by terminal dimensions", () => {
   const illustrations = new Set<string>();
@@ -18,7 +18,7 @@ test("each built-in theme has distinct artwork bounded by terminal dimensions", 
     illustrations.add(scene.pixels.join(""));
     assert.equal(scene.pixels.length, scene.width * scene.height);
     assert.ok(new Set(scene.pixels).size >= 5);
-    const rendered = renderPixels(scene, 40, 12);
+    const rendered = renderPixelScene(scene, 40, 12);
     assert.equal(rendered.length, 12);
     assert.ok(rendered.every(line => /^▀+$/.test(plainText(line)) && terminalWidth(line) === 40));
     assert.ok(rendered.every(line => line.includes("\x1b[38;2;") && line.includes("\x1b[48;2;") && line.endsWith("\x1b[0m")));
@@ -32,7 +32,7 @@ test("each built-in theme has distinct artwork bounded by terminal dimensions", 
   }
   assert.equal(illustrations.size, BUILTIN_THEMES.length);
   assert.deepEqual(pixelScene("custom"), pixelScene("gobidgroup-dark"));
-  assert.deepEqual(renderPixels(pixelScene("gobidgroup-lime"), 0, 12), []);
+  assert.deepEqual(renderPixelScene(pixelScene("gobidgroup-lime"), 0, 12), []);
 });
 
 test("scene panel reserves artwork space, updates the scene and adapts after resize", t => {

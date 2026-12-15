@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   orchestrateOAuth,
-  type CallbackServer,
-  type CallbackResult,
+  type OrchestratorCallbackServer,
+  type OrchestratorCallbackResult,
   type StartCallbackServer,
   type OpenBrowser,
   type OrchestratorEvent,
@@ -31,15 +31,15 @@ function makeBuildAuthUrl(seen: { redirectUri?: string; challenge?: PkceChalleng
 }
 
 function makeFakeServer(behavior: {
-  result?: CallbackResult;
-  waitImpl?: (opts?: { timeoutMs?: number; signal?: AbortSignal }) => Promise<CallbackResult>;
+  result?: OrchestratorCallbackResult;
+  waitImpl?: (opts?: { timeoutMs?: number; signal?: AbortSignal }) => Promise<OrchestratorCallbackResult>;
   redirectUri?: string;
 }): { start: StartCallbackServer; closes: () => number; created: () => number } {
   let closeCount = 0;
   let createdCount = 0;
   const start: StartCallbackServer = async () => {
     createdCount++;
-    const server: CallbackServer = {
+    const server: OrchestratorCallbackServer = {
       redirectUri: behavior.redirectUri ?? "http://127.0.0.1:8976/callback",
       port: 8976,
       host: "127.0.0.1",

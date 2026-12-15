@@ -22,16 +22,16 @@ export function contractFingerprint(def: ToolDef): string {
     .digest("hex").slice(0, 24);
 }
 
-function readFile(sessionDir: string): Record<string, Record<string, string>> {
+function readLedger(sessionDir: string): Record<string, Record<string, string>> {
   try {
     const parsed = JSON.parse(readFileSync(join(sessionDir, FILE), "utf8")) as unknown;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, Record<string, string>> : {};
   } catch { return {}; }
 }
 
-function persist(sessionDir: string, revision: string, contracts: Record<string, string>): void {
+function persistLedger(sessionDir: string, revision: string, contracts: Record<string, string>): void {
   try {
-    const entries = Object.entries(readFile(sessionDir)).filter(([key]) => key !== revision);
+    const entries = Object.entries(readLedger(sessionDir)).filter(([key]) => key !== revision);
     const next = Object.fromEntries([...entries, [revision, contracts]].slice(-MAX_REVISIONS));
     mkdirSync(sessionDir, { recursive: true });
     const tmp = join(sessionDir, `${FILE}.${process.pid}.tmp`);
@@ -53,14 +53,14 @@ export function recordRevision(registry: ProtocolRegistry, sessionDir?: string):
     while (memory.size > MAX_REVISIONS) memory.delete(memory.keys().next().value!);
   }
   const persistKey = `${sessionDir ?? ""}\0${revision}`;
-  if (sessionDir && !persisted.has(persistKey)) { persist(sessionDir, revision, { ...snapshot.contracts }); persisted.add(persistKey); }
+  if (sessionDir && !persisted.has(persistKey)) { persistLedger(sessionDir, revision, { ...snapshot.contracts }); persisted.add(persistKey); }
   return revision;
 }
 
 function snapshotOf(registry: ProtocolRegistry, revision: string, sessionDir?: string): Snapshot | undefined {
   const known = memory.get(revision);
   if (known?.owner === registry) return known;
-  const contracts = sessionDir ? readFile(sessionDir)[revision] : undefined;
+  const contracts = sessionDir ? readLedger(sessionDir)[revision] : undefined;
   return contracts && typeof contracts === "object" ? { contracts } : undefined;
 }
 

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadCredentials } from "../core/credentials.js";
 import { talosConfigDir } from "../core/env-paths.js";
+import { readJsonObject } from "../core/json-file.js";
 
 
 const AUTH_BASE = "https://openrouter.ai/auth";
@@ -23,24 +24,12 @@ export function credsPath(env: NodeJS.ProcessEnv): string | null {
   return join(talosConfigDir(env), "openrouter.json");
 }
 
-function readJson(path: string): Record<string, unknown> | null {
-  try {
-    if (!existsSync(path)) return null;
-    const data = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    return typeof data === "object" && data !== null && !Array.isArray(data)
-      ? (data as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 export function readOpenRouterCreds(env: NodeJS.ProcessEnv): OpenRouterCreds | null {
   const fromEnv = String(env["TALOS_OPENROUTER_API_KEY"] ?? env["OPENROUTER_API_KEY"] ?? "").trim();
   if (fromEnv) return { apiKey: fromEnv, source: "manual", obtainedAt: 0 };
   const path = credsPath(env);
   if (!path) return null;
-  const json = readJson(path);
+  const json = readJsonObject(path);
   if (!json) return null;
   const apiKey = String(json["apiKey"] ?? "").trim();
   if (!apiKey) return null;
@@ -302,7 +291,7 @@ export function resolveOpenRouterAccess(env: NodeJS.ProcessEnv): OpenRouterAcces
 function readFileCredsOnly(env: NodeJS.ProcessEnv): OpenRouterCreds | null {
   const path = credsPath(env);
   if (!path) return null;
-  const json = readJson(path);
+  const json = readJsonObject(path);
   if (!json) return null;
   const apiKey = String(json["apiKey"] ?? "").trim();
   if (!apiKey) return null;

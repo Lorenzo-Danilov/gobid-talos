@@ -21,7 +21,7 @@ const MAX_CANDIDATES = 16;
 const MIN_CONFIDENCE = 0.35;
 const MIN_FIT = 0.8;
 
-function describe(model: string, info: CatalogModel | undefined): string {
+function describeModel(model: string, info: CatalogModel | undefined): string {
   if (!info) return `Coding agent model ${model}.`;
   const parts = [`Coding agent model ${info.name || model} (${model}).`];
   if (info.reasoning) parts.push("Supports extended reasoning.");
@@ -40,7 +40,7 @@ export function prepareRoutes(current: string, routes: readonly string[], availa
   for (const model of [current, ...routes]) {
     if (seen.has(model) || out.length >= MAX_CANDIDATES || !available(model)) continue;
     seen.add(model);
-    out.push({ id: `route_${out.length}`, model, description: describe(model, info(model)) });
+    out.push({ id: `route_${out.length}`, model, description: describeModel(model, info(model)) });
   }
   return out;
 }

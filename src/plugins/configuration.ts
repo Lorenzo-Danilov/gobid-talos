@@ -1,12 +1,13 @@
 import type { ExtensionApi } from "../extensions/types.js";
 import type { ConfigurationValue } from "../extensions/configuration.js";
 import { normalizePluginOptions } from "./options.js";
-import { object } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
+
 
 export function registerPluginConfiguration(api: ExtensionApi, plugin: string, fields: Readonly<Record<string, unknown>>,
   values: Record<string, string>, persist: (next: Record<string, string>) => void): void {
   for (const [key, raw] of Object.entries(fields)) {
-    const field = object(raw), sensitive = field["sensitive"] === true || field["secret"] === true;
+    const field = recordOrEmpty(raw), sensitive = field["sensitive"] === true || field["secret"] === true;
     const choices = field["options"] ?? field["enum"], multiple = field["multiple"] === true;
     const kind = multiple ? "text" : field["type"] === "boolean" ? "boolean" : field["type"] === "number" ? "number" : Array.isArray(choices) ? "choice" : "text";
     const read = (): ConfigurationValue => {

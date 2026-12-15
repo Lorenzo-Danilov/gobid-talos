@@ -7,13 +7,14 @@ import { readConfigObject, updateConfigObject } from "../core/config-storage.js"
 import { talosConfigDir } from "../core/env-paths.js";
 import { runtimeEvents } from "../core/runtime-events.js";
 import type { McpToolDefinition } from "./protocol.js";
-import { object } from "./config.js";
+
 import type { ToolRegistry } from "../tools/registry.js";
 import { configuredMcpServers, normalizeMcpConfig, mcpOAuthConfig, type McpConnectionConfig } from "./config.js";
 import { McpClient } from "./client.js";
 import { McpAuthRequired } from "./oauth.js";
 import type { McpInteraction } from "./ssh-auth.js";
 import { normalizePromptCatalog, type McpPromptCommand } from "./prompt-commands.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export class McpRuntime {
   private rootPaths: readonly string[];
@@ -171,7 +172,7 @@ export class McpRuntime {
       if (this.clients.get(name) !== client) return;
       const entries = await client.list("tools");
       const tools = entries.flatMap(tool => typeof tool["name"] === "string" && /^[\w.-]{1,100}$/.test(tool["name"])
-        ? [{ name: tool["name"], description: String(tool["description"] ?? ""), inputSchema: object(tool["inputSchema"]) }] : []);
+        ? [{ name: tool["name"], description: String(tool["description"] ?? ""), inputSchema: recordOrEmpty(tool["inputSchema"]) }] : []);
       if (this.clients.get(name) === client) this.installTools(name, client, tools);
     }).catch(() => { if (this.clients.get(name) === client) this.errors.set(name, "Aggiornamento catalogo MCP non riuscito; il catalogo precedente è conservato"); });
     this.refreshing.set(name, next);

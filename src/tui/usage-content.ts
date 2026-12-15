@@ -12,11 +12,11 @@ export interface UsageBlock {
 }
 export const usageDollars = (value: unknown): string => typeof value === "number" && Number.isFinite(value) ? `$${value.toFixed(4)}` : "—";
 const numeric = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-const color = (rgb: string) => (text: string): string => `\x1b[38;2;${rgb}m${text}\x1b[39m`;
-const pink = color("181;139;163");
-const green = color("143;179;153");
-const blue = color("148;177;208");
-const purple = color("171;158;201");
+const rgbPaint = (rgb: string) => (text: string): string => `\x1b[38;2;${rgb}m${text}\x1b[39m`;
+const pink = rgbPaint("181;139;163");
+const green = rgbPaint("143;179;153");
+const blue = rgbPaint("148;177;208");
+const purple = rgbPaint("171;158;201");
 
 export function usageMeter(fraction: number, size: number, paint: (text: string) => string, t: TuiTheme): string {
   size = Math.max(0, size);

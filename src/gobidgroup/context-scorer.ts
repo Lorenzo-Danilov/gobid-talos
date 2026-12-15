@@ -7,6 +7,7 @@ import {
   type ContextTier,
 } from "./context-candidate.js";
 import { tokenize } from "./lexical-search.js";
+import { clamp01 } from "../core/values.js";
 
 
 export interface ScoreWeights {
@@ -174,9 +175,3 @@ export function scoreCandidates(
   return out;
 }
 
-function clamp01(v: number): number {
-  if (Number.isNaN(v)) return 0;
-  if (v < 0) return 0;
-  if (v > 1) return 1;
-  return v;
-}

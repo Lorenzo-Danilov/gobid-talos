@@ -22,7 +22,7 @@ function visibleSteps(steps: readonly StepRecord[]): { readonly from: number; re
   return { from, to: from + MAX_STEPS };
 }
 
-function stepRow(step: StepRecord, now: number, style: WorkflowLiveStyle): string {
+function liveStepRow(step: StepRecord, now: number, style: WorkflowLiveStyle): string {
   const name = plainText(step.name);
   switch (step.state) {
     case "succeeded": return `${style.green("✓")} ${style.dim(name)}${step.duration_ms !== undefined ? style.dim("  " + elapsedText(step.duration_ms)) : ""}`;
@@ -46,7 +46,7 @@ export function workflowLiveRows(run: CommandWorkflowRun, now: number, width: nu
   const { from, to } = visibleSteps(run.steps);
   const rows = [head];
   if (from > 0) rows.push("     " + style.dim(tr("… {count} passi prima", "… {count} earlier steps", { count: from })));
-  for (const step of run.steps.slice(from, to)) rows.push("     " + stepRow(step, now, style));
+  for (const step of run.steps.slice(from, to)) rows.push("     " + liveStepRow(step, now, style));
   if (to < run.steps.length) rows.push("     " + style.dim(tr("… altri {count} passi", "… {count} more steps", { count: run.steps.length - to })));
   return rows.map(row => fitLine(row, Math.max(8, width - 1)));
 }

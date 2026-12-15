@@ -13,7 +13,7 @@ import { buildUsageFooter } from "../src/tui/usage-footer.js";
 import { SessionUsageState } from "../src/tui/session-usage.js";
 import { CostTracker } from "../src/tui/cost-tracker.js";
 import type { PromptQueue } from "../src/tui/prompt-queue.js";
-import { detailLines } from "../src/tui/review-detail.js";
+import { reviewDetailLines } from "../src/tui/review-detail.js";
 import { livePreview, liveResultSummary, userQuestionOutput } from "../src/tui/live-output.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { renderAssistantSegment, type TuiTheme } from "../src/tui/branding.js";
@@ -202,7 +202,7 @@ test("sink: tool bounded a celle e dati originali completi nella review", () => 
     const entry = f.review.entries().find(e => e.tool === "bash")!;
     assert.equal(entry.input?.["command"], command);
     assert.equal(entry.output, output);
-    assert.match(detailLines(entry, "output", 80, theme).join("\n"), /risultato integrale 89/);
+    assert.match(reviewDetailLines(entry, "output", 80, theme).join("\n"), /risultato integrale 89/);
     assert.doesNotMatch(f.visible(), /risultato integrale 89/);
     const toolWrite = f.writes.find(row => row.includes("◇ Bash"))!;
     assert.ok(toolWrite.endsWith("\n"), "readline deve separare call e risultato");
@@ -218,7 +218,7 @@ test("sink: run_program ha un blocco compatto separato, codice completo in revis
   assert.equal(f.folds.length, 0);
   assert.doesNotMatch(f.visible(), /run_program|\\n|\{"code"/);
   assert.match(String(f.review.entries()[0]?.input?.["code"]), /secretLongSource/);
-  assert.match(detailLines(f.review.entries()[0]!, "input", 80, theme).join("\n"), /return secretLongSource;/);
+  assert.match(reviewDetailLines(f.review.entries()[0]!, "input", 80, theme).join("\n"), /return secretLongSource;/);
 });
 
 test("sink: piani e note GobidGroup restano separati e leggibili", () => {
@@ -356,9 +356,9 @@ test("sink: comandi distinti restano visibili con anteprima e output integrale i
   }
   assert.match(f.visible(), /\+ 8 righe/);
   const entry = f.review.entries()[0]!;
-  assert.match(detailLines(entry, "input", 80, theme).join("\n"), /git status --short/);
-  assert.doesNotMatch(detailLines(entry, "input", 80, theme).join("\n"), /"command"/);
-  assert.match(detailLines(entry, "output", 80, theme).join("\n"), /a: risultato 9/);
+  assert.match(reviewDetailLines(entry, "input", 80, theme).join("\n"), /git status --short/);
+  assert.doesNotMatch(reviewDetailLines(entry, "input", 80, theme).join("\n"), /"command"/);
+  assert.match(reviewDetailLines(entry, "output", 80, theme).join("\n"), /a: risultato 9/);
 });
 
 test("sink: esiti paralleli sono associati al comando corretto e mai collassati", () => {
@@ -451,7 +451,7 @@ test("command preview: Unicode, ANSI esterni e comandi multilinea rimangono entr
   }
   const f = fixture();
   f.call("multi", "bash", { command: "rg -n 'colore' src\nbun test", shell: "powershell" });
-  const input = detailLines(f.review.entries()[0]!, "input", 80, theme).join("\n");
+  const input = reviewDetailLines(f.review.entries()[0]!, "input", 80, theme).join("\n");
   assert.match(input, /1 │ rg -n 'colore' src\n2 │ bun test/);
   assert.match(input, /Parametri[\s\S]*powershell/);
   assert.doesNotMatch(input, /\\n/);
@@ -470,9 +470,9 @@ test("sink: messaggio prioritario nel transcript ed errore integrale nello stato
     assert.match(f.notices.at(-1)?.label ?? "", /Fine errore/);
     const failure = f.review.entries().find(e => e.state === "error")!;
     assert.match(failure.output ?? "", /Fine errore$/);
-    const details = detailLines(failure, "output", width, theme).map(row => plainText(row).replace(/^\s*\d*\s*│ /, ""));
+    const details = reviewDetailLines(failure, "output", width, theme).map(row => plainText(row).replace(/^\s*\d*\s*│ /, ""));
     assert.equal(details.join("").replace(/\s/g, ""), failure.output!.replace(/\s/g, ""));
-    for (const row of detailLines(failure, "output", width, theme)) assert.ok(terminalWidth(row) <= width);
+    for (const row of reviewDetailLines(failure, "output", width, theme)) assert.ok(terminalWidth(row) <= width);
   }
 });
 
@@ -493,7 +493,7 @@ test("sink: fino a 100 righe il diff resta intero anche dopo altre operazioni", 
       assert.match(visible, new RegExp(`altre ${count - 100} righe · Ctrl\\+O scegli file`));
     }
     const entry = f.review.entries().find(e => e.change)!;
-    assert.match(detailLines(entry, "diff", 80, theme).join("\n"), new RegExp(`nuova-riga-${count}\\b`));
+    assert.match(reviewDetailLines(entry, "diff", 80, theme).join("\n"), new RegExp(`nuova-riga-${count}\\b`));
   }
 });
 
@@ -636,7 +636,7 @@ test('discovery notices keep contracts in technical review, not the transcript',
     assert.match(text, /letto gli strumenti|read the tools/);
   }
   assert.equal(review.toolEntry('schema')?.output, output);
-  assert.match(plainText(detailLines(review.toolEntry('schema')!, 'output', 54, theme).join('\n')), /PRIVATE_MODEL_INSTRUCTIONS/);
+  assert.match(plainText(reviewDetailLines(review.toolEntry('schema')!, 'output', 54, theme).join('\n')), /PRIVATE_MODEL_INSTRUCTIONS/);
 });
 
 test('consecutive memory operations collapse into one group with save/update/read/delete/error counts',()=>{

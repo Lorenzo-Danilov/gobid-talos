@@ -4,7 +4,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { homeDirFromEnv } from "../core/env-paths.js";
 import { inspectPlugin } from "./manifest.js";
-import { object, pluginJson, pluginPath } from "./paths.js";
+import { pluginJson, pluginPath } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
 export interface PluginCandidate { label: string; path: string; source: string }
 export function pluginCandidates(directory: string, source = "Cartella"): readonly PluginCandidate[] {
   try { const plugin = inspectPlugin(directory); return [{ label: plugin.name, path: plugin.root, source }]; } catch { }
@@ -13,8 +14,8 @@ export function pluginCandidates(directory: string, source = "Cartella"): readon
     if (!existsSync(file)) continue;
     const data = pluginJson(file);
     return (Array.isArray(data["plugins"]) ? data["plugins"] : []).slice(0, 500).flatMap(raw => {
-      const row = object(raw), location = row["source"];
-      const config = object(location);
+      const row = recordOrEmpty(raw), location = row["source"];
+      const config = recordOrEmpty(location);
       const repository = config["source"] === "github" && typeof config["repo"] === "string" ? `https://github.com/${config["repo"]}.git`
         : typeof config["url"] === "string" ? config["url"] : typeof location === "string" && location.startsWith("https://") ? location : undefined;
       if (repository && repository.startsWith("https://")) return [{ label: String(row["name"] ?? repository), path: repository + (typeof (config["sha"] ?? config["commit"]) === "string" ? "#commit=" + String(config["sha"] ?? config["commit"]) : typeof config["ref"] === "string" ? "#" + config["ref"] : ""), source: String(data["name"] ?? source) }];

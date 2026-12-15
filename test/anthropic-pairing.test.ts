@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeToolPairing, toApiMessages } from "../src/providers/anthropic.js";
+import { normalizeToolPairing, toAnthropicMessages } from "../src/providers/anthropic.js";
 import type { CompletionRequest, Message } from "../src/core/types.js";
 
 interface Block { type: string; id?: string; tool_use_id?: string; [k: string]: unknown }
@@ -62,7 +62,7 @@ test("toApiMessages: turno interrotto in sessione non rompe l'API", () => {
     { role: "user", content: [{ type: "text", text: "continua" }] },
   ];
   const req = { messages } as unknown as CompletionRequest;
-  const out = toApiMessages(req) as Msg[];
+  const out = toAnthropicMessages(req) as Msg[];
   const idx = out.findIndex((m) => m.role === "assistant" && m.content.some((c) => c.type === "tool_use"));
   const after = out[idx + 1];
   assert.equal(after?.role, "user");
@@ -83,7 +83,7 @@ test("toApiMessages: media del tool_result resta allegato allo stesso risultato"
       }],
     },
   ];
-  const out = toApiMessages({ messages } as unknown as CompletionRequest) as Msg[];
+  const out = toAnthropicMessages({ messages } as unknown as CompletionRequest) as Msg[];
   const result = out[1]?.content[0];
   assert.equal(result?.type, "tool_result");
   assert.ok(Array.isArray(result?.content));

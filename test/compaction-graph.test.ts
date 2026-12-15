@@ -4,16 +4,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compactNow, runTurn } from "../src/core/agent.js";
-import {
-  estimateMessagesTokens,
-  estimateTokens,
-  planCompactionMove,
-} from "../src/core/compaction.js";
+import { estimateMessagesTokens, planCompactionMove } from "../src/core/compaction.js";
 import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { ExtensionHost } from "../src/extensions/loader.js";
 import type { CompleteInput, ModelTurn, Provider } from "../src/core/types.js";
+import { estimateTokens } from "../src/core/token-estimate.js";
 
 const SUMMARIZER = /compressore di contesto Danilov/;
 

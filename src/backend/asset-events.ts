@@ -1,5 +1,6 @@
 import { RoomMemory, type RoomRecord } from "../gobidgroup/room-memory.js";
 import type { Asset } from "./types.js";
+import { quoteSafe } from "../core/text.js";
 
 export type AssetEventType =
   | "asset.uploaded"
@@ -22,7 +23,7 @@ export interface AssetEventSink {
   emit(event: AssetEvent): void;
 }
 
-function actionLabel(type: AssetEventType): string {
+function assetActionLabel(type: AssetEventType): string {
   switch (type) {
     case "asset.uploaded": return "caricato";
     case "asset.linked": return "collegato";
@@ -31,7 +32,7 @@ function actionLabel(type: AssetEventType): string {
   }
 }
 
-function terms(...values: (string | undefined)[]): string[] {
+function assetTerms(...values: (string | undefined)[]): string[] {
   const out = new Set<string>();
   const add = (raw: string) => {
     const t = raw.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
@@ -47,19 +48,15 @@ function terms(...values: (string | undefined)[]): string[] {
   return [...out].filter((t) => t.length >= 2);
 }
 
-function escapeValue(value: string): string {
-  return value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
-}
-
 export function formatAssetEventRecord(room: string, event: AssetEvent): RoomRecord {
   const { type, asset } = event;
-  const action = actionLabel(type);
+  const action = assetActionLabel(type);
   const title = `${type}: ${asset.name} (${asset.kind})`;
 
   const indexTerms = [
-    ...terms(asset.name, asset.kind, asset.mime, type.replace("asset.", "")),
-    ...terms(asset.visionId, event.taskId, event.relation, event.version),
-    ...terms(asset.description, event.analysis, event.note),
+    ...assetTerms(asset.name, asset.kind, asset.mime, type.replace("asset.", "")),
+    ...assetTerms(asset.visionId, event.taskId, event.relation, event.version),
+    ...assetTerms(asset.description, event.analysis, event.note),
     "asset",
     action,
   ];
@@ -67,23 +64,23 @@ export function formatAssetEventRecord(room: string, event: AssetEvent): RoomRec
 
   const def: string[] = [
     `@evento[${room}]: type=${type}, action=${action}, at=${event.at}`,
-    `@asset[${asset.id}]: name="${escapeValue(asset.name)}", kind=${asset.kind}, mime=${asset.mime}, size=${asset.size}`,
+    `@asset[${asset.id}]: name="${quoteSafe(asset.name)}", kind=${asset.kind}, mime=${asset.mime}, size=${asset.size}`,
     `@vision[${asset.visionId}]: proprietario_logico`,
   ];
   if (event.taskId) {
     def.push(`@task[${event.taskId}]: relazione=${event.relation ?? "appartiene"}`);
   }
   if (event.analysis) {
-    def.push(`@analisi[${room}]: "${escapeValue(event.analysis).slice(0, 600)}"`);
+    def.push(`@analisi[${room}]: "${quoteSafe(event.analysis).slice(0, 600)}"`);
   }
   if (event.version) {
-    def.push(`@versione[${room}]: ${escapeValue(event.version)}`);
+    def.push(`@versione[${room}]: ${quoteSafe(event.version)}`);
   }
   if (asset.description) {
-    def.push(`@descrizione[${asset.id}]: "${escapeValue(asset.description).slice(0, 400)}"`);
+    def.push(`@descrizione[${asset.id}]: "${quoteSafe(asset.description).slice(0, 400)}"`);
   }
   if (event.note) {
-    def.push(`@nota[${room}]: "${escapeValue(event.note).slice(0, 400)}"`);
+    def.push(`@nota[${room}]: "${quoteSafe(event.note).slice(0, 400)}"`);
   }
 
   const target = event.taskId ? `task:${event.taskId}` : `vision:${asset.visionId}`;
@@ -98,12 +95,12 @@ ${def.join("\n")}
 RELAZIONI
 ${rel}
 
-OUTPUT: asset ${asset.id} "${escapeValue(asset.name)}" ${action}${event.taskId ? ` e collegato a ${event.taskId}` : ""}; richiamabile via recall.`;
+OUTPUT: asset ${asset.id} "${quoteSafe(asset.name)}" ${action}${event.taskId ? ` e collegato a ${event.taskId}` : ""}; richiamabile via recall.`;
 
   return {
     room,
     level: 0,
-    title: escapeValue(title).slice(0, 160),
+    title: quoteSafe(title).slice(0, 160),
     terms: uniqTerms,
     body,
     children: [],

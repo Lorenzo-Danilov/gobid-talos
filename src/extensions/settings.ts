@@ -28,7 +28,7 @@ export class ExtensionSettingsStore {
     if (existsSync(file)) {
       try {
         const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
-        if (raw && typeof raw === "object") data = normalize(raw as Record<string, unknown>);
+        if (raw && typeof raw === "object") data = normalizeSettings(raw as Record<string, unknown>);
       } catch {
         data = {};
       }
@@ -82,7 +82,7 @@ export class ExtensionSettingsStore {
   }
 }
 
-function normalize(raw: Record<string, unknown>): SettingsMap {
+function normalizeSettings(raw: Record<string, unknown>): SettingsMap {
   const out: SettingsMap = {};
   for (const [id, v] of Object.entries(raw)) {
     if (!v || typeof v !== "object") continue;

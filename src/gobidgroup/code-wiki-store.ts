@@ -106,6 +106,32 @@ export function mapName(raw: string): string {
   return slugify(raw).slice(0, 40) || "codice";
 }
 
+interface ParsedMap {
+  readonly mtimeMs: number;
+  readonly ctimeMs: number;
+  readonly size: number;
+  readonly ino: number;
+  readonly state: CodeWikiState;
+}
+
+const PARSED_MAPS_LIMIT = 16;
+const parsedMaps = new Map<string, ParsedMap>();
+
+function rememberParsed(path: string, state: CodeWikiState): void {
+  let info;
+  try { info = statSync(path); } catch { parsedMaps.delete(path); return; }
+  parsedMaps.delete(path);
+  parsedMaps.set(path, { mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs, size: info.size, ino: info.ino, state });
+  for (const oldest of parsedMaps.keys()) {
+    if (parsedMaps.size <= PARSED_MAPS_LIMIT) break;
+    parsedMaps.delete(oldest);
+  }
+}
+
+export function clearParsedCodeMaps(): void {
+  parsedMaps.clear();
+}
+
 interface LegacyState { readonly version: 1; readonly root: string; readonly queries?: readonly string[] }
 
 export class CodeWikiCatalog {
@@ -132,9 +158,13 @@ export class CodeWikiCatalog {
   load(name: string): CodeWikiState | undefined {
     this.migrate();
     const path = this.file(name);
-    if (!existsSync(path)) return undefined;
+    let info;
+    try { info = statSync(path); } catch { parsedMaps.delete(path); return undefined; }
+    const hit = parsedMaps.get(path);
+    if (hit && hit.mtimeMs === info.mtimeMs && hit.ctimeMs === info.ctimeMs && hit.size === info.size && hit.ino === info.ino) return hit.state;
     const parsed = JSON.parse(readFileSync(path, "utf8")) as CodeWikiState;
     if (parsed.version !== 2 || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.notes)) throw new Error(`mappa non valida: ${path}`);
+    rememberParsed(path, parsed);
     return parsed;
   }
 
@@ -161,7 +191,7 @@ export class CodeWikiCatalog {
     return withMemoryLock(this.dir, () => {
       const result = fn(this.load(name));
       if (!result) return undefined;
-      writeJson(this.file(name), result.state);
+      writeState(this.file(name), result.state);
       return result.value;
     });
   }
@@ -191,7 +221,7 @@ export class CodeWikiCatalog {
           for (let n = 2; existsSync(this.file(name)); n++) name = `${mapName(basename(old.root))}-${n}`;
           const { root, ...rest } = old;
           const state: CodeWikiState = { ...rest, version: 2, name, base: root, roots: [""], queries: (old.queries ?? []).map((query) => `.: ${query || "(tutto)"}`) };
-          writeJson(this.file(name), state);
+          writeState(this.file(name), state);
           renameSync(path, `${path}.v1`);
           for (const stale of [path.replace(/\.json$/, ".talosmem"), path.replace(/\.json$/, ".talosmem.lock")]) try { unlinkSync(stale); } catch { }
         } catch { }
@@ -200,8 +230,9 @@ export class CodeWikiCatalog {
   }
 }
 
-function writeJson(path: string, state: CodeWikiState): void {
+function writeState(path: string, state: CodeWikiState): void {
   const temp = `${path}.tmp-${process.pid}`;
+  parsedMaps.delete(path);
   writeFileSync(temp, JSON.stringify(state));
   renameSync(temp, path);
 }

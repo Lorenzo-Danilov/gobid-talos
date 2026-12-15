@@ -30,9 +30,10 @@ import type { McpConnectionConfig } from "../mcp/config.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import { migratePluginConfigSecrets, installedPlugins, updatePlugin, pluginsRoot, type InstalledPlugin } from "./store.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
-import { pluginPath, object } from "./paths.js";
+import { pluginPath } from "./paths.js";
 import { expandPluginValue, promptPluginOptions } from "./hooks.js";
 import { bindCommandHook, type HookRun } from "../hooks/bind.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export class PluginRuntime {
   toolNames(name: string): readonly string[] { return this.host.inventory().find(extension => extension.id === `plugin:${name}`)?.tools ?? []; }
@@ -95,7 +96,7 @@ export class PluginRuntime {
       for (const file of plugin.agents) {
         const agent = parseAgentFile(readFileSync(file, "utf8"), basename(file, ".md"), "user", true);
         if (!agent || ![agent.name, `${plugin.name}:${agent.name}`].includes(wanted)) continue;
-        const options = { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => object(raw)["default"] === undefined ? [] : [[key, String(object(raw)["default"])]])), ...record.options };
+        const options = { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => recordOrEmpty(raw)["default"] === undefined ? [] : [[key, String(recordOrEmpty(raw)["default"])]])), ...record.options };
         return { ...agent, instructions: agent.instructions ? expandPluginValue(agent.instructions, plugin.root,
           join(pluginsRoot(this.env), ".data", plugin.name), promptPluginOptions(plugin.userConfig, options)) : undefined };
       }
@@ -117,7 +118,7 @@ export class PluginRuntime {
   hookBindings(): readonly import("../hooks/scoped.js").ScopedHook[] {
     return this.loaded.flatMap(({ record, plugin }) => plugin.hooks.map(hook => ({ hook, options: {
       root: plugin.root, data: join(pluginsRoot(this.env), ".data", plugin.name), cwd: this.cwd, env: this.environment(),
-      options: { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => object(raw)["default"] === undefined ? [] : [[key, String(object(raw)["default"])]])), ...record.options }, signal: this.hookAbort.signal, context: this.context, evaluate: this.evaluate,
+      options: { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => recordOrEmpty(raw)["default"] === undefined ? [] : [[key, String(recordOrEmpty(raw)["default"])]])), ...record.options }, signal: this.hookAbort.signal, context: this.context, evaluate: this.evaluate,
     } })));
   }
   private reloadTail:Promise<void>=Promise.resolve();
@@ -169,9 +170,9 @@ export class PluginRuntime {
           return agent && [agent.name, `${plugin.name}:${agent.name}`].includes(String(defaultAgent));
         })) throw new Error(`Agente predefinito del plugin non trovato: ${String(defaultAgent)}`);
         const data = join(pluginsRoot(this.env), ".data", plugin.name); mkdirSync(data, { recursive: true, mode: 0o700 });
-        const options = { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => object(raw)["default"] === undefined ? [] : [[key, String(object(raw)["default"])]])),
+        const options = { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => recordOrEmpty(raw)["default"] === undefined ? [] : [[key, String(recordOrEmpty(raw)["default"])]])),
           ...Object.fromEntries(Object.entries(record.options).filter(([key]) => Object.hasOwn(plugin.userConfig, key) || !policy.configs.get(plugin.name)?.[key])) };
-        for (const [key, raw] of Object.entries(plugin.userConfig)) if (object(raw)["required"] === true && !options[key]) throw new Error(`Opzione obbligatoria da configurare: ${key}`);
+        for (const [key, raw] of Object.entries(plugin.userConfig)) if (recordOrEmpty(raw)["required"] === true && !options[key]) throw new Error(`Opzione obbligatoria da configurare: ${key}`);
         const expand = (text: string) => expandPluginValue(text, plugin.root, data, options);
         const safeOptions = promptPluginOptions(plugin.userConfig, options);
         const expandContent = (text: string) => expandPluginValue(text, plugin.root, data, safeOptions);
@@ -197,7 +198,7 @@ export class PluginRuntime {
             });
           }
           for (const [name, raw] of Object.entries(plugin.lsp ?? {})) {
-            const config = object(raw), map = (value: unknown) => Object.fromEntries(Object.entries(object(value)).map(([key, value]) => [key, expand(String(value))]));
+            const config = recordOrEmpty(raw), map = (value: unknown) => Object.fromEntries(Object.entries(recordOrEmpty(value)).map(([key, value]) => [key, expand(String(value))]));
             const expanded = { ...config, command: expand(String(config["command"] ?? "")),
               ...(Array.isArray(config["args"]) ? { args: config["args"].map(value => expand(String(value))) } : {}),
               env: { ...map(config["env"]), CLAUDE_PLUGIN_ROOT: plugin.root, CLAUDE_PLUGIN_DATA: data } };

@@ -13,7 +13,7 @@ function windowLabel(id: string): string {
   return UNIFIED_LABEL[id] ?? `Finestra ${id}`;
 }
 
-function num(value: string | null | undefined): number | undefined {
+function headerNumber(value: string | null | undefined): number | undefined {
   if (value === null || value === undefined || value === "") return undefined;
   const n = Number(value);
   return Number.isFinite(n) ? n : undefined;
@@ -50,7 +50,7 @@ function unifiedWindows(headers: HeaderReader): PlanLimitWindow[] {
     const field = m[2]!;
     const entry = record(id);
     if (field === "utilization") {
-      const n = num(value);
+      const n = headerNumber(value);
       if (n !== undefined) entry.utilization = n;
     } else if (field === "reset") {
       entry.resetAt = resetEpochMs(value);
@@ -77,8 +77,8 @@ function unifiedWindows(headers: HeaderReader): PlanLimitWindow[] {
 function standardWindows(headers: HeaderReader): PlanLimitWindow[] {
   const out: PlanLimitWindow[] = [];
   const push = (id: string, label: string, unit: string): void => {
-    const limit = num(headers.get(`anthropic-ratelimit-${id}-limit`));
-    const remaining = num(headers.get(`anthropic-ratelimit-${id}-remaining`));
+    const limit = headerNumber(headers.get(`anthropic-ratelimit-${id}-limit`));
+    const remaining = headerNumber(headers.get(`anthropic-ratelimit-${id}-remaining`));
     const resetAt = resetEpochMs(headers.get(`anthropic-ratelimit-${id}-reset`));
     if (limit === undefined && remaining === undefined) return;
     const utilization = limit && remaining !== undefined && limit > 0
@@ -103,8 +103,8 @@ function standardWindows(headers: HeaderReader): PlanLimitWindow[] {
 function openAiWindows(headers: HeaderReader): PlanLimitWindow[] {
   const out: PlanLimitWindow[] = [];
   const push = (id: string, label: string, unit: string): void => {
-    const limit = num(headers.get(`x-ratelimit-limit-${id}`));
-    const remaining = num(headers.get(`x-ratelimit-remaining-${id}`));
+    const limit = headerNumber(headers.get(`x-ratelimit-limit-${id}`));
+    const remaining = headerNumber(headers.get(`x-ratelimit-remaining-${id}`));
     if (limit === undefined && remaining === undefined) return;
     const utilization = limit && remaining !== undefined && limit > 0
       ? Math.max(0, Math.min(1, (limit - remaining) / limit))
@@ -127,10 +127,10 @@ function codexWindows(headers: HeaderReader, now: number): PlanLimitWindow[] {
   const windows: PlanLimitWindow[] = [];
   for (const id of ["primary", "secondary"]) {
     const prefix = `x-codex-${id}`;
-    const used = num(headers.get(`${prefix}-used-percent`));
-    const minutes = num(headers.get(`${prefix}-window-minutes`));
+    const used = headerNumber(headers.get(`${prefix}-used-percent`));
+    const minutes = headerNumber(headers.get(`${prefix}-window-minutes`));
     const epoch = resetEpochMs(headers.get(`${prefix}-reset-at`));
-    const delay = num(headers.get(`${prefix}-reset-after-seconds`));
+    const delay = headerNumber(headers.get(`${prefix}-reset-after-seconds`));
     const resetAt = epoch ?? (delay !== undefined && delay >= 0 && validResetAt(now + delay * 1000) ? now + delay * 1000 : undefined);
     if (used === undefined && resetAt === undefined) continue;
     const label = minutes === 10080 ? "Settimanale" : minutes === 300 ? "Limite 5 ore"

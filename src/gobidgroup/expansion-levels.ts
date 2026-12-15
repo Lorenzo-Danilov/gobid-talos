@@ -1,10 +1,12 @@
 import {
   EXPANSION_LEVELS,
   EXPANSION_LABEL,
-  isStale,
+  isCapsuleStale,
   type ContextCapsule,
   type ExpansionLevel,
 } from "./context-capsule.js";
+import { clamp01, round3 } from "../core/values.js";
+import { quotedLine } from "../core/text.js";
 
 export function tokensAtLevel(capsule: ContextCapsule, level: ExpansionLevel): number {
   const text = renderCapsule(capsule, level);
@@ -35,7 +37,7 @@ export interface BestExpansionOptions {
 }
 
 export function staleRiskAtLevel(capsule: ContextCapsule, level: ExpansionLevel): number {
-  if (!isStale(capsule)) return 0;
+  if (!isCapsuleStale(capsule)) return 0;
   return clamp01(level / 4);
 }
 
@@ -114,7 +116,7 @@ export function renderCapsule(capsule: ContextCapsule, level: ExpansionLevel): s
         `summary="${capsule.summary}"`,
         `confidence=${h.confidence}`,
         `supersededBy=${capsule.lineage.supersededBy ?? "null"}`,
-        capsule.body ? `body="${oneLine(capsule.body, 600)}"` : capsule.proof ? `proof="${capsule.proof}"` : "",
+        capsule.body ? `body="${quotedLine(capsule.body, 600)}"` : capsule.proof ? `proof="${capsule.proof}"` : "",
       ]
         .filter(Boolean)
         .join("\n");
@@ -130,21 +132,5 @@ export function renderCapsules(capsules: readonly ContextCapsule[]): string {
 
 export function explainExpansion(capsule: ContextCapsule, opts: BestExpansionOptions = {}): string {
   const level = bestExpansion(capsule, opts);
-  return `@expansion[${capsule.header.id}]: R${level} (${EXPANSION_LABEL[level]}) util=${round(utilityAtLevel(capsule, level))} cost=${tokensAtLevel(capsule, level)}tok stale=${round(staleRiskAtLevel(capsule, level))}`;
-}
-
-function oneLine(value: string, max: number): string {
-  const s = (value ?? "").replace(/\s+/g, " ").trim().replace(/"/g, "'");
-  return s.length > max ? s.slice(0, max - 1).trimEnd() + "\u2026" : s;
-}
-
-function clamp01(v: number): number {
-  if (Number.isNaN(v)) return 0;
-  if (v < 0) return 0;
-  if (v > 1) return 1;
-  return v;
-}
-
-function round(v: number): number {
-  return Math.round(v * 1000) / 1000;
+  return `@expansion[${capsule.header.id}]: R${level} (${EXPANSION_LABEL[level]}) util=${round3(utilityAtLevel(capsule, level))} cost=${tokensAtLevel(capsule, level)}tok stale=${round3(staleRiskAtLevel(capsule, level))}`;
 }

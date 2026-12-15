@@ -39,12 +39,12 @@ export function parseAutoCompactArg(raw: string): AutoCompactArg {
 
 export function shortTokens(n: number): string {
   const v = Math.max(0, Math.round(n));
-  if (v >= 1_000_000) return `${trim(v / 1_000_000)}M`;
-  if (v >= 1_000) return `${trim(v / 1_000)}k`;
+  if (v >= 1_000_000) return `${oneDecimal(v / 1_000_000)}M`;
+  if (v >= 1_000) return `${oneDecimal(v / 1_000)}k`;
   return String(v);
 }
 
-function trim(n: number): string {
+function oneDecimal(n: number): string {
   return String(Math.round(n * 10) / 10);
 }
 

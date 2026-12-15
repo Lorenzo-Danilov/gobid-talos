@@ -71,7 +71,7 @@ export function parseOpenRequest(line: string): OpenRequest | null {
   };
 }
 
-function send(socket: Socket, event: Record<string, unknown>): void {
+function sendEvent(socket: Socket, event: Record<string, unknown>): void {
   if (!socket.destroyed) socket.write(JSON.stringify({ id: null, event }) + "\n");
 }
 
@@ -122,12 +122,12 @@ export async function startAgentDaemon(options: AgentDaemonOptions): Promise<Age
       const rest = buffered.slice(newline + 1);
       buffered = "";
       if (!request) {
-        send(socket, { type: "error", message: "primo messaggio open non valido", code: "DAEMON_BAD_OPEN" });
+        sendEvent(socket, { type: "error", message: "primo messaggio open non valido", code: "DAEMON_BAD_OPEN" });
         socket.end();
         return;
       }
       if (request.version !== options.version) {
-        send(socket, { type: "error", message: `versione diversa: client ${request.version}, processo ${options.version}`, code: "DAEMON_VERSION" });
+        sendEvent(socket, { type: "error", message: `versione diversa: client ${request.version}, processo ${options.version}`, code: "DAEMON_VERSION" });
         socket.end();
         return;
       }
@@ -138,10 +138,10 @@ export async function startAgentDaemon(options: AgentDaemonOptions): Promise<Age
         .then((opened) => {
           session = opened;
           if (socket.destroyed) { opened.close(); return; }
-          send(socket, { type: "opened", sessionId: opened.sessionId, cwd: opened.cwd, model: opened.model });
+          sendEvent(socket, { type: "opened", sessionId: opened.sessionId, cwd: opened.cwd, model: opened.model });
         })
         .catch((error: unknown) => {
-          send(socket, { type: "error", message: error instanceof Error ? error.message : String(error), code: "DAEMON_OPEN_FAILED" });
+          sendEvent(socket, { type: "error", message: error instanceof Error ? error.message : String(error), code: "DAEMON_OPEN_FAILED" });
           socket.end();
         });
     });

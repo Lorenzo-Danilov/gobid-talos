@@ -1,6 +1,6 @@
 import type { EventOutcome } from "../extensions/types.js";
 import { validateHookOutput } from "./output-validation.js";
-import { neutralizeHostMarkers } from "./context-markers.js";
+import { untrustedPromptText } from "../core/host-markers.js";
 
 export function hookOutcome(value: unknown, event?: string): EventOutcome | undefined {
   if (event) validateHookOutput(value, event);
@@ -23,6 +23,6 @@ export function hookOutcome(value: unknown, event?: string): EventOutcome | unde
     ...(elicitation && ["accept", "decline", "cancel"].includes(String(specific["action"])) ? { elicitation: { action: specific["action"] as "accept" | "decline" | "cancel", ...(specific["content"] !== undefined ? { content: specific["content"] } : {}) } } : {}),
     ...(block ? { block: true, reason: String(request?.["message"] ?? specific["permissionDecisionReason"] ?? raw["stopReason"] ?? raw["reason"] ?? "Hook: azione bloccata.") } : {}),
     ...(specific["permissionDecision"] === "ask" ? { ask: true, reason: String(specific["permissionDecisionReason"] ?? "L’hook richiede conferma.") } : {}),
-    ...(typeof context === "string" ? { systemAppend: neutralizeHostMarkers(context.slice(0, 64000)) } : {}),
+    ...(typeof context === "string" ? { systemAppend: untrustedPromptText(context.slice(0, 64000)) } : {}),
     ...(updated && typeof updated === "object" && !Array.isArray(updated) ? { updatedInput: updated as Record<string, unknown>, replaceInput: true } : {}) };
 }

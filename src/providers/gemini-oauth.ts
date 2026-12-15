@@ -36,7 +36,7 @@ function credsFile(env: NodeJS.ProcessEnv): string {
   return join(env["GEMINI_CLI_HOME"] || homedir(), ".gemini", "oauth_creds.json");
 }
 
-function readFile(env: NodeJS.ProcessEnv): Record<string, unknown> | null {
+function readCreds(env: NodeJS.ProcessEnv): Record<string, unknown> | null {
   try {
     const path = credsFile(env);
     if (!existsSync(path)) return null;
@@ -48,7 +48,7 @@ function readFile(env: NodeJS.ProcessEnv): Record<string, unknown> | null {
 }
 
 export function readGeminiCreds(env: NodeJS.ProcessEnv): GeminiCreds | null {
-  const json = readFile(env);
+  const json = readCreds(env);
   const accessToken = String(json?.["access_token"] ?? "");
   const refreshToken = String(json?.["refresh_token"] ?? "");
   if (!accessToken && !refreshToken) return null;
@@ -57,7 +57,7 @@ export function readGeminiCreds(env: NodeJS.ProcessEnv): GeminiCreds | null {
 
 function writeGeminiCreds(env: NodeJS.ProcessEnv, creds: GeminiCreds): void {
   try {
-    const json = readFile(env) ?? {};
+    const json = readCreds(env) ?? {};
     json["access_token"] = creds.accessToken;
     json["expiry_date"] = creds.expiresAt;
     if (creds.refreshToken) json["refresh_token"] = creds.refreshToken;

@@ -6,8 +6,8 @@ import { usageDay, type UsageHistory } from "./usage-history.js";
 import { getLanguage, tr } from "./i18n.js";
 
 const shades = ["59;65;76", "79;91;87", "106;132;110", "153;169;122", "211;201;145"];
-const ink = (index: number, text: string) => `\x1b[38;2;${shades[index]}m${text}\x1b[39m`;
-function compact(value: number): string {
+const shadeInk = (index: number, text: string) => `\x1b[38;2;${shades[index]}m${text}\x1b[39m`;
+function compactCount(value: number): string {
   return value >= 1e9 ? `${(value / 1e9).toFixed(1)}B` : value >= 1e6 ? `${(value / 1e6).toFixed(1)}M`
     : value >= 1e4 ? `${(value / 1e3).toFixed(1)}k` : formatTokenCount(value);
 }
@@ -50,11 +50,11 @@ function calendar(history: UsageHistory, width: number, t: TuiTheme, now: number
       const date = new Date(start); date.setDate(start.getDate() + week * 7 + day);
       const count = history.days.get(usageDay(date.getTime())) ?? 0;
       const level = !count ? 0 : Math.max(1, Math.min(4, Math.ceil(Math.sqrt(count / maximum) * 4)));
-      cells += date > today ? "  " : ink(level, "■ ");
+      cells += date > today ? "  " : shadeInk(level, "■ ");
     }
     rows.push(t.dim(names[day]! + "  ") + cells);
   }
-  rows.push("", "    " + t.dim(tr("Meno ", "Less ")) + shades.map((_, index) => ink(index, "■ ")).join("") + t.dim(tr(" Più", " More")));
+  rows.push("", "    " + t.dim(tr("Meno ", "Less ")) + shades.map((_, index) => shadeInk(index, "■ ")).join("") + t.dim(tr(" Più", " More")));
   return rows.map(row => fitLine(row, width));
 }
 
@@ -66,8 +66,8 @@ export function usageOverviewBlocks(history: UsageHistory, width: number, t: Tui
   const intro = [center(t.bold("GOBIDGROUP TALOS"), contentWidth),
     center(t.dim(tr("Analitiche dell’archivio locale", "Local archive analytics")), contentWidth), ""];
   const metrics = [
-    [compact(history.tokens), tr("Token registrati", "Recorded tokens")],
-    [compact(peak), tr("Picco giornaliero", "Peak daily tokens")],
+    [compactCount(history.tokens), tr("Token registrati", "Recorded tokens")],
+    [compactCount(peak), tr("Picco giornaliero", "Peak daily tokens")],
     [String(history.sessions), tr("Sessioni registrate", "Recorded sessions")],
     [dayLabel(streak.current), tr("Serie attuale", "Current streak")],
     [dayLabel(streak.longest), tr("Serie più lunga", "Longest streak")],
@@ -94,7 +94,7 @@ export function usageOverviewBlocks(history: UsageHistory, width: number, t: Tui
   const topProvider = [...history.providers].sort((a, b) => b[1] - a[1])[0];
   const insights = [
     insight(tr("Giorni attivi", "Active days"), String([...history.days.values()].filter(tokens => tokens > 0).length)),
-    insight(tr("Media token / chiamata", "Average tokens / call"), compact(history.calls ? history.tokens / history.calls : 0)),
+    insight(tr("Media token / chiamata", "Average tokens / call"), compactCount(history.calls ? history.tokens / history.calls : 0)),
     insight(tr("Provider più usato", "Most used provider"), topProvider?.[0] ?? "—"),
   ];
   if (topModel) insights.push(insight(tr("Modello più usato", "Most used model"), fitLine(topModel[0].split("/").pop()!, Math.max(8, Math.floor(contentWidth / 2)))));

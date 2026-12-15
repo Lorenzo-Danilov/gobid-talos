@@ -1,4 +1,5 @@
 import type { Harness } from "../core/bootstrap.js";
+import { clampScore } from "../core/values.js";
 
 
 
@@ -164,12 +165,6 @@ export function selectEvaluators(axes?: readonly string[]): readonly CouncilEval
     out.push(ALL_EVALUATORS[axis]);
   }
   return out;
-}
-
-
-function clampScore(n: number): number {
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.min(100, Math.round(n)));
 }
 
 export function aggregateVerdicts(

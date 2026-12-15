@@ -4,6 +4,7 @@ import { readConfigObject } from "../core/config-storage.js";
 import { globalSettingsPath } from "../core/settings.js";
 import type { ModTier } from "./mod-engine.js";
 import { managedModTiers } from "./mod-policy.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export interface PluginPolicy {
   readonly tiers: ReadonlyMap<string, ModTier>;
@@ -14,8 +15,8 @@ export interface PluginPolicy {
 }
 
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
-const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const read = (path: string | null | undefined) => { try { return path && existsSync(path) ? readConfigObject(path) as Record<string, unknown> : {}; } catch { return {}; } };
+
+const readPolicy = (path: string | null | undefined) => { try { return path && existsSync(path) ? readConfigObject(path) as Record<string, unknown> : {}; } catch { return {}; } };
 
 function listedTiers(settings: Record<string, unknown>, into: Map<string, ModTier>): void {
   for (const [key, tier] of [["prependPlugins", "prepend"], ["appendPlugins", "append"]] as const) {
@@ -32,10 +33,10 @@ function listedTiers(settings: Record<string, unknown>, into: Map<string, ModTie
 }
 
 function pluginConfigs(settings: Record<string, unknown>, into: Map<string, Record<string, string>>): void {
-  for (const [name, raw] of Object.entries(object(settings["pluginConfigs"]))) {
+  for (const [name, raw] of Object.entries(recordOrEmpty(settings["pluginConfigs"]))) {
     const base = name.split("@")[0]!;
     if (!NAME.test(base)) continue;
-    const options = Object.fromEntries(Object.entries(object(object(raw)["options"])).flatMap(([key, value]) =>
+    const options = Object.fromEntries(Object.entries(recordOrEmpty(recordOrEmpty(raw)["options"])).flatMap(([key, value]) =>
       typeof value === "string" ? [[key, value]] : typeof value === "number" || typeof value === "boolean" ? [[key, String(value)]] : Array.isArray(value) ? [[key, JSON.stringify(value)]] : []));
     into.set(base, { ...into.get(base), ...options });
   }
@@ -43,7 +44,7 @@ function pluginConfigs(settings: Record<string, unknown>, into: Map<string, Reco
 
 export function pluginPolicy(env: NodeJS.ProcessEnv, cwd = process.cwd()): PluginPolicy {
   const managedPath = env["TALOS_MANAGED_PERMISSIONS"];
-  const managed = read(managedPath), user = read(globalSettingsPath(env));
+  const managed = readPolicy(managedPath), user = readPolicy(globalSettingsPath(env));
   const hasManaged = Boolean(managedPath && existsSync(managedPath));
   const tiers = new Map<string, ModTier>(managedModTiers(env));
   listedTiers(hasManaged ? managed : user, tiers);

@@ -95,7 +95,7 @@ function full(index: Index, settings: Settings, options: string): ClusterIndex {
     else union(first, i);
   };
   for (let i = 0; i < n; i++) {
-    const subject = subjectOf(docs[i]!.ref, settings);
+    const subject = clusterSubject(docs[i]!.ref, settings);
     if (subject.length >= 3) join(subject, i);
   }
   if (settings.byDirectory) {
@@ -147,7 +147,7 @@ function full(index: Index, settings: Settings, options: string): ClusterIndex {
   }
   const subjects = new Map<string, string>();
   for (const doc of docs) {
-    const subject = subjectOf(doc.ref, settings);
+    const subject = clusterSubject(doc.ref, settings);
     if (subject.length >= 3 && !subjects.has(subject)) subjects.set(subject, assignment.get(doc.ref.id)!);
   }
   return materialize(docs, assignment, df, subjects, settings, options, keys.size + 1);
@@ -196,7 +196,7 @@ function incremental(index: Index, settings: Settings, options: string, previous
     assignment.set(doc.ref.id, key);
     sizes.set(key, (sizes.get(key) ?? 0) + 1);
     dirty.add(key);
-    const subject = subjectOf(doc.ref, settings);
+    const subject = clusterSubject(doc.ref, settings);
     if (subject.length >= 3 && !subjects.has(subject)) subjects.set(subject, key);
   }
   return materialize(docs, assignment, df, subjects, settings, options, nextId, previous, dirty);
@@ -214,7 +214,7 @@ function placeNew(
       if (fits(key) && strongNeighbors(index, id).length <= MAX_LINK_DEGREE) return key;
     }
   }
-  const subject = subjects.get(subjectOf(doc.ref, settings));
+  const subject = subjects.get(clusterSubject(doc.ref, settings));
   if (fits(subject)) return subject;
   const terms = signature([doc.tokens], df, n, settings.signatureTerms);
   const shared = new Map<string, number>();
@@ -289,7 +289,7 @@ function strongNeighbors(index: Index, id: string): string[] {
   return edges.filter((edge) => edge.weight >= MIN_LINK_WEIGHT).map((edge) => edge.candidate.id);
 }
 
-function subjectOf(candidate: ContextCandidate, settings: Settings): string {
+function clusterSubject(candidate: ContextCandidate, settings: Settings): string {
   return settings.byFile ? subjectKey(candidate.subject) : candidate.subject.trim().toLowerCase();
 }
 

@@ -93,7 +93,7 @@ export function listRpcCommands(sources: RpcCommandSources): readonly RpcCommand
   return entries;
 }
 
-function prepareSkill(sources: RpcCommandSources, input: RpcSlashInput): RpcPreparedCommand {
+function prepareSkillCommand(sources: RpcCommandSources, input: RpcSlashInput): RpcPreparedCommand {
   const words = input.args.split(/\s+/).filter(Boolean);
   const skillName = input.command === "skill" ? (words[0] ?? "") : input.command.startsWith("skill:") ? input.command.slice("skill:".length) : input.command;
   const skillArgs = input.command === "skill" ? words.slice(1).join(" ") : input.args;
@@ -107,7 +107,7 @@ function prepareSkill(sources: RpcCommandSources, input: RpcSlashInput): RpcPrep
 }
 
 export async function prepareRpcCommand(sources: RpcCommandSources, input: RpcSlashInput, signal: AbortSignal): Promise<RpcPreparedCommand> {
-  if (skillCommand(sources, input.command)) return prepareSkill(sources, input);
+  if (skillCommand(sources, input.command)) return prepareSkillCommand(sources, input);
   const inspect = (source: string): Promise<string> => inspectPromptExpansion(sources.host, {
     prompt: input.line, name: input.command, args: input.args, source,
     ...(source === "mcp_prompt" ? { type: "mcp_prompt" as const } : {}),

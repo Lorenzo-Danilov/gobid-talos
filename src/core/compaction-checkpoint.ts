@@ -2,6 +2,7 @@ import type { PiConfig } from "./config.js";
 import type { Message } from "./types.js";
 import { GobidGroupPlanStore, type PlanTask } from "../gobidgroup/plan-store.js";
 import { hasTaskEvidence } from "../gobidgroup/plan-progress.js";
+import { clipDots } from "./text.js";
 
 export interface CheckpointTask extends PlanTask { readonly ref: string }
 
@@ -29,8 +30,6 @@ export function completedWaypoints(
 }
 
 const MAX_STATE_CHARS = 16_000;
-const clip = (text: string, max: number): string => text.length <= max ? text : `${text.slice(0, max - 3)}...`;
-
 export function compactionCheckpoint(
   tasks: readonly CheckpointTask[] | null,
   messages: readonly Message[], cutIndex: number,
@@ -40,7 +39,7 @@ export function compactionCheckpoint(
     && !message.content.some(part => part.type === "tool_result"));
   if (requestIndex >= 0 && requestIndex < cutIndex) {
     const request = messages[requestIndex]!.content.filter(part => part.type === "text").map(part => part.text).join("\n");
-    if (request) lines.push(`Richiesta utente in corso: ${JSON.stringify(clip(request, 8_000))}`);
+    if (request) lines.push(`Richiesta utente in corso: ${JSON.stringify(clipDots(request, 8_000))}`);
   }
   if (tasks?.length) {
     lines.push("Stato del piano al checkpoint; prima di agire verifica lo stato corrente con gobidgroup_status.");
@@ -49,9 +48,9 @@ export function compactionCheckpoint(
       .sort((a, b) => priority[a.status] - priority[b.status]);
     const done = tasks.filter(task => task.status === "completed").slice(-8);
     for (const task of [...open, ...done]) {
-      const line = JSON.stringify({ ref: task.ref, status: task.status, title: clip(task.title, 180),
-        ...(task.evidence?.length ? { evidence: clip(task.evidence.at(-1)!, 240) } : {}),
-        ...(task.notes?.length ? { notes: clip(task.notes.slice(-3).join(" | "), 480) } : {}),
+      const line = JSON.stringify({ ref: task.ref, status: task.status, title: clipDots(task.title, 180),
+        ...(task.evidence?.length ? { evidence: clipDots(task.evidence.at(-1)!, 240) } : {}),
+        ...(task.notes?.length ? { notes: clipDots(task.notes.slice(-3).join(" | "), 480) } : {}),
       });
       if (lines.join("\n").length + line.length > MAX_STATE_CHARS) {
         lines.push("Altre attivita nel piano persistito: usa gobidgroup_status con paginazione.");

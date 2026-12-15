@@ -13,7 +13,7 @@ interface Catalog {
 const catalogs = new Map<string, Catalog>();
 const RECONCILE_MS = 30_000;
 
-function stamp(path: string): string {
+function fileStamp(path: string): string {
   try { const stat = statSync(path); return stat.size + ":" + stat.mtimeMs + ":" + stat.ctimeMs; }
   catch { return ""; }
 }
@@ -29,7 +29,7 @@ export function projectMemoryScopes(sessionDir: string, projectKey: string): rea
       catalogs.get(oldest)?.watcher?.close(); catalogs.delete(oldest);
     }
   }
-  const directoryStamp = stamp(dir);
+  const directoryStamp = fileStamp(dir);
   const reconcile = Date.now() - catalog.reconciledAt >= RECONCILE_MS;
   if (reconcile || directoryStamp !== catalog.directoryStamp) {
     let files: string[] = [];
@@ -37,7 +37,7 @@ export function projectMemoryScopes(sessionDir: string, projectKey: string): rea
     const names = new Set(files);
     for (const name of catalog.frames.keys()) if (!names.has(name)) catalog.frames.delete(name);
     for (const name of files) {
-      if (!catalog.frames.has(name) || reconcile && catalog.frames.get(name)!.stamp !== stamp(join(dir, name))) catalog.dirty.add(name);
+      if (!catalog.frames.has(name) || reconcile && catalog.frames.get(name)!.stamp !== fileStamp(join(dir, name))) catalog.dirty.add(name);
     }
     catalog.directoryStamp = directoryStamp;
     catalog.reconciledAt = Date.now();
@@ -51,7 +51,7 @@ export function projectMemoryScopes(sessionDir: string, projectKey: string): rea
       } catch { }
     }
   }
-  for (const name of catalog.dirty) readFrame(catalog, dir, name);
+  for (const name of catalog.dirty) catalogFrame(catalog, dir, name);
   catalog.dirty.clear();
   const scopes = new Map<string, number>();
   for (const frame of catalog.frames.values()) if (frame.projectKey === projectKey) {
@@ -70,17 +70,17 @@ export function contextFrameWritten(sessionDir: string, path: string): void {
   const catalog = catalogs.get(dir);
   if (!catalog) return;
   const name = path.replaceAll("\\", "/").split("/").pop()!;
-  readFrame(catalog, dir, name);
+  catalogFrame(catalog, dir, name);
   catalog.dirty.delete(name);
 }
 
-function readFrame(catalog: Catalog, dir: string, name: string): void {
+function catalogFrame(catalog: Catalog, dir: string, name: string): void {
   try {
     const path = join(dir, name);
     const frame = JSON.parse(readFileSync(path, "utf8")) as { projectKey?: unknown; updatedAt?: unknown; receipt?: { memoryScopeId?: unknown } };
     const scope = frame.receipt?.memoryScopeId;
     if (typeof frame.projectKey !== "string" || typeof scope !== "string" || !scope) { catalog.frames.delete(name); return; }
-    catalog.frames.set(name, { projectKey: frame.projectKey, scope, updatedAt: Number(frame.updatedAt) || 0, stamp: stamp(path) });
+    catalog.frames.set(name, { projectKey: frame.projectKey, scope, updatedAt: Number(frame.updatedAt) || 0, stamp: fileStamp(path) });
   } catch { catalog.frames.delete(name); }
 }
 

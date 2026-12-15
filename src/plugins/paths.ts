@@ -1,10 +1,10 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { recordOrEmpty } from "../core/values.js";
 export const pluginName = (value: unknown): string => {
   if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value) || ["constructor", "prototype", "__proto__"].includes(value)) throw new Error("Nome plugin non valido (usa lettere minuscole, numeri e trattini).");
   return value;
 };
-export const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 export function pluginPath(root: string, path: string): string {
   if (isAbsolute(path) || path.includes("\\") || path.split("/").includes("..") || path.includes("\0")) throw new Error("Percorso del plugin non contenuto nel pacchetto.");
   const target = resolve(root, path), base = realpathSync(root);

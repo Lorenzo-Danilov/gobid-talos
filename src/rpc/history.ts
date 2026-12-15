@@ -18,7 +18,7 @@ export const HISTORY_MAX_ENTRIES = 600;
 export const HISTORY_MAX_OUTPUT = 4000;
 export const HISTORY_MAX_IMAGES = 24;
 
-function clip(text: string, limit: number): string {
+function clipHistory(text: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit)}\n...` : text;
 }
 
@@ -26,7 +26,7 @@ function visible(message: Message): boolean {
   return !message.isMeta && message.visibility !== "hidden" && !message.notice && message.origin?.kind !== "system";
 }
 
-function textOf(message: Message): string {
+function visibleMessageText(message: Message): string {
   return message.content.flatMap((part) => (part.type === "text" && !part.attachment ? [part.text] : [])).join("\n").trim();
 }
 
@@ -35,7 +35,7 @@ export function historyEntries(messages: readonly Message[]): RpcHistoryEntry[] 
   for (const message of messages) {
     if (!visible(message)) continue;
     if (message.role === "user") {
-      const text = textOf(message);
+      const text = visibleMessageText(message);
       const images = message.content.flatMap((part) => (part.type === "image" && part.data ? [{ mime: part.mime, data: part.data, ...(part.filename ? { name: part.filename } : {}) }] : []));
       if (text || images.length) entries.push({ kind: "user", text, ...(images.length ? { images } : {}) });
       continue;
@@ -51,7 +51,7 @@ export function historyEntries(messages: readonly Message[]): RpcHistoryEntry[] 
       for (const part of message.content) {
         if (part.type !== "tool_result") continue;
         const images = imagesOfResult(part);
-        entries.push({ kind: "tool_result", callId: part.callId, output: clip(part.output, HISTORY_MAX_OUTPUT), isError: part.isError, ...(images.length ? { images } : {}) });
+        entries.push({ kind: "tool_result", callId: part.callId, output: clipHistory(part.output, HISTORY_MAX_OUTPUT), isError: part.isError, ...(images.length ? { images } : {}) });
       }
     }
   }

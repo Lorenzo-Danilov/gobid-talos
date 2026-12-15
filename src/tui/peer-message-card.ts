@@ -32,14 +32,14 @@ export function peerMessageFromText(text: string): PeerMessage | null {
   } catch { return null; }
 }
 
-function stateLabel(state: PeerMessageState): string {
+function peerStateLabel(state: PeerMessageState): string {
   return state === "read" ? tr("messaggio letto dall'agente", "message read by the agent") : tr("messaggio in coda", "message queued");
 }
 
 export function peerMessageCard(sender: string, text: string, width: number, theme: TuiTheme, state: PeerMessageState = "queued"): PeerMessageCard {
   const columns = Math.max(24, width - 1);
   const name = oneLine(sender).replace(CONTROL, "").trim() || tr("altra sessione", "another session");
-  const status = stateLabel(state);
+  const status = peerStateLabel(state);
   const title = fitLine(tr("Sessione {from}", "Session {from}", { from: name }), Math.max(8, columns - status.length - 9));
   const cleaned = text.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();
   const textWidth = Math.max(10, Math.min(MAX_TEXT_WIDTH, columns - BODY_INDENT.length));

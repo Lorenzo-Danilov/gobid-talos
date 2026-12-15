@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { unquote } from "../core/text.js";
 
 export interface PromptTemplate {
   readonly name: string;
@@ -16,7 +17,7 @@ interface Frontmatter {
   readonly body: string;
 }
 
-function parseFrontmatter(raw: string): Frontmatter {
+function parseTemplateFrontmatter(raw: string): Frontmatter {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
   if (!m) return { body: raw };
   const head = m[1] ?? "";
@@ -34,13 +35,6 @@ function parseFrontmatter(raw: string): Frontmatter {
   return { description, argumentHint, body };
 }
 
-function unquote(s: string): string {
-  if (s.length >= 2 && ((s[0] === '"' && s.at(-1) === '"') || (s[0] === "'" && s.at(-1) === "'"))) {
-    return s.slice(1, -1);
-  }
-  return s;
-}
-
 function firstNonEmptyLine(text: string): string {
   for (const line of text.split(/\r?\n/)) {
     const t = line.trim();
@@ -52,7 +46,7 @@ function firstNonEmptyLine(text: string): string {
 export function parseTemplateFile(path: string): PromptTemplate | null {
   try {
     const raw = readFileSync(path, "utf8");
-    const fm = parseFrontmatter(raw);
+    const fm = parseTemplateFrontmatter(raw);
     const name = path.replace(/.*[\\/]/, "").replace(/\.md$/i, "");
     const body = fm.body.replace(/^\s+/, "");
     return {

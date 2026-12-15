@@ -93,7 +93,7 @@ const headlessUi: ExtensionUi = {
   setWidget: () => {},
 };
 
-function messageText(content: string | readonly { readonly type: string; readonly text?: string }[]): string {
+function contentText(content: string | readonly { readonly type: string; readonly text?: string }[]): string {
   if (typeof content === "string") return content;
   return content.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n");
 }
@@ -492,11 +492,11 @@ export class ExtensionHost {
         slot.handlers.push({ event, handler: handler as EventHandler<EventName> });
       },
       sendMessage: (message, opts) => {
-        const content = typeof message === "string" ? message : messageText(message.content);
+        const content = typeof message === "string" ? message : contentText(message.content);
         const display = typeof message === "string" ? opts?.display ?? true : message.display ?? opts?.display ?? true;
         this.pendingMessages.push({ content, display });
       },
-      sendUserMessage: (content) => this.pendingUserMessages.push(messageText(content)),
+      sendUserMessage: (content) => this.pendingUserMessages.push(contentText(content)),
       appendEntry: (type, data) => this.bindings.appendEntry?.(type, data),
       setSessionName: (name) => this.bindings.setSessionName?.(name),
       setLabel: (entryId, label) => this.bindings.setLabel?.(entryId, label),

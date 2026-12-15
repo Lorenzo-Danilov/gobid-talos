@@ -115,7 +115,7 @@ export function renderNeighborhood(state: CodeWikiState, id: string, depth = 1, 
   return lines.join("\n");
 }
 
-export function renderStatus(state: CodeWikiState, orphans: readonly WikiNote[]): string {
+export function renderWikiStatus(state: CodeWikiState, orphans: readonly WikiNote[]): string {
   const count = (kind: string) => state.nodes.filter((node) => node.kind === kind).length;
   const at = state.builtAt ? new Date(state.builtAt).toISOString().slice(0, 16).replace("T", " ") : "mai";
   return [

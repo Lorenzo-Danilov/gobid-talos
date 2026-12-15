@@ -1,3 +1,5 @@
+import { nowIso, asString } from "../core/values.js";
+import { quoteSlice } from "../core/text.js";
 export type PatchPlanStatus = "draft" | "approved" | "applied" | "verified" | "abandoned";
 
 export type RiskSeverity = "low" | "medium" | "high";
@@ -71,15 +73,6 @@ const MAX_FILES = 50;
 const MAX_CONTRACTS = 30;
 const MAX_RISKS = 30;
 const MAX_TESTS = 30;
-
-
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
-function asString(v: unknown): string {
-  return typeof v === "string" ? v : v == null ? "" : String(v);
-}
 
 function normalizeFileKind(v: unknown): FileChangeKind {
   const s = asString(v).trim().toLowerCase();
@@ -368,24 +361,20 @@ const SEVERITY_TAG: Record<RiskSeverity, string> = {
   high: "HIGH",
 };
 
-function q(s: string, max = 200): string {
-  return s.replace(/"/g, "'").slice(0, max);
-}
-
 export function buildPatchPlanBlock(p: PatchPlan): string {
   if (!p.goal.trim()) return "";
   const fileDefs = p.files.map((f) => {
-    const why = f.reason ? ` -> ${q(f.reason, 120)}` : "";
-    return `@${FILE_KIND_TAG[f.kind]}[${q(f.path, 160)}]:${why || " -"}`;
+    const why = f.reason ? ` -> ${quoteSlice(f.reason, 120)}` : "";
+    return `@${FILE_KIND_TAG[f.kind]}[${quoteSlice(f.path, 160)}]:${why || " -"}`;
   });
   const contractDefs = p.contracts.map(
-    (c) => `@${c.id}[${c.impact}]: ${q(c.name, 160)}${c.note ? ` -> ${q(c.note, 120)}` : ""}`,
+    (c) => `@${c.id}[${c.impact}]: ${quoteSlice(c.name, 160)}${c.note ? ` -> ${quoteSlice(c.note, 120)}` : ""}`,
   );
   const riskDefs = p.risks.map(
-    (r) => `@${r.id}[${SEVERITY_TAG[r.severity]}]: ${q(r.text, 160)}${r.mitigation ? ` (mitiga: ${q(r.mitigation, 120)})` : ""}`,
+    (r) => `@${r.id}[${SEVERITY_TAG[r.severity]}]: ${quoteSlice(r.text, 160)}${r.mitigation ? ` (mitiga: ${quoteSlice(r.mitigation, 120)})` : ""}`,
   );
   const testDefs = p.tests.map(
-    (t) => `@${t.id}[${t.status}]: ${q(t.text, 160)}`,
+    (t) => `@${t.id}[${t.status}]: ${quoteSlice(t.text, 160)}`,
   );
   const ver = patchPlanVerification(p);
 
@@ -398,7 +387,7 @@ INDICE
 5 = test
 
 DEFINIZIONI
-@goal[patch]: "${q(p.goal)}"
+@goal[patch]: "${quoteSlice(p.goal)}"
 @stato[ciclo]: ${p.status}${p.taskRef ? ` (attivita ${p.taskRef})` : ""}
 ${fileDefs.length ? fileDefs.join("\n") : "@file[nessuno]: -"}
 ${contractDefs.length ? contractDefs.join("\n") : "@contratti[nessuno]: -"}

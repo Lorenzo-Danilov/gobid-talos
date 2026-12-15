@@ -1,16 +1,13 @@
 import { stat } from "node:fs/promises";
-import type { Tool, ToolContext, ToolHandlerOutput } from "../core/types.js";
+import type { Tool, ToolContext } from "../core/types.js";
 import { paginate } from "./pagination.js";
 import { extensionOf, findFilesAsync, grepProjectAsync, outlineSource, readSourceText, type OutlineSymbol } from "./code-search.js";
 import { renderMermaidSvg, renderMermaidTerminal, MermaidSyntaxError } from "../mermaid/index.js";
+import { toolError } from "./tool-result.js";
 
 export type CodeSearchPathGate = (ctx: ToolContext, raw: string, mode?: "read" | "write") => Promise<string>;
 
 const ACTIONS = ["grep", "find", "outline"] as const;
-
-function fail(output: string, code: string): ToolHandlerOutput {
-  return { output, isError: true, structuredContent: { status: "error", code } };
-}
 
 function globPattern(glob: unknown): RegExp | null {
   if (typeof glob !== "string" || !glob.trim()) return null;
@@ -22,7 +19,7 @@ function symbolLine(symbol: OutlineSymbol): string {
   return `${"  ".repeat(symbol.depth)}${symbol.line}  ${symbol.kind} ${symbol.name}`;
 }
 
-function positiveInt(value: unknown, fallback: number, max: number): number {
+function boundedInt(value: unknown, fallback: number, max: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(max, Math.floor(value)) : fallback;
 }
 
@@ -51,30 +48,30 @@ export function createCodeSearchTool(safeToolPath: CodeSearchPathGate): Tool {
     },
     handler: async (input, ctx) => {
       const action = String(input["action"] ?? "");
-      if (!(ACTIONS as readonly string[]).includes(action)) return fail(`action non valida: ${action || "(vuota)"}; usa ${ACTIONS.join(" | ")}`, "invalid");
+      if (!(ACTIONS as readonly string[]).includes(action)) return toolError(`action non valida: ${action || "(vuota)"}; usa ${ACTIONS.join(" | ")}`, "invalid");
       let target: string;
       try { target = await safeToolPath(ctx, typeof input["path"] === "string" && input["path"].trim() ? input["path"] : "."); }
-      catch (error) { return fail(`errore percorso: ${(error as Error).message}`, "path"); }
+      catch (error) { return toolError(`errore percorso: ${(error as Error).message}`, "path"); }
       const visible = ctx.filePolicy?.visible;
       if (action === "outline") {
-        try { if (!(await stat(target)).isFile()) return fail(`outline richiede un file: ${target}`, "not_file"); }
-        catch { return fail(`file inesistente: ${target}`, "not_found"); }
+        try { if (!(await stat(target)).isFile()) return toolError(`outline richiede un file: ${target}`, "not_file"); }
+        catch { return toolError(`file inesistente: ${target}`, "not_found"); }
         ctx.filePolicy?.access?.(target, "read");
         const text = readSourceText(target);
-        if (text === null) return fail(`file binario o oltre 1 MB: ${target}`, "unreadable");
+        if (text === null) return toolError(`file binario o oltre 1 MB: ${target}`, "unreadable");
         const symbols = outlineSource(text, extensionOf(target));
         const body = symbols.length ? symbols.map(symbolLine).join("\n") : "(nessun simbolo riconosciuto)";
         return { output: paginate(`${target} · ${symbols.length} simboli · ${text.split("\n").length} righe\n${body}`, `outline ${target}`, ctx), structuredContent: { status: "ok", symbols } };
       }
       const query = typeof input["query"] === "string" ? input["query"] : "";
-      if (!query.trim()) return fail("query vuota", "invalid");
+      if (!query.trim()) return toolError("query vuota", "invalid");
       const glob = globPattern(input["glob"]);
       if (action === "grep") {
         let report;
         try {
           report = await grepProjectAsync(target, { query, regex: input["regex"] === true, ignoreCase: input["ignore_case"] === true, glob,
-            limit: positiveInt(input["limit"], 60, 500), ...(visible ? { visible } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) });
-        } catch (error) { return fail(`errore regex: ${(error as Error).message}`, "regex"); }
+            limit: boundedInt(input["limit"], 60, 500), ...(visible ? { visible } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) });
+        } catch (error) { return toolError(`errore regex: ${(error as Error).message}`, "regex"); }
         const lines = [`grep ${JSON.stringify(query)}: ${report.matches} occorrenze in ${report.files.length} file (letti ${report.scanned})`];
         for (const file of report.files) {
           lines.push(`${file.rel} (${file.total})`);
@@ -83,7 +80,7 @@ export function createCodeSearchTool(safeToolPath: CodeSearchPathGate): Tool {
         }
         return { output: paginate(lines.join("\n"), `code_search grep ${query}`, ctx), structuredContent: { status: "ok", matches: report.matches, files: report.files.length, truncated: report.truncated } };
       }
-      const report = await findFilesAsync(target, { terms: [query], limit: positiveInt(input["limit"], 10, 100), glob, ...(visible ? { visible } : {}) });
+      const report = await findFilesAsync(target, { terms: [query], limit: boundedInt(input["limit"], 10, 100), glob, ...(visible ? { visible } : {}) });
       const lines = [`find ${JSON.stringify(query)}: ${report.results.length} file pertinenti (letti ${report.scanned})`];
       for (const result of report.results) {
         lines.push(`${result.rel}  score ${result.score}  ${result.reasons.join(" ")}`);
@@ -115,23 +112,23 @@ export function createMermaidRenderTool(safeToolPath: CodeSearchPathGate): Tool 
       let source = typeof input["source"] === "string" ? input["source"] : "";
       if (!source.trim() && typeof input["path"] === "string" && input["path"].trim()) {
         let file: string;
-        try { file = await safeToolPath(ctx, input["path"]); } catch (error) { return fail(`errore percorso: ${(error as Error).message}`, "path"); }
+        try { file = await safeToolPath(ctx, input["path"]); } catch (error) { return toolError(`errore percorso: ${(error as Error).message}`, "path"); }
         ctx.filePolicy?.access?.(file, "read");
         source = readSourceText(file) ?? "";
       }
-      if (!source.trim()) return fail("diagramma vuoto: passa source o path", "invalid");
+      if (!source.trim()) return toolError("diagramma vuoto: passa source o path", "invalid");
       const format = input["format"] === "svg" ? "svg" : "text";
       try {
         if (format === "svg") {
           const svg = renderMermaidSvg(source);
           return { output: paginate(svg, "mermaid svg", ctx), structuredContent: { status: "ok", format, bytes: svg.length } };
         }
-        const width = positiveInt(input["width"], 120, 1000);
+        const width = boundedInt(input["width"], 120, 1000);
         const lines = renderMermaidTerminal(source, width);
-        if (!lines) return fail(`il diagramma non entra in ${width} colonne o il tipo non e' supportato: prova format=svg o width maggiore`, "too_wide");
+        if (!lines) return toolError(`il diagramma non entra in ${width} colonne o il tipo non e' supportato: prova format=svg o width maggiore`, "too_wide");
         return { output: paginate(lines.join("\n"), "mermaid text", ctx), structuredContent: { status: "ok", format, rows: lines.length } };
       } catch (error) {
-        if (error instanceof MermaidSyntaxError) return fail(error.message, "unsupported");
+        if (error instanceof MermaidSyntaxError) return toolError(error.message, "unsupported");
         throw error;
       }
     },

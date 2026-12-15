@@ -56,7 +56,7 @@ import { OpenAICompatProvider } from "../providers/openai-compat.js";
 import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
 import { resolvePackages, type PackageResources } from "../packages/packages.js";
-import { contextWindowFor, estimateMessagesTokens, estimateTokens, estimateToolDefinitionTokens } from "./compaction.js";
+import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens } from "./compaction.js";
 import type { AgentDeps } from "./agent.js";
 import type { HostFilePolicy } from "./types.js";
 import { resolveWorkspaceRoots, workspaceSystemBlock } from "./workspace-roots.js";
@@ -69,6 +69,7 @@ import { WorkspaceSession } from "./workspace-sessions.js";
 import { relative, isAbsolute } from "node:path";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { estimateTokens } from "./token-estimate.js";
 
 export const STARTUP_MAINTENANCE_DELAY_MS = 5_000;
 

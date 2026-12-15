@@ -20,7 +20,7 @@ export const UI_TEXT_MAX = 4000;
 export const UI_ITEMS_MAX = 200;
 export const UI_WIDGET_LINES_MAX = 40;
 
-function clip(text: unknown, max = UI_TEXT_MAX): string {
+function limitUiText(text: unknown, max = UI_TEXT_MAX): string {
   const value = typeof text === "string" ? text : String(text ?? "");
   return value.length > max ? `${value.slice(0, max)}...` : value;
 }
@@ -80,7 +80,7 @@ export class RpcExtensionUi {
 
   readonly ui: ExtensionUi = {
     confirm: (title, message, signal, origin) => this.ask(
-      { kind: "confirm", title: clip(title, 300), message: clip(message), ...(origin?.permission ? { permission: true } : {}) },
+      { kind: "confirm", title: limitUiText(title, 300), message: limitUiText(message), ...(origin?.permission ? { permission: true } : {}) },
       false,
       (value) => value === true,
       signal,
@@ -88,19 +88,19 @@ export class RpcExtensionUi {
     select: <T>(title: string, items: readonly { label: string; value: T }[]) => {
       const shown = items.slice(0, UI_ITEMS_MAX);
       return this.ask<T | null>(
-        { kind: "select", title: clip(title, 300), items: shown.map((item) => clip(item.label, 300)) },
+        { kind: "select", title: limitUiText(title, 300), items: shown.map((item) => limitUiText(item.label, 300)) },
         null,
         (value) => (typeof value === "number" && Number.isInteger(value) && value >= 0 && value < shown.length ? shown[value]!.value : null),
       );
     },
     input: (title, opts) => this.ask<string | null>(
-      { kind: "input", title: clip(title, 300), ...(opts?.placeholder ? { placeholder: clip(opts.placeholder, 300) } : {}) },
+      { kind: "input", title: limitUiText(title, 300), ...(opts?.placeholder ? { placeholder: limitUiText(opts.placeholder, 300) } : {}) },
       null,
       (value) => (typeof value === "string" ? value : null),
     ),
-    notify: (message, type) => this.send({ type: "ui_notify", message: clip(message), level: type ?? "info" }),
-    setStatus: (key, text) => this.send({ type: "ui_status", key: clip(key, 120), text: clip(text, 300) }),
-    setWidget: (key, lines) => this.send({ type: "ui_widget", key: clip(key, 120), lines: lines.slice(0, UI_WIDGET_LINES_MAX).map((line) => clip(line, 400)) }),
+    notify: (message, type) => this.send({ type: "ui_notify", message: limitUiText(message), level: type ?? "info" }),
+    setStatus: (key, text) => this.send({ type: "ui_status", key: limitUiText(key, 120), text: limitUiText(text, 300) }),
+    setWidget: (key, lines) => this.send({ type: "ui_widget", key: limitUiText(key, 120), lines: lines.slice(0, UI_WIDGET_LINES_MAX).map((line) => limitUiText(line, 400)) }),
     openPane: (pane) => this.panes.open(pane),
   };
 }

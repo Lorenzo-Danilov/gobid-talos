@@ -125,7 +125,7 @@ function parseUnits(files: readonly SourceFile[], known: ReadonlySet<string>, pl
 }
 
 
-export function queryTerms(query: string): string[] {
+export function wikiQueryTerms(query: string): string[] {
   return [...new Set(query.toLowerCase().split(/[^a-z0-9_$./-]+/).filter((term) => term.length >= 3))];
 }
 
@@ -151,7 +151,7 @@ export function buildCodeMap(files: readonly SourceFile[], options: BuildOptions
     }
   }
 
-  const terms = queryTerms(options.query ?? "");
+  const terms = wikiQueryTerms(options.query ?? "");
   let selected: Set<string>;
   let matched = parsed.length;
   if (terms.length) {
@@ -327,7 +327,7 @@ function noteId(raw: string): string {
   return `wiki:${slug}`;
 }
 
-const unique = (values: readonly string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+const uniqueTrimmed = (values: readonly string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 
 export function upsertNote(state: CodeWikiState, input: NoteInput, now: number): { state: CodeWikiState; note: WikiNote; created: boolean } {
   const id = noteId(input.id ?? input.title ?? "");
@@ -336,15 +336,15 @@ export function upsertNote(state: CodeWikiState, input: NoteInput, now: number):
   const body = (input.body ?? old?.body ?? "").trim();
   if (!title) throw new CodeWikiError("serve un titolo per la nota");
   if (!body) throw new CodeWikiError("serve il corpo della nota");
-  const anchors = unique(input.anchors ?? old?.anchors ?? []);
+  const anchors = uniqueTrimmed(input.anchors ?? old?.anchors ?? []);
   if (!anchors.length) throw new CodeWikiError("serve almeno un'ancora: id di un file, simbolo, modulo o nota della mappa");
   const known = new Set([...state.nodes.map((node) => node.id), ...state.notes.map((note) => note.id)]);
   const missing = anchors.filter((anchor) => !known.has(anchor) && anchor !== id);
   if (missing.length) throw new CodeWikiError(`ancore non presenti nella mappa: ${missing.join(", ")} (cerca l'id con action=search o allarga la mappa con action=build merge=true)`);
   const note: WikiNote = {
     id, title, body, anchors,
-    links: unique(input.links ?? old?.links ?? []).filter((link) => link !== id),
-    tags: unique((input.tags ?? old?.tags ?? []).map((tag) => tag.toLowerCase())),
+    links: uniqueTrimmed(input.links ?? old?.links ?? []).filter((link) => link !== id),
+    tags: uniqueTrimmed((input.tags ?? old?.tags ?? []).map((tag) => tag.toLowerCase())),
     createdAt: old?.createdAt ?? now, updatedAt: now,
   };
   const notes = old ? state.notes.map((item) => item.id === id ? note : item) : [...state.notes, note];

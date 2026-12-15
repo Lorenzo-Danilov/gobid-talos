@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { advisorAccepted, advisorFor, advisorSupportsMain, canAdvise, resolveAdvisorModel, isAdvisorRefusal, advisorDisabled, ADVISOR_BETA } from "../src/providers/advisor.js";
-import { parseStream, toApiMessages, AnthropicProvider } from "../src/providers/anthropic.js";
+import { parseAnthropicStream, toAnthropicMessages, AnthropicProvider } from "../src/providers/anthropic.js";
 import { AnthropicOAuthProvider } from "../src/providers/anthropic-oauth.js";
 import { buildConfig } from "../src/core/config.js";
 import { saveGlobalSettings } from "../src/core/settings.js";
@@ -67,16 +67,16 @@ test("advisorModel da impostazioni, ambiente e flag --advisor", () => {
 
 test("lo stream segnala la consultazione e conserva i blocchi advisor per il replay", async () => {
   const seen: string[] = [];
-  const turn = await parseStream(stream([...advisorCall(0), ...advisorResult(1), start(2, { type: "text", text: "" }), delta(2, "text_delta", { text: "Fatto" }), stop(2), ...end()]),
+  const turn = await parseAnthropicStream(stream([...advisorCall(0), ...advisorResult(1), start(2, { type: "text", text: "" }), delta(2, "text_delta", { text: "Fatto" }), stop(2), ...end()]),
     undefined, undefined, undefined, undefined, MODEL, undefined, undefined, e => seen.push(e.phase));
   assert.deepEqual(seen, ["start", "reviewed"]);
   assert.equal(turn.text, "Fatto");
   assert.deepEqual(turn.nativeContent?.blocks.map(b => b["type"]), ["server_tool_use", "advisor_tool_result", "text"]);
   const history = [...req().messages, { role: "assistant" as const, content: [{ type: "text" as const, text: "Fatto" }], nativeContent: turn.nativeContent! },
     { role: "user" as const, content: [{ type: "text" as const, text: "e ora?" }] }];
-  const on = toApiMessages(req({ messages: history, advisorModel: MODEL })) as { content: { type: string }[] }[];
+  const on = toAnthropicMessages(req({ messages: history, advisorModel: MODEL })) as { content: { type: string }[] }[];
   assert.deepEqual(on[1]!.content.map(b => b.type), ["server_tool_use", "advisor_tool_result", "text"], "advisor attivo: replay identico");
-  const off = toApiMessages(req({ messages: history })) as { content: { type: string }[] }[];
+  const off = toAnthropicMessages(req({ messages: history })) as { content: { type: string }[] }[];
   assert.deepEqual(off[1]!.content.map(b => b.type), ["text"], "advisor spento: niente server_tool_use orfani");
   assert.equal(advisorTranscriptLine({ phase: "unavailable", code: "overloaded", model: MODEL }), "Advisor non disponibile (overloaded)");
 });

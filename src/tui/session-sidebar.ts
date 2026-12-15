@@ -1,7 +1,7 @@
 import type { TuiTheme } from "./branding.js";
 import type { ActivityGroup } from "./activity-screen.js";
 import type { ActivityTask } from "./activity-card.js";
-import { fitLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, terminalWidth, wrapText, hyperlink, spreadRow } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { BRAND_NAME, paintPermissionMode } from "./status-line.js";
 import { TALOS_WORDMARK, TALOS_WORDMARK_WIDTH } from "./talos-wordmark.js";
@@ -30,9 +30,6 @@ export interface SessionSidebarOptions {
 }
 
 const PAD = "  ";
-const link = (href: string, text: string) => `\x1b]8;;${href}\x1b\\${text}\x1b]8;;\x1b\\`;
-const spread = (left: string, right: string, width: number) =>
-  left + " ".repeat(Math.max(1, width - terminalWidth(left) - terminalWidth(right))) + right;
 
 export function todoMarker(status: ActivityTask["status"]): string {
   if (status === "completed") return "✓";
@@ -116,18 +113,18 @@ function contextDetailRows(context: NonNullable<SessionSidebarData["context"]>, 
   const percent = (tokens: number): string => `${(tokens / window * 100).toFixed(1)}%`;
   const row = (key: string, label: string, tokens: number, square = "■"): string => {
     const right = shortCount(tokens).padStart(6) + " " + percent(tokens).padStart(6);
-    return spread(inkOf(key)(square) + " " + t.silver(fitLine(label, Math.max(1, width - 16))), t.muted(right), width);
+    return spreadRow(inkOf(key)(square) + " " + t.silver(fitLine(label, Math.max(1, width - 16))), t.muted(right), width);
   };
   const rows = [bar];
   for (const part of parts) rows.push(row(part.key, labels[part.key] ?? part.key, part.tokens));
-  if (context.archived && context.archived > 0) rows.push(spread(inkOf("archived")("■") + " " + t.muted(tr("Archiviato", "Archived")), t.muted(shortCount(context.archived).padStart(6) + " " + "—".padStart(6)), width));
+  if (context.archived && context.archived > 0) rows.push(spreadRow(inkOf("archived")("■") + " " + t.muted(tr("Archiviato", "Archived")), t.muted(shortCount(context.archived).padStart(6) + " " + "—".padStart(6)), width));
   if (buffer > 0) rows.push(row("buffer", tr("Buffer compattazione", "Compaction buffer"), buffer));
-  rows.push(spread(t.dark("□") + " " + t.muted(tr("Spazio libero", "Free space")), t.muted(shortCount(free).padStart(6) + " " + percent(free).padStart(6)), width));
+  rows.push(spreadRow(t.dark("□") + " " + t.muted(tr("Spazio libero", "Free space")), t.muted(shortCount(free).padStart(6) + " " + percent(free).padStart(6)), width));
   if (context.compaction) {
     rows.push("");
     const label = t.muted(tr("Compattazione auto", "Auto-compact"));
-    const value = link(CONTEXT_COMPACTION_HREF, t.silver("[ " + contextCompactionLabel(context.compaction) + " ▾ ]"));
-    if (terminalWidth(label) + 2 + terminalWidth(value) <= width) rows.push(spread(label, value, width));
+    const value = hyperlink(CONTEXT_COMPACTION_HREF, t.silver("[ " + contextCompactionLabel(context.compaction) + " ▾ ]"));
+    if (terminalWidth(label) + 2 + terminalWidth(value) <= width) rows.push(spreadRow(label, value, width));
     else rows.push(label, value);
   }
   return rows;
@@ -138,11 +135,11 @@ const MCP_OPEN_HREF = "talos-mcp:open";
 
 function sectionHeader(section: SidebarSection, label: string, summary: string, count: string, collapsible: boolean, open: boolean, t: TuiTheme, width: number, labelHref?: string): string {
   const arrow = collapsible ? t.silver(open ? "▼ " : "▶ ") : "";
-  const title = labelHref ? link(labelHref, t.bold(t.silver(label))) : t.bold(t.silver(label));
+  const title = labelHref ? hyperlink(labelHref, t.bold(t.silver(label))) : t.bold(t.silver(label));
   const rest = summary && !open ? t.muted(" " + summary) : "";
-  const head = labelHref ? (collapsible ? link(`talos-sidebar:toggle:${section}`, arrow) : "") + title + rest
-    : collapsible ? link(`talos-sidebar:toggle:${section}`, arrow + title + rest) : title + rest;
-  return open ? spread(head, t.muted(count), width) : head;
+  const head = labelHref ? (collapsible ? hyperlink(`talos-sidebar:toggle:${section}`, arrow) : "") + title + rest
+    : collapsible ? hyperlink(`talos-sidebar:toggle:${section}`, arrow + title + rest) : title + rest;
+  return open ? spreadRow(head, t.muted(count), width) : head;
 }
 
 function contextRows(data: SessionSidebarData, width: number, t: TuiTheme): string[] {
@@ -151,10 +148,10 @@ function contextRows(data: SessionSidebarData, width: number, t: TuiTheme): stri
   if (!context && !cost) return [];
   const title = t.bold(t.silver(tr("Contesto", "Context")));
   const percent = context?.percent;
-  const rows = percent === undefined ? [title] : [spread(title, t.muted(`${percent}%`), width), usageBar(percent, width, t)];
+  const rows = percent === undefined ? [title] : [spreadRow(title, t.muted(`${percent}%`), width), usageBar(percent, width, t)];
   const amount = (label: string, value: number, ink: (text: string) => string): string => {
     const count = value.toLocaleString("en-US"), full = tr("{tokens} token", "{tokens} tokens", { tokens: count });
-    return spread(t.muted(label), ink(terminalWidth(label) + 1 + terminalWidth(full) <= width ? full : count), width);
+    return spreadRow(t.muted(label), ink(terminalWidth(label) + 1 + terminalWidth(full) <= width ? full : count), width);
   };
   if (context) rows.push(amount(tr("Attivo", "Active"), context.tokens, t.silver));
   if (context?.archived && context.archived > 0) rows.push(amount(tr("Archiviato", "Archived"), context.archived, t.muted));
@@ -162,7 +159,7 @@ function contextRows(data: SessionSidebarData, width: number, t: TuiTheme): stri
   if (context && (context.parts?.length || context.compaction)) {
     const pinned = !data.groups.some(group => group.tasks.length);
     const open = pinned || data.contextDetails === true;
-    if (!pinned) rows.push(link("talos-sidebar:toggle:context", t.silver(open ? "▼ " : "▶ ") + t.muted(open ? tr("Nascondi dettagli", "Hide details") : tr("Dettagli contesto", "Context details"))));
+    if (!pinned) rows.push(hyperlink("talos-sidebar:toggle:context", t.silver(open ? "▼ " : "▶ ") + t.muted(open ? tr("Nascondi dettagli", "Hide details") : tr("Dettagli contesto", "Context details"))));
     if (open) rows.push(...contextDetailRows(context, width, t));
   }
   return rows;
@@ -181,10 +178,10 @@ function mcpRows(data: SessionSidebarData, width: number, t: TuiTheme, closed: R
     const status = item.state === "connected" ? "" : mcpLabel(item.state);
     const name = fitLine(oneLine(item.name), Math.max(1, width - 2 - (status ? terminalWidth(status) + 1 : 0)));
     const left = mcpDot(item.state, t) + " " + (item.state === "disabled" ? t.muted : t.silver)(name);
-    rows.push(status ? spread(left, (item.state === "failed" ? t.red : t.muted)(status), width) : left);
+    rows.push(status ? spreadRow(left, (item.state === "failed" ? t.red : t.muted)(status), width) : left);
   }
   const hidden = list.length - SIDEBAR_MCP_VISIBLE;
-  if (hidden > 0) rows.push(link(MCP_OPEN_HREF, t.muted(tr("+{count} altri · mostra tutti", "+{count} more · show all", { count: hidden }))));
+  if (hidden > 0) rows.push(hyperlink(MCP_OPEN_HREF, t.muted(tr("+{count} altri · mostra tutti", "+{count} more · show all", { count: hidden }))));
   return rows;
 }
 
@@ -210,7 +207,7 @@ function todoRows(data: SessionSidebarData, width: number, t: TuiTheme, closed: 
 
 function wordmarkRows(brand: NonNullable<SessionSidebarData["brand"]>, width: number, t: TuiTheme): string[] {
   const project = t.muted(oneLine(brand.project)), permission = paintPermissionMode(brand.permissions, t);
-  const info = terminalWidth(project) + 2 + terminalWidth(permission) <= width ? [spread(project, permission, width)]
+  const info = terminalWidth(project) + 2 + terminalWidth(permission) <= width ? [spreadRow(project, permission, width)]
     : [fitLine(project, width), fitLine(permission, width)];
   return [...TALOS_WORDMARK.map(line => t.accent(line.trimEnd())), "", ...info, ""];
 }
@@ -221,7 +218,7 @@ function brandRows(brand: SessionSidebarData["brand"], width: number, t: TuiThem
   const name = t.silver(BRAND_NAME), project = t.muted(" · " + oneLine(brand.project));
   const permission = paintPermissionMode(brand.permissions, t);
   const head = terminalWidth(BRAND_NAME) + 3 <= width ? fitLine(name + project, width) : fitLine(name, width);
-  if (terminalWidth(head) + 2 + terminalWidth(permission) <= width) return [spread(head, permission, width), ""];
+  if (terminalWidth(head) + 2 + terminalWidth(permission) <= width) return [spreadRow(head, permission, width), ""];
   return [head, fitLine(permission, width), ""];
 }
 
@@ -229,7 +226,7 @@ export function sessionSidebarRows(data: SessionSidebarData, width: number, t: T
   const w = Math.max(1, width), inner = Math.max(1, w - PAD.length - 1);
   const closed = options.closed ?? new Set<SidebarSection>();
   const title = wrapText(oneLine(data.title) || tr("Nuova sessione", "New session"), inner, true).slice(0, 2)
-    .map(line => link("talos-tasks:open", t.bold(t.silver(line))));
+    .map(line => hyperlink("talos-tasks:open", t.bold(t.silver(line))));
   const body: string[] = [...brandRows(data.brand, inner, t), ...title, ""];
   for (const section of [contextRows(data, inner, t), mcpRows(data, inner, t, closed), todoRows(data, inner, t, closed)]) {
     if (section.length) body.push(...section, "");

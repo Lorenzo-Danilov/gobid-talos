@@ -18,6 +18,7 @@ export const PANEL_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Updated", "Actualizado", "Aktualisiert"],
   ["Name", "Nombre", "Name"],
   ["Preview unavailable", "Vista previa no disponible", "Vorschau nicht verfügbar"],
+  ["Loading preview...", "Cargando vista previa...", "Vorschau wird geladen..."],
   ["groups", "grupos", "Gruppen"],
   ["Search providers", "Buscar proveedores", "Anbieter suchen"],
   ["Add custom provider", "Añadir proveedor personalizado", "Eigenen Anbieter hinzufügen"],

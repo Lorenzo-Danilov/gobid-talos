@@ -1,6 +1,7 @@
 import { loadVibeProfiles } from "./vibe-profiles.js";
 import type { BudgetPolicy } from "../gobidgroup/budget-allocator.js";
 import type { ScoreWeights, TierThresholds } from "../gobidgroup/context-scorer.js";
+import { quoteSafe } from "./text.js";
 
 export const VIBE_MODE_IDS = ["classic"] as const;
 export type VibeModeId = "classic" | `custom-${string}`;
@@ -127,8 +128,8 @@ export function routeVibeMode(
 
 export function renderVibeModeBlock(route: VibeModeRoute, env: NodeJS.ProcessEnv = process.env): string {
   const spec = vibeModeSpec(route.resolved, env);
-  const rules = spec.operatingRules.map((rule, index) => `@regola[${index + 1}]: "${escapeValue(rule)}"`);
-  const gates = spec.completionGates.map((gate, index) => `@gate[${index + 1}]: "${escapeValue(gate)}"`);
+  const rules = spec.operatingRules.map((rule, index) => `@regola[${index + 1}]: "${quoteSafe(rule)}"`);
+  const gates = spec.completionGates.map((gate, index) => `@gate[${index + 1}]: "${quoteSafe(gate)}"`);
   return `[VIBE_MODE]
 INDICE
 1 = profilo
@@ -136,9 +137,9 @@ INDICE
 3 = gate
 
 DEFINIZIONI
-@profilo[attivo]: id=${spec.id}, nome="${escapeValue(spec.label)}", confidence=${route.confidence.toFixed(2)}
-@profilo[scopo]: "${escapeValue(spec.summary)}"
-@azione[prima]: "${escapeValue(spec.firstMove)}"
+@profilo[attivo]: id=${spec.id}, nome="${quoteSafe(spec.label)}", confidence=${route.confidence.toFixed(2)}
+@profilo[scopo]: "${quoteSafe(spec.summary)}"
+@azione[prima]: "${quoteSafe(spec.firstMove)}"
 ${rules.join("\n")}
 ${gates.join("\n")}
 
@@ -149,6 +150,3 @@ export function turnVibeModeBlock(route: VibeModeRoute, env: NodeJS.ProcessEnv =
   return route.resolved === "classic" ? "" : renderVibeModeBlock(route, env);
 }
 
-function escapeValue(value: string): string {
-  return value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
-}

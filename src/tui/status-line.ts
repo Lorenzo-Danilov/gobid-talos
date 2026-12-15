@@ -50,9 +50,6 @@ function elapsed(since: number): string {
   return `${m}m${String(s % 60).padStart(2, "0")}s`;
 }
 
-function visibleLength(value: string): number {
-  return terminalWidth(value);
-}
 
 function shortModel(model: string): string {
   const slash = model.lastIndexOf("/");
@@ -173,7 +170,7 @@ export function buildStatusLine(d: StatusData, theme: TuiTheme, opts: StatusOpti
   if (!segs.length) return "";
   const sep = theme.dark("  ·  ");
   const vis = [...segs];
-  while (vis.length > 1 && visibleLength("  " + vis.join(sep)) > d.width - 2) vis.pop();
+  while (vis.length > 1 && terminalWidth("  " + vis.join(sep)) > d.width - 2) vis.pop();
   return fitLine("  " + vis.join(sep), Math.max(0, d.width - 1));
 }
 

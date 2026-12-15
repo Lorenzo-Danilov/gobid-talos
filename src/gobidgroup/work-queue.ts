@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { collapsedLine } from "../core/text.js";
 
 export type WorkItemState = "ready" | "leased" | "done" | "blocked";
 
@@ -48,7 +49,7 @@ export function makeItem(id: string, input: NewWorkItem, now: number): WorkItem 
     : DEFAULT_MAX_ATTEMPTS;
   return {
     id,
-    title: oneLine(input.title, 120) || id,
+    title: collapsedLine(input.title, 120) || id,
     brief: String(input.brief || "").trim(),
     state: "ready",
     attempts: 0,
@@ -56,8 +57,8 @@ export function makeItem(id: string, input: NewWorkItem, now: number): WorkItem 
     createdAt: now,
     updatedAt: now,
     ...(input.after?.length ? { after: [...input.after] } : {}),
-    ...(input.source ? { source: oneLine(input.source, 60) } : {}),
-    log: [`${stamp(now)} creato`],
+    ...(input.source ? { source: collapsedLine(input.source, 60) } : {}),
+    log: [`${clockStamp(now)} creato`],
   };
 }
 
@@ -79,14 +80,14 @@ export function expire(items: readonly WorkItem[], now: number): readonly WorkIt
     if (item.state !== "leased") return item;
     if (Number(item.leaseUntil ?? 0) > now) return item;
     const exhausted = item.attempts >= item.maxAttempts;
-    return trim({
+    return compactItem({
       ...item,
       state: exhausted ? "blocked" : "ready",
       updatedAt: now,
       ...(exhausted ? { reason: `nessun segno di vita dopo ${item.attempts} tentativi` } : {}),
       owner: undefined,
       leaseUntil: undefined,
-      log: [...(item.log ?? []), `${stamp(now)} lease scaduto (${item.owner || "?"}) -> ${exhausted ? "blocked" : "ready"}`],
+      log: [...(item.log ?? []), `${clockStamp(now)} lease scaduto (${item.owner || "?"}) -> ${exhausted ? "blocked" : "ready"}`],
     });
   });
 }
@@ -99,14 +100,14 @@ export function claim(
 ): { readonly items: readonly WorkItem[]; readonly item: WorkItem | null } {
   const next = claimable(items)[0];
   if (!next) return { items, item: null };
-  const claimed = trim({
+  const claimed = compactItem({
     ...next,
     state: "leased" as const,
     owner: String(owner || "agente"),
     leaseUntil: now + Math.max(1_000, leaseMs),
     attempts: next.attempts + 1,
     updatedAt: now,
-    log: [...(next.log ?? []), `${stamp(now)} rivendicato da ${owner} (tentativo ${next.attempts + 1}/${next.maxAttempts})`],
+    log: [...(next.log ?? []), `${clockStamp(now)} rivendicato da ${owner} (tentativo ${next.attempts + 1}/${next.maxAttempts})`],
   });
   return { items: replace(items, claimed), item: claimed };
 }
@@ -125,24 +126,24 @@ export function heartbeat(
   ));
 }
 
-export function complete(
+export function completeItem(
   items: readonly WorkItem[],
   id: string,
   now: number,
   evidence: readonly string[] = [],
 ): readonly WorkItem[] {
-  return items.map((item) => (item.id === id ? trim({
+  return items.map((item) => (item.id === id ? compactItem({
     ...item,
     state: "done" as const,
     owner: undefined,
     leaseUntil: undefined,
     updatedAt: now,
-    ...(evidence.length ? { evidence: evidence.map((line) => oneLine(line, 200)) } : {}),
-    log: [...(item.log ?? []), `${stamp(now)} concluso`],
+    ...(evidence.length ? { evidence: evidence.map((line) => collapsedLine(line, 200)) } : {}),
+    log: [...(item.log ?? []), `${clockStamp(now)} concluso`],
   }) : item));
 }
 
-export function fail(
+export function failItem(
   items: readonly WorkItem[],
   id: string,
   now: number,
@@ -151,14 +152,14 @@ export function fail(
   return items.map((item) => {
     if (item.id !== id) return item;
     const exhausted = item.attempts >= item.maxAttempts;
-    return trim({
+    return compactItem({
       ...item,
       state: exhausted ? "blocked" : "ready",
       owner: undefined,
       leaseUntil: undefined,
       updatedAt: now,
-      reason: oneLine(reason, 400),
-      log: [...(item.log ?? []), `${stamp(now)} fallito: ${oneLine(reason, 120)} -> ${exhausted ? "blocked" : "ready"}`],
+      reason: collapsedLine(reason, 400),
+      log: [...(item.log ?? []), `${clockStamp(now)} fallito: ${collapsedLine(reason, 120)} -> ${exhausted ? "blocked" : "ready"}`],
     });
   });
 }
@@ -169,7 +170,7 @@ export function formatQueue(items: readonly WorkItem[]): string {
   const head = `${tally.total} item · ${tally.ready} pronti · ${tally.leased} in corso · ${tally.done} conclusi · ${tally.blocked} bloccati`;
   const rows = items.map((item) => {
     const extra = item.state === "leased" ? `:${item.owner}` : "";
-    const why = item.state !== "done" && item.reason ? ` — ${oneLine(item.reason, 90)}` : "";
+    const why = item.state !== "done" && item.reason ? ` — ${collapsedLine(item.reason, 90)}` : "";
     const deps = item.after?.length ? ` dopo ${item.after.join(",")}` : "";
     return `${item.id} [${item.state}${extra}] ${item.title}${deps} · tentativi ${item.attempts}/${item.maxAttempts}${why}`;
   });
@@ -194,7 +195,7 @@ export class WorkQueue {
 
   static open(sessionDir: string, scope = "default"): WorkQueue {
     const dir = join(sessionDir, "work-queue");
-    return new WorkQueue(join(dir, `${sanitize(scope)}.json`));
+    return new WorkQueue(join(dir, `${safeQueueName(scope)}.json`));
   }
 
   items(): readonly WorkItem[] {
@@ -229,11 +230,11 @@ export class WorkQueue {
   }
 
   complete(id: string, evidence: readonly string[] = [], now = Date.now()): void {
-    this.write({ ...this.data, items: complete(this.data.items, id, now, evidence) });
+    this.write({ ...this.data, items: completeItem(this.data.items, id, now, evidence) });
   }
 
   fail(id: string, reason: string, now = Date.now()): void {
-    this.write({ ...this.data, items: fail(this.data.items, id, now, reason) });
+    this.write({ ...this.data, items: failItem(this.data.items, id, now, reason) });
   }
 
   private read(): QueueFile {
@@ -269,7 +270,7 @@ function replace(items: readonly WorkItem[], item: WorkItem): readonly WorkItem[
   return items.map((current) => (current.id === item.id ? item : current));
 }
 
-function trim(item: WorkItem): WorkItem {
+function compactItem(item: WorkItem): WorkItem {
   const out: Record<string, unknown> = { ...item };
   for (const key of ["owner", "leaseUntil", "reason", "evidence"]) {
     if (out[key] === undefined) delete out[key];
@@ -278,15 +279,10 @@ function trim(item: WorkItem): WorkItem {
   return out as unknown as WorkItem;
 }
 
-function oneLine(value: string, max: number): string {
-  const clean = String(value ?? "").replace(/\s+/g, " ").trim();
-  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
-}
-
-function stamp(now: number): string {
+function clockStamp(now: number): string {
   return new Date(now).toISOString().slice(0, 19).replace("T", " ");
 }
 
-function sanitize(value: string): string {
+function safeQueueName(value: string): string {
   return String(value || "default").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
 }

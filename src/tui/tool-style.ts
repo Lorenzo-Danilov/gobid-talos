@@ -1,3 +1,4 @@
+import { fgRgb } from "./rgb.js";
 const RESET = "\x1b[0m";
 
 export type ToolCategory =
@@ -78,16 +79,12 @@ const CATEGORY_PULSE: Readonly<Record<ToolCategory, readonly string[]>> = {
   misc: ["✶", "✸", "✺", "✦"],
 };
 
-function fg(rgb: readonly [number, number, number]): string {
-  return `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m`;
-}
-
 export function paintToolName(name: string, label: string): string {
-  return `${fg(CATEGORY_RGB[toolCategory(name)])}${label}${RESET}`;
+  return `${fgRgb(CATEGORY_RGB[toolCategory(name)])}${label}${RESET}`;
 }
 
 export function paintCategoryName(category: ToolCategory, label: string): string {
-  return `${fg(CATEGORY_RGB[category])}${label}${RESET}`;
+  return `${fgRgb(CATEGORY_RGB[category])}${label}${RESET}`;
 }
 
 function wave(frame: number, period: number): number {
@@ -108,15 +105,15 @@ export function pulseGlyph(name: string, frame: number): string {
   const seq = CATEGORY_PULSE[cat];
   const glyph = seq[frame % seq.length] ?? seq[0]!;
   const rgb = pulseRgb(CATEGORY_RGB[cat], wave(frame, 8));
-  return `${fg(rgb)}${glyph}${RESET}`;
+  return `${fgRgb(rgb)}${glyph}${RESET}`;
 }
 
 export function pulseToolName(name: string, label: string, frame: number): string {
   const rgb = pulseRgb(CATEGORY_RGB[toolCategory(name)], wave(frame, 8));
-  return `${fg(rgb)}${label}${RESET}`;
+  return `${fgRgb(rgb)}${label}${RESET}`;
 }
 
 export function pulseDot(name: string, frame: number): string {
   const rgb = pulseRgb(CATEGORY_RGB[toolCategory(name)], wave(frame, 12));
-  return `${fg(rgb)}●${RESET}`;
+  return `${fgRgb(rgb)}●${RESET}`;
 }

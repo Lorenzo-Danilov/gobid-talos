@@ -18,11 +18,11 @@ function childrenOf(node: ModUiChild): ModUiChild[] {
   return children === undefined ? [] : Array.isArray(children) ? children as ModUiChild[] : [children];
 }
 
-export function textOf(node: ModUiChild): string {
+export function mountedText(node: ModUiChild): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (!node || typeof node === "boolean") return "";
   if (isElement(node) && typeof node.props.label === "string" && !childrenOf(node).length) return node.props.label;
-  return childrenOf(node).map(textOf).join("");
+  return childrenOf(node).map(mountedText).join("");
 }
 
 export function findElements(root: ModUiChild, query: ElementQuery): FoundElement[] {
@@ -32,7 +32,7 @@ export function findElements(root: ModUiChild, query: ElementQuery): FoundElemen
     if (!isElement(node)) return;
     const key = typeof node.props.key === "string" ? node.props.key : undefined;
     if (node.type !== Fragment && typeof node.type === "string") {
-      const text = textOf(node);
+      const text = mountedText(node);
       const matches = (query.type === undefined || query.type === node.type) && (query.key === undefined || query.key === key)
         && (query.in === undefined || inside.includes(query.in))
         && (query.text === undefined || (typeof query.text === "string" ? text === query.text : query.text.test(text)));

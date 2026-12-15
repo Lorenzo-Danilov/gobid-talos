@@ -11,11 +11,11 @@ export function promptLifecycleContinuation(event:string,input:Data,next:Middlew
   return next({...final,...Object.fromEntries(keys.map(key=>[key,input[key]]))});
  },next);
 }
-function edit(input:Data):Data{
+function validEdit(input:Data):Data{
  if(typeof input.text!=="string"||typeof input.inputText!=="string"||!Number.isInteger(input.start)||!Number.isInteger(input.end)||Number(input.start)<0||Number(input.end)<Number(input.start)||Number(input.end)>input.text.length)throw new Error("Modifica prompt.edit non valida");
  return{text:input.text.slice(0,Number(input.start))+input.inputText+input.text.slice(Number(input.end)),cursor:Number(input.start)+input.inputText.length};
 }
-function validate(event:string,result:unknown):void{
+function checkEventResult(event:string,result:unknown):void{
  if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('Risultato '+event+' non valido');
  const row=result as Data;
  if(event==='prompt.edit'){
@@ -28,8 +28,8 @@ function validate(event:string,result:unknown):void{
  }
 }
 export async function promptLifecycleEvent(registry:MiddlewareRegistry,event:string,input:Data,signal:AbortSignal,ctx?:ToolContext,core?:()=>Promise<Data>):Promise<Data>{
- const run=()=>registry.dispatch(event,input,async final=>core?core():event==='prompt.compose'?{sections:[]} :event==='prompt.context'?{blocks:final.blocks}:event==='prompt.edit'?edit(final):{text:final.text},
-  {signal,validateResult:value=>validate(event,value)});
+ const run=()=>registry.dispatch(event,input,async final=>core?core():event==='prompt.compose'?{sections:[]} :event==='prompt.context'?{blocks:final.blocks}:event==='prompt.edit'?validEdit(final):{text:final.text},
+  {signal,validateResult:value=>checkEventResult(event,value)});
  return await (ctx?hookToolContext.run(ctx,run):run()) as Data;
 }
 export async function composeModPrompt(registry:MiddlewareRegistry,facts:{model:string;promptModel?:string;system:string;context?:string;surfaces:readonly string[];tools:readonly unknown[]},signal:AbortSignal,ctx?:ToolContext):Promise<{system:string;context:string;sections:unknown[]}>{

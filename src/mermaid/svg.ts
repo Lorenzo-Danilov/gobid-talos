@@ -1,5 +1,6 @@
 import { layoutGraph, type PlacedNode, type Point, type Size } from "./layout.js";
 import type { EdgeMarker, GraphDiagram, GraphNode, MermaidDiagram, SequenceDiagram } from "./model.js";
+import { escapeXml } from "../core/text.js";
 
 const FONT_SIZE = 14;
 const LINE_HEIGHT = 19;
@@ -23,13 +24,9 @@ export function textWidth(text: string): number {
   return width * FONT_SIZE;
 }
 
-export function escapeXml(text: string): string {
-  return text.replace(/[&<>"]/g, char => char === "&" ? "&amp;" : char === "<" ? "&lt;" : char === ">" ? "&gt;" : "&quot;");
-}
-
 const fixed = (value: number): string => (Math.round(value * 10) / 10).toString();
 
-function measureNode(node: GraphNode): Size {
+function measureSvgNode(node: GraphNode): Size {
   if (node.shape === "start" || node.shape === "end") return { width: 16, height: 16 };
   const widest = node.label.reduce((width, line) => Math.max(width, textWidth(line)), 0);
   const width = widest + PAD_X * 2;
@@ -42,7 +39,7 @@ function measureNode(node: GraphNode): Size {
   return { width, height };
 }
 
-function clip(node: PlacedNode, toward: Point): Point {
+function clipToNode(node: PlacedNode, toward: Point): Point {
   const dx = toward.x - node.x;
   const dy = toward.y - node.y;
   if (!dx && !dy) return { x: node.x, y: node.y };
@@ -124,14 +121,14 @@ function pathMidpoint(points: readonly Point[]): Point {
   return points[0] ?? { x: 0, y: 0 };
 }
 
-function document(width: number, height: number, body: string): string {
+function svgDocument(width: number, height: number, body: string): string {
   const w = fixed(Math.max(1, width)), h = fixed(Math.max(1, height));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Inter,Segoe UI,Helvetica,Arial,sans-serif" font-size="${FONT_SIZE}">`
     + `<style>${STYLE}</style>${MARKERS}<rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
 }
 
 function graphSvg(diagram: GraphDiagram): string {
-  const layout = layoutGraph(diagram, { measure: measureNode, rankGap: 52, nodeGap: 36, dummySize: 12, margin: 16 });
+  const layout = layoutGraph(diagram, { measure: measureSvgNode, rankGap: 52, nodeGap: 36, dummySize: 12, margin: 16 });
   const byId = new Map(layout.nodes.map(node => [node.node.id, node]));
   const parts: string[] = [];
   const labels: string[] = [];
@@ -146,7 +143,7 @@ function graphSvg(diagram: GraphDiagram): string {
     } else {
       const route = placed.route;
       const inner = route.slice(1, -1);
-      points = [clip(from, route[1] ?? route[0]!), ...inner, clip(to, route[route.length - 2] ?? route[0]!)];
+      points = [clipToNode(from, route[1] ?? route[0]!), ...inner, clipToNode(to, route[route.length - 2] ?? route[0]!)];
     }
     const d = points.map((point, i) => `${i ? "L" : "M"}${fixed(point.x)},${fixed(point.y)}`).join("");
     const classes = `e${edge.stroke === "dotted" ? " d" : edge.stroke === "thick" ? " k" : ""}`;
@@ -159,7 +156,7 @@ function graphSvg(diagram: GraphDiagram): string {
     }
   }
   for (const node of layout.nodes) parts.push(shapeSvg(node), nodeText(node));
-  return document(layout.width + 30, layout.height, parts.join("") + labels.join(""));
+  return svgDocument(layout.width + 30, layout.height, parts.join("") + labels.join(""));
 }
 
 function sequenceSvg(diagram: SequenceDiagram): string {
@@ -219,7 +216,7 @@ function sequenceSvg(diagram: SequenceDiagram): string {
     const box = (top: number): string => `<rect class="n" x="${fixed(cx - w / 2)}" y="${fixed(top)}" width="${fixed(w)}" height="${boxHeight}" rx="${participant.actor ? 19 : 3}"/>${textBlock([participant.label], cx, top + boxHeight / 2)}`;
     return `<path class="ll" d="M${fixed(cx)},${fixed(20 + boxHeight)}V${fixed(bottom)}"/>${box(20)}${box(bottom)}`;
   });
-  return document(right + 10, bottom + boxHeight + 20, heads.join("") + parts.join(""));
+  return svgDocument(right + 10, bottom + boxHeight + 20, heads.join("") + parts.join(""));
 }
 
 export function renderDiagramSvg(diagram: MermaidDiagram): string {

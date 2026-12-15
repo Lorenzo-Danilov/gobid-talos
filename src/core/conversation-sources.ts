@@ -19,7 +19,7 @@ function sqlite(path: string): Database {
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync: new (path: string, options: { readOnly: boolean }) => Database };
   return new DatabaseSync(path, { readOnly: true });
 }
-function json(value: unknown): Record<string, unknown> {
+function parseJsonRecord(value: unknown): Record<string, unknown> {
   try {
     const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value instanceof Uint8Array ? JSON.parse(Buffer.from(value).toString("utf8")) : value;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
@@ -67,7 +67,7 @@ function cursorConversations(path: string): ConversationCandidate[] {
     const result: ConversationCandidate[] = [];
     if (tables.includes("cursorDiskKV")) {
       for (const row of db.prepare("SELECT key, value FROM cursorDiskKV WHERE key LIKE 'composerData:%' LIMIT 1000").all()) {
-        const item = json(row["value"]);
+        const item = parseJsonRecord(row["value"]);
         const id = String(item["composerId"] ?? String(row["key"]).slice("composerData:".length));
         result.push({ source: "cursor", path, composerId: id, title: String(item["name"] || item["title"] || id),
           updatedAt: Number(item["lastUpdatedAt"] ?? item["createdAt"] ?? statSync(path).mtimeMs) });
@@ -75,9 +75,9 @@ function cursorConversations(path: string): ConversationCandidate[] {
     }
     if (tables.includes("ItemTable")) {
       const row = db.prepare("SELECT value FROM ItemTable WHERE key = ?").get("workbench.panel.aichat.view.aichat.chatdata");
-      const data = json(row?.["value"]);
+      const data = parseJsonRecord(row?.["value"]);
       for (const value of Array.isArray(data["tabs"]) ? data["tabs"] : []) {
-        const item = json(value);
+        const item = parseJsonRecord(value);
         if (!item["id"]) continue;
         result.push({ source: "cursor", path, composerId: `legacy:${item["id"]}`, title: String(item["title"] || item["id"]), updatedAt: statSync(path).mtimeMs });
       }
@@ -91,19 +91,19 @@ export function readCandidate(candidate: ConversationCandidate): ImportedConvers
     const id = candidate.composerId!;
     let rows: unknown[] = [];
     if (id.startsWith("legacy:") && tables.includes("ItemTable")) {
-      const data = json(db.prepare("SELECT value FROM ItemTable WHERE key = ?").get("workbench.panel.aichat.view.aichat.chatdata")?.["value"]);
-      const tab = (Array.isArray(data["tabs"]) ? data["tabs"] : []).map(json).find(item => item["id"] === id.slice(7));
+      const data = parseJsonRecord(db.prepare("SELECT value FROM ItemTable WHERE key = ?").get("workbench.panel.aichat.view.aichat.chatdata")?.["value"]);
+      const tab = (Array.isArray(data["tabs"]) ? data["tabs"] : []).map(parseJsonRecord).find(item => item["id"] === id.slice(7));
       rows = Array.isArray(tab?.["bubbles"]) ? tab["bubbles"] : [];
     } else if (tables.includes("cursorDiskKV")) {
-      const composer = json(db.prepare("SELECT value FROM cursorDiskKV WHERE key = ?").get(`composerData:${id}`)?.["value"]);
+      const composer = parseJsonRecord(db.prepare("SELECT value FROM cursorDiskKV WHERE key = ?").get(`composerData:${id}`)?.["value"]);
       rows = Array.isArray(composer["conversation"]) ? composer["conversation"] : [];
       if (!rows.length) {
         const headers = composer["fullConversationHeadersOnly"];
         if (Array.isArray(headers)) {
-          rows = headers.map(json).map(header => db.prepare("SELECT value FROM cursorDiskKV WHERE key = ?").get(`bubbleId:${id}:${String(header["bubbleId"] ?? header["id"])}`)?.["value"]).filter(Boolean).map(json);
+          rows = headers.map(parseJsonRecord).map(header => db.prepare("SELECT value FROM cursorDiskKV WHERE key = ?").get(`bubbleId:${id}:${String(header["bubbleId"] ?? header["id"])}`)?.["value"]).filter(Boolean).map(parseJsonRecord);
         } else {
-          rows = db.prepare("SELECT value FROM cursorDiskKV WHERE substr(key, 1, ?) = ? LIMIT 20000").all(`bubbleId:${id}:`.length, `bubbleId:${id}:`).map(row => json(row["value"]));
-          rows.sort((a, b) => Number(json(a)["createdAt"] ?? 0) - Number(json(b)["createdAt"] ?? 0));
+          rows = db.prepare("SELECT value FROM cursorDiskKV WHERE substr(key, 1, ?) = ? LIMIT 20000").all(`bubbleId:${id}:`.length, `bubbleId:${id}:`).map(row => parseJsonRecord(row["value"]));
+          rows.sort((a, b) => Number(parseJsonRecord(a)["createdAt"] ?? 0) - Number(parseJsonRecord(b)["createdAt"] ?? 0));
         }
       }
     }

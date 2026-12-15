@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { readJsonObject } from "../core/json-file.js";
 
 
 export interface OAuthCreds {
@@ -41,22 +42,10 @@ function codexFile(env: NodeJS.ProcessEnv): string {
   return join(dir, "auth.json");
 }
 
-function readJson(path: string): Record<string, unknown> | null {
-  try {
-    if (!existsSync(path)) return null;
-    const data = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    return typeof data === "object" && data !== null
-      ? (data as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 export function readClaudeCreds(env: NodeJS.ProcessEnv): OAuthCreds | null {
   const direct = String(env["CLAUDE_CODE_OAUTH_TOKEN"] ?? "").replace(/\s+/g, "");
   if (direct) return { accessToken: direct, refreshToken: "", expiresAt: 0 };
-  const json = readJson(claudeFile(env));
+  const json = readJsonObject(claudeFile(env));
   const o = json?.["claudeAiOauth"] as Record<string, unknown> | undefined;
   if (!o) return null;
   const accessToken = String(o["accessToken"] ?? "");
@@ -69,7 +58,7 @@ export function readClaudeCreds(env: NodeJS.ProcessEnv): OAuthCreds | null {
 }
 
 export function readCodexCreds(env: NodeJS.ProcessEnv): OAuthCreds | null {
-  const json = readJson(codexFile(env));
+  const json = readJsonObject(codexFile(env));
   const authMode = String(json?.["auth_mode"] ?? "").trim().toLowerCase().replace(/[_\s-]+/g, "");
   if (authMode && authMode !== "chatgpt" && authMode !== "chatgptauthtokens") return null;
   const t = json?.["tokens"] as Record<string, unknown> | undefined;
@@ -87,7 +76,7 @@ export function readCodexCreds(env: NodeJS.ProcessEnv): OAuthCreds | null {
 export function writeClaudeCreds(env: NodeJS.ProcessEnv, creds: OAuthCreds): void {
   try {
     const path = claudeFile(env);
-    const json = readJson(path) ?? {};
+    const json = readJsonObject(path) ?? {};
     json["claudeAiOauth"] = {
       ...(json["claudeAiOauth"] as object | undefined),
       accessToken: creds.accessToken,
@@ -102,7 +91,7 @@ export function writeClaudeCreds(env: NodeJS.ProcessEnv, creds: OAuthCreds): voi
 export function writeCodexCreds(env: NodeJS.ProcessEnv, creds: OAuthCreds): void {
   try {
     const path = codexFile(env);
-    const json = readJson(path) ?? {};
+    const json = readJsonObject(path) ?? {};
     const prev = (json["tokens"] as Record<string, unknown> | undefined) ?? {};
     json["auth_mode"] = "chatgpt";
     json["tokens"] = {

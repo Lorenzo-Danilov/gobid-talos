@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LoopDetector, LoopGuardProvider, visibleText } from "../src/providers/degeneration.js";
+import { LoopDetector, LoopGuardProvider, escapeInvisible } from "../src/providers/degeneration.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
 import { OpenAICompatProvider } from "../src/providers/openai-compat.js";
 import { AnthropicOAuthProvider } from "../src/providers/anthropic-oauth.js";
@@ -29,7 +29,7 @@ test("LoopDetector: un frammento visibile ripetuto senza fine si ferma, il codic
   let found = null;
   for (let i = 0; i < 2000 && !found; i += 1) found = detector.feed("ripeti ");
   assert.match(String(found?.what), /frammento di 7 caratteri ripetuto senza fine/);
-  assert.equal(visibleText(`a${LRM}b`), "a\\u{200e}b");
+  assert.equal(escapeInvisible(`a${LRM}b`), "a\\u{200e}b");
 });
 
 function endlessProvider(pieces: (i: number) => string): Provider & { aborted: () => boolean } {

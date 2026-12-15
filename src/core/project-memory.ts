@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSyn
 import { join } from "node:path";
 import { withMemoryLock } from "./memory-lock.js";
 import { containsSecret } from "./secrets.js";
+import { clipEnd, collapseSpaces, unquote } from "./text.js";
 
 export const MEMORY_INDEX = "MEMORY.md";
 export const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const;
@@ -12,9 +13,6 @@ const MAX_INDEX_CHARS = 25_000;
 export const MAX_INDEX_HOOK_CHARS = 150;
 const MAX_INDEX_LINE_CHARS = 220;
 
-function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
-}
 export const MAX_BODY_CHARS = 512_000;
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -63,15 +61,6 @@ export class MemoryError extends Error {
   }
 }
 
-function oneLine(value: string): string {
-  return String(value ?? "").replace(/\s+/g, " ").trim();
-}
-
-function unquote(s: string): string {
-  if (s.length >= 2 && ((s[0] === '"' && s.at(-1) === '"') || (s[0] === "'" && s.at(-1) === "'"))) return s.slice(1, -1);
-  return s;
-}
-
 export function isMemoryType(value: string): value is MemoryType {
   return (MEMORY_TYPES as readonly string[]).includes(value);
 }
@@ -109,7 +98,7 @@ export function parseMemoryFile(raw: string): ParsedMemory {
   return { name, description, type: isMemoryType(type) ? type : "", body: (m[2] ?? "").trim(), ...meta };
 }
 
-function yamlValue(value: string): string {
+function memoryYamlValue(value: string): string {
   return /^[\s"'>|&*!%@`#-]|: |\s#|^$/.test(value) ? JSON.stringify(value) : value;
 }
 
@@ -117,10 +106,10 @@ export function renderMemoryFile(entry: { name: string; description: string; typ
   return [
     "---",
     `name: ${entry.name}`,
-    `description: ${yamlValue(entry.description)}`,
+    `description: ${memoryYamlValue(entry.description)}`,
     "metadata:",
     `  type: ${entry.type}`,
-    ...(entry.source ? [`  source: ${yamlValue(entry.source)}`] : []),
+    ...(entry.source ? [`  source: ${memoryYamlValue(entry.source)}`] : []),
     ...(entry.created ? [`  created: ${entry.created}`] : []),
     ...(entry.updated ? [`  updated: ${entry.updated}`] : []),
     ...(entry.supersedes?.length ? [`  supersedes: [${entry.supersedes.join(", ")}]`] : []),
@@ -165,7 +154,7 @@ export function listMemories(dir: string): readonly MemoryEntry[] {
 }
 
 export function readMemory(dir: string, name: string): MemoryEntry | undefined {
-  const slug = oneLine(name).replace(/\.md$/i, "");
+  const slug = collapseSpaces(name).replace(/\.md$/i, "");
   if (!dir || !NAME_RE.test(slug)) return undefined;
   const file = memoryFile(dir, slug);
   if (!existsSync(file)) return undefined;
@@ -179,7 +168,7 @@ function titleFromName(name: string): string {
 }
 
 function indexLineFor(name: string, title: string, hook: string): string {
-  return `- [${title.replace(/[[\]]/g, "")}](${name}.md) — ${clip(hook, MAX_INDEX_HOOK_CHARS)}`;
+  return `- [${title.replace(/[[\]]/g, "")}](${name}.md) — ${clipEnd(hook, MAX_INDEX_HOOK_CHARS)}`;
 }
 
 function referencesFile(line: string, name: string): boolean {
@@ -207,28 +196,28 @@ export { containsSecret };
 const RELATIVE_DATE_RE = /\b(oggi|ieri|domani|stamattina|stasera|settimana (?:scorsa|prossima)|mese (?:scorso|prossimo)|today|yesterday|tomorrow|next week|last week)\b/i;
 
 function linkedNames(body: string): readonly string[] {
-  return [...body.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => oneLine(m[1] ?? ""));
+  return [...body.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => collapseSpaces(m[1] ?? ""));
 }
 
 export function saveMemory(dir: string, input: SaveMemoryInput): SaveMemoryResult {
   if (!dir) throw new MemoryError("memoria disattivata (TALOS_AUTO_MEMORY=0)");
-  const name = oneLine(input.name).replace(/\.md$/i, "");
+  const name = collapseSpaces(input.name).replace(/\.md$/i, "");
   if (!NAME_RE.test(name) || name.length > 64) {
     throw new MemoryError(`nome non valido "${name}": usa uno slug kebab-case (a-z, 0-9, trattini), max 64 caratteri`);
   }
-  const description = oneLine(input.description);
+  const description = collapseSpaces(input.description);
   if (!description) throw new MemoryError("description mancante: una riga che dica quando la memoria e' rilevante");
   if (description.length > 300) throw new MemoryError("description troppo lunga: tienila sotto i 300 caratteri");
-  const type = oneLine(input.type);
+  const type = collapseSpaces(input.type);
   if (!isMemoryType(type)) throw new MemoryError(`type non valido "${type}": usa ${MEMORY_TYPES.join(" | ")}`);
   const body = String(input.body ?? "").trim();
   if (!body) throw new MemoryError("corpo vuoto: scrivi il fatto da ricordare");
   if (body.length > MAX_BODY_CHARS) throw new MemoryError(`corpo troppo lungo (max ${MAX_BODY_CHARS} caratteri): dividi in più memorie`);
-  const title = oneLine(input.title ?? "") || titleFromName(name);
-  const hook = oneLine(input.hook ?? "") || description;
-  const source = oneLine(input.source ?? "");
+  const title = collapseSpaces(input.title ?? "") || titleFromName(name);
+  const hook = collapseSpaces(input.hook ?? "") || description;
+  const source = collapseSpaces(input.source ?? "");
   if (source.length > 300) throw new MemoryError("source troppo lunga: tienila sotto i 300 caratteri");
-  const supersedes = [...new Set((input.supersedes ?? []).map((n) => oneLine(n).replace(/\.md$/i, "")))].filter((n) => n !== name);
+  const supersedes = [...new Set((input.supersedes ?? []).map((n) => collapseSpaces(n).replace(/\.md$/i, "")))].filter((n) => n !== name);
   const badSlug = supersedes.find((n) => !NAME_RE.test(n));
   if (badSlug !== undefined) throw new MemoryError(`supersedes non valido "${badSlug}": usa gli slug delle memorie`);
   const secretField = ([["name", name], ["description", description], ["title", title], ["hook", hook], ["source", source], ["body", body]] as const)
@@ -286,7 +275,7 @@ export function reconcileIndex(dir: string, index: string): string {
   for (const entry of entries) {
     const slug = entry.file.replace(/\.md$/i, "");
     if (entry.supersededBy || out.includes(`](${slug}.md)`)) continue;
-    out = upsertIndexLine(out, slug, indexLineFor(slug, titleFromName(slug), oneLine(entry.description) || slug));
+    out = upsertIndexLine(out, slug, indexLineFor(slug, titleFromName(slug), collapseSpaces(entry.description) || slug));
   }
   return out.trim() ? `${out.replace(/\s+$/, "")}\n` : "";
 }
@@ -303,7 +292,7 @@ export function repairMemoryIndex(dir: string): boolean {
 }
 
 export function deleteMemory(dir: string, name: string): boolean {
-  const slug = oneLine(name).replace(/\.md$/i, "");
+  const slug = collapseSpaces(name).replace(/\.md$/i, "");
   if (!dir || !NAME_RE.test(slug) || !existsSync(dir)) return false;
   return withMemoryLock(dir, () => {
     const file = memoryFile(dir, slug);
@@ -325,7 +314,7 @@ export function truncatedIndex(index: string, maxLines = MAX_INDEX_LINES): strin
   const kept: string[] = [];
   let size = 0;
   for (const raw of lines) {
-    const line = clip(raw, cap);
+    const line = clipEnd(raw, cap);
     if (kept.length >= maxLines || size + line.length + 1 > MAX_INDEX_CHARS) break;
     kept.push(line);
     size += line.length + 1;

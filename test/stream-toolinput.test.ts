@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseStream } from "../src/providers/anthropic.js";
+import { parseAnthropicStream } from "../src/providers/anthropic.js";
 
 function sseStream(events: object[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -15,7 +15,7 @@ function sseStream(events: object[]): ReadableStream<Uint8Array> {
 }
 
 test("parseStream: input del tool INLINE in content_block_start (niente input_json_delta)", async () => {
-  const turn = await parseStream(sseStream([
+  const turn = await parseAnthropicStream(sseStream([
     { type: "message_start", message: {} },
     { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "write_file", input: { path: "a.html", content: "<h1>ciao</h1>" } } },
     { type: "content_block_stop", index: 0 },
@@ -30,7 +30,7 @@ test("parseStream: input del tool INLINE in content_block_start (niente input_js
 
 test("parseStream: input streammato via input_json_delta resta supportato", async () => {
   const deltas: Array<{ id: string; name: string; index: number; delta: string }> = [];
-  const turn = await parseStream(sseStream([
+  const turn = await parseAnthropicStream(sseStream([
     { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t2", name: "write_file", input: {} } },
     { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"path":"b.txt",' } },
     { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '"content":"x"}' } },
@@ -46,7 +46,7 @@ test("parseStream: input streammato via input_json_delta resta supportato", asyn
 });
 
 test("parseStream: delta troncato ripiega sul seed inline", async () => {
-  const turn = await parseStream(sseStream([
+  const turn = await parseAnthropicStream(sseStream([
     { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t3", name: "write_file", input: { path: "c.txt", content: "ok" } } },
     { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"path":"c.txt","content":"o' } },
     { type: "message_delta", delta: { stop_reason: "max_tokens" } },

@@ -15,11 +15,11 @@ import {
   selfImproveSummary,
   formatSelfImproveReport,
   fromVision,
-  type VisionLike,
+  type ImprovementVision,
   type ImprovementProposal,
 } from "../src/gobidgroup/self-improve.js";
 
-const vision: VisionLike = {
+const vision: ImprovementVision = {
   id: "v1",
   title: "Editor collaborativo",
   finalGoal: "Editor di testo collaborativo in tempo reale",

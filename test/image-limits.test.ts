@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { toApiMessages } from "../src/providers/anthropic.js";
+import { toAnthropicMessages } from "../src/providers/anthropic.js";
 import {
   LATO_CONSIGLIATO_PX,
   MAX_LATO_PX,
@@ -186,7 +186,7 @@ describe("integrazione con il payload Anthropic", () => {
 
   test("un'immagine enorme diventa testo e il turno parte lo stesso", () => {
     const b64 = Buffer.from(pngHeader(12000, 9000)).toString("base64");
-    const msgs = toApiMessages(richiesta(b64)) as Array<{ content: Array<Record<string, unknown>> }>;
+    const msgs = toAnthropicMessages(richiesta(b64)) as Array<{ content: Array<Record<string, unknown>> }>;
     const blocchi = msgs[0]!.content;
     expect(blocchi[0]).toEqual({ type: "text", text: "guarda questa" });
     expect(blocchi[1]!["type"]).toBe("text");
@@ -197,7 +197,7 @@ describe("integrazione con il payload Anthropic", () => {
 
   test("un'immagine normale resta un blocco immagine", () => {
     const b64 = Buffer.from(pngHeader(1600, 900)).toString("base64");
-    const msgs = toApiMessages(richiesta(b64)) as Array<{ content: Array<Record<string, unknown>> }>;
+    const msgs = toAnthropicMessages(richiesta(b64)) as Array<{ content: Array<Record<string, unknown>> }>;
     expect(msgs[0]!.content[1]!["type"]).toBe("image");
   });
 });

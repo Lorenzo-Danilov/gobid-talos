@@ -144,10 +144,10 @@ export type { StoredToolOutput } from "./core/tool-result-store.js";
 export {
   claim,
   claimable,
-  complete,
+  completeItem as complete,
   counts,
   expire,
-  fail,
+  failItem as fail,
   formatQueue,
   heartbeat,
   makeItem,

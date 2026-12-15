@@ -4,6 +4,7 @@ import type { ScoreWeights, TierThresholds } from "./context-scorer.js";
 import { DEFAULT_WEIGHTS, DEFAULT_THRESHOLDS } from "./context-scorer.js";
 import { DEFAULT_CONFIG, type TuneConfig } from "./context-autotuner.js";
 import { withLockSync } from "./file-lock.js";
+import { nowIso, round3, clampFinite } from "../core/values.js";
 
 
 export const TUNER_BASELINE_SCHEMA_VERSION = 1 as const;
@@ -43,29 +44,15 @@ const MID_BOUNDS: readonly [number, number] = [0.2, 0.9];
 const ALPHA_MIN = 0.1;
 const ALPHA_MAX = 0.5;
 
-function clamp(v: number, lo: number, hi: number): number {
-  if (!Number.isFinite(v)) return lo;
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function round3(v: number): number {
-  return Math.round(v * 1000) / 1000;
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
-
 export function learningRate(observations: number, gain: number): number {
-  const gainFactor = clamp(gain / 20, 0, 1);
+  const gainFactor = clampFinite(gain / 20, 0, 1);
   const ageFactor = 1 / (1 + Math.max(0, observations));
   const alpha = ALPHA_MIN + (ALPHA_MAX - ALPHA_MIN) * gainFactor * Math.max(ageFactor, 0.2);
-  return clamp(alpha, ALPHA_MIN, ALPHA_MAX);
+  return clampFinite(alpha, ALPHA_MIN, ALPHA_MAX);
 }
 
 function emaValue(base: number, obs: number, alpha: number, lo: number, hi: number): number {
-  return clamp(round3(base * (1 - alpha) + obs * alpha), lo, hi);
+  return clampFinite(round3(base * (1 - alpha) + obs * alpha), lo, hi);
 }
 
 export function blendConfig(base: TuneConfig, obs: TuneConfig, alpha: number): TuneConfig {
@@ -147,10 +134,10 @@ export function blendPrior(baselines: readonly TunerBaseline[]): TuneConfig | nu
     mature.reduce((sum, b) => sum + pick(b) * priorWeight(b), 0) / total;
 
   const w = (k: keyof ScoreWeights): number =>
-    clamp(round3(mean((b) => b.config.weights[k])), WEIGHT_BOUNDS[k][0], WEIGHT_BOUNDS[k][1]);
+    clampFinite(round3(mean((b) => b.config.weights[k])), WEIGHT_BOUNDS[k][0], WEIGHT_BOUNDS[k][1]);
 
-  const high = clamp(round3(mean((b) => b.config.thresholds.high)), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
-  const midRaw = clamp(round3(mean((b) => b.config.thresholds.mid)), MID_BOUNDS[0], MID_BOUNDS[1]);
+  const high = clampFinite(round3(mean((b) => b.config.thresholds.high)), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
+  const midRaw = clampFinite(round3(mean((b) => b.config.thresholds.mid)), MID_BOUNDS[0], MID_BOUNDS[1]);
 
   return {
     weights: {
@@ -181,7 +168,7 @@ export function initialBaseline(scope: string, opts?: { readonly now?: string })
 }
 
 
-function num(v: unknown, fallback: number): number {
+function numberOr(v: unknown, fallback: number): number {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   return Number.isFinite(n) ? n : fallback;
 }
@@ -189,7 +176,7 @@ function num(v: unknown, fallback: number): number {
 function parseWeights(raw: unknown): ScoreWeights {
   const o = (raw ?? {}) as Record<string, unknown>;
   const w = (k: keyof ScoreWeights): number =>
-    clamp(round3(num(o[k], DEFAULT_WEIGHTS[k])), WEIGHT_BOUNDS[k][0], WEIGHT_BOUNDS[k][1]);
+    clampFinite(round3(numberOr(o[k], DEFAULT_WEIGHTS[k])), WEIGHT_BOUNDS[k][0], WEIGHT_BOUNDS[k][1]);
   return {
     relevance: w("relevance"),
     dependency: w("dependency"),
@@ -203,8 +190,8 @@ function parseWeights(raw: unknown): ScoreWeights {
 
 function parseThresholds(raw: unknown): TierThresholds {
   const o = (raw ?? {}) as Record<string, unknown>;
-  const high = clamp(round3(num(o["high"], DEFAULT_THRESHOLDS.high)), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
-  const midRaw = clamp(round3(num(o["mid"], DEFAULT_THRESHOLDS.mid)), MID_BOUNDS[0], MID_BOUNDS[1]);
+  const high = clampFinite(round3(numberOr(o["high"], DEFAULT_THRESHOLDS.high)), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
+  const midRaw = clampFinite(round3(numberOr(o["mid"], DEFAULT_THRESHOLDS.mid)), MID_BOUNDS[0], MID_BOUNDS[1]);
   const mid = Math.min(midRaw, round3(high - 0.1));
   return { high, mid };
 }
@@ -217,9 +204,9 @@ export function parseBaseline(raw: unknown, scopeFallback: string, opts?: { read
     version: TUNER_BASELINE_SCHEMA_VERSION,
     scope,
     config: { weights: parseWeights((o["config"] as Record<string, unknown>)?.["weights"]), thresholds: parseThresholds((o["config"] as Record<string, unknown>)?.["thresholds"]) },
-    bestScore: clamp(num(o["bestScore"], 0), 0, 100),
-    lastScore: clamp(num(o["lastScore"], 0), 0, 100),
-    observations: Math.max(0, Math.floor(num(o["observations"], 0))),
+    bestScore: clampFinite(numberOr(o["bestScore"], 0), 0, 100),
+    lastScore: clampFinite(numberOr(o["lastScore"], 0), 0, 100),
+    observations: Math.max(0, Math.floor(numberOr(o["observations"], 0))),
     createdAt: (typeof o["createdAt"] === "string" && o["createdAt"]) || ts,
     updatedAt: (typeof o["updatedAt"] === "string" && o["updatedAt"]) || ts,
   };

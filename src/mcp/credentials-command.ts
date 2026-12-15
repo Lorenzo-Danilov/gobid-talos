@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { object } from "./config.js";
+import { recordOrEmpty } from "../core/values.js";
+
 
 export async function mcpHeadersHelper(command: string, env: NodeJS.ProcessEnv, cwd: string, signal?: AbortSignal): Promise<Record<string, string>> {
   return new Promise((resolve, reject) => {
@@ -11,7 +12,7 @@ export async function mcpHeadersHelper(command: string, env: NodeJS.ProcessEnv, 
     const finish = (error?: Error) => {
       if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener("abort", abort);
       if (error) { stop(); reject(error); return; }
-      try { const value = object(JSON.parse(text));
+      try { const value = recordOrEmpty(JSON.parse(text));
         if (!text.trim().startsWith("{") || Object.entries(value).some(([key, value]) => typeof value !== "string" || /[\r\n]/.test(value) || !/^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(key))) throw new Error();
         resolve(value as Record<string, string>);
       } catch { reject(new Error("headersHelper deve restituire un oggetto JSON di header testuali validi")); }

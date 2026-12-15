@@ -13,7 +13,7 @@ export function setSessionPermissionRules(session: object, rules: PermissionRule
 }
 export type RuleDecision = "allow" | "ask" | "deny" | "none";
 const aliases: Readonly<Record<string, string>> = { Bash: "bash", Read: "read_file", Write: "write_file", Edit: "edit_file", Grep: "grep", Glob: "glob", Agent: "agent", WebFetch: "web_fetch", Skill: "skill_invoke", Monitor: "monitor" };
-const parse = (rule: string) => /^([A-Za-z_*][\w*:.-]*)(?:\(([^\r\n]*)\))?$/.exec(rule);
+const parseRule = (rule: string) => /^([A-Za-z_*][\w*:.-]*)(?:\(([^\r\n]*)\))?$/.exec(rule);
 
 export function permissionGlob(pattern: string, text: string, path = false): boolean {
   let previous = new Uint8Array(text.length + 1); previous[0] = 1;
@@ -55,8 +55,8 @@ export function normalizePermissionRules(value: unknown): PermissionRules {
     if (raw[kind] === undefined) continue;
     if (!Array.isArray(raw[kind]) || raw[kind].length > 256) throw new Error("Troppe regole dei permessi");
     result[kind] = raw[kind].map((item: unknown) => {
-      if (typeof item !== "string" || item.length > 1000 || !parse(item)) throw new Error("Regola dei permessi non valida");
-      const name = parse(item)![1]!;
+      if (typeof item !== "string" || item.length > 1000 || !parseRule(item)) throw new Error("Regola dei permessi non valida");
+      const name = parseRule(item)![1]!;
       if (kind === "allow" && name.includes("*") && !/^mcp__[\w.-]+__[^\r\n]+$/.test(name)) throw new Error("Allow wildcard deve specificare un server MCP esatto");
       return item;
     });
@@ -81,7 +81,7 @@ export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted
   return { allow: sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
 export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, () => ({ ...normalizePermissionRules(rules) })); }
-function canonicalPath(path: string): string {
+function canonicalRulePath(path: string): string {
   let parent = path; const tail: string[] = [];
   while (!existsSync(parent) && dirname(parent) !== parent) { tail.unshift(parent.slice(dirname(parent).length + 1)); parent = dirname(parent); }
   try { return resolve(realpathSync(parent), ...tail); } catch { return path; }
@@ -91,7 +91,7 @@ export function personalPermissionRules(env: NodeJS.ProcessEnv): PermissionRules
 }
 export function permissionDecision(rules: PermissionRules, call: ToolCallPart, cwd: string, env: NodeJS.ProcessEnv): RuleDecision {
   const matches = (rule: string, kind: RuleDecision) => {
-    const match = parse(rule)!; const name = aliases[match[1]!] ?? match[1]!;
+    const match = parseRule(rule)!; const name = aliases[match[1]!] ?? match[1]!;
     const toolName = call.name === "file_stat" ? "read_file" : ["process_run","process_spawn"].includes(call.name) || call.name === "monitor" && call.input["command"] ? "bash" : call.name;
     if (!permissionGlob(name, toolName)) return false;
     const pattern = match[2]; if (pattern === undefined) return true;
@@ -107,7 +107,7 @@ export function permissionDecision(rules: PermissionRules, call: ToolCallPart, c
       const rooted = pattern.startsWith("//") ? pattern.slice(1) : pattern.startsWith("~/") ? join(home, pattern.slice(2)) : resolve(cwd, pattern.replace(/^\//, ""));
       const matchesPath = (candidate: string) => permissionGlob(rooted.replace(/\\/g, "/"), candidate.replace(/\\/g, "/"), true)
         || !pattern.includes("/") && permissionGlob(pattern, relative(cwd, candidate).split(/[\\/]/).at(-1) ?? "", true);
-      const actual = canonicalPath(path);
+      const actual = canonicalRulePath(path);
       return kind === "allow" ? matchesPath(path) && matchesPath(actual) : matchesPath(path) || matchesPath(actual);
     }
     return permissionGlob(pattern, String(call.input["subagent_type"] ?? call.input["name"] ?? ""));

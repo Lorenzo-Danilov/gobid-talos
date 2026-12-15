@@ -1,8 +1,8 @@
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isInside } from "../core/path-inside.js";
 
 interface Info { exists: boolean; kind?: string; realPath?: string }
 interface Part { path: string; content: string }
-const inside = (root: string, path: string) => { const rel = relative(root, path); return rel === "" || rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel); };
 
 export async function modAncestors(request: Record<string, unknown>, options: {
   cwd: string; roots?: readonly string[]; read(path: string): Promise<string>; stat(path: string): Promise<Info>;
@@ -14,11 +14,11 @@ export async function modAncestors(request: Record<string, unknown>, options: {
     || [request.of, request.below].some(path => path !== undefined && (typeof path !== "string" || !path || /[\x00-\x1f]/.test(path)))) throw new Error("Richiesta fs.ancestors non valida");
   const end = request.of === undefined ? options.cwd : dirname(resolve(options.cwd, String(request.of)));
   const bound = request.below === undefined ? undefined : resolve(options.cwd, String(request.below));
-  if (bound && (!inside(bound, end) || bound === end)) return [];
+  if (bound && (!isInside(bound, end) || bound === end)) return [];
   const folders: string[] = [];
   for (let dir = end; ; dir = dirname(dir)) {
     if (dir === bound) break;
-    if (options.roots === undefined || [options.cwd, ...options.roots].some(root => inside(root, dir))) folders.unshift(dir);
+    if (options.roots === undefined || [options.cwd, ...options.roots].some(root => isInside(root, dir))) folders.unshift(dir);
     if (dirname(dir) === dir) break;
     if (folders.length >= 128) throw new Error("Walk fs.ancestors troppo profondo");
   }

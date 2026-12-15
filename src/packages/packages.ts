@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isDirectory } from "../core/fs-checks.js";
 
 
 export interface PackageResources {
@@ -64,11 +65,7 @@ function isFile(path: string): boolean {
   try { return statSync(path).isFile(); } catch { return false; }
 }
 
-function isDirectory(path: string): boolean {
-  try { return statSync(path).isDirectory(); } catch { return false; }
-}
-
-function walkFiles(root: string, accept: (path: string) => boolean, depth = 8): readonly string[] {
+function walkAccepted(root: string, accept: (path: string) => boolean, depth = 8): readonly string[] {
   if (!existsSync(root)) return [];
   if (isFile(root)) return accept(root) ? [root] : [];
   if (!isDirectory(root) || depth < 0) return [];
@@ -78,7 +75,7 @@ function walkFiles(root: string, accept: (path: string) => boolean, depth = 8): 
   for (const entry of entries.sort()) {
     if (entry === "node_modules" && basename(root) !== "node_modules") continue;
     const full = join(root, entry);
-    if (isDirectory(full)) out.push(...walkFiles(full, accept, depth - 1));
+    if (isDirectory(full)) out.push(...walkAccepted(full, accept, depth - 1));
     else if (accept(full)) out.push(full);
   }
   return out;
@@ -136,7 +133,7 @@ function staticGlobRoot(root: string, pattern: string): string {
 
 function rootsForManifest(root: string, values: readonly string[] | undefined, fallback: string): readonly string[] {
   const entries = values === undefined ? [fallback] : values.filter((item) => !item.startsWith("!") && !item.startsWith("-"));
-  return unique(entries.map((entry) => staticGlobRoot(root, entry)).filter(existsSync));
+  return uniquePaths(entries.map((entry) => staticGlobRoot(root, entry)).filter(existsSync));
 }
 
 function resolveOne(root: string, filter?: PiPackageFilter): PackageResources {
@@ -156,15 +153,15 @@ function resolveOne(root: string, filter?: PiPackageFilter): PackageResources {
     .filter((path) => matchesFilters(root, path, skillSelection))
     .filter((path) => matchesFilters(root, path, filter?.skills));
   const prompts = rootsForManifest(root, promptSelection, "prompts")
-    .flatMap((path) => walkFiles(path, (file) => file.toLowerCase().endsWith(".md")))
+    .flatMap((path) => walkAccepted(path, (file) => file.toLowerCase().endsWith(".md")))
     .filter((path) => matchesFilters(root, path, promptSelection))
     .filter((path) => matchesFilters(root, path, filter?.prompts));
   const themeFiles = rootsForManifest(root, themeSelection, "themes")
-    .flatMap((path) => walkFiles(path, (file) => file.toLowerCase().endsWith(".json")))
+    .flatMap((path) => walkAccepted(path, (file) => file.toLowerCase().endsWith(".json")))
     .filter((path) => matchesFilters(root, path, themeSelection))
     .filter((path) => matchesFilters(root, path, filter?.themes));
   const extensions = rootsForManifest(root, extensionSelection, "extensions")
-    .flatMap((path) => walkFiles(path, (file) => /\.(?:ts|js|mjs)$/i.test(file)))
+    .flatMap((path) => walkAccepted(path, (file) => /\.(?:ts|js|mjs)$/i.test(file)))
     .filter((path) => matchesFilters(root, path, extensionSelection))
     .filter((path) => matchesFilters(root, path, filter?.extensions));
   return { skills, prompts, themeDirs: themeFiles, extensions };
@@ -257,7 +254,7 @@ function piEntries(cwd: string, trusted: boolean, home: string): readonly { entr
   return [...merged.values()];
 }
 
-function unique(values: readonly string[]): readonly string[] {
+function uniquePaths(values: readonly string[]): readonly string[] {
   const seen = new Set<string>();
   return values.filter((value) => {
     const key = resolve(value).toLowerCase();
@@ -311,7 +308,7 @@ export function resolvePackages(
     extensions.push(...resources.extensions);
   }
   return {
-    skills: unique(skills), prompts: unique(prompts),
-    themeDirs: unique(themeDirs), extensions: unique(extensions),
+    skills: uniquePaths(skills), prompts: uniquePaths(prompts),
+    themeDirs: uniquePaths(themeDirs), extensions: uniquePaths(extensions),
   };
 }

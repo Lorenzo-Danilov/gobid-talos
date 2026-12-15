@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { packRendered, joinBlocks, renderEvidence } from "../src/gobidgroup/context-pack-render.js";
-import { estimateTokens } from "../src/gobidgroup/budget-allocator.js";
 import { selectWithMarket, type MarketSelectionInput } from "../src/gobidgroup/context-market-selection.js";
 import { normalizeCandidate } from "../src/gobidgroup/context-candidate.js";
 import { scoreCandidate } from "../src/gobidgroup/context-scorer.js";
 import { capsuleFromCandidate, withExpansion, type ContextCapsule, type ExpansionLevel } from "../src/gobidgroup/context-capsule.js";
 import { renderCapsules, tokensAtLevel } from "../src/gobidgroup/expansion-levels.js";
 import { runTokenMarket, type MarketAllocation } from "../src/gobidgroup/token-market.js";
+import { estimateTokens } from "../src/core/token-estimate.js";
 
 function referencePack(items: readonly string[], budget: number, envelope: { before?: string; after?: string }) {
   const included: string[] = [];

@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryStore } from "./memory-store.js";
+import { nowIso, asString } from "../core/values.js";
+import { quoteSlice } from "../core/text.js";
 
 
 
@@ -54,15 +56,6 @@ const FEATURE_STATUSES: ReadonlySet<FeatureStatus> = new Set(["proposed", "agree
 
 const MAX_FEATURES = 30;
 const MAX_READINESS = 30;
-
-
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
-function asString(v: unknown): string {
-  return typeof v === "string" ? v : v == null ? "" : String(v);
-}
 
 function normalizeFeaturePriority(v: unknown): FeaturePriority {
   const s = asString(v).trim().toLowerCase();
@@ -395,20 +388,16 @@ const FEATURE_PRIORITY_TAG: Record<FeaturePriority, string> = {
   optional: "OPTIONAL",
 };
 
-function q(s: string, max = 200): string {
-  return s.replace(/"/g, "'").slice(0, max);
-}
-
 export function buildVisionBlock(v: Vision): string {
   if (!v.goal.trim()) return "";
   const featDefs = v.features
     .filter((f) => f.status !== "dropped")
     .map((f) => {
-      const desc = f.description ? ` -> ${q(f.description, 120)}` : "";
-      return `@${f.id}[${FEATURE_PRIORITY_TAG[f.priority]}/${f.status}]: ${q(f.title, 160)}${desc}`;
+      const desc = f.description ? ` -> ${quoteSlice(f.description, 120)}` : "";
+      return `@${f.id}[${FEATURE_PRIORITY_TAG[f.priority]}/${f.status}]: ${quoteSlice(f.title, 160)}${desc}`;
     });
   const rpDefs = v.readiness.map(
-    (c) => `@${c.id}[${c.met ? "MET" : "TODO"}]: ${q(c.text, 160)}`,
+    (c) => `@${c.id}[${c.met ? "MET" : "TODO"}]: ${quoteSlice(c.text, 160)}`,
   );
   const valLine = [v.value.statement, v.value.beneficiary && `per ${v.value.beneficiary}`, v.value.metric && `(metrica: ${v.value.metric})`]
     .filter(Boolean)
@@ -423,8 +412,8 @@ INDICE
 4 = pronto-produzione
 
 DEFINIZIONI
-@obiettivo[finale]: "${q(v.goal)}"
-@valore[perche]: "${q(valLine || "(non specificato)")}"
+@obiettivo[finale]: "${quoteSlice(v.goal)}"
+@valore[perche]: "${quoteSlice(valLine || "(non specificato)")}"
 ${featDefs.length ? featDefs.join("\n") : "@funzionalita[nessuna]: -"}
 ${rpDefs.length ? rpDefs.join("\n") : "@pronto[nessun-criterio]: -"}
 

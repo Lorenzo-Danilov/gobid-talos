@@ -4,7 +4,8 @@ import { resolve, relative, isAbsolute, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { terminateChildProcess } from "../core/background.js";
 import type { Tool } from "../core/types.js";
-import { object } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
+
 
 export class PluginLsp {
   private child?: ChildProcessWithoutNullStreams;
@@ -34,20 +35,20 @@ export class PluginLsp {
       if (this.buffer.length < end + 4 + Number(length)) return;
       const payload = this.buffer.subarray(end + 4, end + 4 + Number(length)); this.buffer = this.buffer.subarray(end + 4 + Number(length));
       try {
-        const message = object(JSON.parse(payload.toString()));
+        const message = recordOrEmpty(JSON.parse(payload.toString()));
         if (typeof message["method"] === "string") {
           if (message["method"] === "textDocument/publishDiagnostics") {
-            const params = object(message["params"]); this.diagnostics.set(String(params["uri"]), params["diagnostics"]);
+            const params = recordOrEmpty(message["params"]); this.diagnostics.set(String(params["uri"]), params["diagnostics"]);
           }
           if (message["id"] !== undefined) {
             const supported = ["workspace/configuration", "workspace/workspaceFolders", "window/workDoneProgress/create", "client/registerCapability", "client/unregisterCapability"].includes(message["method"]);
-            const result = message["method"] === "workspace/configuration" ? (Array.isArray(object(message["params"])["items"]) ? object(message["params"])["items"] as unknown[] : []).map(() => this.config["settings"] ?? {})
+            const result = message["method"] === "workspace/configuration" ? (Array.isArray(recordOrEmpty(message["params"])["items"]) ? recordOrEmpty(message["params"])["items"] as unknown[] : []).map(() => this.config["settings"] ?? {})
               : message["method"] === "workspace/workspaceFolders" ? [{ uri: pathToFileURL(this.cwd).href, name: "workspace" }] : null;
             this.send({ id: message["id"], ...(supported ? { result } : { error: { code: -32601, message: "Read-only LSP client: method not supported" } }) });
           }
         } else if (typeof message["id"] === "number") {
           const pending = this.pending.get(message["id"]);
-          if (message["error"]) pending?.reject(new Error(String(object(message["error"])["message"] ?? "Errore LSP")));
+          if (message["error"]) pending?.reject(new Error(String(recordOrEmpty(message["error"])["message"] ?? "Errore LSP")));
           else pending?.resolve(message["result"]);
         }
       } catch { this.close(); return; }
@@ -69,18 +70,18 @@ export class PluginLsp {
   async connect(signal: AbortSignal): Promise<void> {
     if (this.connecting) return this.connecting;
     this.connecting = (async () => {
-      const env = object(this.config["env"]);
+      const env = recordOrEmpty(this.config["env"]);
       if (Object.values(env).some(value => typeof value !== "string")) throw new Error("Ambiente LSP non valido");
       this.child = spawn(String(this.config["command"]), (this.config["args"] ?? []) as string[], {
         cwd: this.cwd, env: { ...this.env, ...env as Record<string, string> }, windowsHide: true, detached: process.platform !== "win32", stdio: "pipe" });
       const child = this.child;
       child.stdout.on("data", chunk => { if (this.child === child) this.receive(chunk); }); child.stderr.on("data", () => {});
       child.stdin.on("error", () => { if (this.child === child) this.close(); }); child.on("error", () => { if (this.child === child) this.close(); }); child.on("exit", () => { if (this.child === child) this.close(); });
-      const initialized = object(await this.request("initialize", { processId: process.pid, rootUri: pathToFileURL(this.cwd).href,
+      const initialized = recordOrEmpty(await this.request("initialize", { processId: process.pid, rootUri: pathToFileURL(this.cwd).href,
         workspaceFolders: [{ uri: pathToFileURL(this.cwd).href, name: "workspace" }],
         capabilities: { general: { positionEncodings: ["utf-16"] }, workspace: { configuration: true, workspaceFolders: true, applyEdit: false }, textDocument: { publishDiagnostics: {}, hover: { contentFormat: ["markdown", "plaintext"] } } },
         initializationOptions: this.config["initializationOptions"] ?? {} }, signal));
-      this.capabilities = object(initialized["capabilities"]); this.send({ method: "initialized", params: {} });
+      this.capabilities = recordOrEmpty(initialized["capabilities"]); this.send({ method: "initialized", params: {} });
       if (this.config["settings"]) this.send({ method: "workspace/didChangeConfiguration", params: { settings: this.config["settings"] } });
     })().catch(error => { this.close(); throw error; });
     return this.connecting;
@@ -92,7 +93,7 @@ export class PluginLsp {
     const previous = this.documents.get(uri);
     if (!previous) {
       this.documents.set(uri, { text, version: 1 });
-      const languageId = String(object(this.config["extensionToLanguage"])[extname(file)] ?? extname(file).slice(1));
+      const languageId = String(recordOrEmpty(this.config["extensionToLanguage"])[extname(file)] ?? extname(file).slice(1));
       this.send({ method: "textDocument/didOpen", params: { textDocument: { uri, languageId, version: 1, text } } });
     } else if (previous.text !== text) {
       const version = previous.version + 1; this.documents.set(uri, { text, version });

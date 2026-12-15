@@ -14,7 +14,7 @@ export function evalPath(root: string, path: string): string {
   if (existsSync(target)) { const actual = relative(realpathSync(root), realpathSync(target)); if (actual.startsWith("..") || isAbsolute(actual)) throw new Error("Symlink eval esterno"); }
   return target;
 }
-function document(file: string) { if (statSync(file).size > 128000) throw new Error("Documento eval troppo grande"); return parseFrontmatterDocument(readFileSync(file, "utf8")); }
+function readEvalDocument(file: string) { if (statSync(file).size > 128000) throw new Error("Documento eval troppo grande"); return parseFrontmatterDocument(readFileSync(file, "utf8")); }
 export function loadEvalCases(root: string): EvalCase[] {
   const cases: EvalCase[] = []; let count = 0;
   const walk = (directory: string, depth: number): void => {
@@ -23,13 +23,13 @@ export function loadEvalCases(root: string): EvalCase[] {
     if (existsSync(promptFile) || existsSync(configFile)) {
       const yaml = existsSync(configFile) ? parseFrontmatterDocument("---\n" + readFileSync(configFile, "utf8") + "\n---\n").fields : {};
       if (existsSync(configFile) && String(yaml["schema_version"]) !== "1.1") throw new Error("schema_version eval deve essere 1.1");
-      const prompt = existsSync(promptFile) ? document(promptFile) : { fields: {}, body: "" };
+      const prompt = existsSync(promptFile) ? readEvalDocument(promptFile) : { fields: {}, body: "" };
       const merged = { ...yaml, ...prompt.fields }, execution = { ...(yaml["execution"] as Record<string, unknown> ?? {}), ...prompt.fields };
       const graders: EvalGrader[] = [];
       for (const raw of Array.isArray(yaml["graders"]) ? yaml["graders"] : []) graders.push(raw as EvalGrader);
       const gradersDir = join(directory, "graders");
       if (existsSync(gradersDir)) for (const entry of readdirSync(gradersDir).filter(name => name.endsWith(".md")).slice(0, 100)) {
-        const doc = document(evalPath(directory, "graders/" + entry)); graders.push({ ...doc.fields, name: entry.slice(0, -3), type: String(doc.fields["type"]), weight: Number(doc.fields["weight"] ?? 1), ...(doc.body.trim() ? { criteria: doc.body.trim() } : {}) });
+        const doc = readEvalDocument(evalPath(directory, "graders/" + entry)); graders.push({ ...doc.fields, name: entry.slice(0, -3), type: String(doc.fields["type"]), weight: Number(doc.fields["weight"] ?? 1), ...(doc.body.trim() ? { criteria: doc.body.trim() } : {}) });
       }
       if (!graders.length) throw new Error("Case senza graders: " + directory);
       for (const grader of graders) { if (!["regex", "tool_used", "tool_order", "file_exists", "llm", "baseline"].includes(grader.type) || !Number.isFinite(Number(grader.weight ?? 1)) || Number(grader.weight ?? 1) <= 0) throw new Error("Grader non valido"); }

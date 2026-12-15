@@ -5,7 +5,7 @@ import {
 } from "./openrouter-auth.js";
 
 
-export interface CallbackResult {
+export interface OrchestratorCallbackResult {
   readonly code?: string;
   readonly state?: string;
   readonly error?: string;
@@ -13,12 +13,12 @@ export interface CallbackResult {
   readonly raw?: unknown;
 }
 
-export interface CallbackServer {
+export interface OrchestratorCallbackServer {
   readonly redirectUri: string;
   readonly port: number;
   readonly host: string;
   readonly path: string;
-  waitForCode(opts?: { readonly timeoutMs?: number; readonly signal?: AbortSignal }): Promise<CallbackResult>;
+  waitForCode(opts?: { readonly timeoutMs?: number; readonly signal?: AbortSignal }): Promise<OrchestratorCallbackResult>;
   close(): Promise<void> | void;
 }
 
@@ -27,7 +27,7 @@ export type StartCallbackServer = (opts?: {
   readonly port?: number;
   readonly path?: string;
   readonly expectedState?: string;
-}) => Promise<CallbackServer>;
+}) => Promise<OrchestratorCallbackServer>;
 
 export type OpenBrowser = (url: string) => Promise<{ readonly opened: boolean; readonly error?: string }>;
 
@@ -93,7 +93,7 @@ export async function orchestrateOAuth(
     return { ok: false, errorKind: "aborted", error: "operazione annullata" };
   }
 
-  let server: CallbackServer | null = null;
+  let server: OrchestratorCallbackServer | null = null;
   let authUrl: string | undefined;
   let browserOpened = false;
 
@@ -133,7 +133,7 @@ export async function orchestrateOAuth(
     }
 
     emit(opts, "awaiting_code");
-    let cb: CallbackResult;
+    let cb: OrchestratorCallbackResult;
     try {
       cb = await server.waitForCode({
         timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -188,7 +188,7 @@ export async function orchestrateOAuth(
   }
 }
 
-async function safeClose(server: CallbackServer): Promise<void> {
+async function safeClose(server: OrchestratorCallbackServer): Promise<void> {
   try {
     await server.close();
   } catch {

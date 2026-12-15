@@ -39,15 +39,15 @@ test("prompt candidates find current/history, tasks and project memories without
   assert.equal(promptMemoryIndex("other", []), "");
 });
 
-test("only explicitly selected references load their bodies; unrelated paths and forged references do not", () => {
+test("only explicitly selected references load their bodies; unrelated paths and forged references do not", async () => {
   const ctx = fixture();
-  const result = readPromptMemories(ctx, "task project", ["p:task-project"]);
+  const result = await readPromptMemories(ctx, "task project", ["p:task-project"]);
   assert.match(result, /MEMORY-BODY/);
   assert.doesNotMatch(result, /TASK-BODY|SESSION-BODY/);
   const task = findPromptMemories(ctx, "task project").find(row => row.kind === "task")!;
-  assert.match(readPromptMemories(ctx, "task project", [task.ref]), /TASK-BODY/);
-  assert.match(readPromptMemories(ctx, "task project", ["s:previous"]), /SESSION-BODY/);
-  assert.doesNotMatch(readPromptMemories(ctx, "task project", ["p:../../etc/passwd"]), /root:/);
+  assert.match(await readPromptMemories(ctx, "task project", [task.ref]), /TASK-BODY/);
+  assert.match(await readPromptMemories(ctx, "task project", ["s:previous"]), /SESSION-BODY/);
+  assert.doesNotMatch(await readPromptMemories(ctx, "task project", ["p:../../etc/passwd"]), /root:/);
   assert.deepEqual(findPromptMemories(ctx, "a e i"), []);
   assert.ok(findPromptMemories(ctx, "task project", 2).length <= 2);
 });

@@ -1,6 +1,6 @@
 import type { HookSpec } from "./spec.js";
 import type { EventOutcome } from "../extensions/types.js";
-import { neutralizeHostMarkers } from "./context-markers.js";
+import { untrustedPromptText } from "../core/host-markers.js";
 
 const finishEvents = new Set(["Stop", "SubagentStop", "TaskCompleted", "TeammateIdle"]);
 const blockingEvents = new Set(["PreToolUse", "UserPromptSubmit", "UserPromptExpansion", "Stop", "SubagentStop", "TeammateIdle", "TaskCreated", "TaskCompleted", "ConfigChange", "PostToolBatch", "PreCompact", "PreModelSwitch", "Elicitation", "ElicitationResult", "PreSkillShellCommand"]);
@@ -19,6 +19,6 @@ export function hookExitTwo(hook: HookSpec, stderr: string, stdout: string): Eve
   if (finishEvents.has(hook.event) && !stdout.trim() && /no such file or directory|cannot find (?:the )?(?:file|path)|file not found/i.test(stderr)) return;
   const reason = stderr.trim() || "Azione bloccata dall’hook.";
   if (blockingEvents.has(hook.event)) return { block: true, reason };
-  if (["PostToolUse", "PostToolUseFailure"].includes(hook.event)) return { systemAppend: neutralizeHostMarkers(reason) };
+  if (["PostToolUse", "PostToolUseFailure"].includes(hook.event)) return { systemAppend: untrustedPromptText(reason) };
   return;
 }

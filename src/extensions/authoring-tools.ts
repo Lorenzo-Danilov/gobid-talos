@@ -13,12 +13,12 @@ function filename(value: unknown): string {
   if (typeof value !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}(?:\.(?:ts|js|mjs))?$/.test(value)) throw new Error("Nome estensione non valido; usa un nome semplice senza cartelle");
   return /\.(ts|js|mjs)$/.test(value) ? value : value + ".mjs";
 }
-function scopeOf(value: unknown): "project" | "user" {
+function parseScope(value: unknown): "project" | "user" {
   if (value === undefined || value === "project") return "project";
   if (value === "user") return "user";
   throw new Error("Scope estensione non valido");
 }
-const failure = (error: unknown) => ({output: error instanceof Error ? error.message : String(error), isError: true});
+const errorResult = (error: unknown) => ({output: error instanceof Error ? error.message : String(error), isError: true});
 const report = (entry: ExtensionInfo) => ({output: JSON.stringify({id: entry.id, path: entry.path, scope: entry.scope,
   loaded: entry.loaded, enabled: entry.enabled, tools: entry.tools, commands: entry.commands,
   ...(entry.shadowedBy ? {shadowedBy: entry.shadowedBy} : {}), ...(entry.error ? {error: entry.error} : {})}), ...(entry.error ? {isError: true} : {})});
@@ -41,18 +41,18 @@ export function registerExtensionAuthoringTools(tools: ToolRegistry, host: Exten
     schema: {type: "object", properties: {name: {type: "string"}, code: {type: "string", maxLength: MAX_SOURCE}, scope: scopeSchema, activate: {type: "boolean", default: false}}, required: ["name", "code"], additionalProperties: false},
     handler: async (input, ctx) => {
       try {
-        const name = filename(input["name"]), scope = scopeOf(input["scope"]), code = input["code"];
+        const name = filename(input["name"]), scope = parseScope(input["scope"]), code = input["code"];
         if (typeof code !== "string" || !code.trim() || Buffer.byteLength(code) > MAX_SOURCE) throw new Error("Codice estensione vuoto o oltre 256 KB");
         const path = join(host.extensionDirectory(scope), name), result = await save(path, code, ctx);
         if (result.isError) return result;
         if (input["activate"] === true) return report(await activate(name, scope, ctx));
         return {output: JSON.stringify({created: true, path, scope, loaded: false, next: {tool: "extensions_load", args: {name, scope}}})};
-      } catch (error) { return failure(error); }
+      } catch (error) { return errorResult(error); }
     }}, true);
   tools.register({name: "extensions_load", capabilities: ["extensions.load"], continuations: ["extensions_inspect"], execution: "serial",
     description: "Carica o ricarica un file estensione nativo in .talos/extensions del progetto, oppure nella cartella globale con scope=user. Applica i tool alla sessione corrente senza riavvio. Restituisce registrazioni effettive ed errori; caricamento fallito rimuove le registrazioni parziali. Esegue codice e richiede consenso. Per ispezionare senza eseguire usa extensions_inspect.",
     schema: {type: "object", properties: {name: {type: "string"}, scope: scopeSchema}, required: ["name"], additionalProperties: false},
-    handler: async (input, ctx) => {try {return report(await activate(filename(input["name"]), scopeOf(input["scope"]), ctx));} catch (error) {return failure(error);}}}, true);
+    handler: async (input, ctx) => {try {return report(await activate(filename(input["name"]), parseScope(input["scope"]), ctx));} catch (error) {return errorResult(error);}}}, true);
   tools.register({name: "extensions_promote", capabilities: ["extensions.promote"], continuations: ["extensions_load", "extensions_inspect"], execution: "serial",
     description: "Copia un’estensione nativa autonoma dal progetto alla cartella globale Talos, senza plugin e conservando l’originale. Non sovrascrive file globali. I moduli con import relativi richiedono prima di rendere autonomo il codice. Alla prossima apertura è disponibile negli altri progetti; in quello corrente la copia locale ha precedenza.",
     schema: {type: "object", properties: {name: {type: "string"}}, required: ["name"], additionalProperties: false},
@@ -68,6 +68,6 @@ export function registerExtensionAuthoringTools(tools: ToolRegistry, host: Exten
         ctx.signal.throwIfAborted(); ctx.revalidatePermissionCall?.();
         const result = await save(path, code, ctx); if (result.isError) return result;
         return {output: JSON.stringify({promoted: true, source, path, scope: "user", sourcePreserved: true, next: {tool: "extensions_load", args: {name, scope: "user"}}})};
-      } catch (error) {return failure(error);}
+      } catch (error) {return errorResult(error);}
     }}, true);
 }

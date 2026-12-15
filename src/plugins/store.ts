@@ -12,14 +12,15 @@ import { randomUUID } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
-import { object, pluginName, pluginPath } from "./paths.js";
+import { pluginName, pluginPath } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
 export interface InstalledPlugin { name: string; enabled: boolean; source: string; installedAt: number; options: Record<string, string>; scope?: "user" | "project" | "local"; digest?: string; error?: string }
 export const pluginsRoot = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "plugins");
 const settingsFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "plugins.json");
 export function installedPluginRoot(env: NodeJS.ProcessEnv, name: string): string {
   pluginName(name);
-  const row = object(object(readConfigObject(settingsFile(env))["plugins"])[name]);
-  const scoped = object(scopedPluginRecords(env)[name]);
+  const row = recordOrEmpty(recordOrEmpty(readConfigObject(settingsFile(env))["plugins"])[name]);
+  const scoped = recordOrEmpty(scopedPluginRecords(env)[name]);
   if (scoped["pinnedDigest"] !== undefined || scoped["pinnedVersion"] !== undefined) return cachedPluginVersion(env, name, String(scoped["pinnedDigest"]), String(scoped["pinnedVersion"]));
   const path = row["root"];
   if (typeof path === "string" && !path.startsWith(`.versions/${name}/`)) throw new Error("Percorso della versione plugin non valido");
@@ -27,18 +28,18 @@ export function installedPluginRoot(env: NodeJS.ProcessEnv, name: string): strin
 }
 export function installedPlugins(env: NodeJS.ProcessEnv): readonly InstalledPlugin[] {
   if (env["TALOS_NO_GLOBAL_CONFIG"] === "1") return [];
-  const raw = object(readConfigObject(settingsFile(env))["plugins"]), scoped = scopedPluginRecords(env);
+  const raw = recordOrEmpty(readConfigObject(settingsFile(env))["plugins"]), scoped = scopedPluginRecords(env);
   return [...new Set([...Object.keys(raw), ...Object.keys(scoped)])].flatMap(name => {
     const value = raw[name];
-    if (!Object.hasOwn(raw, name) && !Object.hasOwn(object(scoped[name]), "pinnedDigest")) return [];
-    try { pluginName(name); const override = object(scoped[name]), row = { ...object(value), ...override };
+    if (!Object.hasOwn(raw, name) && !Object.hasOwn(recordOrEmpty(scoped[name]), "pinnedDigest")) return [];
+    try { pluginName(name); const override = recordOrEmpty(scoped[name]), row = { ...recordOrEmpty(value), ...override };
       let secrets: Record<string, string> = {}, secretError: string | undefined;
       try { if (Object.hasOwn(raw, name)) secrets = readPluginSecrets(env, name); } catch { secretError = "Archivio segreti del plugin non disponibile: ripristina il backend prima di attivare il plugin"; }
       const fields = Object.keys(secrets).length ? inspectPlugin(installedPluginRoot(env, name)).userConfig : {};
-      const protectedValues = Object.fromEntries(Object.entries(secrets).filter(([key]) => object(fields[key])["sensitive"] === true));
+      const protectedValues = Object.fromEntries(Object.entries(secrets).filter(([key]) => recordOrEmpty(fields[key])["sensitive"] === true));
       return [{ name, ...(secretError || typeof override["error"] === "string" ? { error: secretError ?? String(override["error"]) } : {}), enabled: row["enabled"] === true, source: String(row["versionSource"] ?? row["source"] ?? ""), digest: String(row["pinnedDigest"] ?? row["digest"] ?? ""), installedAt: Number(row["installedAt"]) || 0,
       scope: (override["scope"] ?? "user") as "user" | "project" | "local",
-      options: { ...Object.fromEntries(Object.entries(object(object(value)["options"])).filter((entry): entry is [string, string] => typeof entry[1] === "string")), ...protectedValues, ...Object.fromEntries(Object.entries(object(override["options"])).filter((entry): entry is [string, string] => typeof entry[1] === "string")) } }]; }
+      options: { ...Object.fromEntries(Object.entries(recordOrEmpty(recordOrEmpty(value)["options"])).filter((entry): entry is [string, string] => typeof entry[1] === "string")), ...protectedValues, ...Object.fromEntries(Object.entries(recordOrEmpty(override["options"])).filter((entry): entry is [string, string] => typeof entry[1] === "string")) } }]; }
     catch { return []; }
   });
 }
@@ -48,26 +49,26 @@ export function updatePlugin(env: NodeJS.ProcessEnv, name: string, patch: Partia
     const definition = inspectPlugin(installedPluginRoot(env, name));
     patch = { ...patch, options: normalizePluginOptions(definition.userConfig, patch.options, false) };
     const plugin = definition, privateValues = { ...readPluginSecrets(env, name) }, publicValues = { ...patch.options };
-    for (const [key, raw] of Object.entries(plugin.userConfig)) if (object(raw)["sensitive"] === true && Object.hasOwn(publicValues, key)) {
+    for (const [key, raw] of Object.entries(plugin.userConfig)) if (recordOrEmpty(raw)["sensitive"] === true && Object.hasOwn(publicValues, key)) {
       privateValues[key] = publicValues[key]!; delete publicValues[key];
     }
     if (Object.keys(privateValues).length) savePluginSecrets(env, name, privateValues);
     patch = { ...patch, options: publicValues };
   }
   updateConfigObject(settingsFile(env), current => {
-    const plugins = { ...object(current["plugins"]) };
+    const plugins = { ...recordOrEmpty(current["plugins"]) };
     if (!Object.hasOwn(plugins, name)) throw new Error("Plugin non installato.");
-    return { ...current, plugins: { ...plugins, [name]: { ...object(plugins[name]), ...patch } } };
+    return { ...current, plugins: { ...plugins, [name]: { ...recordOrEmpty(plugins[name]), ...patch } } };
   });
 }
 export function migratePluginConfigSecrets(env: NodeJS.ProcessEnv): void {
-  const raw = object(readConfigObject(settingsFile(env))["plugins"]);
+  const raw = recordOrEmpty(readConfigObject(settingsFile(env))["plugins"]);
   for (const [name, item] of Object.entries(raw)) {
-    const options = object(object(item)["options"]);
+    const options = recordOrEmpty(recordOrEmpty(item)["options"]);
     if (!Object.keys(options).length) continue;
     try {
       const plugin = inspectPlugin(installedPluginRoot(env, name));
-      if (Object.entries(plugin.userConfig).some(([key, field]) => object(field)["sensitive"] === true && Object.hasOwn(options, key)))
+      if (Object.entries(plugin.userConfig).some(([key, field]) => recordOrEmpty(field)["sensitive"] === true && Object.hasOwn(options, key)))
         updatePlugin(env, name, { options: { ...Object.fromEntries(Object.entries(options).filter((row): row is [string, string] => typeof row[1] === "string")), ...readPluginSecrets(env, name) } });
     } catch { }
   }
@@ -81,7 +82,7 @@ export function installPlugin(env: NodeJS.ProcessEnv, source: string, enabled = 
   let renamed = false;
   try {
     copyPluginDirectory(plugin.root, staging); inspectPlugin(staging); renameSync(staging, target); renamed = true;
-    updateConfigObject(settingsFile(env), current => ({ ...current, plugins: { ...object(current["plugins"]), [plugin.name]: {
+    updateConfigObject(settingsFile(env), current => ({ ...current, plugins: { ...recordOrEmpty(current["plugins"]), [plugin.name]: {
       name: plugin.name, enabled, source: provenance ?? plugin.root, installedAt: Date.now(), options: {}, digest: pluginDigest(target),
     } } }));
   } catch (error) { rmSync(staging, { recursive: true, force: true }); if (renamed) rmSync(target, { recursive: true, force: true }); throw error; }
@@ -93,7 +94,7 @@ export function uninstallPlugin(env: NodeJS.ProcessEnv, name: string): void {
   if (pluginVersionInUse(env, name)) throw new Error("Plugin usato da un processo o worker attivo: conserva i file finché la conversazione non viene chiusa");
   if (pinnedPluginVersions(env, name).length) throw new Error("Plugin usato da scope di progetto: rimuovi prima le selezioni dagli scope; le versioni restano disponibili");
   savePluginSecrets(env, name, null);
-  updateConfigObject(settingsFile(env), current => { const plugins = { ...object(current["plugins"]) }; delete plugins[name]; return { ...current, plugins }; });
+  updateConfigObject(settingsFile(env), current => { const plugins = { ...recordOrEmpty(current["plugins"]) }; delete plugins[name]; return { ...current, plugins }; });
   const target = pluginPath(pluginsRoot(env), name);
   rmSync(pluginPath(pluginsRoot(env), ".versions/" + name), { recursive: true, force: true });
   rmSync(target, { recursive: true, force: true });

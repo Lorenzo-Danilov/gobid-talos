@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 import { validateSessionId } from "./session.js";
 import { executionPathKey, executionTargetKey, localExecutionTarget, type ExecutionTarget } from "./execution-target.js";
+import { processAlive } from "./process-alive.js";
 
 const PEER_ID = /^[a-f0-9-]{36}$/;
 const MESSAGE_ID = /^\d{13}-[a-f0-9-]{36}$/;
@@ -44,7 +45,7 @@ export interface WorkspaceMessage {
 
 interface StoredMessage extends WorkspaceMessage { readonly workspace: string }
 
-function compact(value: string, max: number): string {
+function flatClip(value: string, max: number): string {
   return value.replace(/[\r\n\t\u0000-\u001f]+/g, " ").trim().slice(0, max);
 }
 
@@ -97,12 +98,6 @@ function messageIdOf(name: string): string | undefined {
   return name.endsWith(".json") && MESSAGE_ID.test(id) ? id : undefined;
 }
 
-function processAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; }
-  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
-}
-
 export function workspaceSessionKey(cwd: string, target: ExecutionTarget = localExecutionTarget()): string {
   const path = target.kind === "local" ? realpathSync(resolve(cwd)) : cwd;
   return createHash("sha256").update(`${executionTargetKey(target)}\n${executionPathKey(target, path)}`).digest("hex");
@@ -139,7 +134,7 @@ export class WorkspaceSession {
     this.presenceFile = join(this.root, `${this.id}.json`);
     this.presence = {
       id: this.id, workspace, pid: process.pid, sessionId,
-      label: compact(options.label || sessionId, 80), model: compact(options.model || "", 120),
+      label: flatClip(options.label || sessionId, 80), model: flatClip(options.model || "", 120),
       state: "idle", task: "", updatedAt: this.now(),
     };
     writeRecord(this.presenceFile, this.presence);
@@ -189,9 +184,9 @@ export class WorkspaceSession {
     this.generation++;
     this.presence = {
       ...this.presence, ...patch,
-      task: compact(patch.task ?? this.presence.task, 180),
-      label: compact(patch.label ?? this.presence.label, 80),
-      model: compact(patch.model ?? this.presence.model, 120),
+      task: flatClip(patch.task ?? this.presence.task, 180),
+      label: flatClip(patch.label ?? this.presence.label, 80),
+      model: flatClip(patch.model ?? this.presence.model, 120),
       updatedAt: this.now(),
     };
     try { writeRecord(this.presenceFile, this.presence); } catch { }
@@ -217,8 +212,8 @@ export class WorkspaceSession {
         || typeof row.updatedAt !== "number" || !Number.isFinite(row.updatedAt)
         || this.now() - row.updatedAt > LEASE_MS || row.updatedAt > this.now() + LEASE_MS
         || !processAlive(Number(row.pid))) continue;
-      out.push({ id, sessionId: compact(row.sessionId, 200), label: compact(row.label, 80), model: compact(row.model, 120),
-        task: compact(row.task, 180), state: row.state, updatedAt: row.updatedAt });
+      out.push({ id, sessionId: flatClip(row.sessionId, 200), label: flatClip(row.label, 80), model: flatClip(row.model, 120),
+        task: flatClip(row.task, 180), state: row.state, updatedAt: row.updatedAt });
     }
     return out.sort((a, b) => a.id.localeCompare(b.id));
   }
@@ -254,7 +249,7 @@ export class WorkspaceSession {
     this.lastSentAt = sentAt;
     const message: WorkspaceMessage = {
       id: `${sentAt}-${randomUUID()}`, from: this.id, fromSession: this.presence.sessionId,
-      fromLabel: compact(fromLabel, 80), to: this.id, text: body, sentAt, kind: "agent",
+      fromLabel: flatClip(fromLabel, 80), to: this.id, text: body, sentAt, kind: "agent",
     };
     try { writeRecord(join(this.mailbox, `${message.id}.json`), { ...message, workspace: this.presence.workspace }); }
     catch { return undefined; }
@@ -300,8 +295,8 @@ export class WorkspaceSession {
       || typeof row.text !== "string" || Buffer.byteLength(row.text, "utf8") > MAX_MESSAGE_BYTES
       || typeof row.sentAt !== "number" || !Number.isFinite(row.sentAt)) return undefined;
     const message = row as unknown as StoredMessage;
-    return { id, from: message.from, fromSession: compact(message.fromSession, 200),
-      fromLabel: compact(message.fromLabel, 80), to: this.id, text: message.text, sentAt: message.sentAt,
+    return { id, from: message.from, fromSession: flatClip(message.fromSession, 200),
+      fromLabel: flatClip(message.fromLabel, 80), to: this.id, text: message.text, sentAt: message.sentAt,
       ...(row.kind === "agent" && message.from === this.id ? { kind: "agent" as const } : {}) };
   }
 

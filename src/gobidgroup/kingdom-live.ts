@@ -28,14 +28,14 @@ export interface DeliveryOutcome {
   readonly error?: string;
 }
 
-const key = (kingdomId: string, slug: string): string => `${kingdomId}::${slug}`;
+const kingdomKey = (kingdomId: string, slug: string): string => `${kingdomId}::${slug}`;
 
 export class KingdomLive {
   private readonly vassals = new Map<string, LiveVassal>();
   private readonly resumes = new Map<string, AbortController>();
 
   beginResume(kingdomId: string, slug: string): AbortController | undefined {
-    const id = key(String(kingdomId || "").trim(), String(slug || "").trim());
+    const id = kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim());
     if (this.resumes.has(id)) return undefined;
     const controller = new AbortController();
     this.resumes.set(id, controller);
@@ -43,12 +43,12 @@ export class KingdomLive {
   }
 
   endResume(kingdomId: string, slug: string, controller: AbortController): void {
-    const id = key(String(kingdomId || "").trim(), String(slug || "").trim());
+    const id = kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim());
     if (this.resumes.get(id) === controller) this.resumes.delete(id);
   }
 
   resuming(kingdomId: string, slug: string): boolean {
-    return this.resumes.has(key(String(kingdomId || "").trim(), String(slug || "").trim()));
+    return this.resumes.has(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()));
   }
 
   private abortResume(id: string): boolean {
@@ -64,28 +64,28 @@ export class KingdomLive {
     const who = String(slug || "").trim();
     if (!id || !who) return;
     this.release(id, who);
-    this.vassals.set(key(id, who), { kingdomId: id, slug: who, inbox, since: now, active: true, ...options });
+    this.vassals.set(kingdomKey(id, who), { kingdomId: id, slug: who, inbox, since: now, active: true, ...options });
   }
 
   release(kingdomId: string, slug: string): void {
-    const id = key(String(kingdomId || "").trim(), String(slug || "").trim());
+    const id = kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim());
     const live = this.vassals.get(id);
     this.vassals.delete(id);
     live?.close?.();
   }
 
   has(kingdomId: string, slug: string): boolean {
-    return Boolean(this.vassals.get(key(String(kingdomId || "").trim(), String(slug || "").trim()))?.active);
+    return Boolean(this.vassals.get(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()))?.active);
   }
 
-  hasPendingWork(kingdomId:string,slug:string):boolean{return this.vassals.get(key(kingdomId,slug))?.pendingWork?.()??false;}
+  hasPendingWork(kingdomId:string,slug:string):boolean{return this.vassals.get(kingdomKey(kingdomId,slug))?.pendingWork?.()??false;}
 
   reachable(kingdomId: string, slug: string): boolean {
-    return this.vassals.has(key(String(kingdomId || "").trim(), String(slug || "").trim()));
+    return this.vassals.has(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()));
   }
 
   contextSource(kingdomId: string, slug: string): LiveVassalOptions["contextSource"] {
-    return this.vassals.get(key(kingdomId, slug))?.contextSource;
+    return this.vassals.get(kingdomKey(kingdomId, slug))?.contextSource;
   }
 
   appendTarget(callerSessionId: string, agentId: string, signal: AbortSignal): import("../core/types.js").ToolContext | undefined {
@@ -102,12 +102,12 @@ export class KingdomLive {
   }
 
   setActive(kingdomId: string, slug: string, active: boolean): void {
-    const live = this.vassals.get(key(String(kingdomId || "").trim(), String(slug || "").trim()));
+    const live = this.vassals.get(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()));
     if (live) { live.active = active; live.stopping = false; }
   }
 
   bindInbox(kingdomId: string, slug: string, inbox: UserInbox): DeliveryOutcome {
-    const live = this.vassals.get(key(String(kingdomId || "").trim(), String(slug || "").trim()));
+    const live = this.vassals.get(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()));
     if (!live) return { ok: false, error: "collaboratore non piu' attivo" };
     if (!live.bindInbox) return { ok: false, error: "coda esterna non disponibile" };
     try { live.bindInbox(inbox); return { ok: true }; }
@@ -115,7 +115,7 @@ export class KingdomLive {
   }
 
   wake(kingdomId: string, slug: string): DeliveryOutcome {
-    const live = this.vassals.get(key(String(kingdomId || "").trim(), String(slug || "").trim()));
+    const live = this.vassals.get(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()));
     if (!live || live.stopping) return { ok: false, error: "collaboratore non piu' attivo" };
     try { live.wake?.(); return { ok: true }; }
     catch (err) { return { ok: false, error: (err as Error).message }; }
@@ -132,7 +132,7 @@ export class KingdomLive {
     if (typeof content === "string" ? !content : !content.some((part) => part.type !== "text" || part.text.trim())) {
       return { ok: false, error: "messaggio vuoto" };
     }
-    const live = this.vassals.get(key(String(kingdomId || "").trim(), String(slug || "").trim()));
+    const live = this.vassals.get(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()));
     if (!live || live.stopping) return { ok: false, error: "collaboratore non piu' attivo" };
     try {
       const id = live.inbox.push(content, messageId);
@@ -145,7 +145,7 @@ export class KingdomLive {
   }
 
   compact(kingdomId: string, slug: string, instructions?: string): DeliveryOutcome {
-    const live = this.vassals.get(key(String(kingdomId || "").trim(), String(slug || "").trim()));
+    const live = this.vassals.get(kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim()));
     if (!live || live.stopping) return { ok: false, error: "collaboratore non piu' attivo" };
     if (!live.inbox.requestCompact) return { ok: false, error: "compattazione non disponibile per questo collaboratore" };
     try {
@@ -158,7 +158,7 @@ export class KingdomLive {
   }
 
   stop(kingdomId: string, slug: string): DeliveryOutcome {
-    const id = key(String(kingdomId || "").trim(), String(slug || "").trim());
+    const id = kingdomKey(String(kingdomId || "").trim(), String(slug || "").trim());
     const live = this.vassals.get(id);
     if (this.abortResume(id)) {
       if (live && !live.stopping && live.stop) { live.stopping = true; try { live.stop(); } catch { live.stopping = false; } }

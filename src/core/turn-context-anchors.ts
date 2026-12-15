@@ -11,7 +11,7 @@ export interface AnchoredNote {
 
 const anchorable = (message: Message | undefined): boolean => message?.role === "user" || message?.role === "tool";
 
-function fingerprint(message: Message | undefined): string {
+function messageFingerprint(message: Message | undefined): string {
   if (!message) return "";
   const parts = message.content.map((part) => part.type === "text" ? `t:${part.text.length}:${part.text.slice(0, 80)}`
     : part.type === "tool_result" ? `r:${part.callId}` : part.type === "tool_call" ? `c:${part.id}` : part.type);
@@ -99,18 +99,18 @@ export class TurnContextAnchors {
   place(messages: readonly Message[], blocks: readonly string[]): readonly Message[] | null {
     const last = messages.length - 1;
     const wanted = blocks.filter(Boolean);
-    if (messages.length < this.length || this.notes.some((note) => fingerprint(messages[note.index]) !== note.mark)) this.reset();
+    if (messages.length < this.length || this.notes.some((note) => messageFingerprint(messages[note.index]) !== note.mark)) this.reset();
     if (!this.notes.length) {
       if (!wanted.length) { this.length = messages.length; return messages; }
       if (!anchorable(messages[last])) return null;
-      this.notes = [{ index: last, mark: fingerprint(messages[last]),
+      this.notes = [{ index: last, mark: messageFingerprint(messages[last]),
         text: `[TALOS_TURN_CONTEXT]\n${wanted.join("\n\n")}\n[/TALOS_TURN_CONTEXT]` }];
       this.sent = wanted;
     } else {
       const fresh = wanted.filter((block) => !this.sent.includes(block));
       if (fresh.length) {
         if (!anchorable(messages[last])) return null;
-        this.notes.push({ index: last, mark: fingerprint(messages[last]),
+        this.notes.push({ index: last, mark: messageFingerprint(messages[last]),
           text: `[TALOS_CONTEXT_UPDATE]\n${this.notes.some(note => note.text.includes(DELTA_NOTE)) ? "" : `${DELTA_NOTE}\n\n`}`
             + `${compactUpdate(this.sent, fresh).join("\n\n")}\n[/TALOS_CONTEXT_UPDATE]` });
       }

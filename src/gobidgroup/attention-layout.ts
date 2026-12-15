@@ -1,5 +1,6 @@
 import type { ContextZone } from "./budget-allocator.js";
-import { estimateTokens } from "./budget-allocator.js";
+import { estimateTokens } from "../core/token-estimate.js";
+import { quoteSafe } from "../core/text.js";
 
 export type ZoneContent = Partial<Record<ContextZone, string>>;
 
@@ -44,11 +45,11 @@ export function buildMissionAnchor(input: MissionAnchorInput, maxTokens?: number
     { label: "@obiettivo[corrente]", value: input.goal, shorten: true },
   ], maxTokens);
   const lines = ["INDICE", "1 = obiettivo", "2 = vincoli", "3 = successo", "", "DEFINIZIONI"];
-  lines.push(`@obiettivo[corrente]: "${esc(input.goal)}"`);
+  lines.push(`@obiettivo[corrente]: "${quoteSafe(input.goal)}"`);
   if (input.constraints?.length) {
-    lines.push(`@vincoli[attivi]: ${input.constraints.map((c) => `"${esc(c)}"`).join(", ")}`);
+    lines.push(`@vincoli[attivi]: ${input.constraints.map((c) => `"${quoteSafe(c)}"`).join(", ")}`);
   }
-  if (input.success) lines.push(`@successo[definizione]: "${esc(input.success)}"`);
+  if (input.success) lines.push(`@successo[definizione]: "${quoteSafe(input.success)}"`);
   lines.push("", "OUTPUT: tieni questo obiettivo come bussola del turno.");
   return lines.join("\n");
 }
@@ -70,14 +71,14 @@ export function buildTailAnchor(input: TailAnchorInput, maxTokens?: number): str
     ...(input.recallPolicy ? [{ label: "@recall[regola]", value: "Se mancano prove sul passato, usa recall." }] : []),
   ], maxTokens);
   const lines = ["INDICE", "1 = obiettivo", "2 = vincoli", "3 = decisioni", "4 = azione", "", "DEFINIZIONI"];
-  lines.push(`@obiettivo[ora]: "${esc(input.goal)}"`);
+  lines.push(`@obiettivo[ora]: "${quoteSafe(input.goal)}"`);
   if (input.constraints?.length) {
-    lines.push(`@vincoli[ricorda]: ${input.constraints.map((c) => `"${esc(c)}"`).join(", ")}`);
+    lines.push(`@vincoli[ricorda]: ${input.constraints.map((c) => `"${quoteSafe(c)}"`).join(", ")}`);
   }
   if (input.activeDecisions?.length) {
-    lines.push(`@decisioni[attive]: ${input.activeDecisions.map((d) => `"${esc(d)}"`).join(", ")}`);
+    lines.push(`@decisioni[attive]: ${input.activeDecisions.map((d) => `"${quoteSafe(d)}"`).join(", ")}`);
   }
-  if (input.nextAction) lines.push(`@azione[adesso]: "${esc(input.nextAction)}"`);
+  if (input.nextAction) lines.push(`@azione[adesso]: "${quoteSafe(input.nextAction)}"`);
   if (input.recallPolicy) {
     lines.push("@recall[regola]: se la risposta dipende dal passato e manca tra le prove, usa recall, NON indovinare");
   }
@@ -93,10 +94,6 @@ export function assembleLayout(content: ZoneContent): string {
     blocks.push(`${ZONE_HEADER[zone]}\n${text}`);
   }
   return blocks.join("\n\n");
-}
-
-function esc(value: string): string {
-  return value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
 }
 
 interface AnchorField {
@@ -121,7 +118,7 @@ function boundedAnchor(fields: readonly AnchorField[], maxTokens: number): strin
     const overhead = prefix.length + 1 + (lines.length ? 1 : 0);
     const available = remaining - overhead;
     if (available <= 0) continue;
-    let value = esc(field.value);
+    let value = quoteSafe(field.value);
     if (value.length > available) {
       if (field.shorten && available >= 20) value = value.slice(0, available - 1).trimEnd() + "…";
       else if (field.omission && field.omission.length <= available) value = field.omission;

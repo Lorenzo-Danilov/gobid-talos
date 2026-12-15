@@ -15,7 +15,7 @@ export interface TitleState extends TitleContext {
 
 const MAX_PART = 48;
 
-function clean(text: string): string {
+function titlePart(text: string): string {
   const single = text.replace(/[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/\s+/g, " ").trim();
   return single.length > MAX_PART ? single.slice(0, MAX_PART - 1) + "…" : single;
 }
@@ -26,11 +26,11 @@ export function planProgress(tasks: readonly TitlePlanTask[] | undefined): { pos
   if (!open) return null;
   const done = tasks.filter(task => task.status === "completed").length;
   const running = tasks.find(task => task.status === "running");
-  return { position: Math.min(tasks.length, done + (running ? 1 : 0)), total: tasks.length, current: running ? clean(running.title) : null };
+  return { position: Math.min(tasks.length, done + (running ? 1 : 0)), total: tasks.length, current: running ? titlePart(running.title) : null };
 }
 
 export function terminalTitleText(state: TitleState): string {
-  const name = state.name ? clean(state.name) : "";
+  const name = state.name ? titlePart(state.name) : "";
   if (!state.busy && !state.waiting) return name || STARTUP_TITLE;
   const plan = planProgress(state.tasks);
   const label = state.waiting ? `? ${tr("In attesa di risposta", "Waiting for your answer")}` : tr("Elaborazione", "Working");

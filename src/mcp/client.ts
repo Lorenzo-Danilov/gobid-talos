@@ -6,7 +6,7 @@ import { answerElicitation } from "./elicitation.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { McpCallToolResult, McpToolDefinition } from "./protocol.js";
-import { object, mcpOAuthConfig, type McpConnectionConfig } from "./config.js";
+import { mcpOAuthConfig, type McpConnectionConfig } from "./config.js";
 import { McpAuthRequired, McpOAuth } from "./oauth.js";
 import { mcpHeadersHelper } from "./credentials-command.js";
 import { sshAskpass, type AskpassBridge, type McpInteraction } from "./ssh-auth.js";
@@ -35,12 +35,12 @@ export class McpClient {
   onNotification(listener: (method: string, params: Record<string, unknown>) => void): () => void {
     this.notifications.add(listener);
     if (this.config.type !== "sse" && this.config.type !== "ws" && !this.config.command && !this.streaming &&
-      (["tools", "resources", "prompts"].some(key => object(this.capabilities[key])["listChanged"]) || Object.hasOwn(object(this.capabilities["experimental"]), "claude/channel"))) { this.streaming = true; void this.notificationStream(); }
+      (["tools", "resources", "prompts"].some(key => recordOrEmpty(this.capabilities[key])["listChanged"]) || Object.hasOwn(recordOrEmpty(this.capabilities["experimental"]), "claude/channel"))) { this.streaming = true; void this.notificationStream(); }
     return () => { this.notifications.delete(listener); };
   }
   supports(capability: string): boolean { return !!this.capabilities[capability]; }
   private async serverMessage(message: Record<string, unknown>, signal = this.lifetime.signal): Promise<void> {
-    const method = String(message["method"]), params = object(message["params"]);
+    const method = String(message["method"]), params = recordOrEmpty(message["params"]);
     if (message["id"] === undefined) {
       for (const listener of this.notifications) { try { listener(method, params); } catch {} }
       return;
@@ -65,9 +65,9 @@ export class McpClient {
     if (!this.supports(capability)) return [];
     const items: Record<string, unknown>[] = []; const cursors = new Set<string>(); let cursor: string | undefined;
     for (let page = 0; page < 20; page++) {
-      const result = object(await this.request(method, cursor ? { cursor } : {}, signal));
+      const result = recordOrEmpty(await this.request(method, cursor ? { cursor } : {}, signal));
       if (!Array.isArray(result[kind])) throw new Error("Catalogo MCP non valido");
-      items.push(...(result[kind] as unknown[]).map(object));
+      items.push(...(result[kind] as unknown[]).map(recordOrEmpty));
       if (items.length > 2000) throw new Error("Catalogo MCP troppo grande");
       cursor = typeof result["nextCursor"] === "string" ? result["nextCursor"] : undefined;
       if (!cursor) return items;
@@ -103,7 +103,7 @@ export class McpClient {
     return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, this.expand(value)]));
   }
   private receiveText(text: string): void {
-    const message = object(JSON.parse(text));
+    const message = recordOrEmpty(JSON.parse(text));
     if (typeof message["method"] === "string") void this.serverMessage(message).catch(() => {});
     else if (typeof message["id"] === "number") {
       const request = this.pending.get(message["id"]);
@@ -195,7 +195,7 @@ export class McpClient {
       lines.on("line", line => {
         if (line.length > 8 * 1024 * 1024) { this.close(); return; }
         try {
-          const message = object(JSON.parse(line));
+          const message = recordOrEmpty(JSON.parse(line));
           if (typeof message["method"] === "string") {
             void this.serverMessage(message).catch(() => {});
           } else if (typeof message["id"] === "number") {
@@ -210,7 +210,7 @@ export class McpClient {
     const watchdog = bridge && !this.interaction ? setInterval(() => { if (!bridge.busy() && Date.now() - bridge.lastActivity() > 10_000) idle.abort(); }, 250) : undefined;
     watchdog?.unref();
     try {
-      const initialized = object(await this.request("initialize", { protocolVersion: this.version,
+      const initialized = recordOrEmpty(await this.request("initialize", { protocolVersion: this.version,
         capabilities: { roots: { listChanged: !!this.roots }, elicitation: { form: {}, url: {} } }, clientInfo: { name: "gobidgroup-talos", version: "0.1.14" } },
         AbortSignal.any([idle.signal, ...(signal ? [signal] : [])]), this.interaction || bridge ? 180_000 : 10_000));
       clearInterval(watchdog);
@@ -220,15 +220,15 @@ export class McpClient {
       this.version = String(version);
       await this.send({ jsonrpc: "2.0", method: "notifications/initialized" },
         AbortSignal.any([AbortSignal.timeout(10_000), ...(signal ? [signal] : [])]));
-      this.capabilities = object(initialized["capabilities"]);
+      this.capabilities = recordOrEmpty(initialized["capabilities"]);
       return (await this.list("tools", signal)).flatMap(tool => typeof tool["name"] === "string" && /^[\w.-]{1,100}$/.test(tool["name"])
-        ? [{ name: tool["name"], description: typeof tool["description"] === "string" ? tool["description"] : "", inputSchema: object(tool["inputSchema"]) }] : []);
+        ? [{ name: tool["name"], description: typeof tool["description"] === "string" ? tool["description"] : "", inputSchema: recordOrEmpty(tool["inputSchema"]) }] : []);
     } catch (error) { clearInterval(watchdog); this.close(); throw error; }
   }
   async call(name: string, args: Record<string, unknown>, signal: AbortSignal, interaction?: McpInteraction, sessionId?: string): Promise<McpCallToolResult> {
     if (interaction) this.interactions.add(interaction);
     try {
-      const result = object(await this.request("tools/call", { name, arguments: args }, signal, 120_000));
+      const result = recordOrEmpty(await this.request("tools/call", { name, arguments: args }, signal, 120_000));
       if (result["resultType"] === "task") return await this.tasks.start(result, sessionId ?? "", !!sessionId && this.env["TALOS_MCP_TASK_BACKGROUND"] !== "0", interaction) as McpCallToolResult;
       if (!Array.isArray(result["content"])) throw new Error("Risposta MCP non valida");
       return result as unknown as McpCallToolResult;
@@ -288,7 +288,7 @@ export class McpClient {
             const event = buffer.slice(0, end); buffer = buffer.slice(end + 2); scanned = 0;
             const data = event.split("\n").filter(line => line.startsWith("data:")).map(line => line.slice(5).trimStart()).join("\n");
             if (!data) continue;
-            const reply = object(JSON.parse(data));
+            const reply = recordOrEmpty(JSON.parse(data));
             if (typeof reply["method"] === "string") { await this.serverMessage(reply, signal); continue; }
             if (reply["id"] !== message["id"]) continue;
             if (reply["error"]) throw new Error("Il server MCP ha restituito un errore");
@@ -299,7 +299,7 @@ export class McpClient {
       } finally { await reader.cancel(); }
       throw new Error("Stream MCP terminato senza risposta");
     }
-    const reply = object(JSON.parse(await boundedResponseText(response, 8 * 1024 * 1024)));
+    const reply = recordOrEmpty(JSON.parse(await boundedResponseText(response, 8 * 1024 * 1024)));
     if (reply["id"] !== message["id"] || reply["error"]) throw new Error("Risposta MCP non valida o fallita");
     return reply["result"];
   }
@@ -315,3 +315,4 @@ export class McpClient {
   }
 }
 import { boundedResponseText } from "../core/bounded-response.js";
+import { recordOrEmpty } from "../core/values.js";

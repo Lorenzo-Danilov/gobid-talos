@@ -9,7 +9,8 @@ import { withPluginCacheLock } from "./version-lifecycle.js";
 import { cachedPluginVersion, cachePluginVersion } from "./version-cache.js";
 import { pluginDigest } from "./files.js";
 import { pluginGraphErrors, type PluginGraphEntry } from "./graph-transaction.js";
-import { object, pluginPath } from "./paths.js";
+import { pluginPath } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export function pluginScopeGraphSnapshot(env: NodeJS.ProcessEnv): string {
   const files = pluginScopeFiles(env);
@@ -18,7 +19,7 @@ export function pluginScopeGraphSnapshot(env: NodeJS.ProcessEnv): string {
 function merge(...layers: Record<string, unknown>[]): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const layer of layers) for (const [name, value] of Object.entries(layer)) {
-    const row = { ...object(result[name]), ...object(value) };
+    const row = { ...recordOrEmpty(result[name]), ...recordOrEmpty(value) };
     result[name] = { ...row, source: row["versionSource"] ?? row["source"] };
   }
   return result;
@@ -43,11 +44,11 @@ export function commitPluginScopeGraph(env: NodeJS.ProcessEnv, scope: "project" 
     {
       signal.throwIfAborted();
       if (pluginScopeGraphSnapshot(env) !== expected) throw new Error("Catalogo o scope plugin cambiato durante la conferma: nessun puntatore modificato");
-      const user = object(snapshot.user["plugins"]), project = object(snapshot.project["plugins"]), local = object(snapshot.local["plugins"]);
-      const previous = object(current["plugins"]), next = { ...previous };
+      const user = recordOrEmpty(snapshot.user["plugins"]), project = recordOrEmpty(snapshot.project["plugins"]), local = recordOrEmpty(snapshot.local["plugins"]);
+      const previous = recordOrEmpty(current["plugins"]), next = { ...previous };
       for (const { entry, version } of prepared) {
-        const existing = object(previous[entry.plugin.name]);
-        const options = Object.fromEntries(Object.entries(object(existing["options"])).filter(([key]) => Object.hasOwn(version.plugin.userConfig, key) || ["agent", "outputStyle"].includes(key)));
+        const existing = recordOrEmpty(previous[entry.plugin.name]);
+        const options = Object.fromEntries(Object.entries(recordOrEmpty(existing["options"])).filter(([key]) => Object.hasOwn(version.plugin.userConfig, key) || ["agent", "outputStyle"].includes(key)));
         next[entry.plugin.name] = { ...existing, enabled: entry.enabled, pinnedDigest: version.pinnedDigest, pinnedVersion: version.pinnedVersion, versionSource: entry.source, options,
           installedAt: existing["installedAt"] ?? Date.now(), updatedAt: Date.now() };
       }

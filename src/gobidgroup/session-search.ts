@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import { redactSecrets } from "../core/secrets.js";
 
@@ -90,33 +90,159 @@ export function pickObjective(userTexts: readonly string[]): string {
   return cut(userTexts[0] ?? "");
 }
 
-function readSession(file: string): { readonly turns: number; readonly text: string; readonly objective: string; readonly startedAt: number; readonly endedAt: number } {
-  let raw = "";
-  try { raw = readFileSync(file, "utf8"); } catch { raw = ""; }
-  let turns = 0;
-  const userTexts: string[] = [];
-  let startedAt = 0;
-  let endedAt = 0;
-  const chunks: string[] = [];
-  let size = 0;
-  for (const line of raw.split("\n")) {
-    const parsed = lineText(line);
-    if (!parsed) continue;
-    turns += 1;
-    if (parsed.ts) {
-      if (!startedAt) startedAt = parsed.ts;
-      endedAt = parsed.ts;
-    }
-    if (parsed.role === "user" && userTexts.length < 6) userTexts.push(parsed.text);
-    if (size < MAX_TEXT_PER_SESSION) {
-      chunks.push(parsed.text);
-      size += parsed.text.length;
-    }
-  }
-  return { turns, text: chunks.join("\n"), objective: pickObjective(userTexts), startedAt, endedAt };
+interface SessionScan {
+  readonly ino: number;
+  readonly dev: number;
+  offset: number;
+  turns: number;
+  startedAt: number;
+  endedAt: number;
+  readonly userTexts: string[];
+  readonly chunks: string[];
+  textSize: number;
 }
 
-function topTerms(text: string): Record<string, number> {
+type SessionRead = { readonly turns: number; readonly text: string; readonly objective: string; readonly startedAt: number; readonly endedAt: number };
+
+const MESSAGE_KEY = Buffer.from('"message"');
+const MAX_LINE_BYTES = MAX_LINE_CHARS * 3;
+const SCAN_CHUNK = 4 << 20;
+const MAX_LIVE_SCANS = 8;
+const liveScans = new Map<string, SessionScan>();
+const emptyScans = new Set<string>();
+const MAX_EMPTY_SCANS = 2000;
+
+export function clearSessionScanCache(): void {
+  liveScans.clear();
+  emptyScans.clear();
+}
+
+function scanKey(file: string, stat: Stats): string {
+  return `${file}\0${stat.ino}\0${stat.dev}\0${stat.size}\0${stat.mtimeMs}`;
+}
+
+function readBlock(fd: number, buffer: Buffer, position: number): number {
+  let read = 0;
+  while (read < buffer.length) {
+    const n = readSync(fd, buffer, read, buffer.length - read, position + read);
+    if (n <= 0) break;
+    read += n;
+  }
+  return read;
+}
+
+function messageLine(data: Buffer, start: number, end: number): string | null {
+  if (end <= start || end - start > MAX_LINE_BYTES) return null;
+  const at = data.indexOf(MESSAGE_KEY, start);
+  if (at < 0 || at >= end) return null;
+  return data.toString("utf8", start, end);
+}
+
+function scanMessageLines(file: string, from: number, visit: (line: string) => boolean | void, maxBytes = Infinity): { readonly offset: number; readonly tail: string | null; readonly partial?: true } {
+  const fd = openSync(file, "r");
+  try {
+    const remaining = fstatSync(fd).size - from;
+    if (remaining <= 0) return { offset: from, tail: null };
+    const buffer = Buffer.allocUnsafe(Math.min(SCAN_CHUNK, remaining));
+    let carry = Buffer.alloc(0);
+    let lineStart = from;
+    let skipping = false;
+    let position = from;
+    for (;;) {
+      const read = readBlock(fd, buffer, position);
+      if (read <= 0) break;
+      const chunk = buffer.subarray(0, read);
+      const chunkOffset = position;
+      position += read;
+      let start = 0;
+      for (let end = chunk.indexOf(0x0a); end >= 0; end = chunk.indexOf(0x0a, start)) {
+        if (!skipping) {
+          const data = carry.length ? Buffer.concat([carry, chunk.subarray(start, end)]) : chunk.subarray(start, end);
+          const line = messageLine(data, 0, data.length);
+          if (line !== null && visit(line) === true) return { offset: -1, tail: null };
+        }
+        carry = Buffer.alloc(0);
+        skipping = false;
+        start = end + 1;
+        lineStart = chunkOffset + start;
+        if (lineStart - from >= maxBytes) return { offset: lineStart, tail: null, partial: true };
+      }
+      if (skipping) continue;
+      const rest = chunk.subarray(start);
+      if (carry.length + rest.length > MAX_LINE_BYTES) {
+        skipping = true;
+        carry = Buffer.alloc(0);
+      } else carry = carry.length ? Buffer.concat([carry, rest]) : Buffer.from(rest);
+    }
+    return { offset: lineStart, tail: skipping ? null : messageLine(carry, 0, carry.length) };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function primeSessionScan(file: string, stat: Stats, maxBytes: number): { readonly complete: boolean; readonly progressed: boolean } {
+  const known = liveScans.get(file);
+  const scan = known && known.ino === stat.ino && known.dev === stat.dev && known.offset <= stat.size ? known : freshScan(stat.ino, stat.dev);
+  liveScans.delete(file);
+  liveScans.set(file, scan);
+  while (liveScans.size > MAX_LIVE_SCANS) liveScans.delete(liveScans.keys().next().value!);
+  if (scan.offset >= stat.size) return { complete: true, progressed: false };
+  try {
+    const result = scanMessageLines(file, scan.offset, (line) => { absorb(scan, line); }, maxBytes);
+    scan.offset = result.offset;
+    return { complete: !result.partial, progressed: true };
+  } catch {
+    liveScans.delete(file);
+    return { complete: true, progressed: true };
+  }
+}
+
+function absorb(scan: SessionScan, line: string): void {
+  const parsed = lineText(line);
+  if (!parsed) return;
+  scan.turns += 1;
+  if (parsed.ts) {
+    if (!scan.startedAt) scan.startedAt = parsed.ts;
+    scan.endedAt = parsed.ts;
+  }
+  if (parsed.role === "user" && scan.userTexts.length < 6) scan.userTexts.push(parsed.text);
+  if (scan.textSize < MAX_TEXT_PER_SESSION) {
+    scan.chunks.push(parsed.text);
+    scan.textSize += parsed.text.length;
+  }
+}
+
+function freshScan(ino: number, dev: number): SessionScan {
+  return { ino, dev, offset: 0, turns: 0, startedAt: 0, endedAt: 0, userTexts: [], chunks: [], textSize: 0 };
+}
+
+function readSession(file: string, stat?: { readonly ino: number; readonly dev: number; readonly size: number }): SessionRead {
+  const known = liveScans.get(file);
+  let scan = known && stat && known.ino === stat.ino && known.dev === stat.dev && known.offset <= stat.size ? known : freshScan(stat?.ino ?? 0, stat?.dev ?? 0);
+  let tail: string | null = null;
+  if (stat && scan === known && scan.offset === stat.size) return finishRead(scan, null);
+  try {
+    const result = scanMessageLines(file, scan.offset, (line) => { absorb(scan, line); });
+    scan.offset = result.offset;
+    tail = result.tail;
+  } catch {
+    scan = freshScan(0, 0);
+  }
+  if (stat) {
+    liveScans.delete(file);
+    liveScans.set(file, scan);
+    while (liveScans.size > MAX_LIVE_SCANS) liveScans.delete(liveScans.keys().next().value!);
+  }
+  return finishRead(scan, tail);
+}
+
+function finishRead(scan: SessionScan, tail: string | null): SessionRead {
+  const view: SessionScan = tail === null ? scan : { ...scan, userTexts: [...scan.userTexts], chunks: [...scan.chunks] };
+  if (tail !== null) absorb(view, tail);
+  return { turns: view.turns, text: view.chunks.join("\n"), objective: pickObjective(view.userTexts), startedAt: view.startedAt, endedAt: view.endedAt };
+}
+
+function termCounts(text: string): Record<string, number> {
   const counts = new Map<string, number>();
   for (const term of normalizeTerms(text)) counts.set(term, (counts.get(term) ?? 0) + 1);
   return Object.fromEntries(
@@ -146,7 +272,17 @@ function saveIndex(sessionDir: string, index: SessionIndex): void {
 }
 
 export function refreshSessionIndex(sessionDir: string, opts: { readonly skipId?: string } = {}): SessionIndex {
-  if (!sessionDir || !existsSync(sessionDir)) return { version: INDEX_VERSION, entries: [] };
+  return buildSessionIndex(sessionDir, opts).index;
+}
+
+export function warmSessionIndex(sessionDir: string, maxBytes: number): boolean {
+  return buildSessionIndex(sessionDir, {}, Math.max(1, maxBytes)).done;
+}
+
+function buildSessionIndex(sessionDir: string, opts: { readonly skipId?: string }, warmBytes?: number): { readonly index: SessionIndex; readonly done: boolean } {
+  if (!sessionDir || !existsSync(sessionDir)) return { index: { version: INDEX_VERSION, entries: [] }, done: true };
+  let budgetUsed = false;
+  let done = true;
   const previous = new Map(loadIndex(sessionDir).entries.map((entry) => [entry.file, entry] as const));
   let files: string[] = [];
   try {
@@ -155,20 +291,37 @@ export function refreshSessionIndex(sessionDir: string, opts: { readonly skipId?
     files = [];
   }
   const entries: SessionIndexEntry[] = [];
-  for (const name of files.slice(0, MAX_SESSIONS_INDEXED)) {
+  const stats = new Map<string, Stats>();
+  for (const name of files) { try { stats.set(name, statSync(join(sessionDir, name))); } catch { } }
+  const chosen = files.length > MAX_SESSIONS_INDEXED
+    ? new Set([...stats.keys()].sort((a, b) => stats.get(b)!.mtimeMs - stats.get(a)!.mtimeMs || a.localeCompare(b)).slice(0, MAX_SESSIONS_INDEXED))
+    : null;
+  for (const name of files) {
+    if (chosen && !chosen.has(name)) continue;
     const id = name.replace(/\.jsonl$/i, "");
     if (opts.skipId && id === opts.skipId) continue;
     const file = join(sessionDir, name);
-    let stat;
-    try { stat = statSync(file); } catch { continue; }
-    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) continue;
+    const stat = stats.get(name);
+    if (!stat || !stat.isFile() || stat.size > MAX_FILE_BYTES) continue;
     const known = previous.get(name);
     if (known && known.mtimeMs === stat.mtimeMs && known.size === stat.size) {
       entries.push(known);
       continue;
     }
-    const read = readSession(file);
-    if (!read.turns) continue;
+    const key = scanKey(file, stat);
+    if (emptyScans.has(key)) continue;
+    if (warmBytes !== undefined) {
+      if (budgetUsed) { done = false; continue; }
+      const primed = primeSessionScan(file, stat, warmBytes);
+      budgetUsed = primed.progressed;
+      if (!primed.complete) { done = false; continue; }
+    }
+    const read = readSession(file, stat);
+    if (!read.turns) {
+      if (emptyScans.size >= MAX_EMPTY_SCANS) emptyScans.clear();
+      emptyScans.add(key);
+      continue;
+    }
     entries.push({
       id,
       file: name,
@@ -179,30 +332,36 @@ export function refreshSessionIndex(sessionDir: string, opts: { readonly skipId?
       turns: read.turns,
       objective: read.objective,
       name: "",
-      terms: topTerms(read.text),
+      terms: termCounts(read.text),
     });
   }
   const index: SessionIndex = { version: INDEX_VERSION, entries };
-  saveIndex(sessionDir, index);
-  return index;
+  const before = [...previous.values()];
+  if (entries.length !== before.length || entries.some((entry, i) => entry !== before[i])) saveIndex(sessionDir, index);
+  return { index, done };
 }
 
 function snippetsFor(sessionDir: string, entry: SessionIndexEntry, terms: readonly string[], max = 2): readonly string[] {
   const file = /^(?:[A-Za-z]:|[\\/])/.test(entry.file) ? entry.file : join(sessionDir, entry.file);
-  let raw = "";
-  try { raw = readFileSync(file, "utf8"); } catch { return []; }
   const out: string[] = [];
-  for (const line of raw.split("\n")) {
-    if (out.length >= max) break;
-    const parsed = lineText(line);
-    if (!parsed) continue;
-    const haystack = normalizeTerms(parsed.text);
-    const found = terms.find((term) => haystack.includes(term));
-    if (!found) continue;
-    const position = parsed.text.toLowerCase().indexOf(found);
-    const start = Math.max(0, position - 90);
-    const cut = parsed.text.slice(start, start + 260).trim();
-    out.push(`${parsed.role === "user" ? "utente" : "agente"}: ${start > 0 ? "…" : ""}${cut}${start + 260 < parsed.text.length ? "…" : ""}`);
+  if (max <= 0) return out;
+  try {
+    const visit = (line: string): boolean => {
+      const parsed = lineText(line);
+      if (!parsed) return false;
+      const haystack = normalizeTerms(parsed.text);
+      const found = terms.find((term) => haystack.includes(term));
+      if (!found) return false;
+      const position = parsed.text.toLowerCase().indexOf(found);
+      const start = Math.max(0, position - 90);
+      const cut = parsed.text.slice(start, start + 260).trim();
+      out.push(`${parsed.role === "user" ? "utente" : "agente"}: ${start > 0 ? "…" : ""}${cut}${start + 260 < parsed.text.length ? "…" : ""}`);
+      return out.length >= max;
+    };
+    const { tail } = scanMessageLines(file, 0, visit);
+    if (tail !== null && out.length < max) visit(tail);
+  } catch {
+    return [];
   }
   return out;
 }

@@ -1,4 +1,4 @@
-import { Router, readJson, readBinary, sendJson, sendBinary } from "./http.js";
+import { Router, readJsonBody, readBinary, sendJson, sendBinary } from "./http.js";
 import type { AuthService } from "./auth.js";
 import type { ConversationStore } from "./conversations.js";
 import type { AssetStore } from "./assets.js";
@@ -17,7 +17,7 @@ export interface RouteDeps {
   readonly config: BackendConfig;
 }
 
-function str(body: Record<string, unknown>, key: string): string {
+function requiredField(body: Record<string, unknown>, key: string): string {
   const v = body[key];
   if (typeof v !== "string" || !v.trim()) {
     throw new HttpError(400, `campo "${key}" mancante o non valido`, "invalid_field");
@@ -25,7 +25,7 @@ function str(body: Record<string, unknown>, key: string): string {
   return v;
 }
 
-function header(req: IncomingMessage, name: string): string | undefined {
+function headerValue(req: IncomingMessage, name: string): string | undefined {
   const v = req.headers[name.toLowerCase()];
   return Array.isArray(v) ? v[0] : v;
 }
@@ -46,23 +46,23 @@ export function buildRouter(deps: RouteDeps): Router {
   });
 
   r.post("/api/auth/register", async (req, res) => {
-    const supplied = Buffer.from(header(req, "x-talos-registration-token") ?? "");
+    const supplied = Buffer.from(headerValue(req, "x-talos-registration-token") ?? "");
     const expected = Buffer.from(config.registrationToken);
     if (!expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       throw new HttpError(403, "registration requires the server owner's token", "registration_disabled");
     }
-    const body = await readJson<Record<string, unknown>>(req);
+    const body = await readJsonBody<Record<string, unknown>>(req);
     const result = auth.register(
-      str(body, "email"),
-      str(body, "password"),
+      requiredField(body, "email"),
+      requiredField(body, "password"),
       typeof body["displayName"] === "string" ? body["displayName"] : undefined,
     );
     sendJson(res, 201, result);
   });
 
   r.post("/api/auth/login", async (req, res) => {
-    const body = await readJson<Record<string, unknown>>(req);
-    const result = auth.login(str(body, "email"), str(body, "password"));
+    const body = await readJsonBody<Record<string, unknown>>(req);
+    const result = auth.login(requiredField(body, "email"), requiredField(body, "password"));
     sendJson(res, 200, result);
   });
 
@@ -78,7 +78,7 @@ export function buildRouter(deps: RouteDeps): Router {
 
   r.post("/api/conversations", async (req, res) => {
     const user = auth.requireUser(req);
-    const body = await readJson<Record<string, unknown>>(req);
+    const body = await readJsonBody<Record<string, unknown>>(req);
     const conv = conversations.create(user.id, {
       title: typeof body["title"] === "string" ? body["title"] : undefined,
       model: typeof body["model"] === "string" && body["model"] ? body["model"] : config.model,
@@ -95,8 +95,8 @@ export function buildRouter(deps: RouteDeps): Router {
 
   r.patch("/api/conversations/:id", async (req, res, m) => {
     const user = auth.requireUser(req);
-    const body = await readJson<Record<string, unknown>>(req);
-    const conv = conversations.rename(m.params["id"]!, user.id, str(body, "title"));
+    const body = await readJsonBody<Record<string, unknown>>(req);
+    const conv = conversations.rename(m.params["id"]!, user.id, requiredField(body, "title"));
     sendJson(res, 200, conv);
   });
 
@@ -112,8 +112,8 @@ export function buildRouter(deps: RouteDeps): Router {
     const user = auth.requireUser(req);
     const id = m.params["id"]!;
     const conv = conversations.require(id, user.id);
-    const body = await readJson<Record<string, unknown>>(req);
-    const text = str(body, "text");
+    const body = await readJsonBody<Record<string, unknown>>(req);
+    const text = requiredField(body, "text");
     if (engine.isBusy(id)) throw new HttpError(409, "giro gia' in corso", "busy");
 
     const events: AgentEvent[] = await engine.promptCollect(id, conv.model, text);
@@ -133,14 +133,14 @@ export function buildRouter(deps: RouteDeps): Router {
   r.post("/api/visions/:visionId/assets", async (req, res, m) => {
     const user = auth.requireUser(req);
     const visionId = m.params["visionId"]!;
-    const contentType = (header(req, "content-type") ?? "").split(";")[0]!.trim();
+    const contentType = (headerValue(req, "content-type") ?? "").split(";")[0]!.trim();
 
     if (contentType === "application/json") {
-      const body = await readJson<Record<string, unknown>>(req);
+      const body = await readJsonBody<Record<string, unknown>>(req);
       const kind = parseKind(typeof body["kind"] === "string" ? body["kind"] : undefined, "snippet");
       const asset = assets.create(visionId, user.id, {
         kind,
-        name: str(body, "name"),
+        name: requiredField(body, "name"),
         ...(typeof body["snippet"] === "string" ? { snippet: body["snippet"] } : {}),
         ...(typeof body["mime"] === "string" ? { mime: body["mime"] } : {}),
         ...(typeof body["description"] === "string" ? { description: body["description"] } : {}),
@@ -149,11 +149,11 @@ export function buildRouter(deps: RouteDeps): Router {
       return;
     }
 
-    const kind = parseKind(header(req, "x-asset-kind"), "file");
+    const kind = parseKind(headerValue(req, "x-asset-kind"), "file");
     if (kind === "snippet") {
       throw new HttpError(400, "uno snippet va caricato come application/json", "invalid_field");
     }
-    const name = header(req, "x-asset-name");
+    const name = headerValue(req, "x-asset-name");
     if (!name) throw new HttpError(400, 'header "X-Asset-Name" mancante', "invalid_field");
     const data = await readBinary(req);
     const asset = assets.create(visionId, user.id, {
@@ -161,7 +161,7 @@ export function buildRouter(deps: RouteDeps): Router {
       name,
       data,
       ...(contentType ? { mime: contentType } : {}),
-      ...(header(req, "x-asset-description") ? { description: header(req, "x-asset-description")! } : {}),
+      ...(headerValue(req, "x-asset-description") ? { description: headerValue(req, "x-asset-description")! } : {}),
     });
     sendJson(res, 201, toPublicAsset(asset));
   });

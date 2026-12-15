@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homeDirFromEnv, talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export interface McpConnectionConfig {
   readonly enabled?: boolean;
@@ -17,39 +18,37 @@ export interface McpConnectionConfig {
   readonly type?: "stdio" | "http" | "sse" | "ws";
 }
 export interface McpImportCandidate { readonly name: string; readonly config: McpConnectionConfig; readonly source: string }
-export const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value)
-  ? value as Record<string, unknown> : {};
-function strings(value: unknown): Record<string, string> | undefined {
+function stringMap(value: unknown): Record<string, string> | undefined {
   if (value === undefined) return undefined;
-  const result = object(value);
+  const result = recordOrEmpty(value);
   if (Object.values(result).some(item => typeof item !== "string") || typeof value !== "object" || value === null || Array.isArray(value))
     throw new Error("Env e header devono contenere valori testuali");
   return result as Record<string, string>;
 }
 export function normalizeMcpConfig(value: unknown): McpConnectionConfig {
-  const item = object(value);
+  const item = recordOrEmpty(value);
   if (item["type"] !== undefined && !["stdio", "http", "streamable-http", "sse", "ws", "websocket"].includes(String(item["type"]))) throw new Error("Trasporto MCP non supportato");
   if (item["enabled_tools"] !== undefined || item["disabled_tools"] !== undefined)
     throw new Error("Filtri degli strumenti presenti: importa una configurazione senza filtri oppure mantienila nella sorgente");
   const enabled = item["disabled"] !== true && item["enabled"] !== false;
-  const auth = object(item["authCommand"]);
+  const auth = recordOrEmpty(item["authCommand"]);
   if (item["authCommand"] !== undefined && (typeof auth["command"] !== "string" || !auth["command"].trim()
     || auth["args"] !== undefined && (!Array.isArray(auth["args"]) || auth["args"].some(arg => typeof arg !== "string")))) throw new Error("Comando di autenticazione non valido");
   const shared = { ...(!enabled ? { enabled: false } : {}), ...(typeof auth["command"] === "string" ? { authCommand: { command: auth["command"], args: auth["args"] as string[] | undefined } } : {}) };
   if (typeof item["url"] === "string") {
     const url = new URL(item["url"]);
     if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) throw new Error("URL MCP non valido");
-    const headers = { ...strings(item["http_headers"]), ...strings(item["headers"]) };
-    for (const [key, variable] of Object.entries(strings(item["env_http_headers"]) ?? {})) headers[key] = `\${${variable}}`;
+    const headers = { ...stringMap(item["http_headers"]), ...stringMap(item["headers"]) };
+    for (const [key, variable] of Object.entries(stringMap(item["env_http_headers"]) ?? {})) headers[key] = `\${${variable}}`;
     if (typeof item["bearer_token_env_var"] === "string") headers["Authorization"] = `Bearer \${${item["bearer_token_env_var"]}}`;
     try { new Headers(headers); } catch { throw new Error("Header MCP non validi: controlla nomi e valori senza ritorni a capo"); }
     if (url.username || url.password || url.hash) throw new Error("Usa header o OAuth per le credenziali MCP");
-    const oauth = object(item["oauth"]);
+    const oauth = recordOrEmpty(item["oauth"]);
     if (item["oauth"] !== undefined && (!item["oauth"] || typeof item["oauth"] !== "object" || Array.isArray(item["oauth"]))) throw new Error("oauth deve essere un oggetto JSON");
     if (oauth["callbackPort"] !== undefined && (!Number.isInteger(oauth["callbackPort"]) || Number(oauth["callbackPort"]) < 1 || Number(oauth["callbackPort"]) > 65535)) throw new Error("Porta OAuth non valida");
     for (const key of ["clientId", "authServerMetadataUrl", "scopes"]) if (oauth[key] !== undefined && typeof oauth[key] !== "string") throw new Error("Configurazione OAuth non valida");
     return { ...shared, type: (url.protocol === "ws:" || url.protocol === "wss:" ? "ws" : item["type"] === "sse" ? "sse" : "http") as McpConnectionConfig["type"], url: url.href, headers,
-      ...(item["env"] !== undefined ? { env: strings(item["env"]) } : {}),
+      ...(item["env"] !== undefined ? { env: stringMap(item["env"]) } : {}),
       ...(item["oauth"] !== undefined ? { oauth: { clientId: oauth["clientId"] as string | undefined, callbackPort: oauth["callbackPort"] as number | undefined,
         authServerMetadataUrl: oauth["authServerMetadataUrl"] as string | undefined, scopes: oauth["scopes"] as string | undefined } } : {}),
       ...(typeof item["headersHelper"] === "string" ? { headersHelper: item["headersHelper"] } : {}),
@@ -59,7 +58,7 @@ export function normalizeMcpConfig(value: unknown): McpConnectionConfig {
   if (item["args"] !== undefined && (!Array.isArray(item["args"]) || item["args"].some(arg => typeof arg !== "string")))
     throw new Error("Argomenti MCP non validi");
   return { ...shared, type: "stdio", command: item["command"], args: item["args"] as string[] | undefined,
-    env: strings(item["env"]), cwd: typeof item["cwd"] === "string" ? item["cwd"] : undefined };
+    env: stringMap(item["env"]), cwd: typeof item["cwd"] === "string" ? item["cwd"] : undefined };
 }
 export function mcpOAuthConfig(config: McpConnectionConfig, env: NodeJS.ProcessEnv): McpConnectionConfig {
   const expand = (text: string) => text.replace(/\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_, key: string, fallback?: string) => {
@@ -72,22 +71,22 @@ export function mcpOAuthConfig(config: McpConnectionConfig, env: NodeJS.ProcessE
 export function setMcpServer(env: NodeJS.ProcessEnv, name: string, config: McpConnectionConfig | null): void {
   if (!/^[\w.-]{1,100}$/.test(name) || ["__proto__", "constructor", "prototype"].includes(name)) throw new Error("Nome server non valido");
   const path = mcpConfigPath(env); mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  updateConfigObject(path, current => { const servers = { ...object(current["mcpServers"]) };
+  updateConfigObject(path, current => { const servers = { ...recordOrEmpty(current["mcpServers"]) };
     if (config) servers[name] = normalizeMcpConfig(config); else delete servers[name];
     return { ...current, mcpServers: servers }; });
 }
 export function mcpConfigPath(env: NodeJS.ProcessEnv): string { return join(talosConfigDir(env), "mcp.json"); }
 export function configuredMcpServers(env: NodeJS.ProcessEnv): Readonly<Record<string, McpConnectionConfig>> {
-  return object(readConfigObject(mcpConfigPath(env))["mcpServers"]) as Record<string, McpConnectionConfig>;
+  return recordOrEmpty(readConfigObject(mcpConfigPath(env))["mcpServers"]) as Record<string, McpConnectionConfig>;
 }
 export function importMcpCandidates(path: string, cwd: string): { candidates: McpImportCandidate[]; skipped: string[] } {
   if (statSync(path).size > 2 * 1024 * 1024) throw new Error("File MCP troppo grande (massimo 2 MiB)");
   const text = readFileSync(path, "utf8");
   const toml = (globalThis as unknown as { Bun?: { TOML?: { parse(text: string): unknown } } }).Bun?.TOML;
   if (path.endsWith(".toml") && !toml) throw new Error("Import TOML richiede la CLI Bun; puoi usare un export JSON");
-  const data = object(path.endsWith(".toml") ? toml!.parse(text) : JSON.parse(text));
-  const maps = [object(data["mcpServers"]), object(data["mcp_servers"]), object(data["servers"]), object(object(data["mcp"])["servers"]),
-    object(object(object(data["projects"])[cwd])["mcpServers"])];
+  const data = recordOrEmpty(path.endsWith(".toml") ? toml!.parse(text) : JSON.parse(text));
+  const maps = [recordOrEmpty(data["mcpServers"]), recordOrEmpty(data["mcp_servers"]), recordOrEmpty(data["servers"]), recordOrEmpty(recordOrEmpty(data["mcp"])["servers"]),
+    recordOrEmpty(recordOrEmpty(recordOrEmpty(data["projects"])[cwd])["mcpServers"])];
   const candidates: McpImportCandidate[] = [], skipped: string[] = [];
   for (const [name, raw] of Object.entries(maps.reduce((all, map) => ({ ...all, ...map }), {}))) {
     try {
@@ -103,7 +102,7 @@ export function saveMcpCandidates(env: NodeJS.ProcessEnv, candidates: readonly M
   const path = mcpConfigPath(env), imported: string[] = [], conflicts: string[] = [];
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   updateConfigObject(path, current => {
-    const servers = { ...object(current["mcpServers"]) };
+    const servers = { ...recordOrEmpty(current["mcpServers"]) };
     for (const item of candidates) {
       if (Object.hasOwn(servers, item.name)) { conflicts.push(item.name); continue; }
       servers[item.name] = normalizeMcpConfig(item.config); imported.push(item.name);

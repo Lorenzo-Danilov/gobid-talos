@@ -118,7 +118,7 @@ export type Outcome = Applied | Refusal;
 
 const MAX_LOG = 500;
 
-function clean(value: unknown, max: number): string {
+function printableClip(value: unknown, max: number): string {
   let out = "";
   for (const ch of String(value ?? "")) {
     const code = ch.codePointAt(0) ?? 0;
@@ -127,8 +127,8 @@ function clean(value: unknown, max: number): string {
   return out.replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-function list(value: readonly unknown[] | undefined, max: number, each: number): readonly string[] {
-  return (value ?? []).map((item) => clean(item, each)).filter(Boolean).slice(0, max);
+function printableList(value: readonly unknown[] | undefined, max: number, each: number): readonly string[] {
+  return (value ?? []).map((item) => printableClip(item, each)).filter(Boolean).slice(0, max);
 }
 
 function note(roadmap: Roadmap, entry: LogEntry): readonly LogEntry[] {
@@ -142,7 +142,7 @@ function refuse(roadmap: Roadmap, by: string, subject: string, reason: string, a
     reason,
     roadmap: {
       ...roadmap,
-      log: note(roadmap, { kind: "refused", by: clean(by, 80), subject: clean(subject, 80), detail: reason, at }),
+      log: note(roadmap, { kind: "refused", by: printableClip(by, 80), subject: printableClip(subject, 80), detail: reason, at }),
     },
   };
 }
@@ -153,11 +153,11 @@ export function createRoadmap(input: {
   readonly founders?: readonly string[];
   readonly at: number;
 }): Roadmap {
-  const goal = clean(input.goal, 600);
+  const goal = printableClip(input.goal, 600);
   return {
     goal,
-    acceptance: list(input.acceptance, 12, 200),
-    founders: list(input.founders, 8, 80),
+    acceptance: printableList(input.acceptance, 12, 200),
+    founders: printableList(input.founders, 8, 80),
     branches: [],
     nodes: {},
     proposals: [],
@@ -173,13 +173,13 @@ export function addBranch(roadmap: Roadmap, input: {
   readonly vision: string;
   readonly at: number;
 }): Outcome {
-  const id = clean(input.id, 60).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  const id = printableClip(input.id, 60).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
   if (!id) return refuse(roadmap, input.owner, "", "il ramo ha bisogno di un id", input.at);
   if (roadmap.branches.some((b) => b.id === id)) {
     return refuse(roadmap, input.owner, id, `il ramo ${id} esiste gia'`, input.at);
   }
-  const owner = clean(input.owner, 80);
-  const vision = clean(input.vision, 400);
+  const owner = printableClip(input.owner, 80);
+  const vision = printableClip(input.vision, 400);
   if (!vision) return refuse(roadmap, owner, id, "un ramo senza visione non ha un metro per giudicare i suoi nodi", input.at);
   const branch: Branch = { id, owner, vision, nodes: [] };
   return {
@@ -219,23 +219,23 @@ export function addNode(roadmap: Roadmap, input: {
   readonly by: string;
   readonly at: number;
 }): Outcome {
-  const id = clean(input.id, 40);
-  const by = clean(input.by, 80);
+  const id = printableClip(input.id, 40);
+  const by = printableClip(input.by, 80);
   if (!id) return refuse(roadmap, by, "", "il nodo ha bisogno di un id", input.at);
   if (roadmap.nodes[id]) return refuse(roadmap, by, id, `il nodo ${id} esiste gia'`, input.at);
-  const branch = roadmap.branches.find((b) => b.id === clean(input.branch, 60));
-  if (!branch) return refuse(roadmap, by, id, `ramo sconosciuto: ${clean(input.branch, 60)}`, input.at);
-  const mandate = clean(input.mandate, 900);
+  const branch = roadmap.branches.find((b) => b.id === printableClip(input.branch, 60));
+  if (!branch) return refuse(roadmap, by, id, `ramo sconosciuto: ${printableClip(input.branch, 60)}`, input.at);
+  const mandate = printableClip(input.mandate, 900);
   if (!mandate) return refuse(roadmap, by, id, "un nodo senza mandato non e' assegnabile a nessuno", input.at);
-  const after = list(input.after, 12, 40);
+  const after = printableList(input.after, 12, 40);
   const ignoto = after.find((ref) => !roadmap.nodes[ref]);
   if (ignoto) return refuse(roadmap, by, id, `prerequisito inesistente: ${ignoto}`, input.at);
   const node: RamNode = {
     id,
     branch: branch.id,
-    title: clean(input.title, 160) || id,
+    title: printableClip(input.title, 160) || id,
     mandate,
-    acceptance: list(input.acceptance, 10, 200),
+    acceptance: printableList(input.acceptance, 10, 200),
     after,
     state: "ready",
     returns: 0,
@@ -265,8 +265,8 @@ export function startNode(roadmap: Roadmap, input: {
   readonly by: string;
   readonly at: number;
 }): Outcome {
-  const id = clean(input.id, 40);
-  const by = clean(input.by, 80);
+  const id = printableClip(input.id, 40);
+  const by = printableClip(input.by, 80);
   const node = roadmap.nodes[id];
   if (!node) return refuse(roadmap, by, id, `nodo sconosciuto: ${id}`, input.at);
   if (node.state === "locked") {
@@ -276,7 +276,7 @@ export function startNode(roadmap: Roadmap, input: {
   if (node.state !== "ready" && node.state !== "returned") {
     return refuse(roadmap, by, id, `nodo gia' ${node.state}`, input.at);
   }
-  const sessionId = clean(input.sessionId, 120);
+  const sessionId = printableClip(input.sessionId, 120);
   if (!sessionId) return refuse(roadmap, by, id, "un nodo e' una sessione: serve l'id della sessione che lo esegue", input.at);
   const nodes = { ...roadmap.nodes, [id]: { ...node, state: "running" as const, sessionId } };
   return {
@@ -296,20 +296,20 @@ export function submitNode(roadmap: Roadmap, input: {
   readonly by: string;
   readonly at: number;
 }): Outcome {
-  const id = clean(input.id, 40);
-  const by = clean(input.by, 80);
+  const id = printableClip(input.id, 40);
+  const by = printableClip(input.by, 80);
   const node = roadmap.nodes[id];
   if (!node) return refuse(roadmap, by, id, `nodo sconosciuto: ${id}`, input.at);
   if (node.state !== "running") return refuse(roadmap, by, id, `il nodo non e' in esecuzione (${node.state})`, input.at);
-  const artifact = clean(input.transaction?.artifact, 400);
-  const evidence = list(input.transaction?.evidence, 20, 300);
+  const artifact = printableClip(input.transaction?.artifact, 400);
+  const evidence = printableList(input.transaction?.evidence, 20, 300);
   if (!artifact) return refuse(roadmap, by, id, "consegna senza artefatto", input.at);
   if (!evidence.length) return refuse(roadmap, by, id, "consegna senza prove: dichiara cosa hai verificato e come", input.at);
   const transaction: NodeTransaction = {
     artifact,
-    tests: list(input.transaction?.tests, 20, 300),
+    tests: printableList(input.transaction?.tests, 20, 300),
     evidence,
-    commit: clean(input.transaction?.commit, 120),
+    commit: printableClip(input.transaction?.commit, 120),
     at: input.at,
   };
   const nodes = { ...roadmap.nodes, [id]: { ...node, state: "review" as const, transaction } };
@@ -331,13 +331,13 @@ export function consultOnNode(roadmap: Roadmap, input: {
   readonly by: string;
   readonly at: number;
 }): Outcome {
-  const id = clean(input.id, 40);
-  const by = clean(input.by, 80);
-  const who = clean(input.who, 80);
+  const id = printableClip(input.id, 40);
+  const by = printableClip(input.by, 80);
+  const who = printableClip(input.who, 80);
   const node = roadmap.nodes[id];
   if (!node) return refuse(roadmap, by, id, `nodo sconosciuto: ${id}`, input.at);
   if (!who) return refuse(roadmap, by, id, "a chi lo chiedi?", input.at);
-  const question = clean(input.question, 600);
+  const question = printableClip(input.question, 600);
   if (!question) return refuse(roadmap, by, id, "una consultazione senza domanda non serve a nessuno", input.at);
   return {
     ok: true,
@@ -357,8 +357,8 @@ export function judgeNode(roadmap: Roadmap, input: {
   readonly consulted?: readonly string[];
   readonly at: number;
 }): Outcome {
-  const id = clean(input.id, 40);
-  const by = clean(input.by, 80);
+  const id = printableClip(input.id, 40);
+  const by = printableClip(input.by, 80);
   const node = roadmap.nodes[id];
   if (!node) return refuse(roadmap, by, id, `nodo sconosciuto: ${id}`, input.at);
   if (node.state !== "review") return refuse(roadmap, by, id, `niente da giudicare: il nodo e' ${node.state}`, input.at);
@@ -367,11 +367,11 @@ export function judgeNode(roadmap: Roadmap, input: {
   if (by && titolare && by !== titolare && !roadmap.founders.includes(by)) {
     return refuse(roadmap, by, id, `il ramo ${node.branch} lo giudica ${titolare}`, input.at);
   }
-  const reason = clean(input.reason, 600);
+  const reason = printableClip(input.reason, 600);
   if (input.decision !== "pass" && !reason) {
     return refuse(roadmap, by, id, "rimandare indietro senza ragioni non e' un giudizio", input.at);
   }
-  const consulted = list(input.consulted, 8, 80);
+  const consulted = printableList(input.consulted, 8, 80);
   const verdict: Verdict = {
     decision: input.decision,
     by,
@@ -444,17 +444,17 @@ export function proposeMutation(roadmap: Roadmap, input: {
   readonly by: string;
   readonly at: number;
 }): Outcome {
-  const by = clean(input.by, 80);
-  const id = clean(input.id, 60);
+  const by = printableClip(input.by, 80);
+  const id = printableClip(input.id, 60);
   if (!id) return refuse(roadmap, by, "", "la proposta ha bisogno di un id", input.at);
   if (roadmap.proposals.some((p) => p.id === id)) {
     return refuse(roadmap, by, id, `la proposta ${id} esiste gia'`, input.at);
   }
-  const branch = clean(input.branch, 60);
+  const branch = printableClip(input.branch, 60);
   if (branch && !roadmap.branches.some((b) => b.id === branch)) {
     return refuse(roadmap, by, id, `ramo sconosciuto: ${branch}`, input.at);
   }
-  const reason = clean(input.reason, 600);
+  const reason = printableClip(input.reason, 600);
   if (!reason) return refuse(roadmap, by, id, "una proposta senza il limite che l'ha causata non si puo' valutare", input.at);
   const prova = mutateFuture(roadmap, { mutation: input.mutation, by: roadmap.founders[0] ?? by, reason, at: input.at });
   if (!prova.ok) return refuse(roadmap, by, id, `proposta non applicabile: ${prova.reason}`, input.at);
@@ -477,15 +477,15 @@ export function resolveProposal(roadmap: Roadmap, input: {
   readonly by: string;
   readonly at: number;
 }): Outcome {
-  const by = clean(input.by, 80);
-  const id = clean(input.id, 60);
+  const by = printableClip(input.by, 80);
+  const id = printableClip(input.id, 60);
   const proposal = roadmap.proposals.find((p) => p.id === id);
   if (!proposal) return refuse(roadmap, by, id, `proposta sconosciuta: ${id}`, input.at);
   if (proposal.state !== "pending") return refuse(roadmap, by, id, `proposta gia' ${proposal.state}`, input.at);
   if (roadmap.founders.length && !roadmap.founders.includes(by)) {
     return refuse(roadmap, by, id, "sulle proposte decide il team che ha aperto la ramificazione", input.at);
   }
-  const reason = clean(input.reason, 600);
+  const reason = printableClip(input.reason, 600);
   const segna = (state: Proposal["state"]): readonly Proposal[] =>
     roadmap.proposals.map((p) => (p.id === id ? { ...p, state } : p));
   if (!input.accept) {
@@ -522,17 +522,17 @@ export function mutateFuture(roadmap: Roadmap, input: {
   readonly reason: string;
   readonly at: number;
 }): Outcome {
-  const by = clean(input.by, 80);
+  const by = printableClip(input.by, 80);
   if (roadmap.founders.length && !roadmap.founders.includes(by)) {
     return refuse(roadmap, by, "", "il futuro di un ramo lo riscrive il team che lo ha aperto", input.at);
   }
-  const reason = clean(input.reason, 600);
+  const reason = printableClip(input.reason, 600);
   if (!reason) return refuse(roadmap, by, "", "una mutazione senza motivo non e' tracciabile", input.at);
 
   let nodes: Record<string, RamNode> = { ...roadmap.nodes };
   let branches = roadmap.branches.map((b) => ({ ...b, nodes: [...b.nodes] }));
 
-  for (const id of list(input.mutation.drop, 40, 40)) {
+  for (const id of printableList(input.mutation.drop, 40, 40)) {
     const node = nodes[id];
     if (!node) return refuse(roadmap, by, id, `nodo sconosciuto: ${id}`, input.at);
     if (node.state === "committed") return refuse(roadmap, by, id, `${id} e' gia' approvato: il passato non si tocca`, input.at);
@@ -543,39 +543,39 @@ export function mutateFuture(roadmap: Roadmap, input: {
   }
 
   for (const change of input.mutation.retarget ?? []) {
-    const id = clean(change.id, 40);
+    const id = printableClip(change.id, 40);
     const node = nodes[id];
     if (!node) return refuse(roadmap, by, id, `nodo sconosciuto: ${id}`, input.at);
     if (node.state === "committed") return refuse(roadmap, by, id, `${id} e' gia' approvato: il passato non si tocca`, input.at);
-    const after = change.after ? list(change.after, 12, 40) : node.after;
+    const after = change.after ? printableList(change.after, 12, 40) : node.after;
     const ignoto = after.find((ref) => ref !== id && !nodes[ref]);
     if (ignoto) return refuse(roadmap, by, id, `prerequisito inesistente: ${ignoto}`, input.at);
     if (after.includes(id)) return refuse(roadmap, by, id, `${id} non puo' dipendere da se stesso`, input.at);
     nodes[id] = {
       ...node,
-      ...(change.mandate ? { mandate: clean(change.mandate, 900) } : {}),
-      ...(change.acceptance ? { acceptance: list(change.acceptance, 10, 200) } : {}),
+      ...(change.mandate ? { mandate: printableClip(change.mandate, 900) } : {}),
+      ...(change.acceptance ? { acceptance: printableList(change.acceptance, 10, 200) } : {}),
       after,
     };
   }
 
   for (const nuovo of input.mutation.add ?? []) {
-    const id = clean(nuovo.id, 40);
+    const id = printableClip(nuovo.id, 40);
     if (!id) return refuse(roadmap, by, "", "il nodo ha bisogno di un id", input.at);
     if (nodes[id]) return refuse(roadmap, by, id, `il nodo ${id} esiste gia'`, input.at);
-    const branch = branches.find((b) => b.id === clean(nuovo.branch, 60));
-    if (!branch) return refuse(roadmap, by, id, `ramo sconosciuto: ${clean(nuovo.branch, 60)}`, input.at);
-    const mandate = clean(nuovo.mandate, 900);
+    const branch = branches.find((b) => b.id === printableClip(nuovo.branch, 60));
+    if (!branch) return refuse(roadmap, by, id, `ramo sconosciuto: ${printableClip(nuovo.branch, 60)}`, input.at);
+    const mandate = printableClip(nuovo.mandate, 900);
     if (!mandate) return refuse(roadmap, by, id, "un nodo senza mandato non e' assegnabile a nessuno", input.at);
-    const after = list(nuovo.after, 12, 40);
+    const after = printableList(nuovo.after, 12, 40);
     const ignoto = after.find((ref) => !nodes[ref]);
     if (ignoto) return refuse(roadmap, by, id, `prerequisito inesistente: ${ignoto}`, input.at);
     nodes[id] = {
       id,
       branch: branch.id,
-      title: clean(nuovo.title, 160) || id,
+      title: printableClip(nuovo.title, 160) || id,
       mandate,
-      acceptance: list(nuovo.acceptance, 10, 200),
+      acceptance: printableList(nuovo.acceptance, 10, 200),
       after,
       state: "ready",
       returns: 0,
@@ -633,16 +633,16 @@ export function postAcrossNodes(roadmap: Roadmap, input: {
   readonly text: string;
   readonly at: number;
 }): Outcome {
-  const fromNode = clean(input.fromNode, 40);
-  const who = clean(input.who, 80) || "sessione";
+  const fromNode = printableClip(input.fromNode, 40);
+  const who = printableClip(input.who, 80) || "sessione";
   const mittente = roadmap.nodes[fromNode];
   if (!mittente) return refuse(roadmap, who, fromNode, `nodo sconosciuto: ${fromNode}`, input.at);
   if (!mittente.sessionId) {
     return refuse(roadmap, who, fromNode, `${fromNode} non e' stato preso da nessuna sessione: non ha una voce`, input.at);
   }
-  const text = clean(input.text, 900);
+  const text = printableClip(input.text, 900);
   if (!text) return refuse(roadmap, who, fromNode, "messaggio vuoto", input.at);
-  const to = clean(input.to, 40);
+  const to = printableClip(input.to, 40);
   if (to && !roadmap.nodes[to] && !roadmap.branches.some((b) => b.id === to)) {
     return refuse(roadmap, who, fromNode, `destinatario sconosciuto: ${to} (serve un nodo o un ramo)`, input.at);
   }
@@ -669,7 +669,7 @@ export function crosstalkFor(roadmap: Roadmap, input: {
   readonly node: string;
   readonly since?: number;
 }): readonly CrossNodeMessage[] {
-  const node = roadmap.nodes[clean(input.node, 40)];
+  const node = roadmap.nodes[printableClip(input.node, 40)];
   if (!node) return [];
   const since = Number(input.since) || 0;
   return roadmap.crosstalk.filter((m) => m.seq > since

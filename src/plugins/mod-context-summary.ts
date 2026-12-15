@@ -1,7 +1,8 @@
-import { estimateTokens, estimateMessagesTokens, estimateToolDefinitionTokens } from "../core/compaction.js";
+import { estimateMessagesTokens, estimateToolDefinitionTokens } from "../core/compaction.js";
 import type { ToolContext, Usage } from "../core/types.js";
+import { estimateTokens } from "../core/token-estimate.js";
 
-export interface Category { name: string; tokens: number; color: string; kind: "used" | "free" | "buffer" | "deferred"; isDeferred: boolean }
+export interface ContextCategory { name: string; tokens: number; color: string; kind: "used" | "free" | "buffer" | "deferred"; isDeferred: boolean }
 
 export function modContextSummary(ctx: ToolContext, window: number, columns: number, last?: Usage, measured?: {system:number;tools:number;messages:number;total:number}) {
   const context = ctx.modelContext;
@@ -12,7 +13,7 @@ export function modContextSummary(ctx: ToolContext, window: number, columns: num
   const messages = measured?.messages??(reported === undefined ? estimateMessagesTokens(context.messages) : Math.max(0, reported - system - tools));
   const totalTokens = measured?.total??system + tools + messages;
   const reserve = context.compaction?.enabled ? Math.max(0, Math.min(window, context.compaction.reserveTokens)) : 0;
-  const categories: Category[] = [
+  const categories: ContextCategory[] = [
     { name: "System prompt and instructions", tokens: system, color: "promptBorder", kind: "used", isDeferred: false },
     { name: "Tools", tokens: tools, color: "permission", kind: "used", isDeferred: false },
     { name: "Messages", tokens: messages, color: "text", kind: "used", isDeferred: false },

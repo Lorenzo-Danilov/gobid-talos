@@ -22,7 +22,7 @@ const states = new WeakMap<MiddlewareRegistry, State>();
 const signalIds = new WeakMap<AbortSignal, number>();
 let signalCounter = 0;
 const tiers: readonly ModTier[] = ['prepend', 'user', 'append', 'builtin'];
-function state(registry: MiddlewareRegistry): State {
+function engineState(registry: MiddlewareRegistry): State {
   let value = states.get(registry);
   if (!value) {
     value = { providers: [], revision: 0, policies:new Map(), cache: new Map(),bindings:new WeakMap(),rebuilds:new Map(),errors:new Map() };
@@ -31,27 +31,27 @@ function state(registry: MiddlewareRegistry): State {
   return value;
 }
 export function hasModEngine(registry: MiddlewareRegistry | undefined): boolean {
-  return !!registry && state(registry).providers.some(provider => !provider.signal.aborted);
+  return !!registry && engineState(registry).providers.some(provider => !provider.signal.aborted);
 }
 export function registerModEngine(registry: MiddlewareRegistry, provider: Provider): void {
   provider.signal.throwIfAborted();
-  const s = state(registry);
+  const s = engineState(registry);
   s.providers.push(provider); s.revision++; s.cache.clear();scheduleRebuild(registry);
   provider.signal.addEventListener('abort', () => {
     s.providers = s.providers.filter(value => value !== provider); s.revision++; s.cache.clear();scheduleRebuild(registry);
   }, { once: true });
 }
 export function setModEngineCohort(registry:MiddlewareRegistry,plugins:readonly string[]):void{
-  state(registry).cohort=Object.freeze([...new Set(plugins)]);
+  engineState(registry).cohort=Object.freeze([...new Set(plugins)]);
 }
 function scheduleRebuild(registry:MiddlewareRegistry):void{
-  const s=state(registry);if(s.pending)return;
+  const s=engineState(registry);if(s.pending)return;
   s.pending=rebuildEngineTables(()=>s.revision,()=>[...s.rebuilds.entries()],s.errors).then(revision=>{
     s.pending=undefined;if(revision!==s.revision){scheduleRebuild(registry);return s.pending;}
   },error=>{s.pending=undefined;s.errors.set('engine',error instanceof Error?error.message:String(error));});
 }
 export async function settleModEngines(registry:MiddlewareRegistry):Promise<ReadonlyMap<string,string>>{
-  const s=state(registry);while(s.pending)await s.pending;return new Map(s.errors);
+  const s=engineState(registry);while(s.pending)await s.pending;return new Map(s.errors);
 }
 
 function cacheKey(signal: AbortSignal): string {
@@ -77,7 +77,7 @@ function abortableBuild<T>(work:Promise<T>,signal:AbortSignal):Promise<T>{
 export async function prepareModEngine(registry: MiddlewareRegistry, ctx: ExtensionContext,
   base: () => Data, signal: AbortSignal): Promise<Data> {
   signal.throwIfAborted();
-  const s = state(registry), key = cacheKey(signal),caller=hookToolContext.getStore();
+  const s = engineState(registry), key = cacheKey(signal),caller=hookToolContext.getStore();
   const factory=caller?.extensionContextFactory??s.rebuilds.get(key)?.factory;
   s.rebuilds.set(key,{signal,factory,run:()=>{
     const current=factory?.(signal)??(caller?{...caller,signal}:undefined);
@@ -152,7 +152,7 @@ export async function prepareModEngine(registry: MiddlewareRegistry, ctx: Extens
 }
 
 export function assertModNamespace(registry: MiddlewareRegistry, noun: string, key: string): void {
-  const s = state(registry),policy=s.policies.get(key);
+  const s = engineState(registry),policy=s.policies.get(key);
   if (!policy||policy.revision !== s.revision) throw new Error('engine.create: API in attesa di ricostruzione');
   if (policy.denied.has(noun)) throw new Error('Mod API rimossa dalla policy: ' + noun);
 }

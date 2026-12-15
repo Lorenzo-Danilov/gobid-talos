@@ -2,7 +2,8 @@ import { nativePluginSecret } from "./native-secrets.js";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
-import { object } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
+
 
 export function systemPluginSecret(env: NodeJS.ProcessEnv, name: string, action: "read" | "write" | "delete", value?: Record<string, string>): Record<string, string> {
   const helper = env["TALOS_PLUGIN_SECRET_HELPER"];
@@ -16,6 +17,6 @@ export function systemPluginSecret(env: NodeJS.ProcessEnv, name: string, action:
   if (result.error || result.status !== 0 && !(result.status === 1 && (action === "read" || action === "delete"))) throw new Error("Portachiavi non disponibile o accesso rifiutato; nessun segreto trasferito nel file ordinario");
   if (action !== "read" || !result.stdout.trim()) return {};
   let data: unknown; try { data = JSON.parse(result.stdout); } catch { throw new Error("Risposta del portachiavi non valida"); }
-  if (Object.values(object(data)).some(value => typeof value !== "string")) throw new Error("Valori del portachiavi non validi");
-  return object(data) as Record<string, string>;
+  if (Object.values(recordOrEmpty(data)).some(value => typeof value !== "string")) throw new Error("Valori del portachiavi non validi");
+  return recordOrEmpty(data) as Record<string, string>;
 }

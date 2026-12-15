@@ -1,3 +1,6 @@
+import type { CostEstimate } from "../providers/model-registry.js";
+export type { CostEstimate };
+
 export interface TurnUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -13,13 +16,6 @@ export function promptTokens(usage: TurnUsage): number {
 export function formatTokenCount(value: number): string {
   const rounded = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
   return String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-}
-
-export interface CostEstimate {
-  readonly inputCost: number;
-  readonly outputCost: number;
-  readonly totalCost: number;
-  readonly known: boolean;
 }
 
 export type EstimateCostFn = (

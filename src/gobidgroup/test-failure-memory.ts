@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { RoomMemory, type RoomRecord } from "./room-memory.js";
 import { withLockSync } from "./file-lock.js";
+import { quoteSafe } from "../core/text.js";
 
 export type FailureStatus = "open" | "fixed" | "superseded";
 
@@ -51,15 +52,15 @@ export interface TestEventSink {
 }
 
 export function failureId(file: string, testName?: string, command?: string): string {
-  const key = `${norm(file)}\u0000${norm(testName)}\u0000${norm(command)}`;
+  const key = `${normField(file)}\u0000${normField(testName)}\u0000${normField(command)}`;
   return "tf_" + createHash("sha1").update(key).digest("hex").slice(0, 12);
 }
 
-function norm(v?: string): string {
+function normField(v?: string): string {
   return (v ?? "").trim().toLowerCase();
 }
 
-function actionLabel(type: TestEventType): string {
+function testActionLabel(type: TestEventType): string {
   switch (type) {
     case "test.failed": return "fallito";
     case "test.fixed": return "risolto";
@@ -67,7 +68,7 @@ function actionLabel(type: TestEventType): string {
   }
 }
 
-function terms(...values: (string | undefined)[]): string[] {
+function failureTerms(...values: (string | undefined)[]): string[] {
   const out = new Set<string>();
   for (const v of values) {
     if (!v) continue;
@@ -82,18 +83,14 @@ function terms(...values: (string | undefined)[]): string[] {
   return [...out].filter((t) => t.length >= 2);
 }
 
-function escapeValue(value: string): string {
-  return value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
-}
-
 export function formatTestFailureRecord(room: string, event: TestFailureEvent): RoomRecord {
-  const action = actionLabel(event.type);
+  const action = testActionLabel(event.type);
   const where = event.testName ? `${event.file} :: ${event.testName}` : event.file;
   const title = `${event.type}: ${where}`;
 
   const indexTerms = [
-    ...terms(event.file, event.testName, event.command),
-    ...terms(event.error, event.suspectedCause, event.fixedBy),
+    ...failureTerms(event.file, event.testName, event.command),
+    ...failureTerms(event.error, event.suspectedCause, event.fixedBy),
     "test",
     "failure",
     "fallimento",
@@ -104,17 +101,17 @@ export function formatTestFailureRecord(room: string, event: TestFailureEvent): 
 
   const def: string[] = [
     `@evento[${room}]: type=${event.type}, action=${action}, status=${event.status}, at=${event.at}`,
-    `@fallimento[${event.id}]: file="${escapeValue(event.file)}"${event.testName ? `, test="${escapeValue(event.testName)}"` : ""}${event.command ? `, command="${escapeValue(event.command)}"` : ""}`,
-    `@errore[${event.id}]: "${escapeValue(event.error).slice(0, 600)}"`,
+    `@fallimento[${event.id}]: file="${quoteSafe(event.file)}"${event.testName ? `, test="${quoteSafe(event.testName)}"` : ""}${event.command ? `, command="${quoteSafe(event.command)}"` : ""}`,
+    `@errore[${event.id}]: "${quoteSafe(event.error).slice(0, 600)}"`,
   ];
   if (event.stack) {
-    def.push(`@stack[${event.id}]: "${escapeValue(event.stack).slice(0, 800)}"`);
+    def.push(`@stack[${event.id}]: "${quoteSafe(event.stack).slice(0, 800)}"`);
   }
   if (event.suspectedCause) {
-    def.push(`@causa_sospetta[${event.id}]: "${escapeValue(event.suspectedCause).slice(0, 400)}"`);
+    def.push(`@causa_sospetta[${event.id}]: "${quoteSafe(event.suspectedCause).slice(0, 400)}"`);
   }
   if (event.fixedBy) {
-    def.push(`@risolto_da[${event.id}]: "${escapeValue(event.fixedBy).slice(0, 400)}"`);
+    def.push(`@risolto_da[${event.id}]: "${quoteSafe(event.fixedBy).slice(0, 400)}"`);
   }
 
   const rel = `@R: ${room} -> ${event.type} -> fallimento:${event.id} -> status:${event.status}  [ ${action} ]`;
@@ -122,7 +119,7 @@ export function formatTestFailureRecord(room: string, event: TestFailureEvent): 
   const lesson = event.type === "test.failed"
     ? `fix gia' tentato registrato; PRIMA di ritentare consulta causa sospetta e fixedBy per non ripetere un fix fallito`
     : event.type === "test.fixed"
-      ? `risolto da: ${escapeValue(event.fixedBy ?? "(non indicato)")}`
+      ? `risolto da: ${quoteSafe(event.fixedBy ?? "(non indicato)")}`
       : `superato da un fallimento piu' recente o non piu' rilevante`;
 
   const body = `INDICE
@@ -139,7 +136,7 @@ OUTPUT: ${where} ${action} (status=${event.status}); ${lesson}; richiamabile via
   return {
     room,
     level: 0,
-    title: escapeValue(title).slice(0, 160),
+    title: quoteSafe(title).slice(0, 160),
     terms: uniqTerms,
     body,
     children: [],
@@ -316,13 +313,13 @@ export class TestFailureMemory {
   }
 
   byFile(file: string): readonly FailureRecord[] {
-    const key = norm(file);
-    return this.records().filter((r) => norm(r.file) === key);
+    const key = normField(file);
+    return this.records().filter((r) => normField(r.file) === key);
   }
 
   byTestName(testName: string): readonly FailureRecord[] {
-    const key = norm(testName);
-    return this.records().filter((r) => norm(r.testName) === key);
+    const key = normField(testName);
+    return this.records().filter((r) => normField(r.testName) === key);
   }
 
   open(): readonly FailureRecord[] {
@@ -330,10 +327,10 @@ export class TestFailureMemory {
   }
 
   query(file: string, testName?: string): readonly FailureRecord[] {
-    const fkey = norm(file);
-    const tkey = testName ? norm(testName) : undefined;
+    const fkey = normField(file);
+    const tkey = testName ? normField(testName) : undefined;
     return this.records().filter(
-      (r) => norm(r.file) === fkey && (tkey === undefined || norm(r.testName) === tkey),
+      (r) => normField(r.file) === fkey && (tkey === undefined || normField(r.testName) === tkey),
     );
   }
 }

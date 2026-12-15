@@ -93,7 +93,7 @@ function selectFrontierRooms(rooms: readonly RoomRecord[]): readonly RoomRecord[
 
 function frontierRows(rooms: readonly RoomRecord[]): readonly string[] {
   if (!rooms.length) return ["@frontiera[vuota]: nessuna attivita indicizzata"];
-  return rooms.map((r) => `@frontiera[${r.room}]: level=${r.level}, title="${q(r.title)}", termini=${r.terms.slice(0, 6).join(",")}${r.attachments?.length ? `, allegati=${r.attachments.length}, recupero=recall rooms=["${r.room}"] attachments=true` : ''}`);
+  return rooms.map((r) => `@frontiera[${r.room}]: level=${r.level}, title="${packetQuote(r.title)}", termini=${r.terms.slice(0, 6).join(",")}${r.attachments?.length ? `, allegati=${r.attachments.length}, recupero=recall rooms=["${r.room}"] attachments=true` : ''}`);
 }
 
 function planRows(castles: readonly CastlePlan[]): readonly string[] {
@@ -104,8 +104,8 @@ function planRows(castles: readonly CastlePlan[]): readonly string[] {
     const tasks = [...castle.tasks]
       .sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed") || a.bit - b.bit)
       .slice(0, 8)
-      .map((t) => `@task[${castle.slug}/${t.id}]: status=${t.status}, title="${q(t.title)}"`);
-    return [`@plan[${castle.slug}]: title="${q(castle.title)}", target=${castle.maskTarget}, attivita=${castle.tasks.length}${castle.after?.trim() ? `, after="${q(castle.after)}"` : ""}`, ...tasks];
+      .map((t) => `@task[${castle.slug}/${t.id}]: status=${t.status}, title="${packetQuote(t.title)}"`);
+    return [`@plan[${castle.slug}]: title="${packetQuote(castle.title)}", target=${castle.maskTarget}, attivita=${castle.tasks.length}${castle.after?.trim() ? `, after="${packetQuote(castle.after)}"` : ""}`, ...tasks];
   }).slice(0, 32);
 }
 
@@ -113,7 +113,7 @@ function visionRows(visions: readonly Vision[]): readonly string[] {
   if (!visions.length) return ["@vision[vuota]: nessuna Vision persistita"];
   return visions.slice(0, 5).map((v) => {
     const c = visionCompleteness(v);
-    return `@vision[${v.taskId}]: goal="${q(v.goal)}", ready=${c.productionReady}, core=${c.coreBuilt}/${c.coreTotal}, readiness=${c.readinessMet}/${c.readinessTotal}`;
+    return `@vision[${v.taskId}]: goal="${packetQuote(v.goal)}", ready=${c.productionReady}, core=${c.coreBuilt}/${c.coreTotal}, readiness=${c.readinessMet}/${c.readinessTotal}`;
   });
 }
 
@@ -125,18 +125,18 @@ function projectRows(
   if (!rooms.length && !castles.length && !visions.length) return ["@working_set_progetto[vuoto]: nessun contesto recente da altre sessioni"];
   return [
     "[WORKING_SET_PROGETTO]",
-    ...rooms.map((r) => `@project_frontiera[${r.scopeId}/${r.value.room}]: level=${r.value.level}, title="${q(r.value.title)}"`),
+    ...rooms.map((r) => `@project_frontiera[${r.scopeId}/${r.value.room}]: level=${r.value.level}, title="${packetQuote(r.value.title)}"`),
     ...castles.flatMap((c) => [
-      `@project_plan[${c.scopeId}/${c.value.slug}]: title="${q(c.value.title)}", target=${c.value.maskTarget}, attivita=${c.value.tasks.length}${c.value.after?.trim() ? `, after="${q(c.value.after)}"` : ""}`,
-      ...c.value.tasks.slice(0, 4).map((t) => `@project_task[${c.scopeId}/${c.value.slug}/${t.id}]: status=${t.status}, title="${q(t.title)}"`),
+      `@project_plan[${c.scopeId}/${c.value.slug}]: title="${packetQuote(c.value.title)}", target=${c.value.maskTarget}, attivita=${c.value.tasks.length}${c.value.after?.trim() ? `, after="${packetQuote(c.value.after)}"` : ""}`,
+      ...c.value.tasks.slice(0, 4).map((t) => `@project_task[${c.scopeId}/${c.value.slug}/${t.id}]: status=${t.status}, title="${packetQuote(t.title)}"`),
     ]),
-    ...visions.map((v) => `@project_vision[${v.scopeId}/${v.value.taskId}]: goal="${q(v.value.goal)}"`),
+    ...visions.map((v) => `@project_vision[${v.scopeId}/${v.value.taskId}]: goal="${packetQuote(v.value.goal)}"`),
   ].slice(0, 48);
 }
 
 function eventRows(events: readonly Scoped<MemoryEvent>[]): readonly string[] {
   if (!events.length) return ["@eventi[vuoti]: nessun evento recente"];
-  return events.map(({ scopeId, value: e }) => `@evento[${scopeId}/${e.id}]: type=${e.type}, domain=${e.domain}, subject=${q(e.subject, 80)}, summary="${q(e.summary, 160)}"`);
+  return events.map(({ scopeId, value: e }) => `@evento[${scopeId}/${e.id}]: type=${e.type}, domain=${e.domain}, subject=${packetQuote(e.subject, 80)}, summary="${packetQuote(e.summary, 160)}"`);
 }
 
 function recentEvents(events: readonly MemoryEvent[], limit: number): readonly MemoryEvent[] {
@@ -151,7 +151,7 @@ function isSuperseded(event: MemoryEvent): boolean {
   return status === "superseded" || status === "archived" || typeof event.payload?.["supersededBy"] === "string";
 }
 
-function q(value: string, max = 120): string {
+function packetQuote(value: string, max = 120): string {
   const oneLine = sanitizeText(value).replace(/\s+/g, " ").trim().replace(/"/g, "'");
   return oneLine.length > max ? oneLine.slice(0, max - 1).trimEnd() + "..." : oneLine;
 }

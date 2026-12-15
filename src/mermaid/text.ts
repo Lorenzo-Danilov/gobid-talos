@@ -15,7 +15,7 @@ function isWide(code: number): boolean {
     || (code >= 0xffe0 && code <= 0xffe6) || (code >= 0x1f300 && code <= 0x1faff) || (code >= 0x20000 && code <= 0x3fffd));
 }
 
-export function cellWidth(text: string): number {
+export function mermaidWidth(text: string): number {
   let width = 0;
   for (const char of text) width += isWide(char.codePointAt(0)!) ? 2 : 1;
   return width;
@@ -101,9 +101,9 @@ interface Box {
   readonly cy: number;
 }
 
-function measureNode(node: GraphNode): { width: number; height: number } {
+function measureTextNode(node: GraphNode): { width: number; height: number } {
   if (node.shape === "start" || node.shape === "end") return { width: 1, height: 1 };
-  const widest = node.label.reduce((width, line) => Math.max(width, cellWidth(line)), 0);
+  const widest = node.label.reduce((width, line) => Math.max(width, mermaidWidth(line)), 0);
   const divider = node.shape === "class" && node.label.length > 1 ? 1 : 0;
   const width = widest + 4;
   return { width: width % 2 ? width : width + 1, height: node.label.length + 2 + divider };
@@ -136,7 +136,7 @@ function drawBox(grid: Grid, box: Box, node: GraphNode): void {
   node.label.forEach((line, i) => {
     const isMember = node.shape === "class" && i > 0;
     const row = box.top + 1 + i + (isMember ? 1 : 0);
-    const offset = isMember ? 1 : Math.floor((inner - cellWidth(line)) / 2);
+    const offset = isMember ? 1 : Math.floor((inner - mermaidWidth(line)) / 2);
     grid.text(box.left + 1 + offset, row, line);
   });
   if (node.shape === "class" && node.label.length > 1) {
@@ -152,9 +152,9 @@ function port(box: Box, toward: Point, vertical: boolean): Point {
 
 function graphText(diagram: GraphDiagram, maxWidth: number): string[] | null {
   const vertical = diagram.direction === "TB" || diagram.direction === "BT";
-  const widestLabel = diagram.edges.reduce((width, edge) => Math.max(width, cellWidth(edge.label)), 0);
+  const widestLabel = diagram.edges.reduce((width, edge) => Math.max(width, mermaidWidth(edge.label)), 0);
   const layout = layoutGraph(diagram, {
-    measure: measureNode,
+    measure: measureTextNode,
     rankGap: vertical ? (widestLabel ? 4 : 3) : Math.min(28, Math.max(5, widestLabel + 4)),
     nodeGap: vertical ? 3 : 1,
     dummySize: 1,
@@ -211,7 +211,7 @@ function graphText(diagram: GraphDiagram, maxWidth: number): string[] | null {
   for (const placed of layout.nodes) drawBox(grid, boxes.get(placed.node.id)!, placed.node);
   for (const [point, char] of heads) grid.put(point.x, point.y, char);
   for (const [start, next, label] of labels) {
-    const size = cellWidth(label);
+    const size = mermaidWidth(label);
     const candidates: Point[] = vertical
       ? [{ x: start.x + 2, y: start.y }, { x: start.x + 2, y: start.y + (next.y > start.y ? 1 : -1) }, { x: start.x - size - 1, y: start.y }]
       : [{ x: start.x + 1, y: start.y - 1 }, { x: start.x + 1, y: start.y + 1 }, { x: start.x + 1, y: start.y }];
@@ -229,7 +229,7 @@ function sequenceText(diagram: SequenceDiagram, maxWidth: number): string[] | nu
   const participants = diagram.participants;
   if (!participants.length) return [];
   const index = new Map(participants.map((participant, i) => [participant.id, i]));
-  const boxWidth = participants.map(participant => cellWidth(participant.label) + 4);
+  const boxWidth = participants.map(participant => mermaidWidth(participant.label) + 4);
   const gaps = participants.slice(1).map((_, i) => Math.ceil(boxWidth[i]! / 2 + boxWidth[i + 1]! / 2) + 2);
   let number = 0;
   const labelled = diagram.steps.map(step => step.type === "message" && diagram.autonumber ? { ...step, label: `${++number}. ${step.label}` } : step);
@@ -237,7 +237,7 @@ function sequenceText(diagram: SequenceDiagram, maxWidth: number): string[] | nu
   const messages = labelled.flatMap(step => step.type === "message" ? [step] : []);
   for (const message of [...messages].sort((a, b) => Math.abs(index.get(a.to)! - index.get(a.from)!) - Math.abs(index.get(b.to)! - index.get(b.from)!))) {
     const a = index.get(message.from)!, b = index.get(message.to)!;
-    const need = cellWidth(message.label) + 4;
+    const need = mermaidWidth(message.label) + 4;
     if (a === b) {
       if (a < gaps.length) gaps[a] = Math.max(gaps[a]!, need + 4);
       else selfExtra = Math.max(selfExtra, need + 4);
@@ -284,7 +284,7 @@ function sequenceText(diagram: SequenceDiagram, maxWidth: number): string[] | nu
       }
       const label = row(), arrow = row();
       const lo = Math.min(a, b), hi = Math.max(a, b);
-      label.text(lo + Math.max(1, Math.floor((hi - lo - cellWidth(step.label)) / 2)), 0, step.label);
+      label.text(lo + Math.max(1, Math.floor((hi - lo - mermaidWidth(step.label)) / 2)), 0, step.label);
       for (let x = lo + 1; x < hi; x++) arrow.put(x, 0, line);
       arrow.put(a, 0, b > a ? "├" : "┤");
       const head = step.arrow === "open" ? line : step.arrow === "cross" ? "✕" : step.arrow === "async" ? (b > a ? "❭" : "❬") : (b > a ? "►" : "◄");
@@ -292,7 +292,7 @@ function sequenceText(diagram: SequenceDiagram, maxWidth: number): string[] | nu
     } else if (step.type === "note") {
       const xs = step.over.map(id => center[index.get(id) ?? 0]!);
       const text = `[ ${step.text} ]`;
-      const size = cellWidth(text);
+      const size = mermaidWidth(text);
       const start = step.placement === "left" ? Math.min(...xs) - size - 1 : step.placement === "right" ? Math.max(...xs) + 2 : Math.round((Math.min(...xs) + Math.max(...xs)) / 2 - size / 2);
       row().text(Math.max(0, Math.min(width - size, start)), 0, text);
     } else if (step.type === "block") {

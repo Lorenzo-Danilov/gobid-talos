@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defaultRegistry, parseCustomModels, proxyUrl } from "../src/providers/registry.js";
-import { withSystemCache, applyMessageCache, parseStream } from "../src/providers/anthropic.js";
+import { withSystemCache, applyMessageCache, parseAnthropicStream } from "../src/providers/anthropic.js";
 
 function streamOf(chunks: readonly string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -77,7 +77,7 @@ test("anthropic: argomenti di tool troncati non diventano una chiamata vuota", a
       + 'de.ts\\",\\"content\\":\\"riga uno"}}\n\n',
     'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n',
   ];
-  const turn = await parseStream(streamOf(chunks));
+  const turn = await parseAnthropicStream(streamOf(chunks));
   assert.equal(turn.toolCalls.length, 1);
   assert.equal(turn.stopReason, "max_tokens");
   assert.ok((turn.toolCalls[0]?.inputTruncatedChars ?? 0) > 0, "il troncamento deve essere dichiarato");
@@ -90,6 +90,6 @@ test("anthropic: una chiamata legittimamente senza argomenti non e' troncata", a
     'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{}"}}\n\n',
     'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}\n\n',
   ];
-  const turn = await parseStream(streamOf(chunks));
+  const turn = await parseAnthropicStream(streamOf(chunks));
   assert.equal(turn.toolCalls[0]?.inputTruncatedChars, undefined);
 });

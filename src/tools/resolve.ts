@@ -18,13 +18,13 @@ function guideOption(families: Iterable<string>, offset: number): { optional?: {
   return guide ? { optional: { data: { guide }, fallback: { guide_hint: GUIDE_HINT } } } : {};
 }
 
-function strings(input: unknown): string[] | undefined {
+function stringListArg(input: unknown): string[] | undefined {
   if (input === undefined) return [];
   if (!Array.isArray(input) || input.length > 24 || input.some(item => typeof item !== "string" || !item.trim())) return;
   return [...new Set((input as string[]).map(value => value.trim()))];
 }
 
-function integer(input: unknown, fallback: number, min: number, max: number): number | undefined {
+function integerArg(input: unknown, fallback: number, min: number, max: number): number | undefined {
   if (input === undefined) return fallback;
   return typeof input === "number" && Number.isSafeInteger(input) && input >= min && input <= max ? input : undefined;
 }
@@ -63,11 +63,11 @@ export const resolveTool: Tool = {
 async function resolve(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolHandlerOutput> {
   if (ctx.signal.aborted) return protocolError("cancelled", "Resolution cancelled.");
   if (!ctx.tools) return protocolError("unavailable", "Tool registry unavailable.");
-  const capabilities = strings(input["capabilities"]);
-  const requested = strings(input["names"]);
-  const offset = integer(input["offset"], 0, 0, Number.MAX_SAFE_INTEGER);
-  const limit = integer(input["limit"], 30, 1, 50);
-  const budget = integer(input["schema_budget"], 4000, 100, 32000);
+  const capabilities = stringListArg(input["capabilities"]);
+  const requested = stringListArg(input["names"]);
+  const offset = integerArg(input["offset"], 0, 0, Number.MAX_SAFE_INTEGER);
+  const limit = integerArg(input["limit"], 30, 1, 50);
+  const budget = integerArg(input["schema_budget"], 4000, 100, 32000);
   if (!capabilities || !requested || offset === undefined || limit === undefined || budget === undefined
     || input["namespace"] !== undefined && typeof input["namespace"] !== "string"
     || input.revision!==undefined&&(typeof input.revision!=="string"||input.revision.length>256)) {

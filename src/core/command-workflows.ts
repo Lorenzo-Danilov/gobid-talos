@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { projectStateDir } from "./env-paths.js";
+import { processAlive } from "./process-alive.js";
 import {
-  PREVIOUS_NAMES, RESERVED_NAMES, RUN_NAMES, VARIABLE_NAME, capture, compilePattern, quoteFor, render, renderValue, stepKey, stepScopeNames, truthy, unknownPlaceholders,
+  PREVIOUS_NAMES, RESERVED_NAMES, RUN_NAMES, VARIABLE_NAME, capture, compilePattern, quoteFor, fillPlaceholders, renderValue, stepKey, stepScopeNames, truthy, unknownPlaceholders,
 } from "./workflow-template.js";
 
 export const WORKFLOW_SHELLS = ["auto", "bash", "sh", "powershell"] as const;
@@ -88,12 +89,12 @@ const SCOPE_OUTPUT_LIMIT = 64000;
 const RUNS_PER_WORKFLOW = 20;
 const MAX_STEPS = 50;
 
-function record(value: unknown, label: string): Record<string, unknown> {
+function requiredRecord(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label}: serve un oggetto`);
   return value as Record<string, unknown>;
 }
 
-function text(value: unknown, label: string, max: number): string {
+function requiredText(value: unknown, label: string, max: number): string {
   if (typeof value !== "string" || !value.trim()) throw new Error(`${label}: testo obbligatorio`);
   if (value.length > max) throw new Error(`${label}: massimo ${max} caratteri`);
   return value;
@@ -121,11 +122,11 @@ function validateInputs(value: unknown): WorkflowInput[] {
   if (!Array.isArray(value) || value.length > 32) throw new Error("inputs: lista di al massimo 32 input");
   const names = new Set<string>();
   return value.map((item, index) => {
-    const raw = record(item, `inputs[${index}]`), label = `inputs[${index}]`;
+    const raw = requiredRecord(item, `inputs[${index}]`), label = `inputs[${index}]`;
     onlyKnown(raw, ["name", "description", "default", "required"], label);
     const input: { -readonly [K in keyof WorkflowInput]: WorkflowInput[K] } = { name: variableName(raw["name"], `${label}.name`, names) };
     names.add(input.name);
-    if (raw["description"] !== undefined) input.description = text(raw["description"], `${label}.description`, 300).trim();
+    if (raw["description"] !== undefined) input.description = requiredText(raw["description"], `${label}.description`, 300).trim();
     if (raw["default"] !== undefined) {
       if (typeof raw["default"] !== "string" && typeof raw["default"] !== "number" && typeof raw["default"] !== "boolean") throw new Error(`${label}.default: testo, numero o booleano`);
       input.default = String(raw["default"]);
@@ -139,12 +140,12 @@ function validateInputs(value: unknown): WorkflowInput[] {
 }
 
 export function validateStep(value: unknown, index: number, known: ReadonlySet<string> = new Set(), takenVariables: ReadonlySet<string> = new Set()): WorkflowStep {
-  const raw = record(value, `Passo ${index + 1}`), label = `Passo ${index + 1}`;
+  const raw = requiredRecord(value, `Passo ${index + 1}`), label = `Passo ${index + 1}`;
   onlyKnown(raw, ["name", "run", "prompt", "tool", "args", "model", "shell", "timeout_seconds", "continue_on_error", "vault_env", "if", "when", "success_exit_codes", "success_if", "fail_if", "capture"], label);
   if (["run", "prompt", "tool"].filter(key => raw[key] !== undefined).length !== 1) throw new Error(`${label}: serve esattamente uno fra run (comando), prompt (modello) e tool (strumento interno di Talos)`);
-  const step: { -readonly [K in keyof WorkflowStep]: WorkflowStep[K] } = { name: text(raw["name"], `${label}.name`, 100).trim() };
-  if (raw["run"] !== undefined) step.run = text(raw["run"], `${label}.run`, 20000);
-  else if (raw["prompt"] !== undefined) step.prompt = text(raw["prompt"], `${label}.prompt`, 20000);
+  const step: { -readonly [K in keyof WorkflowStep]: WorkflowStep[K] } = { name: requiredText(raw["name"], `${label}.name`, 100).trim() };
+  if (raw["run"] !== undefined) step.run = requiredText(raw["run"], `${label}.run`, 20000);
+  else if (raw["prompt"] !== undefined) step.prompt = requiredText(raw["prompt"], `${label}.prompt`, 20000);
   else {
     const tool = typeof raw["tool"] === "string" ? raw["tool"].trim() : "";
     if (!/^[A-Za-z][\w.:-]{0,99}$/.test(tool)) throw new Error(`${label}.tool: nome esatto di uno strumento di Talos (es. read_file, web_fetch, memory_save)`);
@@ -154,7 +155,7 @@ export function validateStep(value: unknown, index: number, known: ReadonlySet<s
   }
   if (raw["args"] !== undefined) {
     if (!step.tool) throw new Error(`${label}.args: solo per i passi tool`);
-    const args = record(raw["args"], `${label}.args`);
+    const args = requiredRecord(raw["args"], `${label}.args`);
     if (JSON.stringify(args).length > 100000) throw new Error(`${label}.args: massimo 100000 caratteri`);
     step.args = JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
   }
@@ -176,7 +177,7 @@ export function validateStep(value: unknown, index: number, known: ReadonlySet<s
     step.continue_on_error = raw["continue_on_error"];
   }
   if (raw["vault_env"] !== undefined) {
-    const bindings = record(raw["vault_env"], `${label}.vault_env`), entries = Object.entries(bindings);
+    const bindings = requiredRecord(raw["vault_env"], `${label}.vault_env`), entries = Object.entries(bindings);
     if (!step.run || entries.length > 32 || entries.some(([key, name]) => !VARIABLE_NAME.test(key) || typeof name !== "string" || !VARIABLE_NAME.test(name))) throw new Error(`${label}.vault_env: solo per run, VARIABILE -> NOME_NEL_VAULT, solo nomi`);
     step.vault_env = Object.fromEntries(entries) as Record<string, string>;
   }
@@ -184,19 +185,19 @@ export function validateStep(value: unknown, index: number, known: ReadonlySet<s
     if (!STEP_CONDITIONS.includes(raw["if"] as StepCondition)) throw new Error(`${label}.if: ${STEP_CONDITIONS.join(", ")}`);
     step.if = raw["if"] as StepCondition;
   }
-  if (raw["when"] !== undefined) step.when = text(raw["when"], `${label}.when`, 2000);
+  if (raw["when"] !== undefined) step.when = requiredText(raw["when"], `${label}.when`, 2000);
   if (raw["success_exit_codes"] !== undefined) {
     const codes = raw["success_exit_codes"];
     if (!step.run || !Array.isArray(codes) || !codes.length || codes.length > 32 || codes.some(code => typeof code !== "number" || !Number.isInteger(code) || code < 0 || code > 255)) throw new Error(`${label}.success_exit_codes: solo per run, interi 0-255 (es. [0, 1])`);
     step.success_exit_codes = [...codes as number[]];
   }
-  for (const key of ["success_if", "fail_if"] as const) if (raw[key] !== undefined) { step[key] = text(raw[key], `${label}.${key}`, 2000); compilePattern(step[key]!, `${label}.${key}`); }
+  for (const key of ["success_if", "fail_if"] as const) if (raw[key] !== undefined) { step[key] = requiredText(raw[key], `${label}.${key}`, 2000); compilePattern(step[key]!, `${label}.${key}`); }
   if (raw["capture"] !== undefined) {
-    const entries = Object.entries(record(raw["capture"], `${label}.capture`)), taken = new Set(takenVariables);
+    const entries = Object.entries(requiredRecord(raw["capture"], `${label}.capture`)), taken = new Set(takenVariables);
     if (!entries.length || entries.length > 32) throw new Error(`${label}.capture: da 1 a 32 variabili`);
     step.capture = Object.fromEntries(entries.map(([name, pattern]) => {
       variableName(name, `${label}.capture`, taken); taken.add(name);
-      const source = text(pattern, `${label}.capture.${name}`, 2000); compilePattern(source, `${label}.capture.${name}`);
+      const source = requiredText(pattern, `${label}.capture.${name}`, 2000); compilePattern(source, `${label}.capture.${name}`);
       return [name, source];
     }));
   }
@@ -208,7 +209,7 @@ export function validateStep(value: unknown, index: number, known: ReadonlySet<s
 }
 
 export function validateWorkflow(value: unknown, createdBy: "model" | "user" = "model", now = new Date()): CommandWorkflow {
-  const raw = record(value, "Workflow");
+  const raw = requiredRecord(value, "Workflow");
   onlyKnown(raw, ["name", "description", "inputs", "steps", "output", "created_by", "updated_at"], "Workflow");
   const steps = raw["steps"];
   if (!Array.isArray(steps) || !steps.length) throw new Error("Workflow: steps deve avere almeno un passo");
@@ -225,14 +226,14 @@ export function validateWorkflow(value: unknown, createdBy: "model" | "user" = "
   });
   const workflow: { -readonly [K in keyof CommandWorkflow]: CommandWorkflow[K] } = {
     name: validateWorkflowName(raw["name"]),
-    description: text(raw["description"], "description", 500).trim(),
+    description: requiredText(raw["description"], "description", 500).trim(),
     steps: validated,
     created_by: raw["created_by"] === "user" ? "user" : raw["created_by"] === "model" ? "model" : createdBy,
     updated_at: typeof raw["updated_at"] === "string" ? raw["updated_at"] : now.toISOString(),
   };
   if (inputs.length) workflow.inputs = inputs;
   if (raw["output"] !== undefined) {
-    const template = text(raw["output"], "output", 8000), finalKnown = new Set([...known, ...PREVIOUS_NAMES, ...RUN_NAMES]);
+    const template = requiredText(raw["output"], "output", 8000), finalKnown = new Set([...known, ...PREVIOUS_NAMES, ...RUN_NAMES]);
     const unknown = unknownPlaceholders(template, finalKnown);
     if (unknown.length) throw new Error(`output: segnaposto sconosciuti ${unknown.map(name => `{{${name}}}`).join(", ")}`);
     workflow.output = template;
@@ -257,15 +258,10 @@ export function resolveInputs(workflow: CommandWorkflow, given: Readonly<Record<
   return values;
 }
 
-function writeJson(file: string, value: unknown): void {
+function writeJsonAtomic(file: string, value: unknown): void {
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
   renameSync(temporary, file);
-}
-
-function processAlive(pid: number): boolean {
-  if (pid === process.pid) return true;
-  try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
 export class CommandWorkflowStore {
@@ -302,7 +298,7 @@ export class CommandWorkflowStore {
   save(workflow: CommandWorkflow): CommandWorkflow {
     const validated = validateWorkflow(workflow, workflow.created_by);
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    writeJson(this.file(validated.name), validated);
+    writeJsonAtomic(this.file(validated.name), validated);
     return validated;
   }
   delete(name: string): boolean {
@@ -313,7 +309,7 @@ export class CommandWorkflowStore {
   }
   saveRun(run: CommandWorkflowRun): void {
     mkdirSync(this.runsDirectory, { recursive: true, mode: 0o700 });
-    writeJson(this.runFile(run.id), run);
+    writeJsonAtomic(this.runFile(run.id), run);
   }
   writeLog(runId: string, index: number, output: string): string {
     const directory = join(this.runsDirectory, runId);
@@ -375,7 +371,7 @@ export function judgeStep(step: WorkflowStep, outcome: StepOutcome): { ok: boole
   return { ok };
 }
 
-function scopeOf(run: CommandWorkflowRun, vars: Readonly<Record<string, string>>, index: number): Record<string, string> {
+function stepScope(run: CommandWorkflowRun, vars: Readonly<Record<string, string>>, index: number): Record<string, string> {
   const scope: Record<string, string> = { ...run.inputs, ...vars };
   const facts = (step: StepRecord) => ({ output: tail(step.output, SCOPE_OUTPUT_LIMIT), state: step.state, exit_code: step.exit_code === undefined || step.exit_code === null ? "" : String(step.exit_code) });
   run.steps.slice(0, index).forEach(step => { const key = stepKey(step.name); if (key) for (const [field, value] of Object.entries(facts(step))) scope[`steps.${key}.${field}`] = value; });
@@ -402,10 +398,10 @@ export async function executeCommandWorkflow(workflow: CommandWorkflow, run: Com
       setStep(index, { ...base, state: "skipped", reason: condition === "success" ? "un passo precedente e' fallito" : "eseguito solo dopo un fallimento" });
       continue;
     }
-    const scope = scopeOf(current, vars, index);
-    if (step.when !== undefined && !truthy(render(step.when, scope))) { setStep(index, { ...base, state: "skipped", reason: `when falso: ${step.when}` }); continue; }
-    const resolved = step.run !== undefined ? render(step.run, scope, value => quoteFor(step.shell, value))
-      : step.tool !== undefined ? JSON.stringify(renderValue(step.args ?? {}, scope)) : render(step.prompt ?? "", scope);
+    const scope = stepScope(current, vars, index);
+    if (step.when !== undefined && !truthy(fillPlaceholders(step.when, scope))) { setStep(index, { ...base, state: "skipped", reason: `when falso: ${step.when}` }); continue; }
+    const resolved = step.run !== undefined ? fillPlaceholders(step.run, scope, value => quoteFor(step.shell, value))
+      : step.tool !== undefined ? JSON.stringify(renderValue(step.args ?? {}, scope)) : fillPlaceholders(step.prompt ?? "", scope);
     const started = Date.now();
     setStep(index, { ...base, command: step.tool !== undefined ? `${step.tool} ${resolved}` : resolved, state: "running", started_at: new Date(started).toISOString() });
     let outcome: StepOutcome;
@@ -423,8 +419,8 @@ export async function executeCommandWorkflow(workflow: CommandWorkflow, run: Com
     if (!verdict.ok && !stopped && !step.continue_on_error) failed = true;
   }
   const state: RunState = options.signal.aborted ? "stopped" : current.steps.some(step => step.state === "failed") ? "failed" : "succeeded";
-  const finalScope = { ...scopeOf(current, vars, current.steps.length), "run.state": state, "run.failed_step": current.steps.find(step => step.state === "failed")?.name ?? "" };
-  update({ ...current, state, ended_at: new Date().toISOString(), ...(workflow.output ? { result: render(workflow.output, finalScope) } : {}) });
+  const finalScope = { ...stepScope(current, vars, current.steps.length), "run.state": state, "run.failed_step": current.steps.find(step => step.state === "failed")?.name ?? "" };
+  update({ ...current, state, ended_at: new Date().toISOString(), ...(workflow.output ? { result: fillPlaceholders(workflow.output, finalScope) } : {}) });
   options.store.prune(workflow.name);
   return current;
 }

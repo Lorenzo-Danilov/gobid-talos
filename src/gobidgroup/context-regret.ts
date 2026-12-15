@@ -1,6 +1,7 @@
 import type { ContextScore } from "./context-candidate.js";
 import type { ContextMetrics } from "./context-metrics.js";
 import type { LintReport } from "./context-lint.js";
+import { clamp01, round3 } from "../core/values.js";
 
 export interface RegretComponents {
   readonly missedRelevantEvidence: number;
@@ -73,7 +74,7 @@ export function computeContextRegret(input: RegretInput): ContextRegret {
     unnecessaryRecallCost,
   };
 
-  const regret = round(
+  const regret = round3(
     weights.missedRelevantEvidence * components.missedRelevantEvidence +
       weights.staleLeaks * components.staleLeaks +
       weights.duplicateTokens * components.duplicateTokens +
@@ -89,22 +90,11 @@ export function formatContextRegret(r: ContextRegret): string {
   return [
     "[CONTEXT_REGRET]",
     `@regret[totale]: ${r.regret}`,
-    `@comp[missed_evidence]: ${round(c.missedRelevantEvidence)}`,
-    `@comp[stale_leaks]: ${round(c.staleLeaks)}`,
-    `@comp[duplicate_tokens]: ${round(c.duplicateTokens)}`,
-    `@comp[wrong_layout]: ${round(c.wrongLayoutPenalty)}`,
-    `@comp[unnecessary_recall]: ${round(c.unnecessaryRecallCost)}`,
+    `@comp[missed_evidence]: ${round3(c.missedRelevantEvidence)}`,
+    `@comp[stale_leaks]: ${round3(c.staleLeaks)}`,
+    `@comp[duplicate_tokens]: ${round3(c.duplicateTokens)}`,
+    `@comp[wrong_layout]: ${round3(c.wrongLayoutPenalty)}`,
+    `@comp[unnecessary_recall]: ${round3(c.unnecessaryRecallCost)}`,
     "OUTPUT: regret basso = il prompt si avvicina al migliore osservato; usa il delta per aggiornare baseline/Pareto.",
   ].join("\n");
-}
-
-function clamp01(v: number): number {
-  if (Number.isNaN(v)) return 0;
-  if (v < 0) return 0;
-  if (v > 1) return 1;
-  return v;
-}
-
-function round(v: number): number {
-  return Math.round(v * 1000) / 1000;
 }

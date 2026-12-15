@@ -86,14 +86,14 @@ export interface McpAppUiMeta {
   readonly [key: string]: unknown;
 }
 
-function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
+function recordOrUndefined(value: unknown): Readonly<Record<string, unknown>> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Readonly<Record<string, unknown>>
     : undefined;
 }
 
 export function mcpAppUiMeta(meta: McpMeta | undefined): McpAppUiMeta | undefined {
-  return record(meta?.["ui"]) as McpAppUiMeta | undefined;
+  return recordOrUndefined(meta?.["ui"]) as McpAppUiMeta | undefined;
 }
 
 export function isToolVisibleToModel(meta: McpMeta | undefined): boolean {
@@ -102,9 +102,9 @@ export function isToolVisibleToModel(meta: McpMeta | undefined): boolean {
 }
 
 export function supportsMcpApps(capabilities: unknown): boolean {
-  const caps = record(capabilities);
-  const extensions = record(caps?.["extensions"]);
-  const ui = record(extensions?.[MCP_UI_EXTENSION_ID]);
+  const caps = recordOrUndefined(capabilities);
+  const extensions = recordOrUndefined(caps?.["extensions"]);
+  const ui = recordOrUndefined(extensions?.[MCP_UI_EXTENSION_ID]);
   const mimeTypes = ui?.["mimeTypes"];
   return Array.isArray(mimeTypes) && mimeTypes.includes(MCP_APP_MIME_TYPE);
 }
@@ -138,7 +138,7 @@ export function textFromMcpToolResult(result: McpCallToolResult): string {
 function normalizedContent(value: unknown): readonly McpContentBlock[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): McpContentBlock[] => {
-    const part = record(item);
+    const part = recordOrUndefined(item);
     if (!part) return [];
     const type = String(part["type"] ?? "");
     if (type === "text") return [{ ...part, type, text: String(part["text"] ?? "") } as McpTextContent];
@@ -153,8 +153,8 @@ function normalizedContent(value: unknown): readonly McpContentBlock[] {
       if (!uri) return [];
       return [{ ...part, type, uri, name: String(part["name"] ?? uri) } as McpResourceLinkContent];
     }
-    if (type === "resource" && record(part["resource"])) {
-      return [{ ...part, type, resource: record(part["resource"])! } as McpEmbeddedResourceContent];
+    if (type === "resource" && recordOrUndefined(part["resource"])) {
+      return [{ ...part, type, resource: recordOrUndefined(part["resource"])! } as McpEmbeddedResourceContent];
     }
     return [];
   });
@@ -164,14 +164,14 @@ export function normalizeMcpToolResult(value: unknown, defaultIsError = false): 
   if (typeof value === "string") {
     return { content: [{ type: "text", text: value }], ...(defaultIsError ? { isError: true } : {}) };
   }
-  const raw = record(value) ?? {};
-  const structuredContent = record(raw["structuredContent"]);
-  const meta = record(raw["_meta"]);
+  const raw = recordOrUndefined(value) ?? {};
+  const structuredContent = recordOrUndefined(raw["structuredContent"]);
+  const meta = recordOrUndefined(raw["_meta"]);
   const explicitContent = normalizedContent(raw["content"]);
   const output = raw["output"] === undefined ? "" : String(raw["output"]);
   const media = Array.isArray(raw["media"])
     ? raw["media"].flatMap((item): McpImageContent[] => {
-        const image = record(item);
+        const image = recordOrUndefined(item);
         const data = String(image?.["data"] ?? "");
         const mimeType = String(image?.["mimeType"] ?? image?.["mime"] ?? "");
         return data && mimeType ? [{ type: "image", data, mimeType }] : [];

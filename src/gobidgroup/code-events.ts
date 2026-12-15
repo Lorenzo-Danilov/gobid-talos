@@ -10,6 +10,7 @@ import {
   type MemoryEventInput,
   type MemoryLink,
 } from "./memory-store.js";
+import { quoteSafe } from "../core/text.js";
 
 export interface CodeEventSink {
   emit(event: CodeEvent): void;
@@ -18,11 +19,7 @@ export interface CodeEventSink {
 }
 
 
-function escapeValue(value: string): string {
-  return value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
-}
-
-function terms(...values: (string | undefined)[]): string[] {
+function codeTerms(...values: (string | undefined)[]): string[] {
   const out = new Set<string>();
   const add = (raw: string) => {
     const t = raw.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
@@ -46,14 +43,14 @@ function layoutTerms(type: CodeEventType): string[] {
   return base;
 }
 
-function subjectOf(event: CodeEvent): string {
+function codeSubject(event: CodeEvent): string {
   if (event.symbol) return event.symbol.id;
   if (event.testFile) return event.testFile;
   if (event.import) return `${event.file} -> ${event.import.module}`;
   return event.file;
 }
 
-function summaryOf(event: CodeEvent): string {
+function codeSummary(event: CodeEvent): string {
   const action = codeActionLabel(event.type);
   switch (event.type) {
     case "code.symbol.changed":
@@ -78,14 +75,14 @@ function summaryOf(event: CodeEvent): string {
 
 export function codeEventToMemoryInput(event: CodeEvent): MemoryEventInput {
   const action = codeActionLabel(event.type);
-  const subject = subjectOf(event);
-  const summary = summaryOf(event);
+  const subject = codeSubject(event);
+  const summary = codeSummary(event);
 
   const indexTerms = [
-    ...terms(event.file, event.symbol?.name, event.symbol?.kind),
-    ...terms(event.import?.module, event.testFile, event.area),
-    ...terms(event.apiAdded?.join(" "), event.apiRemoved?.join(" ")),
-    ...terms(event.type.replace("code.", "")),
+    ...codeTerms(event.file, event.symbol?.name, event.symbol?.kind),
+    ...codeTerms(event.import?.module, event.testFile, event.area),
+    ...codeTerms(event.apiAdded?.join(" "), event.apiRemoved?.join(" ")),
+    ...codeTerms(event.type.replace("code.", "")),
     ...layoutTerms(event.type),
     action,
   ];
@@ -98,10 +95,10 @@ export function codeEventToMemoryInput(event: CodeEvent): MemoryEventInput {
     def.push(
       `@simbolo[${event.symbol.id}]: kind=${event.symbol.kind}, exported=${event.symbol.exported}, line=${event.symbol.line}`,
     );
-    if (event.symbol.signature) def.push(`@firma[${event.symbol.name}]: "${escapeValue(event.symbol.signature)}"`);
+    if (event.symbol.signature) def.push(`@firma[${event.symbol.name}]: "${quoteSafe(event.symbol.signature)}"`);
   }
   if (event.change) def.push(`@cambiamento[${event.file}]: ${event.change}`);
-  if (event.previousSignature) def.push(`@firma_precedente: "${escapeValue(event.previousSignature)}"`);
+  if (event.previousSignature) def.push(`@firma_precedente: "${quoteSafe(event.previousSignature)}"`);
   if (event.import) {
     def.push(
       `@import[${event.file}]: module=${event.import.module}, external=${event.import.external}, names=[${event.import.names.join(",")}]`,
@@ -110,9 +107,9 @@ export function codeEventToMemoryInput(event: CodeEvent): MemoryEventInput {
   if (event.apiAdded?.length) def.push(`@api_aggiunta: [${event.apiAdded.join(",")}]`);
   if (event.apiRemoved?.length) def.push(`@api_rimossa: [${event.apiRemoved.join(",")}]`);
   if (event.testFile) def.push(`@test[${event.testFile}]: covers=[${(event.covers ?? []).join(",")}]`);
-  if (event.message) def.push(`@messaggio: "${escapeValue(event.message).slice(0, 600)}"`);
+  if (event.message) def.push(`@messaggio: "${quoteSafe(event.message).slice(0, 600)}"`);
   if (event.area) def.push(`@area[${event.area}]: feature_area`);
-  if (event.note) def.push(`@nota: "${escapeValue(event.note).slice(0, 400)}"`);
+  if (event.note) def.push(`@nota: "${quoteSafe(event.note).slice(0, 400)}"`);
 
   const links: MemoryLink[] = [];
   if (event.import && !event.import.external) {
@@ -145,8 +142,8 @@ OUTPUT: ${summary}; richiamabile via recall.`;
   return {
     type: event.type,
     domain: "code",
-    subject: escapeValue(subject).slice(0, 160),
-    summary: escapeValue(summary).slice(0, 200),
+    subject: quoteSafe(subject).slice(0, 160),
+    summary: quoteSafe(summary).slice(0, 200),
     body,
     terms: uniqTerms,
     links,

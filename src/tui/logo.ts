@@ -293,8 +293,8 @@ function block(topCoverage: number, bottomCoverage: number, ansi: boolean): { re
       active: true,
     };
   }
-  if (top > 0) return { text: `${fg(top)}▀\x1b[0m`, active: true };
-  return { text: `${fg(bottom)}▄\x1b[0m`, active: true };
+  if (top > 0) return { text: `${grayFg(top)}▀\x1b[0m`, active: true };
+  return { text: `${grayFg(bottom)}▄\x1b[0m`, active: true };
 }
 
 function plainBlock(top: number, bottom: number): string {
@@ -311,7 +311,7 @@ function shade(coverageValue: number): number {
   return 255;
 }
 
-function fg(value: number): string {
+function grayFg(value: number): string {
   return `\x1b[38;2;${value};${value};${value}m`;
 }
 

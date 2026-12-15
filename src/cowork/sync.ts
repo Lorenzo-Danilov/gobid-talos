@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { dirname } from "node:path";
 import type { CoworkSyncEvent, CoworkSyncListener, CoworkSyncType } from "./types.js";
-import { withLock } from "./store.js";
+import { withCoworkLock } from "./store.js";
 
 function readSyncLog(file: string): CoworkSyncEvent[] {
   if (!existsSync(file)) return [];
@@ -41,7 +41,7 @@ export class CoworkSyncChannel {
 
   publish<P>(type: CoworkSyncType, payload: P): CoworkSyncEvent<P> {
     this.drain();
-    const event = withLock(this.file + ".lock", () => {
+    const event = withCoworkLock(this.file + ".lock", () => {
       const seq = maxSeq(this.file) + 1;
       const ev: CoworkSyncEvent<P> = {
         seq,

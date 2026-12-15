@@ -4,7 +4,7 @@ export interface UnderlayCell { readonly sgr: string; readonly ch: string }
 export type UnderlayRow = readonly (UnderlayCell | undefined)[];
 type Token = { kind: "sgr"; text: string; params: readonly number[] } | { kind: "escape"; text: string } | { kind: "char"; text: string; width: number };
 
-function* tokens(line: string): Generator<Token> {
+function* ansiTokens(line: string): Generator<Token> {
   let index = 0;
   while (index < line.length) {
     if (line[index] === "\x1b") {
@@ -44,7 +44,7 @@ export function underlayRow(line: string, width: number): UnderlayRow {
   const cells: (UnderlayCell | undefined)[] = Array.from({ length: Math.max(0, width) }, () => undefined);
   const state = new SgrState();
   let column = 0;
-  for (const token of tokens(line)) {
+  for (const token of ansiTokens(line)) {
     if (token.kind === "sgr") { state.apply(token); continue; }
     if (token.kind === "escape") continue;
     if (column >= width) break;
@@ -65,7 +65,7 @@ export function composeUnderlay(line: string, cells: UnderlayRow | undefined): s
   if (!cells?.some(cell => cell !== undefined)) return line;
   const state = new SgrState();
   let column = 0, out = "";
-  for (const token of tokens(line)) {
+  for (const token of ansiTokens(line)) {
     if (token.kind !== "char") { if (token.kind === "sgr") state.apply(token); out += token.text; continue; }
     const cell = token.text === " " && !state.background ? cells[column] : undefined;
     out += cell ? cell.sgr + cell.ch + "\x1b[0m" + state.text : token.text;

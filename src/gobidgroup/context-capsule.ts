@@ -7,6 +7,8 @@ import {
   type ContextStatus,
 } from "./context-candidate.js";
 import type { MemoryDomain } from "./memory-store.js";
+import { clamp01 } from "../core/values.js";
+import { quotedLine } from "../core/text.js";
 
 export type ExpansionLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -34,7 +36,7 @@ export interface CapsuleMetrics {
   readonly freshness: number;
 }
 
-export interface CapsuleRecall {
+export interface CapsuleRecallQuery {
   readonly domains: readonly MemoryDomain[];
   readonly query?: string;
   readonly id?: string;
@@ -54,7 +56,7 @@ export interface ContextCapsule {
   readonly proof: string;
   readonly body: string;
   readonly terms: readonly string[];
-  readonly recall: CapsuleRecall;
+  readonly recall: CapsuleRecallQuery;
   readonly metrics: CapsuleMetrics;
   readonly lineage: CapsuleLineage;
   readonly expansionLevel: ExpansionLevel;
@@ -76,12 +78,12 @@ function defaultFreshness(createdAt: number, now: number): number {
   return clamp01(Math.pow(0.5, age / halfLife));
 }
 
-function extractReason(body: string, summary: string): string {
+function capsuleReason(body: string, summary: string): string {
   const src = (body || summary || "").replace(/\s+/g, " ").trim();
   if (!src) return "";
   if (/^INDICE\s+\d+\s*=/.test(src)) return "";
   const firstSentence = src.split(/(?<=[.!?])\s/)[0] ?? src;
-  return oneLine(firstSentence, 160);
+  return quotedLine(firstSentence, 160);
 }
 
 export interface CapsuleFromCandidateOptions {
@@ -99,7 +101,7 @@ export function capsuleFromCandidate(
   const tokenCost = estimateCandidateTokens(c, "body");
   const utility = typeof opts.utility === "number" ? clamp01(opts.utility) : defaultUtility(c);
   const freshness = defaultFreshness(c.createdAt, now || c.createdAt);
-  const reason = extractReason(c.body, c.summary);
+  const reason = capsuleReason(c.body, c.summary);
   return {
     header: {
       id: c.id,
@@ -108,9 +110,9 @@ export function capsuleFromCandidate(
       status: c.status,
       confidence: c.trust,
     },
-    summary: oneLine(c.summary, 180),
+    summary: quotedLine(c.summary, 180),
     reason,
-    proof: c.kind === "decision" || c.kind === "asset" ? oneLine(c.body || c.summary, 400) : "",
+    proof: c.kind === "decision" || c.kind === "asset" ? quotedLine(c.body || c.summary, 400) : "",
     body: c.body,
     terms: c.terms,
     recall: {
@@ -143,21 +145,10 @@ export function confidenceWeightOf(confidence: ContextConfidence): number {
   return confidenceWeight(confidence);
 }
 
-export function isStale(capsule: ContextCapsule): boolean {
+export function isCapsuleStale(capsule: ContextCapsule): boolean {
   return (
     capsule.header.status !== "active" ||
     Boolean(capsule.lineage.supersededBy)
   );
 }
 
-function oneLine(value: string, max: number): string {
-  const s = (value ?? "").replace(/\s+/g, " ").trim().replace(/"/g, "'");
-  return s.length > max ? s.slice(0, max - 1).trimEnd() + "\u2026" : s;
-}
-
-function clamp01(v: number): number {
-  if (Number.isNaN(v)) return 0;
-  if (v < 0) return 0;
-  if (v > 1) return 1;
-  return v;
-}

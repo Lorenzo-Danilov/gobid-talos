@@ -5,12 +5,13 @@ import {
   type BestExpansionOptions,
 } from "./expansion-levels.js";
 import {
-  isStale,
+  isCapsuleStale,
   withExpansion,
   confidenceWeightOf,
   type ContextCapsule,
   type ExpansionLevel,
 } from "./context-capsule.js";
+import { clamp01, round3 } from "../core/values.js";
 
 export interface CapsuleBid {
   readonly id: string;
@@ -44,7 +45,7 @@ function marginalValue(c: ContextCapsule, relevance: number, novelty: number): {
   let riskReduction = 0;
   if (c.header.type === "decision" && c.header.status === "active") riskReduction += 0.6;
   if (c.metrics.utility >= 0.7) riskReduction += 0.3;
-  if (isStale(c)) riskReduction -= 0.8;
+  if (isCapsuleStale(c)) riskReduction -= 0.8;
   riskReduction = clampSigned(riskReduction);
   const rel = clamp01(relevance);
   const nov = clamp01(novelty);
@@ -132,7 +133,7 @@ export interface ZonePricingInput {
 
 export function zonePrice(input: ZonePricingInput): number {
   const p = clamp01(input.congestion) + clamp01(input.stalePenalty) - clamp01(input.missionNeed);
-  return Math.max(0, round(p));
+  return Math.max(0, round3(p));
 }
 
 export function formatMarketResult(r: MarketResult, opts?: { readonly top?: number }): string {
@@ -143,21 +144,14 @@ export function formatMarketResult(r: MarketResult, opts?: { readonly top?: numb
     "--- ammesse (bid desc) ---",
   ];
   r.admitted.slice(0, top).forEach((a) => {
-    lines.push(`@adm[${a.bid.id}]: R${a.level} bid=${round(a.bid.bid)} (${a.tokensUsed}tok)`);
+    lines.push(`@adm[${a.bid.id}]: R${a.level} bid=${round3(a.bid.bid)} (${a.tokensUsed}tok)`);
   });
   if (r.dropped.length) {
     lines.push("--- drop ---");
-    r.dropped.forEach((d) => lines.push(`@drop[${d.bid.id}]: bid=${round(d.bid.bid)} (no budget)`));
+    r.dropped.forEach((d) => lines.push(`@drop[${d.bid.id}]: bid=${round3(d.bid.bid)} (no budget)`));
   }
   lines.push("OUTPUT: i token vanno alle capsule con piu' valore per token.");
   return lines.join("\n");
-}
-
-function clamp01(v: number): number {
-  if (Number.isNaN(v)) return 0;
-  if (v < 0) return 0;
-  if (v > 1) return 1;
-  return v;
 }
 
 function clampSigned(v: number): number {
@@ -165,8 +159,4 @@ function clampSigned(v: number): number {
   if (v < -1) return -1;
   if (v > 1) return 1;
   return v;
-}
-
-function round(v: number): number {
-  return Math.round(v * 1000) / 1000;
 }

@@ -6,7 +6,7 @@ import { messaggioErroreTurno } from "../core/image-limits.js";
 import type { CliModel } from "./cli-models.js";
 import { planLimitsFromHeaders } from "./plan-limits.js";
 import type { CompletionRequest, ModelTurn, Provider } from "../core/types.js";
-import { encodeRequestBody, sendAnthropicJson, claudePrompt, claudeCacheTtl, parseStream, wants1m, CONTEXT_1M_BETA, FINE_TOOL_STREAMING_BETA, wantsFineToolStreaming, anthropicBetaHeader, anthropicTools, advisorBeta, advisorSink, AdvisorRefusals, resumePausedTurns, withoutAdvisor } from "./anthropic.js";
+import { encodeRequestBody, sendAnthropicJson, claudePrompt, claudeCacheTtl, parseAnthropicStream, wants1m, CONTEXT_1M_BETA, FINE_TOOL_STREAMING_BETA, wantsFineToolStreaming, anthropicBetaHeader, anthropicTools, advisorBeta, advisorSink, AdvisorRefusals, resumePausedTurns, withoutAdvisor } from "./anthropic.js";
 import { anthropicEffort } from "./effort.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 import { ANTHROPIC_MODELS } from "./catalog.js";
@@ -174,7 +174,7 @@ export class AnthropicOAuthProvider implements Provider {
         ...(limits ? { limits } : {}),
       };
     }
-    const turn = await parseStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta,req.model,req.onToolReady,req.onTransport,advisorSink(req));
+    const turn = await parseAnthropicStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta,req.model,req.onToolReady,req.onTransport,advisorSink(req));
     return limits ? { ...turn, limits } : turn;
   }
 }

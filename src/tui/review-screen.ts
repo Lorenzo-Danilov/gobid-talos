@@ -1,5 +1,5 @@
 import type { TuiTheme } from "./branding.js";
-import { DETAIL_LABELS, detailLines, detailTabs, type DetailTab } from "./review-detail.js";
+import { DETAIL_LABELS, reviewDetailLines, detailTabs, type DetailTab } from "./review-detail.js";
 import { entryRows, overview, reviewNextStep, reviewTabs, STATE_LABELS, stateMark, type ReviewContext } from "./review-render.js";
 import { ReviewStore, type ReviewEntry } from "./review-store.js";
 import { teamEntries } from "./review-team.js";
@@ -133,7 +133,7 @@ export class ReviewScreen implements TerminalScreen {
       head.push(divider);
       const cache = this.detailCache;
       if (!cache || cache.entry !== selected || cache.tab !== this.detailTab || cache.width !== w || cache.theme !== t) {
-        this.detailCache = { entry: selected, tab: this.detailTab, width: w, theme: t, lines: detailLines(selected, this.detailTab, w, t) };
+        this.detailCache = { entry: selected, tab: this.detailTab, width: w, theme: t, lines: reviewDetailLines(selected, this.detailTab, w, t) };
       }
       body = this.detailCache!.lines;
     } else if (this.tab === 0) {
@@ -324,7 +324,7 @@ export class ReviewScreen implements TerminalScreen {
 
 export function reviewText(store: ReviewStore, context: ReviewContext, theme: TuiTheme, width: number, section = ""): string {
   const entry = store.get(section);
-  if (entry) return `\n${entry.title} · ${oneLine(entry.target)}\n` + detailLines(entry, "output", width - 4, theme).join("\n") + "\n";
+  if (entry) return `\n${entry.title} · ${oneLine(entry.target)}\n` + reviewDetailLines(entry, "output", width - 4, theme).join("\n") + "\n";
   const actor = section.startsWith("team ") ? section.slice(5) : undefined;
   const tab = actor ? 3 : reviewSection(section);
   if (tab === 3 && !actor) return "\n" + (teamEntries(store).map(e => `${stateMark(e.state, theme)} ${oneLine(e.target)}\n${e.output}\n/review team ${e.actor}`).join("\n\n") || "Nessun collaboratore registrato.") + "\n";

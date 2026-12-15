@@ -1,3 +1,4 @@
+import { recordOrEmpty } from "../core/values.js";
 export type ReasoningOption =
   | { readonly type: "effort"; readonly values: readonly string[] }
   | { readonly type: "toggle" }
@@ -28,18 +29,15 @@ export interface CatalogModel {
   readonly status?: string;
 }
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-function str(value: unknown): string | undefined {
+function cleanString(value: unknown): string | undefined {
   return typeof value === "string" ? value.replace(/[\x00-\x1f\x7f-\x9f]/g, " ").slice(0, 4000) : undefined;
 }
-function num(value: unknown): number | undefined {
+function nonNegative(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
-function bool(value: unknown): boolean | undefined { return typeof value === "boolean" ? value : undefined; }
-function strings(value: unknown): readonly string[] {
-  return Array.isArray(value) ? value.flatMap(v => typeof v === "string" ? [str(v)!] : []) : [];
+function boolOrUndefined(value: unknown): boolean | undefined { return typeof value === "boolean" ? value : undefined; }
+function cleanStrings(value: unknown): readonly string[] {
+  return Array.isArray(value) ? value.flatMap(v => typeof v === "string" ? [cleanString(v)!] : []) : [];
 }
 
 export function catalogProvider(provider: string): string {
@@ -93,38 +91,38 @@ export function lazyModelCatalog(names: readonly string[], load: (provider: stri
   return new ModelCatalog([], { names, parse: provider => {
     let raw: unknown;
     try { raw = load(provider); } catch { raw = undefined; }
-    return parseProviderModels(provider, raw);
+    return parseCatalogModels(provider, raw);
   } });
 }
 
 export function parseModelCatalog(payload: unknown): ModelCatalog {
-  const providers = record(payload);
+  const providers = recordOrEmpty(payload);
   return lazyModelCatalog(Object.keys(providers).filter(provider => CATALOG_PROVIDER_NAME.test(provider)), provider => providers[provider]);
 }
 
-function parseProviderModels(provider: string, rawProvider: unknown): readonly CatalogModel[] {
+function parseCatalogModels(provider: string, rawProvider: unknown): readonly CatalogModel[] {
   const out: CatalogModel[] = [];
-  for (const [id, raw] of Object.entries(record(record(rawProvider)["models"]))) {
+  for (const [id, raw] of Object.entries(recordOrEmpty(recordOrEmpty(rawProvider)["models"]))) {
     if (!id || id.length > 256 || /[\s\x00-\x1f\x7f-\x9f]/.test(id)) continue;
-    const m = record(raw);
+    const m = recordOrEmpty(raw);
     if (!Object.keys(m).length) continue;
-    const limit = record(m["limit"]), modalities = record(m["modalities"]);
+    const limit = recordOrEmpty(m["limit"]), modalities = recordOrEmpty(m["modalities"]);
     const options: ReasoningOption[] = [];
     if (Array.isArray(m["reasoning_options"])) for (const rawOption of m["reasoning_options"]) {
-      const option = record(rawOption);
-      if (option["type"] === "effort") options.push({ type: "effort", values: strings(option["values"]) });
+      const option = recordOrEmpty(rawOption);
+      if (option["type"] === "effort") options.push({ type: "effort", values: cleanStrings(option["values"]) });
       if (option["type"] === "toggle") options.push({ type: "toggle" });
-      if (option["type"] === "budget_tokens") options.push({ type: "budget_tokens", min: num(option["min"]), max: num(option["max"]) });
+      if (option["type"] === "budget_tokens") options.push({ type: "budget_tokens", min: nonNegative(option["min"]), max: nonNegative(option["max"]) });
     }
-    out.push({ provider, id, name: str(m["name"]) ?? id,
-      description: str(m["description"]), family: str(m["family"]),
-      reasoning: bool(m["reasoning"]), reasoningOptions: Array.isArray(m["reasoning_options"]) ? options : undefined,
-      toolCall: bool(m["tool_call"]), structuredOutput: bool(m["structured_output"]),
-      temperature: bool(m["temperature"]), attachment: bool(m["attachment"]), openWeights: bool(m["open_weights"]),
-      inputModalities: strings(modalities["input"]), outputModalities: strings(modalities["output"]),
-      context: num(limit["context"]), inputLimit: num(limit["input"]), outputLimit: num(limit["output"]),
-      cost: Object.fromEntries(Object.entries(record(m["cost"])).flatMap(([k, v]) => num(v) === undefined ? [] : [[k, num(v)!]])),
-      releaseDate: str(m["release_date"]), updatedAt: str(m["last_updated"]), knowledge: str(m["knowledge"]), status: str(m["status"]),
+    out.push({ provider, id, name: cleanString(m["name"]) ?? id,
+      description: cleanString(m["description"]), family: cleanString(m["family"]),
+      reasoning: boolOrUndefined(m["reasoning"]), reasoningOptions: Array.isArray(m["reasoning_options"]) ? options : undefined,
+      toolCall: boolOrUndefined(m["tool_call"]), structuredOutput: boolOrUndefined(m["structured_output"]),
+      temperature: boolOrUndefined(m["temperature"]), attachment: boolOrUndefined(m["attachment"]), openWeights: boolOrUndefined(m["open_weights"]),
+      inputModalities: cleanStrings(modalities["input"]), outputModalities: cleanStrings(modalities["output"]),
+      context: nonNegative(limit["context"]), inputLimit: nonNegative(limit["input"]), outputLimit: nonNegative(limit["output"]),
+      cost: Object.fromEntries(Object.entries(recordOrEmpty(m["cost"])).flatMap(([k, v]) => nonNegative(v) === undefined ? [] : [[k, nonNegative(v)!]])),
+      releaseDate: cleanString(m["release_date"]), updatedAt: cleanString(m["last_updated"]), knowledge: cleanString(m["knowledge"]), status: cleanString(m["status"]),
     });
   }
   return out;

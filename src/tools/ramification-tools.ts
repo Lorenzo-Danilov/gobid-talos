@@ -20,6 +20,8 @@ import {
   type Mutation,
   type Roadmap,
 } from "../gobidgroup/ramification.js";
+import { trimmedField } from "./input-fields.js";
+import { speaker } from "./team-tools.js";
 
 
 function conversationScope(ctx: ToolContext): string {
@@ -31,16 +33,7 @@ function openStore(ctx: ToolContext): RamificationStore | null {
   return RamificationStore.open(ctx.sessionDir, conversationScope(ctx));
 }
 
-function speaker(ctx: ToolContext): string {
-  return String(ctx.kingdom?.self || "orchestratore");
-}
-
-function text(input: Record<string, unknown>, key: string): string {
-  const value = input[key];
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function strings(input: Record<string, unknown>, key: string): readonly string[] {
+function trimmedListField(input: Record<string, unknown>, key: string): readonly string[] {
   const value = input[key];
   if (!Array.isArray(value)) return [];
   return value.map((item) => String(item ?? "").trim()).filter(Boolean);
@@ -54,7 +47,7 @@ function segnaleNodo(node: { id: string; branch: string }, stato: string, extra?
   return `[nodo] ${node.id} · ramo ${node.branch} · ${stato}${extra ? ` · ${extra}` : ""}`;
 }
 
-function renderStatus(roadmap: Roadmap): string {
+function renderRoadmap(roadmap: Roadmap): string {
   const righe: string[] = [`obiettivo: ${roadmap.goal}`];
   if (roadmap.acceptance.length) righe.push(`accettazione: ${roadmap.acceptance.join(" · ")}`);
   for (const riga of progress(roadmap)) {
@@ -148,10 +141,10 @@ export const ramPlanTool: Tool = {
     if (!store.has()) {
       const muti = teamNonSentita(ctx);
       if (muti) return muti;
-      const founders = strings(input, "founders");
+      const founders = trimmedListField(input, "founders");
       const creato = store.create({
-        goal: text(input, "goal"),
-        acceptance: strings(input, "acceptance"),
+        goal: trimmedField(input, "goal"),
+        acceptance: trimmedListField(input, "acceptance"),
         founders: founders.length ? founders : [chi],
         at: now,
       });
@@ -182,7 +175,7 @@ export const ramPlanTool: Tool = {
       if (!esito.ok) return `nodo ${String(nodo["id"] ?? "")}: ${esito.reason}`;
     }
     const roadmap = store.current();
-    return roadmap ? renderStatus(roadmap) : noStore();
+    return roadmap ? renderRoadmap(roadmap) : noStore();
   },
 };
 
@@ -198,7 +191,7 @@ export const ramStatusTool: Tool = {
     if (!store) return noStore();
     const roadmap = store.current();
     if (!roadmap) return "nessun piano a rami per questa conversazione";
-    return renderStatus(roadmap);
+    return renderRoadmap(roadmap);
   },
 };
 
@@ -215,7 +208,7 @@ export const ramTakeTool: Tool = {
   handler: async (input, ctx) => {
     const store = openStore(ctx);
     if (!store) return noStore();
-    const id = text(input, "node");
+    const id = trimmedField(input, "node");
     const esito = store.apply((roadmap) => startNode(roadmap, {
       id,
       sessionId: String(ctx.sessionId || ""),
@@ -261,21 +254,21 @@ export const ramSubmitTool: Tool = {
     if (!store) return noStore();
     const now = Date.now();
     const esito = store.apply((roadmap) => submitNode(roadmap, {
-      id: text(input, "node"),
+      id: trimmedField(input, "node"),
       transaction: {
-        artifact: text(input, "artifact"),
-        tests: strings(input, "tests"),
-        evidence: strings(input, "evidence"),
-        commit: text(input, "commit"),
+        artifact: trimmedField(input, "artifact"),
+        tests: trimmedListField(input, "tests"),
+        evidence: trimmedListField(input, "evidence"),
+        commit: trimmedField(input, "commit"),
         at: now,
       },
       by: speaker(ctx),
       at: now,
     }));
     if (!esito.ok) return esito.reason;
-    const consegnato = esito.roadmap?.nodes[text(input, "node")];
+    const consegnato = esito.roadmap?.nodes[trimmedField(input, "node")];
     return [
-      `${text(input, "node")} consegnato, in attesa di giudizio`,
+      `${trimmedField(input, "node")} consegnato, in attesa di giudizio`,
       consegnato ? segnaleNodo(consegnato, "consegnato") : "",
     ].filter(Boolean).join(String.fromCharCode(10));
   },
@@ -299,13 +292,13 @@ export const ramAskTool: Tool = {
     const store = openStore(ctx);
     if (!store) return noStore();
     const esito = store.apply((roadmap) => consultOnNode(roadmap, {
-      id: text(input, "node"),
-      who: text(input, "who"),
-      question: text(input, "question"),
+      id: trimmedField(input, "node"),
+      who: trimmedField(input, "who"),
+      question: trimmedField(input, "question"),
       by: speaker(ctx),
       at: Date.now(),
     }));
-    return esito.ok ? `chiesto a ${text(input, "who")} su ${text(input, "node")}` : esito.reason;
+    return esito.ok ? `chiesto a ${trimmedField(input, "who")} su ${trimmedField(input, "node")}` : esito.reason;
   },
 };
 
@@ -329,23 +322,23 @@ export const ramJudgeTool: Tool = {
   handler: async (input, ctx) => {
     const store = openStore(ctx);
     if (!store) return noStore();
-    const decision = text(input, "decision") as Decision;
+    const decision = trimmedField(input, "decision") as Decision;
     if (!["pass", "return", "replan"].includes(decision)) return "decisione non valida: pass, return o replan";
     const esito = store.apply((roadmap) => judgeNode(roadmap, {
-      id: text(input, "node"),
+      id: trimmedField(input, "node"),
       decision,
-      reason: text(input, "reason"),
-      consulted: strings(input, "consulted"),
+      reason: trimmedField(input, "reason"),
+      consulted: trimmedListField(input, "consulted"),
       by: speaker(ctx),
       at: Date.now(),
     }));
     if (!esito.ok) return esito.reason;
     if (!esito.roadmap) return "giudicato";
-    const giudicato = esito.roadmap.nodes[text(input, "node")];
+    const giudicato = esito.roadmap.nodes[trimmedField(input, "node")];
     const stato = decision === "pass" ? "approvato" : decision === "return" ? "rimandato indietro" : "da ripianificare";
     return [
-      renderStatus(esito.roadmap),
-      giudicato ? segnaleNodo(giudicato, stato, text(input, "reason")) : "",
+      renderRoadmap(esito.roadmap),
+      giudicato ? segnaleNodo(giudicato, stato, trimmedField(input, "reason")) : "",
     ].filter(Boolean).join(String.fromCharCode(10));
   },
 };
@@ -401,19 +394,19 @@ export const ramProposeTool: Tool = {
     if (!store) return noStore();
     const mutation: Mutation = {
       ...(Array.isArray(input["add"]) ? { add: input["add"] as Mutation["add"] } : {}),
-      ...(Array.isArray(input["drop"]) ? { drop: strings(input, "drop") } : {}),
+      ...(Array.isArray(input["drop"]) ? { drop: trimmedListField(input, "drop") } : {}),
       ...(Array.isArray(input["retarget"]) ? { retarget: input["retarget"] as Mutation["retarget"] } : {}),
     };
     const esito = store.apply((roadmap) => proposeMutation(roadmap, {
-      id: text(input, "id"),
-      branch: text(input, "branch"),
+      id: trimmedField(input, "id"),
+      branch: trimmedField(input, "branch"),
       mutation,
-      reason: text(input, "reason"),
+      reason: trimmedField(input, "reason"),
       by: speaker(ctx),
       at: Date.now(),
     }));
     return esito.ok
-      ? `proposta ${text(input, "id")} in attesa: decide il team che ha aperto la ramificazione`
+      ? `proposta ${trimmedField(input, "id")} in attesa: decide il team che ha aperto la ramificazione`
       : esito.reason;
   },
 };
@@ -436,14 +429,14 @@ export const ramDecideTool: Tool = {
     const store = openStore(ctx);
     if (!store) return noStore();
     const esito = store.apply((roadmap) => resolveProposal(roadmap, {
-      id: text(input, "id"),
+      id: trimmedField(input, "id"),
       accept: input["accept"] === true,
-      reason: text(input, "reason"),
+      reason: trimmedField(input, "reason"),
       by: speaker(ctx),
       at: Date.now(),
     }));
     if (!esito.ok) return esito.reason;
-    return esito.roadmap ? renderStatus(esito.roadmap) : "deciso";
+    return esito.roadmap ? renderRoadmap(esito.roadmap) : "deciso";
   },
 };
 
@@ -466,10 +459,10 @@ export const ramTellTool: Tool = {
     const store = openStore(ctx);
     if (!store) return noStore();
     const esito = store.apply((roadmap) => postAcrossNodes(roadmap, {
-      fromNode: text(input, "from"),
+      fromNode: trimmedField(input, "from"),
       who: speaker(ctx),
-      to: text(input, "to"),
-      text: text(input, "text"),
+      to: trimmedField(input, "to"),
+      text: trimmedField(input, "text"),
       at: Date.now(),
     }));
     return esito.ok ? "inviato" : esito.reason;
@@ -496,7 +489,7 @@ export const ramHearTool: Tool = {
     const roadmap = store.current();
     if (!roadmap) return "nessun piano a rami per questa conversazione";
     const messaggi = crosstalkFor(roadmap, {
-      node: text(input, "node"),
+      node: trimmedField(input, "node"),
       since: Number(input["since"]) || 0,
     });
     if (!messaggi.length) return "niente dalle altre sessioni";

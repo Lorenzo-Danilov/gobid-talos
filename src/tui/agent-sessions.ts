@@ -43,7 +43,7 @@ const EMPTY: Totals = { input: 0, output: 0 };
 const MAIN = "main";
 const MAX_TEXT = 64_000;
 const count = (n: number | undefined): number => Number.isFinite(n) && n! >= 0 ? n! : 0;
-const tokens = (u: Usage): Totals => ({ input: count(u.inputTokens) + count(u.cacheReadTokens) + count(u.cacheWriteTokens), output: count(u.outputTokens) });
+const usageTotals = (u: Usage): Totals => ({ input: count(u.inputTokens) + count(u.cacheReadTokens) + count(u.cacheWriteTokens), output: count(u.outputTokens) });
 const add = (a: Totals, b: Totals): Totals => ({ input: a.input + b.input, output: a.output + b.output });
 
 function fresh(id: string, actor: string, goal = ""): StoredSession {
@@ -198,10 +198,10 @@ export class AgentSessions {
     if (event.type === "usage") {
       if (this.seenUsage.has(event.record.id)) return;
       this.seenUsage.add(event.record.id);
-      s = { ...s, ledgerSeen: s.ledgerSeen || !!event.record.usage, ledger: event.record.usage ? add(s.ledger, tokens(event.record.usage)) : s.ledger,
+      s = { ...s, ledgerSeen: s.ledgerSeen || !!event.record.usage, ledger: event.record.usage ? add(s.ledger, usageTotals(event.record.usage)) : s.ledger,
         usageKnown: s.usageKnown || !!event.record.usage, usageMissing: s.usageMissing || !event.record.usage };
     } else if (event.type === "turn_end") {
-      s = { ...s, fallback: event.usage ? add(s.fallback, tokens(event.usage)) : s.fallback,
+      s = { ...s, fallback: event.usage ? add(s.fallback, usageTotals(event.usage)) : s.fallback,
         usageKnown: s.usageKnown || !!event.usage };
     } else if (event.type === "context_window") s = { ...s, context: event.ledger };
     else if (event.type === "compacting") s = { ...s, compacting: true, compactingAt: at, compactingReason: event.reason };

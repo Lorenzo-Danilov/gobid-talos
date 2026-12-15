@@ -39,7 +39,7 @@ export function crc32(data: Uint8Array, previous = 0): number {
 }
 
 
-export function header(createdAt: number): Buffer {
+export function fileHeader(createdAt: number): Buffer {
   const out = Buffer.alloc(HEADER_BYTES);
   MAGIC.copy(out, 0);
   out.writeUInt16LE(FORMAT_VERSION, 8);
@@ -118,7 +118,7 @@ export function scanFrames(fd: number): ScannedFrames | undefined {
   return { ...(key ? { key } : {}), deltas, validBytes: at, fileBytes: size };
 }
 
-export function appendFrame(fd: number, position: number, kind: FrameKind, payload: Uint8Array): number {
+export function writeFrameAt(fd: number, position: number, kind: FrameKind, payload: Uint8Array): number {
   const bytes = frameBytes(kind, payload);
   let written = 0;
   while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written, position + written);
@@ -130,7 +130,7 @@ export function writeFileAtomic(path: string, createdAt: number, keyPayload: Uin
   const temp = `${path}.tmp-${process.pid}`;
   const fd = openSync(temp, "w");
   try {
-    const bytes = Buffer.concat([header(createdAt), frameBytes(FrameKind.Key, keyPayload)]);
+    const bytes = Buffer.concat([fileHeader(createdAt), frameBytes(FrameKind.Key, keyPayload)]);
     let written = 0;
     while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written, written);
     fsyncSync(fd);

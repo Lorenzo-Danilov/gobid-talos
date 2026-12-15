@@ -4,12 +4,17 @@ import { withLockSync } from "./file-lock.js";
 import { plainScope } from "../core/session-layout.js";
 import {
   appendSessionRecords,
+  sessionLogHasRecords,
   migrateLegacyFile,
   parseJsonLines,
-  readSessionRecords,
+  readSessionRecordsFrom,
   sessionLogFile,
   type SessionRecordType,
 } from "../core/session-log.js";
+import { MemorySearchIndex } from "./memory-search-index.js";
+import { isRecord } from "../core/values.js";
+import { distinctNonEmpty } from "../core/values.js";
+import { asciiTerms } from "./ascii-terms.js";
 
 
 export type MemoryDomain =
@@ -81,7 +86,7 @@ const LOG_MEMORY_TYPES: readonly SessionRecordType[] = ["memory", "room", "rooms
 const OTHER_JSONL = /\.(contracts|test-failures|kingdom\.bus)\.jsonl$/;
 
 export function scopeLogHasMemory(file: string): boolean {
-  return LOG_MEMORY_TYPES.some((type) => readSessionRecords(file, type).records.length > 0);
+  return sessionLogHasRecords(file, LOG_MEMORY_TYPES);
 }
 
 export function listMemoryScopes(sessionDir: string, opts: ListMemoryScopesOptions = {}): readonly string[] {
@@ -121,6 +126,33 @@ export function listMemoryScopes(sessionDir: string, opts: ListMemoryScopesOptio
     .map(([scopeId]) => scopeId);
 }
 
+interface StoreSnapshot {
+  readonly events: readonly MemoryEvent[];
+  readonly ids: ReadonlySet<string>;
+  readonly maxNumericId: number;
+  readonly loadedBytes: number;
+  readonly partialLine: string;
+  readonly logConsumed: number;
+  readonly logGeneration: number;
+  readonly legacySeen: string;
+}
+
+const SNAPSHOT_EVENT_BUDGET = 50_000;
+const snapshots = new Map<string, StoreSnapshot>();
+let snapshotEvents = 0;
+
+function dropSnapshot(key: string): void {
+  const old = snapshots.get(key);
+  if (!old) return;
+  snapshotEvents -= old.events.length;
+  snapshots.delete(key);
+}
+
+export function clearMemoryStoreSnapshots(): void {
+  snapshots.clear();
+  snapshotEvents = 0;
+}
+
 interface ScopeLog {
   readonly sessionDir: string;
   readonly scope: string;
@@ -133,8 +165,7 @@ export class MemoryStore {
   private maxNumericId = 0;
   private loadedBytes = 0;
   private partialLine = "";
-  private docTokens: string[][] = [];
-  private readonly globalDf = new Map<string, number>();
+  private readonly searchIndex = new MemorySearchIndex();
 
   private logConsumed = 0;
   private logGeneration = 0;
@@ -146,8 +177,39 @@ export class MemoryStore {
     const scope = plainScope(scopeId);
     const log = scope ? { sessionDir, scope, path: sessionLogFile(sessionDir, scope) } : null;
     const store = new MemoryStore(join(sessionDir, `${scopeId}.memory.events.jsonl`), log);
-    store.reloadFromDisk();
+    const key = `${store.file}\0${log?.path ?? ""}`;
+    const snapshot = snapshots.get(key);
+    if (snapshot) {
+      store.restore(snapshot);
+      store.reloadTailFromDisk();
+    } else store.reloadFromDisk();
+    store.remember(key);
     return store;
+  }
+
+  private restore(snapshot: StoreSnapshot): void {
+    this.events = [...snapshot.events];
+    for (const id of snapshot.ids) this.ids.add(id);
+    this.maxNumericId = snapshot.maxNumericId;
+    this.loadedBytes = snapshot.loadedBytes;
+    this.partialLine = snapshot.partialLine;
+    this.logConsumed = snapshot.logConsumed;
+    this.logGeneration = snapshot.logGeneration;
+    this.legacySeen = snapshot.legacySeen;
+  }
+
+  private remember(key: string): void {
+    dropSnapshot(key);
+    if (!this.events.length || this.events.length > SNAPSHOT_EVENT_BUDGET) return;
+    snapshots.set(key, {
+      events: [...this.events], ids: new Set(this.ids), maxNumericId: this.maxNumericId, loadedBytes: this.loadedBytes,
+      partialLine: this.partialLine, logConsumed: this.logConsumed, logGeneration: this.logGeneration, legacySeen: this.legacySeen,
+    });
+    snapshotEvents += this.events.length;
+    for (const victim of snapshots.keys()) {
+      if (snapshotEvents <= SNAPSHOT_EVENT_BUDGET) break;
+      if (victim !== key) dropSnapshot(victim);
+    }
   }
 
   count(): number {
@@ -214,15 +276,15 @@ export class MemoryStore {
   }
 
   private reloadLogTail(log: ScopeLog): void {
-    const view = readSessionRecords<Partial<MemoryEvent>>(log.path, "memory");
+    const view = readSessionRecordsFrom<Partial<MemoryEvent>>(log.path, "memory", this.logConsumed);
     if (view.generation !== this.logGeneration || this.legacyStamp() !== this.legacySeen) {
       this.reloadFromDisk();
       return;
     }
-    for (let i = this.logConsumed; i < view.records.length; i++) {
-      try { this.addEvent(normalizeEvent(view.records[i]!.data)); } catch { }
+    for (const row of view.records) {
+      try { this.addEvent(normalizeEvent(row.data)); } catch { }
     }
-    this.logConsumed = view.records.length;
+    this.logConsumed = view.total;
   }
 
   query(q: MemoryQuery = {}): readonly MemoryEvent[] {
@@ -243,16 +305,22 @@ export class MemoryStore {
   search(query: string, opts: MemorySearchOptions = {}): readonly MemorySearchHit[] {
     const limit = opts.limit && opts.limit > 0 ? opts.limit : 5;
     const pool = this.query({ domain: opts.domain, type: opts.type });
-    const qTokens = unique(tokenize(query));
+    const qTokens = distinctNonEmpty(memoryTerms(query));
     if (!qTokens.length) {
       return pool.slice(-limit).reverse().map((event) => ({ event, score: 0 }));
     }
 
     const n = pool.length || 1;
     const unfiltered = !opts.domain && !opts.type && pool.length === this.events.length;
-    if (unfiltered) this.ensureSearchIndex();
-    const df = unfiltered ? this.globalDf : new Map<string, number>();
-    const docTokens = unfiltered ? this.docTokens : pool.map((e) => {
+    if (unfiltered) {
+      this.ensureSearchIndex();
+      const scores = this.searchIndex.scores(qTokens, n);
+      const ranked: MemorySearchHit[] = [];
+      for (let i = 0; i < pool.length; i++) if (scores[i]! > 0) ranked.push({ event: pool[i]!, score: scores[i]! });
+      return ranked.sort((a, b) => b.score - a.score).slice(0, limit);
+    }
+    const df = new Map<string, number>();
+    const docTokens = pool.map((e) => {
       const toks = tokensForEvent(e);
       for (const t of new Set(toks)) df.set(t, (df.get(t) ?? 0) + 1);
       return toks;
@@ -279,11 +347,11 @@ export class MemoryStore {
     if (this.log) {
       this.legacySeen = this.legacyStamp();
       if (existsSync(this.file)) this.loadLegacy();
-      const view = readSessionRecords<Partial<MemoryEvent>>(this.log.path, "memory");
+      const view = readSessionRecordsFrom<Partial<MemoryEvent>>(this.log.path, "memory", 0);
       for (const row of view.records) {
         try { this.addEvent(normalizeEvent(row.data)); } catch { }
       }
-      this.logConsumed = view.records.length;
+      this.logConsumed = view.total;
       this.logGeneration = view.generation;
       return;
     }
@@ -355,8 +423,7 @@ export class MemoryStore {
     this.maxNumericId = 0;
     this.loadedBytes = 0;
     this.partialLine = "";
-    this.docTokens = [];
-    this.globalDf.clear();
+    this.searchIndex.clear();
   }
 
   private addEvent(event: MemoryEvent): void {
@@ -369,16 +436,24 @@ export class MemoryStore {
   }
 
   private ensureSearchIndex(): void {
-    for (let i = this.docTokens.length; i < this.events.length; i++) {
-      const tokens = tokensForEvent(this.events[i]!);
-      this.docTokens.push(tokens);
-      for (const token of new Set(tokens)) this.globalDf.set(token, (this.globalDf.get(token) ?? 0) + 1);
-    }
+    for (let i = this.searchIndex.size; i < this.events.length; i++) this.searchIndex.add(tokensForEvent(this.events[i]!));
   }
 }
 
+export function memoryEventTokens(event: MemoryEvent): string[] {
+  return tokensForEvent(event);
+}
+
+export function memoryQueryTokens(query: string): string[] {
+  return distinctNonEmpty(memoryTerms(query));
+}
+
+export function normalizeMemoryEvent(raw: Partial<MemoryEvent>): MemoryEvent {
+  return normalizeEvent(raw);
+}
+
 function tokensForEvent(event: MemoryEvent): string[] {
-  return tokenize(`${event.terms.join(" ")} ${event.subject} ${event.summary} ${event.body}`);
+  return memoryTerms(`${event.terms.join(" ")} ${event.subject} ${event.summary} ${event.body}`);
 }
 
 function normalizeEvent(raw: Partial<MemoryEvent>): MemoryEvent {
@@ -389,7 +464,7 @@ function normalizeEvent(raw: Partial<MemoryEvent>): MemoryEvent {
     subject: stringValue(raw.subject, ""),
     summary: stringValue(raw.summary, ""),
     body: stringValue(raw.body, ""),
-    terms: Array.isArray(raw.terms) ? cleanTerms(raw.terms.map(String)) : [],
+    terms: Array.isArray(raw.terms) ? cleanMemoryTerms(raw.terms.map(String)) : [],
     links: Array.isArray(raw.links) ? raw.links.map(normalizeLink).filter((l) => l.target) : [],
     payload: isRecord(raw.payload) ? raw.payload : {},
     createdAt: typeof raw.createdAt === "number" ? raw.createdAt : 0,
@@ -410,20 +485,8 @@ function stringValue(value: unknown, fallback: string): string {
   return typeof value === "string" ? value : value == null ? fallback : String(value);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function tokenize(s: string): string[] {
-  return (s.toLowerCase().match(/[a-z0-9_./-]{2,}/g) ?? []).filter((t) => !STOP.has(t));
-}
-
-function unique(values: readonly string[]): string[] {
-  return [...new Set(values.filter(Boolean))];
-}
-
-function cleanTerms(values: readonly string[]): string[] {
-  return unique(values.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 2 && !STOP.has(t)));
+function cleanMemoryTerms(values: readonly string[]): string[] {
+  return distinctNonEmpty(values.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 2 && !STOP.has(t)));
 }
 
 const STOP = new Set([
@@ -431,3 +494,7 @@ const STOP = new Set([
   "il", "lo", "la", "le", "gli", "un", "uno", "una", "di", "da", "in", "su",
   "al", "alla", "del", "della", "dei", "degli", "delle", "che", "con", "per",
 ]);
+
+function memoryTerms(text: string): string[] {
+  return asciiTerms(text, STOP);
+}

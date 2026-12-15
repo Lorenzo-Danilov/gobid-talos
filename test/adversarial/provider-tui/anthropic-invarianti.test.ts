@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as A from "../../../src/providers/anthropic.js";
-const { claudePrompt, toApiMessages, normalizeToolPairing } = A;
+const { claudePrompt, toAnthropicMessages, normalizeToolPairing } = A;
 const endWithUserTurn: any = (A as any).endWithUserTurn ?? ((m: unknown[]) => m);
 const canAppendConversationSystem: any = (A as any).canAppendConversationSystem ?? (() => false);
 import type { CompletionRequest, Message, ContentPart } from "../../../src/core/types.js";
@@ -141,7 +141,7 @@ test("BUG?: tool_use id duplicato in due assistant", () => {
 });
 
 test("tool_result orfano e' scartato, tool_use sintetizzato, nessun doppio", () => {
-  const out = toApiMessages(req([u("a"), a(call("t1")), res("t2")])) as Msg[];
+  const out = toAnthropicMessages(req([u("a"), a(call("t1")), res("t2")])) as Msg[];
   assert.deepEqual(violations([], out), ["ultimo messaggio user".replace("user", "user")].filter(() => false));
 });
 
@@ -237,7 +237,7 @@ test("fork: un tool_result nel suffisso che chiude un tool_use del prefisso non 
 
 test("nativeContent: digest non coincidente -> si usa content visibile", () => {
   const m: Message = { role: "assistant", content: [at("visibile")], nativeContent: { format: "anthropic", model: SONNET, contentDigest: "x", blocks: [{ type: "thinking", thinking: "t", signature: "s" }] } };
-  const out = toApiMessages(req([u("a"), m, u("b")])) as Msg[];
+  const out = toAnthropicMessages(req([u("a"), m, u("b")])) as Msg[];
   assert.equal(out[1]!.content[0]!.type, "text");
 });
 

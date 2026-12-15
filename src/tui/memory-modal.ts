@@ -1,7 +1,7 @@
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { listMemories, readMemory, type MemoryEntry } from "../core/project-memory.js";
 import { tr } from "./i18n.js";
-import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 
 export interface MemoryView {
@@ -41,16 +41,12 @@ export function memoryTypeLabel(type: string): string {
   return labels[type] ?? type;
 }
 
-function clean(value: unknown): string {
-  return typeof value === "string" ? plainText(value).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "") : "";
-}
-
 export function memoryViewOfInput(input: Readonly<Record<string, unknown>>): MemoryView {
-  const name = oneLine(clean(input["name"]));
-  const supersedes = (Array.isArray(input["supersedes"]) ? input["supersedes"] : [input["supersedes"]]).map(clean).map(value => value.trim()).filter(Boolean);
-  const source = oneLine(clean(input["source"]).trim());
-  return { name, title: oneLine(clean(input["title"])) || name, description: oneLine(clean(input["description"]).trim()), type: clean(input["type"]).trim(),
-    body: clean(input["body"]).trim(), ...(source ? { source } : {}), ...(supersedes.length ? { supersedes } : {}) };
+  const name = oneLine(printableText(input["name"]));
+  const supersedes = (Array.isArray(input["supersedes"]) ? input["supersedes"] : [input["supersedes"]]).map(printableText).map(value => value.trim()).filter(Boolean);
+  const source = oneLine(printableText(input["source"]).trim());
+  return { name, title: oneLine(printableText(input["title"])) || name, description: oneLine(printableText(input["description"]).trim()), type: printableText(input["type"]).trim(),
+    body: printableText(input["body"]).trim(), ...(source ? { source } : {}), ...(supersedes.length ? { supersedes } : {}) };
 }
 
 export function memoryViewOfEntry(entry: MemoryEntry): MemoryView {

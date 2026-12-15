@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runDoctor, doctorLines, missingReferencedPaths } from "../src/core/config-doctor.js";
+import { runConfigDoctor, doctorLines, missingReferencedPaths } from "../src/core/config-doctor.js";
 
 const project = () => {
   const cwd = mkdtempSync(join(tmpdir(), "doctor-"));
@@ -18,9 +18,9 @@ test("trova i percorsi citati nelle istruzioni che non esistono piu'", () => {
   assert.deepEqual(missingReferencedPaths(text, cwd), ["src/vecchio.ts", "docs/guida.md"]);
 });
 
-test("runDoctor riporta provider, MCP, hook, skill e istruzioni", () => {
+test("runConfigDoctor riporta provider, MCP, hook, skill e istruzioni", () => {
   const cwd = project();
-  const findings = runDoctor({
+  const findings = runConfigDoctor({
     cwd, model: "claude-code/m", providerConfigured: false,
     mcp: { configured: ["ok", "giu", "login", "spento"], connected: name => name === "ok",
       errors: new Map([["giu", "connessione rifiutata"]]), authRequired: new Map([["login", true]]), disabled: ["spento"] },
@@ -41,7 +41,7 @@ test("runDoctor riporta provider, MCP, hook, skill e istruzioni", () => {
 });
 
 test("una configurazione sana dice che non ci sono problemi", () => {
-  const findings = runDoctor({ cwd: project(), model: "m", providerConfigured: true, hookErrors: [], hookCount: 2, skills: [], instructionFiles: [] });
+  const findings = runConfigDoctor({ cwd: project(), model: "m", providerConfigured: true, hookErrors: [], hookCount: 2, skills: [], instructionFiles: [] });
   assert.ok(findings.every(f => f.level === "ok"));
   assert.equal(doctorLines(findings)[0], "nessun problema trovato");
 });

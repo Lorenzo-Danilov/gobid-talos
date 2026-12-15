@@ -18,7 +18,7 @@ export function gitStagingCommand(command: string): "add" | "commit" | undefined
   return found;
 }
 
-function git(cwd: string, args: readonly string[]): Promise<string | undefined> {
+function gitStdout(cwd: string, args: readonly string[]): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile("git", [...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }, (error, stdout) => resolve(error ? undefined : stdout));
@@ -33,7 +33,7 @@ export async function stagedSecretFiles(cwd: string, verb: "add" | "commit"): Pr
   const args = verb === "commit"
     ? ["diff-tree", "--no-commit-id", "--name-only", "-r", "--diff-filter=AM", "-z", "HEAD"]
     : ["diff", "--cached", "--name-only", "--diff-filter=AM", "-z"];
-  const raw = await git(cwd, args);
+  const raw = await gitStdout(cwd, args);
   if (!raw) return [];
   return secretPaths(raw.split("\0").filter(Boolean));
 }

@@ -1,9 +1,9 @@
 import type { Message, ToolResultPart } from "./types.js";
 import { ToolOutputStore } from "./tool-result-store.js";
 import { compressToolOutput, type ToolCompressOptions } from "./tool-compress.js";
-import { estimateTokens } from "./compaction.js";
 import { createHash } from "node:crypto";
 import { effectiveToolName } from "./effort.js";
+import { estimateTokens } from "./token-estimate.js";
 
 const SELF_BOUNDED_PRODUCERS: ReadonlySet<string> = new Set(["output_page", "read_file"]);
 

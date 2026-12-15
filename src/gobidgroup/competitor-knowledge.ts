@@ -175,12 +175,12 @@ const PRACTICES: readonly BestPractice[] = [
 
 const IMPORTANCE_WEIGHT: Record<Importance, number> = { must: 3, should: 2, nice: 1 };
 
-function norm(s: string): string {
+function normKey(s: string): string {
   return s.trim().toLowerCase();
 }
 
 function appliesToDomain(p: BestPractice, domain: string): boolean {
-  return p.domain === "*" || norm(p.domain) === norm(domain);
+  return p.domain === "*" || normKey(p.domain) === normKey(domain);
 }
 
 export class KnowledgeBase {
@@ -205,11 +205,11 @@ export class KnowledgeBase {
   }
 
   competitor(id: string): Competitor | undefined {
-    return this.competitors.find((c) => norm(c.id) === norm(id));
+    return this.competitors.find((c) => normKey(c.id) === normKey(id));
   }
 
   competitorsByDomain(domain: string): readonly Competitor[] {
-    return this.competitors.filter((c) => norm(c.domain) === norm(domain));
+    return this.competitors.filter((c) => normKey(c.domain) === normKey(domain));
   }
 
 
@@ -218,7 +218,7 @@ export class KnowledgeBase {
   }
 
   practice(id: string): BestPractice | undefined {
-    return this.practices.find((p) => norm(p.id) === norm(id));
+    return this.practices.find((p) => normKey(p.id) === normKey(id));
   }
 
   practicesByDomain(domain: string): readonly BestPractice[] {
@@ -226,7 +226,7 @@ export class KnowledgeBase {
   }
 
   practicesByCategory(category: Category): readonly BestPractice[] {
-    return this.practices.filter((p) => norm(p.category) === norm(String(category)));
+    return this.practices.filter((p) => normKey(p.category) === normKey(String(category)));
   }
 
   domains(): readonly string[] {
@@ -248,28 +248,28 @@ export class KnowledgeBase {
 
   compareToMarket(domain: string, outputFeatures: readonly string[]): ComparisonVerdict {
     const standard = this.practicesByDomain(domain);
-    const have = outputFeatures.map(norm);
+    const have = outputFeatures.map(normKey);
 
     const matches = (p: BestPractice): boolean =>
       have.some((f) =>
-        f === norm(p.id) ||
-        f.includes(norm(p.id)) ||
-        norm(p.id).includes(f) ||
-        f.includes(norm(p.title)) ||
-        norm(p.title).includes(f));
+        f === normKey(p.id) ||
+        f.includes(normKey(p.id)) ||
+        normKey(p.id).includes(f) ||
+        f.includes(normKey(p.title)) ||
+        normKey(p.title).includes(f));
 
     const met: BestPractice[] = [];
     const gaps: BestPractice[] = [];
     for (const p of standard) (matches(p) ? met : gaps).push(p);
 
-    const matchedIds = new Set(met.map((p) => norm(p.id)));
-    const matchedTitles = met.map((p) => norm(p.title));
+    const matchedIds = new Set(met.map((p) => normKey(p.id)));
+    const matchedTitles = met.map((p) => normKey(p.title));
     const extras = outputFeatures.filter((f) => {
-      const nf = norm(f);
+      const nf = normKey(f);
       if (matchedIds.has(nf)) return false;
       return !met.some((p) =>
-        nf.includes(norm(p.id)) || norm(p.id).includes(nf) ||
-        nf.includes(norm(p.title)) || matchedTitles.some((t) => t.includes(nf)));
+        nf.includes(normKey(p.id)) || normKey(p.id).includes(nf) ||
+        nf.includes(normKey(p.title)) || matchedTitles.some((t) => t.includes(nf)));
     });
 
     const totWeight = standard.reduce((s, p) => s + IMPORTANCE_WEIGHT[p.importance], 0);

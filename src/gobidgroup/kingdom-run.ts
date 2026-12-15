@@ -96,7 +96,7 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
       kind: "assignment",
       from: castle.parent?.trim() || "orchestratore",
       to: castle.slug,
-      text: `Task assegnato: ${clamp(castle.goal, 900)}`,
+      text: `Task assegnato: ${squeezeLine(castle.goal, 900)}`,
       ...(castle.castle ? { workstreamId: castle.castle } : {}),
       ...(castle.tasks?.[0] ? { taskRef: String(castle.tasks[0]) } : {}),
     });
@@ -157,7 +157,7 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
         phase: "inbox",
         slug,
         messageId: event.id,
-        text: clamp(event.text, 900),
+        text: squeezeLine(event.text, 900),
         state: "read",
         at: Number(event.at) || Date.now(),
       });
@@ -188,15 +188,15 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
       });
     }
     if (event.type === "tool_call") {
-      const arg = firstArg(event.call.input);
-      const command = shellCommand(event.call.name, event.call.input);
+      const arg = primaryArg(event.call.input);
+      const command = shellCommandOf(event.call.name, event.call.input);
       sink({
         type: "kingdom",
         phase: "tool",
         slug,
         callId: event.call.id,
         tool: event.call.name,
-        ...(arg ? { args: clamp(arg, 240) } : {}),
+        ...(arg ? { args: squeezeLine(arg, 240) } : {}),
         ...(command ? { command } : {}),
         state: "start",
         at: Date.now(),
@@ -211,7 +211,7 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
         callId: event.result.callId,
         tool: call?.name ?? "",
         state: event.result.isError ? "error" : "ok",
-        output: clamp(String(event.result.output ?? ""), TOOL_OUTPUT_MAX),
+        output: squeezeLine(String(event.result.output ?? ""), TOOL_OUTPUT_MAX),
         at: Date.now(),
       });
     }
@@ -241,7 +241,7 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
         from: slug,
         to,
         kind: "message",
-        text: clamp(String(event.call.input["text"] ?? ""), 900),
+        text: squeezeLine(String(event.call.input["text"] ?? ""), 900),
         ...(slug.includes("/") ? {
           workstreamId: slug.split("/")[0],
           taskRef: slug.split("/")[1] ?? "",
@@ -275,7 +275,7 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
           at: Date.now(),
         });
       } else if (call.name === "gobidgroup_note" && /^nota aggiunta a /i.test(output)) {
-        const text = clamp(String(call.input["note"] ?? ""), 900);
+        const text = squeezeLine(String(call.input["note"] ?? ""), 900);
         if (text) {
           sink({
             type: "kingdom",
@@ -321,7 +321,7 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
     onEvent,
     onMemberState: (slug, status, report) => {
       updateTeamMember(kingdomId, slug, { status, ...(report ? { summary: report.summary, error: report.error, artifacts: report.artifacts } : {}) });
-      if (status === "failed") sink({ type: "kingdom", phase: "vassal", slug, state: "error", label: clamp(report?.error ?? "incarico fallito", SUMMARY_MAX) });
+      if (status === "failed") sink({ type: "kingdom", phase: "vassal", slug, state: "error", label: squeezeLine(report?.error ?? "incarico fallito", SUMMARY_MAX) });
       if (report && parentChannel) parentChannel.notify(slug, agentNotification(slug, report));
       if (report) {
         try {
@@ -351,7 +351,7 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
         slug: c.slug,
         ...(c.spawnedBy?{spawnedBy:c.spawnedBy}:{}),...(c.description?{description:c.description}:{}),
         role: String(c.role ?? "collaboratore"),
-        mandate: clamp(c.goal ?? "", 300),
+        mandate: squeezeLine(c.goal ?? "", 300),
         ...(c.after ? { after: c.after } : {}), ...(c.area ? { area: c.area } : {}),
         ...(c.castle ? { castle: c.castle } : {}), ...(c.tasks ? { tasks: c.tasks } : {}),
       });}),
@@ -385,8 +385,8 @@ export async function runKingdomForHost(input: KingdomRunInput): Promise<string>
       from: report.slug,
       to: report.parent?.trim() || "orchestratore",
       text: report.ok
-        ? `Risultato: ${clamp(report.summary || "Task completato", 900)}`
-        : `Errore: ${clamp(report.error || report.summary || "Task non completato", 900)}`,
+        ? `Risultato: ${squeezeLine(report.summary || "Task completato", 900)}`
+        : `Errore: ${squeezeLine(report.error || report.summary || "Task non completato", 900)}`,
       ...(report.workstreamId ? { workstreamId: report.workstreamId } : {}),
       ...(report.taskRefs?.[0] ? { taskRef: report.taskRefs[0] } : {}),
     });
@@ -420,12 +420,12 @@ function editPayload(
 
 function vassalActivity(event: AgentEvent): { readonly state: "active" | "done" | "error"; readonly label?: string } | null {
   if (event.type === "tool_call") {
-    const arg = firstArg(event.call.input);
-    return { state: "active", label: clamp(`${event.call.name}${arg ? `(${arg})` : ""}`, LABEL_MAX) };
+    const arg = primaryArg(event.call.input);
+    return { state: "active", label: squeezeLine(`${event.call.name}${arg ? `(${arg})` : ""}`, LABEL_MAX) };
   }
   if (event.type === "turn_start") return { state: "active", label: "Pianifica il task" };
   if (event.type === "done") return { state: "done" };
-  if (event.type === "error") return { state: "error", label: clamp(event.message, LABEL_MAX) };
+  if (event.type === "error") return { state: "error", label: squeezeLine(event.message, LABEL_MAX) };
   return null;
 }
 
@@ -434,14 +434,14 @@ function toSummary(report: VassalReport): KingdomVassalSummary {
     slug: report.slug,
     ok: report.ok,
     rooms: report.rooms,
-    summary: clamp(report.summary, SUMMARY_MAX),
+    summary: squeezeLine(report.summary, SUMMARY_MAX),
     ...(report.model ? { model: report.model } : {}),
     ...(report.role ? { role: report.role } : {}),
     ...(report.parent ? { parent: report.parent } : {}),
     ...(report.workstreamId ? { workstreamId: report.workstreamId } : {}),
     ...(report.taskRefs?.length ? { taskRefs: [...report.taskRefs] } : {}),
     ...(report.parentTaskRef ? { parentTaskRef: report.parentTaskRef } : {}),
-    ...(report.error ? { error: clamp(report.error, LABEL_MAX * 2) } : {}),
+    ...(report.error ? { error: squeezeLine(report.error, LABEL_MAX * 2) } : {}),
     ...(report.branch ? { branch: report.branch } : {}),
     ...(report.merge ? { merged: report.merge.ok } : {}),
   };
@@ -457,7 +457,7 @@ export function formatKingdomOutcome(
       const merge = r.merge
         ? (r.merge.ok ? " · merge ok" : ` · merge fallito (${r.merge.conflict ? "conflitto" : "errore"}, ramo ${r.branch} conservato)`)
         : "";
-      return `[${r.slug}] ${r.ok ? "ok" : "fallito"} (${r.rooms} attivita)${r.error ? ` errore: ${r.error}` : ""}${merge}: ${clamp(r.summary, SUMMARY_MAX)}`;
+      return `[${r.slug}] ${r.ok ? "ok" : "fallito"} (${r.rooms} attivita)${r.error ? ` errore: ${r.error}` : ""}${merge}: ${squeezeLine(r.summary, SUMMARY_MAX)}`;
     })
     .join("\n");
 
@@ -482,7 +482,7 @@ export function formatKingdomOutcome(
   return `ESECUZIONE ATTIVITA CONCLUSA · ${reports.length} gruppi\n${lines}${index}${gitNote}${stash ? `\n\n${stash}` : ""}`;
 }
 
-function shellCommand(tool: string, input: Readonly<Record<string, unknown>>): string {
+function shellCommandOf(tool: string, input: Readonly<Record<string, unknown>>): string {
   if (!/(?:bash|shell|command|powershell|terminal|exec|run_)/i.test(tool)) return "";
   const raw = input["command"] ?? input["script"] ?? input["cmd"];
   if (typeof raw !== "string") return "";
@@ -491,7 +491,7 @@ function shellCommand(tool: string, input: Readonly<Record<string, unknown>>): s
   return text.length > SHELL_COMMAND_MAX ? `${text.slice(0, SHELL_COMMAND_MAX - 1)}…` : text;
 }
 
-function firstArg(input: Readonly<Record<string, unknown>>): string {
+function primaryArg(input: Readonly<Record<string, unknown>>): string {
   const path = input["path"];
   if (typeof path === "string" && path) return path;
   const command = input["command"];
@@ -504,7 +504,7 @@ function firstArg(input: Readonly<Record<string, unknown>>): string {
   return typeof value === "string" ? value : "";
 }
 
-function clamp(value: string, max: number): string {
+function squeezeLine(value: string, max: number): string {
   const text = value.replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }

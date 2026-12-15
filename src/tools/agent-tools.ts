@@ -12,20 +12,12 @@ import { kingdomLive } from "../gobidgroup/kingdom-live.js";
 import { AGENT_ASSIGNMENT, teamForSession, teamsForSession, type LiveTeam, type TeamMember } from "../gobidgroup/team-session.js";
 import { memberSlug } from "./team-input.js";
 import { gateSessionSend } from "../core/mod-native-events.js";
-
-
-function text(input: Record<string, unknown>, key: string): string {
-  const value = input[key];
-  return typeof value === "string" ? value.trim() : "";
-}
+import { toolFailure } from "./tool-result.js";
+import { trimmedField } from "./input-fields.js";
 
 export function subagentDefaultEffort(env: NodeJS.ProcessEnv): string {
   const value = (env["TALOS_SUBAGENT_EFFORT"] ?? "").trim().toLowerCase();
   return ["none", "minimal", "low", "medium", "high", "xhigh", "max"].includes(value) ? value : "";
-}
-
-function failure(output: string): ToolHandlerOutput {
-  return { output, isError: true };
 }
 
 function sessionTeam(ctx: ToolContext): LiveTeam | null {
@@ -37,7 +29,7 @@ function finished(member: TeamMember): boolean {
 }
 
 const reservedNames=new Map<string,Set<string>>();
-function uniqueName(base: string, team: LiveTeam | null,others:readonly string[]=[]): string {
+function uniqueMemberName(base: string, team: LiveTeam | null,others:readonly string[]=[]): string {
   const root = memberSlug(base).slice(0, 48) || "agent";
   const taken = new Set([...(team?.members.map((member) => member.slug) ?? []),...others]);
   if (!taken.has(root)) return root;
@@ -46,7 +38,8 @@ function uniqueName(base: string, team: LiveTeam | null,others:readonly string[]
 
 function forkSession(ctx: ToolContext, id: string): string | null {
   if (!ctx.sessionDir || !ctx.sessionId) return null;
-  const history: Message[] = [...Session.load(ctx.sessionDir, ctx.sessionId).history()];
+  const live = ctx.liveSession?.();
+  const history: Message[] = [...(live && live.id === ctx.sessionId ? live : Session.load(ctx.sessionDir, ctx.sessionId)).history()];
   while (history.length && history.at(-1)!.role === "assistant"
     && (history.at(-1)!.content as readonly ContentPart[]).some((part) => part.type === "tool_call")) history.pop();
   const fork = Session.create(ctx.sessionDir, id);
@@ -57,9 +50,9 @@ function forkSession(ctx: ToolContext, id: string): string | null {
 export async function messageAgent(ctx: ToolContext, team: LiveTeam, member: TeamMember, message: string, from: string,
   notify: boolean): Promise<ToolHandlerOutput | string> {
   if (finished(member) && !kingdomLive.reachable(team.id, member.slug)) {
-    if (!ctx.spawnKingdom) return failure(`${member.slug} ha finito e qui non posso riprenderlo`);
+    if (!ctx.spawnKingdom) return toolFailure(`${member.slug} ha finito e qui non posso riprenderlo`);
     const resume = kingdomLive.beginResume(team.id, member.slug);
-    if (!resume) return failure(`${member.slug} sta gia' ripartendo: riprova fra poco`);
+    if (!resume) return toolFailure(`${member.slug} sta gia' ripartendo: riprova fra poco`);
     const done = (): void => kingdomLive.endResume(team.id, member.slug, resume);
     let resumed: string;
     try {
@@ -71,14 +64,14 @@ export async function messageAgent(ctx: ToolContext, team: LiveTeam, member: Tea
         startSignal: resume.signal, onAgentStart: done, onAgentClose: done,
       }], { detach: true, kingdomId: team.id, resumeSessions: { [member.slug]: `${team.id}-${member.slug}` }, ...(notify ? { notify: true } : {}) });
     } catch (error) { done(); throw error; }
-    if (/^(?:errore|team non avviato)/i.test(resumed)) { done(); return failure(resumed); }
+    if (/^(?:errore|team non avviato)/i.test(resumed)) { done(); return toolFailure(resumed); }
     if (resume.signal.aborted) { done(); return `${member.slug} e' stato fermato mentre ripartiva: il messaggio non e' stato eseguito.`; }
     return `${member.slug} aveva finito: ripreso con il suo contesto e questo messaggio come compito.`
       + (notify ? " Riceverai una notifica quando finisce." : "");
   }
-  if (!kingdomLive.reachable(team.id, member.slug)) return failure(`${member.slug} non e' raggiungibile in questo momento`);
+  if (!kingdomLive.reachable(team.id, member.slug)) return toolFailure(`${member.slug} non e' raggiungibile in questo momento`);
   const outcome = kingdomLive.deliver(team.id, member.slug, `[Messaggio da ${from}] ${message}`);
-  return outcome.ok ? `consegnato a ${member.slug}: lo legge al prossimo passo` : failure(outcome.error ?? "consegna non riuscita");
+  return outcome.ok ? `consegnato a ${member.slug}: lo legge al prossimo passo` : toolFailure(outcome.error ?? "consegna non riuscita");
 }
 
 export const agentTool: Tool = {
@@ -109,45 +102,45 @@ export const agentTool: Tool = {
     required: ["description", "prompt"],
   },
   handler: async (input, ctx) => {
-    if (ctx.signal.aborted) return failure("chiamata annullata");
-    if (ctx.kingdom && !ctx.spawnKingdom?.supportsNested) return failure("L’host non supporta la delega annidata in questo contesto");
-    if (!ctx.spawnKingdom) return failure("non posso avviare sub agent in questo contesto");
-    if(input.wait_for_start===true&&!ctx.spawnKingdom.supportsStarted)return failure('L’host non supporta la conferma di avvio: nessun agente accodato');
-    const description = text(input, "description");
-    const prompt = text(input, "prompt");
-    if (!description || !prompt) return failure("agent richiede description e prompt");
+    if (ctx.signal.aborted) return toolFailure("chiamata annullata");
+    if (ctx.kingdom && !ctx.spawnKingdom?.supportsNested) return toolFailure("L’host non supporta la delega annidata in questo contesto");
+    if (!ctx.spawnKingdom) return toolFailure("non posso avviare sub agent in questo contesto");
+    if(input.wait_for_start===true&&!ctx.spawnKingdom.supportsStarted)return toolFailure('L’host non supporta la conferma di avvio: nessun agente accodato');
+    const description = trimmedField(input, "description");
+    const prompt = trimmedField(input, "prompt");
+    if (!description || !prompt) return toolFailure("agent richiede description e prompt");
     const cwd = agentDirectory(input.cwd, ctx);
     const types = sessionAgentTypes(ctx,loadAgentTypes(ctx.cwd, ctx.env));
-    const type = findAgentType(types, text(input, "subagent_type"));
+    const type = findAgentType(types, trimmedField(input, "subagent_type"));
     if (!type) {
       const available=[];for(const candidate of types)if(ctx.tools?.middleware?.currentOrigin().plugin!=="engine"||await isAgentOffered(candidate,ctx,ctx))available.push(candidate.name);
-      return failure(`tipo di agente sconosciuto; disponibili: ${available.join(", ")}`);
+      return toolFailure(`tipo di agente sconosciuto; disponibili: ${available.join(", ")}`);
     }
-    if(ctx.tools?.middleware?.currentOrigin().plugin === "engine"&&!await isAgentOffered(type,ctx,ctx))return failure("Tipo di agente non offerto al modello: "+type.name);
+    if(ctx.tools?.middleware?.currentOrigin().plugin === "engine"&&!await isAgentOffered(type,ctx,ctx))return toolFailure("Tipo di agente non offerto al modello: "+type.name);
     const team = sessionTeam(ctx);
     const words = description.split(/\s+/).filter((word) => word.length > 2).slice(0, 2).join("-") || description;
     const prefix = type.fork ? "fork" : type.name === "general-purpose" ? "" : type.name;
     const reservationKey=ctx.sessionId??ctx.cwd;let pending=reservedNames.get(reservationKey);if(!pending)reservedNames.set(reservationKey,pending=new Set());
-    const baseName=text(input,"name")||(prefix?`${prefix}-${words}`:words);
+    const baseName=trimmedField(input,"name")||(prefix?`${prefix}-${words}`:words);
     const scopedName=ctx.kingdom?memberSlug(baseName).slice(0,32)+"-"+createHash("sha256").update(ctx.sessionId??ctx.kingdom.id+":"+ctx.kingdom.self).digest("hex").slice(0,12):baseName;
-    const slug = uniqueName(scopedName, team,[...teamsForSession(ctx.sessionId??"").flatMap(team=>team.members.map(member=>member.slug)),...pending]);
+    const slug = uniqueMemberName(scopedName, team,[...teamsForSession(ctx.sessionId??"").flatMap(team=>team.members.map(member=>member.slug)),...pending]);
     pending.add(slug);try {
     const hooks = [...(type.hooks ?? []), ...(Array.isArray(input["hooks"]) ? input["hooks"].map(value => normalizeHookSpec(value as Record<string, unknown>)) : [])];
-    const effort = text(input, "effort") || type.effort || subagentDefaultEffort(ctx.env ?? process.env);
-    if (effort && !["none", "minimal", "low", "medium", "high", "xhigh", "max"].includes(effort)) return failure("Effort non valido");
-    const model = type.fork?ctx.modelContext?.model:text(input, "model") || type.model;
+    const effort = trimmedField(input, "effort") || type.effort || subagentDefaultEffort(ctx.env ?? process.env);
+    if (effort && !["none", "minimal", "low", "medium", "high", "xhigh", "max"].includes(effort)) return toolFailure("Effort non valido");
+    const model = type.fork?ctx.modelContext?.model:trimmedField(input, "model") || type.model;
     const effectiveModel = model || ctx.modelContext?.model;
     const ok = await ctx.confirm("agent", `${type.name} ${slug}: ${description}\nModello: ${model??ctx.modelContext?.model??"ereditato"}\nDirectory: ${cwd}${type.isolation==="worktree"?"\nIsolamento: worktree":""}${hooks.length ? "\nHook del sub agent: " + JSON.stringify(hooks) : ""}`);
     if (!ok) return "Avvio dell'agente rifiutato dall'utente";
-    if (ctx.signal.aborted) return failure("avvio interrotto");
+    if (ctx.signal.aborted) return toolFailure("avvio interrotto");
     hookToolContext.getStore()?.revalidatePermissionCall?.();
-    if (agentDirectory(input.cwd, ctx) !== cwd) return failure("Directory agente cambiata durante il consenso");
-    if(!isDeepStrictEqual(findAgentType(sessionAgentTypes(ctx,loadAgentTypes(ctx.cwd,ctx.env)),type.name),type))return failure("Definizione agente cambiata durante il consenso");
+    if (agentDirectory(input.cwd, ctx) !== cwd) return toolFailure("Directory agente cambiata durante il consenso");
+    if(!isDeepStrictEqual(findAgentType(sessionAgentTypes(ctx,loadAgentTypes(ctx.cwd,ctx.env)),type.name),type))return toolFailure("Definizione agente cambiata durante il consenso");
     const teamId = team?.id ?? (ctx.kingdom?`kw-${createHash("sha256").update(ctx.sessionId??ctx.kingdom.id).digest("hex").slice(0,12)}-${randomUUID().slice(0,8)}`:`kw-${ctx.sessionId || "sessione"}-${Date.now().toString(36)}-a`);
     let resumeSessions: Record<string, string> | undefined;
     if (type.fork) {
       const forked = forkSession(ctx, `${teamId}-${slug}`);
-      if (!forked) return failure("fork non disponibile: questa sessione non e' salvata");
+      if (!forked) return toolFailure("fork non disponibile: questa sessione non e' salvata");
       resumeSessions = { [slug]: forked };
     }
     const startupController=new AbortController();
@@ -170,9 +163,9 @@ export const agentTool: Tool = {
     const background = type.background === true || input["background"] !== false;
     try {
     const result = await ctx.spawnKingdom([spec], { signal: ctx.signal, detach: background, kingdomId: teamId, notify: background, ...(resumeSessions ? { resumeSessions } : {}) });
-    if (/^(?:errore|team non avviato)/i.test(result)) return failure(result);
+    if (/^(?:errore|team non avviato)/i.test(result)) return toolFailure(result);
     const started=startup?await startup.promise:undefined;
-    if(started?.error)return failure(started.error);
+    if(started?.error)return toolFailure(started.error);
     if (!background) return result;
     for (const name of ["send_message", "list_agents", "agent_stop"]) ctx.tools?.promote?.(name);
     const output= `Agente "${slug}" (${type.name}) avviato in background: ${description}. `
@@ -198,15 +191,15 @@ export const sendMessageTool: Tool = {
     required: ["to", "message"],
   },
   handler: async (input, ctx) => {
-    if (ctx.signal.aborted) return failure("chiamata annullata");
-    const to = text(input, "to");
-    const draft = text(input, "message");
-    if (!to || !draft) return failure("send_message richiede to e message");
+    if (ctx.signal.aborted) return toolFailure("chiamata annullata");
+    const to = trimmedField(input, "to");
+    const draft = trimmedField(input, "message");
+    if (!to || !draft) return toolFailure("send_message richiede to e message");
     const gated = await gateSessionSend(ctx.tools?.middleware, { to, text: draft, ...(ctx.kingdom?.self ? { agentId: ctx.kingdom.self } : {}) }, ctx.signal);
-    if ("refused" in gated) return failure("Messaggio fermato da una mod: " + gated.refused);
+    if ("refused" in gated) return toolFailure("Messaggio fermato da una mod: " + gated.refused);
     const message = gated.text;
     const owned=teamsForSession(ctx.sessionId??""),matches=owned.flatMap(team=>team.members.filter(member=>member.slug===to||member.slug===memberSlug(to)).map(member=>({team,member})));
-    if(matches.length>1)return failure("Destinatario ambiguo fra squadre: "+to);
+    if(matches.length>1)return toolFailure("Destinatario ambiguo fra squadre: "+to);
     if(matches[0])return messageAgent(ctx,matches[0].team,matches[0].member,message,"chi ti ha avviato",true);
     const channel = ctx.workspaceSession;
     const peer = channel?.peers().find((candidate) => candidate.id === to || candidate.sessionId === to || candidate.label === to);
@@ -214,10 +207,10 @@ export const sendMessageTool: Tool = {
       try {
         const sent = channel.send(peer.id, message);
         return `inviato alla sessione ${peer.label} (${sent.id}): la legge al prossimo passo o si sveglia se e' ferma`;
-      } catch (error) { return failure((error as Error).message); }
+      } catch (error) { return toolFailure((error as Error).message); }
     }
     const names = [...owned.flatMap(team=>team.members.map(member=>member.slug)), ...(channel?.peers().map((candidate) => candidate.label) ?? [])];
-    return failure(`destinatario sconosciuto: ${to}${names.length ? `; disponibili: ${names.join(", ")}` : "; nessun agente o sessione attiva"}`);
+    return toolFailure(`destinatario sconosciuto: ${to}${names.length ? `; disponibili: ${names.join(", ")}` : "; nessun agente o sessione attiva"}`);
   },
 };
 
@@ -245,12 +238,12 @@ export const agentStopTool: Tool = {
     required: ["name"],
   },
   handler: async (input, ctx) => {
-    const name = memberSlug(text(input, "name"));
+    const name = memberSlug(trimmedField(input, "name"));
     const matches=teamsForSession(ctx.sessionId??"").flatMap(team=>team.members.filter(member=>member.slug===name).map(member=>({team,member})));
-    if(matches.length!==1)return failure(`${matches.length?"agente ambiguo":"agente sconosciuto"}: ${name}`);
+    if(matches.length!==1)return toolFailure(`${matches.length?"agente ambiguo":"agente sconosciuto"}: ${name}`);
     const {team,member}=matches[0]!;
     if (finished(member)&&!kingdomLive.has(team.id,member.slug)&&!kingdomLive.hasPendingWork(team.id,member.slug)&&!kingdomLive.resuming(team.id,member.slug)) return `${member.slug} ha gia' finito`;
     const outcome = kingdomLive.stop(team.id, member.slug);
-    return outcome.ok ? `${member.slug} fermato` : failure(outcome.error ?? "arresto non riuscito");
+    return outcome.ok ? `${member.slug} fermato` : toolFailure(outcome.error ?? "arresto non riuscito");
   },
 };

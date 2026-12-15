@@ -16,8 +16,8 @@ export interface UpdatePaint {
   readonly red: (text: string) => string;
 }
 
-const same = (text: string): string => text;
-export const PLAIN_PAINT: UpdatePaint = { accent: same, bold: same, muted: same, green: same, red: same };
+const plainStyle = (text: string): string => text;
+export const PLAIN_PAINT: UpdatePaint = { accent: plainStyle, bold: plainStyle, muted: plainStyle, green: plainStyle, red: plainStyle };
 export const COLOR_PAINT: UpdatePaint = {
   accent: text => `\x1b[38;2;254;196;66m${text}\x1b[39m`,
   bold: text => `\x1b[1m${text}\x1b[22m`,

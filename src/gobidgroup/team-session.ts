@@ -53,7 +53,7 @@ interface MutableTeam {
 
 const teams = new Map<string, MutableTeam>();
 
-function key(sessionId: string, teamId: string): string {
+function teamKey(sessionId: string, teamId: string): string {
   return `${sessionId}\u0000${teamId}`;
 }
 
@@ -81,7 +81,7 @@ export function registerTeam(input: {
   readonly at: number;
   readonly merge?: boolean;
 }): LiveTeam {
-  const existing = input.merge ? teams.get(key(input.sessionId, input.id)) : undefined;
+  const existing = input.merge ? teams.get(teamKey(input.sessionId, input.id)) : undefined;
   const own = new Set(input.members.map((member) => member.slug));
   const team: MutableTeam = existing ?? {
     sessionDir: input.sessionDir,
@@ -102,7 +102,7 @@ export function registerTeam(input: {
   team.done = false;
   const previous = existing ? team.work : undefined;
   team.work = previous ? Promise.allSettled([previous, input.work]).then(() => team.report) : input.work;
-  teams.set(key(input.sessionId, input.id), team);
+  teams.set(teamKey(input.sessionId, input.id), team);
   checkpoint(team);
   const settle = (patch: (member: TeamMember) => TeamMember, report: string): void => {
     team.members = team.members.map((member) => own.has(member.slug) ? patch(member) : member);
@@ -134,7 +134,7 @@ export function teamForSession(sessionId: string): LiveTeam | null {
 export function teamsForSession(sessionId:string):readonly LiveTeam[]{return [...teams.values()].filter(team=>team.sessionId===sessionId).map(snapshot);}
 
 export function teamById(sessionId: string, teamId: string): LiveTeam | null {
-  const team = teams.get(key(sessionId, teamId));
+  const team = teams.get(teamKey(sessionId, teamId));
   return team ? snapshot(team) : null;
 }
 
@@ -194,7 +194,7 @@ export async function waitForTeamChange(team: LiveTeam, signal: AbortSignal, int
 }
 
 export function forgetTeam(sessionId: string, teamId: string): void {
-  teams.delete(key(sessionId, teamId));
+  teams.delete(teamKey(sessionId, teamId));
 }
 
 export function __resetTeams(): void {

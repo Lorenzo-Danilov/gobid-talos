@@ -63,7 +63,7 @@ const CLAUDE_TOOLS: Readonly<Record<string, readonly string[]>> = {
   askuserquestion: ["ask_user"], sendmessage: ["send_message"],
 };
 
-function toolNames(list: readonly string[]): string[] {
+function mapToolNames(list: readonly string[]): string[] {
   const out = new Set<string>();
   for (const raw of list) {
     const name = raw.trim();
@@ -73,7 +73,7 @@ function toolNames(list: readonly string[]): string[] {
   return [...out];
 }
 
-function unquote(value: string): string {
+function trimUnquote(value: string): string {
   const v = value.trim();
   return v.length >= 2 && ((v[0] === '"' && v.at(-1) === '"') || (v[0] === "'" && v.at(-1) === "'")) ? v.slice(1, -1) : v;
 }
@@ -82,12 +82,12 @@ export function parseAgentFile(raw: string, fallbackName: string, source: AgentT
   if (!raw.startsWith("---")) return null;
   const parsed = agentFrontmatter(raw, plugin);
   const fields = new Map<string, string[]>();
-  for (const [key, value] of Object.entries(parsed.fields)) fields.set(key.toLowerCase(), Array.isArray(value) ? value.map(String) : typeof value === "string" ? (key.toLowerCase().includes("tools") ? value.split(",").map(unquote) : [value]) : []);
+  for (const [key, value] of Object.entries(parsed.fields)) fields.set(key.toLowerCase(), Array.isArray(value) ? value.map(String) : typeof value === "string" ? (key.toLowerCase().includes("tools") ? value.split(",").map(trimUnquote) : [value]) : []);
   const one = (key: string): string => (fields.get(key) ?? []).join(", ").trim();
   const name = one("name") || fallbackName;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return null;
-  const allow = toolNames(fields.get("tools") ?? []);
-  const deny = toolNames([...(fields.get("disallowedtools") ?? []), ...(fields.get("disallowed-tools") ?? [])]);
+  const allow = mapToolNames(fields.get("tools") ?? []);
+  const deny = mapToolNames([...(fields.get("disallowedtools") ?? []), ...(fields.get("disallowed-tools") ?? [])]);
   const model = one("model");
   const body = parsed.body.trim();
   return {

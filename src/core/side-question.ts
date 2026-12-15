@@ -6,7 +6,7 @@ const SYSTEM = "Rispondi in breve a una domanda a lato sulla conversazione in co
   + "Non puoi usare strumenti ne' modificare nulla: se la risposta richiede di agire, dillo in una riga. "
   + "Rispondi nella lingua della domanda.";
 
-function text(message: Message): string {
+function transcriptText(message: Message): string {
   return message.content.map((part) => {
     if (part.type === "text") return part.text;
     if (part.type === "tool_call") return `[strumento ${part.name}]`;
@@ -19,7 +19,7 @@ export function sideQuestionContext(history: readonly Message[], maxChars = MAX_
   const rows: string[] = [];
   let used = 0;
   for (let i = history.length - 1; i >= 0 && used < maxChars; i--) {
-    const row = `[${history[i]!.role}] ${text(history[i]!)}`.trim();
+    const row = `[${history[i]!.role}] ${transcriptText(history[i]!)}`.trim();
     if (!row) continue;
     const piece = row.length > maxChars - used ? row.slice(row.length - (maxChars - used)) : row;
     rows.unshift(piece);

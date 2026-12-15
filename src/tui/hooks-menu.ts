@@ -11,11 +11,11 @@ import type { HookRun } from "../hooks/bind.js";
 import type { PanelInputOptions } from "./input-panel.js";
 
 const scopeLabel = (scope: HookScope) => scope === "user" ? tr("Personale", "User") : tr("Progetto", "Project");
-const state = (entry: HookStatus) => !entry.hook.enabled ? tr("Disattivato", "Disabled") : entry.requiresTrust ? tr("Da autorizzare", "Needs approval") : entry.active ? tr("Attivo", "Active") : tr("Errore", "Error");
-const formatRun = (run?: HookRun) => run ? `${run.timeout ? tr("Scaduto", "Timed out") : run.blocked ? tr("Bloccato", "Blocked") : run.ok ? "OK" : tr("Errore", "Error")} · ${run.durationMs} ms` : tr("Mai eseguito", "Not run yet");
-const lastRun = (entry: HookStatus) => formatRun(entry.lastRun);
+const hookStateLabel = (entry: HookStatus) => !entry.hook.enabled ? tr("Disattivato", "Disabled") : entry.requiresTrust ? tr("Da autorizzare", "Needs approval") : entry.active ? tr("Attivo", "Active") : tr("Errore", "Error");
+const hookRunLabel = (run?: HookRun) => run ? `${run.timeout ? tr("Scaduto", "Timed out") : run.blocked ? tr("Bloccato", "Blocked") : run.ok ? "OK" : tr("Errore", "Error")} · ${run.durationMs} ms` : tr("Mai eseguito", "Not run yet");
+const lastRun = (entry: HookStatus) => hookRunLabel(entry.lastRun);
 export function hookDetails(entry: HookStatus): string {
-  return [entry.hook.id, entry.hook.description, `${scopeLabel(entry.scope)} · ${state(entry)}`, "",
+  return [entry.hook.id, entry.hook.description, `${scopeLabel(entry.scope)} · ${hookStateLabel(entry)}`, "",
     `Evento: ${entry.hook.event}`, `Matcher: ${entry.hook.matcher || "*"}`, `Timeout: ${entry.hook.timeout}s`,
     `Modalità: ${entry.hook.type ?? "command"}${entry.hook.async ? " · async" : ""}`, "", entry.hook.command || entry.hook.prompt || entry.hook.url || (entry.hook.server ? `${entry.hook.server}/${entry.hook.tool}` : ""),
     ...(entry.hook.args ? [JSON.stringify(entry.hook.args)] : []), "", `${tr("Ultima esecuzione", "Last run")}: ${lastRun(entry)}`,
@@ -112,8 +112,8 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
         hint: tr("Hook personali, di progetto e dei plugin", "User, project and plugin hooks"), options: [
           { label: tr("[ Crea hook ]", "[ Create hook ]"), detail: tr("Evento, matcher, comando e timeout", "Event, matcher, command and timeout"), value: "\0create", alwaysVisible: true },
           { label: tr("[ Ricarica ]", "[ Reload ]"), detail: tr("Rileggi gli hook personali e di progetto", "Reload user and project hooks"), value: "\0reload", alwaysVisible: true },
-          ...entries.map(entry => ({ key: entry.key, label: entry.hook.id, detail: `${entry.hook.event} · ${scopeLabel(entry.scope)} · ${state(entry)} · ${entry.hook.matcher || "*"} · ${lastRun(entry)}`, value: entry.key })),
-          ...plugins.map(entry => ({ key: entry.key, label: entry.name, detail: `${entry.hook.event} · Plugin · ${entry.active ? tr("Attivo", "Active") : tr("Disattivato", "Disabled")} · ${entry.hook.matcher || "*"} · ${formatRun(entry.lastRun)}`, value: entry.key })),
+          ...entries.map(entry => ({ key: entry.key, label: entry.hook.id, detail: `${entry.hook.event} · ${scopeLabel(entry.scope)} · ${hookStateLabel(entry)} · ${entry.hook.matcher || "*"} · ${lastRun(entry)}`, value: entry.key })),
+          ...plugins.map(entry => ({ key: entry.key, label: entry.name, detail: `${entry.hook.event} · Plugin · ${entry.active ? tr("Attivo", "Active") : tr("Disattivato", "Disabled")} · ${entry.hook.matcher || "*"} · ${hookRunLabel(entry.lastRun)}`, value: entry.key })),
           ...[...runtime.errors].map(([key, error]) => ({ label: key, detail: error, value: `\0error:${key}` })),
         ] });
       initial = ""; if (!selected) return;
@@ -121,12 +121,12 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
       if (selected.value === "\0reload") { await runtime.reload(); continue; }
       if (selected.value.startsWith("\0error:")) { await show("Hook", runtime.errors.get(selected.value.slice(7)) ?? ""); continue; }
       const plugin = plugins.find(entry => entry.key === selected.value);
-      if (plugin) { await show(plugin.name, `${plugin.hook.event} · ${plugin.hook.matcher || "*"}\n${plugin.hook.command || plugin.hook.prompt || plugin.hook.url || ""}\n${plugin.hook.args ? JSON.stringify(plugin.hook.args) : ""}\n\n${formatRun(plugin.lastRun)}\n${tr("Hook fornito dal plugin: modifica il componente da /plugins.", "Plugin-provided hook: edit the component in /plugins.")}`); continue; }
+      if (plugin) { await show(plugin.name, `${plugin.hook.event} · ${plugin.hook.matcher || "*"}\n${plugin.hook.command || plugin.hook.prompt || plugin.hook.url || ""}\n${plugin.hook.args ? JSON.stringify(plugin.hook.args) : ""}\n\n${hookRunLabel(plugin.lastRun)}\n${tr("Hook fornito dal plugin: modifica il componente da /plugins.", "Plugin-provided hook: edit the component in /plugins.")}`); continue; }
       let current = runtime.inventory().find(entry => entry.key === selected.value);
       if (!current) { await show("Hook", tr("Hook non trovato", "Hook not found")); continue; }
       while (current && !signal.aborted) {
         const entry: HookStatus = current;
-        const action = await selectOption({ ...common, title: `Hook · ${entry.hook.id}`, hint: `${entry.hook.event} · ${scopeLabel(entry.scope)} · ${state(entry)}`, options: [
+        const action = await selectOption({ ...common, title: `Hook · ${entry.hook.id}`, hint: `${entry.hook.event} · ${scopeLabel(entry.scope)} · ${hookStateLabel(entry)}`, options: [
           { label: tr("Dettagli", "Details"), detail: tr("Comando, matcher, timeout e ultima esecuzione", "Command, matcher, timeout and last run"), value: "details" },
           { label: tr("Modifica", "Edit"), detail: entry.hook.description || descriptions[entry.hook.event]!, value: "edit" },
           { label: entry.active ? tr("Disattiva", "Disable") : tr("Attiva", "Enable"), detail: tr("Applica subito senza riavvio", "Apply immediately without restart"), value: "toggle" },

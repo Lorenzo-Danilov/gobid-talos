@@ -3,8 +3,9 @@ import { chmodSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
-import { object } from "./paths.js";
+
 import { systemPluginSecret } from "./secret-backend.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export function pluginSecretEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (env["TALOS_PLUGIN_SECRET_STORE"] || env["TALOS_PLUGIN_SECRET_HELPER"] || env["TALOS_NO_GLOBAL_CONFIG"] === "1") return env;
@@ -15,7 +16,7 @@ export function pluginSecretBackend(env: NodeJS.ProcessEnv): "file" | "system" |
 export const pluginSecretsPath = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "plugin-secrets.json");
 export function readPluginSecrets(env: NodeJS.ProcessEnv, name: string): Record<string, string> {
   env = pluginSecretEnvironment(env);
-  const legacy = Object.fromEntries(Object.entries(object(readConfigObject(pluginSecretsPath(env))[name])).filter((row): row is [string, string] => typeof row[1] === "string"));
+  const legacy = Object.fromEntries(Object.entries(recordOrEmpty(readConfigObject(pluginSecretsPath(env))[name])).filter((row): row is [string, string] => typeof row[1] === "string"));
   return env["TALOS_PLUGIN_SECRET_STORE"] === "system" || env["TALOS_PLUGIN_SECRET_HELPER"] ? { ...legacy, ...systemPluginSecret(env, name, "read") } : legacy;
 }
 export function savePluginSecrets(env: NodeJS.ProcessEnv, name: string, values: Record<string, string> | null): void {
@@ -35,7 +36,7 @@ export function configurePluginSecretBackend(env: NodeJS.ProcessEnv, backend: "f
   const root = talosConfigDir(env), policy = join(root, "plugin-secret-storage.json"), directories = [root];
   const scan = (path: string, depth: number) => { if (!existsSync(path)) return; if (depth > 4 || directories.length > 200) throw new Error("Troppi archivi di scope per la migrazione"); for (const entry of readdirSync(path, { withFileTypes: true })) if (entry.isDirectory() && !entry.isSymbolicLink()) { const child = join(path, entry.name); if (existsSync(join(child, "plugin-secrets.json"))) directories.push(child); scan(child, depth + 1); } };
   scan(join(root, "scope-secrets"), 0);
-  const names = Object.keys(object(readConfigObject(join(root, "plugins.json"))["plugins"]));
+  const names = Object.keys(recordOrEmpty(readConfigObject(join(root, "plugins.json"))["plugins"]));
   const plans = directories.flatMap(directory => {
     const sourceEnv = { ...env, TALOS_CONFIG_DIR: directory, TALOS_PLUGIN_SECRET_POLICY_DIR: root }, legacy = readConfigObject(pluginSecretsPath(sourceEnv));
     return [...new Set([...names, ...Object.keys(legacy)])].flatMap(name => { const values = readPluginSecrets(sourceEnv, name); return Object.keys(values).length ? [{ directory, name, values }] : []; });

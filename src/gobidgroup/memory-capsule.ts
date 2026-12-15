@@ -17,7 +17,7 @@ interface Database {
   close(): void;
 }
 
-export interface SyncResult {
+export interface CapsuleSyncResult {
   readonly frame: "key" | "delta" | "none";
   readonly added: number;
   readonly changed: number;
@@ -96,7 +96,7 @@ export class MemoryCapsule {
 
   count(): number { return (this.sql("SELECT count(*) AS n FROM candidates").get() as { n: number }).n; }
 
-  sync(pool: readonly ContextCandidate[], signature: string, index?: ContextSearchIndex): SyncResult {
+  sync(pool: readonly ContextCandidate[], signature: string, index?: ContextSearchIndex): CapsuleSyncResult {
     const started = performance.now();
     if (signature && signature === this.signature()) return { frame: "none", added: 0, changed: 0, removed: 0, ms: 0 };
     this.refreshKnown();
