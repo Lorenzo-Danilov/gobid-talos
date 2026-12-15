@@ -1,0 +1,15 @@
+{
+  "name": "talos-notifiche",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Notifiche desktop di Talos su Windows (plugin TypeScript)",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test ./test"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5.9"
+  }
+}

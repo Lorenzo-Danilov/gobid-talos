@@ -1,0 +1,6 @@
+{
+  "name": "talos-notifiche",
+  "version": "2.0.0",
+  "description": "Notifiche desktop di Talos su Windows: riquadro animato nello stile della schermata iniziale, suono scelto dall'utente, clic che apre la scheda della sessione, colori che seguono /theme. Comando /notifiche.",
+  "entry": "./extension.mjs"
+}
