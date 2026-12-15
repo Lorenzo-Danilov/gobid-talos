@@ -8,6 +8,7 @@ const DECORATED_PIXELS = 24;
 
 type Rgb = readonly [number, number, number];
 const INK: Rgb = [19, 20, 18];
+export const PET_INK: Rgb = INK;
 const EYE: Rgb = [216, 255, 47];
 const SKY_TOP: Rgb = [216, 255, 47];
 const SKY_MID: Rgb = [211, 230, 93];
@@ -58,7 +59,8 @@ function landscape(x: number, y: number, height: number): Rgb {
 
 export type FreeCell = (x: number, y: number) => boolean;
 
-function drawSprite(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1): void {
+function drawSprite(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1, whole = false): void {
+  if (whole && free && sprite.some((row, dy) => [...row].some((cell, dx) => cell !== "." && !free(left + dx, top + dy)))) return;
   sprite.forEach((row, dy) => [...row].forEach((cell, dx) => {
     const line = canvas[top + dy], x = left + dx;
     if (cell === "." || !line || x < 0 || x >= line.length || free && !free(x, top + dy)) return;
@@ -81,28 +83,28 @@ export function starGlow(tick: number, index: number): number {
   return 0.08 + 0.42 * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2));
 }
 
-function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell): void {
+function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false): void {
   const skyBottom = height - 14;
   const stars = Math.max(1, Math.round(width * skyBottom / STAR_AREA));
   for (let i = 0; i < stars; i++) {
-    drawSprite(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i));
+    drawSprite(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i), whole);
   }
   const clouds = Math.max(1, Math.floor(width / 70));
   for (let i = 0; i < clouds; i++) {
     const span = width + CLOUD_SHAPE[0]!.length;
     const x = wrapIndex(noise(i, 3) * span + tick / 5, span) - CLOUD_SHAPE[0]!.length;
-    drawSprite(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free);
+    drawSprite(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free, 1, whole);
   }
   const bird = BIRD[Math.floor(tick / 2) % 2]!;
   const span = width + spriteWidth(BIRD) * 2;
-  drawSprite(canvas, bird, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free);
+  drawSprite(canvas, bird, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free, 1, whole);
 }
 
-export function petPixels(width: number, tick: number, height = STRIP_PIXELS, free?: FreeCell): readonly (readonly Rgb[])[] {
+export function petPixels(width: number, tick: number, height = STRIP_PIXELS, free?: FreeCell, wholeSky = false): readonly (readonly Rgb[])[] {
   const w = Math.max(1, Math.floor(width)), h = Math.max(STRIP_PIXELS, Math.floor(height));
   const ground = h - 1;
   const canvas = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => landscape(x, y, h)));
-  if (h >= DECORATED_PIXELS) decorate(canvas, w, h, tick, free);
+  if (h >= DECORATED_PIXELS) decorate(canvas, w, h, tick, free, wholeSky);
   for (let base = 0; base < w; base += PINE_SPAN) for (const at of PINES) {
     const x = base + at;
     if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free);
