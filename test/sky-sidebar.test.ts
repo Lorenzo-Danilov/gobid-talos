@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { skySidebarRows, skySidebarTheme } from "../src/tui/sky-sidebar.js";
-import { panelPixels, PET_INK } from "../src/tui/pet-landscape.js";
+import { DEFAULT_PALETTE, landscapePalette, panelPixels, PET_INK } from "../src/tui/pet-landscape.js";
 import { sessionSidebarRows, WELCOME_BRAND_NAME, type SessionSidebarData } from "../src/tui/session-sidebar.js";
 import { TALOS_WORDMARK } from "../src/tui/talos-wordmark.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
@@ -32,16 +32,36 @@ test("the landscape does not move with time", () => {
   assert.deepEqual(skySidebarRows(rows, 44), skySidebarRows(rows, 44));
 });
 
-test("the panel has no animals on the ground and shows scattered icons in the sky", () => {
+test("the panel has no animals and shows the start screen clouds in the sky", () => {
   const pixels = panelPixels(44, 80);
   const ink = (row: readonly (readonly number[])[]) => row.filter(c => c[0] === PET_INK[0] && c[1] === PET_INK[1] && c[2] === PET_INK[2]).length;
   const ground = pixels.length - 1;
   for (let y = ground - 9; y < ground - 3; y++) assert.ok(ink(pixels[y]!) <= 6, `row ${y} has only pines, no wolf or robot`);
+  for (let y = 0; y < ground - 14; y++) assert.equal(ink(pixels[y]!), 0, `row ${y}: no dark icon or bird in the sky`);
+  const cloud = pixels.flat().filter(c => c.join() === DEFAULT_PALETTE.cloud.join()).length;
+  assert.ok(cloud >= 2 * 46, `at least two clouds (${cloud} cloud pixels)`);
   const text = panelPixels(44, 80, () => false);
-  const drawn = pixels.slice(0, 60).flatMap((row, y) => row.filter((c, x) => c.join() !== text[y]![x]!.join())).length;
-  assert.ok(drawn > 40, "icons are drawn in the sky");
   const busy = panelPixels(44, 80, (_x, y) => y !== 30);
-  assert.ok(busy.slice(28, 33).every((row, i) => row.every((c, x) => c.join() === text[28 + i]![x]!.join())), "no icon touches a text row");
+  assert.ok(busy.slice(28, 33).every((row, i) => row.every((c, x) => c.join() === text[28 + i]![x]!.join())), "no cloud is cut by a text row");
+});
+
+test("the palette follows the theme accent and keeps the text contrast", () => {
+  assert.equal(landscapePalette(null), DEFAULT_PALETTE);
+  assert.equal(landscapePalette([211, 230, 93]), DEFAULT_PALETTE, "lime theme keeps the start screen colours");
+  assert.equal(landscapePalette([77, 100, 27]), DEFAULT_PALETTE, "dark lime of the light theme too");
+  const blue = landscapePalette([166, 198, 255]);
+  assert.ok(blue.skyTop[2] > blue.skyTop[0] && blue.skyTop[2] > blue.skyTop[1], `blue sky: ${blue.skyTop}`);
+  const lum = (c: readonly number[]) => c.map(v => { const u = v / 255; return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; })
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  for (const accent of [[166, 198, 255], [121, 212, 210], [199, 176, 237], [223, 178, 142], [224, 177, 199], [128, 128, 128]] as const) {
+    const p = landscapePalette(accent);
+    for (const key of Object.keys(DEFAULT_PALETTE) as (keyof typeof DEFAULT_PALETTE)[])
+      assert.ok(Math.abs(lum(p[key]) - lum(DEFAULT_PALETTE[key])) < 0.02, `${accent} ${key}: same brightness`);
+  }
+  const sky = panelPixels(44, 60, undefined, blue);
+  assert.deepEqual(sky[0]![0], blue.skyTop);
+  const theme = skySidebarTheme(base, blue);
+  assert.ok(theme.muted("x").includes(`38;2;${blue.muted.join(";")}`));
 });
 
 test("welcome brand: centred wordmark and GOBIDGROUP TALOS, as on the start screen", () => {

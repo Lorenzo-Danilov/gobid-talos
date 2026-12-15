@@ -19,6 +19,72 @@ const HILL: Rgb = [185, 210, 58];
 const CLOUD: Rgb = [238, 247, 180];
 const CLOUD_SHADE: Rgb = [228, 239, 148];
 
+/** Colours of the still landscape; the default is the lime of the start screen. */
+export interface LandscapePalette {
+  readonly skyTop: Rgb;
+  readonly skyMid: Rgb;
+  readonly skyLow: Rgb;
+  readonly mountain: Rgb;
+  readonly snow: Rgb;
+  readonly hill: Rgb;
+  readonly cloud: Rgb;
+  readonly cloudShade: Rgb;
+  /** Text inks for the column, readable on this sky. */
+  readonly muted: Rgb;
+  readonly dark: Rgb;
+}
+
+export const DEFAULT_PALETTE: LandscapePalette = {
+  skyTop: SKY_TOP, skyMid: SKY_MID, skyLow: SKY_LOW, mountain: MOUNTAIN, snow: SNOW, hill: HILL,
+  cloud: CLOUD, cloudShade: CLOUD_SHADE, muted: [58, 68, 24], dark: [92, 108, 36],
+};
+
+/** Theme lime (#d3e65d): the accent the default palette was drawn for. */
+const PALETTE_REF: Rgb = [211, 230, 93];
+const SAME_HUE = 15;
+
+function toHsl(c: Rgb): readonly [number, number, number] {
+  const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, Math.min(1, s), l];
+}
+
+function fromHsl(h: number, s: number, l: number): Rgb {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [r, g, b].map(v => Math.max(0, Math.min(255, Math.round((v + m) * 255)))) as unknown as Rgb;
+}
+
+const linear = (v: number): number => { const u = v / 255; return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; };
+const luminance = (c: Rgb): number => 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
+
+/** Same brightness as `c`, with hue turned and saturation scaled: the text keeps its contrast on every theme. */
+function tint(c: Rgb, turn: number, strength: number): Rgb {
+  const [h, s] = toHsl(c), hue = (h + turn + 360) % 360, sat = Math.min(1, s * strength), want = luminance(c);
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (luminance(fromHsl(hue, sat, mid)) < want) lo = mid; else hi = mid;
+  }
+  return fromHsl(hue, sat, (lo + hi) / 2);
+}
+
+/** Landscape colours for a theme accent. Lime accents and missing accents keep the start screen colours. */
+export function landscapePalette(accent?: Rgb | null): LandscapePalette {
+  if (!accent || accent.length !== 3 || accent.some(v => !Number.isFinite(v))) return DEFAULT_PALETTE;
+  const safe = accent.map(v => Math.max(0, Math.min(255, Math.round(v)))) as unknown as Rgb;
+  const [h, s] = toHsl(safe), [h0, s0] = toHsl(PALETTE_REF);
+  const turn = ((h - h0 + 540) % 360) - 180;
+  if (Math.abs(turn) < SAME_HUE && s >= 0.4) return DEFAULT_PALETTE;
+  const strength = Math.min(1.4, s / s0);
+  const out = {} as Record<keyof LandscapePalette, Rgb>;
+  for (const key of Object.keys(DEFAULT_PALETTE) as (keyof LandscapePalette)[]) out[key] = tint(DEFAULT_PALETTE[key], turn, strength);
+  return out;
+}
+
 const LUPETTO: readonly (readonly string[])[] = [
   ["..........#.#.", "..........###.", ".........####.", "#........###o#", "##.......####.", ".#########....", "..########....", "..#.#...#.#...", "..#.#...#.#..."],
   ["..........#.#.", "..........###.", ".........####.", "#........###o#", "##.......####.", ".#########....", "..########....", ".#...#.#...#..", ".#...#.#...#.."],
@@ -43,28 +109,28 @@ const mountain = (x: number): number => Math.round(4.6 + 1.8 * Math.sin(x / 13) 
 const hill = (x: number): number => Math.round(2.2 + 0.8 * Math.sin(x / 9 + 2) + 0.5 * Math.sin(x / 3.7));
 const noise = (x: number, y: number): number => ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
 
-function sky(y: number, height: number): Rgb {
+function sky(y: number, height: number, p: LandscapePalette): Rgb {
   const t = height <= 1 ? 0 : y / (height - 1);
-  return t < 0.6 ? mixRgb(SKY_TOP, SKY_MID, t / 0.6) : mixRgb(SKY_MID, SKY_LOW, (t - 0.6) / 0.4);
+  return t < 0.6 ? mixRgb(p.skyTop, p.skyMid, t / 0.6) : mixRgb(p.skyMid, p.skyLow, (t - 0.6) / 0.4);
 }
 
-function landscape(x: number, y: number, height: number): Rgb {
+function landscape(x: number, y: number, height: number, p: LandscapePalette = DEFAULT_PALETTE): Rgb {
   const ground = height - 1;
   if (y >= ground) return INK;
-  if (y >= ground - hill(x)) return HILL;
+  if (y >= ground - hill(x)) return p.hill;
   const peak = mountain(x), top = ground - peak;
-  if (y >= top) return peak >= 7 && y < top + 1 ? SNOW : MOUNTAIN;
-  return sky(y, height);
+  if (y >= top) return peak >= 7 && y < top + 1 ? p.snow : p.mountain;
+  return sky(y, height, p);
 }
 
 export type FreeCell = (x: number, y: number) => boolean;
 
-function drawSprite(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1, whole = false): void {
+function drawSprite(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1, whole = false, p: LandscapePalette = DEFAULT_PALETTE): void {
   if (whole && free && sprite.some((row, dy) => [...row].some((cell, dx) => cell !== "." && !free(left + dx, top + dy)))) return;
   sprite.forEach((row, dy) => [...row].forEach((cell, dx) => {
     const line = canvas[top + dy], x = left + dx;
     if (cell === "." || !line || x < 0 || x >= line.length || free && !free(x, top + dy)) return;
-    const color = cell === "o" ? EYE : cell === "g" ? CLOUD : cell === "m" ? CLOUD_SHADE : INK;
+    const color = cell === "o" ? EYE : cell === "g" ? p.cloud : cell === "m" ? p.cloudShade : INK;
     line[x] = alpha >= 1 ? color : mixRgb(line[x]!, color, alpha);
   }));
 }
@@ -83,22 +149,26 @@ export function starGlow(tick: number, index: number): number {
   return 0.08 + 0.42 * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2));
 }
 
-function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false, bird = true): void {
+function drawStars(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false, p: LandscapePalette = DEFAULT_PALETTE): void {
   const skyBottom = height - 14;
   const stars = Math.max(1, Math.round(width * skyBottom / STAR_AREA));
   for (let i = 0; i < stars; i++) {
-    drawSprite(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i), whole);
+    drawSprite(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i), whole, p);
   }
+}
+
+function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false): void {
+  const skyBottom = height - 14;
+  drawStars(canvas, width, height, tick, free, whole);
   const clouds = Math.max(1, Math.floor(width / 70));
   for (let i = 0; i < clouds; i++) {
     const span = width + CLOUD_SHAPE[0]!.length;
     const x = wrapIndex(noise(i, 3) * span + tick / 5, span) - CLOUD_SHAPE[0]!.length;
     drawSprite(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free, 1, whole);
   }
-  if (!bird) return;
-  const pose = BIRD[Math.floor(tick / 2) % 2]!;
+  const bird = BIRD[Math.floor(tick / 2) % 2]!;
   const span = width + spriteWidth(BIRD) * 2;
-  drawSprite(canvas, pose, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free, 1, whole);
+  drawSprite(canvas, bird, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free, 1, whole);
 }
 
 export function petPixels(width: number, tick: number, height = STRIP_PIXELS, free?: FreeCell, wholeSky = false): readonly (readonly Rgb[])[] {
@@ -117,46 +187,36 @@ export function petPixels(width: number, tick: number, height = STRIP_PIXELS, fr
   return canvas;
 }
 
-const ICONS: readonly (readonly string[])[] = [
-  ["..#..", ".###.", "#####", ".###.", "..#.."],
-  [".#.#.", "#####", "#####", ".###.", "..#.."],
-  [".###", "##..", "#...", "##..", ".###"],
-  ["..##", ".##.", "####", ".##.", "##.."],
-  ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
-  [".###.", "#...#", "#...#", "#...#", ".###."],
-  ["..#..", "..#..", "#####", "..#..", "..#.."],
-];
-const ICON_CELL_W = 11;
-const ICON_CELL_H = 9;
-const ICON_SHARE = 0.5;
-const ICON_ALPHA = 0.32;
+const CLOUD_CELL_W = 22;
+const CLOUD_CELL_H = 12;
+const CLOUD_SHARE = 0.62;
 
-function scatterIcons(canvas: Rgb[][], width: number, height: number, free?: FreeCell): void {
-  const bottom = height - 14;
-  const quiet = Array.from({ length: height }, (_, y) => !free || Array.from({ length: width }, (_, x) => x).every(x => free(x, y)));
-  for (let gy = 0; gy * ICON_CELL_H < bottom; gy++) for (let gx = 0; gx * ICON_CELL_W < width; gx++) {
-    if (noise(gx + 31, gy + 17) > ICON_SHARE) continue;
-    const icon = ICONS[Math.floor(noise(gx + 7, gy + 3) * ICONS.length) % ICONS.length]!;
-    const x = gx * ICON_CELL_W + Math.floor(noise(gx, gy + 11) * (ICON_CELL_W - icon[0]!.length));
-    const y = gy * ICON_CELL_H + Math.floor(noise(gx + 5, gy) * (ICON_CELL_H - icon.length));
-    if (x + icon[0]!.length > width || y + icon.length > bottom) continue;
-    if (!quiet.slice(Math.max(0, y - 1), y + icon.length + 1).every(Boolean)) continue;
-    drawSprite(canvas, icon, x, y, free, ICON_ALPHA, true);
+/** Start screen clouds, still, spread over the sky of a side panel where no text sits. */
+function scatterClouds(canvas: Rgb[][], width: number, height: number, free: FreeCell | undefined, p: LandscapePalette): void {
+  const bottom = height - 14, w = CLOUD_SHAPE[0]!.length, h = CLOUD_SHAPE.length;
+  if (width < w || bottom < h) return;
+  const cols = Math.max(1, Math.floor(width / CLOUD_CELL_W)), cell = width / cols;
+  for (let gy = 0; gy * CLOUD_CELL_H < bottom; gy++) for (let gx = 0; gx < cols; gx++) {
+    if (noise(gx + 13, gy + 29) > CLOUD_SHARE) continue;
+    const x = Math.floor(gx * cell + noise(gx + 3, gy + 7) * Math.max(0, cell - w + 1));
+    const y = gy * CLOUD_CELL_H + Math.floor(noise(gx + 9, gy + 2) * (CLOUD_CELL_H - h));
+    if (x + w > width || y + h > bottom) continue;
+    drawSprite(canvas, CLOUD_SHAPE, x, y, free, 1, true, p);
   }
 }
 
-/** Still landscape for side panels: sky, clouds, stars, icons and pines; no animals. */
-export function panelPixels(width: number, height: number, free?: FreeCell): readonly (readonly Rgb[])[] {
+/** Still landscape for side panels: sky, stars, clouds and pines in the theme palette; no animals. */
+export function panelPixels(width: number, height: number, free?: FreeCell, p: LandscapePalette = DEFAULT_PALETTE): readonly (readonly Rgb[])[] {
   const w = Math.max(1, Math.floor(width)), h = Math.max(STRIP_PIXELS, Math.floor(height));
   const ground = h - 1;
-  const canvas = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => landscape(x, y, h)));
+  const canvas = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => landscape(x, y, h, p)));
   if (h >= DECORATED_PIXELS) {
-    decorate(canvas, w, h, 0, free, true, false);
-    scatterIcons(canvas, w, h, free);
+    drawStars(canvas, w, h, 0, free, true, p);
+    scatterClouds(canvas, w, h, free, p);
   }
   for (let base = 0; base < w; base += PINE_SPAN) for (const at of PINES) {
     const x = base + at;
-    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free);
+    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free, 1, false, p);
   }
   return canvas;
 }

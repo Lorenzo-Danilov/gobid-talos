@@ -1,10 +1,8 @@
 import type { TuiTheme } from "./branding.js";
-import { PET_INK, panelPixels, textBands } from "./pet-landscape.js";
+import { DEFAULT_PALETTE, PET_INK, panelPixels, textBands, type LandscapePalette } from "./pet-landscape.js";
 import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
 import { plainText, terminalWidth } from "./terminal-text.js";
 
-const SKY_MUTED: Rgb = [58, 68, 24];
-const SKY_DARK: Rgb = [92, 108, 36];
 const TOKEN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;:?]*[ -/]*[@-~]|[^\x1b]+|\x1b/g;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -30,14 +28,15 @@ function nextStyle(style: string, token: string): string {
   return kept.length ? base + `\x1b[${kept.join(";")}m` : base;
 }
 
-export function skySidebarTheme(base: TuiTheme): TuiTheme {
+export function skySidebarTheme(base: TuiTheme, palette: LandscapePalette = DEFAULT_PALETTE): TuiTheme {
+  const muted = palette.muted, dark = palette.dark;
   return {
     ...base,
-    silver: paint(PET_INK), accent: paint(PET_INK), muted: paint(SKY_MUTED), dark: paint(SKY_DARK), dim: paint(SKY_DARK),
+    silver: paint(PET_INK), accent: paint(PET_INK), muted: paint(muted), dark: paint(dark), dim: paint(dark),
     green: paint([20, 96, 34]), red: paint([168, 24, 24]), yellow: paint([128, 82, 0]),
     contextInks: {
       messages: fgRgb([28, 70, 150]), tools: fgRgb([150, 60, 10]), mcp: fgRgb([10, 100, 80]), archived: fgRgb([80, 60, 130]),
-      system: fgRgb(SKY_MUTED), buffer: fgRgb(SKY_DARK),
+      system: fgRgb(muted), buffer: fgRgb(dark),
     },
   };
 }
@@ -85,10 +84,10 @@ function composeRow(row: string, top: readonly Rgb[], bottom: readonly Rgb[], wi
   return out + "\x1b[0m";
 }
 
-export function skySidebarRows(rows: readonly string[], width: number): readonly string[] {
+export function skySidebarRows(rows: readonly string[], width: number, palette: LandscapePalette = DEFAULT_PALETTE): readonly string[] {
   const w = Math.max(1, Math.floor(width));
   if (!rows.length) return [];
   const plain = rows.map(row => plainText(row));
-  const pixels = panelPixels(w, rows.length * 2, textBands(plain, w));
+  const pixels = panelPixels(w, rows.length * 2, textBands(plain, w), palette);
   return rows.map((row, y) => composeRow(row, pixels[y * 2]!, pixels[y * 2 + 1]!, w));
 }
