@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { skySidebarRows, skySidebarTheme, skySidebarTick } from "../src/tui/sky-sidebar.js";
-import { petPositions } from "../src/tui/pet-landscape.js";
-import { sessionSidebarRows, type SessionSidebarData } from "../src/tui/session-sidebar.js";
+import { skySidebarRows, skySidebarTheme } from "../src/tui/sky-sidebar.js";
+import { panelPixels, PET_INK } from "../src/tui/pet-landscape.js";
+import { sessionSidebarRows, WELCOME_BRAND_NAME, type SessionSidebarData } from "../src/tui/session-sidebar.js";
+import { TALOS_WORDMARK } from "../src/tui/talos-wordmark.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import type { TuiTheme } from "../src/tui/branding.js";
 import { hyperlink, plainText, terminalWidth } from "../src/tui/terminal-text.js";
@@ -29,9 +30,31 @@ test("the column keeps its text and fills every cell with the landscape", () => 
 test("the landscape does not move with time", () => {
   const rows = sessionSidebarRows(data, 42, skySidebarTheme(base), { height: 30 });
   assert.deepEqual(skySidebarRows(rows, 44), skySidebarRows(rows, 44));
-  assert.equal(skySidebarTick(44), skySidebarTick(44));
-  const { wolf } = petPositions(44, skySidebarTick(44));
-  assert.ok(wolf > 0 && wolf + 14 <= 44, "the wolf stands inside the column");
+});
+
+test("the panel has no animals on the ground and shows scattered icons in the sky", () => {
+  const pixels = panelPixels(44, 80);
+  const ink = (row: readonly (readonly number[])[]) => row.filter(c => c[0] === PET_INK[0] && c[1] === PET_INK[1] && c[2] === PET_INK[2]).length;
+  const ground = pixels.length - 1;
+  for (let y = ground - 9; y < ground - 3; y++) assert.ok(ink(pixels[y]!) <= 6, `row ${y} has only pines, no wolf or robot`);
+  const text = panelPixels(44, 80, () => false);
+  const drawn = pixels.slice(0, 60).flatMap((row, y) => row.filter((c, x) => c.join() !== text[y]![x]!.join())).length;
+  assert.ok(drawn > 40, "icons are drawn in the sky");
+  const busy = panelPixels(44, 80, (_x, y) => y !== 30);
+  assert.ok(busy.slice(28, 33).every((row, i) => row.every((c, x) => c.join() === text[28 + i]![x]!.join())), "no icon touches a text row");
+});
+
+test("welcome brand: centred wordmark and GOBIDGROUP TALOS, as on the start screen", () => {
+  const plain = sessionSidebarRows(data, 42, skySidebarTheme(base), { height: 30, brand: "welcome" }).map(row => plainText(row));
+  const mark = plain.findIndex(row => row.trim() === TALOS_WORDMARK[1]!.trim());
+  assert.ok(mark >= 0);
+  const name = plain.find(row => row.includes(WELCOME_BRAND_NAME))!;
+  const left = name.indexOf("G"), right = name.trimEnd().length;
+  assert.ok(Math.abs(left - (42 - right)) <= 3, JSON.stringify(name));
+  assert.ok(plain[mark]!.indexOf(TALOS_WORDMARK[1]!.trim()) > 4, "wordmark is centred");
+  assert.ok(plain.some(row => row.includes("progetto")));
+  const classic = sessionSidebarRows(data, 42, skySidebarTheme(base), { height: 30 }).map(row => plainText(row));
+  assert.ok(!classic.some(row => row.includes(WELCOME_BRAND_NAME)), "classic column unchanged");
 });
 
 test("links, wide text and overlong rows stay inside the width", () => {

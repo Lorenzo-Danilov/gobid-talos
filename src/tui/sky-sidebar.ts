@@ -1,11 +1,10 @@
 import type { TuiTheme } from "./branding.js";
-import { PET_INK, petPixels, petPositions, textBands } from "./pet-landscape.js";
+import { PET_INK, panelPixels, textBands } from "./pet-landscape.js";
 import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
 import { plainText, terminalWidth } from "./terminal-text.js";
 
 const SKY_MUTED: Rgb = [58, 68, 24];
 const SKY_DARK: Rgb = [92, 108, 36];
-const SKY_WOLF_SHARE = 0.62;
 const TOKEN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;:?]*[ -/]*[@-~]|[^\x1b]+|\x1b/g;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -41,11 +40,6 @@ export function skySidebarTheme(base: TuiTheme): TuiTheme {
       system: fgRgb(SKY_MUTED), buffer: fgRgb(SKY_DARK),
     },
   };
-}
-
-export function skySidebarTick(width: number): number {
-  const w = Math.max(1, Math.floor(width));
-  return Math.round(w * SKY_WOLF_SHARE) - petPositions(w, 0).wolf;
 }
 
 function textSpan(text: string): readonly [number, number] | null {
@@ -95,6 +89,6 @@ export function skySidebarRows(rows: readonly string[], width: number): readonly
   const w = Math.max(1, Math.floor(width));
   if (!rows.length) return [];
   const plain = rows.map(row => plainText(row));
-  const pixels = petPixels(w, skySidebarTick(w), rows.length * 2, textBands(plain, w), true);
+  const pixels = panelPixels(w, rows.length * 2, textBands(plain, w));
   return rows.map((row, y) => composeRow(row, pixels[y * 2]!, pixels[y * 2 + 1]!, w));
 }

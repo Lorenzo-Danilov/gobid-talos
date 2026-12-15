@@ -973,7 +973,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       taskSidebar: (width, height) => {
         if (!petsVisible()) return sessionSidebar.rows(width, height, theme, taskColumnFill());
-        const rows = sessionSidebar.rows(width, height, skySidebarTheme(theme));
+        const rows = sessionSidebar.rows(width, height, skySidebarTheme(theme), undefined, "welcome");
         return rows ? skySidebarRows(rows.map(row => " " + row), width + 2) : rows;
       },
       taskSidebarBleed: () => petsVisible(),

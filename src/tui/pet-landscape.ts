@@ -83,7 +83,7 @@ export function starGlow(tick: number, index: number): number {
   return 0.08 + 0.42 * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2));
 }
 
-function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false): void {
+function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false, bird = true): void {
   const skyBottom = height - 14;
   const stars = Math.max(1, Math.round(width * skyBottom / STAR_AREA));
   for (let i = 0; i < stars; i++) {
@@ -95,9 +95,10 @@ function decorate(canvas: Rgb[][], width: number, height: number, tick: number, 
     const x = wrapIndex(noise(i, 3) * span + tick / 5, span) - CLOUD_SHAPE[0]!.length;
     drawSprite(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free, 1, whole);
   }
-  const bird = BIRD[Math.floor(tick / 2) % 2]!;
+  if (!bird) return;
+  const pose = BIRD[Math.floor(tick / 2) % 2]!;
   const span = width + spriteWidth(BIRD) * 2;
-  drawSprite(canvas, bird, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free, 1, whole);
+  drawSprite(canvas, pose, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free, 1, whole);
 }
 
 export function petPixels(width: number, tick: number, height = STRIP_PIXELS, free?: FreeCell, wholeSky = false): readonly (readonly Rgb[])[] {
@@ -113,6 +114,50 @@ export function petPixels(width: number, tick: number, height = STRIP_PIXELS, fr
   const wolfSprite = LUPETTO[pose]!, robotSprite = ROBOT[pose]!;
   drawSprite(canvas, robotSprite, robot, ground - robotSprite.length, free);
   drawSprite(canvas, wolfSprite, wolf, ground - wolfSprite.length, free);
+  return canvas;
+}
+
+const ICONS: readonly (readonly string[])[] = [
+  ["..#..", ".###.", "#####", ".###.", "..#.."],
+  [".#.#.", "#####", "#####", ".###.", "..#.."],
+  [".###", "##..", "#...", "##..", ".###"],
+  ["..##", ".##.", "####", ".##.", "##.."],
+  ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+  [".###.", "#...#", "#...#", "#...#", ".###."],
+  ["..#..", "..#..", "#####", "..#..", "..#.."],
+];
+const ICON_CELL_W = 11;
+const ICON_CELL_H = 9;
+const ICON_SHARE = 0.5;
+const ICON_ALPHA = 0.32;
+
+function scatterIcons(canvas: Rgb[][], width: number, height: number, free?: FreeCell): void {
+  const bottom = height - 14;
+  const quiet = Array.from({ length: height }, (_, y) => !free || Array.from({ length: width }, (_, x) => x).every(x => free(x, y)));
+  for (let gy = 0; gy * ICON_CELL_H < bottom; gy++) for (let gx = 0; gx * ICON_CELL_W < width; gx++) {
+    if (noise(gx + 31, gy + 17) > ICON_SHARE) continue;
+    const icon = ICONS[Math.floor(noise(gx + 7, gy + 3) * ICONS.length) % ICONS.length]!;
+    const x = gx * ICON_CELL_W + Math.floor(noise(gx, gy + 11) * (ICON_CELL_W - icon[0]!.length));
+    const y = gy * ICON_CELL_H + Math.floor(noise(gx + 5, gy) * (ICON_CELL_H - icon.length));
+    if (x + icon[0]!.length > width || y + icon.length > bottom) continue;
+    if (!quiet.slice(Math.max(0, y - 1), y + icon.length + 1).every(Boolean)) continue;
+    drawSprite(canvas, icon, x, y, free, ICON_ALPHA, true);
+  }
+}
+
+/** Still landscape for side panels: sky, clouds, stars, icons and pines; no animals. */
+export function panelPixels(width: number, height: number, free?: FreeCell): readonly (readonly Rgb[])[] {
+  const w = Math.max(1, Math.floor(width)), h = Math.max(STRIP_PIXELS, Math.floor(height));
+  const ground = h - 1;
+  const canvas = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => landscape(x, y, h)));
+  if (h >= DECORATED_PIXELS) {
+    decorate(canvas, w, h, 0, free, true, false);
+    scatterIcons(canvas, w, h, free);
+  }
+  for (let base = 0; base < w; base += PINE_SPAN) for (const at of PINES) {
+    const x = base + at;
+    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free);
+  }
   return canvas;
 }
 

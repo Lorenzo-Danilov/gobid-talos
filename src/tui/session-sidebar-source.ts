@@ -114,10 +114,10 @@ export class SessionSidebarSource {
     };
   }
 
-  rows(width: number, height: number | undefined, theme: TuiTheme, fill?: string): readonly string[] | null {
+  rows(width: number, height: number | undefined, theme: TuiTheme, fill?: string, brand?: "welcome"): readonly string[] | null {
     if (!this.deps.started()) return null;
     const data = this.data();
     const hasContent = Boolean(data.context) || data.mcp.length > 0 || data.groups.some(group => group.tasks.length);
-    return hasContent ? sessionSidebarRows(data, width, theme, { height, fill, closed: this.closed }) : null;
+    return hasContent ? sessionSidebarRows(data, width, theme, { height, fill, closed: this.closed, brand }) : null;
   }
 }
