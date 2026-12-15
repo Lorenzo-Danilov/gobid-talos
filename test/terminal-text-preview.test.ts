@@ -13,7 +13,7 @@ test("bounded wrapping retains the visible prefix and counts hidden Unicode rows
 });
 
 test("bounded width agrees with complete measurement for Unicode and ANSI", () => {
-  for (const text of ["", "hello", "你好", "e\u0301", "👩‍💻", "\x1b[31mcolored\x1b[0m", "a\tb"]) {
+  for (const text of ["", "hello", "你好", "e\u0301", "\u{1F469}\u{200D}\u{1F4BB}", "\x1b[31mcolored\x1b[0m", "a\tb"]) {
     for (let width = 0; width < 15; width++) {
       assert.equal(exceedsTerminalWidth(text, width), terminalWidth(text) > width);
       assert.ok(terminalWidth(fitLine(plainText(text), width)) <= width);

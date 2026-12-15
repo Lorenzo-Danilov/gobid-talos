@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-// @ts-expect-error script JavaScript senza dichiarazioni di tipo
 import { interruptedTrial, qualityRecord, summarizeJob } from "../scripts/bench-harbor.mjs";
 
 const trial = (task: string, reward: number | null, exception?: string) => ({

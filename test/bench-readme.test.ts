@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-// @ts-expect-error script JavaScript senza dichiarazioni di tipo
 import { BENCH_MARKERS, README_TEXT, renderReadme } from "../scripts/bench-readme.mjs";
 
 const readme = "# Talos\n\n## Usage\n\ntext\n\n## Contributing\n\nend\n";

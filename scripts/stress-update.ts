@@ -19,7 +19,7 @@ const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values
 const CONTROL = /[\u0000-\u001f\u007f\u009b]/;
 
 const atoms = ["", "0", "1", "01", "9".repeat(40), "-1", "v", ".", "-", "+", "rc", "beta.1", "\n", "\u001b[2J", "..", "/", "%2F", " ",
-  "\u0000", "é", "😀", "$(id)", ";", "--help", "refs/heads/x", "\u202e", "\r", "\t"];
+  "\u0000", "é", "\u{1F600}", "$(id)", ";", "--help", "refs/heads/x", "\u202e", "\r", "\t"];
 function junkString(): string {
   const parts = Math.floor(random() * 7);
   let text = random() < 0.5 ? "v" : "";

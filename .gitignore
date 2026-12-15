@@ -4,6 +4,8 @@ dist/
 .env
 .env.*
 .vpi/
+__pycache__/
+*.pyc
 
 # Sessioni runtime
 .talos/sessions/

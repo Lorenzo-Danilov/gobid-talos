@@ -104,8 +104,8 @@ test("startup and quick actions fit all themes, languages and terminal sizes", (
         const painted = makeTheme({} as TalosUiConfig, spec);
         for (const width of [1, 2, 8, 16, 24, 28, 40, 48, 64, 80, 100, 160]) {
           const data = { model: "provider/model-日本語", effort: "xhigh", fast: true,
-            cwd: "C:\\project 日本語\\folder 👩‍💻\\workspace\x1b[2J", permissions: "auto",
-            sessionLabel: "Review e\u0301 👩‍💻\x1b]0;hidden\x07", width };
+            cwd: "C:\\project 日本語\\folder \u{1F469}\u{200D}\u{1F4BB}\\workspace\x1b[2J", permissions: "auto",
+            sessionLabel: "Review e\u0301 \u{1F469}\u{200D}\u{1F4BB}\x1b]0;hidden\x07", width };
           const lines = [...buildTerminalStartup(data, painted), buildStartupRuntime(data, painted),
             ...buildTerminalWelcome(width, painted, "Account connected · Plan free\x1b[2J").split("\n")];
           assert.ok(lines.every(line => terminalWidth(line) < width), `${language}/${spec.name}/${width}`);
