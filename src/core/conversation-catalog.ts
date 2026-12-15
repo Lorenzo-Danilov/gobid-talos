@@ -3,6 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { conversationRoots, cursorConversationPage, type ConversationCandidate } from "./conversation-sources.js";
 import type { ImportSource } from "./conversation-import.js";
 import { cleanConversationTitle, humanConversationTitle, conversationTitleMetadata } from "./conversation-title.js";
+import { recordOrEmpty } from "./values.js";
 
 export const IMPORT_BATCH_SIZE = 50;
 const PREVIEW_BYTES = 128 * 1024;
@@ -14,7 +15,7 @@ export interface ConversationPage {
   readonly inspected: number;
 }
 interface Preview { readonly head: string; readonly tail: string; readonly complete: boolean }
-async function preview(path: string): Promise<Preview> {
+async function readPreview(path: string): Promise<Preview> {
   const file = await open(path, "r");
   try {
     const { size } = await file.stat();
@@ -27,27 +28,27 @@ async function preview(path: string): Promise<Preview> {
     return { head: head.toString("utf8"), tail: tail.toString("utf8").replace(/^[^\n]*\n?/, ""), complete: false };
   } finally { await file.close(); }
 }
-const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-function visibleText(value: unknown): string {
+
+function contentVisibleText(value: unknown): string {
   if (typeof value === "string") return value;
   if (!Array.isArray(value)) return "";
-  return value.flatMap(part => { const row = record(part); return typeof row["text"] === "string" && (!row["type"] || ["text", "input_text", "output_text"].includes(String(row["type"]))) ? [row["text"]] : []; }).join(" ");
+  return value.flatMap(part => { const row = recordOrEmpty(part); return typeof row["text"] === "string" && (!row["type"] || ["text", "input_text", "output_text"].includes(String(row["type"]))) ? [row["text"]] : []; }).join(" ");
 }
 function rowPrompt(row: Record<string, unknown>): string {
   let item = row;
   if (row["isSidechain"] === true) return "";
-  if (row["type"] === "response_item") item = record(row["payload"]);
-  else if (row["message"] && typeof row["message"] === "object") item = record(row["message"]);
+  if (row["type"] === "response_item") item = recordOrEmpty(row["payload"]);
+  else if (row["message"] && typeof row["message"] === "object") item = recordOrEmpty(row["message"]);
   else if (row["type"] === "event_msg") {
-    const payload = record(row["payload"]);
+    const payload = recordOrEmpty(row["payload"]);
     if (payload["type"] === "user_message") return humanConversationTitle(payload["message"]);
   }
   const role = item["role"] ?? item["type"];
   if (!["user", "human", 1].includes(role as string | number)) return "";
-  return humanConversationTitle(visibleText(item["content"] ?? item["parts"] ?? item["text"] ?? item["message"]));
+  return humanConversationTitle(contentVisibleText(item["content"] ?? item["parts"] ?? item["text"] ?? item["message"]));
 }
 async function fileMetadata(path: string, source: ImportSource): Promise<{ title: string; priority: number }> {
-  const data = await preview(path);
+  const data = await readPreview(path);
   const fallback = basename(path).replace(/\.(?:jsonl?|md|markdown)$/i, "");
   let title = "", priority = -1, prompt = "";
   if (/\.(?:md|markdown)$/i.test(path)) {
@@ -55,20 +56,20 @@ async function fileMetadata(path: string, source: ImportSource): Promise<{ title
     title = named && !/^(user|assistant|human|model|conversation|chat)(?:\s|$)/i.test(named) ? cleanConversationTitle(named) : "";
   } else if (path.endsWith(".json") && data.complete) {
     const parsed: unknown = JSON.parse(data.head);
-    const root = record(parsed);
+    const root = recordOrEmpty(parsed);
     const items = root["messages"] ?? root["conversation"] ?? root["steps"] ?? root["chat"];
     if (!Array.isArray(parsed) && !Array.isArray(items)) throw new Error("Not a conversation export");
     title = cleanConversationTitle(root["title"] ?? root["name"]);
-    for (const item of Array.isArray(parsed) ? parsed : items as unknown[]) { prompt = rowPrompt(record(item)); if (prompt) break; }
+    for (const item of Array.isArray(parsed) ? parsed : items as unknown[]) { prompt = rowPrompt(recordOrEmpty(item)); if (prompt) break; }
   } else {
     for (const line of (data.head + "\n" + data.tail).split("\n")) {
       let row: Record<string, unknown>;
-      try { row = record(JSON.parse(line)); } catch { continue; }
+      try { row = recordOrEmpty(JSON.parse(line)); } catch { continue; }
       const metadata = conversationTitleMetadata(row);
       if (metadata && metadata.priority >= priority) { title = metadata.title; priority = metadata.priority; }
       if (!prompt) prompt = rowPrompt(row);
       if (source === "codex" && row["type"] === "session_meta") {
-        const meta = record(row["payload"]);
+        const meta = recordOrEmpty(row["payload"]);
         const name = cleanConversationTitle(meta["title"] ?? meta["name"]);
         if (name && priority < 1) { title = name; priority = 1; }
       }
@@ -119,11 +120,11 @@ export class ConversationCatalog {
       cached = (async () => {
         const entries = new Map<string, { title: string; priority: number }>();
         try {
-          const data = await preview(indexPath);
+          const data = await readPreview(indexPath);
           const raw: unknown[] = indexPath.endsWith(".jsonl") ? (data.head + "\n" + data.tail).split("\n").flatMap(line => { try { return [JSON.parse(line) as unknown]; } catch { return []; } })
-            : data.complete ? record(JSON.parse(data.head))["entries"] as unknown[] : [];
+            : data.complete ? recordOrEmpty(JSON.parse(data.head))["entries"] as unknown[] : [];
           for (const value of Array.isArray(raw) ? raw : []) {
-            const row = record(value);
+            const row = recordOrEmpty(value);
             const id = row["sessionId"] ?? row["id"];
             const title = cleanConversationTitle(row["customTitle"] ?? row["thread_name"] ?? row["summary"]) || humanConversationTitle(row["firstPrompt"]);
             if (typeof id === "string" && title) entries.set(id, { title, priority: row["customTitle"] ? 4 : codex ? 5 : 1 });

@@ -38,7 +38,7 @@ const CASTLE_WEIGHT = 0.18;
 
 export function capsuleTopics(capsule: MemoryCapsule, query: string, limit = 5, synonyms?: SynonymIndex): readonly CapsuleTopic[] {
   const match = ftsQuery(query, synonyms ?? DEFAULT_SYNONYM_INDEX);
-  return match ? withMatches(capsule, match, rankClusters(capsule, match, limit)) : [];
+  return match ? withMatches(capsule, match, rankCapsuleClusters(capsule, match, limit)) : [];
 }
 
 export function capsuleRecall(capsule: MemoryCapsule, query: string, opts: CapsuleRecallOptions = {}): CapsuleRecall {
@@ -47,22 +47,22 @@ export function capsuleRecall(capsule: MemoryCapsule, query: string, opts: Capsu
   const match = ftsQuery(query, synonyms);
   if (!match) return { results: [], topics: [], scanned: 0, fallback: false };
   const maxClusters = opts.maxClusters ?? 4;
-  const ranked = rankClusters(capsule, match, maxClusters + WIDEN_STEP * 2);
+  const ranked = rankCapsuleClusters(capsule, match, maxClusters + WIDEN_STEP * 2);
   const best = ranked[0]?.rank ?? 0;
   const chosen = ranked.filter((row, i) => i < maxClusters && row.rank <= best * (opts.clusterRatio ?? 0.5));
   const selected = new Set(chosen.map((row) => row.row));
-  for (const cluster of rareClusters(capsule, query, opts.rareMax ?? 8)) selected.add(cluster);
+  for (const cluster of rareCapsuleClusters(capsule, query, opts.rareMax ?? 8)) selected.add(cluster);
   for (const cluster of topMatchClusters(capsule, match, opts.directClusters ?? 0)) selected.add(cluster);
-  const topics = ranked.slice(0, Math.max(maxClusters, 8)).map((row) => topic(row, 0));
+  const topics = ranked.slice(0, Math.max(maxClusters, 8)).map((row) => capsuleTopic(row, 0));
   let next = chosen.length;
   let scanned = 0;
   for (;;) {
     if (selected.size) {
-      const fine = finePass(capsule, query, match, limit, synonyms, [...selected]);
+      const fine = capsuleFinePass(capsule, query, match, limit, synonyms, [...selected]);
       scanned += fine.loaded;
       if (fine.results.length >= limit) return { results: fine.results, topics, scanned, fallback: false };
       if (next >= ranked.length) {
-        const tail = finePass(capsule, query, match, limit * 2, synonyms, undefined, new Set(fine.results.map((item) => item.candidate.id)));
+        const tail = capsuleFinePass(capsule, query, match, limit * 2, synonyms, undefined, new Set(fine.results.map((item) => item.candidate.id)));
         scanned += tail.loaded;
         const floor = fine.results.reduce((min, item) => Math.min(min, item.retrievalScore), Infinity);
         const extra = tail.results.slice(0, limit - fine.results.length)
@@ -70,7 +70,7 @@ export function capsuleRecall(capsule: MemoryCapsule, query: string, opts: Capsu
         return { results: [...fine.results, ...extra], topics, scanned, fallback: extra.length > 0 };
       }
     } else if (next >= ranked.length) {
-      const flat = finePass(capsule, query, match, limit, synonyms, undefined);
+      const flat = capsuleFinePass(capsule, query, match, limit, synonyms, undefined);
       return { results: flat.results, topics, scanned: flat.loaded, fallback: true };
     }
     for (const row of ranked.slice(next, next + WIDEN_STEP)) selected.add(row.row);
@@ -86,7 +86,7 @@ export function capsuleSearchFlat(capsule: MemoryCapsule, query: string, limit: 
     .map((row) => JSON.parse(row.data) as ContextCandidate);
 }
 
-function rankClusters(capsule: MemoryCapsule, match: string, limit: number): RankedCluster[] {
+function rankCapsuleClusters(capsule: MemoryCapsule, match: string, limit: number): RankedCluster[] {
   return capsule.sql(`SELECT k.row, k.label, k.size, k.scopes, bm25(clusters_fts) AS rank FROM clusters_fts
     JOIN clusters k ON k.row = clusters_fts.rowid WHERE clusters_fts MATCH ? ORDER BY rank, k.last_at DESC LIMIT ?`).all(match, limit) as RankedCluster[];
 }
@@ -97,7 +97,7 @@ function topMatchClusters(capsule: MemoryCapsule, match: string, count: number):
     WHERE candidates_fts MATCH ? ORDER BY bm25(candidates_fts), c.row LIMIT ?`).all(match, count) as { cluster: number }[]).map((row) => row.cluster);
 }
 
-function rareClusters(capsule: MemoryCapsule, query: string, rareMax: number): number[] {
+function rareCapsuleClusters(capsule: MemoryCapsule, query: string, rareMax: number): number[] {
   const words = [...new Set(tokenize(query))];
   if (!words.length || rareMax <= 0) return [];
   const df = capsule.documentFrequency(words);
@@ -107,7 +107,7 @@ function rareClusters(capsule: MemoryCapsule, query: string, rareMax: number): n
     WHERE candidates_fts MATCH ?`).all(rare.map((word) => `"${ftsWord(word)}"`).join(" OR ")) as { cluster: number }[]).map((row) => row.cluster);
 }
 
-function finePass(
+function capsuleFinePass(
   capsule: MemoryCapsule, query: string, match: string, limit: number, synonyms: SynonymIndex,
   clusters: readonly number[] | undefined, exclude?: ReadonlySet<string>,
 ): { readonly results: readonly RetrievedCandidate[]; readonly loaded: number } {
@@ -142,13 +142,13 @@ function finePass(
     return true;
   }).map((item) => ({ ref: byRow.get(item.row)!, tokens: item.tokens ? item.tokens.split(" ") : [] }));
   const candidates = docs.map((doc) => doc.ref);
-  const view: RetrievalIndex = { candidates, docs, links: neighborSource(candidates, byRow, edges) };
+  const view: RetrievalIndex = { candidates, docs, links: capsuleNeighbors(candidates, byRow, edges) };
   const lexicalScores = new Map<string, number>();
   for (const item of direct) { const candidate = byRow.get(item.row); if (candidate) lexicalScores.set(candidate.id, item.score); }
   return { results: retrieve(candidates, { query, limit, index: view, lexicalScores, synonyms }), loaded: loaded.length };
 }
 
-function neighborSource(
+function capsuleNeighbors(
   candidates: readonly ContextCandidate[], byRow: ReadonlyMap<number, ContextCandidate>,
   edges: ReadonlyMap<number, readonly { dst: number; weight: number }[]>,
 ): RetrievalIndex["links"] {
@@ -179,10 +179,10 @@ function withMatches(capsule: MemoryCapsule, match: string, ranked: readonly Ran
   const counts = new Map((capsule.sql(`SELECT c.cluster, count(*) AS n FROM candidates_fts JOIN candidates c ON c.row = candidates_fts.rowid
     WHERE candidates_fts MATCH ? AND c.cluster IN (SELECT value FROM json_each(?)) GROUP BY c.cluster`)
     .all(match, JSON.stringify(ranked.map((row) => row.row))) as { cluster: number; n: number }[]).map((row) => [row.cluster, row.n]));
-  return ranked.map((row) => topic(row, counts.get(row.row) ?? 0));
+  return ranked.map((row) => capsuleTopic(row, counts.get(row.row) ?? 0));
 }
 
-function topic(row: RankedCluster, matches: number): CapsuleTopic {
+function capsuleTopic(row: RankedCluster, matches: number): CapsuleTopic {
   return { id: `K${row.row}`, label: row.label, size: row.size, scopes: row.scopes, score: -row.rank, matches };
 }
 

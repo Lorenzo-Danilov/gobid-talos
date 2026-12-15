@@ -116,7 +116,7 @@ export class OpenAICompatProvider implements Provider {
         const limits = planLimitsFromHeaders(this.id, res.headers);
         if (res.ok && res.body) {
           this.keyCursor = index;
-          const turn = await parseStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta, req.onTransport);
+          const turn = await parseOpenAiStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta, req.onTransport);
           return limits ? { ...turn, limits } : turn;
         }
         const detail = await res.text().catch(() => res.statusText);
@@ -146,8 +146,8 @@ export class OpenAICompatProvider implements Provider {
   }
   private messages(req:CompletionRequest,options:{includeImages?:boolean;gemini?:boolean}):unknown[]{
     const fork=forkRequestParts(req);
-    if(fork)return [...compatModelBlocks(fork.prefix,toApiMessages(fork.prefix,options),this.baseUrl),...toApiMessages(fork.suffix,options)];
-    return compatModelBlocks(req,toApiMessages(req,options),this.baseUrl);
+    if(fork)return [...compatModelBlocks(fork.prefix,toOpenAiMessages(fork.prefix,options),this.baseUrl),...toOpenAiMessages(fork.suffix,options)];
+    return compatModelBlocks(req,toOpenAiMessages(req,options),this.baseUrl);
   }
 }
 
@@ -163,7 +163,7 @@ function rejectsImageInput(status: number, detail: string): boolean {
     && /(?:not support|unsupported|no endpoints|cannot|can't|does not|invalid)/.test(message);
 }
 
-function toApiMessages(req: CompletionRequest, options: { includeImages?: boolean; gemini?: boolean } = {}): unknown[] {
+function toOpenAiMessages(req: CompletionRequest, options: { includeImages?: boolean; gemini?: boolean } = {}): unknown[] {
   const includeImages = options.includeImages !== false;
   const out: unknown[] = [];
   if (req.system) out.push({ role: "system", content: req.system });
@@ -274,7 +274,7 @@ interface PartialCall {
 }
 
 
-export async function parseStream(
+export async function parseOpenAiStream(
   body: ReadableStream<Uint8Array>,
   onDelta?: (chunk: string) => void,
   onActivity?: (label: string) => void,
@@ -313,7 +313,7 @@ export async function parseStream(
       return;
     }
 
-    const providerError = readProviderError(evt);
+    const providerError = readOpenAiError(evt);
     if (providerError) {
       streamError = providerError;
       stopReason = "error";
@@ -391,7 +391,7 @@ export async function parseStream(
   if (buffer) for (const line of buffer.split("\n")) processLine(line);
 
   if (streamError) return { text: streamError, toolCalls: [], stopReason: "error", usage, ...(refusal ? { refusal } : {}) };
-  if (!sawTerminal) return prematureStreamTurn(text, readError, usage);
+  if (!sawTerminal) return prematureOpenAiTurn(text, readError, usage);
 
   const toolCalls: ToolCallPart[] = [];
   for (const c of calls.values()) {
@@ -413,7 +413,7 @@ export async function parseStream(
   return { text, toolCalls: refusal ? [] : toolCalls, stopReason: refusal ? "end" : stopReason ?? "end", usage, ...(refusal ? { refusal } : {}) };
 }
 
-function prematureStreamTurn(
+function prematureOpenAiTurn(
   streamedText: string,
   readError?: unknown,
   usage?: ModelTurn["usage"],
@@ -465,7 +465,7 @@ function leggiDettaglioErrore(raw: unknown): string | null {
   return null;
 }
 
-function readProviderError(evt: Record<string, unknown>): string | null {
+function readOpenAiError(evt: Record<string, unknown>): string | null {
   const raw = evt["error"] as Record<string, unknown> | string | undefined;
   if (raw === undefined && evt["type"] !== "error") return null;
   if (typeof raw === "string") return `Errore provider streaming: ${raw}`;

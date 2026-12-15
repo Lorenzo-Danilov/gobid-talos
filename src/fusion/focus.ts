@@ -16,7 +16,7 @@ const SHELL = new Set(["bash", "bash_output", "wait"]);
 const PROGRAM = new Set(["run_program"]);
 const KNOWN = new Set([...ALWAYS, ...READ, ...WRITE, ...SHELL, ...PROGRAM]);
 
-function isControl(tool: string): boolean {
+function isControlTool(tool: string): boolean {
   return /^(browser_|computer_)/.test(tool);
 }
 
@@ -41,7 +41,7 @@ export function admits(focus: FocusId, tool: string): boolean {
   if (ALWAYS.has(tool)) return true;
   if (focus === "answer") return false;
   if (PROGRAM.has(tool)) return true;
-  if (isControl(tool)) return focus === "act";
+  if (isControlTool(tool)) return focus === "act";
   if (isWeb(tool)) return focus === "inspect" || focus === "act";
   if (READ.has(tool)) return true;
   if (WRITE.has(tool)) return focus === "implement";
@@ -61,7 +61,7 @@ export function availableFocuses(tools: readonly string[]): FocusId[] {
   if (has(READ)) out.push("inspect");
   if (has(WRITE)) out.push("implement");
   if (has(SHELL)) out.push("verify");
-  if (tools.some(tool => isControl(tool) || isWeb(tool))) out.push("act");
+  if (tools.some(tool => isControlTool(tool) || isWeb(tool))) out.push("act");
   out.push("answer");
   return out;
 }
@@ -70,7 +70,7 @@ export function focusGuidance(focus: FocusId): string {
   return `Host-selected step (tool availability is enforced): ${FOCUS_TEXT[focus][1]}`;
 }
 
-export interface StepRecord {
+export interface FocusStepRecord {
   readonly focus: FocusId | "all";
   readonly tools: readonly string[];
   readonly errors: number;
@@ -91,7 +91,7 @@ export async function decideFocus(input: {
   readonly task: string;
   readonly step: number;
   readonly tools: readonly string[];
-  readonly history: readonly StepRecord[];
+  readonly history: readonly FocusStepRecord[];
   readonly signal?: AbortSignal;
 }): Promise<FocusDecision> {
   const offered = availableFocuses(input.tools);

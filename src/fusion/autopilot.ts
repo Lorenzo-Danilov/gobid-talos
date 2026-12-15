@@ -180,7 +180,7 @@ type Invoke = (name: string, input: Record<string, unknown>) => Promise<{ readon
 
 const MAX_STEPS = 30;
 const MIN_CONFIDENCE = 0.25;
-const delay = (ms: number, signal?: AbortSignal): Promise<void> => new Promise(resolve => {
+const abortableDelay = (ms: number, signal?: AbortSignal): Promise<void> => new Promise(resolve => {
   const timer = setTimeout(resolve, ms);
   signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
 });
@@ -249,7 +249,7 @@ export async function runAutopilot(input: {
     } else if (choice.operation === "SCROLL_DOWN" || choice.operation === "SCROLL_UP") {
       result = await input.invoke("browser_type", { pageId: input.pageId, key: choice.operation === "SCROLL_DOWN" ? "PageDown" : "PageUp" });
     } else {
-      await delay(500, input.signal);
+      await abortableDelay(500, input.signal);
     }
     if (choice.operation !== "TYPE_TEXT") history.push(`${choice.operation}${label ? ` ${label}` : ""}${result.isError ? " (failed)" : ""}`);
     timings.push(`read ${readMs}ms · jev ${jevMs}ms · act ${Date.now() - actStarted}ms`);

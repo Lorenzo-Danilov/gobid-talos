@@ -36,13 +36,13 @@ export function highlightCode(line: string, lang: string, paint: CodePainter): s
       rest = token.slice(head.length) + after;
       continue;
     }
-    parts.push(paint(kindOf(token, after, language), token));
+    parts.push(paint(tokenKind(token, after, language), token));
     rest = after;
   }
   return parts.join("");
 }
 
-function kindOf(token: string, after: string, language: string): CodeToken {
+function tokenKind(token: string, after: string, language: string): CodeToken {
   if (/^["'`]/.test(token)) return /^\s*:(?!:)/.test(after) && ["json", "jsonc", "yaml", "yml", "js", "javascript", "ts", "typescript", "python", "py"].includes(language) ? "property" : "string";
   if (/^(?:0x|\d)/.test(token)) return "number";
   if (/^[A-Za-z_$]/.test(token)) {

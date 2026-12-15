@@ -1,6 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { isDirectory } from "../core/fs-checks.js";
 
 
 export type ShellKind = "posix" | "msys" | "powershell" | "cmd";
@@ -10,15 +11,11 @@ export const SHELL_CWD_ENV = "TALOS_CWD_FILE";
 const cwds = new Map<string, string>();
 const trackingDirectories = new Map<string, string>();
 
-function key(sessionId: string | undefined, runCwd: string): string {
+function cwdKey(sessionId: string | undefined, runCwd: string): string {
   return `${sessionId ?? ""}\u0000${resolve(runCwd)}`;
 }
 
-function isDirectory(path: string): boolean {
-  try { return existsSync(path) && statSync(path).isDirectory(); } catch { return false; }
-}
-
-function within(root: string, target: string): boolean {
+function withinResolved(root: string, target: string): boolean {
   const rel = relative(resolve(root), resolve(target));
   return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) && !rel.startsWith("../"));
 }
@@ -31,7 +28,7 @@ export function shellKindOf(shell: string): ShellKind {
 }
 
 export function shellCwd(sessionId: string | undefined, runCwd: string): string {
-  const current = cwds.get(key(sessionId, runCwd));
+  const current = cwds.get(cwdKey(sessionId, runCwd));
   return current && isDirectory(current) ? current : runCwd;
 }
 
@@ -72,11 +69,11 @@ export function settleCwd(file: string | undefined, sessionId: string | undefine
   if (!reported || !isDirectory(reported)) return {};
   const previous = shellCwd(sessionId, runCwd);
   const next = realpathSync(reported);
-  if (![runCwd, ...roots].some(root => {try{return within(realpathSync(root), next);}catch{return false;}})) {
-    cwds.delete(key(sessionId, runCwd));
+  if (![runCwd, ...roots].some(root => {try{return withinResolved(realpathSync(root), next);}catch{return false;}})) {
+    cwds.delete(cwdKey(sessionId, runCwd));
     return { reset: next, ...(resolve(previous) !== resolve(runCwd) ? {changed: resolve(runCwd)} : {}) };
   }
-  cwds.set(key(sessionId, runCwd), next);
+  cwds.set(cwdKey(sessionId, runCwd), next);
   const same = process.platform === "win32" ? next.toLowerCase() === resolve(previous).toLowerCase() : next === resolve(previous);
   return same ? {} : { changed: next };
 }

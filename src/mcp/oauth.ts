@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { startCallbackServer } from "../providers/oauth-callback-server.js";
-import { object, type McpConnectionConfig } from "./config.js";
+import { type McpConnectionConfig } from "./config.js";
 import { credentialKey, readMcpCredential, writeMcpCredential, replaceMcpCredential, type McpCredential } from "./auth-store.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export class McpAuthRequired extends Error {
   constructor(readonly challenge = "", readonly status = 401) { super(status === 403 ? "MCP richiede ulteriori permessi: apri /mcp e autentica il server" : "Autenticazione richiesta: apri /mcp e autentica il server"); }
@@ -16,7 +17,7 @@ export function secureOAuthUrl(raw: string): URL {
     throw new Error("Endpoint OAuth: richiesto HTTPS (HTTP consentito solo su loopback)");
   return url;
 }
-async function json(url: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
+async function fetchJson(url: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
   secureOAuthUrl(url);
   const response = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(15000), ...(init.signal ? [init.signal] : [])]) });
   if (!response.ok) { await response.body?.cancel(); throw new Error(`OAuth: HTTP ${response.status}`); }
@@ -25,7 +26,7 @@ async function json(url: string, init: RequestInit = {}): Promise<Record<string,
   const decoder = new TextDecoder();
   try { while (true) { const chunk = await reader.read(); if (chunk.done) break; text += decoder.decode(chunk.value, { stream: true }); if (text.length > 1024 * 1024) throw new Error("Risposta OAuth troppo grande"); } }
   finally { await reader.cancel(); }
-  return object(JSON.parse(text));
+  return recordOrEmpty(JSON.parse(text));
 }
 const attr = (challenge: string, key: string) => new RegExp(`(?:^|[,\\s])${key}="([^"\\r\\n]*)"`, "i").exec(challenge)?.[1];
 interface Discovery { metadata: Record<string, unknown>; issuer: string; resource: string; scopes: string }
@@ -36,7 +37,7 @@ async function discover(config: McpConnectionConfig, challenge: string, signal: 
   if (!config.oauth?.authServerMetadataUrl) {
     const hint = attr(challenge, "resource_metadata");
     for (const location of hint ? [hint] : [`${endpoint.origin}/.well-known/oauth-protected-resource${endpoint.pathname === "/" ? "" : endpoint.pathname}`, `${endpoint.origin}/.well-known/oauth-protected-resource`]) {
-      try { protectedResource = await json(location, { signal }); break; } catch (error) { signal.throwIfAborted(); if (hint) throw error; }
+      try { protectedResource = await fetchJson(location, { signal }); break; } catch (error) { signal.throwIfAborted(); if (hint) throw error; }
     }
     if (protectedResource["resource"] && String(protectedResource["resource"]).replace(/\/$/, "") !== resource) throw new Error("OAuth: resource metadata non corrisponde al server MCP");
   }
@@ -48,7 +49,7 @@ async function discover(config: McpConnectionConfig, challenge: string, signal: 
   let metadata: Record<string, unknown> | undefined;
   for (const location of [...new Set(locations)]) {
     try {
-      const candidate = await json(location, { signal });
+      const candidate = await fetchJson(location, { signal });
       if (typeof candidate["authorization_endpoint"] !== "string" || typeof candidate["token_endpoint"] !== "string") throw new Error("Metadata OAuth non valide");
       metadata = candidate; break;
     } catch (error) { signal.throwIfAborted(); if (config.oauth?.authServerMetadataUrl) throw error; }
@@ -69,9 +70,9 @@ function tokenRequest(credential: McpCredential, params: URLSearchParams, signal
     if (credential.tokenAuthMethod === "client_secret_basic") headers["Authorization"] = `Basic ${Buffer.from(`${encodeURIComponent(credential.clientId)}:${encodeURIComponent(credential.clientSecret)}`).toString("base64")}`;
     else params.set("client_secret", credential.clientSecret);
   }
-  return json(credential.tokenEndpoint, { method: "POST", headers, body: params.toString(), signal });
+  return fetchJson(credential.tokenEndpoint, { method: "POST", headers, body: params.toString(), signal });
 }
-function tokens(base: McpCredential, reply: Record<string, unknown>): McpCredential {
+function applyTokenReply(base: McpCredential, reply: Record<string, unknown>): McpCredential {
   if (typeof reply["access_token"] !== "string" || !reply["access_token"] || String(reply["token_type"]).toLowerCase() !== "bearer") throw new Error("Token OAuth non valido o non Bearer");
   const seconds = Number(reply["expires_in"]);
   if (reply["expires_in"] !== undefined && (!Number.isFinite(seconds) || seconds < 0)) throw new Error("Scadenza del token OAuth non valida");
@@ -90,7 +91,7 @@ export class McpOAuth {
     if (!credential.refreshToken) return;
     if (!this.refreshing) this.refreshing = (async () => {
       try { const reply = await tokenRequest(credential, new URLSearchParams({ grant_type: "refresh_token", refresh_token: credential.refreshToken! }), signal);
-        const next = tokens(credential, reply);
+        const next = applyTokenReply(credential, reply);
         if (!replaceMcpCredential(this.env, this.key, credential, next)) throw new McpAuthRequired();
         return next.accessToken;
       } catch (error) { signal?.throwIfAborted(); throw new McpAuthRequired(); }
@@ -118,7 +119,7 @@ export class McpOAuth {
       let tokenAuthMethod = old?.tokenAuthMethod;
       if (!clientId) {
         if (typeof metadata["registration_endpoint"] !== "string") throw new Error("Server senza registrazione dinamica: configura oauth.clientId (anche URL di un Client ID Metadata Document registrato)");
-        const registered = await json(metadata["registration_endpoint"], { method: "POST", signal, headers: { "Content-Type": "application/json" },
+        const registered = await fetchJson(metadata["registration_endpoint"], { method: "POST", signal, headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ client_name: "GobidGroup Talos", redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }) });
         if (typeof registered["client_id"] !== "string") throw new Error("Registrazione OAuth senza client_id");
         clientId = registered["client_id"]; clientSecret = typeof registered["client_secret"] === "string" ? registered["client_secret"] : undefined;
@@ -148,7 +149,7 @@ export class McpOAuth {
       const base: McpCredential = { resource, issuer, tokenEndpoint: String(metadata["token_endpoint"]),
         ...(typeof metadata["revocation_endpoint"] === "string" ? { revocationEndpoint: metadata["revocation_endpoint"] } : {}), clientId, clientSecret, tokenAuthMethod, redirectUri, scope: scopes };
       const reply = await tokenRequest(base, new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: verifier }), signal);
-      signal.throwIfAborted(); writeMcpCredential(this.env, this.key, tokens(base, reply));
+      signal.throwIfAborted(); writeMcpCredential(this.env, this.key, applyTokenReply(base, reply));
     } finally { await callback.close(); }
   }
   async logout(signal?: AbortSignal): Promise<void> {

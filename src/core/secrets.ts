@@ -109,13 +109,13 @@ interface RootScan { readonly dirs: ReadonlyMap<string, ScanKey>; readonly files
 const rootScans = new Map<string, RootScan>();
 const MAX_CACHED_ROOTS = 32;
 
-function scanKey(path: string): ScanKey {
+function secretScanKey(path: string): ScanKey {
   try { const st = statSync(path, { bigint: true }); return `${st.mtimeNs}:${st.ctimeNs}:${st.size}:${st.ino}`; } catch { return "missing"; }
 }
 
 function stillValid(scan: RootScan): boolean {
-  for (const [path, key] of scan.dirs) if (scanKey(path) !== key) return false;
-  for (const [path, key] of scan.files) if (scanKey(path) !== key) return false;
+  for (const [path, key] of scan.dirs) if (secretScanKey(path) !== key) return false;
+  for (const [path, key] of scan.files) if (secretScanKey(path) !== key) return false;
   return true;
 }
 
@@ -124,7 +124,7 @@ function scanRoot(root: string): RootScan {
   const stack: Array<{ dir: string; depth: number }> = [{ dir: root, depth: 0 }];
   while (stack.length) {
     const { dir, depth } = stack.pop()!;
-    const dirKey = scanKey(dir);
+    const dirKey = secretScanKey(dir);
     let entries: import("node:fs").Dirent[];
     dirs.set(dir, dirKey);
     try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
@@ -133,7 +133,7 @@ function scanRoot(root: string): RootScan {
       if (entry.isDirectory()) {
         if (depth + 1 < SCAN_DEPTH && !SCAN_SKIP.has(entry.name) && !entry.name.startsWith(".")) stack.push({ dir: full, depth: depth + 1 });
       } else if (entry.isFile() && secretFileKind(full) === "env") {
-        files.set(full, scanKey(full));
+        files.set(full, secretScanKey(full));
         try { values.push(...envSecretValues(readFileSync(full, "utf8"))); } catch { }
       }
     }

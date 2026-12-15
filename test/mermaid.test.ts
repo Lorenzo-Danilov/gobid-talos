@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMermaid, renderMermaidSvg, renderMermaidTerminal, MermaidSyntaxError } from "../src/mermaid/index.js";
 import type { GraphDiagram, SequenceDiagram } from "../src/mermaid/model.js";
-import { cellWidth } from "../src/mermaid/text.js";
+import { mermaidWidth } from "../src/mermaid/text.js";
 import { terminalWidth } from "../src/tui/terminal-text.js";
 
 const flow = `flowchart TD
@@ -100,7 +100,7 @@ test("cicli e grafi grandi vengono disposti in tempi lineari", () => {
 
 test("mermaid nel terminale non usa frecce che la TUI misura larghe due colonne", () => {
   const lines = renderMermaidTerminal("graph LR; A-->B\n  B-->C\n  C-->A", 80)!;
-  for (const line of lines) assert.equal(terminalWidth(line), cellWidth(line), line);
+  for (const line of lines) assert.equal(terminalWidth(line), mermaidWidth(line), line);
   const sequence = renderMermaidTerminal("sequenceDiagram\n  Alice->>Bob: Ciao\n  Bob-->>Alice: Ehi", 80)!;
-  for (const line of sequence) assert.equal(terminalWidth(line), cellWidth(line), line);
+  for (const line of sequence) assert.equal(terminalWidth(line), mermaidWidth(line), line);
 });

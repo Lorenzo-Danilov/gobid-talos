@@ -5,12 +5,13 @@ import { dirname, relative } from "node:path";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
-import { pluginName, pluginPath, pluginJson, object } from "../plugins/paths.js";
+import { pluginName, pluginPath, pluginJson } from "../plugins/paths.js";
 import { normalizeMcpConfig } from "../mcp/config.js";
 import { type PluginDescriptor } from "../plugins/manifest.js";
 import { installedPlugins, updatePlugin } from "../plugins/store.js";
 import { tr } from "./i18n.js";
 import { HOOK_EVENTS } from "../hooks/spec.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export interface PluginPanelOptions { ctl: InputControl; theme: TuiTheme; terminalColumns(): number; signal: AbortSignal }
 export async function editPluginComponent(plugin: PluginDescriptor, opts: PluginPanelOptions): Promise<boolean> {
@@ -60,18 +61,18 @@ export async function editPluginComponent(plugin: PluginDescriptor, opts: Plugin
     const matcher = await input(tr("Matcher regex facoltativo (es. Bash|Edit|Write)", "Optional regex matcher (e.g. Bash|Edit|Write)")); if (matcher === null) return false;
     if (matcher) new RegExp(matcher);
     const file = pluginPath(plugin.root, "hooks/hooks.json"), config = existsSync(file) ? pluginJson(file) : {};
-    const hooks = { ...object(config["hooks"]) };
+    const hooks = { ...recordOrEmpty(config["hooks"]) };
     hooks[event.value] = [...(Array.isArray(hooks[event.value]) ? hooks[event.value] as unknown[] : []), { matcher, hooks: [{ type: "command", command: command.trim(), timeout: 30 }] }];
     return save("hooks/hooks.json", JSON.stringify({ ...config, hooks }, null, 2) + "\n");
   }
   const name = await input(tr("Nome del server MCP", "MCP server name")); if (!name?.trim()) return false;
   const id = pluginName(name.trim());
   const file = pluginPath(plugin.root, ".mcp.json"), config = existsSync(file) ? pluginJson(file) : {};
-  const previous = object(config["mcpServers"])[id];
+  const previous = recordOrEmpty(config["mcpServers"])[id];
   const text = await input(tr("Configurazione JSON del server (command/args/env oppure url/headers)", "Server JSON configuration (command/args/env or url/headers)"), JSON.stringify(previous ?? { type: "stdio", command: "", args: [], env: {} }, null, 2), true);
   if (text === null) return false;
   const server = normalizeMcpConfig(JSON.parse(text));
-  return save(".mcp.json", JSON.stringify({ ...config, mcpServers: { ...object(config["mcpServers"]), [id]: server } }, null, 2) + "\n");
+  return save(".mcp.json", JSON.stringify({ ...config, mcpServers: { ...recordOrEmpty(config["mcpServers"]), [id]: server } }, null, 2) + "\n");
 }
 export async function configurePlugin(plugin: PluginDescriptor, env: NodeJS.ProcessEnv, opts: PluginPanelOptions, scope: PluginScope = "user"): Promise<void> {
   const record = installedPlugins(env).find(record => record.name === plugin.name);
@@ -84,7 +85,7 @@ export async function configurePlugin(plugin: PluginDescriptor, env: NodeJS.Proc
     if (!selected) return; options["outputStyle"] = selected.value;
   }
   for (const [key, value] of Object.entries(plugin.userConfig)) {
-    const field = object(value);
+    const field = recordOrEmpty(value);
     const choices = field["options"] ?? field["enum"];
     if (field["multiple"] !== true && (field["type"] === "boolean" || Array.isArray(choices))) {
       const values = field["type"] === "boolean" ? ["true", "false"] : choices as string[];

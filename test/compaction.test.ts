@@ -2,22 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import {
-  estimateTokens,
-  estimateMessagesTokens,
-  estimateToolDefinitionTokens,
-  contextWindowFor,
-  shouldCompact,
-  planCompaction,
-  protectedExcerpts,
-  repairInstructions,
-  summarizeMessages,
-  verifySummary,
-  withProtectedExcerpts,
-  DEFAULT_COMPACTION,
-} from "../src/core/compaction.js";
+import { estimateMessagesTokens, estimateToolDefinitionTokens, contextWindowFor, shouldCompact, planCompaction, protectedExcerpts, repairInstructions, summarizeMessages, verifySummary, withProtectedExcerpts, DEFAULT_COMPACTION } from "../src/core/compaction.js";
 import { Session } from "../src/core/session.js";
 import type { Message, Provider } from "../src/core/types.js";
+import { estimateTokens } from "../src/core/token-estimate.js";
 
 function userMsg(text: string): Message {
   return { role: "user", content: [{ type: "text", text }] };

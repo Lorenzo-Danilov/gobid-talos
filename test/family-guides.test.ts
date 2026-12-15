@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { resolveTool } from "../src/tools/resolve.js";
 import { invokeToolCall } from "../src/core/tool-executor.js";
-import { estimateTokens } from "../src/core/compaction.js";
 import { AUTHORING_FAMILIES, DEFERRED_AUTHORING_POINTER, authoringFamilies, authoringGuide, authoringSystemBlock } from "../src/tools/family-guides.js";
 import type { ToolContext } from "../src/core/types.js";
+import { estimateTokens } from "../src/core/token-estimate.js";
 
 function fixture() {
   const tools = new ToolRegistry();

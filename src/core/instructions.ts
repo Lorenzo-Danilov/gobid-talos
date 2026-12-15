@@ -1,14 +1,14 @@
 import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { parseFrontmatterDocument } from "./frontmatter.js";
+import { isInside } from "./path-inside.js";
 
 function glob(pattern: string): RegExp {
   const pieces = pattern.replace(/\\/g, "/").replace(/^\//, "").split(/(\*\*\/|\*\*|\*|\?|\{[^}]+\})/);
   return new RegExp("^" + pieces.map(part => part === "**/" ? "(?:.*/)?" : part === "**" ? ".*" : part === "*" ? "[^/]*" : part === "?" ? "[^/]" : part.startsWith("{") ? "(?:" + part.slice(1, -1).split(",").map(value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("") + "$");
 }
-function inside(root: string, path: string): boolean { const rel = relative(root, path); return rel === "" || rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel); }
 
 export class InstructionRuntime {
   readonly warnings = new Set<string>();
@@ -19,7 +19,7 @@ export class InstructionRuntime {
   constructor(readonly cwd: string, additionalRoots: readonly string[] = [], private readonly explicitFiles: readonly string[] = [], private readonly personalRules: readonly string[] = []) {
     this.roots = [cwd, ...additionalRoots, ...personalRules].filter(existsSync).map(path => realpathSync(path));
   }
-  private allowed(path: string): boolean { return existsSync(path) && (this.roots.some(root => inside(root, realpathSync(path))) || this.explicitFiles.some(file => resolve(file) === resolve(path))); }
+  private allowed(path: string): boolean { return existsSync(path) && (this.roots.some(root => isInside(root, realpathSync(path))) || this.explicitFiles.some(file => resolve(file) === resolve(path))); }
   expand(path: string, depth = 0, ancestors = new Set<string>(), work = { bytes: 0 }): string {
     if (!this.allowed(path)) { this.warnings.add(`Import esterno o assente: ${path}`); return ""; }
     const file = realpathSync(path);
@@ -50,9 +50,9 @@ export class InstructionRuntime {
     const target = resolve(this.cwd, path); let ancestor = target;
     while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) ancestor = dirname(ancestor);
     const existing = resolve(realpathSync(ancestor), relative(ancestor, target));
-    if (!this.roots.some(root => inside(root, existing))) return "";
+    if (!this.roots.some(root => isInside(root, existing))) return "";
     const folders: string[] = []; let current = dirname(target);
-    while (inside(this.cwd, current) && current !== this.cwd) { folders.unshift(current); current = dirname(current); }
+    while (isInside(this.cwd, current) && current !== this.cwd) { folders.unshift(current); current = dirname(current); }
     let output = "";
     for (const folder of folders) for (const name of ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", ".talos/SYSTEM.md"]) {
       const file = join(folder, name); if (this.allowed(file)) output += this.changed(file, this.expand(file));

@@ -3,6 +3,7 @@ import { closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmS
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 import { parseUpdateVersion } from "./update-check.js";
+import { processAlive } from "./process-alive.js";
 
 export interface AutoUpdateResult {
   readonly version: string;
@@ -15,12 +16,6 @@ const lockFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "update-a
 const resultFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "update-result.json");
 const logFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "update.log");
 const MAX_WAIT_MS = 12 * 60 * 60 * 1000;
-
-export function processAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; }
-  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
-}
 
 const UNWRITTEN_LOCK_GRACE_MS = 10_000;
 

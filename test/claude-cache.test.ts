@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudePrompt, claudeCacheTtl, parseStream } from "../src/providers/anthropic.js";
+import { claudePrompt, claudeCacheTtl, parseAnthropicStream } from "../src/providers/anthropic.js";
 import { AnthropicOAuthProvider } from "../src/providers/anthropic-oauth.js";
 import { effortRoutingEnabled } from "../src/core/effort.js";
 import type { CompletionRequest } from "../src/core/types.js";
@@ -60,12 +60,12 @@ test("Claude SSE: final cumulative usage preserves initial input/cache without a
     { type: "message_delta", usage: { output_tokens: 5 } },
     { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 9 } },
   ];
-  const result = await parseStream(new Response(events.map(e => `data: ${JSON.stringify(e)}\n\n`).join("")).body!);
+  const result = await parseAnthropicStream(new Response(events.map(e => `data: ${JSON.stringify(e)}\n\n`).join("")).body!);
   assert.deepEqual(result.usage, { inputTokens: 2, outputTokens: 9, cacheReadTokens: 399575, cacheWriteTokens: 393112 });
 });
 
 test("Claude SSE: reports the cache TTL the provider applied, and keeps it for cache-only reads", async () => {
-  const usage = async (u: Record<string, unknown>) => (await parseStream(new Response(`data: ${JSON.stringify({ type: "message_start", message: { usage: u } })}\n\n`).body!)).usage;
+  const usage = async (u: Record<string, unknown>) => (await parseAnthropicStream(new Response(`data: ${JSON.stringify({ type: "message_start", message: { usage: u } })}\n\n`).body!)).usage;
   assert.deepEqual([
     (await usage({ input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 10, cache_creation: { ephemeral_1h_input_tokens: 10, ephemeral_5m_input_tokens: 0 } }))?.cacheTtlMs,
     (await usage({ input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 10, cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 10 } }))?.cacheTtlMs,

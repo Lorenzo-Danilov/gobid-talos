@@ -17,14 +17,18 @@ function fixture() {
   return { input, probe };
 }
 
-test("a queued question does not take focus; answering restores the untouched composer", async () => {
+test("a queued question opens at once; hiding and Alt+Up keep the composer untouched", async () => {
   const { input, probe } = fixture();
   const answer = input.queueQuestion("Quale pagina?", ["README", "Sito"]);
+  assert.equal(probe.questions.focused, true);
+  assert.match(plainText(probe.layout().lines.join("\n")), /Talos chiede[^]*Quale pagina\?[^]*README[^]*Sito/);
+  probe.feed("\x1b[1;3B");
   assert.equal(probe.questions.focused, false);
-  assert.match(plainText(probe.layout().lines.join("\n")), /1 domanda/);
-  probe.feed(" continua");
+  assert.match(plainText(probe.layout().lines.join("\n")), /1 domanda[^]*Alt\+↑/);
+  probe.feed(" continua\x1b[1;2D");
+  assert.equal(probe.questions.focused, false);
   const draft = probe.buffer, cursor = probe.cursor;
-  probe.feed("\x1b[1;2D");
+  probe.feed("\x1b[1;3A");
   assert.equal(probe.questions.focused, true);
   probe.feed("\x1b[B\r");
   assert.equal(await answer, "Sito");
@@ -35,12 +39,12 @@ test("a queued question does not take focus; answering restores the untouched co
 test("Other supports pasted text, hiding and reopening without altering either draft", async () => {
   const { input, probe } = fixture();
   const answer = input.queueQuestion("Scelta?", ["A", "B"]);
-  probe.feed("\x1b[1;2D\x1b[B\x1b[B\x1b[200~Una\nrisposta\x1b[201~");
+  probe.feed("\x1b[B\x1b[B\x1b[200~Una\nrisposta\x1b[201~");
   probe.feed("\x1b[1;3B");
   assert.equal(probe.questions.focused, false);
   probe.feed("x");
   const draft = probe.buffer;
-  probe.feed("\x1b[1;2D\r");
+  probe.feed("\x1b[1;3A\r");
   assert.equal(await answer, "Una risposta");
   assert.equal(probe.buffer, draft);
 });
@@ -62,7 +66,6 @@ test("Delete skips only the open question, including an unfinished Other answer"
     const { input, probe } = fixture();
     const first = input.queueQuestion("first", ["default"]);
     const second = input.queueQuestion("second", ["keep"]);
-    probe.feed("\x1b[1;2D");
     if (freeText) probe.feed("\x1b[200~unfinished answer\x1b[201~");
     probe.feed("\x1b[3~");
     assert.equal(probe.questions.count, 1);
@@ -71,7 +74,7 @@ test("Delete skips only the open question, including an unfinished Other answer"
     assert.equal(probe.buffer, "bozza img #1");
     assert.equal(probe.cursor, 5);
     assert.equal(probe.histIdx, 2);
-    probe.feed("\x1b[1;2D\r");
+    probe.feed("\r");
     assert.equal(await second, "keep");
   }
 });
@@ -79,12 +82,12 @@ test("Delete skips only the open question, including an unfinished Other answer"
 test("Delete still edits the main draft while a question is closed", async () => {
   const { input, probe } = fixture();
   const answer = input.queueQuestion("pending", ["answer"]);
-  probe.feed("\x1b[3~");
+  probe.feed("\x1b[1;3B\x1b[3~");
   assert.equal(probe.buffer, "bozzaimg #1");
   assert.equal(probe.cursor, 5);
   assert.equal(probe.questions.count, 1);
   assert.equal(probe.questions.focused, false);
-  probe.feed("\x1b[1;2D\r");
+  probe.feed("\x1b[1;3A\r");
   assert.equal(await answer, "answer");
 });
 
@@ -109,7 +112,7 @@ test("long questions stay within terminal bounds and all languages retain naviga
         assert.ok(view.lines.length <= 12);
         for (const row of view.lines) assert.ok(terminalWidth(row) < columns);
         assert.ok(view.cursorRow < view.lines.length); assert.ok(view.cursorCol < columns);
-        assert.match(plainText(view.lines.join("\n")).replace(/\s+/g, " "), /Second option/);
+        assert.match(plainText(view.lines.join("\n")).replace(/[│╭╮╰╯─↕↑↓]/g, " ").replace(/\s+/g, " "), /Second option/);
         q.key("", { name: "return" }); assert.equal(await answer, "Second option");
       }
     }
@@ -122,6 +125,7 @@ test("mouse focuses queued questions and selects wrapped options without submitt
   let settled = false;
   const answer = q.enqueue("Choose", ["First", "Second long option that wraps over several rows"]);
   void answer.then(() => { settled = true; });
+  q.hide();
   q.render(26, 20);
   q.click(1);
   assert.equal(q.focused, true);

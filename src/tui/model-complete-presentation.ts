@@ -1,5 +1,6 @@
 import { tr } from "./i18n.js";
 import { oneLine } from "./terminal-text.js";
+import { clipHard } from "../core/text.js";
 
 interface ModelReply {
   readonly isAnswered?: boolean;
@@ -21,11 +22,7 @@ function reply(output: string | undefined): ModelReply | null {
   } catch { return null; }
 }
 
-function clip(value: string, max: number): string {
-  return value.length <= max ? value : value.slice(0, max - 1) + "…";
-}
-
-function site(url: string): string {
+function siteLabel(url: string): string {
   try {
     const parsed = new URL(url);
     return parsed.hostname + (parsed.pathname === "/" ? "" : parsed.pathname);
@@ -40,7 +37,7 @@ function pageUrl(input: Readonly<Record<string, unknown>>): string | null {
   return PAGE_LINE.exec(prompt(input))?.[1] ?? null;
 }
 
-function request(input: Readonly<Record<string, unknown>>): string {
+function requestText(input: Readonly<Record<string, unknown>>): string {
   const text = prompt(input);
   const mark = text.lastIndexOf(REQUEST_MARK);
   return mark >= 0 ? text.slice(mark + REQUEST_MARK.length).trim() : text.trim();
@@ -60,8 +57,8 @@ function displayText(value: string): string {
 
 export function modelCompleteArg(input: Readonly<Record<string, unknown>>, output?: string): string {
   const url = pageUrl(input);
-  const subject = displayText(url ? site(url) : request(input));
-  return clip(displayText(modelCompleteModel(input, output)) + (subject ? " · " + subject : ""), 100);
+  const subject = displayText(url ? siteLabel(url) : requestText(input));
+  return clipHard(displayText(modelCompleteModel(input, output)) + (subject ? " · " + subject : ""), 100);
 }
 
 export function modelCompleteAnswer(output: string | undefined, isError: boolean): string {
@@ -76,7 +73,7 @@ export function modelCompleteDetails(input: Readonly<Record<string, unknown>>, o
   const url = pageUrl(input);
   const rows = [tr("Modello: {model}", "Model: {model}", { model: modelCompleteModel(input, output) })];
   if (url) rows.push(tr("Pagina: {url}", "Page: {url}", { url }));
-  const asked = request(input);
+  const asked = requestText(input);
   if (asked) rows.push(tr("Richiesta: {request}", "Request: {request}", { request: asked }));
   const usage = value?.usage;
   if (usage && (typeof usage.input_tokens === "number" || typeof usage.output_tokens === "number")) {

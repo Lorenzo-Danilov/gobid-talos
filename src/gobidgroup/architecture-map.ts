@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, type Stats } from "node:fs";
 import { join, relative } from "node:path";
 import { parseSource } from "./code-parser.js";
 
@@ -228,9 +228,49 @@ export function buildArchitectureMap(
   files: readonly ArchSourceFile[],
   options: BuildArchitectureOptions = {},
 ): ArchitectureMap {
+  const facts = files.flatMap((file) => {
+    const found = archFileFacts(file.path, file.source);
+    return found ? [found] : [];
+  });
+  return aggregateArchitecture(facts, new Set(files.map((f) => f.path)), options);
+}
+
+interface ArchImport {
+  readonly module: string;
+  readonly external: boolean;
+}
+
+interface ArchFileFacts {
+  readonly path: string;
+  readonly loc: number;
+  readonly python: boolean;
+  readonly isTest: boolean;
+  readonly exports: number;
+  readonly imports: readonly ArchImport[];
+  readonly externals: readonly string[];
+}
+
+function archFileFacts(path: string, source: string): ArchFileFacts | undefined {
+  if (!isArchSourceFile(path)) return undefined;
+  const loc = source.length ? source.split("\n").length : 0;
+  if (PY_EXT_RE.test(path)) {
+    const isTest = /(^|\/)(test|tests)\//.test(path) || /_test\.py$/.test(path) || /(^|\/)test_[^/]*\.py$/.test(path);
+    return { path, loc, python: true, isTest, exports: 0, imports: [], externals: [...parsePythonImports(source).externals] };
+  }
+  const parsed = parseSource(path, source);
+  return {
+    path, loc, python: false, isTest: parsed.isTest, exports: parsed.symbols.filter((s) => s.exported).length,
+    imports: parsed.imports.map((imp) => ({ module: imp.module, external: imp.external })), externals: [],
+  };
+}
+
+function aggregateArchitecture(
+  files: readonly ArchFileFacts[],
+  known: ReadonlySet<string>,
+  options: BuildArchitectureOptions,
+): ArchitectureMap {
   const depth = Math.max(1, options.moduleDepth ?? 2);
   const top = Math.max(3, options.top ?? 10);
-  const known = new Set(files.map((f) => f.path));
 
   interface ModAcc { files: number; loc: number; exports: number; testFiles: number; }
   const modules = new Map<string, ModAcc>();
@@ -248,28 +288,24 @@ export function buildArchitectureMap(
   };
 
   for (const file of files) {
-    if (!isArchSourceFile(file.path)) continue;
-    const loc = file.source.length ? file.source.split("\n").length : 0;
+    const loc = file.loc;
     totalLoc += loc;
     const acc = bump(file.path);
     acc.files += 1;
     acc.loc += loc;
     hotspots.push({ file: file.path, loc });
 
-    if (PY_EXT_RE.test(file.path)) {
-      const py = parsePythonImports(file.source);
-      if (/(^|\/)(test|tests)\//.test(file.path) || /_test\.py$/.test(file.path) || /(^|\/)test_[^/]*\.py$/.test(file.path)) {
-        acc.testFiles += 1;
-      }
-      for (const ext of py.externals) {
+    if (file.python) {
+      if (file.isTest) acc.testFiles += 1;
+      for (const ext of file.externals) {
         externals.set(ext, (externals.get(ext) ?? 0) + 1);
       }
       continue;
     }
 
-    const parsed = parseSource(file.path, file.source);
+    const parsed = file;
     if (parsed.isTest) acc.testFiles += 1;
-    acc.exports += parsed.symbols.filter((s) => s.exported).length;
+    acc.exports += parsed.exports;
     for (const imp of parsed.imports) {
       if (imp.external) {
         const name = externalPackageName(imp.module);
@@ -394,7 +430,8 @@ export interface ScanArchitectureOptions {
 export function scanArchitectureMap(root: string, options: ScanArchitectureOptions = {}): ArchitectureMap {
   const maxFiles = Math.max(10, options.maxFiles ?? 4000);
   const maxBytes = Math.max(4096, options.maxFileBytes ?? 1024 * 1024);
-  const files: ArchSourceFile[] = [];
+  const facts: ArchFileFacts[] = [];
+  const files: string[] = [];
   let truncated = false;
 
   const stack: string[] = [root];
@@ -414,9 +451,11 @@ export function scanArchitectureMap(root: string, options: ScanArchitectureOptio
         continue;
       }
       if (!stat.isFile() || !isArchSourceFile(name) || stat.size > maxBytes) continue;
-      let source: string;
-      try { source = readFileSync(full, "utf8"); } catch { continue; }
-      files.push({ path: relForward(root, full), source });
+      const path = relForward(root, full);
+      const cached = cachedFacts(full, path, stat);
+      if (cached === null) continue;
+      files.push(path);
+      if (cached) facts.push(cached);
     }
     if (truncated) break;
   }
@@ -431,13 +470,44 @@ export function scanArchitectureMap(root: string, options: ScanArchitectureOptio
   } catch { }
 
   const rootName = root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
-  return buildArchitectureMap(files, {
+  return aggregateArchitecture(facts, new Set(files), {
     rootName,
     truncated,
     ...(options.moduleDepth !== undefined ? { moduleDepth: options.moduleDepth } : {}),
     ...(options.top !== undefined ? { top: options.top } : {}),
     packageJson,
   });
+}
+
+interface CachedFacts {
+  readonly mtimeMs: number;
+  readonly ctimeMs: number;
+  readonly size: number;
+  readonly ino: number;
+  readonly facts: ArchFileFacts | undefined;
+}
+
+const FACTS_LIMIT = 20_000;
+const factsCache = new Map<string, CachedFacts>();
+
+export function clearArchitectureCache(): void {
+  factsCache.clear();
+}
+
+function cachedFacts(full: string, path: string, stat: Stats): ArchFileFacts | undefined | null {
+  const key = `${full}\n${path}`;
+  const hit = factsCache.get(key);
+  if (hit && hit.mtimeMs === stat.mtimeMs && hit.ctimeMs === stat.ctimeMs && hit.size === stat.size && hit.ino === stat.ino) return hit.facts;
+  let source: string;
+  try { source = readFileSync(full, "utf8"); } catch { factsCache.delete(key); return null; }
+  const facts = archFileFacts(path, source);
+  factsCache.delete(key);
+  factsCache.set(key, { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size, ino: stat.ino, facts });
+  for (const oldest of factsCache.keys()) {
+    if (factsCache.size <= FACTS_LIMIT) break;
+    factsCache.delete(oldest);
+  }
+  return facts;
 }
 
 function relForward(root: string, abs: string): string {

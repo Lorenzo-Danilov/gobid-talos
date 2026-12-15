@@ -9,7 +9,7 @@ type ConvEntry =
   | (Conversation & { readonly op?: "upsert" })
   | { readonly op: "delete"; readonly id: string };
 
-function isDelete(e: ConvEntry): e is { op: "delete"; id: string } {
+function isConversationDelete(e: ConvEntry): e is { op: "delete"; id: string } {
   return (e as { op?: string }).op === "delete";
 }
 
@@ -31,8 +31,8 @@ export class ConversationStore {
         if (!line.trim()) continue;
         try {
           const e = JSON.parse(line) as ConvEntry;
-          if (isDelete(e)) store.byId.delete(e.id);
-          else store.byId.set(e.id, stripOp(e as Conversation & { op?: string }));
+          if (isConversationDelete(e)) store.byId.delete(e.id);
+          else store.byId.set(e.id, conversationOf(e as Conversation & { op?: string }));
         } catch { }
       }
     }
@@ -103,7 +103,7 @@ export class ConversationStore {
   }
 }
 
-function stripOp(e: Conversation & { op?: string }): Conversation {
+function conversationOf(e: Conversation & { op?: string }): Conversation {
   const { op, ...conv } = e as Conversation & { op?: string };
   void op;
   return conv;

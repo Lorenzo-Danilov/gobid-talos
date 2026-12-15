@@ -1,3 +1,4 @@
+import { mixRgb } from "./rgb.js";
 export const PET_STRIP_ROWS = 5;
 export const PET_TICK_MS = 180;
 const STRIP_PIXELS = PET_STRIP_ROWS * 2;
@@ -40,11 +41,10 @@ const PINE_SPAN = 200;
 const mountain = (x: number): number => Math.round(4.6 + 1.8 * Math.sin(x / 13) + 1.1 * Math.sin(x / 5.3 + 1));
 const hill = (x: number): number => Math.round(2.2 + 0.8 * Math.sin(x / 9 + 2) + 0.5 * Math.sin(x / 3.7));
 const noise = (x: number, y: number): number => ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
-const mix = (a: Rgb, b: Rgb, t: number): Rgb => [0, 1, 2].map(i => Math.round(a[i]! + (b[i]! - a[i]!) * t)) as unknown as Rgb;
 
 function sky(y: number, height: number): Rgb {
   const t = height <= 1 ? 0 : y / (height - 1);
-  return t < 0.6 ? mix(SKY_TOP, SKY_MID, t / 0.6) : mix(SKY_MID, SKY_LOW, (t - 0.6) / 0.4);
+  return t < 0.6 ? mixRgb(SKY_TOP, SKY_MID, t / 0.6) : mixRgb(SKY_MID, SKY_LOW, (t - 0.6) / 0.4);
 }
 
 function landscape(x: number, y: number, height: number): Rgb {
@@ -58,22 +58,22 @@ function landscape(x: number, y: number, height: number): Rgb {
 
 export type FreeCell = (x: number, y: number) => boolean;
 
-function stamp(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1): void {
+function drawSprite(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1): void {
   sprite.forEach((row, dy) => [...row].forEach((cell, dx) => {
     const line = canvas[top + dy], x = left + dx;
     if (cell === "." || !line || x < 0 || x >= line.length || free && !free(x, top + dy)) return;
     const color = cell === "o" ? EYE : cell === "g" ? CLOUD : cell === "m" ? CLOUD_SHADE : INK;
-    line[x] = alpha >= 1 ? color : mix(line[x]!, color, alpha);
+    line[x] = alpha >= 1 ? color : mixRgb(line[x]!, color, alpha);
   }));
 }
 
 const spriteWidth = (poses: readonly (readonly string[])[]): number => poses[0]![0]!.length;
-const wrap = (value: number, span: number): number => ((Math.floor(value) % span) + span) % span;
+const wrapIndex = (value: number, span: number): number => ((Math.floor(value) % span) + span) % span;
 
 export function petPositions(width: number, tick: number): { readonly wolf: number; readonly robot: number; readonly pose: number } {
   const lap = Math.max(1, width) + spriteWidth(LUPETTO) + ROBOT_GAP + spriteWidth(ROBOT);
-  const wolf = wrap(tick, lap) - spriteWidth(LUPETTO);
-  return { wolf, robot: wolf - ROBOT_GAP - spriteWidth(ROBOT), pose: wrap(tick / POSE_TICKS, 2) };
+  const wolf = wrapIndex(tick, lap) - spriteWidth(LUPETTO);
+  return { wolf, robot: wolf - ROBOT_GAP - spriteWidth(ROBOT), pose: wrapIndex(tick / POSE_TICKS, 2) };
 }
 
 export function starGlow(tick: number, index: number): number {
@@ -85,17 +85,17 @@ function decorate(canvas: Rgb[][], width: number, height: number, tick: number, 
   const skyBottom = height - 14;
   const stars = Math.max(1, Math.round(width * skyBottom / STAR_AREA));
   for (let i = 0; i < stars; i++) {
-    stamp(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i));
+    drawSprite(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i));
   }
   const clouds = Math.max(1, Math.floor(width / 70));
   for (let i = 0; i < clouds; i++) {
     const span = width + CLOUD_SHAPE[0]!.length;
-    const x = wrap(noise(i, 3) * span + tick / 5, span) - CLOUD_SHAPE[0]!.length;
-    stamp(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free);
+    const x = wrapIndex(noise(i, 3) * span + tick / 5, span) - CLOUD_SHAPE[0]!.length;
+    drawSprite(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free);
   }
   const bird = BIRD[Math.floor(tick / 2) % 2]!;
   const span = width + spriteWidth(BIRD) * 2;
-  stamp(canvas, bird, wrap(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free);
+  drawSprite(canvas, bird, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free);
 }
 
 export function petPixels(width: number, tick: number, height = STRIP_PIXELS, free?: FreeCell): readonly (readonly Rgb[])[] {
@@ -105,18 +105,18 @@ export function petPixels(width: number, tick: number, height = STRIP_PIXELS, fr
   if (h >= DECORATED_PIXELS) decorate(canvas, w, h, tick, free);
   for (let base = 0; base < w; base += PINE_SPAN) for (const at of PINES) {
     const x = base + at;
-    if (x + 2 < w) stamp(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free);
+    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free);
   }
   const { wolf, robot, pose } = petPositions(w, tick);
   const wolfSprite = LUPETTO[pose]!, robotSprite = ROBOT[pose]!;
-  stamp(canvas, robotSprite, robot, ground - robotSprite.length, free);
-  stamp(canvas, wolfSprite, wolf, ground - wolfSprite.length, free);
+  drawSprite(canvas, robotSprite, robot, ground - robotSprite.length, free);
+  drawSprite(canvas, wolfSprite, wolf, ground - wolfSprite.length, free);
   return canvas;
 }
 
 export const OPAQUE_SPACE = "\u00a0";
 
-const same = (a: Rgb, b: Rgb): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+const sameRgb = (a: Rgb, b: Rgb): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 export function renderPixels(pixels: readonly (readonly Rgb[])[], overlay: readonly string[] = []): readonly string[] {
   return Array.from({ length: Math.floor(pixels.length / 2) }, (_, row) => {
@@ -124,15 +124,15 @@ export function renderPixels(pixels: readonly (readonly Rgb[])[], overlay: reado
     let out = "", fg: Rgb | undefined, bg: Rgb | undefined;
     for (let x = 0; x < top.length; x++) {
       const char = text[x], upper = top[x]!, lower = bottom[x]!;
-      const back = char && char !== " " ? mix(upper, lower, 0.5) : lower;
-      if (!bg || !same(bg, back)) { out += `\x1b[48;2;${back.join(";")}m`; bg = back; }
+      const back = char && char !== " " ? mixRgb(upper, lower, 0.5) : lower;
+      if (!bg || !sameRgb(bg, back)) { out += `\x1b[48;2;${back.join(";")}m`; bg = back; }
       if (char && char !== " ") {
-        if (!fg || !same(fg, INK)) { out += `\x1b[38;2;${INK.join(";")}m`; fg = INK; }
+        if (!fg || !sameRgb(fg, INK)) { out += `\x1b[38;2;${INK.join(";")}m`; fg = INK; }
         out += char === OPAQUE_SPACE ? " " : char;
         continue;
       }
-      if (same(upper, lower)) { out += " "; continue; }
-      if (!fg || !same(fg, upper)) { out += `\x1b[38;2;${upper.join(";")}m`; fg = upper; }
+      if (sameRgb(upper, lower)) { out += " "; continue; }
+      if (!fg || !sameRgb(fg, upper)) { out += `\x1b[38;2;${upper.join(";")}m`; fg = upper; }
       out += "▀";
     }
     return out + "\x1b[0m";

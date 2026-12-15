@@ -6,10 +6,10 @@ import { join } from "node:path";
 import {
   claim,
   claimable,
-  complete,
+  completeItem,
   counts,
   expire,
-  fail,
+  failItem,
   formatQueue,
   heartbeat,
   makeItem,
@@ -86,9 +86,9 @@ test("coda: le dipendenze bloccano la rivendicazione finche non sono concluse", 
   }, T0 + 10);
   let items: readonly WorkItem[] = [...base, dependent];
   assert.deepEqual(claimable(items).map((item) => item.id), ["w1", "w2"]);
-  items = complete(items, "w1", T0 + MIN, ["file toccato: a.ts"]);
+  items = completeItem(items, "w1", T0 + MIN, ["file toccato: a.ts"]);
   assert.deepEqual(claimable(items).map((item) => item.id), ["w2"]);
-  items = complete(items, "w2", T0 + 2 * MIN);
+  items = completeItem(items, "w2", T0 + 2 * MIN);
   assert.deepEqual(claimable(items).map((item) => item.id), ["w3"]);
   assert.deepEqual(items.find((item) => item.id === "w1")?.evidence, ["file toccato: a.ts"]);
 });
@@ -96,7 +96,7 @@ test("coda: le dipendenze bloccano la rivendicazione finche non sono concluse", 
 test("coda: un fallimento dichiarato porta il motivo al tentativo successivo", () => {
   let items: readonly WorkItem[] = seed(1);
   items = claim(items, "runner", T0, 5 * MIN).items;
-  items = fail(items, "w1", T0 + MIN, "i test E2E non passano: timeout su login");
+  items = failItem(items, "w1", T0 + MIN, "i test E2E non passano: timeout su login");
   assert.equal(items[0]?.state, "ready");
   assert.match(String(items[0]?.reason), /timeout su login/);
   const brief = briefFor(items[0]!);
@@ -252,7 +252,7 @@ test("ciclo: interrotto dall esterno lascia la coda coerente", async () => {
 test("formato: la coda si legge in una schermata", () => {
   let items: readonly WorkItem[] = seed(2);
   items = claim(items, "runner-a", T0, 5 * MIN).items;
-  items = fail(items, "w2", T0 + MIN, "manca la libreria");
+  items = failItem(items, "w2", T0 + MIN, "manca la libreria");
   const text = formatQueue(items);
   assert.match(text, /2 item · 1 pronti · 1 in corso/);
   assert.match(text, /w1 \[leased:runner-a\]/);

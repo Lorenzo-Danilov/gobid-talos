@@ -11,7 +11,7 @@ export interface PermissionState { readonly mode: TalosPermMode; readonly roots:
 type Destination = "session" | "user" | "project" | "local";
 interface Operation { type: "setMode" | "addDirectories" | "removeDirectories"; destination: Destination; mode?: TalosPermMode; directories?: readonly string[] }
 const aliases: Readonly<Record<string, Destination>> = { session: "session", user: "user", userSettings: "user", project: "project", projectSettings: "project", local: "local", localSettings: "local" };
-function operations(values: readonly unknown[], cwd: string): readonly Operation[] {
+function parseOperations(values: readonly unknown[], cwd: string): readonly Operation[] {
   if (values.length > 100) throw new Error("Troppe modifiche dei permessi");
   return values.map(value => {
     const raw = value as Record<string, unknown>;
@@ -52,11 +52,11 @@ export function loadPermissionState(env: NodeJS.ProcessEnv, cwd: string, trusted
   }
   return { ...(mode ? { mode } : {}), ...(roots.length ? { roots } : {}) };
 }
-export function validatePermissionStateUpdates(values: readonly unknown[], cwd: string): void { operations(values, cwd); }
+export function validatePermissionStateUpdates(values: readonly unknown[], cwd: string): void { parseOperations(values, cwd); }
 export async function applyPermissionStateUpdates(opts: { values: readonly unknown[]; env: NodeJS.ProcessEnv; cwd: string; trusted: boolean;
   get(): PermissionState; commit(next: PermissionState): Promise<void>; confirm: ToolContext["confirm"]; signal: AbortSignal; guard?: ToolContext["guardToolCall"] }): Promise<void> {
   const check = () => { opts.signal.throwIfAborted(); opts.guard?.({ type: "tool_call", name: "permissions_manage", input: { action: "hook_update" }, id: "permission-state" }); };
-  check(); const changes = operations(opts.values, opts.cwd), before = opts.get(); let next = before;
+  check(); const changes = parseOperations(opts.values, opts.cwd), before = opts.get(); let next = before;
   const files = new Map<string, { before: Record<string, unknown>; after: Record<string, unknown> }>();
   for (const change of changes) {
     if (["project", "local"].includes(change.destination) && !opts.trusted) throw new Error("Progetto non fidato: modifica permessi rifiutata");
@@ -74,8 +74,8 @@ export async function applyPermissionStateUpdates(opts: { values: readonly unkno
   if (!await opts.confirm("permission_rule_ask", "L’hook propone modalità e directory:\n" + JSON.stringify(changes, null, 2), opts.signal)) throw new Error("Stato permessi non autorizzato");
   check();
   const actual = opts.get(); if (actual.mode !== before.mode || JSON.stringify(actual.roots) !== JSON.stringify(before.roots)) throw new Error("Stato permessi cambiato durante la conferma");
-  operations(opts.values, opts.cwd);
-  if (JSON.stringify(operations(opts.values, opts.cwd)) !== JSON.stringify(changes)) throw new Error("Directory cambiate durante la conferma");
+  parseOperations(opts.values, opts.cwd);
+  if (JSON.stringify(parseOperations(opts.values, opts.cwd)) !== JSON.stringify(changes)) throw new Error("Directory cambiate durante la conferma");
   for (const [file, plan] of files) { safe(file); if (JSON.stringify(readConfigObject(file)) !== JSON.stringify(plan.before)) throw new Error("Impostazioni runtime cambiate durante la conferma"); }
   const written: string[] = [];
   try {

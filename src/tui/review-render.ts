@@ -21,7 +21,7 @@ export function stateMark(state: ReviewState, t: TuiTheme): string {
   return state === "running" ? t.accent("◌") : state === "ok" ? t.green("✓")
     : state === "error" ? t.red("×") : state === "stopped" ? t.yellow("–") : t.muted("·");
 }
-export function duration(entry: ReviewEntry): string {
+export function entryDuration(entry: ReviewEntry): string {
   if (!entry.startedAt) return "";
   const end = entry.endedAt ?? (entry.state === "running" ? Date.now() : entry.startedAt);
   const seconds = Math.max(0, Math.floor((end - entry.startedAt) / 1000));
@@ -95,7 +95,7 @@ export function entryRows(entry: ReviewEntry, selected: boolean, width: number, 
   const titleWidth = width >= 70 ? 13 : width >= 45 ? 9 : 0;
   const title = titleWidth ? padLine(fitLine(selected ? t.bold(entry.title) : entry.title, titleWidth), titleWidth) + " " : "";
   const prefix = lead + " " + stateMark(entry.state, t) + " " + title;
-  const meta = [entry.actor !== "Talos" && width >= 70 ? oneLine(entry.actor) : "", width >= 55 ? duration(entry) : ""].filter(Boolean).join(" · ");
+  const meta = [entry.actor !== "Talos" && width >= 70 ? oneLine(entry.actor) : "", width >= 55 ? entryDuration(entry) : ""].filter(Boolean).join(" · ");
   const suffix = meta ? " " + t.muted(fitLine(meta, Math.min(22, Math.floor(width / 4)))) : "";
   const targetWidth = Math.max(1, width - terminalWidth(prefix) - terminalWidth(suffix));
   const target = oneLine(entry.target) || entry.title;

@@ -1,4 +1,5 @@
 import type { CodeSymbol } from "./code-graph-types.js";
+import { blank } from "./code-wiki-mask.js";
 
 export interface PyImport {
   readonly module: string;
@@ -21,10 +22,6 @@ export function isPythonTest(file: string): boolean {
   const lower = file.toLowerCase();
   const name = lower.split("/").pop() ?? lower;
   return /^test_.*\.py$/.test(name) || /_test\.py$/.test(name) || name === "conftest.py" || /(^|\/)tests?\//.test(lower);
-}
-
-function blank(text: string): string {
-  return text.replace(/[^\n]/g, " ");
 }
 
 export function maskPython(source: string): string {
@@ -60,7 +57,7 @@ export function maskPython(source: string): string {
   return out;
 }
 
-function signatureAt(lines: readonly string[], index: number): string {
+function pythonSignatureAt(lines: readonly string[], index: number): string {
   const parts: string[] = [];
   for (let k = index; k < Math.min(lines.length, index + 8); k++) {
     parts.push(lines[k]!.trim());
@@ -85,17 +82,17 @@ export function parsePythonFile(file: string, source: string): PyParsed {
     if (cls && indent === 0) {
       const name = cls[2]!;
       const exported = !name.startsWith("_");
-      push({ id: `${file}#${name}`, name, kind: "class", file, exported, line: n + 1, signature: signatureAt(lines, n) });
+      push({ id: `${file}#${name}`, name, kind: "class", file, exported, line: n + 1, signature: pythonSignatureAt(lines, n) });
       currentClass = { name, indent, exported };
       continue;
     }
     const def = /^(\s*)(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/.exec(line);
     if (def) {
       const name = def[2]!;
-      if (indent === 0) push({ id: `${file}#${name}`, name, kind: "function", file, exported: !name.startsWith("_"), line: n + 1, signature: signatureAt(lines, n) });
+      if (indent === 0) push({ id: `${file}#${name}`, name, kind: "function", file, exported: !name.startsWith("_"), line: n + 1, signature: pythonSignatureAt(lines, n) });
       else if (currentClass && indent > currentClass.indent) {
         const full = `${currentClass.name}.${name}`;
-        push({ id: `${file}#${full}`, name: full, kind: "method", file, exported: currentClass.exported && !name.startsWith("_"), line: n + 1, signature: signatureAt(lines, n) });
+        push({ id: `${file}#${full}`, name: full, kind: "method", file, exported: currentClass.exported && !name.startsWith("_"), line: n + 1, signature: pythonSignatureAt(lines, n) });
       }
       continue;
     }

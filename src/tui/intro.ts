@@ -1,7 +1,8 @@
 import type { PiConfig } from "../core/config.js";
 import type { ThemeSpec } from "./theme.js";
 import type { StartupMeta } from "./branding.js";
-import { frostSilver, fgRgb, renderStartup, renderStartupLines } from "./branding.js";
+import { frostSilver, renderStartup, renderStartupLines } from "./branding.js";
+import { fgRgb } from "./rgb.js";
 
 const RESET = "\x1b[0m";
 
@@ -84,7 +85,7 @@ function paintFrame(grid: readonly (readonly Cell[])[], width: number, phase: nu
   return lines;
 }
 
-function sleep(ms: number): Promise<void> {
+function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -117,7 +118,7 @@ export async function playIntro(
     const phase = ((p * sweeps) % 1) * 1.4 - 0.2;
     const settle = Math.min(1, Math.max(0, (p - 0.55) / 0.45));
     opts.replaceTail(paintFrame(grid, width, phase, settle), count);
-    await sleep(frameMs);
+    await pause(frameMs);
   }
   opts.replaceTail([...lines], count);
 }

@@ -1,6 +1,7 @@
 import type { Tool } from "../core/types.js";
 import { hasTaskEvidence, nextPlanTask, planBlockers } from "../gobidgroup/plan-progress.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
+import { clipDots } from "../core/text.js";
 
 export const gobidgroupStatusTool: Tool = {
   name: "gobidgroup_status",
@@ -41,16 +42,16 @@ export const gobidgroupStatusTool: Tool = {
         return [{ ref: `${castle.slug}/${task.id}`, action: task.status === "running" ? "continue" : task.status === "failed" ? "retry" : "start" }];
       }).sort((a, b) => Number(b.action === "continue") - Number(a.action === "continue"));
       const matching = rows.filter(({ task }) => taskId ? task.id === taskId : input["include_completed"] === true || task.status !== "completed");
-      const offset = integer(input["offset"], 0, 0, Number.MAX_SAFE_INTEGER);
-      const limit = integer(input["limit"], 12, 1, 50);
+      const offset = integerOr(input["offset"], 0, 0, Number.MAX_SAFE_INTEGER);
+      const limit = integerOr(input["limit"], 12, 1, 50);
       const candidates = matching.slice(offset, offset + limit).map(({ castle, task }) => ({
-        ref: `${castle.slug}/${task.id}`, title: clip(task.title), status: task.status,
+        ref: `${castle.slug}/${task.id}`, title: clipEvidence(task.title), status: task.status,
         after: castle.after ?? null, blocked_by: dependencies.get(castle.slug)!.slice(0, 8),
-        evidence: (task.evidence ?? []).slice(-3).map(clip),
-        notes: (task.notes ?? []).slice(-3).map(clip),
-        group_notes: (castle.notes ?? []).slice(-2).map(clip),
-        files: (task.files ?? []).slice(0, 6).map(clip),
-        skills: [...new Set([...(castle.skills ?? []), ...(task.skills ?? [])])].slice(0, 6).map(clip),
+        evidence: (task.evidence ?? []).slice(-3).map(clipEvidence),
+        notes: (task.notes ?? []).slice(-3).map(clipEvidence),
+        group_notes: (castle.notes ?? []).slice(-2).map(clipEvidence),
+        files: (task.files ?? []).slice(0, 6).map(clipEvidence),
+        skills: [...new Set([...(castle.skills ?? []), ...(task.skills ?? [])])].slice(0, 6).map(clipEvidence),
         detail_truncated: (task.evidence?.length ?? 0) > 3 || (task.notes?.length ?? 0) > 3
           || (castle.notes?.length ?? 0) > 2 || (task.files?.length ?? 0) > 6
           || (castle.skills?.length ?? 0) + (task.skills?.length ?? 0) > 6 || dependencies.get(castle.slug)!.length > 8
@@ -92,7 +93,7 @@ export const gobidgroupStatusTool: Tool = {
   },
 };
 
-function integer(value: unknown, fallback: number, min: number, max: number): number {
+function integerOr(value: unknown, fallback: number, min: number, max: number): number {
   if (value === undefined) return fallback;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min || value > max) {
     throw new Error(`paginazione non valida: richiesto un intero tra ${min} e ${max}`);
@@ -100,6 +101,6 @@ function integer(value: unknown, fallback: number, min: number, max: number): nu
   return value;
 }
 
-function clip(value: string): string {
-  return value.length > 320 ? value.slice(0, 317) + "..." : value;
+function clipEvidence(value: string): string {
+  return clipDots(value, 320);
 }

@@ -71,7 +71,7 @@ function readingSpans(parts: readonly Span[]): Span[] {
   return out;
 }
 
-function paint(span: Span, text: string, theme: TuiTheme, textStyle: (s: string) => string): string {
+function paintSpan(span: Span, text: string, theme: TuiTheme, textStyle: (s: string) => string): string {
   let out = span.href ? (theme.markdownLink ?? theme.accent)(text)
     : span.file ? (theme.fileReference ? theme.fileReference(text, span.file) : (theme.markdownCode ?? theme.accent)(text))
     : span.code ? (theme.markdownCode ?? theme.accent)(text)
@@ -122,7 +122,7 @@ export function wrapInline(text: string, width: number, theme: TuiTheme, hanging
     for (const part of parts) {
       const a = Math.max(0, start - cursor);
       const b = Math.min(part.text.length, limit - cursor);
-      if (b > a) row += paint(part, part.text.slice(a, b), theme, textStyle);
+      if (b > a) row += paintSpan(part, part.text.slice(a, b), theme, textStyle);
       cursor += part.text.length;
       if (cursor >= limit) break;
     }

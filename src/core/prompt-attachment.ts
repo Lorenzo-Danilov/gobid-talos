@@ -50,7 +50,7 @@ export interface BuiltPrompt {
   readonly unreadable: readonly string[];
 }
 
-export interface BuildOptions {
+export interface AttachmentOptions {
   readonly maxTotalBytes?: number;
   readonly reader?: BytesReader;
 }
@@ -60,7 +60,7 @@ const DEFAULT_MAX_TOTAL = 16 * 1024 * 1024;
 export async function buildPrompt(
   text: string,
   refs: RefResolver,
-  opts: BuildOptions = {},
+  opts: AttachmentOptions = {},
 ): Promise<BuiltPrompt> {
   const reader = opts.reader ?? defaultReader;
   const maxTotal = opts.maxTotalBytes ?? DEFAULT_MAX_TOTAL;

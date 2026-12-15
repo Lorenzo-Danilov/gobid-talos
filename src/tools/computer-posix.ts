@@ -12,11 +12,11 @@ export const runDesktopCommand: DesktopRunner = (file, args, signal) => new Prom
   });
 });
 
-const string = (value: unknown, label: string): string => {
+const requiredString = (value: unknown, label: string): string => {
   if (typeof value !== "string" || !value.trim() || value.length > 4000 || value.includes("\0")) throw new Error(`${label} non valido.`);
   return value;
 };
-const integer = (value: unknown, label: string, min = 0, max = 100_000): number => {
+const requiredInteger = (value: unknown, label: string, min = 0, max = 100_000): number => {
   if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) throw new Error(`${label} non valido.`);
   return value;
 };
@@ -58,7 +58,7 @@ export function posixComputerTools(platform: "darwin" | "linux", env: NodeJS.Pro
       ? await apple(ctx, 'tell application "System Events"\nset rows to ""\nrepeat with p in (application processes whose background only is false)\nset rows to rows & (unix id of p as text) & tab & (name of p) & linefeed\nend repeat\nreturn rows\nend tell')
       : await command(ctx, "xdotool", ["search", "--onlyvisible", "--name", "."]) })),
     tool("computer_attach", "Collega e porta in primo piano un PID macOS o window ID X11 restituito da computer_processes.", { target: schemaString }, ["target"], async (input, ctx) => {
-      const next = string(input["target"], "target");
+      const next = requiredString(input["target"], "target");
       if (!/^\d{1,12}$/.test(next)) throw new Error("target deve essere un identificatore numerico.");
       const previous = target; target = next;
       try { await focus(ctx); } catch (error) { target = previous; throw error; }
@@ -76,7 +76,7 @@ export function posixComputerTools(platform: "darwin" | "linux", env: NodeJS.Pro
       } finally { await rm(dir, { recursive: true, force: true }); }
     }),
     tool("computer_click", "Click su coordinate native del desktop dopo attach. Osserva lo screenshot e verifica l'esito; su Retina usa punti desktop.", { x: schemaNumber, y: schemaNumber, button: { type: "string", enum: ["left", "right"] } }, ["x", "y"], async (input, ctx) => {
-      const x = integer(input["x"], "x"), y = integer(input["y"], "y");
+      const x = requiredInteger(input["x"], "x"), y = requiredInteger(input["y"], "y");
       if (input["button"] !== undefined && !["left", "right"].includes(String(input["button"]))) throw new Error("button non valido.");
       await focus(ctx);
       await command(ctx, mac ? "cliclick" : "xdotool", mac ? [`${input["button"] === "right" ? "rc" : "c"}:${x},${y}`] : ["mousemove", "--sync", String(x), String(y), "click", input["button"] === "right" ? "3" : "1"]);
@@ -84,7 +84,7 @@ export function posixComputerTools(platform: "darwin" | "linux", env: NodeJS.Pro
     }),
     tool("computer_scroll", "Scorre il target focalizzato. Linux: rotella X11; macOS: tasti pagina, non movimento pixel preciso.", { direction: { type: "string", enum: ["up", "down"] }, amount: schemaNumber }, ["direction"], async (input, ctx) => {
       if (input["direction"] !== "up" && input["direction"] !== "down") throw new Error("direction non valida.");
-      const amount = integer(input["amount"] ?? 1, "amount", 1, 20);
+      const amount = requiredInteger(input["amount"] ?? 1, "amount", 1, 20);
       await focus(ctx);
       await command(ctx, mac ? "cliclick" : "xdotool", mac
         ? Array.from({ length: amount }, () => `kp:${input["direction"] === "up" ? "page-up" : "page-down"}`)
@@ -92,7 +92,7 @@ export function posixComputerTools(platform: "darwin" | "linux", env: NodeJS.Pro
       return { output: "Scorrimento inviato. Verifica la posizione con computer_snapshot." };
     }),
     tool("computer_type", "Digita testo nel controllo già focalizzato del target. Non cambia clipboard e non preme Invio.", { text: schemaString }, ["text"], async (input, ctx) => {
-      const text = string(input["text"], "text"); await focus(ctx);
+      const text = requiredString(input["text"], "text"); await focus(ctx);
       await command(ctx, mac ? "cliclick" : "xdotool", mac ? [`t:${text}`] : ["type", "--clearmodifiers", "--", text]);
       return { output: "Testo inviato; verifica il controllo prima di proseguire." };
     }),

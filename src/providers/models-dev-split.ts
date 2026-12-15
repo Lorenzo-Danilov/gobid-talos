@@ -2,15 +2,12 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, wri
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { CATALOG_PROVIDER_NAME, lazyModelCatalog, type ModelCatalog } from "./model-catalog.js";
+import { recordOrEmpty } from "../core/values.js";
 
 const MAX_BYTES = 24 * 1024 * 1024;
 const VERSION = /^[0-9]+-[0-9a-f-]{36}$/;
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-
-function readJson(path: string): unknown {
+function readCatalogJson(path: string): unknown {
   if (statSync(path).size > MAX_BYTES) throw new Error("catalog file too large");
   return JSON.parse(readFileSync(path, "utf8"));
 }
@@ -25,9 +22,9 @@ function providerFile(name: string): string {
 
 function readIndex(root: string): { readonly fetchedAt: number; readonly version: string; readonly sourceMtimeMs: number; readonly providers: readonly string[] } | undefined {
   try {
-    const index = record(readJson(join(root, "index.json")));
+    const index = recordOrEmpty(readCatalogJson(join(root, "index.json")));
     const version = typeof index["version"] === "string" && VERSION.test(index["version"]) ? index["version"] : undefined;
-    const counts = record(index["providers"]);
+    const counts = recordOrEmpty(index["providers"]);
     const providers = Object.keys(counts).filter(name => CATALOG_PROVIDER_NAME.test(name) && typeof counts[name] === "number" && (counts[name] as number) > 0);
     if (!version) return undefined;
     return { fetchedAt: Number(index["fetchedAt"]) || 0, version, sourceMtimeMs: Number(index["sourceMtimeMs"]) || 0, providers };
@@ -40,7 +37,7 @@ export function readSplitCatalog(monolithicPath: string): { readonly catalog: Mo
   if (!index || !index.providers.length) return undefined;
   try { if (Math.trunc(statSync(monolithicPath).mtimeMs) !== index.sourceMtimeMs) return undefined; } catch { return undefined; }
   const directory = join(root, index.version);
-  return { fetchedAt: index.fetchedAt, catalog: lazyModelCatalog(index.providers, name => readJson(join(directory, providerFile(name)))) };
+  return { fetchedAt: index.fetchedAt, catalog: lazyModelCatalog(index.providers, name => readCatalogJson(join(directory, providerFile(name)))) };
 }
 
 export function writeSplitCatalog(monolithicPath: string, data: unknown, fetchedAt: number): void {
@@ -49,9 +46,9 @@ export function writeSplitCatalog(monolithicPath: string, data: unknown, fetched
   const version = `${Math.max(0, Math.trunc(fetchedAt))}-${randomUUID()}`, directory = join(root, version);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const providers: Record<string, number> = {};
-  for (const [name, raw] of Object.entries(record(data))) {
+  for (const [name, raw] of Object.entries(recordOrEmpty(data))) {
     if (!CATALOG_PROVIDER_NAME.test(name)) continue;
-    const count = Object.keys(record(record(raw)["models"])).length;
+    const count = Object.keys(recordOrEmpty(recordOrEmpty(raw)["models"])).length;
     if (!count) continue;
     writeFileSync(join(directory, providerFile(name)), JSON.stringify(raw), { encoding: "utf8", mode: 0o600 });
     providers[name] = count;

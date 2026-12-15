@@ -16,7 +16,7 @@ function content(value: unknown): { type: "text"; text: string }[] {
     return { type: "text", text: block.text };
   });
 }
-function message(value: unknown): Data {
+function appendedMessage(value: unknown): Data {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Messaggio session.append non valido");
   const row = value as Data;
   if (!["user","system"].includes(String(row.type)) || Object.keys(row).some(key => !["type", "content"].includes(key))) throw new Error("session.append supporta note user e avvisi system testuali");
@@ -31,7 +31,7 @@ export const modSessionAppend: Tool = {
   schema: { type: "object", properties: { message: { type: "object" },agentId:{type:"string"} }, required: ["message"], additionalProperties: false },
   async handler(input, ctx) {
     if (Object.keys(input).some(key => !["message","agentId"].includes(key))) throw new Error("Opzioni session.append non supportate");
-    const row = message(input.message), registry = ctx.tools?.middleware, owner = registry?.currentOrigin();
+    const row = appendedMessage(input.message), registry = ctx.tools?.middleware, owner = registry?.currentOrigin();
     if (!owner || owner.tier === "core" || !/^[\w.:-]{1,128}$/.test(owner.plugin)) throw new Error("session.append richiede un plugin chiamante");
     if(input.agentId!==undefined&&(typeof input.agentId!=="string"||!input.agentId.trim()||input.agentId.length>200))throw new Error("agentId non valido");
     const target=input.agentId===undefined?ctx:ctx.resolveSessionAppendTarget?.(input.agentId as string,ctx.signal);

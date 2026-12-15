@@ -22,7 +22,7 @@ export interface PluginValidateReport {
 const SUFFIXES = [".ts", ".tsx", ".jsx", ".js", ".mjs", ".cjs", ".mts", ".cts"];
 const KNOWN = new Set([...MOD_CLASSIC_EVENTS, ...LOCAL_MOD_EVENTS, ...MOD_API_EVENTS, ...MOD_NATIVE_EVENTS, "process.spawn", "engine.create"]);
 const finding = (path: string, message: string): PluginValidateFinding => ({ path, message, code: null });
-const file = (path: string, type: PluginValidateFile["type"]): PluginValidateFile => ({ file: path, type, errors: [], warnings: [], notes: [], gatingHooks: [], wasm: [] });
+const emptyReport = (path: string, type: PluginValidateFile["type"]): PluginValidateFile => ({ file: path, type, errors: [], warnings: [], notes: [], gatingHooks: [], wasm: [] });
 
 function calls(tokens: readonly SourceToken[], name: string): number[] {
   const found: number[] = [];
@@ -35,7 +35,7 @@ function calls(tokens: readonly SourceToken[], name: string): number[] {
 function moduleFindings(root: string, entry: string, into: PluginValidateFile[], seen: Set<string>): void {
   if (seen.has(entry)) return;
   seen.add(entry);
-  const name = relative(root, entry).replaceAll("\\", "/"), report = file(name, "hooks");
+  const name = relative(root, entry).replaceAll("\\", "/"), report = emptyReport(name, "hooks");
   into.push(report);
   if (!SUFFIXES.includes(extname(entry))) { report.errors.push(finding("root", "Suffisso non caricabile: " + extname(entry))); return; }
   if (!existsSync(entry) || !statSync(entry).isFile()) { report.errors.push(finding("root", "File mancante")); return; }
@@ -70,14 +70,14 @@ function moduleFindings(root: string, entry: string, into: PluginValidateFile[],
 
 export function validatePlugin(target: string, options: { readonly strict?: boolean } = {}): PluginValidateReport {
   const root = resolve(target), manifestPath = join(root, ".claude-plugin/plugin.json");
-  const manifest = existsSync(manifestPath) ? file(".claude-plugin/plugin.json", "plugin") : null;
+  const manifest = existsSync(manifestPath) ? emptyReport(".claude-plugin/plugin.json", "plugin") : null;
   const contents: PluginValidateFile[] = [];
   let plugin: PluginDescriptor | undefined;
   try { plugin = inspectPlugin(root); }
-  catch (error) { (manifest ?? contents[contents.push(file(".", "plugin")) - 1]!).errors.push(finding("root", (error as Error).message)); }
-  if (!manifest && plugin && !plugin.modules?.length && !plugin.skills.length && !plugin.agents.length && !plugin.commands.length) contents.push({ ...file(".", "plugin"), errors: [finding("root", "Nessun plugin in questa cartella")] });
+  catch (error) { (manifest ?? contents[contents.push(emptyReport(".", "plugin")) - 1]!).errors.push(finding("root", (error as Error).message)); }
+  if (!manifest && plugin && !plugin.modules?.length && !plugin.skills.length && !plugin.agents.length && !plugin.commands.length) contents.push({ ...emptyReport(".", "plugin"), errors: [finding("root", "Nessun plugin in questa cartella")] });
   if (plugin) {
-    for (const warning of plugin.warnings) (manifest ?? contents[0] ?? contents[contents.push(file(".", "plugin")) - 1]!).warnings.push(finding("root", warning));
+    for (const warning of plugin.warnings) (manifest ?? contents[0] ?? contents[contents.push(emptyReport(".", "plugin")) - 1]!).warnings.push(finding("root", warning));
     const seen = new Set<string>();
     for (const module of plugin.modules ?? []) moduleFindings(root, module, contents, seen);
     if (plugin.modules?.length) manifest?.notes.push("moduli: " + plugin.modules.map(path => relative(root, path).replaceAll("\\", "/")).join(", "));

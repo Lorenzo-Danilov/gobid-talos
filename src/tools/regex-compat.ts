@@ -79,3 +79,9 @@ export function compileSearchPattern(pattern: string, opts: { readonly ignoreCas
     throw new PatternError((err as Error).message);
   }
 }
+
+export function wholeTextPrefilter(re: RegExp): RegExp | null {
+  if (/\(\?<?[=!]/.test(re.source)) return null;
+  const flags = [...new Set([...re.flags.replace(/[gy]/g, ""), "m"])].sort().join("");
+  try { return new RegExp(re.source, flags); } catch { return null; }
+}

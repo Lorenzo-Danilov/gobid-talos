@@ -9,12 +9,7 @@ import {
   type ContextCandidate,
   type ContextScore,
 } from "./context-candidate.js";
-import {
-  allocateBudget,
-  clampToBudget,
-  estimateTokens,
-  type BudgetPolicy,
-} from "./budget-allocator.js";
+import { allocateBudget, clampToBudget, type BudgetPolicy } from "./budget-allocator.js";
 import {
   assembleLayout,
   layoutOverheadTokens,
@@ -33,6 +28,7 @@ import type { MarketResult } from "./token-market.js";
 import { selectWithMarket } from "./context-market-selection.js";
 import { packRendered, renderControlLane, renderEvidence, renderHandle, HANDLE_GUIDE, remainingTokens, joinBlocks } from "./context-pack-render.js";
 import { capsuleEnabled } from "./context-capsule-store.js";
+import { estimateTokens } from "../core/token-estimate.js";
 
 export { selectWithMarket, type MarketSelection, type MarketSelectionInput } from "./context-market-selection.js";
 

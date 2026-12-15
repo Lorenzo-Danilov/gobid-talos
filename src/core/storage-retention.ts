@@ -67,7 +67,7 @@ function managedStore(store: string, projects: string): boolean {
 
 function ownerOf(name: string): string { return name.split(".")[0] || name; }
 
-function scan(projects: string, exclude?: ReadonlySet<string>): Group[] {
+function scanProjects(projects: string, exclude?: ReadonlySet<string>): Group[] {
   const groups = new Map<string, Group>();
   if (!regularDirectory(projects)) return [];
   for (const project of readdirSync(projects)) {
@@ -217,7 +217,7 @@ export function cleanSessionStorage(env: NodeJS.ProcessEnv, options: {
       try { if (now - JSON.parse(readFileSync(path.state, "utf8")).at < INTERVAL) return null; } catch { }
     }
     const activity = projectActivity(path.projects);
-    const groups = scan(path.projects, options.excludeProjects).sort((a, b) => a.updated - b.updated);
+    const groups = scanProjects(path.projects, options.excludeProjects).sort((a, b) => a.updated - b.updated);
     const leases = readLeases(path.leases, options.dryRun);
     const beforeBytes = groups.reduce((sum, group) => sum + group.bytes, 0);
     let afterBytes = beforeBytes, removedGroups = 0, removedFiles = 0, protectedBytes = 0;

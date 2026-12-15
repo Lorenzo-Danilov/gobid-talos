@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 import { dirname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { processAlive } from "../core/process-alive.js";
 
 
 export interface FileLockOptions {
@@ -46,20 +47,11 @@ function readOwner(lockDir: string): { pid: number; token: string } | undefined 
   }
 }
 
-function pidIsDead(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return errorCode(error) === "ESRCH";
-  }
-}
-
-function isStale(lockDir: string, staleMs: number): boolean {
+function isLockStale(lockDir: string, staleMs: number): boolean {
   try {
     const st = statSync(lockDir);
     const owner = readOwner(lockDir);
-    if (owner && pidIsDead(owner.pid)) return true;
+    if (owner && !processAlive(owner.pid)) return true;
     const age = Date.now() - st.mtimeMs;
     return age > (owner ? staleMs : Math.min(staleMs, OWNERLESS_STALE_MS));
   } catch {
@@ -84,7 +76,7 @@ function stealStale(lockDir: string, staleMs: number): boolean {
     return false;
   }
   try {
-    if (!isStale(lockDir, staleMs)) return false;
+    if (!isLockStale(lockDir, staleMs)) return false;
     const trash = `${lockDir}.stale.${process.pid}.${randomBytes(4).toString("hex")}`;
     try {
       renameSync(lockDir, trash);
@@ -139,7 +131,7 @@ export function acquireLockSync(target: string, opts: FileLockOptions = {}): () 
         }
       };
     }
-    if (isStale(lockDir, staleMs) && stealStale(lockDir, staleMs)) continue;
+    if (isLockStale(lockDir, staleMs) && stealStale(lockDir, staleMs)) continue;
     if (Date.now() >= deadline) {
       throw new Error(`file-lock: timeout acquisendo ${lockDir} (${timeoutMs}ms)`);
     }

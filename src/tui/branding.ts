@@ -5,7 +5,8 @@ import { renderGobidGroupTerminalLogo } from "./logo.js";
 import { renderMarkdown } from "./markdown.js";
 import { tokenAnsi, type ThemeSpec } from "./theme.js";
 import { memoryPalette, type MemoryPalette } from "./memory-palette.js";
-import { fitLine, padLine, plainText, terminalWidth, wrapText as wrapTerminalText } from "./terminal-text.js";
+import { contextInks, type ContextInks } from "./context-palette.js";
+import { fitLine, padLine, plainText, terminalWidth, truncateCells, wrapText as wrapTerminalText, padRight } from "./terminal-text.js";
 import { attachmentColor } from "./attachment-color.js";
 import type { CodePainter, CodeToken } from "./code-highlight.js";
 import { createAttachmentHighlighter } from "./attachment-highlight.js";
@@ -13,6 +14,8 @@ import { IMAGE_REF } from "./attachment-refs.js";
 import { tr } from "./i18n.js";
 import { fileReferenceColor } from "./file-references.js";
 import { buttonFace, buttonPalette } from "./link-button.js";
+import { clamp01 } from "../core/values.js";
+import { fgRgb } from "./rgb.js";
 
 const RESET = "\x1b[0m";
 const QUESTION_PANEL_DARK = "\x1b[48;5;236m";
@@ -86,6 +89,7 @@ export interface TuiTheme {
   readonly bashMode?: (s: string) => string;
   readonly codeBlock?: (s: string) => string;
   readonly memory?: MemoryPalette;
+  readonly contextInks?: ContextInks;
   readonly codeToken?: CodePainter;
 }
 
@@ -114,7 +118,7 @@ export interface StartupRenderOptions {
   readonly compact?: boolean;
 }
 
-function paint(color: TalosColor, s: string): string {
+function paintColor(color: TalosColor, s: string): string {
   return `${ANSI[color]}${s}${RESET}`;
 }
 
@@ -143,16 +147,9 @@ export function frostSilver(t: number): readonly [number, number, number] {
   return [last[1], last[2], last[3]];
 }
 
-export function fgRgb(rgb: readonly [number, number, number]): string {
-  return `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m`;
-}
 
 export function frostPaint(t: number, s: string): string {
   return `${fgRgb(frostSilver(t))}${s}${RESET}`;
-}
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 function effortSegmentPainter(spec?: ThemeSpec): NonNullable<TuiTheme["effortSegment"]> {
@@ -237,19 +234,20 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       bashMode: (s) => wrap(fg("bashMode"), s),
       codeBlock: (s) => filled(bg("rowBg") + fg("mdCodeBlock"), s),
       memory: memoryPalette(spec),
+      contextInks: contextInks(spec),
       codeToken: (kind, s) => kind === "text" ? s : wrap((kind === "keyword" ? "\x1b[1m" : "") + fg(CODE_TOKEN_COLORS[kind]), s),
     };
   }
   return {
     effortSegment: effortSegmentPainter(),
-    markdownHeading: (s) => paint("yellow", s),
-    markdownLink: (s) => paint("cyan", s),
+    markdownHeading: (s) => paintColor("yellow", s),
+    markdownLink: (s) => paintColor("cyan", s),
     fileReference: (s, reference) => fileReferenceColor(reference) + s + RESET,
-    markdownCode: (s) => paint("cyan", s),
+    markdownCode: (s) => paintColor("cyan", s),
     markdownTerm: (s) => `\x1b[38;2;167;189;170m${s}${RESET}`,
     markdownPercent: (s) => `\x1b[38;2;200;189;156m${s}${RESET}`,
-    markdownBullet: (s) => paint("blue", s),
-    accent: (s) => paint(ui.accentColor, s),
+    markdownBullet: (s) => paintColor("blue", s),
+    accent: (s) => paintColor(ui.accentColor, s),
     bold: (s) => `\x1b[1m${s}${RESET}`,
     chatBorder: (s) => `${DARK_SILVER}${s}${RESET}`,
     attachmentRef: (s, reference = s) => `${attachmentColor(reference) ?? ANSI.cyan}${s}${RESET}`,
@@ -266,13 +264,13 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
     diffContext: (s) => `\x1b[48;2;13;16;21m${DARK_SILVER}${s}${RESET}`,
     diffHeader: (s) => `\x1b[48;2;21;25;35m${SILVER}${s}${RESET}`,
     diffRemoved: (s) => `\x1b[48;2;37;19;20m\x1b[38;2;217;140;140m${s}${RESET}`,
-    dim: (s) => paint("dim", s),
+    dim: (s) => paintColor("dim", s),
     frame: (s) => `${SILVER}${s}${RESET}`,
-    green: (s) => paint("green", s),
-    muted: (s) => paint(ui.mutedColor, s),
-    red: (s) => paint("red", s),
+    green: (s) => paintColor("green", s),
+    muted: (s) => paintColor(ui.mutedColor, s),
+    red: (s) => paintColor("red", s),
     silver: (s) => `${SILVER}${s}${RESET}`,
-    yellow: (s) => paint("yellow", s),
+    yellow: (s) => paintColor("yellow", s),
     command: (s) => `\x1b[38;2;85;170;255m${s}${RESET}`,
     danTag: (s) => `\x1b[38;2;169;194;217m${s}${RESET}`,
     danId: (s) => `\x1b[38;2;134;178;198m${s}${RESET}`,
@@ -309,7 +307,7 @@ export function renderStartupLines(
   spec?: ThemeSpec,
 ): readonly string[] {
   const theme = makeTheme(config.ui, spec);
-  const columns = clamp(options.columns ?? 100, 36, 180);
+  const columns = clampRange(options.columns ?? 100, 36, 180);
   const contentWidth = Math.max(30, columns - 2);
   if (options.compact) return [
     fitLine(theme.silver(` ${config.ui.title}`) + theme.muted(` · ${config.model}`), columns - 1),
@@ -318,9 +316,9 @@ export function renderStartupLines(
   const logo = startupLogo(config.ui, columns);
   const logoLines = logo.lines.map((line) => `  ${logo.precolored ? line : theme.accent(line)}`);
   const gap = columns >= 110 ? 6 : 4;
-  const logoWidth = Math.max(0, ...logoLines.map(visibleLength));
+  const logoWidth = Math.max(0, ...logoLines.map(terminalWidth));
   const sideCard = renderStartupCard(config, meta, theme, Math.max(30, contentWidth - logoWidth - gap));
-  const sideWidth = logoWidth + gap + Math.max(0, ...sideCard.map(visibleLength));
+  const sideWidth = logoWidth + gap + Math.max(0, ...sideCard.map(terminalWidth));
   const canUseSideBySide = logoLines.length > 0 && columns >= 82 && sideWidth <= contentWidth;
   const card = canUseSideBySide
     ? sideCard
@@ -516,14 +514,14 @@ export function renderImageArtifact(ref: string, label: string): string {
 
 export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, columns: number): string {
   if (!state.kingdom.castles.length) return "";
-  const width = clamp(columns - 8, 40, 96);
+  const width = clampRange(columns - 8, 40, 96);
   const contentWidth = width - 4;
   const title = " lista attività ";
   const top = theme.chatBorder("  ╭─") + theme.silver(`\x1b[1m${title}${RESET}`) +
-    theme.chatBorder("─".repeat(Math.max(0, contentWidth + 1 - visibleLength(title))) + "╮");
-  const goal = truncate(state.goal ?? "nessun obiettivo", contentWidth - 6);
+    theme.chatBorder("─".repeat(Math.max(0, contentWidth + 1 - terminalWidth(title))) + "╮");
+  const goal = truncateCells(state.goal ?? "nessun obiettivo", contentWidth - 6);
   const line = (text: string, color: (s: string) => string = theme.dark): string =>
-    theme.chatBorder("  │ ") + color(padRight(truncate(text, contentWidth), contentWidth)) + theme.chatBorder(" │");
+    theme.chatBorder("  │ ") + color(padRight(truncateCells(text, contentWidth), contentWidth)) + theme.chatBorder(" │");
   const castles = state.kingdom.castles;
   const totalRooms = castles.reduce((n, c) => n + c.tasks.length, 0);
   const compact = castles.length > 1 || totalRooms > 6;
@@ -536,7 +534,7 @@ export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, 
       const bar = `${done}/${castle.tasks.length} (${pctDone(castle.tasks)}%)${failed ? ` · ${failed} fallit${failed === 1 ? "a" : "e"}` : ""}`;
       const vstatus = castleStatus(castle.tasks);
       const color = vassalStatusColor(vstatus, theme);
-      rows.push(line(`${vassalGlyph(vstatus)} ${castle.slug} · ${truncate(castle.title, contentWidth - 18)}  ${bar}`, color));
+      rows.push(line(`${vassalGlyph(vstatus)} ${castle.slug} · ${truncateCells(castle.title, contentWidth - 18)}  ${bar}`, color));
     } else {
       if ((castle.title || castle.slug) && castles.length > 0) {
         rows.push(line(`◆ ${castle.title || castle.slug}`, theme.silver));
@@ -545,13 +543,13 @@ export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, 
         const color = taskStatusColor(task.status, theme);
         const tok = task.tokens !== undefined ? theme.dark(` ↓${fmtTokShort(task.tokens)}`) : "";
         const content = color(`${statusGlyph(task.status)} \x1b[1m${task.id}\x1b[22m`) +
-          " " + theme.silver(truncate(task.title, contentWidth - 14)) + tok;
+          " " + theme.silver(truncateCells(task.title, contentWidth - 14)) + tok;
         rows.push(theme.chatBorder("  │ ") + padRight(content, contentWidth) + theme.chatBorder(" │"));
         const sub: string[] = [];
         if (task.skills?.length) sub.push(`@skill ${task.skills.join(", ")}`);
         if (task.notes?.length) sub.push(`${task.notes.length} note`);
         if (sub.length) {
-          rows.push(theme.chatBorder("  │ ") + padRight(theme.dark(`   └ ${truncate(sub.join(" · "), contentWidth - 6)}`), contentWidth) + theme.chatBorder(" │"));
+          rows.push(theme.chatBorder("  │ ") + padRight(theme.dark(`   └ ${truncateCells(sub.join(" · "), contentWidth - 6)}`), contentWidth) + theme.chatBorder(" │"));
         }
       }
     }
@@ -571,15 +569,15 @@ export function gobidgroupFooterLine(state: GobidGroupState, theme: TuiTheme, co
   const failed = allTasks.filter((t) => t.status === "failed").length;
   const head = castles.length > 1
     ? `lista attività · ${castles.length} gruppi`
-    : `lista «${truncate(castles[0]?.title ?? "", 28)}»`;
+    : `lista «${truncateCells(castles[0]?.title ?? "", 28)}»`;
   const bits = [`${done}/${allTasks.length} attività (${pctDone(allTasks)}%)`];
   if (running) bits.push(`${running} in corso`);
   if (failed) bits.push(`${failed} fallit${failed === 1 ? "a" : "e"}`);
   const body = `◆ ${head} · ${bits.join(" · ")} · Ctrl+G dettagli`;
-  const summary = theme.silver(`  ${truncate(body, width)}`);
+  const summary = theme.silver(`  ${truncateCells(body, width)}`);
   if (castles.length < 2) return summary;
   const indicators = castles.map((c) => vassalIndicator(c, theme)).join(theme.dark("  "));
-  return `${summary}\n${theme.dark("  ")}${truncate(indicators, width + 32)}`;
+  return `${summary}\n${theme.dark("  ")}${truncateCells(indicators, width + 32)}`;
 }
 
 export function renderGobidGroupNotice(kind: "castle" | "kingdom" | "start" | "done" | "fail", text: string, theme: TuiTheme): string {
@@ -597,7 +595,7 @@ export function renderCastleBorn(
 ): string {
   const isKingdom = opts.kingdomCount > 1;
   const available = Math.max(30, columns - 34);
-  const title = truncate(opts.title || opts.slug, available);
+  const title = truncateCells(opts.title || opts.slug, available);
   const kingdom = isKingdom ? theme.dark(` · ${opts.kingdomCount} gruppi`) : "";
   const slug = opts.slug && opts.slug !== "master" ? theme.dark(` · ${opts.slug}`) : "";
   return "\n  " + theme.accent("◆ ") + theme.silver(`\x1b[1m${title}${RESET}`) +
@@ -633,8 +631,8 @@ export function inputFooterRows(config: PiConfig, meta: InputMeta, theme: TuiThe
 function inputBarLine(theme: TuiTheme, columns: number): string {
   const width = inputWidth(columns);
   const title = " input ";
-  const left = Math.floor(Math.max(0, width - visibleLength(title)) / 2);
-  const right = Math.max(0, width - visibleLength(title) - left);
+  const left = Math.floor(Math.max(0, width - terminalWidth(title)) / 2);
+  const right = Math.max(0, width - terminalWidth(title) - left);
   return theme.chatBorder(`  ${"─".repeat(left)}`) +
     theme.silver(`\x1b[1m${title}${RESET}`) +
     theme.chatBorder("─".repeat(right));
@@ -653,7 +651,7 @@ function inputFooterLine(config: PiConfig, meta: InputMeta, theme: TuiTheme, col
     const cause = meta.cacheHitRate < 0.5 && meta.cacheMissCause ? ` (${meta.cacheMissCause})` : "";
     parts.push(`cache ${Math.round(meta.cacheHitRate * 100)}%${cause}`);
   }
-  return theme.dark(`  ${truncate(parts.join(" · "), width)}`);
+  return theme.dark(`  ${truncateCells(parts.join(" · "), width)}`);
 }
 
 export function renderInputFooter(config: PiConfig, meta: InputMeta, theme: TuiTheme, columns: number): string {
@@ -714,7 +712,7 @@ export function vassalIndicator(
   const color = vassalStatusColor(status, theme);
   const pct = pctDone(castle.tasks);
   const suffix = status === "in_attesa" && pct === 0 ? "" : ` ${pct}%`;
-  return color(`${vassalGlyph(status)} ${truncate(castle.slug, nameWidth)}${suffix}`);
+  return color(`${vassalGlyph(status)} ${truncateCells(castle.slug, nameWidth)}${suffix}`);
 }
 
 export function pctDone(tasks: readonly { readonly status: GobidGroupTaskStatus }[]): number {
@@ -730,7 +728,7 @@ function fmtTokShort(n: number): string {
 }
 
 function inputWidth(columns: number): number {
-  return clamp(columns - 8, 34, 78);
+  return clampRange(columns - 8, 34, 78);
 }
 
 export function osc8(url: string, label: string): string {
@@ -751,7 +749,7 @@ function commandsHint(theme: TuiTheme, width: number): string {
   const key = (s: string): string => theme.silver(`\x1b[1m${s}${RESET}`);
   const full = `${key("Ctrl+R")}${theme.dark(" sub agent  ·  ")}${key("/help")}${theme.dark(" guida")}`;
   const compact = `${key("Ctrl+R")}${theme.dark(" sub agent  ·  ")}${key("/help")}`;
-  return visibleLength(full) <= width ? full : compact;
+  return terminalWidth(full) <= width ? full : compact;
 }
 
 function renderStartupCard(
@@ -771,15 +769,15 @@ function renderStartupCard(
     : [];
   const labelWidth = rows.length ? Math.max(...rows.map(([label]) => label.length)) : 0;
   const out: string[] = [];
-  const brand = theme.silver(`\x1b[1m◆ ${truncate(config.ui.title, Math.max(8, width - 4))}${RESET}`);
+  const brand = theme.silver(`\x1b[1m◆ ${truncateCells(config.ui.title, Math.max(8, width - 4))}${RESET}`);
   const subtitle = config.ui.subtitle
-    ? theme.dark("  ·  ") + theme.dark(`\x1b[3m${truncate(config.ui.subtitle, Math.max(8, width - 2))}\x1b[23m`)
+    ? theme.dark("  ·  ") + theme.dark(`\x1b[3m${truncateCells(config.ui.subtitle, Math.max(8, width - 2))}\x1b[23m`)
     : "";
-  out.push(visibleLength(brand + subtitle) <= width + 6 ? brand + subtitle : brand);
+  out.push(terminalWidth(brand + subtitle) <= width + 6 ? brand + subtitle : brand);
   if (rows.length) {
     out.push("");
     for (const [label, value, emphasis] of rows) {
-      const testo = truncate(value, Math.max(10, width - labelWidth - 4));
+      const testo = truncateCells(value, Math.max(10, width - labelWidth - 4));
       const valore = emphasis ? theme.accent(`\x1b[1m${testo}${RESET}`) : theme.silver(testo);
       out.push(theme.accent("▪ ") + theme.dark(padRight(label, labelWidth)) + "  " + valore);
     }
@@ -796,7 +794,7 @@ function logoSize(columns: number): { readonly columns: number; readonly rows: n
 }
 
 function beside(left: readonly string[], right: readonly string[], gap: number): readonly string[] {
-  const width = Math.max(0, ...left.map(visibleLength));
+  const width = Math.max(0, ...left.map(terminalWidth));
   const rows = Math.max(left.length, right.length);
   const out: string[] = [];
   for (let i = 0; i < rows; i += 1) {
@@ -833,13 +831,7 @@ function compactPath(path: string, max: number): string {
   return compact.length <= max ? compact : `.../${tail}`.slice(0, max);
 }
 
-function truncate(value: string, max: number): string {
-  if (value.length <= max) return value;
-  if (max <= 1) return value.slice(0, max);
-  return `${value.slice(0, max - 1)}…`;
-}
-
-function wrapText(text: string, width: number): readonly string[] {
+function wrapParagraphs(text: string, width: number): readonly string[] {
   return text.split("\n").flatMap((line) => wrapLine(line, width));
 }
 
@@ -847,7 +839,7 @@ function wrapLine(line: string, width: number): readonly string[] {
   if (!line) return [""];
   const out: string[] = [];
   let rest = line;
-  while (visibleLength(rest) > width) {
+  while (terminalWidth(rest) > width) {
     const slice = rest.slice(0, width + 1);
     const breakAt = Math.max(slice.lastIndexOf(" "), slice.lastIndexOf("\t"));
     const cut = breakAt > Math.floor(width * 0.55) ? breakAt : width;
@@ -858,15 +850,6 @@ function wrapLine(line: string, width: number): readonly string[] {
   return out;
 }
 
-function clamp(value: number, min: number, max: number): number {
+function clampRange(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
-}
-
-function padRight(value: string, width: number): string {
-  const pad = width - visibleLength(value);
-  return pad > 0 ? `${value}${" ".repeat(pad)}` : value;
-}
-
-export function visibleLength(value: string): number {
-  return value.replace(/\x1b\[[0-9;]*m/g, "").length;
 }

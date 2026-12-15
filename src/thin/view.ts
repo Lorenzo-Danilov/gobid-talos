@@ -20,7 +20,7 @@ export function firstLine(output: string): string {
 
 type Event = Readonly<Record<string, unknown>> & { readonly type?: unknown };
 
-const record = (value: unknown): Readonly<Record<string, unknown>> =>
+const objectOrEmpty = (value: unknown): Readonly<Record<string, unknown>> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
 export class ThinRenderer {
@@ -55,14 +55,14 @@ export class ThinRenderer {
         return delta;
       }
       case "tool_call": {
-        const call = record(event["call"]);
+        const call = objectOrEmpty(event["call"]);
         const name = String(call["name"] ?? "?");
         this.names.set(String(call["id"] ?? ""), name);
         const indent = event["parentId"] ? "  " : "";
-        return this.line(`${indent}${ANSI.cyan}\u25cf ${name}${ANSI.reset} ${ANSI.dim}${toolSummary(record(call["input"]), columns - name.length - indent.length - 3)}${ANSI.reset}`);
+        return this.line(`${indent}${ANSI.cyan}\u25cf ${name}${ANSI.reset} ${ANSI.dim}${toolSummary(objectOrEmpty(call["input"]), columns - name.length - indent.length - 3)}${ANSI.reset}`);
       }
       case "tool_result": {
-        const result = record(event["result"]);
+        const result = objectOrEmpty(event["result"]);
         const failed = result["isError"] === true;
         const summary = firstLine(String(result["output"] ?? "")) || tr("fatto", "done");
         const indent = event["parentId"] ? "    " : "  ";

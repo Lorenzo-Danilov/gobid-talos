@@ -14,7 +14,7 @@ export function reviewOptions(env: NodeJS.ProcessEnv): ReviewOptions {
   return { enabled, minRooms };
 }
 
-function done(c: GobidGroupCastle): readonly GobidGroupTask[] { return c.tasks.filter((t) => t.status === "completed"); }
+function completedTasks(c: GobidGroupCastle): readonly GobidGroupTask[] { return c.tasks.filter((t) => t.status === "completed"); }
 function open(c: GobidGroupCastle): readonly GobidGroupTask[] { return c.tasks.filter((t) => t.status === "pending" || t.status === "running"); }
 
 export function shouldReview(state: GobidGroupState, minRooms: number): boolean {
@@ -29,7 +29,7 @@ function fmtMs(ms?: number): string {
   if (ms === undefined) return "?";
   return ms < 1000 ? `${ms}ms` : `${Math.round(ms / 1000)}s`;
 }
-function fmtTok(n?: number): string {
+function fmtKiloTok(n?: number): string {
   if (n === undefined) return "?";
   if (n >= 1000) { const v = n / 1000; return `${v >= 10 ? Math.round(v) : v.toFixed(1)}k`; }
   return `${n}`;
@@ -38,14 +38,14 @@ function fmtTok(n?: number): string {
 export function buildRoomMetricsDigest(state: GobidGroupState): string {
   const lines: string[] = [];
   for (const c of state.kingdom.castles) {
-    const d = done(c);
+    const d = completedTasks(c);
     const o = open(c);
     lines.push(`@gruppo[${c.slug}]: titolo="${c.title}", fatte=${d.length}/${c.tasks.length}${c.after ? `, dopo=${c.after}` : ""}`);
     if (c.notes?.length) lines.push(`  note_gruppo: ${c.notes.join(" | ")}`);
     for (const t of d) {
       const note = t.notes?.length ? ` · note: ${t.notes.join(" | ")}` : "";
       const sk = t.skills?.length ? ` · skill: ${t.skills.join(",")}` : "";
-      lines.push(`  fatta ${t.id} "${t.title}" · ↓${fmtTok(t.tokens)} · ${fmtMs(t.ms)}${sk}${note}`);
+      lines.push(`  fatta ${t.id} "${t.title}" · ↓${fmtKiloTok(t.tokens)} · ${fmtMs(t.ms)}${sk}${note}`);
     }
     for (const t of o) {
       const sk = t.skills?.length ? ` · skill: ${t.skills.join(",")}` : "";
@@ -57,7 +57,7 @@ export function buildRoomMetricsDigest(state: GobidGroupState): string {
       const tot = withTok.reduce((s, t) => s + (t.tokens ?? 0), 0);
       const avg = Math.round(tot / withTok.length);
       const top = withTok.reduce((m, t) => ((t.tokens ?? 0) > (m.tokens ?? 0) ? t : m), withTok[0]!);
-      lines.push(`  metriche: totale ↓${fmtTok(tot)}, media ↓${fmtTok(avg)}/attivita, piu' costosa ${top.id} (↓${fmtTok(top.tokens)})`);
+      lines.push(`  metriche: totale ↓${fmtKiloTok(tot)}, media ↓${fmtKiloTok(avg)}/attivita, piu' costosa ${top.id} (↓${fmtKiloTok(top.tokens)})`);
     }
   }
   return lines.join("\n");

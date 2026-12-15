@@ -1,5 +1,5 @@
 import type { TuiTheme } from "./branding.js";
-import { fitLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, terminalWidth, wrapText, hyperlink, spreadRow } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import type { ActivityGroup } from "./activity-screen.js";
 import type { ActivityTask } from "./activity-card.js";
@@ -10,10 +10,6 @@ export interface ActivitySidebarOptions {
   readonly groupToken: (group: ActivityGroup, index: number) => string;
 }
 interface SidebarRow { readonly text: string; readonly highlight?: boolean }
-
-const link = (href: string, text: string) => `\x1b]8;;${href}\x1b\\${text}\x1b]8;;\x1b\\`;
-const spread = (left: string, right: string, width: number) =>
-  left + " ".repeat(Math.max(1, width - terminalWidth(left) - terminalWidth(right))) + right;
 
 function progressBar(done: number, total: number, width: number, t: TuiTheme): string {
   const percent = total ? Math.round(done / total * 100) : 0;
@@ -54,7 +50,7 @@ export function activitySidebarRows(groups: readonly ActivityGroup[], width: num
   const tasks = groups.flatMap(group => group.tasks);
   const done = tasks.filter(task => task.status === "completed").length;
   const rows: SidebarRow[] = [
-    { text: spread(t.bold(t.silver(tr("Attività", "Activities"))), t.accent(`${done}/${tasks.length}`), inner) },
+    { text: spreadRow(t.bold(t.silver(tr("Attività", "Activities"))), t.accent(`${done}/${tasks.length}`), inner) },
     { text: progressBar(done, tasks.length, inner, t) },
   ];
   if (!tasks.length) rows.push({ text: "" }, { text: t.muted(tr("Nessuna attività pianificata", "No planned activities")) });
@@ -69,8 +65,8 @@ export function activitySidebarRows(groups: readonly ActivityGroup[], width: num
     const title = wrapText(oneLine(group.title), titleWidth, true);
     rows.push({ text: "" });
     title.forEach((line, index) => {
-      const head = index ? " ".repeat(marker.length) + t.bold(t.silver(line)) : link(href, t.muted(marker) + t.bold(t.silver(line)));
-      rows.push({ text: !index && !open ? spread(head, t.muted(count), inner) : head });
+      const head = index ? " ".repeat(marker.length) + t.bold(t.silver(line)) : hyperlink(href, t.muted(marker) + t.bold(t.silver(line)));
+      rows.push({ text: !index && !open ? spreadRow(head, t.muted(count), inner) : head });
     });
     if (!open) { rows.push({ text: " ".repeat(marker.length) + progressBar(groupDone, group.tasks.length, Math.max(4, inner - marker.length), t) }); continue; }
     rows.push(...summary(group.tasks, inner, t), { text: "" });

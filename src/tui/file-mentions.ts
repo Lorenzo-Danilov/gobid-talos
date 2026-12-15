@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
+import { insideStrict } from "../core/path-inside.js";
 
 
 const MENTION = /(?<![\p{L}\p{N}_@`])@((?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?[^\s#@`'"<>|;]+)(?:#L?(\d+)(?:-L?(\d+))?)?/gu;
@@ -26,18 +27,13 @@ export function parseFileMentions(text: string): readonly FileMention[] {
   return out;
 }
 
-function inside(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel === "" || (!!rel && !rel.startsWith("..") && !isAbsolute(rel));
-}
-
 function resolveMention(path: string, cwd: string, roots: readonly string[], home: string): string | null {
   const expanded = /^~[\\/]/.test(path) ? resolve(home, path.slice(2)) : resolve(cwd, path);
   if (!existsSync(expanded)) return null;
   let real: string;
   try { real = realpathSync(expanded); } catch { return null; }
   const allowed = [cwd, ...roots].flatMap((root) => { try { return [realpathSync(root)]; } catch { return []; } });
-  if (!allowed.some((root) => inside(root, real))) return null;
+  if (!allowed.some((root) => insideStrict(root, real))) return null;
   try { return statSync(real).isFile() ? real : null; } catch { return null; }
 }
 

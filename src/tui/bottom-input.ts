@@ -31,7 +31,7 @@ import { waitingTip, renderWaitingTip } from "./waiting-tip.js";
 import { stdin, stdout } from "node:process";
 import type { ReviewEntry, ReviewStore } from "./review-store.js";
 import type { TerminalScreen, ScreenPointer } from "./terminal-screen.js";
-import { fitLine, padLine, plainText, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, padLine, plainText, oneLine, terminalWidth, truncateCells, wrapText } from "./terminal-text.js";
 import type { CompactionReason, ContentPart } from "../core/types.js";
 import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import type { QueuePersistence } from "./prompt-queue-store.js";
@@ -75,6 +75,7 @@ export interface BottomInputHandlers {
   readonly taskSidebar?: (width: number, height?: number) => readonly string[] | null;
   readonly onSidebarToggle?: (section: string) => boolean;
   readonly taskSidebarFill?: () => string | undefined;
+  readonly taskSidebarRule?: () => string | undefined;
   readonly createReviewScreen?: (section?: string) => TerminalScreen;
   readonly headerLines?: () => readonly string[];
   readonly startupLines?: () => readonly string[];
@@ -1791,9 +1792,9 @@ export class BottomInput {
       for (let i = headerH; i < H; i++) {
         const left = fitLine(frameRows[i] ?? "", chatW - 1);
         const right = i === headerH ? sidebar[0] ?? "" : sidebar[this.sidebarScroll + i - headerH] ?? "";
-        const fillBg = this.h.taskSidebarFill?.();
+        const fillBg = this.h.taskSidebarFill?.(), rule = this.h.taskSidebarRule?.() || "\x1b[90m";
         const cell = fillBg ? fillBg + " " + right.replace(/\x1b\[0m/g, "\x1b[0m" + fillBg) + " ".repeat(Math.max(0, W - chatW - 3 - terminalWidth(right))) + "\x1b[0m" : " " + right;
-        frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[0m\x1b]8;;\x1b\\\x1b[" + (chatW + 1) + "G\x1b[90m│\x1b[0m" + cell;
+        frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[0m\x1b]8;;\x1b\\\x1b[" + (chatW + 1) + "G" + rule + "│\x1b[0m" + cell;
       }
     }
     const buttons = renderLinkButtons(frameRows, this.linkPointer, this.h.buttonPalette?.());
@@ -1991,11 +1992,11 @@ export class BottomInput {
       lines.push(fitLine(this.h.queueStyle?.heading(label) ?? label, cols - 1));
     }
     const prompt = this.h.promptText(this.modal || this.queueEditor ? "" : this.buffer);
-    const pcols = visibleLength(prompt);
+    const pcols = terminalWidth(prompt);
     const cell = Math.max(8, cols - 3);
     const badge = !this.modal ? (this.h.composerBadge?.() ?? "") : "";
     const badgeSuffix = badge ? box(" │ ") + badge : "";
-    const badgeCols = visibleLength(badgeSuffix);
+    const badgeCols = terminalWidth(badgeSuffix);
     const tw = Math.max(4, cell - pcols - badgeCols);
     if (!this.modal) {
       const badges = this.h.imageBadges?.(this.buffer) ?? [];
@@ -2357,7 +2358,7 @@ export class BottomInput {
         if (last) { this.showQueue(); this.editQueuedMessage(last.id); }
         return;
       }
-      if (k.shift && k.name === "left" && this.questions.count) {
+      if (k.meta && k.name === "up" && this.questions.count && !this.questions.focused) {
         this.questions.open();
         return;
       }
@@ -2487,7 +2488,7 @@ export class BottomInput {
     if (k.ctrl && k.name === "w") return this.edit(() => this.deleteWord());
     if (k.name === "up") return this.onUp();
     if (k.name === "down") return this.onDown();
-    if (s && !k.ctrl && !k.meta && !isControl(s)) {
+    if (s && !k.ctrl && !k.meta && !isControlChar(s)) {
       return this.edit(() => {
         const clean = s.replace(/[\r\n]+/g, " ");
         this.buffer = this.buffer.slice(0, this.cursor) + clean + this.buffer.slice(this.cursor);
@@ -3307,16 +3308,12 @@ function fmtElapsed(seconds: number): string {
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-function isControl(s: string): boolean {
+function isControlChar(s: string): boolean {
   return s.length === 1 && s.charCodeAt(0) < 0x20;
 }
 
 function padEnd(value: string, width: number): string {
-  return value + " ".repeat(Math.max(0, width - visibleLength(value)));
-}
-
-function visibleLength(value: string): number {
-  return terminalWidth(value);
+  return value + " ".repeat(Math.max(0, width - terminalWidth(value)));
 }
 
 export function clipVisible(s: string, max: number): string {
@@ -3343,14 +3340,8 @@ export function clipVisible(s: string, max: number): string {
   return out;
 }
 
-function truncate(value: string, max: number): string {
-  if (max <= 0) return "";
-  if (visibleLength(value) <= max) return value;
-  return value.slice(0, max - 1) + "…";
-}
-
 function scrollHint(line: string, hint: string, width: number): string {
-  const room = width - visibleLength(line) - hint.length - 2;
+  const room = width - terminalWidth(line) - hint.length - 2;
   if (room < 1) return line;
   return line + " ".repeat(room) + hint;
 }

@@ -9,7 +9,7 @@ const HANGING = /^(\s*(?:[│┃|▌]\s+)*(?:[•◦▪‣·*+-]\s+|\d{1,3}[.)]\
 const TABLE_COLUMN = /^(\s*\S.*\S {3,})\S/;
 const RULE = /^[\s─━═]*[─━═][\s─━═]*$/;
 
-function tokens(value: string): Token[] {
+function reflowTokens(value: string): Token[] {
   const out: Token[] = [];
   const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   for (const part of value.split(ESCAPE)) {
@@ -49,11 +49,11 @@ export function reflowStyledLine(value: string, width: number): readonly string[
   const limit = Math.max(1, width);
   if (terminalWidth(value) <= limit) return [value];
   const plain = plainText(value);
-  if (terminalWidth(plain.trimEnd()) <= limit) return [withoutTrailingSpace(tokens(value)).map(token => token.text).join("")];
+  if (terminalWidth(plain.trimEnd()) <= limit) return [withoutTrailingSpace(reflowTokens(value)).map(token => token.text).join("")];
   if (RULE.test(plain)) return [fitLine(value, limit, false)];
   const indent = " ".repeat(hangingIndent(plain, limit));
   if (limit - indent.length < 8) return wrapStyledLine(value, limit);
-  const list = withoutTrailingSpace(tokens(value)), rows: string[] = [];
+  const list = withoutTrailingSpace(reflowTokens(value)), rows: string[] = [];
   let start = 0, prefix = "";
   while (start < list.length) {
     let used = prefix ? indent.length : 0, index = start, lastSpace = -1;

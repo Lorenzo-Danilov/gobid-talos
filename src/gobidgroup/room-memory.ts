@@ -19,12 +19,15 @@ import { appendSessionRecords, migrateLegacyFile, parseJsonLines, readSessionRec
 import {
   RoomGraph,
   clusterByAffinity,
-  clusterLabel,
+  roomClusterLabel,
   roomEdges,
   topTerms,
   type RoomEdge,
   type RoomNeighbor,
 } from "./room-graph.js";
+import { distinctNonEmpty } from "../core/values.js";
+import { sanitizedLine, sanitizedQuote, baseName } from "../core/text.js";
+import { flattenMessage } from "../core/message-text.js";
 
 
 export interface RoomAttachment {
@@ -100,7 +103,7 @@ export class RoomMemory {
       for (const line of readFileSync(this.file, "utf8").split("\n")) {
         if (!line.trim()) continue;
         try {
-          out.push(normalize(JSON.parse(line) as Partial<RoomRecord>));
+          out.push(normalizeRoom(JSON.parse(line) as Partial<RoomRecord>));
         } catch {
         }
       }
@@ -110,7 +113,7 @@ export class RoomMemory {
       for (const row of mergeRoomRows(this.log.path)) {
         for (const raw of row.records) {
           try {
-            const record = normalize(raw);
+            const record = normalizeRoom(raw);
             const at = index.get(record.room);
             if (at === undefined) { index.set(record.room, out.length); out.push(record); }
             else if (row.type === "rooms") out[at] = record;
@@ -307,7 +310,7 @@ export class RoomMemory {
   }
 
   search(query: string, limit = 5): readonly RoomSearchHit[] {
-    const qTokens = unique(tokenize(query));
+    const qTokens = distinctNonEmpty(tokenize(query));
     if (!qTokens.length) {
       return this.frontier().slice(-limit).reverse().map((record) => ({ record, score: 0 }));
     }
@@ -384,7 +387,7 @@ export class RoomMemory {
     const rows = front
       .map((r, i) => {
         const marker = i === last ? "   <- TURNO PIU' RECENTE" : "";
-        return `${i + 1}. @${levelLabel(r.level)}[${r.room}]: "${escapeValue(r.title)}" · termini=${r.terms.slice(0, 8).join(",")}${r.attachments?.length ? ` · allegati=${r.attachments.length}; recall rooms=["${r.room}"] attachments=true` : ''}${marker}`;
+        return `${i + 1}. @${levelLabel(r.level)}[${r.room}]: "${sanitizedQuote(r.title)}" · termini=${r.terms.slice(0, 8).join(",")}${r.attachments?.length ? ` · allegati=${r.attachments.length}; recall rooms=["${r.room}"] attachments=true` : ''}${marker}`;
       })
       .join("\n");
     return `ATTIVITA_ARCHIVIATE (ordine cronologico: prima le piu' vecchie, ultima la piu' recente)
@@ -437,21 +440,21 @@ function roomEvent(type: "room.closed" | "rollup.created", record: RoomRecord, c
 export function formatRoomRecord(room: string, messages: readonly Message[], createdAt: number): RoomRecord {
   const media = messages.filter(message => message.role === 'user').flatMap(message => message.content.filter((part): part is ImagePart => part.type === 'image')).filter(validImage).slice(0, 8);
   const attachments = media.map(image => ({ id: attachmentId(image), mime: image.mime, bytes: Math.floor(image.data.length * 0.75), ...(image.source ? {source: image.source} : {}) }));
-  const output = lastAssistantText(messages);
+  const output = lastAssistantReply(messages);
   const title = describedTitle(roomTitle(messages), output);
   const tools = collectToolCalls(messages);
   const files = collectFiles(messages);
-  const terms = cleanTerms([
+  const terms = cleanRoomTerms([
     ...tokenize(title).slice(0, 6),
     ...tools.map((t) => t.name),
     ...files.map((f) => baseName(f)),
   ]).slice(0, 12);
 
   const def = [
-    `@goal[${room}]: "${escapeValue(title)}"`,
-    ...attachments.map(att => `@attachment[${att.id}]: ${att.mime}, source=${escapeValue(att.source || 'immagine')}; recall rooms=["${room}"] attachments=true`),
-    ...tools.slice(0, 12).map((t, i) => `@tool[${room}.${i + 1}]: ${t.name}(${escapeValue(t.arg)}) -> ${escapeValue(t.result)}`),
-    ...files.slice(0, 12).map((f, i) => `@file[${room}.${i + 1}]: ${escapeValue(f)}`),
+    `@goal[${room}]: "${sanitizedQuote(title)}"`,
+    ...attachments.map(att => `@attachment[${att.id}]: ${att.mime}, source=${sanitizedQuote(att.source || 'immagine')}; recall rooms=["${room}"] attachments=true`),
+    ...tools.slice(0, 12).map((t, i) => `@tool[${room}.${i + 1}]: ${t.name}(${sanitizedQuote(t.arg)}) -> ${sanitizedQuote(t.result)}`),
+    ...files.slice(0, 12).map((f, i) => `@file[${room}.${i + 1}]: ${sanitizedQuote(f)}`),
   ].join("\n");
 
   const rel = tools.length
@@ -469,7 +472,7 @@ ${def}
 RELAZIONI
 ${rel}
 
-OUTPUT: ${escapeValue(output) || "(nessun output testuale)"}`);
+OUTPUT: ${sanitizedQuote(output) || "(nessun output testuale)"}`);
 
   const record: RoomRecord = { room, level: 0, title, terms, body, children: [], parent: null, createdAt, edges, ...(attachments.length ? { attachments } : {}) };
   if (media.length) pendingMedia.set(record, media);
@@ -486,12 +489,12 @@ export function formatRollupRecord(
   const childLabel = levelLabel(level - 1);
   const childCountLabel = level === 1 ? "attivita" : level === 2 ? "gruppi" : "liste";
   const recurring = topTerms(children, 16);
-  const terms = cleanTerms(recurring.length ? recurring : children.flatMap((c) => c.terms)).slice(0, 16);
+  const terms = cleanRoomTerms(recurring.length ? recurring : children.flatMap((c) => c.terms)).slice(0, 16);
   const title = children.length > 1
-    ? `${clusterLabel(children)} · ${children.length} ${childCountLabel}`.slice(0, 160)
-    : oneLine(children[0]?.title ?? "").slice(0, 120);
+    ? `${roomClusterLabel(children)} · ${children.length} ${childCountLabel}`.slice(0, 160)
+    : sanitizedLine(children[0]?.title ?? "").slice(0, 120);
   const rows = children
-    .map((c) => `@${childLabel}[${c.room}]: "${escapeValue(c.title)}" · termini=${c.terms.slice(0, 8).join(",")}`)
+    .map((c) => `@${childLabel}[${c.room}]: "${sanitizedQuote(c.title)}" · termini=${c.terms.slice(0, 8).join(",")}`)
     .join("\n");
   const body = clampBody(`RIEPILOGO_${label.toUpperCase()} ${id}
 Elementi archiviati: ${children.length}. Per il dettaglio
@@ -542,7 +545,7 @@ function numberedIndex(terms: readonly string[]): string {
   return terms.map((t, i) => `${i + 1} = ${t}`).join("\n");
 }
 
-function normalize(raw: Partial<RoomRecord>): RoomRecord {
+function normalizeRoom(raw: Partial<RoomRecord>): RoomRecord {
   const body = currentMemoryLabels(raw.body ?? "");
   const title = raw.title ?? "";
   return {
@@ -581,7 +584,7 @@ function isRoomEdge(value: unknown): value is RoomEdge {
 
 function describedTitle(title: string, output: string): string {
   if (title.split(/\s+/).filter(Boolean).length > 2 || title.includes(": ")) return title;
-  const first = (oneLine(output).replace(/[*`_#]/g, "").split(/(?<=[.!?:])\s/)[0] ?? "").replace(/[.:]$/, "").trim();
+  const first = (sanitizedLine(output).replace(/[*`_#]/g, "").split(/(?<=[.!?:])\s/)[0] ?? "").replace(/[.:]$/, "").trim();
   if (!first || first === title || first.startsWith("(nessun output")) return title;
   return `${title}: ${first}`.slice(0, 160);
 }
@@ -593,14 +596,14 @@ export function roomDisplayTitle(record: Pick<RoomRecord, "title" | "body" | "le
 
 function roomTitle(messages: readonly Message[]): string {
   const firstUser = messages.find((m) => m.role === "user");
-  const text = firstUser ? messageText(firstUser) : "";
+  const text = firstUser ? flattenMessage(firstUser, " ") : "";
   const objective = /OBIETTIVO_(?:ATTIVITA|CASTELLO)\s*\n([\s\S]*)$/.exec(text);
-  if (objective?.[1]?.trim()) return oneLine(objective[1]).slice(0, 160);
+  if (objective?.[1]?.trim()) return sanitizedLine(objective[1]).slice(0, 160);
   const input = /INPUT_UTENTE\n([\s\S]*)$/.exec(text);
-  if (input?.[1]?.trim()) return oneLine(input[1]).slice(0, 160);
+  if (input?.[1]?.trim()) return sanitizedLine(input[1]).slice(0, 160);
   const goal = /GOAL:\s*(.+)/.exec(text);
-  if (goal?.[1]) return oneLine(goal[1]).slice(0, 160);
-  return oneLine(text).slice(0, 160) || "attivita";
+  if (goal?.[1]) return sanitizedLine(goal[1]).slice(0, 160);
+  return sanitizedLine(text).slice(0, 160) || "attivita";
 }
 
 interface ToolUse {
@@ -619,7 +622,7 @@ function collectToolCalls(messages: readonly Message[]): readonly ToolUse[] {
       }
       if (part.type === "tool_result") {
         const call = calls.get(part.callId);
-        if (call) out.push({ name: call.name, arg: call.arg, result: firstLine(part.output).slice(0, 100) });
+        if (call) out.push({ name: call.name, arg: call.arg, result: leadingLine(part.output).slice(0, 100) });
       }
     }
   }
@@ -642,12 +645,12 @@ function collectFiles(messages: readonly Message[]): readonly string[] {
   return [...files];
 }
 
-function lastAssistantText(messages: readonly Message[]): string {
+function lastAssistantReply(messages: readonly Message[]): string {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
     if (m?.role === "assistant") {
       const text = m.content.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join(" ");
-      if (text.trim()) return oneLine(text).slice(0, 400);
+      if (text.trim()) return sanitizedLine(text).slice(0, 400);
     }
   }
   return "";
@@ -665,23 +668,7 @@ function firstArg(input: Readonly<Record<string, unknown>>): string {
 }
 
 
-function messageText(message: Message): string {
-  return message.content
-    .map((part) => {
-      if (part.type === "text") return part.text;
-      if (part.type === "tool_call") return `${part.name} ${JSON.stringify(part.input)}`;
-      if (part.type === "image") return `[immagine ${part.mime}]`;
-      if (part.type === "attachment") return `[${part.kind} ${part.mime} ${part.filename??""}]`;
-      return part.output;
-    })
-    .join("\n");
-}
-
-function unique(values: readonly string[]): string[] {
-  return [...new Set(values.filter(Boolean))];
-}
-
-function cleanTerms(values: readonly string[]): string[] {
+function cleanRoomTerms(values: readonly string[]): string[] {
   return [...new Set(
     values
       .map((t) => t.trim().toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ""))
@@ -689,21 +676,8 @@ function cleanTerms(values: readonly string[]): string[] {
   )];
 }
 
-function baseName(p: string): string {
-  const parts = p.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? p;
-}
-
-function firstLine(s: string): string {
+function leadingLine(s: string): string {
   return (s.split("\n")[0] ?? "").trim();
-}
-
-function oneLine(value: string): string {
-  return sanitizeText(value).replace(/\s+/g, " ").trim();
-}
-
-function escapeValue(value: string): string {
-  return oneLine(value).replace(/"/g, "'");
 }
 
 function clampBody(s: string): string {

@@ -1,6 +1,7 @@
 import type { ContextScore } from "./context-candidate.js";
-import { estimateTokens } from "./budget-allocator.js";
 import type { LintReport } from "./context-lint.js";
+import { estimateTokens } from "../core/token-estimate.js";
+import { round3 } from "../core/values.js";
 
 export interface ContextMetrics {
   readonly contextUtility: number;
@@ -37,16 +38,16 @@ export function computeContextMetrics(input: MetricsInput): ContextMetrics {
   const useful = high + mid;
 
   const packTokens = estimateTokens(input.pack);
-  const contextUtility = packTokens ? round((useful / packTokens) * 1000) : 0;
+  const contextUtility = packTokens ? round3((useful / packTokens) * 1000) : 0;
 
   const included = admitted;
   const stale = included.filter((s) => s.candidate.status !== "active" || s.candidate.supersededBy).length;
-  const staleMemoryRate = included.length ? round(stale / included.length) : 0;
+  const staleMemoryRate = included.length ? round3(stale / included.length) : 0;
 
   const evidenceCount = input.evidenceIds
     ? admitted.filter((score) => input.evidenceIds?.has(score.candidate.id)).length
     : high;
-  const evidenceCoverage = admitted.length ? round(evidenceCount / admitted.length) : 0;
+  const evidenceCoverage = admitted.length ? round3(evidenceCount / admitted.length) : 0;
 
   const decisionConsistency = !included.some(
     (s) => s.candidate.kind === "decision" && (s.candidate.status !== "active" || s.candidate.supersededBy),
@@ -70,8 +71,4 @@ export function formatContextMetrics(m: ContextMetrics): string {
     `@metrica[decision_consistency]: ${m.decisionConsistency}`,
     `@counts: total=${m.counts.total}, high=${m.counts.high}, mid=${m.counts.mid}, low=${m.counts.low}, stale=${m.counts.stale}, pack_tokens=${m.counts.packTokens}`,
   ].join("\n");
-}
-
-function round(v: number): number {
-  return Math.round(v * 1000) / 1000;
 }

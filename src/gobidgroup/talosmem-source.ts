@@ -60,11 +60,11 @@ export class FileSource implements KeySource {
 
   constructor(private readonly fd: number, offset: number, private readonly budget: number) {
     const head = Buffer.alloc(8);
-    read(fd, head, offset);
+    readFully(fd, head, offset);
     const count = head.readUInt32LE(0);
     let at = offset + 8;
     for (let i = 0; i < count; i++) {
-      read(fd, head, at);
+      readFully(fd, head, at);
       const length = head.readUInt32LE(0);
       this.starts.push(at + 8);
       this.lengths.push(length);
@@ -79,14 +79,14 @@ export class FileSource implements KeySource {
 
   whole(i: number): Buffer {
     const out = Buffer.allocUnsafeSlow(this.lengths[i]!);
-    read(this.fd, out, this.starts[i]!);
+    readFully(this.fd, out, this.starts[i]!);
     this.wholeBytes += out.length;
     return out;
   }
 
   json<T>(i: number): T {
     const out = Buffer.allocUnsafeSlow(this.lengths[i]!);
-    read(this.fd, out, this.starts[i]!);
+    readFully(this.fd, out, this.starts[i]!);
     this.wholeBytes += out.length;
     return JSON.parse(out.toString("utf8")) as T;
   }
@@ -131,7 +131,7 @@ export class FileSource implements KeySource {
     if (hit) { this.pages.delete(key); this.pages.set(key, hit); return hit; }
     const size = Math.min(PAGE, this.lengths[i]! - p * PAGE);
     const page = Buffer.allocUnsafeSlow(size);
-    read(this.fd, page, this.starts[i]! + p * PAGE);
+    readFully(this.fd, page, this.starts[i]! + p * PAGE);
     this.pages.set(key, page);
     this.cached += size;
     for (const [old, buffer] of this.pages) {
@@ -143,7 +143,7 @@ export class FileSource implements KeySource {
   }
 }
 
-function read(fd: number, into: Buffer, position: number): void {
+function readFully(fd: number, into: Buffer, position: number): void {
   let done = 0;
   while (done < into.length) {
     const n = readSync(fd, into, done, into.length - done, position + done);

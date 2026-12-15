@@ -6,7 +6,7 @@ import { modelEfforts } from "../providers/model-effort.js";
 import { cachedModelCatalog } from "../providers/models-dev.js";
 import { createJevClient, type JevClient, type JevOutcome } from "./jev.js";
 import { decideRoute, prepareRoutes } from "./route.js";
-import { admits, decideFocus, FOCUS_ABSTAIN_LIMIT, focusGuidance, isAbstention, type FocusId, type StepRecord } from "./focus.js";
+import { admits, decideFocus, FOCUS_ABSTAIN_LIMIT, focusGuidance, isAbstention, type FocusId, type FocusStepRecord } from "./focus.js";
 import { COMPUTER_USE_CONSENT } from "../tools/capabilities.js";
 import { decideGate, gatedConfirm, type GateDecision } from "./gate.js";
 import { createReceiptLog } from "./receipts.js";
@@ -97,7 +97,7 @@ export async function runFusionTurn(
   }
 
   if (fusion.focus) {
-    const history: StepRecord[] = [];
+    const history: FocusStepRecord[] = [];
     let current: FocusId | null = null;
     let calls = 0;
     let abstained = 0;

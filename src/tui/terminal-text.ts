@@ -66,6 +66,25 @@ export function fitLine(value: string, width: number, ellipsis = true): string {
   return out + (ellipsis ? "…" : "") + "\x1b[0m\x1b]8;;\x1b\\";
 }
 
+export function truncateCells(value: string, max: number): string {
+  const limit = Math.floor(max);
+  if (limit <= 0) return "";
+  if (!exceedsTerminalWidth(value, limit)) return value;
+  const room = limit > 1 ? limit - 1 : limit;
+  let used = 0;
+  let out = "";
+  outer: for (const part of value.split(new RegExp(`(${ansi.source})`, "g"))) {
+    if (part.startsWith("\x1b")) { out += part; continue; }
+    for (const { segment } of graphemes.segment(part)) {
+      const size = cellWidth(segment);
+      if (used + size > room) break outer;
+      out += segment;
+      used += size;
+    }
+  }
+  return limit > 1 ? out + "…" : out;
+}
+
 export function padLine(value: string, width: number): string {
   const fitted = fitLine(value, width);
   return fitted + " ".repeat(Math.max(0, width - terminalWidth(fitted)));
@@ -126,4 +145,20 @@ export function wrapText(value: string, width: number, wordWrap = false, maxLine
 
 export function oneLine(value: string): string {
   return plainText(value).replace(/\s+/g, " ").trim();
+}
+
+export function printableText(value: unknown): string {
+  return typeof value === "string" ? plainText(value).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "") : "";
+}
+
+export const flatPlain = (value: string) => plainText(value).replace(/\s+/g, " ").trim();
+
+export const hyperlink = (href: string, text: string) => `\x1b]8;;${href}\x1b\\${text}\x1b]8;;\x1b\\`;
+
+export const spreadRow = (left: string, right: string, width: number) =>
+  left + " ".repeat(Math.max(1, width - terminalWidth(left) - terminalWidth(right))) + right;
+
+export function padRight(value: string, width: number): string {
+  const pad = width - terminalWidth(value);
+  return pad > 0 ? `${value}${" ".repeat(pad)}` : value;
 }

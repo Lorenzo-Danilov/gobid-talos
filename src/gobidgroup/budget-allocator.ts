@@ -1,3 +1,4 @@
+import { estimateTokens } from "../core/token-estimate.js";
 export type ContextZone =
   | "system"
   | "mission"
@@ -63,10 +64,6 @@ export function allocateBudget(input: AllocateInput): BudgetAllocation {
     tail: share(policy.tail),
     user: userTokens,
   };
-}
-
-export function estimateTokens(text: string): number {
-  return Math.max(0, Math.ceil(text.length / 4));
 }
 
 export function clampToBudget(text: string, maxTokens: number): string {

@@ -15,6 +15,7 @@ import { structuredHttpRequest } from "./http-request.js";
 import { hookEnvironmentFile, readPlainHookEnvironment, resetCwdHookEnvironment } from "../hooks/environment.js";
 import { sandboxPolicy } from "../core/sandbox.js";
 import { suggestPromptTool } from "./suggest-prompt.js";
+import { sessionActionsTool } from "./session-actions-tool.js";
 import { processStopTool } from "./process-stop.js";
 import { processMonitorTool } from "./process-monitor.js";
 import { findPromptMemories, readPromptMemories } from "../core/prompt-memories.js";
@@ -31,7 +32,8 @@ import { formatSessionHits, searchSessions } from "../gobidgroup/session-search.
 import { goalHistory } from "../gobidgroup/context-fabric.js";
 import { formatUserProfile, forgetUserFact, readUserProfile, rememberUserFact } from "../gobidgroup/user-profile.js";
 import { formatQueue, WorkQueue } from "../gobidgroup/work-queue.js";
-import { listMemoryScopes, MemoryStore, type MemoryDomain, type MemoryEvent } from "../gobidgroup/memory-store.js";
+import { listMemoryScopes, type MemoryDomain, type MemoryEvent } from "../gobidgroup/memory-store.js";
+import { openScopeRecall, type ScopeRecall } from "../gobidgroup/memory-search-view.js";
 import { RoomMemory } from "../gobidgroup/room-memory.js";
 import { DecisionStore, decisionToRoomRecord } from "../gobidgroup/decision-promotion.js";
 import { ContractStore, contractToRoomRecord } from "../gobidgroup/contract-memory.js";
@@ -48,7 +50,7 @@ import { kingdomBus } from "../gobidgroup/kingdom-bus.js";
 import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
 import { knowledgeBase } from "../gobidgroup/competitor-knowledge.js";
 import { renderArchitectureMap, scanArchitectureMap } from "../gobidgroup/architecture-map.js";
-import { compileSearchPattern } from "./regex-compat.js";
+import { compileSearchPattern, wholeTextPrefilter } from "./regex-compat.js";
 import { toolInputSchema } from "../mcp/protocol.js";
 import { LEGACY_DISCOVERY_TOOL_NAMES, toolInventory, toolListTool } from "./discovery.js";
 import { BUILTIN_CAPABILITIES, BUILTIN_CONTINUATIONS } from "./capabilities.js";
@@ -61,12 +63,18 @@ import { askUserTool } from "./ask-user.js";
 import { memoryTools } from "./memory-tools.js";
 import { createCodeMapTool } from "./code-map-tool.js";
 import { createCodeSearchTool, createMermaidRenderTool } from "./code-search-tool.js";
+import { listDirectory } from "./code-search.js";
+import { readSearchText, type SearchText } from "./search-cache.js";
+import { endsMidCharacter, recordWindowCheckpoint, windowCheckpoint } from "./read-window-index.js";
 import { toolSpaceTools } from "./tool-space-tools.js";
 import { skillCreateTool } from "./skill-tools.js";
 export { askUserTool } from "./ask-user.js";
 import { freshGroupSlug, hasTaskEvidence, isCastleDone, isConcreteTaskEvidence, planBlockers, sameCastlePlan, taskTitles } from "../gobidgroup/plan-progress.js";
 import { fileActor, formatFileConflicts, type FileLease, type FilePresence } from "../core/file-coordination.js";
 import { isNoMatchExit } from "./search-exit.js";
+import { sleepUnlessAborted } from "../core/abortable-sleep.js";
+import { planScope } from "./team-input.js";
+import { toolFailure } from "./tool-result.js";
 
 function detectBashShell(): string | undefined {
   if (process.platform !== "win32") return undefined;
@@ -99,7 +107,7 @@ function extraRoots(): readonly string[] {
     .map((r) => resolve(r));
 }
 
-async function canonicalPath(abs: string, seenLinks = new Set<string>()): Promise<string> {
+async function resolveRealPath(abs: string, seenLinks = new Set<string>()): Promise<string> {
   let cursor = resolve(abs);
   const missing: string[] = [];
   for (;;) {
@@ -119,7 +127,7 @@ async function canonicalPath(abs: string, seenLinks = new Set<string>()): Promis
       if (seenLinks.has(cursor)) throw new Error(`ciclo di symlink nel percorso: ${cursor}`);
       seenLinks.add(cursor);
       const target = await readlink(cursor);
-      return canonicalPath(resolve(dirname(cursor), target, ...missing.reverse()), seenLinks);
+      return resolveRealPath(resolve(dirname(cursor), target, ...missing.reverse()), seenLinks);
     }
     const existing = await realpath(cursor);
     return resolve(existing, ...missing.reverse());
@@ -140,12 +148,12 @@ export async function safePath(cwd: string, raw: string, fsRoots?: readonly stri
   const perTurn = fsRoots !== undefined;
   const confined = perTurn || process.env["TALOS_CONFINE_FS"] === "1";
   if (!confined && !policy) return abs;
-  const target = await canonicalPath(abs);
+  const target = await resolveRealPath(abs);
   if (target !== abs) policy?.access?.(target, mode);
   if (!confined) return target;
 
   const rawRoots = perTurn ? [cwd, ...fsRoots] : [cwd, ...extraRoots()];
-  const roots = await Promise.all(rawRoots.map((root) => canonicalPath(resolve(cwd, normalizeFsPath(expandHomePath(root))))));
+  const roots = await Promise.all(rawRoots.map((root) => resolveRealPath(resolve(cwd, normalizeFsPath(expandHomePath(root))))));
   if (roots.some((root) => isWithin(root, target))) return policy ? target : abs;
 
   const hint = perTurn
@@ -171,9 +179,6 @@ export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" |
   }
 }
 
-function toolError(output: string): ToolHandlerOutput {
-  return { output, isError: true };
-}
 
 type SecretView = Pick<ToolContext, "filePolicy" | "env"> | undefined;
 
@@ -189,10 +194,20 @@ function agentView(ctx: SecretView, abs: string, text: string): string {
   return secretMaskingOn(ctx) && containsSecret(text) ? redactSecrets(text) : text;
 }
 
+function searchView(ctx: SecretView, abs: string, entry: SearchText & { readonly text: string }): string {
+  const kind = secretKindFor(ctx, abs);
+  if (kind) return maskSecretFile(kind, entry.text);
+  if (!secretMaskingOn(ctx)) return entry.text;
+  entry.secret ??= containsSecret(entry.text);
+  if (!entry.secret) return entry.text;
+  entry.masked ??= redactSecrets(entry.text);
+  return entry.masked;
+}
+
 const SECRET_NOTE = "\n[valori mascherati da Talos: si vede se una chiave c'e' e la sua forma, mai il valore]";
 
 const MAX_OUTPUT = 30_000;
-function clamp(s: string): string {
+function capOutput(s: string): string {
   return s.length > MAX_OUTPUT ? s.slice(0, MAX_OUTPUT) + "\n...[troncato]" : s;
 }
 
@@ -242,13 +257,13 @@ export const bashTool: Tool = {
   handler: async (input, ctx) => {
     ctx.signal.throwIfAborted();
     const command = String(input["command"] ?? "").trim();
-    if (!command) return toolError(missingParamError("command", input, '{"command":"npm test"}'));
+    if (!command) return toolFailure(missingParamError("command", input, '{"command":"npm test"}'));
     const shell = String(input["shell"] ?? "auto");
     if (!["auto", "bash", "powershell", "cmd", "sh"].includes(shell) || shell === "cmd" && process.platform !== "win32") {
-      return toolError("shell non disponibile o non valida: scegli auto, bash, powershell, sh (cmd solo su Windows)");
+      return toolFailure("shell non disponibile o non valida: scegli auto, bash, powershell, sh (cmd solo su Windows)");
     }
     if (ctx.kingdom && !ctx.kingdom.isolated && mutatesGit(command)) {
-      return toolError(
+      return toolFailure(
         "BLOCCATO mentre lavori in squadra (working dir condivisa): niente git che modifica (add/commit/push/" +
         "pull/merge/rebase/reset/checkout/switch/restore/stash/clean/rm). I collaboratori condividono la " +
         "stessa working dir e si sovrascriverebbero a vicenda. Modifica SOLO i file del tuo incarico: le " +
@@ -257,10 +272,10 @@ export const bashTool: Tool = {
       );
     }
     const requestedBackground = input["background_timeout_seconds"] ?? Number((ctx.env ?? process.env)["TALOS_BACKGROUND_TIMEOUT_SECONDS"] ?? DEFAULT_BACKGROUND_TIMEOUT_MS / 1000);
-    if (typeof requestedBackground !== "number" || !Number.isFinite(requestedBackground) || requestedBackground < 0 || requestedBackground * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolError("background_timeout_seconds deve essere tra 0 e 86400");
+    if (typeof requestedBackground !== "number" || !Number.isFinite(requestedBackground) || requestedBackground < 0 || requestedBackground * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolFailure("background_timeout_seconds deve essere tra 0 e 86400");
     const ok = await ctx.confirm(input["unsandboxed"] === true ? "sandbox_escape" : "bash", command + (input["vault_env"] ? "\nVault: " + Object.entries(input["vault_env"] as object).map(([key,name])=>`${key} ← ${String(name)}`).join(", ") : ""));
     ctx.signal.throwIfAborted();
-    if (!ok) return toolError("comando rifiutato dall'utente");
+    if (!ok) return toolFailure("comando rifiutato dall'utente");
     const requestedTimeout = Number(input["timeout_seconds"]);
     const timeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0
       ? Math.min(3_600_000, Math.max(1_000, Math.round(requestedTimeout * 1000)))
@@ -343,7 +358,7 @@ async function runBashSpawn(
       sandbox.cleanup();
       discardCwdFile(tracked.file);
       mgr.finishTask(task.id, "failed");
-      resolvePromise(toolError(spawnFailure(error, shell)));
+      resolvePromise(toolFailure(spawnFailure(error, shell)));
       return;
     }
     mgr.setChild(task.id, child, process.platform !== "win32", tree);
@@ -375,7 +390,7 @@ async function runBashSpawn(
       settled = true;
       cleanup();
       mgr.clearForeground(task.id);
-      resolvePromise(options.structured ? { output: msg, ...(isError ? { isError: true } : {}), structuredContent: { stdout: capturedOut, stderr: capturedErr, exitCode: completedCode, signal: completedSignal, truncated: captureTruncated, taskId: task.id, status: mgr.get(task.id)?.status ?? "unknown" } } : isError ? toolError(msg) : msg);
+      resolvePromise(options.structured ? { output: msg, ...(isError ? { isError: true } : {}), structuredContent: { stdout: capturedOut, stderr: capturedErr, exitCode: completedCode, signal: completedSignal, truncated: captureTruncated, taskId: task.id, status: mgr.get(task.id)?.status ?? "unknown" } } : isError ? toolFailure(msg) : msg);
     };
 
     child.stdout?.setEncoding("utf8");
@@ -502,13 +517,13 @@ export const bashOutputTool: Tool = {
       return list.map((t) => `${t.id} [${t.status}] ${t.command}`).join("\n");
     }
     const t = mgr.get(id);
-    if (!t) return toolError(`task non trovato: ${id}`);
-    if (ctx.sessionId && t.sessionId && t.sessionId !== ctx.sessionId) return toolError("task non trovato in questa sessione");
+    if (!t) return toolFailure(`task non trovato: ${id}`);
+    if (ctx.sessionId && t.sessionId && t.sessionId !== ctx.sessionId) return toolFailure("task non trovato in questa sessione");
     if (input["background_timeout_seconds"] !== undefined) {
       const value = input["background_timeout_seconds"];
-      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolError("Limite background non valido");
-      if (!await ctx.confirm("bash_output", `Imposta il limite di ${id} a ${value ? `${value}s totali dal passaggio in background` : "nessun limite"}`, ctx.signal) || ctx.signal.aborted) return toolError("Modifica del limite non autorizzata");
-      if (!mgr.setBackgroundTimeout(id, value * 1000)) return toolError("Il limite si modifica solo su task in background ancora attivi");
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolFailure("Limite background non valido");
+      if (!await ctx.confirm("bash_output", `Imposta il limite di ${id} a ${value ? `${value}s totali dal passaggio in background` : "nessun limite"}`, ctx.signal) || ctx.signal.aborted) return toolFailure("Modifica del limite non autorizzata");
+      if (!mgr.setBackgroundTimeout(id, value * 1000)) return toolFailure("Il limite si modifica solo su task in background ancora attivi");
     }
     if (input["kill"] === true) return processStopTool.handler({ id }, ctx);
     let capped = 0;
@@ -526,9 +541,9 @@ export const bashOutputTool: Tool = {
     const reason = t.terminationReason === "timeout" ? `\nInterrotto per limite di tempo ${t.timeoutPhase === "background" ? `in background (${(t.backgroundTimeoutMs ?? 0) / 1000}s)` : "in primo piano"}.` : t.terminationReason === "user" ? "\nInterrotto su richiesta dell'utente." : "";
     const limit = t.detached ? `\nLimite background: ${t.backgroundTimeoutMs ? `${t.backgroundTimeoutMs / 1000}s` : "nessuno"}${t.deadlineAt && t.status === "running" ? ` · scade ${new Date(t.deadlineAt).toISOString()}` : ""}` : "";
     const head = `${t.id} [${t.status}${t.exitCode != null ? ` · uscita ${t.exitCode}` : ""}] ${t.command}${reason}${limit}`;
-    const output = `${head}\n${clamp(t.output) || "(nessun output)"}${still}`;
+    const output = `${head}\n${capOutput(t.output) || "(nessun output)"}${still}`;
     if (t.status !== "running") mgr.acknowledgeCompletion(t.id);
-    return t.status === "failed" || t.status === "killed" ? toolError(output) : output;
+    return t.status === "failed" || t.status === "killed" ? toolFailure(output) : output;
   },
 };
 
@@ -551,7 +566,6 @@ async function leggiFinestra(
   const inizio = Math.max(0, offset - 1);
   const quante = limit > 0 ? limit : READ_RIGHE_DEFAULT_GRANDI;
   const fine = inizio + quante;
-  const decoder = new TextDecoder("utf-8");
   const finestra: string[] = [];
   let resto = "";
   let riga = 0;
@@ -560,12 +574,21 @@ async function leggiFinestra(
   let completa = false;
   const fh = await open(abs, "r");
   try {
+    const info = await fh.stat();
+    const ripresa = windowCheckpoint(abs, info, inizio);
+    if (ripresa) ({ bytes: letti, lines: riga, rest: resto } = ripresa);
+    const decoder = new TextDecoder("utf-8", ripresa ? { ignoreBOM: true } : {});
     const buffer = Buffer.alloc(READ_CHUNK_BYTES);
     let fiato = Date.now();
+    let carattereSospeso = false;
     while (!completa) {
+      if (letti > 0 && letti % READ_CHUNK_BYTES === 0 && !carattereSospeso) {
+        recordWindowCheckpoint(abs, info, { bytes: letti, lines: riga, rest: resto });
+      }
       const { bytesRead } = await fh.read(buffer, 0, READ_CHUNK_BYTES, letti);
       if (bytesRead <= 0) break;
       letti += bytesRead;
+      carattereSospeso = endsMidCharacter(buffer.subarray(0, bytesRead));
       const testo = resto + decoder.decode(buffer.subarray(0, bytesRead), { stream: true });
       if (testo.includes("\u0000")) throw new Error(binaryReadError(rel, abs));
       const pezzi = testo.split("\n");
@@ -624,7 +647,7 @@ export const readTool: Tool = {
   handler: async (input, ctx) => {
     try {
       const rel = String(input["path"] ?? "").trim();
-      if (!rel) return toolError("errore: campo 'path' mancante o vuoto");
+      if (!rel) return toolFailure("errore: campo 'path' mancante o vuoto");
       const abs = await safeToolPath(ctx, rel);
       const conflicts = ctx.fileCoordination?.hub.observe(abs, ctx.fileCoordination.actor) ?? [];
       if (conflicts.length) {
@@ -645,16 +668,16 @@ export const readTool: Tool = {
         : "";
       const mime = IMAGE_MIME[extname(abs).toLowerCase()];
       if (input["structured"] === true && input["as"] === "bytes") {
-        if (taglia > READ_FINESTRA_BYTES || secretKindFor(ctx, abs)) return toolError("Lettura binaria oltre il limite o di un file di segreti non consentita");
+        if (taglia > READ_FINESTRA_BYTES || secretKindFor(ctx, abs)) return toolFailure("Lettura binaria oltre il limite o di un file di segreti non consentita");
         const target=await realpath(abs);
         await safeToolPath(ctx, target);
-        if(secretKindFor(ctx,target))return toolError('Lettura binaria di un file di segreti non consentita');
+        if(secretKindFor(ctx,target))return toolFailure('Lettura binaria di un file di segreti non consentita');
         return { output: "Byte del file", structuredContent: { base64: (await readBoundedBinary(target,READ_FINESTRA_BYTES,ctx.signal)).toString("base64") } };
       }
-      if (input["structured"] === true && (mime || taglia > READ_FINESTRA_BYTES)) return toolError("Lettura strutturata disponibile solo per file di testo entro il limite integrale");
+      if (input["structured"] === true && (mime || taglia > READ_FINESTRA_BYTES)) return toolFailure("Lettura strutturata disponibile solo per file di testo entro il limite integrale");
       if (mime) {
         if (taglia > MAX_READ_IMAGE_BYTES) {
-          return toolError(`errore lettura: immagine troppo grande (${(taglia / 1024 / 1024).toFixed(1)} MB, massimo ${MAX_READ_IMAGE_BYTES / 1024 / 1024} MB)`);
+          return toolFailure(`errore lettura: immagine troppo grande (${(taglia / 1024 / 1024).toFixed(1)} MB, massimo ${MAX_READ_IMAGE_BYTES / 1024 / 1024} MB)`);
         }
         const bytes = await readFile(abs);
         if (ctx.sessionId && imageReadDedupeEnabled(ctx.env ?? process.env)
@@ -664,10 +687,10 @@ export const readTool: Tool = {
           media: [{ type: "image", data, mime, source: abs }] };
       }
       const segreto = secretKindFor(ctx, abs);
-      if (segreto && taglia > READ_FINESTRA_BYTES) return toolError(`errore lettura: ${rel} e' un file di segreti troppo grande per essere mostrato mascherato`);
+      if (segreto && taglia > READ_FINESTRA_BYTES) return toolFailure(`errore lettura: ${rel} e' un file di segreti troppo grande per essere mostrato mascherato`);
       if (taglia > READ_FINESTRA_BYTES) return await leggiFinestra(abs, rel, taglia, offset, limit, ctx, budget) + notaPresenza;
       const full = agentView(ctx, abs, await readFile(abs, "utf8"));
-      if (full.includes("\0")) return toolError(`errore lettura: ${binaryReadError(rel, abs)}`);
+      if (full.includes("\0")) return toolFailure(`errore lettura: ${binaryReadError(rel, abs)}`);
       if (input["structured"] === true) {
         return { output: full + notaPresenza, structuredContent: { text: full } };
       }
@@ -678,7 +701,7 @@ export const readTool: Tool = {
       const note = readRangeNote(start, fitted.lines.length, lines.length, limit || undefined, fitted, allowLarge);
       return fitted.lines.join("\n") + note + (segreto ? SECRET_NOTE : "") + notaPresenza;
     } catch (err) {
-      return toolError(`errore lettura: ${(err as Error).message}`);
+      return toolFailure(`errore lettura: ${(err as Error).message}`);
     }
   },
 };
@@ -782,14 +805,14 @@ export const writeTool: Tool = {
       ctx.signal.throwIfAborted();
       const rel = String(input["path"] ?? "").trim();
       if (!rel) {
-        return toolError("errore: campo 'path' mancante o vuoto. Se stavi scrivendo un file grande, " +
+        return toolFailure("errore: campo 'path' mancante o vuoto. Se stavi scrivendo un file grande, " +
           "l'input potrebbe essere stato TRONCATO dal limite di output: riscrivilo in piu' chiamate " +
           "write_file piu' corte (la prima crea, le successive con append=true).");
       }
       const fromVault = input["vault_env"] !== undefined;
-      if (fromVault && (input["content"] !== undefined || input["append"] === true || secretFileKind(rel) !== "env")) return toolError("vault_env richiede un file .env, senza content e senza append.");
+      if (fromVault && (input["content"] !== undefined || input["append"] === true || secretFileKind(rel) !== "env")) return toolFailure("vault_env richiede un file .env, senza content e senza append.");
       if (!fromVault && (input["content"] === undefined || input["content"] === null)) {
-        return toolError("errore: campo 'content' mancante (passa il contenuto del file)");
+        return toolFailure("errore: campo 'content' mancante (passa il contenuto del file)");
       }
       const abs = await safeToolPath(ctx, rel, "write");
       ctx.signal.throwIfAborted();
@@ -801,7 +824,7 @@ export const writeTool: Tool = {
         ctx.signal.throwIfAborted();
         const ok = await ctx.confirm("write_file", `${append ? "append " : ""}${rel}`);
         ctx.signal.throwIfAborted();
-        if (!ok) return toolError("scrittura rifiutata dall'utente");
+        if (!ok) return toolFailure("scrittura rifiutata dall'utente");
         await safeToolPath(ctx, rel, "write");
         const conflict = validateFileWrite(ctx, lease);
         if (conflict) return { output: conflict, isError: true };
@@ -828,7 +851,7 @@ export const writeTool: Tool = {
         await releaseFileWrite(ctx, lease);
       }
     } catch (err) {
-      return toolError(`errore scrittura: ${(err as Error).message}`);
+      return toolFailure(`errore scrittura: ${(err as Error).message}`);
     }
   },
 };
@@ -969,12 +992,12 @@ export const editTool: Tool = {
     try {
       const rel = String(input["path"] ?? "").trim();
       ctx.signal.throwIfAborted();
-      if (!rel) return toolError("errore: campo 'path' mancante o vuoto");
+      if (!rel) return toolFailure("errore: campo 'path' mancante o vuoto");
       const edits = Array.isArray(input["edits"]) && input["edits"].length
         ? (input["edits"] as readonly unknown[]).map((item) => (item && typeof item === "object" ? item : {}) as Record<string, unknown>)
         : [{ old_string: input["old_string"], new_string: input["new_string"] }];
       if (edits.some((item) => item["old_string"] == null || item["new_string"] == null)) {
-        return toolError("errore: old_string e new_string sono obbligatorie (anche in ogni elemento di edits)");
+        return toolFailure("errore: old_string e new_string sono obbligatorie (anche in ogni elemento di edits)");
       }
       const abs = await safeToolPath(ctx, rel, "write");
       ctx.signal.throwIfAborted();
@@ -982,12 +1005,12 @@ export const editTool: Tool = {
       if (typeof lease === "string" && lease) return { output: lease, isError: true };
       try {
       const segreto = secretKindFor(ctx, abs);
-      if (segreto && !await ctx.confirm("edit_file", rel)) return toolError("modifica rifiutata dall'utente");
+      if (segreto && !await ctx.confirm("edit_file", rel)) return toolFailure("modifica rifiutata dall'utente");
       ctx.signal.throwIfAborted();
       const pulite = edits.map((item) => ({ old: senzaByteNul(String(item["old_string"])), next: senzaByteNul(String(item["new_string"])) }));
       const cur = await readFile(abs, "utf8");
       if (cur.includes("\u0000")) {
-        return toolError("errore: il file contiene byte NUL (binario o corrotto): edit_file lavora solo su testo. "
+        return toolFailure("errore: il file contiene byte NUL (binario o corrotto): edit_file lavora solo su testo. "
           + "Risana il file rimuovendo i NUL (o riscrivilo con write_file).");
       }
       let result = cur;
@@ -996,7 +1019,7 @@ export const editTool: Tool = {
         const match = findEditMatch(result, old.testo, next.testo);
         if (typeof match === "string") {
           const reason = segreto ? "errore: old_string non applicabile a questo file di segreti (i valori non sono leggibili: per cambiare un valore che non conosci chiedi all'utente)" : match;
-          return toolError(pulite.length > 1 ? `edits[${index}]: ${reason}` : reason);
+          return toolFailure(pulite.length > 1 ? `edits[${index}]: ${reason}` : reason);
         }
         result = match.result;
         vie.push(match.via);
@@ -1004,7 +1027,7 @@ export const editTool: Tool = {
       ctx.signal.throwIfAborted();
       const ok = segreto ? true : await ctx.confirm("edit_file", rel);
       ctx.signal.throwIfAborted();
-      if (!ok) return toolError("modifica rifiutata dall'utente");
+      if (!ok) return toolFailure("modifica rifiutata dall'utente");
       await safeToolPath(ctx, rel, "write");
       const conflict = validateFileWrite(ctx, lease);
       if (conflict) return { output: conflict, isError: true };
@@ -1022,7 +1045,7 @@ export const editTool: Tool = {
         await releaseFileWrite(ctx, lease);
       }
     } catch (err) {
-      return toolError(`errore modifica: ${(err as Error).message}`);
+      return toolFailure(`errore modifica: ${(err as Error).message}`);
     }
   },
 };
@@ -1064,7 +1087,7 @@ export const lsTool: Tool = {
       const visible = ctx.filePolicy?.visible;
       if (input["structured"] === true) {
         const selected = names.filter(entry => !visible || visible(join(abs, entry.name))).sort((a, b) => a.name.localeCompare(b.name));
-        if (selected.length > 10000) return toolError("Directory troppo grande per l’elenco strutturato");
+        if (selected.length > 10000) return toolFailure("Directory troppo grande per l’elenco strutturato");
         const details: { name: string; kind: string; size: number; isLink: boolean }[] = [];
         for (let index = 0; index < selected.length; index += 32) {
           ctx.signal.throwIfAborted();
@@ -1079,7 +1102,7 @@ export const lsTool: Tool = {
         .map((entry) => entry.isDirectory() ? `${entry.name}/` : entry.name);
       return entries.length ? paginate(entries.sort().join("\n"), `directory ${rel}`, ctx) : "(vuota)";
     } catch (err) {
-      return toolError(`errore list: ${(err as Error).message}`);
+      return toolFailure(`errore list: ${(err as Error).message}`);
     }
   },
 };
@@ -1116,22 +1139,19 @@ export const recallTool: Tool = {
       const query = typeof input["query"] === "string" ? input["query"].trim() : "";
       if (!query) return "Specifica query per cercare i riferimenti collegati.";
       const context = { sessionDir: ctx.sessionDir, sessionId: ctx.sessionId ?? ctx.roomStoreId!, memoryDir: ctx.memoryDir, roomStoreId: ctx.roomStoreId };
-      if (Array.isArray(input["references"])) return paginate(readPromptMemories(context, query, input["references"].map(String)), "memoria", ctx);
+      if (Array.isArray(input["references"])) return paginate(await readPromptMemories(context, query, input["references"].map(String)), "memoria", ctx);
       return JSON.stringify(findPromptMemories(context, query));
     }
     const scope = ctx.roomStoreId ?? (ctx.sessionId as string);
     const mem = RoomMemory.open(ctx.sessionDir, scope);
-    const eventStore = MemoryStore.open(ctx.sessionDir, scope);
     const domains = recallDomains(input["domains"]);
     const wantsRooms = domains.length === 0 || domains.includes("rooms");
     const eventDomains = recallEventDomains(domains);
     const mode = recallMode(input["mode"]);
     const projectScopes = listMemoryScopes(ctx.sessionDir, { excludeScope: scope, limit: 6 });
-    const eventStores: readonly ScopedMemoryStore[] = [
-      { scopeId: scope, store: eventStore },
-      ...projectScopes.map((scopeId) => ({ scopeId, store: MemoryStore.open(ctx.sessionDir as string, scopeId) })),
-    ];
-    const eventCount = eventStores.reduce((sum, s) => sum + s.store.count(), 0);
+    const eventStores: readonly ScopedMemoryStore[] = [scope, ...projectScopes]
+      .map((scopeId) => ({ scopeId, recall: openScopeRecall(ctx.sessionDir as string, scopeId) }));
+    const eventCount = eventStores.reduce((sum, s) => sum + s.recall.count(), 0);
     if (!mem.count() && !eventCount) return "nessuna memoria archiviata finora";
 
     const rooms = Array.isArray(input["rooms"]) ? (input["rooms"] as unknown[]).map(String) : [];
@@ -1162,7 +1182,7 @@ export const recallTool: Tool = {
       if (wantsRooms && mem.count()) blocks.push(mem.indexBlock());
       const events = recentMemoryEvents(eventStores, eventDomains, limit);
       if (events.length) blocks.push(formatMemoryEvents(events, mode));
-      return clamp(blocks.filter(Boolean).join("\n\n---\n\n") || "nessuna memoria archiviata");
+      return capOutput(blocks.filter(Boolean).join("\n\n---\n\n") || "nessuna memoria archiviata");
     }
     const chunks: string[] = [];
     if (wantsRooms && mem.count()) {
@@ -1222,7 +1242,7 @@ const DEFAULT_EVENT_DOMAINS: readonly MemoryDomain[] = ["plan", "vision", "notes
 
 interface ScopedMemoryStore {
   readonly scopeId: string;
-  readonly store: MemoryStore;
+  readonly recall: ScopeRecall;
 }
 
 interface ScopedMemoryHit {
@@ -1246,20 +1266,22 @@ function recallMode(value: unknown): "summary" | "full" | "evidence" {
 }
 
 function recentMemoryEvents(stores: readonly ScopedMemoryStore[], domains: readonly MemoryDomain[], limit: number): readonly ScopedMemoryHit[] {
-  const pool = stores.flatMap(({ scopeId, store }) => {
-    const events = domains.length
-      ? domains.flatMap((domain) => [...store.query({ domain })])
-      : [...store.all()];
-    return events.map((event) => ({ scopeId, event, score: 0 }));
-  });
-  return pool.sort((a, b) => b.event.createdAt - a.event.createdAt || b.event.id.localeCompare(a.event.id)).slice(0, Math.max(1, limit));
+  const pool = stores.flatMap((scoped) => scoped.recall.recent(domains).map((doc) => ({ scoped, doc })));
+  const top = pool.sort((a, b) => b.doc.createdAt - a.doc.createdAt || b.doc.id.localeCompare(a.doc.id)).slice(0, Math.max(1, limit));
+  const loaded = new Map<ScopedMemoryStore, Map<number, MemoryEvent>>();
+  for (const scoped of new Set(top.map((item) => item.scoped))) {
+    const docs = top.filter((item) => item.scoped === scoped).map((item) => item.doc.doc);
+    const events = scoped.recall.load(docs);
+    loaded.set(scoped, new Map(docs.map((doc, i) => [doc, events[i]!] as const)));
+  }
+  return top.map((item) => ({ scopeId: item.scoped.scopeId, event: loaded.get(item.scoped)!.get(item.doc.doc)!, score: 0 }));
 }
 
 function searchMemoryEvents(stores: readonly ScopedMemoryStore[], query: string, domains: readonly MemoryDomain[], limit: number): readonly ScopedMemoryHit[] {
-  const hits = stores.flatMap(({ scopeId, store }) => {
+  const hits = stores.flatMap(({ scopeId, recall }) => {
     const scoped = domains.length
-      ? domains.flatMap((domain) => [...store.search(query, { domain, limit })])
-      : [...store.search(query, { limit })];
+      ? domains.flatMap((domain) => [...recall.search(query, domain, limit)])
+      : [...recall.search(query, undefined, limit)];
     return scoped.map((hit) => ({ scopeId, event: hit.event, score: hit.score }));
   });
   const seen = new Set<string>();
@@ -1305,22 +1327,22 @@ export const imageGenerateTool: Tool = {
   handler: async (input, ctx) => {
     ctx.signal.throwIfAborted();
     const prompt = String(input["prompt"] ?? "");
-    if (!prompt) return toolError("errore: prompt vuoto");
+    if (!prompt) return toolFailure("errore: prompt vuoto");
     const env = process.env;
     const key = String(env["TALOS_OPENAI_API_KEY"] ?? env["OPENAI_API_KEY"] ?? "").trim();
-    if (!key) return toolError("errore: nessuna chiave (imposta OPENAI_API_KEY o TALOS_OPENAI_API_KEY)");
+    if (!key) return toolFailure("errore: nessuna chiave (imposta OPENAI_API_KEY o TALOS_OPENAI_API_KEY)");
 
     const rel = String(input["path"] ?? `generated-${Date.now()}.png`);
     let abs: string;
     try {
       abs = await safeToolPath(ctx, rel, "write");
     } catch (err) {
-      return toolError(`errore percorso: ${(err as Error).message}`);
+      return toolFailure(`errore percorso: ${(err as Error).message}`);
     }
     ctx.signal.throwIfAborted();
     const ok = await ctx.confirm("image_generate", `${prompt} -> ${rel}`);
     ctx.signal.throwIfAborted();
-    if (!ok) return toolError("generazione rifiutata dall'utente");
+    if (!ok) return toolFailure("generazione rifiutata dall'utente");
 
     const baseUrl = String(env["TALOS_IMAGE_BASE_URL"] ?? "https://api.openai.com/v1").replace(/\/$/, "");
     const model = String(env["TALOS_IMAGE_MODEL"] ?? "gpt-image-1");
@@ -1332,25 +1354,25 @@ export const imageGenerateTool: Tool = {
         headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
         body: JSON.stringify({ model, prompt, size, n: 1 }),
       });
-      if (!res.ok) return toolError(`errore generazione (${res.status}): ${clamp(await res.text().catch(() => res.statusText))}`);
+      if (!res.ok) return toolFailure(`errore generazione (${res.status}): ${capOutput(await res.text().catch(() => res.statusText))}`);
       ctx.signal.throwIfAborted();
       const json = (await res.json()) as { data?: { b64_json?: string; url?: string }[] };
       ctx.signal.throwIfAborted();
       const item = json.data?.[0];
-      if (!item) return toolError("errore: risposta senza immagine");
+      if (!item) return toolFailure("errore: risposta senza immagine");
       const bytes = item.b64_json
         ? Buffer.from(item.b64_json, "base64")
         : item.url
           ? Buffer.from(await (await fetch(item.url, { signal: ctx.signal })).arrayBuffer())
           : null;
-      if (!bytes) return toolError("errore: nessun dato immagine");
+      if (!bytes) return toolFailure("errore: nessun dato immagine");
       ctx.signal.throwIfAborted();
       await mkdir(dirname(abs), { recursive: true });
       ctx.signal.throwIfAborted();
       await writeFile(abs, bytes);
       return `immagine generata: ${rel} (${bytes.length} byte). Mostrala con ![${prompt.slice(0, 40)}](${rel})`;
     } catch (err) {
-      return toolError(`errore generazione: ${(err as Error).message}`);
+      return toolFailure(`errore generazione: ${(err as Error).message}`);
     }
   },
 };
@@ -1422,16 +1444,16 @@ export const webFetchTool: Tool = {
   },
   handler: async (input, ctx) => {
     const url = String(input["url"] ?? "").trim();
-    if (!/^https?:\/\//i.test(url)) return toolError("errore: URL non valido (richiesto http/https)");
-    if (input["structured"] !== true && ["method", "headers", "body", "timeout_ms", "auth", "socketPath"].some(key => input[key] !== undefined)) return toolError("Le opzioni HTTP richiedono structured=true");
-    if (input["structured"] === true && (input["prompt"] !== undefined || input["full"] !== undefined)) return toolError("prompt e full valgono solo senza structured");
-    if (input["prompt"] !== undefined && (typeof input["prompt"] !== "string" || !input["prompt"].trim() || input["prompt"].length > 4000)) return toolError("prompt deve essere un testo fra 1 e 4000 caratteri");
-    if (input["full"] !== undefined && typeof input["full"] !== "boolean") return toolError("full deve essere booleano");
+    if (!/^https?:\/\//i.test(url)) return toolFailure("errore: URL non valido (richiesto http/https)");
+    if (input["structured"] !== true && ["method", "headers", "body", "timeout_ms", "auth", "socketPath"].some(key => input[key] !== undefined)) return toolFailure("Le opzioni HTTP richiedono structured=true");
+    if (input["structured"] === true && (input["prompt"] !== undefined || input["full"] !== undefined)) return toolFailure("prompt e full valgono solo senza structured");
+    if (input["prompt"] !== undefined && (typeof input["prompt"] !== "string" || !input["prompt"].trim() || input["prompt"].length > 4000)) return toolFailure("prompt deve essere un testo fra 1 e 4000 caratteri");
+    if (input["full"] !== undefined && typeof input["full"] !== "boolean") return toolFailure("full deve essere booleano");
     const maxChars = typeof input["max_chars"] === "number" && input["max_chars"]! > 0
       ? (input["max_chars"] as number) : 0;
     const maxResponseBytes=input.max_response_bytes??2097152;
-    if(!Number.isSafeInteger(maxResponseBytes)||Number(maxResponseBytes)<1024||Number(maxResponseBytes)>8388608)return toolError("max_response_bytes deve essere un intero fra 1024 e 8388608");
-    if(input.max_chars!==undefined&&(!Number.isSafeInteger(input.max_chars)||Number(input.max_chars)<1||Number(input.max_chars)>8388608))return toolError("max_chars deve essere un intero fra 1 e 8388608");
+    if(!Number.isSafeInteger(maxResponseBytes)||Number(maxResponseBytes)<1024||Number(maxResponseBytes)>8388608)return toolFailure("max_response_bytes deve essere un intero fra 1024 e 8388608");
+    if(input.max_chars!==undefined&&(!Number.isSafeInteger(input.max_chars)||Number(input.max_chars)<1||Number(input.max_chars)>8388608))return toolFailure("max_chars deve essere un intero fra 1 e 8388608");
     const timeoutMs = Number(process.env["TALOS_FETCH_TIMEOUT"]) || 20_000;
     const cacheTtl = Number(process.env["TALOS_FETCH_CACHE_MS"] ?? 900_000);
     try {
@@ -1447,7 +1469,7 @@ export const webFetchTool: Tool = {
           "user-agent": "Mozilla/5.0 (compatible; GobidGroupTalos/1.0; +https://gobidgroup.com)",
           accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         } }, ctx, undefined, Number(maxResponseBytes));
-        if (!result.ok) return toolError(`errore http ${result.status} ${result.statusText} su ${url}`);
+        if (!result.ok) return toolFailure(`errore http ${result.status} ${result.statusText} su ${url}`);
         const contentType = String(result.headers["content-type"] ?? "").toLowerCase();
         page = { at: Date.now(), body: result.text, contentType, bytes: Buffer.byteLength(result.text) };
         if (cacheTtl > 0 && sameUrl(result.url, url)) rememberPage(url, result.text, contentType);
@@ -1466,8 +1488,8 @@ export const webFetchTool: Tool = {
       return `# ${url}\n${notes.length ? `[${notes.join(" · ")}]\n` : ""}${paginate(capped, url, ctx) || "(pagina vuota)"}`;
     } catch (err) {
       const e = err as Error;
-      if (ctx.signal.aborted || e.name === "TimeoutError" || e.name === "AbortError" || /timed out|aborted|timeout/i.test(e.message)) return toolError(`errore: timeout/interruzione scaricando ${url}`);
-      return toolError(e.message==="Risposta troppo grande"?`errore fetch: risposta oltre il limite di download (${maxResponseBytes} byte). Aumenta max_response_bytes fino a 8388608; max_chars limita soltanto il testo restituito.`:`errore fetch: ${e.message}`)
+      if (ctx.signal.aborted || e.name === "TimeoutError" || e.name === "AbortError" || /timed out|aborted|timeout/i.test(e.message)) return toolFailure(`errore: timeout/interruzione scaricando ${url}`);
+      return toolFailure(e.message==="Risposta troppo grande"?`errore fetch: risposta oltre il limite di download (${maxResponseBytes} byte). Aumenta max_response_bytes fino a 8388608; max_chars limita soltanto il testo restituito.`:`errore fetch: ${e.message}`)
     }
   },
 };
@@ -1514,20 +1536,16 @@ async function walkFiles(root: string, maxVisit: number, onFile: (abs: string) =
   while (stack.length) {
     if (Date.now() - fiato > BREATH_EVERY_MS) { fiato = Date.now(); await respiro(); }
     const dir = stack.pop() as string;
-    let entries: import("node:fs").Dirent[];
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
+    const entries = listDirectory(dir);
+    if (!entries) continue;
     for (const e of entries) {
       if (visited >= maxVisit) return visited;
       const full = join(dir, e.name);
       if (visible && !visible(full)) continue;
-      if (e.isDirectory()) {
+      if (e.directory) {
         if (SEARCH_IGNORE.has(e.name) || e.name.startsWith(".")) continue;
         stack.push(full);
-      } else if (e.isFile()) {
+      } else if (e.file) {
         visited += 1;
         if (onFile(full) === false) return visited;
       }
@@ -1664,11 +1682,12 @@ export const grepTool: Tool = {
       const compiled = compileSearchPattern(pattern, { ignoreCase: tolerant.ignoreCase });
       re = compiled.regex;
       patternNotes = [...patternNotes, ...compiled.notes];
-    } catch (err) { return toolError(`errore regex: ${(err as Error).message}`); }
+    } catch (err) { return toolFailure(`errore regex: ${(err as Error).message}`); }
     let root: string;
     try { root = await safeToolPath(ctx, tolerant.path); } catch (err) { return `errore percorso: ${(err as Error).message}`; }
     const limit = typeof input["limit"] === "number" && input["limit"]! > 0 ? (input["limit"] as number) : 80;
     const fileGlob = typeof input["glob"] === "string" && input["glob"] ? globToRegExp(input["glob"] as string) : null;
+    const prefilter = wholeTextPrefilter(re);
     const budget = typeof input["max_ms"] === "number" && input["max_ms"]! > 0
       ? Math.min(input["max_ms"] as number, 120_000)
       : GREP_BUDGET_MS;
@@ -1682,9 +1701,10 @@ export const grepTool: Tool = {
         ctx.filePolicy?.access?.(abs, "read");
         const st = await stat(abs);
         if (st.size > 2_000_000) return;
-        const raw = await readFile(abs, "utf8");
-        if (raw.includes("\u0000")) return;
-        const text = agentView(ctx, abs, raw);
+        const cached = await readSearchText(abs, st);
+        if (cached.text === null) return;
+        const text = searchView(ctx, abs, cached as SearchText & { readonly text: string });
+        if (prefilter && !prefilter.test(text)) return;
         const rel = relForward(ctx.cwd, abs);
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i += 1) {
@@ -1747,10 +1767,6 @@ export const grepTool: Tool = {
 function truncateLine(s: string, max: number): string {
   const t = s.trim();
   return t.length > max ? t.slice(0, max) + "…" : t;
-}
-
-function planScope(ctx: ToolContext): string | undefined {
-  return ctx.planStoreId ?? ctx.roomStoreId ?? ctx.sessionId;
 }
 
 export const gobidgroupPlanTool: Tool = {
@@ -1932,16 +1948,6 @@ function clampNum(v: unknown, def: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.floor(n)));
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = (): void => { cleanup(); reject(new Error("interrotto")); };
-    const cleanup = (): void => { clearTimeout(t); signal.removeEventListener("abort", onAbort); };
-    if (signal.aborted) return reject(new Error("interrotto"));
-    const t = setTimeout(() => { cleanup(); resolve(); }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 function runExitCode(command: string, ctx: ToolContext): Promise<number> {
   ctx.signal.throwIfAborted();
   const { shell, args } = resolveShell(command);
@@ -1971,16 +1977,16 @@ export const waitTool: Tool = {
     },
   },
   handler: async (input, ctx) => {
-    if (ctx.signal.aborted) return toolError("attesa interrotta");
+    if (ctx.signal.aborted) return toolFailure("attesa interrotta");
     const until = typeof input["until"] === "string" ? (input["until"] as string).trim() : "";
     if (!until) {
       const secs = clampNum(input["seconds"], 5, 1, 600);
-      try { await sleep(secs * 1000, ctx.signal); return `atteso ${secs}s`; }
-      catch { return toolError("attesa interrotta"); }
+      try { await sleepUnlessAborted(secs * 1000, ctx.signal); return `atteso ${secs}s`; }
+      catch { return toolFailure("attesa interrotta"); }
     }
     const ok = await ctx.confirm("bash", `wait until: ${until}`);
     ctx.signal.throwIfAborted();
-    if (!ok) return toolError("attesa con check rifiutata dall'utente");
+    if (!ok) return toolFailure("attesa con check rifiutata dall'utente");
     const interval = clampNum(input["interval"], 10, 1, 300);
     const attempts = clampNum(input["attempts"], 12, 1, 120);
     for (let i = 1; i <= attempts; i += 1) {
@@ -1988,8 +1994,8 @@ export const waitTool: Tool = {
       ctx.signal.throwIfAborted();
       if (code === 0) return `pronto al tentativo ${i}/${attempts} (check OK dopo ~${(i - 1) * interval}s)`;
       if (i < attempts) {
-        try { await sleep(interval * 1000, ctx.signal); }
-        catch { return toolError(`attesa interrotta al tentativo ${i}/${attempts}`); }
+        try { await sleepUnlessAborted(interval * 1000, ctx.signal); }
+        catch { return toolFailure(`attesa interrotta al tentativo ${i}/${attempts}`); }
       }
     }
     return `non pronto dopo ${attempts} tentativi (~${attempts * interval}s): «${until}» non e' ancora riuscito (riprova o aumenta attempts/interval)`;
@@ -2011,7 +2017,7 @@ function resolveSkillBodies(cwd: string, slugs: readonly string[]): string {
     const s = findSkill(all, slug);
     if (s) parts.push(`----- BEGIN SKILL ${s.name} -----\n${s.body}\n----- END SKILL ${s.name} -----`);
   }
-  return clamp(parts.join("\n\n"));
+  return capOutput(parts.join("\n\n"));
 }
 
 async function resolveFileBodies(cwd: string, files: readonly string[], fsRoots?: readonly string[], ctx?: ToolContext): Promise<string> {
@@ -2238,7 +2244,7 @@ export const toolInvokeTool: Tool = {
     if (!ctx.tools) return "catalogo non disponibile in questo contesto";
     const name = String(input["name"] ?? "").trim();
     if (!name) {
-      return toolError(missingParamError("name", input, '{"name":"read_file","args":{"path":"src/index.ts"}}'));
+      return toolFailure(missingParamError("name", input, '{"name":"read_file","args":{"path":"src/index.ts"}}'));
     }
     if (["tool_list", "tool_search", "tool_describe", "tool_invoke"].includes(name)) {
       return { output: "errore: non si puo' invocare un meta-tool", isError: true };
@@ -2318,7 +2324,7 @@ export const skillLoadTool: Tool = {
     if (!name) return "errore: nome skill mancante";
     const skill = findSkill(discoverSkills(ctx.cwd), name);
     if (!skill) return `skill sconosciuta: ${name} (usa skill_search)`;
-    return clamp(`# Skill: ${skill.name}\n\n${skill.body}`);
+    return capOutput(`# Skill: ${skill.name}\n\n${skill.body}`);
   },
 };
 
@@ -2440,7 +2446,7 @@ export const architectureMapTool: Tool = {
       if (!map.files) return `nessun file sorgente riconosciuto sotto: ${root}`;
       return paginate(renderArchitectureMap(map), `arch ${root}`, ctx) || "(mappa vuota)";
     } catch (err) {
-      return toolError(`errore analisi architettura: ${(err as Error).message}`);
+      return toolFailure(`errore analisi architettura: ${(err as Error).message}`);
     }
   },
 };
@@ -2613,6 +2619,7 @@ const legacyBuiltinTools: readonly Tool[] = [
   editTool,
   lsTool,
   recallTool,
+  sessionActionsTool,
   architectureMapTool,
   codeMapTool,
   codeSearchTool,

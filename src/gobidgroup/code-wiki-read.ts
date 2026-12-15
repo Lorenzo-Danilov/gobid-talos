@@ -31,7 +31,7 @@ function globToRegex(pattern: string): RegExp {
   return clean.includes("/") ? new RegExp(`^${body}(?:/|$)`) : new RegExp(`(?:^|/)${body}(?:/|$)`);
 }
 
-export function extensionOf(path: string): string {
+export function dottedExtension(path: string): string {
   const name = path.split("/").pop() ?? path;
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot).toLowerCase() : "";
@@ -79,7 +79,7 @@ export class ReadPlan {
   }
 
   languageOf(path: string): FileLanguage | undefined {
-    const ext = extensionOf(path);
+    const ext = dottedExtension(path);
     return ext ? this.byExt.get(ext) : undefined;
   }
 
@@ -109,7 +109,7 @@ export function planFor(config: ReadConfig | undefined): ReadPlan {
 }
 
 
-function list(value: unknown, where: string, map: (item: unknown) => string): string[] | undefined {
+function listField(value: unknown, where: string, map: (item: unknown) => string): string[] | undefined {
   if (value === undefined || value === null) return undefined;
   const items = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : undefined;
   if (!items) throw new LanguageSpecError(`${where}: serve una lista`);
@@ -131,9 +131,9 @@ export function patchReadConfig(current: ReadConfig | undefined, raw: unknown): 
   if (unknown.length) throw new LanguageSpecError(`campi sconosciuti in read: ${unknown.join(", ")} (validi: ${known.join(", ")})`);
   const next: Record<string, unknown> = { ...current };
   const set = (key: string, value: unknown) => { if (value === undefined) return; if (Array.isArray(value) && !value.length) delete next[key]; else next[key] = value; };
-  if ("only" in patch) set("only", list(patch["only"], "only", normalizeExtension) ?? []);
-  if ("include" in patch) set("include", list(patch["include"], "include", normalizeExtension) ?? []);
-  if ("exclude" in patch) set("exclude", list(patch["exclude"], "exclude", (item) => String(item ?? "").trim()) ?? []);
+  if ("only" in patch) set("only", listField(patch["only"], "only", normalizeExtension) ?? []);
+  if ("include" in patch) set("include", listField(patch["include"], "include", normalizeExtension) ?? []);
+  if ("exclude" in patch) set("exclude", listField(patch["exclude"], "exclude", (item) => String(item ?? "").trim()) ?? []);
   if ("aliases" in patch) {
     const value = patch["aliases"];
     if (value === null || (typeof value === "object" && !Array.isArray(value) && !Object.keys(value as object).length)) delete next["aliases"];

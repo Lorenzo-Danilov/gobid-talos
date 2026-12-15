@@ -37,7 +37,7 @@ interface ExtraNode {
   readonly fingerprint: string;
 }
 
-export interface ClusterState extends ClusterMeta { readonly alive: boolean }
+export interface GraphClusterState extends ClusterMeta { readonly alive: boolean }
 
 const EMPTY: ReadonlySet<number> = new Set();
 const PARSED_MAX = 4096;
@@ -75,7 +75,7 @@ export class GraphMemory {
   private keyTokens?: number;
   private liveCount = 0;
 
-  readonly clusters: ClusterState[];
+  readonly clusters: GraphClusterState[];
   private readonly clusterLength: number[];
   private clusterLengthTotal = 0;
   private liveClusters = 0;

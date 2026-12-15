@@ -1,7 +1,7 @@
 import { wrapStyledLine } from "./sidebar-layout.js";
 import { tr } from "./i18n.js";
 
-const link = (label: string, url: string): string =>
+const blueLink = (label: string, url: string): string =>
   `\x1b]8;;${url}\x1b\\\x1b[38;2;85;170;255m${label}\x1b[0m\x1b]8;;\x1b\\`;
 
 const TIP_IDS = ["site", "theme", "rewind", "details", "model", "resume", "help"] as const;
@@ -11,7 +11,7 @@ export function waitingTip(elapsedMs: number, choose?: (slot: number, candidates
   const slot = Math.floor((elapsedMs - 12_000) / 30_000);
   if ((elapsedMs - 12_000) % 30_000 >= 12_000) return null;
   const tips = [
-    tr("Tip: visita {link}.", "Tip: visit {link}.", { link: link("GobidGroup", "https://gobidgroup.com") }),
+    tr("Tip: visita {link}.", "Tip: visit {link}.", { link: blueLink("GobidGroup", "https://gobidgroup.com") }),
     tr("Tip: /theme cambia i colori di GobidGroup Talos.", "Tip: /theme changes the GobidGroup Talos colors."),
     tr("Tip: /rewind riporta la conversazione a un punto precedente.", "Tip: /rewind takes the conversation back to an earlier point."),
     tr("Tip: clicca su Show details per i dettagli dei comandi.", "Tip: click Show details for command details."),

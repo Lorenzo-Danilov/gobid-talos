@@ -31,23 +31,23 @@ function tone(state: StepState | RunState): SelectOption<unknown>["tone"] {
   return state === "succeeded" ? "success" : state === "failed" || state === "interrupted" || state === "stopped" ? "error" : state === "running" ? "action" : undefined;
 }
 
-function seconds(ms: number | undefined): string {
+function durationLabel(ms: number | undefined): string {
   return ms === undefined ? "" : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} min ${Math.round(ms % 60000 / 1000)} s`;
 }
 
-function when(iso: string): string {
+function localWhen(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 export function runSummary(run: CommandWorkflowRun): string {
   const done = run.steps.filter(step => step.state === "succeeded").length, failed = run.steps.find(step => step.state === "failed");
   const progress = tr("{done}/{total} passi", "{done}/{total} steps", { done, total: run.steps.length });
-  return [`${stepSymbol(run.state)} ${stateLabel(run.state)}`, progress, failed ? tr("fallito: {step}", "failed: {step}", { step: failed.name }) : "", when(run.started_at)].filter(Boolean).join(" · ");
+  return [`${stepSymbol(run.state)} ${stateLabel(run.state)}`, progress, failed ? tr("fallito: {step}", "failed: {step}", { step: failed.name }) : "", localWhen(run.started_at)].filter(Boolean).join(" · ");
 }
 
-export function stepRow(step: StepRecord, index: number): SelectOption<number> {
+export function stepOption(step: StepRecord, index: number): SelectOption<number> {
   const reason = step.reason && step.reason !== `exit ${step.exit_code}` ? step.reason : "";
-  const facts = [stateLabel(step.state), step.kind === "prompt" ? "prompt" : step.kind === "tool" ? tr("strumento", "tool") : "", seconds(step.duration_ms), step.exit_code !== undefined && step.exit_code !== null ? tr("uscita {code}", "exit {code}", { code: step.exit_code }) : "", reason, step.command.split("\n")[0]!.slice(0, 120)];
+  const facts = [stateLabel(step.state), step.kind === "prompt" ? "prompt" : step.kind === "tool" ? tr("strumento", "tool") : "", durationLabel(step.duration_ms), step.exit_code !== undefined && step.exit_code !== null ? tr("uscita {code}", "exit {code}", { code: step.exit_code }) : "", reason, step.command.split("\n")[0]!.slice(0, 120)];
   return { key: `step:${index}`, label: `${stepSymbol(step.state)} ${index + 1}. ${step.name}`, detail: facts.filter(Boolean).join(" · "), value: index, ...(tone(step.state) ? { tone: tone(step.state)! } : {}) };
 }
 
@@ -94,9 +94,9 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
       const rows = (): SelectOption<number>[] => {
         const run = store.readRun(runId);
         if (!run) return [];
-        const head: SelectOption<number> = { key: "run", label: `${stepSymbol(run.state)} ${run.workflow}`, detail: `${runSummary(run)}${run.ended_at ? " · " + seconds(Date.parse(run.ended_at) - Date.parse(run.started_at)) : ""}`, value: -1, ...(tone(run.state) ? { tone: tone(run.state)! } : {}) };
+        const head: SelectOption<number> = { key: "run", label: `${stepSymbol(run.state)} ${run.workflow}`, detail: `${runSummary(run)}${run.ended_at ? " · " + durationLabel(Date.parse(run.ended_at) - Date.parse(run.started_at)) : ""}`, value: -1, ...(tone(run.state) ? { tone: tone(run.state)! } : {}) };
         const stop: SelectOption<number>[] = commandWorkflowJobs.running(run.id) ? [{ key: "stop", label: tr("■ Ferma esecuzione", "■ Stop run"), detail: tr("Interrompe il passo in corso e salta i successivi", "Interrupts the current step and skips the rest"), value: -2, tone: "error" }] : [];
-        return [head, ...run.steps.map(stepRow), ...outcomeRows(run), ...stop];
+        return [head, ...run.steps.map(stepOption), ...outcomeRows(run), ...stop];
       };
       const choice = await selectOption({ ...common, title: "/workflow · " + tr("esecuzione", "run"), hint: tr("Esito di ogni passo, aggiornato dal vivo · Invio mostra l'output", "Result of each step, updated live · Enter shows the output"), options: rows(), refreshOptions: rows });
       if (!choice) return;
@@ -183,7 +183,7 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
         if (step) { const item = workflow.steps[step.value]!; await show(item.name, definitionText(item)); }
       }
       else if (action.value === "history") {
-        const rows = () => store.runs(name).map(run => ({ key: run.id, label: `${stepSymbol(run.state)} ${when(run.started_at)}`, detail: runSummary(run), value: run.id, ...(tone(run.state) ? { tone: tone(run.state)! } : {}) }));
+        const rows = () => store.runs(name).map(run => ({ key: run.id, label: `${stepSymbol(run.state)} ${localWhen(run.started_at)}`, detail: runSummary(run), value: run.id, ...(tone(run.state) ? { tone: tone(run.state)! } : {}) }));
         const picked = await selectOption({ ...common, title: `/workflow · ${workflow.name} · ${tr("storico", "history")}`, options: rows(), refreshOptions: rows });
         if (picked) await runView(picked.value);
       }

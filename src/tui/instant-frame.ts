@@ -1,3 +1,4 @@
+import { baseName } from "../core/text.js";
 const ALT_ON = "\x1b[?1049h";
 const ALT_OFF = "\x1b[?1049l";
 const PASTE_ON = "\x1b[?2004h";
@@ -13,11 +14,6 @@ export function instantTitleSaved(): boolean { return titleSaved; }
 
 export function terminalTitleAllowed(env: NodeJS.ProcessEnv): boolean {
   return !/^(0|false|no|off)$/i.test((env["TALOS_TERMINAL_TITLE"] ?? "").trim());
-}
-
-function baseName(path: string): string {
-  const parts = path.split(/[\\/]+/).filter(Boolean);
-  return parts.at(-1) ?? path;
 }
 
 type DataListener = (chunk: Buffer) => void;

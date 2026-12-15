@@ -1,10 +1,7 @@
-import type { Tool, ToolHandlerOutput } from "../core/types.js";
+import type { Tool } from "../core/types.js";
 import { SkillCreateError, createSkill, defaultSkillScope, planSkill, skillRoot, type SkillFileInput, type SkillScope } from "../skills/skill-create.js";
 import { homeDirFromEnv } from "../core/env-paths.js";
-
-function fail(output: string): ToolHandlerOutput {
-  return { output, isError: true };
-}
+import { toolFailure } from "./tool-result.js";
 
 function supportFiles(raw: unknown): readonly SkillFileInput[] | string {
   if (raw === undefined || raw === null) return [];
@@ -52,10 +49,10 @@ export const skillCreateTool: Tool = {
   },
   handler: async (input, ctx) => {
     const rawScope = String(input["scope"] ?? "").trim();
-    if (rawScope && rawScope !== "project" && rawScope !== "user") return fail("errore: scope deve essere project o user");
+    if (rawScope && rawScope !== "project" && rawScope !== "user") return toolFailure("errore: scope deve essere project o user");
     const scope: SkillScope = rawScope ? (rawScope as SkillScope) : defaultSkillScope(ctx.cwd);
     const files = supportFiles(input["files"]);
-    if (typeof files === "string") return fail(files);
+    if (typeof files === "string") return toolFailure(files);
     const allowedTools = Array.isArray(input["allowed_tools"]) ? (input["allowed_tools"] as unknown[]).map(String) : [];
     const request = {
       name: String(input["name"] ?? ""),
@@ -72,7 +69,7 @@ export const skillCreateTool: Tool = {
       const extra = plan.files.length ? ` (+${plan.files.length} file di supporto)` : "";
       const ok = await ctx.confirm("skill_create", `${scope}: ${plan.dir}/SKILL.md${extra}`);
       ctx.signal.throwIfAborted();
-      if (!ok) return fail("creazione della skill rifiutata dall'utente");
+      if (!ok) return toolFailure("creazione della skill rifiutata dall'utente");
       const result = createSkill(root, request);
       const name = request.name.trim();
       return [
@@ -82,8 +79,8 @@ export const skillCreateTool: Tool = {
         scope === "project" ? "Le skill di progetto si caricano all'avvio solo se il progetto e' fidato." : "",
       ].filter(Boolean).join("\n");
     } catch (err) {
-      if (err instanceof SkillCreateError) return fail(`errore: ${err.message}`);
-      return fail(`errore nella creazione della skill: ${(err as Error).message}`);
+      if (err instanceof SkillCreateError) return toolFailure(`errore: ${err.message}`);
+      return toolFailure(`errore nella creazione della skill: ${(err as Error).message}`);
     }
   },
 };

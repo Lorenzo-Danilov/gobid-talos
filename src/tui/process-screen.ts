@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 const statusLabel = (task: ProcessSnapshot) => task.terminationReason === "timeout" ? tr("Limite raggiunto", "Timed out") : task.status === "running" ? tr("In corso", "Running")
   : task.status === "done" ? tr("Completato", "Done") : task.status === "failed" ? tr("Fallito", "Failed") : tr("Terminato", "Stopped");
 const placementLabel = (task: ProcessSnapshot) => task.placement === "background" ? "background" : tr("primo piano", "foreground");
-const duration = (ms: number) => ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor(ms % 60000 / 1000)}s` : `${Math.floor(ms / 1000)}s`;
+const shortDuration = (ms: number) => ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor(ms % 60000 / 1000)}s` : `${Math.floor(ms / 1000)}s`;
 const pad = (text: string, width: number) => { const value = fitLine(text, width); return value + " ".repeat(Math.max(0, width - terminalWidth(value))); };
 
 export class ProcessScreen implements TerminalScreen {
@@ -101,12 +101,12 @@ export class ProcessScreen implements TerminalScreen {
     const stateColor = (task: ProcessSnapshot) => task.terminationReason === "timeout" ? t.yellow : task.status === "running" ? t.green : task.status === "failed" ? t.red : t.muted;
     if (this.details && selected) {
       body.push(t.muted(`PID ${selected.pid ?? "—"}`) + t.dim(" · ") + stateColor(selected)(statusLabel(selected))
-        + t.dim(` · ${placementLabel(selected)} · ${duration(selected.elapsedMs)} · exit ${selected.exitCode ?? "—"}`));
+        + t.dim(` · ${placementLabel(selected)} · ${shortDuration(selected.elapsedMs)} · exit ${selected.exitCode ?? "—"}`));
       if (selected.cwd) body.push(t.dim(oneLine(selected.cwd)));
       if (selected.description) body.push(t.bold(oneLine(selected.description)));
       if (selected.placement === "background") body.push(t.dim(tr("Limite: {limit}{remaining}", "Limit: {limit}{remaining}", {
-        limit: selected.backgroundTimeoutMs ? duration(selected.backgroundTimeoutMs) : tr("nessuno", "none"),
-        remaining: selected.status === "running" && selected.deadlineAt ? tr(" · restano {time}", " · {time} left", { time: duration(Math.max(0, selected.deadlineAt - Date.now())) }) : "" })));
+        limit: selected.backgroundTimeoutMs ? shortDuration(selected.backgroundTimeoutMs) : tr("nessuno", "none"),
+        remaining: selected.status === "running" && selected.deadlineAt ? tr(" · restano {time}", " · {time} left", { time: shortDuration(Math.max(0, selected.deadlineAt - Date.now())) }) : "" })));
       body.push(...wrapText(oneLine(selected.command), w, true).slice(0, 3).map(t.silver), "");
       const output = wrapText(plainText(selected.output || tr("In attesa di output…", "Waiting for output…")), w, true);
       const room = Math.max(0, bodyHeight - body.length);
@@ -122,7 +122,7 @@ export class ProcessScreen implements TerminalScreen {
         + (rightWidth ? t.dim("  " + (rightWidth > 22 ? tr("Stato · posizione · durata", "Status · placement · elapsed") : tr("Stato · durata", "Status · elapsed"))) : ""));
       tasks.slice(start, start + room).forEach(task => {
         const label = `${task.id}  ${oneLine(task.description || task.command)}`;
-        const meta = statusLabel(task) + (rightWidth > 22 ? ` · ${placementLabel(task)}` : "") + ` · ${duration(task.elapsedMs)}`;
+        const meta = statusLabel(task) + (rightWidth > 22 ? ` · ${placementLabel(task)}` : "") + ` · ${shortDuration(task.elapsedMs)}`;
         const row = t.silver(pad(label, commandWidth)) + (rightWidth ? "  " + stateColor(task)(fitLine(meta, rightWidth)) : "");
         this.hits.push({ row: 4 + body.length, id: task.id });
         body.push(task.id === this.selected || task.id === this.hovered ? t.selected(pad(plainText(row), w)) : row);

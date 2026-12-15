@@ -8,7 +8,7 @@ export const BUILTIN_CAPABILITIES: Readonly<Record<string, readonly string[]>> =
   read_file: ["files.read", "image.view"], write_file: ["files.write"], edit_file: ["files.edit"],
   grep: ["files.search"], glob: ["files.find"], list_dir: ["files.list"], file_activity: ["files.activity"],
   bash: ["process.run"], bash_output: ["process.observe"], process_monitor: ["process.monitor"], process_stop: ["process.stop"], wait: ["process.wait"],
-  output_page: ["output.read"], recall: ["memory.recall"], user_profile: ["memory.profile"],
+  output_page: ["output.read"], recall: ["memory.recall"], session_actions: ["memory.actions", "workspace.actions"], user_profile: ["memory.profile"],
   gobidgroup_plan: ["plan.create"], gobidgroup_mark: ["plan.update"], gobidgroup_status: ["plan.inspect"],
   gobidgroup_note: ["plan.note"], gobidgroup_addtasks: ["plan.extend"], work_queue: ["plan.queue"],
   ask_user: ["user.ask"], workspace_sessions: ["workspace.sessions"],

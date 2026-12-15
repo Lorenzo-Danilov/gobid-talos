@@ -6,7 +6,7 @@ export interface RouteMatch {
   readonly params: Record<string, string>;
 }
 
-export async function readJson<T = unknown>(req: IncomingMessage): Promise<T> {
+export async function readJsonBody<T = unknown>(req: IncomingMessage): Promise<T> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {

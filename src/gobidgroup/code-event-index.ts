@@ -66,10 +66,10 @@ export class CodeEventIndex {
 
   ingest(event: IndexedCodeEvent): void {
     if (event.domain !== "code") return;
-    const rawFile = text(event.payload["file"]);
+    const rawFile = stringOrEmpty(event.payload["file"]);
     if (!rawFile) return;
     const { file, stem } = this.keysOf(rawFile);
-    const symbol = text(event.payload["symbol"]);
+    const symbol = stringOrEmpty(event.payload["symbol"]);
     const ranked: Ranked = { id: event.id, createdAt: event.createdAt };
     rank(this.byFile, file, ranked);
     rank(this.byStem, stem, ranked);
@@ -180,16 +180,16 @@ export class CodeEventIndex {
           return;
         }
         record.symbols.set(symbol, {
-          signature: text(event.payload["signature"]),
+          signature: stringOrEmpty(event.payload["signature"]),
           exported: event.payload["exported"] === true,
           origin: event,
         });
         return;
       case "code.contract.changed":
-        if (symbol) record.contracts.set(symbol, text(event.payload["signature"]));
+        if (symbol) record.contracts.set(symbol, stringOrEmpty(event.payload["signature"]));
         return;
       case "code.import.added": {
-        const module = text(event.payload["import"]);
+        const module = stringOrEmpty(event.payload["import"]);
         if (module) record.imports.set(module, event);
         return;
       }
@@ -198,7 +198,7 @@ export class CodeEventIndex {
         for (const name of bodyList(event.body, "api_rimossa")) record.api.delete(name);
         return;
       case "code.file.touched":
-        record.digest = text(event.payload["digest"]);
+        record.digest = stringOrEmpty(event.payload["digest"]);
         return;
     }
   }
@@ -252,7 +252,7 @@ function bodyList(body: string, label: string): readonly string[] {
   return match ? match[1]!.split(",").filter(Boolean) : [];
 }
 
-function text(value: unknown): string {
+function stringOrEmpty(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 

@@ -1,6 +1,6 @@
 import { createBackend } from "./server.js";
 
-async function main(): Promise<void> {
+async function runBackend(): Promise<void> {
   const backend = createBackend(process.env);
   const { host, port } = await backend.listen();
   process.stdout.write(`[backend] in ascolto su http://${host}:${port}  (WS: ws://${host}:${port}/ws)\n`);
@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
-main().catch((err) => {
+runBackend().catch((err) => {
   process.stderr.write(`[backend] errore fatale: ${(err as Error).message}\n`);
   process.exit(1);
 });

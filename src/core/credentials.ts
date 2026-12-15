@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { updateConfigObject } from "./config-storage.js";
 import { readOpenRouterCreds } from "../providers/openrouter-auth.js";
 import { talosConfigDir } from "./env-paths.js";
+import { isRecord } from "./values.js";
+import { readJsonObject } from "./json-file.js";
 
 
 export interface ProviderCredential {
@@ -18,28 +20,14 @@ export function credentialsPath(env: NodeJS.ProcessEnv): string | null {
   return join(talosConfigDir(env), "config.json");
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readJson(path: string): Record<string, unknown> {
-  if (!existsSync(path)) return {};
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    return isRecord(raw) ? raw : {};
-  } catch {
-    return {};
-  }
-}
-
-function nonEmpty(value: unknown): string | undefined {
+function trimmedString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }
 
 function parseCredential(raw: unknown): ProviderCredential | undefined {
   if (!isRecord(raw)) return undefined;
-  const apiKey = nonEmpty(raw["apiKey"]);
-  const baseUrl = nonEmpty(raw["baseUrl"]);
+  const apiKey = trimmedString(raw["apiKey"]);
+  const baseUrl = trimmedString(raw["baseUrl"]);
   if (apiKey === undefined && baseUrl === undefined) return undefined;
   return {
     ...(apiKey !== undefined ? { apiKey } : {}),
@@ -60,7 +48,7 @@ function parseStore(raw: unknown): CredentialStore {
 export function loadCredentials(env: NodeJS.ProcessEnv): CredentialStore {
   const path = credentialsPath(env);
   if (!path) return {};
-  return parseStore(readJson(path)["providers"]);
+  return parseStore((readJsonObject(path) ?? {})["providers"]);
 }
 
 export function getCredential(env: NodeJS.ProcessEnv, providerId: string): ProviderCredential | undefined {
@@ -132,11 +120,11 @@ export function applyStoredCredentials(env: NodeJS.ProcessEnv, store?: Credentia
   for (const [id, cred] of Object.entries(credentials)) {
     if (cred.apiKey) {
       const name = envVarName(id, "API_KEY");
-      if (!nonEmpty(next[name])) next[name] = cred.apiKey;
+      if (!trimmedString(next[name])) next[name] = cred.apiKey;
     }
     if (cred.baseUrl) {
       const name = envVarName(id, "BASE_URL");
-      if (!nonEmpty(next[name])) next[name] = cred.baseUrl;
+      if (!trimmedString(next[name])) next[name] = cred.baseUrl;
     }
   }
   return applyOpenRouterFileCreds(next);
@@ -144,7 +132,7 @@ export function applyStoredCredentials(env: NodeJS.ProcessEnv, store?: Credentia
 
 function applyOpenRouterFileCreds(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const scoped = "TALOS_OPENROUTER_API_KEY";
-  if (nonEmpty(env[scoped]) || nonEmpty(env["OPENROUTER_API_KEY"])) return env;
+  if (trimmedString(env[scoped]) || trimmedString(env["OPENROUTER_API_KEY"])) return env;
   const key = readOpenRouterCreds(env)?.apiKey?.trim();
   if (!key) return env;
   return cloneRuntimeEnvironment(env, { [scoped]: key });

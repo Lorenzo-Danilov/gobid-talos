@@ -6,6 +6,7 @@ import type { FileLease, FilePresence } from "./file-coordination.js";
 import { executionTargetKey, localExecutionTarget, type ExecutionTarget } from "./execution-target.js";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
+import { processAlive } from "./process-alive.js";
 
 interface RecordLease extends FileLease { readonly pid: number; readonly at: number }
 type Records = Record<string, RecordLease>;
@@ -59,7 +60,7 @@ export class FileLeaseStore {
   }
 
   list(path?: string): readonly FilePresence[] {
-    return Object.values(this.read()).filter((record) => (!path || record.path === path) && alive(record.pid)).map(presence);
+    return Object.values(this.read()).filter((record) => (!path || record.path === path) && processAlive(record.pid)).map(presence);
   }
 
   private transaction<T>(fn: (records: Records) => T): T {
@@ -68,7 +69,7 @@ export class FileLeaseStore {
 
   private update<T>(fn: (records: Records) => T): T {
     const records = this.read();
-    for (const [key, record] of Object.entries(records)) if (!alive(record.pid)) delete records[key];
+    for (const [key, record] of Object.entries(records)) if (!processAlive(record.pid)) delete records[key];
     const value = fn(records);
     const temp = this.path + "." + randomUUID() + ".tmp";
     writeFileSync(temp, JSON.stringify(records), "utf8");
@@ -92,11 +93,6 @@ export class FileLeaseStore {
       throw error;
     }
   }
-}
-
-function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; }
-  catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; }
 }
 
 function presence(record: RecordLease): FilePresence {

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { homeDirFromEnv } from "../core/env-paths.js";
+import { escapeXml } from "../core/text.js";
 
 export interface Skill {
   readonly source?: string;
@@ -27,7 +28,7 @@ export interface Skill {
   readonly compatibilityWarnings?: readonly string[];
 }
 
-function parseFrontmatter(raw: string) {
+function parseSkillFrontmatter(raw: string) {
   const { fields, body } = parseFrontmatterDocument(raw);
   const allowed = fields["allowed-tools"] ?? fields["allowedTools"];
   const allowedTools = Array.isArray(allowed) ? allowed.filter((name): name is string => typeof name === "string")
@@ -42,7 +43,7 @@ const NAME_RE = /^[a-z0-9-]{1,64}$/;
 export function skillFromFile(path: string, fallbackName: string, fallbackDescription?: string): Skill | null {
   try {
     const raw = readFileSync(path, "utf8");
-    const fm = parseFrontmatter(raw);
+    const fm = parseSkillFrontmatter(raw);
     const name = fm.name && NAME_RE.test(fm.name) ? fm.name : fallbackName;
     const description = fm.description || fallbackDescription;
     if (!description) return null;
@@ -165,10 +166,6 @@ export const SKILL_AUTHORING_GUIDANCE = [
   "- scope: project se la skill riguarda questo repository, user se vale ovunque; se non e' chiaro chiedilo con ask_user.",
   "- se esiste gia' una skill con quel nome, chiedi prima di sostituirla (overwrite=true).",
 ].join("\n");
-
-function escapeXml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
 
 export function renderSkillInvocation(skill: Skill, args: string): string {
   const head = `# Skill: ${skill.name}\n\n${expandSkillArguments(skill.body, args, { directory: skill.path.replace(/[\\/][^\\/]+$/, "") })}`;

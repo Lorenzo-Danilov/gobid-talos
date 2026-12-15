@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
-import { object } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
+
 
 export function normalizePluginOptions(fields: Readonly<Record<string, unknown>>, values: Readonly<Record<string, unknown>>, checkRequired = true): Record<string, string> {
   const output: Record<string, string> = {};
@@ -7,7 +8,7 @@ export function normalizePluginOptions(fields: Readonly<Record<string, unknown>>
     if (typeof value !== "string") throw new Error(`Opzione non dichiarata deve essere testuale: ${key}`); output[key] = value;
   }
   for (const [key, raw] of Object.entries(fields)) {
-    const field = object(raw), value = values[key] ?? field["default"], type = field["type"] ?? "string";
+    const field = recordOrEmpty(raw), value = values[key] ?? field["default"], type = field["type"] ?? "string";
     if (value === undefined || value === "") {
       if (checkRequired && field["required"] === true) throw new Error(`Opzione obbligatoria mancante: ${key}`);
       if (value === "") output[key] = ""; continue;

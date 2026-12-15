@@ -13,7 +13,7 @@ function unavailableText(): string {
   return tr("Fusion richiede una chiave OpenRouter: collegala con /login.", "Fusion needs an OpenRouter key: connect it with /login.");
 }
 
-function persist(harness: Harness, ctl: InputControl, fusion: FusionConfig | null): void {
+function persistFusion(harness: Harness, ctl: InputControl, fusion: FusionConfig | null): void {
   saveGlobalSettings(harness.env, { fusion });
   harness.config = { ...harness.config, fusion };
   ctl.refresh?.();
@@ -41,7 +41,7 @@ export async function pickFusion(harness: Harness, ctl: InputControl, theme: Tui
   terminalColumns: () => number, select: typeof selectOption = selectOption): Promise<boolean> {
   const availability = fusionAvailability(harness.env);
   if (!availability.ok) {
-    if (harness.config.fusion) persist(harness, ctl, null);
+    if (harness.config.fusion) persistFusion(harness, ctl, null);
     notifyStatus(ctl, unavailableText(), true);
     return false;
   }
@@ -72,7 +72,7 @@ export async function pickFusion(harness: Harness, ctl: InputControl, theme: Tui
     else if (selected.value === "routes") fusion = await pickRoutes(harness, ctl, theme, terminalColumns, draft, select);
     else if (selected.value === "gate") fusion = { ...draft, gate: draft.gate === "guard" ? "auto" : "guard" };
     else fusion = { ...draft, focus: !draft.focus };
-    persist(harness, ctl, fusion);
+    persistFusion(harness, ctl, fusion);
     notifyStatus(ctl, fusion ? `Fusion on · gate ${fusion.gate} · focus ${fusion.focus ? "on" : "off"}` : "Fusion off");
   }
 }

@@ -61,7 +61,7 @@ export function memoryStatus(
       level: record.level,
       label: record.title,
       terms: record.terms.slice(0, 6),
-      rooms: countRooms(record, byId),
+      rooms: countLeafRooms(record, byId),
       recent: record.room === last?.room,
     })),
     indexTokens: Math.ceil(mem.indexBlock().length / 4),
@@ -69,14 +69,14 @@ export function memoryStatus(
   };
 }
 
-function countRooms(record: RoomRecord, byId: ReadonlyMap<string, RoomRecord>, seen = new Set<string>()): number {
+function countLeafRooms(record: RoomRecord, byId: ReadonlyMap<string, RoomRecord>, seen = new Set<string>()): number {
   if (record.level === 0) return 1;
   if (seen.has(record.room)) return 0;
   seen.add(record.room);
   let total = 0;
   for (const childId of record.children) {
     const child = byId.get(childId);
-    total += child ? countRooms(child, byId, seen) : 1;
+    total += child ? countLeafRooms(child, byId, seen) : 1;
   }
   return total;
 }

@@ -75,6 +75,7 @@ interface SelectorOptions<T> {
     readonly buttons: readonly { label: string; option?: SelectOption<T> }[];
     readonly archive: (option: SelectOption<T>) => SelectOption<T> | undefined;
     readonly preview?: (option: SelectOption<T>) => readonly string[];
+    readonly subscribe?: (redraw: () => void) => () => void;
   };
   readonly modelList?: boolean;
   readonly modelControls?: {
@@ -143,7 +144,7 @@ function bannerLines<T>(opts: SelectorOptions<T>, columns: number, rows: number)
   return (opts.banner?.(columns, rows) ?? []).slice(0, Math.max(0, rows - 14));
 }
 
-function detailLines<T>(opts: SelectorOptions<T>, option: SelectOption<T> | undefined, width: number): string[] {
+function optionDetailLines<T>(opts: SelectorOptions<T>, option: SelectOption<T> | undefined, width: number): string[] {
   if (!option) return [];
   if (opts.messageView) return wrapText(option.detail, width, true);
   if (opts.commandList) return [
@@ -173,7 +174,7 @@ export function renderSelector<T>(opts: SelectorRenderOptions<T>): string[] {
     const banner = bannerLines(opts, opts.columns, opts.rows ?? 24);
     const page = Math.max(1, height - 7 - banner.length);
     const selected = opts.options[opts.index];
-    const allDetails = opts.details ? detailLines(opts, selected, width) : [];
+    const allDetails = opts.details ? optionDetailLines(opts, selected, width) : [];
     const body = opts.details
       ? allDetails.slice(opts.detailOffset ?? 0, (opts.detailOffset ?? 0) + page).map(text => row(opts.theme.silver(text)))
       : renderSelector({ ...opts, commandList: false, wide: true, pageSize: page }).slice(1, 1 + Math.min(page, Math.max(1, opts.options.length)));
@@ -212,7 +213,7 @@ export function renderSelector<T>(opts: SelectorRenderOptions<T>): string[] {
   let range: string;
 
   if (opts.details && selected) {
-    const all = detailLines(opts, selected, width - 2);
+    const all = optionDetailLines(opts, selected, width - 2);
     const offset = Math.max(0, Math.min(opts.detailOffset ?? 0, all.length - page));
     for (const [i, line] of all.slice(offset, offset + page).entries()) {
       lines.push(row(" " + (offset + i === 0 ? t.bold(line) : t.silver(line))));
@@ -337,7 +338,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   const wasPaused = stdin.isPaused();
   const pageSize = () => opts.commandList ? Math.max(1, (stdout.rows || 24) - 8 - bannerLines(opts, opts.terminalColumns(), stdout.rows || 24).length) : opts.settingsList ? Math.max(1, (stdout.rows || 24) - 9) : opts.modelList ? Math.max(1, (stdout.rows || 24) - 13)
     : opts.sessionList ? details ? Math.max(1, (stdout.rows || 24) - 6) : sessionPickerLayout(stdout.rows || 24, Number.MAX_SAFE_INTEGER, sessionComfy).pageSize : pickerPageSize(stdout.rows || 24, opts.fullHeight);
-  const detailMax = () => opts.settingsList ? Math.max(0, settingsDetailLines({ ...opts, index, pageSize: pageSize(), columns: opts.terminalColumns() }, Math.max(1, opts.terminalColumns() - 4)).length - pageSize()) : opts.permission ? permissionView?.maxOffset ?? 0 : Math.max(0, detailLines(opts, filtered[index], opts.commandList ? selectorWidth(opts.terminalColumns(), true) : opts.sessionList ? Math.max(1, opts.terminalColumns() - 4) : selectorWidth(opts.terminalColumns(), opts.wide) - 2).length - pageSize());
+  const detailMax = () => opts.settingsList ? Math.max(0, settingsDetailLines({ ...opts, index, pageSize: pageSize(), columns: opts.terminalColumns() }, Math.max(1, opts.terminalColumns() - 4)).length - pageSize()) : opts.permission ? permissionView?.maxOffset ?? 0 : Math.max(0, optionDetailLines(opts, filtered[index], opts.commandList ? selectorWidth(opts.terminalColumns(), true) : opts.sessionList ? Math.max(1, opts.terminalColumns() - 4) : selectorWidth(opts.terminalColumns(), opts.wide) - 2).length - pageSize());
   const applyFilter = (): void => {
     const previous = filtered[index];
     filtered = filterOptions(sourceOptions, query);
@@ -384,7 +385,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     }
     if (opts.sessionList && details) {
       const width = Math.max(1, opts.terminalColumns() - 4), body = Math.max(1, (stdout.rows || 24) - 6);
-      const content = detailLines(opts, filtered[index], width);
+      const content = optionDetailLines(opts, filtered[index], width);
       detailOffset = Math.min(detailOffset, Math.max(0, content.length - body));
       const line = (text: string) => "  " + fitLine(text, width);
       const lines = [line(opts.theme.bold(tr("Anteprima della conversazione", "Conversation preview"))), "",
@@ -425,8 +426,10 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     let refreshTimer: ReturnType<typeof setInterval> | undefined;
     let terminalFocused = true;
     let sourceSnapshot = JSON.stringify(sourceOptions);
+    const unsubscribe = opts.sessionControls?.subscribe?.(() => { if (!settled) draw(); });
     const cleanup = (value: SelectOption<T> | null): void => {
       if (settled) return;
+      unsubscribe?.();
       changes.abort();
       settled = true; clearInterval(refreshTimer);
       opts.signal?.removeEventListener("abort", abort);

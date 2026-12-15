@@ -1,10 +1,11 @@
 import type { ExtensionContext } from "../extensions/types.js";
 import type { Message, ToolContext, ToolResultPart } from "../core/types.js";
 import { TALOS_VERSION } from "../core/version.js";
-import { contextWindowFor, estimateMessagesTokens, estimateTokens } from "../core/compaction.js";
+import { contextWindowFor, estimateMessagesTokens } from "../core/compaction.js";
 import { readSessionUsage } from "../core/session-usage.js";
 import { modContextSummary } from "./mod-context-summary.js";
 import { repoRoot, runGit } from "../gobidgroup/worktree.js";
+import { estimateTokens } from "../core/token-estimate.js";
 
 const names: Record<string, string> = { read_file: "Read", write_file: "Write", edit_file: "Edit", bash: "Bash", agent: "Agent" };
 export function modSessionMessages(messages: readonly Message[]) {

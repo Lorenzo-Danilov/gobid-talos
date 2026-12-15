@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { Session } from "./session.js";
 import { listMemories, readMemory } from "./project-memory.js";
 import { redactSecrets } from "./secrets.js";
-import { listMemoryScopes, MemoryStore } from "../gobidgroup/memory-store.js";
+import { listMemoryScopes } from "../gobidgroup/memory-store.js";
+import { readScopeMemory, searchScopeMemories } from "../gobidgroup/memory-search-view.js";
 import { normalizeTerms, searchSessions, sessionDirsFor } from "../gobidgroup/session-search.js";
 
 export interface PromptMemory {
@@ -21,17 +22,17 @@ export interface PromptMemoryContext {
   readonly memoryDir?: string;
   readonly roomStoreId?: string;
 }
-function words(text: string): readonly string[] { return normalizeTerms(text.replace(/[_-]/g, " ")); }
+function promptWords(text: string): readonly string[] { return normalizeTerms(text.replace(/[_-]/g, " ")); }
 function safeTitle(text: string): string { return redactSecrets(text).slice(0, 180); }
 function match(query: readonly string[], text: string, need = 1): number {
-  const terms = new Set(words(text));
+  const terms = new Set(promptWords(text));
   const matched = query.filter(term => terms.has(term)).length;
   return matched >= need ? matched + (matched === query.length ? 3 : 0) : 0;
 }
 function requiredMatches(terms: readonly string[]): number { return terms.length >= 3 ? 2 : 1; }
 
 export function findPromptMemories(ctx: PromptMemoryContext, query: string, limit = 8): readonly PromptMemory[] {
-  const terms = [...new Set(words(query))];
+  const terms = [...new Set(promptWords(query))];
   if (!terms.length) return [];
   const candidates: PromptMemory[] = [];
   const need = requiredMatches(terms);
@@ -45,8 +46,7 @@ export function findPromptMemories(ctx: PromptMemoryContext, query: string, limi
   const scopes = [scope, ...listMemoryScopes(ctx.sessionDir, { excludeScope: scope, limit: 60 })];
   for (const scopeId of scopes) {
     try {
-      const store = MemoryStore.open(ctx.sessionDir, scopeId);
-      for (const hit of store.search(query, { limit: 12 })) {
+      for (const hit of searchScopeMemories(ctx.sessionDir, scopeId, query, 12)) {
         const event = hit.event;
         if (scopeId === scope && event.domain === "rooms") continue;
         const score = match(terms, `${event.subject} ${event.summary} ${event.terms.join(" ")}`, need);
@@ -78,9 +78,9 @@ Choose relevant references only. To open them use recall({query, references:[ref
 Query: ${JSON.stringify(query.slice(0, 2000))}\n${JSON.stringify(candidates.map(({ ref, kind, title, related }) => ({ ref, kind, title, related })))}`;
 }
 
-export function readPromptMemories(ctx: PromptMemoryContext, query: string, references: readonly string[]): string {
+export async function readPromptMemories(ctx: PromptMemoryContext, query: string, references: readonly string[]): Promise<string> {
   const candidates = findPromptMemories(ctx, query, 24);
-  return [...new Set(references)].slice(0, 3).map(ref => {
+  const texts = await Promise.all([...new Set(references)].slice(0, 3).map(async ref => {
     const candidate = candidates.find(row => row.ref === ref);
     if (!candidate) return `${ref}: riferimento non disponibile per questa ricerca`;
     try {
@@ -89,13 +89,13 @@ export function readPromptMemories(ctx: PromptMemoryContext, query: string, refe
         return `${ref}\n${memory?.body ?? "Memoria non disponibile"}`;
       }
       if (candidate.scope) {
-        const event = MemoryStore.open(ctx.sessionDir, candidate.scope).byIds([candidate.id])[0];
+        const event = readScopeMemory(ctx.sessionDir, candidate.scope, candidate.id);
         return `${ref}\n${event ? `${event.summary}\n${event.body}\nRelations: ${JSON.stringify(event.links)}` : "Memoria non disponibile"}`;
       }
       for (const dir of sessionDirsFor(ctx.sessionDir)) {
         if (!existsSync(join(dir, candidate.id + ".jsonl"))) continue;
-        const history = Session.load(dir, candidate.id).history();
-        const terms = words(query);
+        const history = (await Session.loadAsync(dir, candidate.id)).history();
+        const terms = promptWords(query);
         const texts = history.filter(message => message.role === "user" || message.role === "assistant")
           .map(message => ({ role: message.role, text: message.content.map(p => p.type === "text" ? p.text : "").join("\n") }));
         const selected = new Set<number>();
@@ -107,5 +107,6 @@ export function readPromptMemories(ctx: PromptMemoryContext, query: string, refe
       }
     } catch { return `${ref}: archivio non disponibile`; }
     return `${ref}: sessione non disponibile`;
-  }).map(text => text.slice(0, 16000)).join("\n\n---\n\n");
+  }));
+  return texts.map(text => text.slice(0, 16000)).join("\n\n---\n\n");
 }

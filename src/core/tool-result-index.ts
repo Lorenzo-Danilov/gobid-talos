@@ -1,5 +1,5 @@
-import { estimateTokens } from "./compaction.js";
 import type { Message, ToolResultPart } from "./types.js";
+import { estimateTokens } from "./token-estimate.js";
 
 export interface ToolIndexPolicy {
   readonly enabled: boolean;
@@ -67,7 +67,7 @@ export function planToolResultDemotion(input: ToolIndexInput): ToolIndexPlan {
   const { policy } = input;
   if (!policy.enabled) return EMPTY_PLAN;
 
-  const names = toolNames(input.messages);
+  const names = toolNamesById(input.messages);
   const candidates: DemotedRef[] = [];
   let verbatimTokens = 0;
   let remaining = 0;
@@ -141,7 +141,7 @@ export function isDemoted(output: string): boolean {
 }
 
 export function demotedText(ref: DemotedRef, output: string): string {
-  const head = firstLines(output, 2, 200);
+  const head = headLines(output, 2, 200);
   const parts = [
     `${MARKER} · ${ref.name} · ${output.length} caratteri (~${ref.tokens} token)`,
     ...(head ? [`inizio: ${head}`] : []),
@@ -151,7 +151,7 @@ export function demotedText(ref: DemotedRef, output: string): string {
   return `${parts.join("\n")}]`;
 }
 
-function firstLines(text: string, lines: number, max: number): string {
+function headLines(text: string, lines: number, max: number): string {
   const head = String(text || "")
     .split(/\r?\n/)
     .filter((line) => line.trim())
@@ -308,7 +308,7 @@ export function applyMediaEviction(
   });
 }
 
-function toolNames(messages: readonly Message[]): Map<string, string> {
+function toolNamesById(messages: readonly Message[]): Map<string, string> {
   const names = new Map<string, string>();
   for (const message of messages) {
     for (const part of message.content) {

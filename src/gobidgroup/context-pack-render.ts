@@ -1,5 +1,6 @@
 import type { ContextCandidate } from "./context-candidate.js";
-import { estimateTokens } from "./budget-allocator.js";
+import { estimateTokens } from "../core/token-estimate.js";
+import { quotedLine } from "../core/text.js";
 
 export interface RenderedSelection<T> {
   readonly text: string;
@@ -42,7 +43,7 @@ export function remainingTokens(budget: number, prefix: string): number {
 
 export function renderControlLane(candidates: readonly ContextCandidate[], tokenBudget: number): RenderedSelection<ContextCandidate> {
   return packRendered(candidates, (candidate) =>
-    `@control[${candidate.id}/${candidate.kind}]: ${oneLine(candidate.summary || candidate.subject, 180)}`,
+    `@control[${candidate.id}/${candidate.kind}]: ${quotedLine(candidate.summary || candidate.subject, 180)}`,
   tokenBudget, {
     before: "[CONTROL_LANE]\nFonte autoritativa: non dichiarare completati task aperti e non contraddire decisioni attive.",
     after: "[/CONTROL_LANE]",
@@ -50,7 +51,7 @@ export function renderControlLane(candidates: readonly ContextCandidate[], token
 }
 
 export function renderHandle(candidate: ContextCandidate): string {
-  return `@handle[${candidate.id}]: kind=${candidate.kind}, "${oneLine(candidate.summary, 90)}"`;
+  return `@handle[${candidate.id}]: kind=${candidate.kind}, "${quotedLine(candidate.summary, 90)}"`;
 }
 
 export const HANDLE_GUIDE = "HANDLES (usa recall <id> per espandere quando serve il dettaglio):";
@@ -60,17 +61,12 @@ export function renderEvidence(candidate: ContextCandidate): string {
     `[EVIDENCE:${candidate.id}]`,
     `domain=${candidate.domain}`,
     `kind=${candidate.kind}`,
-    `subject=${oneLine(candidate.subject, 100)}`,
-    `summary="${oneLine(candidate.summary, 160)}"`,
+    `subject=${quotedLine(candidate.subject, 100)}`,
+    `summary="${quotedLine(candidate.summary, 160)}"`,
     `confidence=${candidate.trust}`,
     `supersededBy=${candidate.supersededBy ?? "null"}`,
-    candidate.body ? `body="${oneLine(candidate.body, 400)}"` : "",
+    candidate.body ? `body="${quotedLine(candidate.body, 400)}"` : "",
   ].filter(Boolean).join("\n");
-}
-
-function oneLine(value: string, max: number): string {
-  const text = value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
-  return text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text;
 }
 
 export function joinBlocks(...blocks: readonly string[]): string {

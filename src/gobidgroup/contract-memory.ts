@@ -3,6 +3,10 @@ import { dirname, join } from "node:path";
 import type { Message } from "../core/types.js";
 import { sanitizeText } from "../core/text-sanitize.js";
 import type { RoomRecord } from "./room-memory.js";
+import { distinctNonEmpty } from "../core/values.js";
+import { sanitizedLine, sanitizedQuote, splitSentences, normalizeKey } from "../core/text.js";
+import { asciiTerms } from "./ascii-terms.js";
+import { joinedTextParts } from "../core/message-text.js";
 
 
 
@@ -82,7 +86,7 @@ export function detectContractChanges(text: string, source: "user" | "assistant"
   const out: ContractMatch[] = [];
   const seen = new Set<string>();
   for (const sentence of splitSentences(text)) {
-    const match = matchSentence(sentence, source);
+    const match = matchContractSentence(sentence, source);
     if (!match) continue;
     const key = normalizeKey(`${match.symbol} ${match.kind}`);
     if (!key || seen.has(key)) continue;
@@ -92,7 +96,7 @@ export function detectContractChanges(text: string, source: "user" | "assistant"
   return out;
 }
 
-function matchSentence(sentence: string, source: "user" | "assistant"): ContractMatch | null {
+function matchContractSentence(sentence: string, source: "user" | "assistant"): ContractMatch | null {
   const s = sentence.trim();
   if (!s || s.length < 6) return null;
 
@@ -101,14 +105,14 @@ function matchSentence(sentence: string, source: "user" | "assistant"): Contract
     if (!m) continue;
     const symbol = cleanSymbol(m[p.symbolGroup] ?? "");
     if (!symbol) continue;
-    const before = p.beforeGroup ? cleanClause(m[p.beforeGroup] ?? "") : "";
-    const after = p.afterGroup ? cleanClause(m[p.afterGroup] ?? "") : "";
+    const before = p.beforeGroup ? cleanContractClause(m[p.beforeGroup] ?? "") : "";
+    const after = p.afterGroup ? cleanContractClause(m[p.afterGroup] ?? "") : "";
     return {
       symbol,
       before,
       after,
       kind: p.kind,
-      context: oneLine(s).slice(0, 280),
+      context: sanitizedLine(s).slice(0, 280),
       source,
     };
   }
@@ -130,7 +134,7 @@ function extractList(text: string, patterns: readonly RegExp[]): string[] {
       const m = re.exec(sentence.trim());
       if (m && m[1]) {
         for (const item of splitItems(m[1])) {
-          const v = cleanClause(item);
+          const v = cleanContractClause(item);
           if (v && v.length >= 2 && !out.includes(v)) out.push(v);
         }
         break;
@@ -152,30 +156,30 @@ export function promoteContractChanges(
   for (const m of messages) {
     if (m.role !== "user" && m.role !== "assistant") continue;
     const source: "user" | "assistant" = m.role === "user" ? "user" : "assistant";
-    const text = plainText(m);
+    const text = joinedTextParts(m);
     if (!text.trim()) continue;
     const impacts = extractImpacts(text);
     for (const match of detectContractChanges(text, source)) {
       const key = normalizeKey(`${match.symbol} ${match.kind}`);
       if (seen.has(key)) continue;
       seen.add(key);
-      events.push(toEvent(match, impacts, `${ns}CT${num}`, opts.task ?? null, opts.now));
+      events.push(toContractEvent(match, impacts, `${ns}CT${num}`, opts.task ?? null, opts.now));
       num += 1;
     }
   }
   return events;
 }
 
-function toEvent(
+function toContractEvent(
   match: ContractMatch,
   impacts: { callsites: string[]; testsRequired: string[]; docsToUpdate: string[] },
   id: string,
   task: string | null,
   now: number,
 ): ContractEvent {
-  const symbol = oneLine(match.symbol).slice(0, 120);
-  const before = oneLine(match.before).slice(0, 200);
-  const after = oneLine(match.after).slice(0, 200);
+  const symbol = sanitizedLine(match.symbol).slice(0, 120);
+  const before = sanitizedLine(match.before).slice(0, 200);
+  const after = sanitizedLine(match.after).slice(0, 200);
   const summary = buildSummary(symbol, match.kind, before, after, impacts.callsites.length);
   return {
     type: "contract.changed",
@@ -188,7 +192,7 @@ function toEvent(
     callsites: impacts.callsites.slice(0, 24),
     testsRequired: impacts.testsRequired.slice(0, 24),
     docsToUpdate: impacts.docsToUpdate.slice(0, 24),
-    context: oneLine(match.context).slice(0, 280),
+    context: sanitizedLine(match.context).slice(0, 280),
     task,
     subject: symbol,
     summary,
@@ -208,15 +212,15 @@ function buildSummary(symbol: string, kind: ContractChangeKind, before: string, 
   const change = before && after ? `${before} -> ${after}` : after || before;
   const head = `${symbol} [${label[kind]}]${change ? `: ${change}` : ""}`;
   const tail = nCallsites ? ` · ${nCallsites} callsite da rivedere` : "";
-  return oneLine(`${head}${tail}`).slice(0, 280);
+  return sanitizedLine(`${head}${tail}`).slice(0, 280);
 }
 
 
 export function contractToRoomRecord(ev: ContractEvent): RoomRecord {
   const terms = contractTerms(ev);
-  const callsites = ev.callsites.length ? ev.callsites.map((c) => esc(c)).join(", ") : "(nessuno indicato)";
-  const tests = ev.testsRequired.length ? ev.testsRequired.map((t) => esc(t)).join(", ") : "(nessuno indicato)";
-  const docs = ev.docsToUpdate.length ? ev.docsToUpdate.map((d) => esc(d)).join(", ") : "(nessuna indicata)";
+  const callsites = ev.callsites.length ? ev.callsites.map((c) => sanitizedQuote(c)).join(", ") : "(nessuno indicato)";
+  const tests = ev.testsRequired.length ? ev.testsRequired.map((t) => sanitizedQuote(t)).join(", ") : "(nessuno indicato)";
+  const docs = ev.docsToUpdate.length ? ev.docsToUpdate.map((d) => sanitizedQuote(d)).join(", ") : "(nessuna indicata)";
   const body = `INDICE
 1 = symbol
 2 = before
@@ -227,21 +231,21 @@ export function contractToRoomRecord(ev: ContractEvent): RoomRecord {
 
 DEFINIZIONI
 @contract.changed[${ev.id}]: domain=contracts, kind=${ev.kind}
-@symbol[${ev.id}]: "${esc(ev.symbol)}"
-@before[${ev.id}]: "${esc(ev.before) || "(non espresso)"}"
-@after[${ev.id}]: "${esc(ev.after) || "(non espresso)"}"
+@symbol[${ev.id}]: "${sanitizedQuote(ev.symbol)}"
+@before[${ev.id}]: "${sanitizedQuote(ev.before) || "(non espresso)"}"
+@after[${ev.id}]: "${sanitizedQuote(ev.after) || "(non espresso)"}"
 @callsites[${ev.id}]: ${callsites}
 @testsRequired[${ev.id}]: ${tests}
 @docsToUpdate[${ev.id}]: ${docs}
-@context[${ev.id}]: "${esc(ev.context)}"
-@task[${ev.id}]: ${ev.task ? esc(ev.task) : "(nessuno)"}
+@context[${ev.id}]: "${sanitizedQuote(ev.context)}"
+@task[${ev.id}]: ${ev.task ? sanitizedQuote(ev.task) : "(nessuno)"}
 @source[${ev.id}]: ${ev.source}
 
 RELAZIONI
-@R1: ${ev.id} -> contract.changed [ dominio contracts, ${ev.kind}${ev.task ? `, task ${esc(ev.task)}` : ""} ]
-${ev.callsites.map((c, i) => `@R2.${i + 1}: ${ev.id} -> ${esc(c)} [ callsite da rivedere ]`).join("\n") || `@R2: ${ev.id} -> nessun_callsite [ verificare manualmente i chiamanti ]`}
+@R1: ${ev.id} -> contract.changed [ dominio contracts, ${ev.kind}${ev.task ? `, task ${sanitizedQuote(ev.task)}` : ""} ]
+${ev.callsites.map((c, i) => `@R2.${i + 1}: ${ev.id} -> ${sanitizedQuote(c)} [ callsite da rivedere ]`).join("\n") || `@R2: ${ev.id} -> nessun_callsite [ verificare manualmente i chiamanti ]`}
 
-OUTPUT: ${esc(ev.summary)}`;
+OUTPUT: ${sanitizedQuote(ev.summary)}`;
   return {
     room: ev.id,
     level: 0,
@@ -256,7 +260,7 @@ OUTPUT: ${esc(ev.summary)}`;
 
 function contractTerms(ev: ContractEvent): readonly string[] {
   const base = ["contract", "contracts", "contract.changed", "callsite", "firma", "signature", ev.kind];
-  const fromText = tokenize(`${ev.symbol} ${ev.before} ${ev.after} ${ev.callsites.join(" ")}`).slice(0, 12);
+  const fromText = contractTokens(`${ev.symbol} ${ev.before} ${ev.after} ${ev.callsites.join(" ")}`).slice(0, 12);
   return [...new Set([...base, ...fromText])].slice(0, 18);
 }
 
@@ -279,7 +283,7 @@ export class ContractStore {
       for (const line of raw.split("\n")) {
         if (!line.trim()) continue;
         try {
-          store.events.push(normalizeEvent(JSON.parse(line) as Partial<ContractEvent>));
+          store.events.push(normalizeContractEvent(JSON.parse(line) as Partial<ContractEvent>));
         } catch {
         }
       }
@@ -324,14 +328,14 @@ export class ContractStore {
   }
 
   search(query: string, limit = 5): readonly ContractSearchHit[] {
-    const qTokens = unique(tokenize(query));
+    const qTokens = distinctNonEmpty(contractTokens(query));
     if (!qTokens.length) {
       return this.events.slice(-limit).reverse().map((event) => ({ event, score: 0 }));
     }
     const n = this.events.length || 1;
     const df = new Map<string, number>();
     const docTokens = this.events.map((e) => {
-      const toks = tokenize(`${e.symbol} ${e.before} ${e.after} ${e.callsites.join(" ")} ${e.testsRequired.join(" ")} ${e.docsToUpdate.join(" ")} ${e.context} ${e.kind}`);
+      const toks = contractTokens(`${e.symbol} ${e.before} ${e.after} ${e.callsites.join(" ")} ${e.testsRequired.join(" ")} ${e.docsToUpdate.join(" ")} ${e.context} ${e.kind}`);
       for (const t of new Set(toks)) df.set(t, (df.get(t) ?? 0) + 1);
       return toks;
     });
@@ -355,7 +359,7 @@ export class ContractStore {
     const rows = this.events
       .map((e) => {
         const cs = e.callsites.length ? ` · callsite=${e.callsites.length}` : "";
-        return `@contract[${e.id}]: "${esc(e.summary)}"${e.task ? ` · task=${esc(e.task)}` : ""}${cs}`;
+        return `@contract[${e.id}]: "${sanitizedQuote(e.summary)}"${e.task ? ` · task=${sanitizedQuote(e.task)}` : ""}${cs}`;
       })
       .join("\n");
     return `INDICE_CONTRATTI (dominio contracts, piano di lavoro)
@@ -368,7 +372,7 @@ OUTPUT: indice contratti; dettaglio (callsite/test/docs) via recall.`;
   }
 }
 
-function normalizeEvent(raw: Partial<ContractEvent>): ContractEvent {
+function normalizeContractEvent(raw: Partial<ContractEvent>): ContractEvent {
   const kind = isKind(raw.kind) ? raw.kind : "signature";
   return {
     type: "contract.changed",
@@ -394,23 +398,8 @@ function isKind(v: unknown): v is ContractChangeKind {
   return v === "signature" || v === "rename" || v === "remove" || v === "add" || v === "behavior";
 }
 
-
-function plainText(message: Message): string {
-  return message.content
-    .filter((p) => p.type === "text")
-    .map((p) => (p as { text: string }).text)
-    .join("\n");
-}
-
-function splitSentences(text: string): string[] {
-  return text
-    .split(/(?<=[.!?\n])\s+|\n+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 function splitItems(s: string): string[] {
-  return oneLine(s)
+  return sanitizedLine(s)
     .replace(/[.;]+$/, "")
     .split(/\s*,\s*|\s+e\s+|\s+and\s+|\s*;\s*/i)
     .map((x) => x.trim())
@@ -418,27 +407,19 @@ function splitItems(s: string): string[] {
 }
 
 function cleanSymbol(s: string): string {
-  return oneLine(s)
+  return sanitizedLine(s)
     .replace(/[`'"()]/g, "")
     .replace(/^[^A-Za-z_$]+/, "")
     .replace(/[^A-Za-z0-9_$]+$/, "")
     .trim();
 }
 
-function cleanClause(s: string): string {
-  return oneLine(s)
+function cleanContractClause(s: string): string {
+  return sanitizedLine(s)
     .replace(/^[\s,;:]+/, "")
     .replace(/[\s.,;:]+$/, "")
     .replace(/[`]/g, "")
     .trim();
-}
-
-function normalizeKey(s: string): string {
-  return oneLine(s).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
-}
-
-function tokenize(s: string): string[] {
-  return (s.toLowerCase().match(/[a-z0-9_./-]{2,}/g) ?? []).filter((t) => !STOP.has(t));
 }
 
 const STOP = new Set([
@@ -448,14 +429,6 @@ const STOP = new Set([
   "cambiato", "modificato", "rinominato", "rimosso", "aggiunto",
 ]);
 
-function unique(values: readonly string[]): string[] {
-  return [...new Set(values.filter(Boolean))];
-}
-
-function oneLine(value: string): string {
-  return sanitizeText(value).replace(/\s+/g, " ").trim();
-}
-
-function esc(value: string): string {
-  return oneLine(value).replace(/"/g, "'");
+function contractTokens(text: string): string[] {
+  return asciiTerms(text, STOP);
 }

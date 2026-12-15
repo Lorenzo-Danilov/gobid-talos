@@ -1,5 +1,6 @@
 import type { ContextCandidate, ContextKind } from "./context-candidate.js";
 import type { MemoryDomain } from "./memory-store.js";
+import { quotedLine, quoteSafe } from "../core/text.js";
 
 
 export type DevZone =
@@ -58,14 +59,14 @@ export interface DevMissionAnchorInput {
 
 export function buildDevMissionAnchor(input: DevMissionAnchorInput): string {
   const lines = ["INDICE", "1 = missione", "2 = stack", "3 = ambito", "4 = done", "", "DEFINIZIONI"];
-  lines.push(`@missione[tecnica]: "${esc(input.goal)}"`);
+  lines.push(`@missione[tecnica]: "${quoteSafe(input.goal)}"`);
   if (input.stack?.length) {
-    lines.push(`@stack[attivo]: ${input.stack.map((s) => esc(s)).join(", ")}`);
+    lines.push(`@stack[attivo]: ${input.stack.map((s) => quoteSafe(s)).join(", ")}`);
   }
   if (input.scope?.length) {
-    lines.push(`@ambito[moduli]: ${input.scope.map((s) => esc(s)).join(", ")}`);
+    lines.push(`@ambito[moduli]: ${input.scope.map((s) => quoteSafe(s)).join(", ")}`);
   }
-  if (input.done) lines.push(`@done[definizione]: "${esc(input.done)}"`);
+  if (input.done) lines.push(`@done[definizione]: "${quoteSafe(input.done)}"`);
   lines.push("", "OUTPUT: la missione tecnica e' la bussola; non uscire dall'ambito senza motivo.");
   return lines.join("\n");
 }
@@ -90,16 +91,16 @@ export function buildDevTailAnchor(input: DevTailAnchorInput): string {
     "",
     "DEFINIZIONI",
   ];
-  lines.push(`@missione[ora]: "${esc(input.goal)}"`);
+  lines.push(`@missione[ora]: "${quoteSafe(input.goal)}"`);
   if (input.constraints?.length) {
-    lines.push(`@vincoli[ricorda]: ${input.constraints.map((c) => `"${esc(c)}"`).join(", ")}`);
+    lines.push(`@vincoli[ricorda]: ${input.constraints.map((c) => `"${quoteSafe(c)}"`).join(", ")}`);
   }
   if (input.activeDecisions?.length) {
-    lines.push(`@decisioni[attive]: ${input.activeDecisions.map((d) => `"${esc(d)}"`).join(", ")}`);
+    lines.push(`@decisioni[attive]: ${input.activeDecisions.map((d) => `"${quoteSafe(d)}"`).join(", ")}`);
   }
-  if (input.nextAction) lines.push(`@azione[adesso]: "${esc(input.nextAction)}"`);
+  if (input.nextAction) lines.push(`@azione[adesso]: "${quoteSafe(input.nextAction)}"`);
   if (input.requiredTests?.length) {
-    lines.push(`@test[obbligatori]: ${input.requiredTests.map((t) => `"${esc(t)}"`).join(", ")}`);
+    lines.push(`@test[obbligatori]: ${input.requiredTests.map((t) => `"${quoteSafe(t)}"`).join(", ")}`);
   }
   if (input.recallPolicy) {
     lines.push("@recall[regola]: se dipende dal passato e manca tra le prove, usa recall, NON indovinare");
@@ -153,7 +154,7 @@ export function categorizeCandidates(
 export function renderDecisions(cands: readonly ContextCandidate[]): string {
   if (!cands.length) return "";
   const lines = ["INDICE", "1 = decisioni_attive", "", "DEFINIZIONI"];
-  for (const c of cands) lines.push(`@decisione[${c.id}]: "${oneLine(c.summary || c.subject, 140)}"`);
+  for (const c of cands) lines.push(`@decisione[${c.id}]: "${quotedLine(c.summary || c.subject, 140)}"`);
   lines.push("", "OUTPUT: le decisioni architetturali attive vincolano ogni modifica.");
   return lines.join("\n");
 }
@@ -162,7 +163,7 @@ export function renderCodeGraph(cands: readonly ContextCandidate[]): string {
   if (!cands.length) return "";
   const lines = ["INDICE", "1 = simboli_e_file_caldi", "", "DEFINIZIONI"];
   for (const c of cands) {
-    const detail = oneLine(c.summary || c.subject, 110);
+    const detail = quotedLine(c.summary || c.subject, 110);
     lines.push(`@nodo[${c.id}]: ${kindLabel(c.kind)}, "${detail}"`);
   }
   lines.push("", "OUTPUT: questi sono i nodi del code graph piu' rilevanti al turno; espandi con recall <id>.");
@@ -173,8 +174,8 @@ export function renderFailures(cands: readonly ContextCandidate[]): string {
   if (!cands.length) return "";
   const blocks: string[] = ["INDICE", "1 = errori_test_recenti", "", "DEFINIZIONI"];
   for (const c of cands) {
-    const body = c.body ? `, dettaglio="${oneLine(c.body, 280)}"` : "";
-    blocks.push(`@failure[${c.id}]: "${oneLine(c.summary || c.subject, 140)}"${body}`);
+    const body = c.body ? `, dettaglio="${quotedLine(c.body, 280)}"` : "";
+    blocks.push(`@failure[${c.id}]: "${quotedLine(c.summary || c.subject, 140)}"${body}`);
   }
   blocks.push("", "OUTPUT: risolvi gli errori/test rossi prima di aggiungere nuovo codice.");
   return blocks.join("\n");
@@ -185,14 +186,14 @@ export function renderPatchPlan(cands: readonly ContextCandidate[]): string {
   const lines = ["INDICE", "1 = passi_patch", "", "DEFINIZIONI"];
   let i = 1;
   for (const c of cands) {
-    lines.push(`@passo[${i}]: id=${c.id}, "${oneLine(c.summary || c.subject, 140)}"`);
+    lines.push(`@passo[${i}]: id=${c.id}, "${quotedLine(c.summary || c.subject, 140)}"`);
     i += 1;
   }
   lines.push("", "OUTPUT: applica i passi del patch plan in ordine; ogni passo deve lasciare il codice verde.");
   return lines.join("\n");
 }
 
-export function renderEvidence(cands: readonly ContextCandidate[]): string {
+export function renderEvidenceBlocks(cands: readonly ContextCandidate[]): string {
   if (!cands.length) return "";
   const blocks: string[] = [];
   for (const c of cands) {
@@ -201,11 +202,11 @@ export function renderEvidence(cands: readonly ContextCandidate[]): string {
         `[EVIDENCE:${c.id}]`,
         `domain=${c.domain}`,
         `kind=${c.kind}`,
-        `subject=${oneLine(c.subject, 100)}`,
-        `summary="${oneLine(c.summary, 160)}"`,
+        `subject=${quotedLine(c.subject, 100)}`,
+        `summary="${quotedLine(c.summary, 160)}"`,
         `confidence=${c.trust}`,
         `supersededBy=${c.supersededBy ?? "null"}`,
-        c.body ? `body="${oneLine(c.body, 360)}"` : "",
+        c.body ? `body="${quotedLine(c.body, 360)}"` : "",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -217,7 +218,7 @@ export function renderEvidence(cands: readonly ContextCandidate[]): string {
 export function renderHandles(cands: readonly ContextCandidate[]): string {
   if (!cands.length) return "";
   const lines = ["INDICE", "1 = handles_richiamabili", "", "DEFINIZIONI"];
-  for (const c of cands) lines.push(`@handle[${c.id}]: kind=${c.kind}, "${oneLine(c.summary || c.subject, 90)}"`);
+  for (const c of cands) lines.push(`@handle[${c.id}]: kind=${c.kind}, "${quotedLine(c.summary || c.subject, 90)}"`);
   lines.push("", "OUTPUT: usa recall <id> per espandere un handle quando serve il dettaglio.");
   return lines.join("\n");
 }
@@ -253,13 +254,4 @@ function kindLabel(kind: ContextKind): string {
     default:
       return "nodo";
   }
-}
-
-function oneLine(value: string, max: number): string {
-  const s = value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
-  return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
-}
-
-function esc(value: string): string {
-  return value.replace(/\s+/g, " ").trim().replace(/"/g, "'");
 }

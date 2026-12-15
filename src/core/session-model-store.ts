@@ -16,7 +16,7 @@ const text=(value:unknown):value is string=>typeof value==='string';
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const fail=(code:string)=>Object.assign(Error('Checkpoint del modello non valido'),{code});
 const target=(session:Session)=>({directory:session.directory,sessionId:session.id,kind:'model-context' as const});
-function pathFor(session:Session,create:boolean):string{
+function snapshotPath(session:Session,create:boolean):string{
  if(create){prepareSessionFile(session.directory,session.id);ensureSessionDataDir(session.directory,session.id);}
  const dir=sessionDataDir(session.directory,session.id),info=lstatSync(dir);
  if(info.isSymbolicLink()||!info.isDirectory())throw fail('EACCES');
@@ -34,14 +34,14 @@ function part(value:unknown):boolean{
   default:return false;
  }
 }
-function message(value:unknown):value is Message{
+function isMessage(value:unknown):value is Message{
  return record(value)&&['user','assistant','system','tool'].includes(value.role)&&Array.isArray(value.content)&&value.content.every(part)
   &&(value.modelContent===undefined||Array.isArray(value.modelContent)&&value.modelContent.every(part));
 }
-function request(value:unknown):value is ModelRequestSnapshot{
+function isRequestSnapshot(value:unknown):value is ModelRequestSnapshot{
  if(!record(value)||Object.keys(value).some(key=>!['model','system','turnContext','messages','tools','maxTokens','contextWindow','effort','serviceTier','sessionId','cacheBlocks'].includes(key))
   ||!text(value.model)||!text(value.system)||!Number.isInteger(value.maxTokens)||value.maxTokens<0
-  ||!Array.isArray(value.messages)||value.messages.length>50000||!value.messages.every(message)
+  ||!Array.isArray(value.messages)||value.messages.length>50000||!value.messages.every(isMessage)
   ||!Array.isArray(value.tools)||value.tools.length>4096||!value.tools.every(tool=>record(tool)&&text(tool.name)&&text(tool.description)&&record(tool.inputSchema??tool.schema)))return false;
  if(value.turnContext!==undefined&&!text(value.turnContext)||value.effort!==undefined&&!text(value.effort)
   ||value.contextWindow!==undefined&&(!Number.isInteger(value.contextWindow)||value.contextWindow<0)
@@ -58,7 +58,7 @@ function sources(value:unknown):boolean{
   &&value.memoryFiles.every(row=>record(row)&&text(row.path)&&text(row.text)&&text(row.type))
   &&value.agents.every(row=>record(row)&&text(row.agentType)&&text(row.source)&&text(row.text));
 }
-function key(value:unknown):value is Key{return record(value)&&text(value.model)&&text(value.system);}
+function isKey(value:unknown):value is Key{return record(value)&&text(value.model)&&text(value.system);}
 
 export function persistSessionModelFrame(session:Session,frame:SessionModelFrame):boolean{
  const compiled=frame.context.compiled;
@@ -69,7 +69,7 @@ export function persistSessionModelFrame(session:Session,frame:SessionModelFrame
   const data=JSON.stringify({checksum:digest(payload),payload});
   if(Buffer.byteLength(data)>MODEL_FRAME_MAX_BYTES)throw fail('EFBIG');
   storageHealth.write(target(session),()=>{
-   const file=pathFor(session,true),temporary=file+'.'+randomUUID()+'.tmp';let fd:number|undefined;
+   const file=snapshotPath(session,true),temporary=file+'.'+randomUUID()+'.tmp';let fd:number|undefined;
    try{
     fd=openSync(temporary,'wx',0o600);writeFileSync(fd,data,'utf8');fsyncSync(fd);closeSync(fd);fd=undefined;renameSync(temporary,file);
    }finally{if(fd!==undefined)closeSync(fd);try{unlinkSync(temporary);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}}
@@ -79,7 +79,7 @@ export function persistSessionModelFrame(session:Session,frame:SessionModelFrame
 
 export function restoreSessionModelFrame(session:Session):SessionModelFrame|undefined{
  try{
-  const file=pathFor(session,false);let fd:number|undefined,value:unknown;
+  const file=snapshotPath(session,false);let fd:number|undefined,value:unknown;
   try{
    const lexical=lstatSync(file);if(lexical.isSymbolicLink()||!lexical.isFile())throw fail('EACCES');
    fd=openSync(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
@@ -92,8 +92,8 @@ export function restoreSessionModelFrame(session:Session):SessionModelFrame|unde
   }finally{if(fd!==undefined)closeSync(fd);}
   if(!record(value)||!record(value.payload)||typeof value.checksum!=='string'||value.checksum!==digest(value.payload))throw fail('EBADMSG');
   const payload=value.payload;
-  if(payload.version!==1||payload.sessionId!==session.id||!key(payload.runtime)||!key(payload.owner)||!text(payload.model)
-   ||!request(payload.request)||payload.request.sessionId!==session.id||!sources(payload.sources)||!record(payload.history)
+  if(payload.version!==1||payload.sessionId!==session.id||!isKey(payload.runtime)||!isKey(payload.owner)||!text(payload.model)
+   ||!isRequestSnapshot(payload.request)||payload.request.sessionId!==session.id||!sources(payload.sources)||!record(payload.history)
    ||!Number.isInteger(payload.history.count)||payload.history.count<0||typeof payload.history.digest!=='string')throw fail('EBADMSG');
   const history=session.history().slice(0,payload.history.count);
   if(history.length!==payload.history.count||digest(history)!==payload.history.digest)return;

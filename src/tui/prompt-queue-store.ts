@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { validateSessionId } from "../core/session.js";
 import type { QueuedPrompt } from "./prompt-queue.js";
 import { storageHealth } from "../core/storage-health.js";
+import { processAlive } from "../core/process-alive.js";
 
 export interface QueueSnapshot { readonly entries: readonly QueuedPrompt[]; readonly paused: boolean; }
 export interface QueuePersistence {
@@ -60,12 +61,6 @@ export class PromptQueueFile implements QueuePersistence {
     writeFileSync(temporary, JSON.stringify(data) + "\n", { encoding: "utf8", mode: 0o600, flag: "wx" });
     renameSync(temporary, file);
   }
-}
-
-function processAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; }
-  catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; }
 }
 
 export function recoverableQueue(base: string, alive = processAlive): string | undefined {

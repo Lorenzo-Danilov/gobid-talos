@@ -11,7 +11,7 @@ import {
   type ContextCandidate,
   type ContextScore,
 } from "./context-candidate.js";
-import { estimateTokens, packToBudget } from "./budget-allocator.js";
+import { packToBudget } from "./budget-allocator.js";
 import {
   assembleDevLayout,
   buildDevMissionAnchor,
@@ -19,12 +19,13 @@ import {
   categorizeCandidates,
   renderCodeGraph,
   renderDecisions,
-  renderEvidence,
+  renderEvidenceBlocks,
   renderFailures,
   renderHandles,
   renderPatchPlan,
   type DevZoneContent,
 } from "./dev-context-layout.js";
+import { estimateTokens } from "../core/token-estimate.js";
 
 export interface DevCompileInput {
   readonly sessionDir: string;
@@ -126,7 +127,7 @@ export function compileDevContext(input: DevCompileInput): DevCompiledContext {
     decisions: renderDecisions(decisionsSel),
     codegraph: renderCodeGraph(codegraphSel),
     failures: renderFailures(failuresSel),
-    evidence: renderEvidence(evidenceSel),
+    evidence: renderEvidenceBlocks(evidenceSel),
     patchplan: renderPatchPlan(patchplanSel),
     recall: input.recallBlock ?? renderHandles(recallSel),
     ...(input.toolBlock ? { tool: input.toolBlock } : {}),

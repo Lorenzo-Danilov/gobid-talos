@@ -2,8 +2,9 @@ import { existsSync, lstatSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
-import { object, pluginPath } from "../plugins/paths.js";
+import { pluginPath } from "../plugins/paths.js";
 import { hookId, normalizeHook, type CommandHook, type HookScope } from "./definition.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export function hooksPath(env: NodeJS.ProcessEnv, cwd: string, scope: HookScope): string {
   if (scope !== "user" && scope !== "project") throw new Error("Scope hook non valido");
@@ -18,7 +19,7 @@ export function readHooks(env: NodeJS.ProcessEnv, cwd: string, scope: HookScope)
   if (existsSync(file) && lstatSync(file).size > 2 * 1024 * 1024) throw new Error("Configurazione hook troppo grande");
   const raw = readConfigObject(file)["hooks"];
   if (raw !== undefined && (!raw || typeof raw !== "object" || Array.isArray(raw))) throw new Error("hooks deve essere una mappa di nomi e definizioni");
-  const entries = Object.entries(object(raw));
+  const entries = Object.entries(recordOrEmpty(raw));
   if (entries.length > 256) throw new Error("Massimo 256 hook per configurazione");
   return entries.map(([id, value]) => normalizeHook(value, id));
 }
@@ -28,7 +29,7 @@ export function saveHook(env: NodeJS.ProcessEnv, cwd: string, scope: HookScope, 
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   updateConfigObject(file, current => {
     if (current["hooks"] !== undefined && (!current["hooks"] || typeof current["hooks"] !== "object" || Array.isArray(current["hooks"]))) throw new Error("Configurazione hooks non valida: file conservato");
-    const hooks = { ...object(current["hooks"]) };
+    const hooks = { ...recordOrEmpty(current["hooks"]) };
     if (Object.hasOwn(hooks, hook.id) && !replace) throw new Error("Hook già presente: usa update per modificarlo");
     if (!Object.hasOwn(hooks, hook.id) && replace) throw new Error("Hook non trovato");
     if (!Object.hasOwn(hooks, hook.id) && Object.keys(hooks).length >= 256) throw new Error("Massimo 256 hook per configurazione");
@@ -39,5 +40,5 @@ export function saveHook(env: NodeJS.ProcessEnv, cwd: string, scope: HookScope, 
 }
 export function removeHook(env: NodeJS.ProcessEnv, cwd: string, scope: HookScope, id: string): void {
   hookId(id); const file = hooksPath(env, cwd, scope);
-  updateConfigObject(file, current => { const hooks = { ...object(current["hooks"]) }; if (!Object.hasOwn(hooks, id)) throw new Error("Hook non trovato"); delete hooks[id]; return { ...current, hooks }; });
+  updateConfigObject(file, current => { const hooks = { ...recordOrEmpty(current["hooks"]) }; if (!Object.hasOwn(hooks, id)) throw new Error("Hook non trovato"); delete hooks[id]; return { ...current, hooks }; });
 }

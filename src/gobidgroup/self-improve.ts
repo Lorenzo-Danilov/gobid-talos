@@ -1,8 +1,9 @@
 import type { Harness } from "../core/bootstrap.js";
+import { collapseSpaces } from "../core/text.js";
 
 
 
-export interface VisionFeatureLike {
+export interface ImprovementFeature {
   readonly id?: string;
   readonly title?: string;
   readonly name?: string;
@@ -18,18 +19,18 @@ export interface ReadinessCriterionLike {
   readonly met?: boolean;
 }
 
-export interface VisionValueLike {
+export interface ImprovementValue {
   readonly statement?: string;
   readonly text?: string;
   readonly metrics?: readonly string[];
 }
 
-export interface VisionLike {
+export interface ImprovementVision {
   readonly id?: string;
   readonly title?: string;
   readonly finalGoal?: string;
-  readonly value?: VisionValueLike | string;
-  readonly features?: readonly VisionFeatureLike[];
+  readonly value?: ImprovementValue | string;
+  readonly features?: readonly ImprovementFeature[];
   readonly readinessCriteria?: readonly ReadinessCriterionLike[];
   readonly summary?: string;
 }
@@ -144,10 +145,6 @@ function normEffort(e?: string): "small" | "medium" | "large" | undefined {
   return undefined;
 }
 
-function oneLine(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
-
 const PRIORITY_RANK: Readonly<Record<ImprovementPriority, number>> = { must: 0, should: 1, could: 2 };
 
 function sortProposals(list: readonly ImprovementProposal[]): ImprovementProposal[] {
@@ -214,22 +211,22 @@ function deriveAlignment(proposals: readonly ImprovementProposal[]): number {
 }
 
 
-export function visionToText(vision: VisionLike | string | undefined): string {
+export function visionToText(vision: ImprovementVision | string | undefined): string {
   if (!vision) return "";
-  if (typeof vision === "string") return oneLine(vision);
+  if (typeof vision === "string") return collapseSpaces(vision);
   if (vision.summary && vision.summary.trim()) return vision.summary.trim();
 
   const parts: string[] = [];
-  if (vision.title) parts.push(`TITOLO: ${oneLine(vision.title)}`);
-  if (vision.finalGoal) parts.push(`OBIETTIVO FINALE: ${oneLine(vision.finalGoal)}`);
+  if (vision.title) parts.push(`TITOLO: ${collapseSpaces(vision.title)}`);
+  if (vision.finalGoal) parts.push(`OBIETTIVO FINALE: ${collapseSpaces(vision.finalGoal)}`);
 
   const value = vision.value;
   if (typeof value === "string" && value.trim()) {
-    parts.push(`VALORE: ${oneLine(value)}`);
+    parts.push(`VALORE: ${collapseSpaces(value)}`);
   } else if (value && typeof value === "object") {
     const stmt = value.statement ?? value.text;
-    if (stmt) parts.push(`VALORE: ${oneLine(stmt)}`);
-    if (value.metrics?.length) parts.push(`METRICHE: ${value.metrics.map((m) => oneLine(m)).join("; ")}`);
+    if (stmt) parts.push(`VALORE: ${collapseSpaces(stmt)}`);
+    if (value.metrics?.length) parts.push(`METRICHE: ${value.metrics.map((m) => collapseSpaces(m)).join("; ")}`);
   }
 
   const feats = (vision.features ?? [])
@@ -238,8 +235,8 @@ export function visionToText(vision: VisionLike | string | undefined): string {
       if (!name) return "";
       const pr = f.priority ? `[${normPriority(f.priority)}] ` : "";
       const done = f.done ? " (fatto)" : "";
-      const desc = f.description ? ` — ${oneLine(f.description)}` : "";
-      return `- ${pr}${oneLine(name)}${desc}${done}`;
+      const desc = f.description ? ` — ${collapseSpaces(f.description)}` : "";
+      return `- ${pr}${collapseSpaces(name)}${desc}${done}`;
     })
     .filter(Boolean);
   if (feats.length) parts.push(`FUNZIONALITA' ATTESE:\n${feats.join("\n")}`);
@@ -248,7 +245,7 @@ export function visionToText(vision: VisionLike | string | undefined): string {
     .map((c) => {
       const text = c.text ?? c.description ?? "";
       if (!text) return "";
-      return `- ${oneLine(text)}${c.met ? " (soddisfatto)" : ""}`;
+      return `- ${collapseSpaces(text)}${c.met ? " (soddisfatto)" : ""}`;
     })
     .filter(Boolean);
   if (crits.length) parts.push(`CRITERI DI PRONTO:\n${crits.join("\n")}`);
@@ -292,7 +289,7 @@ interface RawProposal {
 }
 
 export function normalizeProposal(raw: RawProposal): ImprovementProposal | null {
-  const text = oneLine(String(raw.text ?? ""));
+  const text = collapseSpaces(String(raw.text ?? ""));
   if (!text) return null;
   const impactRaw = Number(raw.impact);
   const priority = normPriority(typeof raw.priority === "string" ? raw.priority : undefined);
@@ -300,8 +297,8 @@ export function normalizeProposal(raw: RawProposal): ImprovementProposal | null 
     ? clamp100(impactRaw)
     : priority === "must" ? 90 : priority === "should" ? 60 : 30;
   const effort = normEffort(typeof raw.effort === "string" ? raw.effort : undefined);
-  const visionRef = raw.visionRef ? oneLine(String(raw.visionRef)) : "";
-  const rationale = raw.rationale ? oneLine(String(raw.rationale)).slice(0, 400) : "";
+  const visionRef = raw.visionRef ? collapseSpaces(String(raw.visionRef)) : "";
+  const rationale = raw.rationale ? collapseSpaces(String(raw.rationale)).slice(0, 400) : "";
   return {
     text: text.slice(0, 300),
     category: normCategory(typeof raw.category === "string" ? raw.category : undefined),
@@ -351,7 +348,7 @@ export function parseReport(
 
 export interface SelfImproveInput {
   readonly harness: Harness;
-  readonly vision: VisionLike | string | undefined;
+  readonly vision: ImprovementVision | string | undefined;
   readonly evidence: string;
   readonly goal?: string;
   readonly signal: AbortSignal;
@@ -453,14 +450,14 @@ interface RealVisionShape {
   readonly id?: string;
   readonly title?: string;
   readonly finalGoal?: string;
-  readonly value?: VisionValueLike | string;
-  readonly features?: readonly VisionFeatureLike[];
+  readonly value?: ImprovementValue | string;
+  readonly features?: readonly ImprovementFeature[];
   readonly readinessCriteria?: readonly ReadinessCriterionLike[];
 }
 
-export function fromVision(vision: RealVisionShape | VisionLike, summary?: string): VisionLike {
+export function fromVision(vision: RealVisionShape | ImprovementVision, summary?: string): ImprovementVision {
   if (summary && summary.trim()) {
-    return { ...(vision as VisionLike), summary: summary.trim() };
+    return { ...(vision as ImprovementVision), summary: summary.trim() };
   }
-  return vision as VisionLike;
+  return vision as ImprovementVision;
 }

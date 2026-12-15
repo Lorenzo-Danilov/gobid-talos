@@ -3,8 +3,9 @@ import type { VassalReport } from "./kingdom.js";
 import {
   runSelfImprove,
   type SelfImproveReport,
-  type VisionLike,
+  type ImprovementVision,
 } from "./self-improve.js";
+import { clampScore } from "../core/values.js";
 
 
 export interface KingdomKpi {
@@ -53,12 +54,6 @@ function scoreExecution(p: {
   return clampScore(score);
 }
 
-function clampScore(n: number): number {
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.min(100, Math.round(n)));
-}
-
-
 export function buildKingdomEvidence(opts: {
   readonly reports: readonly VassalReport[];
   readonly kpi: KingdomKpi;
@@ -85,7 +80,7 @@ export function buildKingdomEvidence(opts: {
 }
 
 
-export function kingdomVisionFromGoal(goal: string): VisionLike {
+export function kingdomVisionFromGoal(goal: string): ImprovementVision {
   return { finalGoal: goal.trim(), title: "Piano" };
 }
 
@@ -130,7 +125,7 @@ export interface KingdomGateInput {
   readonly harness: Harness;
   readonly reports: readonly VassalReport[];
   readonly goal: string;
-  readonly vision?: VisionLike | string;
+  readonly vision?: ImprovementVision | string;
   readonly roomIndex?: string;
   readonly signal: AbortSignal;
   readonly executionThreshold?: number;

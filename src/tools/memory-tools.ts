@@ -6,21 +6,14 @@ import {
 import { MemoryBusyError } from "../core/memory-lock.js";
 import { searchMemories } from "../core/memory-search.js";
 import { untrustedPromptText } from "../core/host-markers.js";
+import { toolOk, toolError } from "./tool-result.js";
 
 type MemoryCode = "disabled" | "invalid" | "secret" | "not_found" | "busy" | "io";
 
-function done(output: string, data: Record<string, unknown>): ToolHandlerOutput {
-  return { output, structuredContent: { status: "ok", ...data } };
-}
-
-function fail(output: string, code: MemoryCode, data: Record<string, unknown> = {}): ToolHandlerOutput {
-  return { output, isError: true, structuredContent: { status: "error", code, ...data } };
-}
-
-function failure(err: unknown, action: string): ToolHandlerOutput {
-  if (err instanceof MemoryBusyError) return fail(`errore: ${err.message}`, "busy");
-  if (err instanceof MemoryError) return fail(`errore: ${err.message}`, /segreto/.test(err.message) ? "secret" : "invalid");
-  return fail(`errore ${action}: ${(err as Error).message}`, "io");
+function memoryFailure(err: unknown, action: string): ToolHandlerOutput {
+  if (err instanceof MemoryBusyError) return toolError<MemoryCode>(`errore: ${err.message}`, "busy");
+  if (err instanceof MemoryError) return toolError<MemoryCode>(`errore: ${err.message}`, /segreto/.test(err.message) ? "secret" : "invalid");
+  return toolError<MemoryCode>(`errore ${action}: ${(err as Error).message}`, "io");
 }
 
 function provenance(entry: MemoryEntry): string {
@@ -34,7 +27,7 @@ function provenance(entry: MemoryEntry): string {
   return parts.join(" | ");
 }
 
-function summaryOf(entry: MemoryEntry): Record<string, unknown> {
+function entrySummary(entry: MemoryEntry): Record<string, unknown> {
   return {
     name: entry.name, type: entry.type, description: entry.description,
     ...(entry.source ? { source: entry.source } : {}), ...(entry.created ? { created: entry.created } : {}),
@@ -78,7 +71,7 @@ export const memorySaveTool: Tool = {
   },
   handler: async (input, ctx) => {
     const dir = memoryDirOf(ctx);
-    if (!dir) return fail(DISABLED, "disabled");
+    if (!dir) return toolError<MemoryCode>(DISABLED, "disabled");
     const supersedes = Array.isArray(input["supersedes"]) ? input["supersedes"].map(String)
       : typeof input["supersedes"] === "string" && input["supersedes"].trim() ? [input["supersedes"]] : [];
     try {
@@ -95,12 +88,12 @@ export const memorySaveTool: Tool = {
       const lines = [`${result.created ? "memoria creata" : "memoria aggiornata"}: ${result.file}`, `MEMORY.md: ${result.indexLine}`];
       if (result.superseded.length) lines.push(`sostituite (fuori dall'indice): ${result.superseded.join(", ")}`);
       if (result.warnings.length) lines.push("attenzione:", ...result.warnings.map((w) => `- ${w}`));
-      return done(lines.join("\n"), {
+      return toolOk(lines.join("\n"), {
         action: result.created ? "created" : "updated", name: String(input["name"] ?? "").trim().replace(/\.md$/i, ""),
         file: result.file, indexLine: result.indexLine, superseded: result.superseded, warnings: result.warnings,
       });
     } catch (err) {
-      return failure(err, "di scrittura della memoria");
+      return memoryFailure(err, "di scrittura della memoria");
     }
   },
 };
@@ -124,44 +117,44 @@ export const memoryReadTool: Tool = {
   },
   handler: async (input, ctx) => {
     const dir = memoryDirOf(ctx);
-    if (!dir) return fail(DISABLED, "disabled");
+    if (!dir) return toolError<MemoryCode>(DISABLED, "disabled");
     const name = String(input["name"] ?? "").trim();
     if (name) {
       const offset = input["offset"] ?? 0, maxChars = input["max_chars"] ?? 20000;
       if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0 || typeof maxChars !== "number" || !Number.isInteger(maxChars) || maxChars < 1 || maxChars > 50000)
-        return fail("offset deve essere un intero >= 0; max_chars un intero tra 1 e 50000", "invalid");
+        return toolError<MemoryCode>("offset deve essere un intero >= 0; max_chars un intero tra 1 e 50000", "invalid");
       const entry = readMemory(dir, name);
-      if (!entry) return fail(`memoria non trovata: ${name} (usa memory_read con query per cercarla)`, "not_found", { name });
-      if (offset > entry.body.length) return fail("offset oltre la fine della memoria", "invalid");
+      if (!entry) return toolError<MemoryCode>(`memoria non trovata: ${name} (usa memory_read con query per cercarla)`, "not_found", { name });
+      if (offset > entry.body.length) return toolError<MemoryCode>("offset oltre la fine della memoria", "invalid");
       if (offset > 0 && /[\uDC00-\uDFFF]/.test(entry.body[offset] ?? "") && /[\uD800-\uDBFF]/.test(entry.body[offset - 1] ?? ""))
-        return fail("offset dentro un carattere Unicode: usa next_offset restituito dallo strumento", "invalid");
+        return toolError<MemoryCode>("offset dentro un carattere Unicode: usa next_offset restituito dallo strumento", "invalid");
       let end = Math.min(entry.body.length, offset + maxChars);
       if (end < entry.body.length && /[\uD800-\uDBFF]/.test(entry.body[end - 1] ?? "") && /[\uDC00-\uDFFF]/.test(entry.body[end] ?? "")) end += end === offset + 1 ? 1 : -1;
       const nextOffset = end < entry.body.length ? end : null;
       const meta = provenance(entry), page = entry.body.slice(offset, end);
       const continuation = nextOffset === null ? "" : `\n\nPagina ${offset}–${end} di ${entry.body.length} caratteri. Continua con memory_read name=${entry.name} offset=${nextOffset}.`;
-      return done(`# ${entry.file} (type: ${entry.type || "?"})\ndescription: ${untrustedPromptText(entry.description)}${meta ? `\n${meta}` : ""}\n\n${untrustedPromptText(page)}${continuation}`,
-        { action: "read", ...summaryOf(entry), file: entry.file, offset, returned_chars: page.length, total_chars: entry.body.length, next_offset: nextOffset });
+      return toolOk(`# ${entry.file} (type: ${entry.type || "?"})\ndescription: ${untrustedPromptText(entry.description)}${meta ? `\n${meta}` : ""}\n\n${untrustedPromptText(page)}${continuation}`,
+        { action: "read", ...entrySummary(entry), file: entry.file, offset, returned_chars: page.length, total_chars: entry.body.length, next_offset: nextOffset });
     }
     const query = String(input["query"] ?? "").trim();
     if (query) {
       const limit = Math.min(50, Math.max(1, Math.floor(Number(input["limit"]) || 8)));
       const hits = searchMemories(dir, query, limit);
-      if (!hits.length) return done(`nessuna memoria pertinente per: ${query}`, { action: "search", query, results: [] });
+      if (!hits.length) return toolOk(`nessuna memoria pertinente per: ${query}`, { action: "search", query, results: [] });
       const rows = hits.map(({ entry }) => {
         const meta = provenance(entry);
         return `- ${entry.name} [${entry.type || "?"}]: ${untrustedPromptText(entry.description)}${meta ? ` (${meta})` : ""}`;
       });
-      return done([`memorie pertinenti per "${query}" (aprile con memory_read name):`, ...rows].join("\n"), {
-        action: "search", query, results: hits.map(({ entry, score }) => ({ ...summaryOf(entry), score: Number(score.toFixed(3)) })),
+      return toolOk([`memorie pertinenti per "${query}" (aprile con memory_read name):`, ...rows].join("\n"), {
+        action: "search", query, results: hits.map(({ entry, score }) => ({ ...entrySummary(entry), score: Number(score.toFixed(3)) })),
       });
     }
     const entries = listMemories(dir);
     const index = reconcileIndex(dir, readMemoryIndex(dir)).trim();
-    if (!entries.length && !index) return done(`nessuna memoria salvata (cartella: ${dir})`, { action: "list", dir, memories: [] });
+    if (!entries.length && !index) return toolOk(`nessuna memoria salvata (cartella: ${dir})`, { action: "list", dir, memories: [] });
     const rows = entries.map((e) => `- ${e.name} [${e.type || "?"}]: ${e.description}${e.supersededBy ? ` (sostituita da ${e.supersededBy})` : ""}`);
-    return done([`cartella: ${dir}`, "", "## MEMORY.md", index || "(vuoto)", "", "## File", ...rows].join("\n"),
-      { action: "list", dir, memories: entries.map(summaryOf) });
+    return toolOk([`cartella: ${dir}`, "", "## MEMORY.md", index || "(vuoto)", "", "## File", ...rows].join("\n"),
+      { action: "list", dir, memories: entries.map(entrySummary) });
   },
 };
 
@@ -178,14 +171,14 @@ export const memoryDeleteTool: Tool = {
   },
   handler: async (input, ctx) => {
     const dir = memoryDirOf(ctx);
-    if (!dir) return fail(DISABLED, "disabled");
+    if (!dir) return toolError<MemoryCode>(DISABLED, "disabled");
     const name = String(input["name"] ?? "").trim();
     try {
       return deleteMemory(dir, name)
-        ? done(`memoria cancellata: ${name}`, { action: "deleted", name })
-        : fail(`memoria non trovata: ${name}`, "not_found", { name });
+        ? toolOk(`memoria cancellata: ${name}`, { action: "deleted", name })
+        : toolError<MemoryCode>(`memoria non trovata: ${name}`, "not_found", { name });
     } catch (err) {
-      return failure(err, "nella cancellazione");
+      return memoryFailure(err, "nella cancellazione");
     }
   },
 };

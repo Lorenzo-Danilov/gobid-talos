@@ -32,7 +32,7 @@ export function quoteFor(shell: string | undefined, value: string): string {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
-export function render(text: string, scope: TemplateScope, quote?: (value: string) => string): string {
+export function fillPlaceholders(text: string, scope: TemplateScope, quote?: (value: string) => string): string {
   return text.replace(PLACEHOLDER, (_whole, name: string) => {
     const value = Object.hasOwn(scope, name) ? scope[name]! : "";
     return quote ? quote(value) : value;
@@ -40,7 +40,7 @@ export function render(text: string, scope: TemplateScope, quote?: (value: strin
 }
 
 export function renderValue(value: unknown, scope: TemplateScope): unknown {
-  if (typeof value === "string") return render(value, scope);
+  if (typeof value === "string") return fillPlaceholders(value, scope);
   if (Array.isArray(value)) return value.map(item => renderValue(item, scope));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renderValue(item, scope)]));
   return value;

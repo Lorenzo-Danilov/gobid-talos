@@ -1,6 +1,6 @@
 export { CoworkManager, localIdentity } from "./manager.js";
 export type { CoworkIdentity, ManagerOptions } from "./manager.js";
-export { CoworkStore, defaultCoworkDir, withLock } from "./store.js";
+export { CoworkStore, defaultCoworkDir, withCoworkLock } from "./store.js";
 export { CoworkSyncChannel } from "./sync.js";
 export { CoworkEngine } from "./engine-bridge.js";
 export type { ConfirmFn, EngineRunHandle } from "./engine-bridge.js";

@@ -4,6 +4,7 @@ import { LEGACY_SIDECARS, legacyArtifactDir, plainScope, removeIfEmpty, sessionA
 import { migrateLegacyFile, parseJsonLines, sessionLogFile, type SessionRecord, type SessionRecordType } from "./session-log.js";
 import { withLockSync } from "../gobidgroup/file-lock.js";
 import { indexFrame } from "../gobidgroup/context-frame-log.js";
+import { isRealDir } from "./fs-checks.js";
 
 
 export interface SessionMigrationReport {
@@ -53,11 +54,7 @@ function isRealFile(path: string): boolean {
   try { const stat = lstatSync(path); return stat.isFile() && !stat.isSymbolicLink(); } catch { return false; }
 }
 
-function isRealDir(path: string): boolean {
-  try { const stat = lstatSync(path); return stat.isDirectory() && !stat.isSymbolicLink(); } catch { return false; }
-}
-
-function countFiles(dir: string): { files: number } {
+function fileCount(dir: string): { files: number } {
   let files = 0;
   const walk = (path: string): void => {
     for (const name of readdirSync(path)) {
@@ -109,7 +106,7 @@ export function migrateLegacySession(sessionDir: string, id: string, options: { 
     for (const kind of ["tool-outputs", "attachments"] as SessionArtifactKind[]) {
       const legacy = legacyArtifactDir(sessionDir, scope, kind);
       if (!isRealDir(legacy)) continue;
-      const counted = countFiles(legacy).files;
+      const counted = fileCount(legacy).files;
       if (!options.dryRun) {
         const target = sessionArtifactDir(sessionDir, scope, kind);
         if (target === legacy || existsSync(legacy)) continue;

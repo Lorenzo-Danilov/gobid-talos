@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseStream as parseAnthropicStream } from "../src/providers/anthropic.js";
-import { parseStream as parseCompatStream } from "../src/providers/openai-compat.js";
+import { parseAnthropicStream } from "../src/providers/anthropic.js";
+import { parseOpenAiStream as parseCompatStream } from "../src/providers/openai-compat.js";
 import { parseResponsesStream } from "../src/providers/openai-oauth.js";
 import { isNetworkError } from "../src/providers/retry.js";
 

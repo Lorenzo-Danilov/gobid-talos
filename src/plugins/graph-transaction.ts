@@ -6,18 +6,19 @@ import { cachePluginVersion } from "./version-cache.js";
 import { pluginDigest } from "./files.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
 import { dependencyVersionMatches } from "./dependencies.js";
-import { object, pluginPath } from "./paths.js";
+import { pluginPath } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
 export interface PluginGraphEntry { readonly plugin: PluginDescriptor; readonly digest: string; readonly source: string; readonly enabled: boolean; readonly replace: boolean }
-export const pluginGraphSnapshot = (env: NodeJS.ProcessEnv) => object(readConfigObject(join(talosConfigDir(env), "plugins.json"))["plugins"]);
+export const pluginGraphSnapshot = (env: NodeJS.ProcessEnv) => recordOrEmpty(readConfigObject(join(talosConfigDir(env), "plugins.json"))["plugins"]);
 export function pluginGraphErrors(env: NodeJS.ProcessEnv, records: Record<string, unknown>, selectedRoot?: (name: string, row: Record<string, unknown>) => string): Set<string> {
   const errors = new Set<string>(), descriptors = new Map<string, PluginDescriptor>(), root = join(talosConfigDir(env), "plugins");
-  for (const [name, value] of Object.entries(records)) if (object(value)["enabled"] === true) {
-    try { descriptors.set(name, inspectPlugin(selectedRoot ? selectedRoot(name, object(value)) : pluginPath(root, typeof object(value)["root"] === "string" ? object(value)["root"] as string : name))); }
+  for (const [name, value] of Object.entries(records)) if (recordOrEmpty(value)["enabled"] === true) {
+    try { descriptors.set(name, inspectPlugin(selectedRoot ? selectedRoot(name, recordOrEmpty(value)) : pluginPath(root, typeof recordOrEmpty(value)["root"] === "string" ? recordOrEmpty(value)["root"] as string : name))); }
     catch { errors.add(name + ":unreadable"); }
   }
   for (const [name, plugin] of descriptors) for (const dependency of plugin.dependencies ?? []) {
     const target = descriptors.get(dependency.name);
-    if (!target || !dependencyVersionMatches(target.version, dependency.version) || dependency.marketplace && object(records[dependency.name])["source"] !== `${dependency.name}@${dependency.marketplace}`) errors.add(name + ":dependency:" + dependency.name);
+    if (!target || !dependencyVersionMatches(target.version, dependency.version) || dependency.marketplace && recordOrEmpty(records[dependency.name])["source"] !== `${dependency.name}@${dependency.marketplace}`) errors.add(name + ":dependency:" + dependency.name);
   }
   const visited = new Set<string>(), visiting = new Set<string>();
   const visit = (name: string) => { if (visiting.has(name)) { errors.add("cycle:" + name); return; } if (visited.has(name)) return; visiting.add(name); for (const dependency of descriptors.get(name)?.dependencies ?? []) visit(dependency.name); visiting.delete(name); visited.add(name); };
@@ -39,16 +40,16 @@ export function commitPluginGraph(env: NodeJS.ProcessEnv, entries: readonly Plug
     {
       const next = { ...previous };
       for (const { entry, version } of prepared) {
-        const name = entry.plugin.name, existing = object(previous[name]);
+        const name = entry.plugin.name, existing = recordOrEmpty(previous[name]);
         if (Object.hasOwn(previous, name) && !entry.replace) throw new Error("Plugin già installato: " + name);
-        const options = Object.fromEntries(Object.entries(object(existing["options"])).filter(([key]) => Object.hasOwn(version.plugin.userConfig, key) || ["agent", "outputStyle"].includes(key)));
+        const options = Object.fromEntries(Object.entries(recordOrEmpty(existing["options"])).filter(([key]) => Object.hasOwn(version.plugin.userConfig, key) || ["agent", "outputStyle"].includes(key)));
         next[name] = { ...existing, name, root: relative(cache, version.plugin.root).replace(/\\/g, "/"), digest: version.pinnedDigest, enabled: entry.enabled, source: entry.source, installedAt: existing["installedAt"] ?? Date.now(), updatedAt: Date.now(), options };
       }
       const before = pluginGraphErrors(env, previous), after = pluginGraphErrors(env, next);
       for (const error of after) if (!before.has(error) || entries.some(entry => error.startsWith(entry.plugin.name + ":"))) throw new Error("Grafo plugin incompatibile: " + error);
       updateConfigObject(index, current => {
         signal.throwIfAborted();
-        if (JSON.stringify(object(current["plugins"])) !== JSON.stringify(expected)) throw new Error("Catalogo plugin cambiato durante la conferma: nessun puntatore del grafo modificato");
+        if (JSON.stringify(recordOrEmpty(current["plugins"])) !== JSON.stringify(expected)) throw new Error("Catalogo plugin cambiato durante la conferma: nessun puntatore del grafo modificato");
         return { ...current, plugins: next };
       });
     }

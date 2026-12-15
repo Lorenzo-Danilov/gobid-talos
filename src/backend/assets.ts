@@ -15,7 +15,7 @@ type AssetEntry =
   | (Asset & { readonly op?: "upsert" })
   | { readonly op: "delete"; readonly id: string };
 
-function isDelete(e: AssetEntry): e is { op: "delete"; id: string } {
+function isAssetDelete(e: AssetEntry): e is { op: "delete"; id: string } {
   return (e as { op?: string }).op === "delete";
 }
 
@@ -52,8 +52,8 @@ export class AssetStore {
         if (!line.trim()) continue;
         try {
           const e = JSON.parse(line) as AssetEntry;
-          if (isDelete(e)) store.byId.delete(e.id);
-          else store.byId.set(e.id, stripOp(e as Asset & { op?: string }));
+          if (isAssetDelete(e)) store.byId.delete(e.id);
+          else store.byId.set(e.id, assetOf(e as Asset & { op?: string }));
         } catch { }
       }
     }
@@ -200,7 +200,7 @@ export class AssetStore {
   }
 }
 
-function stripOp(e: Asset & { op?: string }): Asset {
+function assetOf(e: Asset & { op?: string }): Asset {
   const { op, ...asset } = e as Asset & { op?: string };
   void op;
   return asset;

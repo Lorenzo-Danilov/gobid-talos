@@ -1,6 +1,6 @@
 const REGEX_BEFORE = new Set(["", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "<", ">", "~", "^"]);
 
-function blank(text: string): string {
+export function blank(text: string): string {
   return text.replace(/[^\n]/g, " ");
 }
 

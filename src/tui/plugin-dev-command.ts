@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { tr } from "./i18n.js";
 
-function parse(argv: readonly string[]): { flags: Set<string>; values: Map<string, string>; positional: string[] } {
+function parseArgs(argv: readonly string[]): { flags: Set<string>; values: Map<string, string>; positional: string[] } {
   const flags = new Set<string>(), values = new Map<string, string>(), positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
@@ -13,7 +13,7 @@ function parse(argv: readonly string[]): { flags: Set<string>; values: Map<strin
 
 export async function runPluginDevCommand(argv: readonly string[], write: (text: string) => void, cwd = process.cwd()): Promise<number> {
   const [command, ...rest] = argv;
-  const { flags, values, positional } = parse(rest);
+  const { flags, values, positional } = parseArgs(rest);
   const target = resolve(cwd, positional[0] ?? ".");
   try {
     if (command === "validate") {

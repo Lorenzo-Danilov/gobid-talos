@@ -59,7 +59,7 @@ export function objectiveRevisionThreshold(env: NodeJS.ProcessEnv): number {
 }
 
 
-function normPriority(p?: string): "must" | "should" | "could" {
+function normMustPriority(p?: string): "must" | "should" | "could" {
   const v = (p ?? "").trim().toLowerCase();
   if (v === "must" || v === "should" || v === "could") return v;
   return "must";
@@ -73,7 +73,7 @@ function normScore(score?: number): number | undefined {
   return 1;
 }
 
-function dedupe(items: readonly string[]): string[] {
+function dedupeSpaced(items: readonly string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of items) {
@@ -104,7 +104,7 @@ export function residualsFromRequirements(
   const index = indexRequirements(checklist);
   const out: ResidualSubgoal[] = [];
   const seen = new Set<string>();
-  for (const raw of dedupe(unmet)) {
+  for (const raw of dedupeSpaced(unmet)) {
     const key = raw.toLowerCase();
     const req = index.get(key);
     const text = req?.text ?? raw;
@@ -116,7 +116,7 @@ export function residualsFromRequirements(
     out.push({
       text: detail,
       ...(req?.id ? { requirementId: req.id } : {}),
-      priority: normPriority(req?.priority),
+      priority: normMustPriority(req?.priority),
     });
   }
   return out;
@@ -193,7 +193,7 @@ export function fromCouncilVerdict(v: RealCouncilVerdict | CouncilVerdictLike): 
   return {
     ...(typeof real.approved === "boolean" ? { complete: real.approved } : {}),
     ...(typeof real.completion === "number" ? { score: real.completion } : {}),
-    unmetRequirements: dedupe([...gaps, ...dissent]),
+    unmetRequirements: dedupeSpaced([...gaps, ...dissent]),
     ...(dissent.length ? { concerns: dissent } : {}),
     ...(real.summary ? { summary: real.summary } : {}),
   };
@@ -284,7 +284,7 @@ export async function judgeObjectiveRevision(opts: {
   const resolved = harness.providers.resolve(harness.config.model);
   if (!resolved) return det;
   const reqBlock = (checklist?.requirements ?? [])
-    .map((r) => `- [${normPriority(r.priority)}] ${r.text}`)
+    .map((r) => `- [${normMustPriority(r.priority)}] ${r.text}`)
     .join("\n");
   const user = `GOAL dell'utente:\n${goal}\n\n` +
     (verdict?.summary ? `VERDETTO concilio:\n${verdict.summary}\n\n` : "") +
@@ -322,7 +322,7 @@ export function parseDecision(text: string, fallbackReason = ""): ObjectiveDecis
         if (!t) return null;
         return {
           text: t,
-          priority: normPriority(typeof o.priority === "string" ? o.priority : undefined),
+          priority: normMustPriority(typeof o.priority === "string" ? o.priority : undefined),
           ...(o.requirementId ? { requirementId: String(o.requirementId) } : {}),
         } as ResidualSubgoal;
       })

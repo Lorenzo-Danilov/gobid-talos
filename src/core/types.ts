@@ -126,6 +126,7 @@ export interface ToolContext {
     readonly compiled?: {readonly request:ModelRequestSnapshot;readonly history:readonly Message[]};
     readonly sources?: import("./config.js").PiConfig["contextSources"]; readonly window?: number; readonly compaction?: import("./compaction.js").CompactionConfig };
   readonly sessionMessages?: () => readonly Message[];
+  readonly liveSession?: () => { readonly id: string; history(): readonly Message[] };
   readonly dependsOnTurn?: boolean;
   readonly recordCommandContext?: (plugin: string, context: readonly string[]) => void | Promise<void>;
   readonly recordCommandOutput?: (plugin: string, text: string) => void | Promise<void>;

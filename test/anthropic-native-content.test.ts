@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {parseStream,toApiMessages,applyMessageCache,AnthropicProvider} from '../src/providers/anthropic.js';
+import {parseAnthropicStream,toAnthropicMessages,applyMessageCache,AnthropicProvider} from '../src/providers/anthropic.js';
 import {Session} from '../src/core/session.js';
 import {bootstrap} from '../src/core/bootstrap.js';
 import {runTurn} from '../src/core/agent.js';
@@ -20,7 +20,7 @@ const events=()=>[
  start(3,{type:'text',text:''}),delta(3,'text_delta',{text:'Answer'}),stop(3),...terminal];
 const knownEvents=()=>events().filter(event=>!(('index' in event)&&event.index===2)).map(event=>('index' in event)&&event.index===3?{...event,index:2}:event);
 const stream=(values:unknown[])=>new Response(values.map(value=>'data: '+JSON.stringify(value)+'\n\n').join('')).body!;
-const parse=(values=events())=>parseStream(stream(values),undefined,undefined,undefined,undefined,'claude-fixture');
+const parse=(values=events())=>parseAnthropicStream(stream(values),undefined,undefined,undefined,undefined,'claude-fixture');
 const req=(messages:CompletionRequest['messages'],model='claude-fixture'):CompletionRequest=>({model,system:'',messages,tools:[],maxTokens:20,signal:new AbortController().signal});
 
 test('Anthropic stream collects signed thinking, redacted and unknown closed blocks in order',async()=>{
@@ -28,9 +28,9 @@ test('Anthropic stream collects signed thinking, redacted and unknown closed blo
  assert.deepEqual(turn.nativeContent.blocks.map(block=>block.type),['thinking','redacted_thinking','future_kind','text']);
  assert.deepEqual(turn.nativeContent.blocks[0],{type:'thinking',thinking:'provider summary',signature:'sig-opaque'});
  const message={role:'assistant' as const,content:[{type:'text' as const,text:turn.text}],nativeContent:turn.nativeContent};
- assert.deepEqual((toApiMessages(req([message]))[0] as any).content,[{type:'text',text:'Answer'}],'unknown kinds are archived but not blindly replayed');
- assert.deepEqual((toApiMessages(req([message],'different-model'))[0] as any).content,[{type:'text',text:'Answer'}]);
- assert.deepEqual((toApiMessages(req([{...message,content:[{type:'text',text:'Rewritten'}]}]))[0] as any).content,[{type:'text',text:'Rewritten'}]);
+ assert.deepEqual((toAnthropicMessages(req([message]))[0] as any).content,[{type:'text',text:'Answer'}],'unknown kinds are archived but not blindly replayed');
+ assert.deepEqual((toAnthropicMessages(req([message],'different-model'))[0] as any).content,[{type:'text',text:'Answer'}]);
+ assert.deepEqual((toAnthropicMessages(req([{...message,content:[{type:'text',text:'Rewritten'}]}]))[0] as any).content,[{type:'text',text:'Rewritten'}]);
  const cached=applyMessageCache([{role:'assistant',content:[turn.nativeContent.blocks[0]]}]) as any[];
  assert.equal(cached[0].content[0].cache_control,undefined);
 });
@@ -58,7 +58,7 @@ test('the agent saves provider evidence across a cold session reload and reuses 
  await runTurn(h.deps(async()=>true),'Give a short answer',()=>{},life.signal);
  const loaded=Session.load(h.config.sessionDir,h.session.id),message=loaded.history().find(row=>row.role==='assistant'&&row.nativeContent);
  assert.ok(message);assert.equal(message.nativeContent?.blocks[0]?.signature,'sig-opaque');
- assert.deepEqual((toApiMessages(req([message]))[0] as any).content,message.nativeContent?.blocks);
+ assert.deepEqual((toAnthropicMessages(req([message]))[0] as any).content,message.nativeContent?.blocks);
  assert.equal(message.content.some(part=>part.type==='text'&&part.text.includes('provider summary')),false);
 });
 
@@ -69,7 +69,7 @@ test('API-key and OAuth providers both collect and replay complete known native 
  for(const provider of [new AnthropicProvider('fixture'),new AnthropicOAuthProvider({accessToken:'fixture',refreshToken:'',expiresAt:0},{TALOS_CONTEXT_1M:'0'})]){
   const turn=await provider.complete(req([{role:'user',content:[{type:'text',text:'Question'}]}]));assert.ok(turn.nativeContent);
   const content=[{type:'text' as const,text:turn.text}];
-  assert.deepEqual((toApiMessages(req([{role:'assistant',content,nativeContent:turn.nativeContent}]))[0] as any).content,turn.nativeContent.blocks);
+  assert.deepEqual((toAnthropicMessages(req([{role:'assistant',content,nativeContent:turn.nativeContent}]))[0] as any).content,turn.nativeContent.blocks);
  }
  assert.equal(calls,2);
 });

@@ -156,7 +156,7 @@ function asPageState(page: FastObservation): PageState {
   return { title: page.title, url: page.url, text: page.text, elements };
 }
 
-function fingerprint(page: FastObservation): string {
+function fastPageFingerprint(page: FastObservation): string {
   return JSON.stringify([page.url, page.text, page.actions.map(({ id: _id, ...rest }) => rest)]);
 }
 
@@ -187,7 +187,7 @@ export async function runFastAutopilot(input: {
     const readMs = Date.now() - readStarted;
     if (observed.isError) return finish("blocked", `could not observe the page: ${observed.output.slice(0, 200)}`);
     try { page = JSON.parse(observed.output) as FastObservation; } catch { return finish("blocked", "unreadable observation"); }
-    const now = fingerprint(page);
+    const now = fastPageFingerprint(page);
     if (last && now === before) {
       history[history.length - 1] += lastSelectNode !== undefined
         ? " (no visible change: use the visible menu instead of this dropdown)" : " (no visible change)";

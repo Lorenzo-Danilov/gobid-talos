@@ -5,17 +5,18 @@ import { join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import type { ToolContext } from "../core/types.js";
-import { object, pluginName } from "./paths.js";
+import { pluginName } from "./paths.js";
 import { inspectPlugin } from "./manifest.js";
 import { pluginDigest } from "./files.js";
 import { installedPlugins, installedPluginRoot } from "./store.js";
 import { marketplaces, marketplaceEntries, refreshMarketplace } from "./marketplaces.js";
 import { preparePluginSource, pluginCandidates } from "./sources.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string, ctx: ToolContext, force = false, targetScope?: PluginScope): Promise<{ name: string; version: string; changed: boolean }> {
   if (targetScope) env = pluginScopeView(env, targetScope);
   pluginName(name); const record = installedPlugins(env).find(item => item.name === name); if (!record) throw new Error("Plugin non installato");
-  const root = installedPluginRoot(env, name), current = inspectPlugin(root), index = join(talosConfigDir(env), "plugins.json"), metadata = object(object(readConfigObject(index)["plugins"])[name]);
+  const root = installedPluginRoot(env, name), current = inspectPlugin(root), index = join(talosConfigDir(env), "plugins.json"), metadata = recordOrEmpty(recordOrEmpty(readConfigObject(index)["plugins"])[name]);
   const selectedScope = targetScope ?? record.scope ?? "user", scopedSnapshot = selectedScope === "user" ? undefined : pluginScopeGraphSnapshot(env);
   if (!force && record.digest !== pluginDigest(root)) throw new Error("Plugin modificato localmente o privo di baseline: confronta i file prima di usare force");
   const scoped = /^([^@]+)@([^@]+)$/.exec(record.source), candidate = scoped ? marketplaceEntries(env, scoped[2]).find(entry => entry.label === scoped[1]) : undefined;
@@ -37,7 +38,7 @@ export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string
       await installPluginPlan(env, directory, record.enabled, record.source, ctx, true, selectedScope);
       return { name, version: next.version, changed: true };
     }
-    if (JSON.stringify(object(object(readConfigObject(index)["plugins"])[name])) !== JSON.stringify(metadata)) throw new Error("Plugin cambiato durante la conferma: riesamina l’aggiornamento");
+    if (JSON.stringify(recordOrEmpty(recordOrEmpty(readConfigObject(index)["plugins"])[name])) !== JSON.stringify(metadata)) throw new Error("Plugin cambiato durante la conferma: riesamina l’aggiornamento");
     if (!force && pluginDigest(root) !== record.digest) throw new Error("Plugin modificato durante la conferma: file conservati");
     await installPluginPlan(env, directory, record.enabled, record.source, ctx, true);
     return { name, version: next.version, changed: true };

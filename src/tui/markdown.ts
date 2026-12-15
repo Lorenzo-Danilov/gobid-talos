@@ -172,7 +172,7 @@ function renderCodeBlock(lines: readonly string[], lang: string, opts: MarkdownR
 function mermaidPending(lines: readonly string[], opts: MarkdownRenderOptions): readonly string[] {
   const title = ` mermaid · ${detectMermaidKind(lines)} `;
   return [
-    opts.theme.dark(`╭─${title}${"─".repeat(Math.max(0, opts.width - visibleLength(title) - 2))}`),
+    opts.theme.dark(`╭─${title}${"─".repeat(Math.max(0, opts.width - terminalWidth(title) - 2))}`),
     opts.theme.dark("│ ") + opts.theme.dim(tr("Disegno del diagramma in corso…", "Drawing the diagram…")),
     opts.theme.dark(`╰${"─".repeat(Math.max(0, opts.width - 1))}`),
   ];
@@ -192,7 +192,7 @@ function renderMermaid(lines: readonly string[], opts: MarkdownRenderOptions): r
     null;
   const body = view && view.length ? view : (lines.length ? lines.map((l) => opts.theme.accent(l)) : [opts.theme.dim("(vuoto)")]);
   return [
-    opts.theme.dark(`╭─${title}${"─".repeat(Math.max(0, width - visibleLength(title) - 2))}`),
+    opts.theme.dark(`╭─${title}${"─".repeat(Math.max(0, width - terminalWidth(title) - 2))}`),
     ...body.flatMap((line) => wrapPlain(line, Math.max(8, width - 4)).map((part) => opts.theme.dark("│ ") + part)),
     opts.theme.dark(`╰${"─".repeat(Math.max(0, width - 1))}`),
   ];
@@ -295,6 +295,3 @@ export function wrapPlain(text: string, width: number): readonly string[] {
   return wrapText(text, width, true);
 }
 
-function visibleLength(value: string): number {
-  return value.replace(/\x1b\[[0-9;]*m/g, "").length;
-}

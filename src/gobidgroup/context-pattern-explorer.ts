@@ -11,6 +11,7 @@ import {
 } from "./context-autotuner.js";
 import type { ScoreWeights } from "./context-scorer.js";
 import type { ContextMetrics } from "./context-metrics.js";
+import { round3, clampFinite } from "../core/values.js";
 
 export type CompileWithConfigAsync = (config: TuneConfig) => ContextMetrics | Promise<ContextMetrics>;
 
@@ -58,28 +59,19 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function clamp(v: number, lo: number, hi: number): number {
-  if (!Number.isFinite(v)) return lo;
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function round3(v: number): number {
-  return Math.round(v * 1000) / 1000;
-}
-
-function sanitize(config: TuneConfig): TuneConfig {
+function sanitizeConfig(config: TuneConfig): TuneConfig {
   const w = config.weights;
   const weights: ScoreWeights = {
-    relevance: clamp(round3(w.relevance), WEIGHT_BOUNDS.relevance[0], WEIGHT_BOUNDS.relevance[1]),
-    dependency: clamp(round3(w.dependency), WEIGHT_BOUNDS.dependency[0], WEIGHT_BOUNDS.dependency[1]),
-    trust: clamp(round3(w.trust), WEIGHT_BOUNDS.trust[0], WEIGHT_BOUNDS.trust[1]),
-    freshness: clamp(round3(w.freshness), WEIGHT_BOUNDS.freshness[0], WEIGHT_BOUNDS.freshness[1]),
-    novelty: clamp(round3(w.novelty), WEIGHT_BOUNDS.novelty[0], WEIGHT_BOUNDS.novelty[1]),
-    conflictRisk: clamp(round3(w.conflictRisk), WEIGHT_BOUNDS.conflictRisk[0], WEIGHT_BOUNDS.conflictRisk[1]),
-    tokenCost: clamp(round3(w.tokenCost), WEIGHT_BOUNDS.tokenCost[0], WEIGHT_BOUNDS.tokenCost[1]),
+    relevance: clampFinite(round3(w.relevance), WEIGHT_BOUNDS.relevance[0], WEIGHT_BOUNDS.relevance[1]),
+    dependency: clampFinite(round3(w.dependency), WEIGHT_BOUNDS.dependency[0], WEIGHT_BOUNDS.dependency[1]),
+    trust: clampFinite(round3(w.trust), WEIGHT_BOUNDS.trust[0], WEIGHT_BOUNDS.trust[1]),
+    freshness: clampFinite(round3(w.freshness), WEIGHT_BOUNDS.freshness[0], WEIGHT_BOUNDS.freshness[1]),
+    novelty: clampFinite(round3(w.novelty), WEIGHT_BOUNDS.novelty[0], WEIGHT_BOUNDS.novelty[1]),
+    conflictRisk: clampFinite(round3(w.conflictRisk), WEIGHT_BOUNDS.conflictRisk[0], WEIGHT_BOUNDS.conflictRisk[1]),
+    tokenCost: clampFinite(round3(w.tokenCost), WEIGHT_BOUNDS.tokenCost[0], WEIGHT_BOUNDS.tokenCost[1]),
   };
-  const high = clamp(round3(config.thresholds.high), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
-  const midRaw = clamp(round3(config.thresholds.mid), MID_BOUNDS[0], MID_BOUNDS[1]);
+  const high = clampFinite(round3(config.thresholds.high), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
+  const midRaw = clampFinite(round3(config.thresholds.mid), MID_BOUNDS[0], MID_BOUNDS[1]);
   const mid = Math.min(midRaw, round3(high - 0.1));
   return { weights, thresholds: { high, mid } };
 }
@@ -90,7 +82,7 @@ function presetPatterns(base: TuneConfig): ConfigPattern[] {
     id,
     family: "preset",
     label,
-    config: sanitize({
+    config: sanitizeConfig({
       weights: { ...base.weights, ...patch },
       thresholds: { ...base.thresholds, ...th },
     }),
@@ -119,7 +111,7 @@ function perturbationPatterns(base: TuneConfig, count: number, seed: number): Co
   const jitter = (v: number, span: number) => v + (rnd() - 0.5) * 2 * span;
   for (let i = 0; i < count; i++) {
     const w = base.weights;
-    const config = sanitize({
+    const config = sanitizeConfig({
       weights: {
         relevance: jitter(w.relevance, 0.4),
         dependency: jitter(w.dependency, 0.35),
@@ -153,7 +145,7 @@ export function buildPatterns(
   compileSyncForGreedy: (config: TuneConfig) => ContextMetrics,
   opts: ExploreOptions = {},
 ): ConfigPattern[] {
-  const base = sanitize(opts.baseConfig ?? DEFAULT_CONFIG);
+  const base = sanitizeConfig(opts.baseConfig ?? DEFAULT_CONFIG);
   const targets = opts.targets ?? DEFAULT_TARGETS;
   const perturbations = opts.perturbations ?? 8;
   const seed = opts.seed ?? 0x5eed;
@@ -164,7 +156,7 @@ export function buildPatterns(
   patterns.push({ id: "baseline", family: "baseline", label: "config di partenza (riferimento)", config: base });
 
   const greedy = runFeedbackLoopGreedy(compileSyncForGreedy, { config: base, targets, maxRounds: greedyRounds });
-  patterns.push({ id: "greedy", family: "greedy", label: "esito autotuner greedy (single-path)", config: sanitize(greedy.bestConfig) });
+  patterns.push({ id: "greedy", family: "greedy", label: "esito autotuner greedy (single-path)", config: sanitizeConfig(greedy.bestConfig) });
 
   const presets = presetPatterns(base);
   patterns.push(...presets);
@@ -178,7 +170,7 @@ export function buildPatterns(
         id: `restart-${p.id}`,
         family: "restart",
         label: `greedy ripartito da ${p.label}`,
-        config: sanitize(r.bestConfig),
+        config: sanitizeConfig(r.bestConfig),
       });
     }
   }

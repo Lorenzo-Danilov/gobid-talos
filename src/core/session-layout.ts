@@ -1,6 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { validateSessionId } from "./session.js";
+import { isRealDir } from "./fs-checks.js";
 
 
 export type SessionArtifactKind = "tool-outputs" | "attachments";
@@ -32,10 +33,6 @@ export function plainScope(scope: string): string | null {
   } catch {
     return null;
   }
-}
-
-function isRealDir(path: string): boolean {
-  try { const stat = lstatSync(path); return stat.isDirectory() && !stat.isSymbolicLink(); } catch { return false; }
 }
 
 export function removeIfEmpty(path: string): void {

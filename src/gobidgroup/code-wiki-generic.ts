@@ -1,6 +1,7 @@
 import type { CodeSymbol } from "./code-graph-types.js";
 import { normalizeRelPath } from "./architecture-map.js";
 import type { ExportRule, ImportResolve, LanguageSpec } from "./code-wiki-languages.js";
+import { blank } from "./code-wiki-mask.js";
 
 export class LanguageSpecError extends Error {}
 
@@ -90,9 +91,6 @@ export function compileLanguage(spec: LanguageSpec): CompiledLanguage {
   };
 }
 
-
-const blank = (text: string) => text.replace(/[^\n]/g, " ");
-
 export function maskSource(spec: LanguageSpec, source: string, keepStrings: boolean): string {
   const lineTokens = spec.lineComments ?? ["//"];
   const blocks = spec.blockComments ?? [["/*", "*/"]];
@@ -171,7 +169,7 @@ function signatureAt(lines: readonly string[], index: number): string {
   return (body > 0 ? joined.slice(0, body) : joined).trim().replace(/[:;=]\s*$/, "").slice(0, 200);
 }
 
-function kindOf(raw: string | undefined, fallback: string): string {
+function declarationKind(raw: string | undefined, fallback: string): string {
   if (!raw) return fallback;
   const kind = raw.trim().toLowerCase().replace(/\s+.*/, "");
   return kind === "@interface" ? "annotation" : kind || fallback;
@@ -218,7 +216,7 @@ export function parseGeneric(lang: CompiledLanguage, file: string, source: strin
           const id = `${file}#${full}`;
           if (!seen.has(id)) {
             seen.add(id);
-            symbols.push({ id, name: full, kind: kindOf(rule.kindGroup !== undefined ? m[rule.kindGroup] : undefined, rule.kind) as CodeSymbol["kind"],
+            symbols.push({ id, name: full, kind: declarationKind(rule.kindGroup !== undefined ? m[rule.kindGroup] : undefined, rule.kind) as CodeSymbol["kind"],
               file, exported: isExported(lang, rule.exported ?? lang.spec.exported, line, name), line: n + 1, signature: signatureAt(plain, n) });
           }
         }
@@ -261,7 +259,7 @@ export interface GenericIndex {
 }
 
 const stripExt = (file: string) => file.replace(/\.[^./]+$/, "");
-const dirOf = (file: string) => file.split("/").slice(0, -1).join("/");
+const parentDir = (file: string) => file.split("/").slice(0, -1).join("/");
 
 export function genericIndex(files: Iterable<string>): GenericIndex {
   const all = new Set<string>();
@@ -271,7 +269,7 @@ export function genericIndex(files: Iterable<string>): GenericIndex {
     all.add(file);
     const stem = stripExt(file).split("/").pop() ?? file;
     byStem.set(stem, [...byStem.get(stem) ?? [], file]);
-    byDir.set(dirOf(file), [...byDir.get(dirOf(file)) ?? [], file]);
+    byDir.set(parentDir(file), [...byDir.get(parentDir(file)) ?? [], file]);
   }
   return { files: all, byStem, byDir };
 }
@@ -289,7 +287,7 @@ function closest(from: string, list: readonly string[]): string | undefined {
 
 function rustModuleDir(file: string): string {
   const name = file.split("/").pop() ?? file;
-  return ["mod.rs", "lib.rs", "main.rs"].includes(name) ? dirOf(file) : stripExt(file);
+  return ["mod.rs", "lib.rs", "main.rs"].includes(name) ? parentDir(file) : stripExt(file);
 }
 
 function expandBraces(spec: string): string[] {
@@ -317,7 +315,7 @@ export function resolveGenericImport(lang: CompiledLanguage, from: string, imp: 
   switch (imp.resolve) {
     case "path": {
       const spec = imp.spec.replace(/\\/g, "/");
-      const base = normalizeRelPath(`${dirOf(from)}/${spec}`);
+      const base = normalizeRelPath(`${parentDir(from)}/${spec}`);
       for (const candidate of [base, ...lang.extensions.map((ext) => base + ext)]) if (index.files.has(candidate) && allowed(candidate)) return [candidate];
       const suffix = [...index.files].filter((file) => allowed(file) && (file === spec || file.endsWith(`/${spec}`) || lang.extensions.some((ext) => file.endsWith(`/${spec}${ext}`))));
       const hit = closest(from, suffix);
@@ -347,7 +345,7 @@ export function resolveGenericImport(lang: CompiledLanguage, from: string, imp: 
         else if (segs[0] === "self" || segs[0] === "super") {
           let dir = rustModuleDir(from);
           if (segs[0] === "self") segs = segs.slice(1);
-          while (segs[0] === "super") { dir = dirOf(dir); segs = segs.slice(1); }
+          while (segs[0] === "super") { dir = parentDir(dir); segs = segs.slice(1); }
           base = dir; min = 1;
         }
         if (segs.at(-1) === "*") segs = segs.slice(0, -1);

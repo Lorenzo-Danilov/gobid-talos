@@ -1,4 +1,5 @@
 import { sanitizeText } from "../core/text-sanitize.js";
+import { clipEnd, sanitizedLine, sanitizedQuote } from "../core/text.js";
 
 
 export interface VisionFeatureLike {
@@ -57,19 +58,6 @@ export function visionHasContent(v: NormalizedVision): boolean {
 }
 
 
-function oneLine(value: string): string {
-  return sanitizeText(value).replace(/\s+/g, " ").trim();
-}
-
-function escapeValue(value: string): string {
-  return oneLine(value).replace(/"/g, "'");
-}
-
-function clip(value: string, max: number): string {
-  const s = oneLine(value);
-  return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
-}
-
 function firstNonEmpty(...vals: readonly (string | undefined)[]): string {
   for (const v of vals) {
     const t = (v ?? "").trim();
@@ -81,10 +69,10 @@ function firstNonEmpty(...vals: readonly (string | undefined)[]): string {
 const KNOWN_PRIORITIES = new Set(["core", "important", "optional", "must", "should", "could"]);
 
 function featureText(f: string | VisionFeatureLike): string {
-  if (typeof f === "string") return oneLine(f);
+  if (typeof f === "string") return sanitizedLine(f);
   const status = (f.status ?? "").trim().toLowerCase();
   if (status === "dropped") return "";
-  const text = oneLine(f.title ?? f.text ?? "");
+  const text = sanitizedLine(f.title ?? f.text ?? "");
   if (!text) return "";
   const pr = (f.priority ?? "").trim().toLowerCase();
   const tag = KNOWN_PRIORITIES.has(pr) ? ` (${pr})` : "";
@@ -94,17 +82,17 @@ function featureText(f: string | VisionFeatureLike): string {
 
 function valueText(value: string | VisionValueLike | undefined): string {
   if (!value) return "";
-  if (typeof value === "string") return oneLine(value);
-  const stmt = oneLine(value.statement ?? "");
+  if (typeof value === "string") return sanitizedLine(value);
+  const stmt = sanitizedLine(value.statement ?? "");
   const extra: string[] = [];
-  if (value.beneficiary) extra.push(`per ${oneLine(value.beneficiary)}`);
-  if (value.metric) extra.push(`metrica: ${oneLine(value.metric)}`);
+  if (value.beneficiary) extra.push(`per ${sanitizedLine(value.beneficiary)}`);
+  if (value.metric) extra.push(`metrica: ${sanitizedLine(value.metric)}`);
   if (!stmt) return extra.join(", ");
   return extra.length ? `${stmt} (${extra.join(", ")})` : stmt;
 }
 
 function assetText(a: VisionAssetRefLike): string {
-  const name = oneLine(a.name ?? a.id ?? "");
+  const name = sanitizedLine(a.name ?? a.id ?? "");
   if (!name) return "";
   const kind = (a.kind ?? "").trim();
   return kind ? `${name} (${kind})` : name;
@@ -115,7 +103,7 @@ function cleanList(items: readonly string[] | undefined, max: number): readonly 
   const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of items) {
-    const t = oneLine(raw);
+    const t = sanitizedLine(raw);
     if (!t) continue;
     const key = t.toLowerCase();
     if (seen.has(key)) continue;
@@ -130,8 +118,8 @@ export function normalizeVision(vision: VisionLike | null | undefined): Normaliz
   if (!vision) {
     return { finalGoal: "", value: "", features: [], constraints: [], assets: [], notes: [] };
   }
-  const finalGoal = clip(firstNonEmpty(vision.goal, vision.finalGoal, vision.objective), 240);
-  const value = clip(valueText(vision.value), 240);
+  const finalGoal = clippedLine(firstNonEmpty(vision.goal, vision.finalGoal, vision.objective), 240);
+  const value = clippedLine(valueText(vision.value), 240);
   const features = cleanList((vision.features ?? []).map(featureText), 8);
   const constraints = cleanList(
     [...(vision.constraints ?? []), ...(vision.nonGoals ?? []).map((g) => `non-goal: ${g}`)],
@@ -160,9 +148,9 @@ export function buildLongTermContextBlock(input: LongTermContextInput): string {
   if (!visionHasContent(v)) return "";
 
   const imm = input.immediate ?? {};
-  const immGoal = clip(imm.goal ?? "", 200);
-  const immCastle = oneLine(imm.castle ?? "");
-  const immRoom = oneLine(imm.room ?? "");
+  const immGoal = clippedLine(imm.goal ?? "", 200);
+  const immCastle = sanitizedLine(imm.castle ?? "");
+  const immRoom = sanitizedLine(imm.room ?? "");
   const hasImmediate = Boolean(immGoal || immCastle || immRoom);
 
   const lines: string[] = [];
@@ -175,27 +163,27 @@ export function buildLongTermContextBlock(input: LongTermContextInput): string {
   lines.push("DEFINIZIONI");
 
   lines.push(
-    `@vision[finale]: stella_polare, stabile${v.finalGoal ? `, goal="${escapeValue(v.finalGoal)}"` : ""}`,
+    `@vision[finale]: stella_polare, stabile${v.finalGoal ? `, goal="${sanitizedQuote(v.finalGoal)}"` : ""}`,
   );
-  if (v.value) lines.push(`@vision[valore]: "${escapeValue(v.value)}"`);
+  if (v.value) lines.push(`@vision[valore]: "${sanitizedQuote(v.value)}"`);
   if (v.features.length) {
-    lines.push(`@vision[funzionalita]: ${v.features.map((f) => `"${escapeValue(f)}"`).join(", ")}`);
+    lines.push(`@vision[funzionalita]: ${v.features.map((f) => `"${sanitizedQuote(f)}"`).join(", ")}`);
   }
   if (v.constraints.length) {
-    lines.push(`@vision[vincoli]: ${v.constraints.map((c) => `"${escapeValue(c)}"`).join(", ")}`);
+    lines.push(`@vision[vincoli]: ${v.constraints.map((c) => `"${sanitizedQuote(c)}"`).join(", ")}`);
   }
   if (v.assets.length) {
-    lines.push(`@vision[asset_esempio]: ${v.assets.map((a) => `"${escapeValue(a)}"`).join(", ")}`);
+    lines.push(`@vision[asset_esempio]: ${v.assets.map((a) => `"${sanitizedQuote(a)}"`).join(", ")}`);
   }
   if (v.notes.length) {
-    lines.push(`@vision[note]: ${v.notes.map((n) => `"${escapeValue(n)}"`).join(", ")}`);
+    lines.push(`@vision[note]: ${v.notes.map((n) => `"${sanitizedQuote(n)}"`).join(", ")}`);
   }
 
   if (hasImmediate) {
     const parts: string[] = ["momentaneo, volatile"];
-    if (immGoal) parts.push(`goal="${escapeValue(immGoal)}"`);
-    if (immCastle) parts.push(`gruppo="${escapeValue(immCastle)}"`);
-    if (immRoom) parts.push(`attivita="${escapeValue(immRoom)}"`);
+    if (immGoal) parts.push(`goal="${sanitizedQuote(immGoal)}"`);
+    if (immCastle) parts.push(`gruppo="${sanitizedQuote(immCastle)}"`);
+    if (immRoom) parts.push(`attivita="${sanitizedQuote(immRoom)}"`);
     lines.push(`@immediato[corrente]: ${parts.join(", ")}`);
   } else {
     lines.push("@immediato[corrente]: momentaneo, volatile, valore=non_specificato");
@@ -222,4 +210,8 @@ export function injectLongTermContext(prompt: string, input: LongTermContextInpu
   const block = buildLongTermContextBlock(input);
   if (!block) return prompt;
   return `${block}\n\n${prompt}`;
+}
+
+function clippedLine(value: string, max: number): string {
+  return clipEnd(sanitizedLine(value), max);
 }

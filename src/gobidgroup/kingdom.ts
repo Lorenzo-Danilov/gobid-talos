@@ -1008,7 +1008,7 @@ async function runVassal(
     castle.onAgentStart?.({agentId:castle.slug,sessionId:session.id,model:provider.id+'/'+modelId});
     await runTurn(deps, input, sink, signal);
     await commandClient?.drain(signal);
-    const rooms = countRooms(harness.config.sessionDir, kingdomId, castle.slug);
+    const rooms = countCastleRooms(harness.config.sessionDir, kingdomId, castle.slug);
     const completion = mandateCompletion(harness.config.sessionDir, planStoreId, mandate);
     const ok = !signal.aborted && !runError && completed && completion.ok;
     return {
@@ -1082,7 +1082,7 @@ function mandateCompletion(
   }
 }
 
-function countRooms(sessionDir: string, kingdomId: string, slug: string): number {
+function countCastleRooms(sessionDir: string, kingdomId: string, slug: string): number {
   try {
     const mem = RoomMemory.open(sessionDir, kingdomId);
     return mem.all().filter((r) => r.level === 0 && r.room.startsWith(`${slug}-`)).length;

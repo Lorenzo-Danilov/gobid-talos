@@ -8,9 +8,9 @@ import { readSplitCatalog, writeSplitCatalog } from "./models-dev-split.js";
 const MAX_BYTES = 24 * 1024 * 1024;
 const TTL = 24 * 60 * 60 * 1000;
 const states = new Map<string, { catalog: ModelCatalog; fetchedAt: number; retryAt: number; pending?: Promise<ModelCatalog> }>();
-function pathFor(env: NodeJS.ProcessEnv): string { return resolve(talosConfigDir(env), "cache", "models.dev.json"); }
+function modelsDevCachePath(env: NodeJS.ProcessEnv): string { return resolve(talosConfigDir(env), "cache", "models.dev.json"); }
 function stateFor(env: NodeJS.ProcessEnv) {
-  const path = pathFor(env);
+  const path = modelsDevCachePath(env);
   let state = states.get(path);
   if (state) return state;
   state = { catalog: new ModelCatalog(), fetchedAt: 0, retryAt: 0 };
@@ -72,7 +72,7 @@ export async function loadModelsDev(env: NodeJS.ProcessEnv = process.env, opts: 
       state.catalog = catalog;
       state.fetchedAt = now;
       state.retryAt = 0;
-      const path = pathFor(env);
+      const path = modelsDevCachePath(env);
       mkdirSync(dirname(path), { recursive: true });
       temp = `${path}.${randomUUID()}.tmp`;
       writeFileSync(temp, JSON.stringify({ fetchedAt: now, data }), { encoding: "utf8", mode: 0o600 });

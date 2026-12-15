@@ -1,6 +1,6 @@
 import { InstructionRuntime } from "./instructions.js";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { DEFAULT_COMPACTION, type CompactionConfig } from "./compaction.js";
 import { parseTokenCount } from "./context-policy.js";
 import { GOBIDGROUP_SYSTEM_BLOCK } from "../gobidgroup/runtime.js";
@@ -9,6 +9,8 @@ import { defaultMemoryDir, defaultSessionDir, homeDirFromEnv, talosConfigDir } f
 import { EXECUTION_GUIDANCE } from "./execution-guidance.js";
 import { fusionFromEnv, parseFusion, type FusionConfig } from "./fusion.js";
 import { mergePlainSettings, type SettingsSources, type SettingsSource } from "./settings-view.js";
+import { isRecord } from "./values.js";
+import { insideStrict } from "./path-inside.js";
 
 export class InvalidConfigError extends Error {
   readonly path: string;
@@ -264,20 +266,16 @@ interface ConfigAccumulator {
   readonly vibeMode: VibeModeSelection;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function text(value: unknown): string | undefined {
+function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function positiveInt(value: unknown): number | undefined {
+function parsePositiveInt(value: unknown): number | undefined {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
-function bool(value: unknown): boolean | undefined {
+function parseBool(value: unknown): boolean | undefined {
   if (typeof value === "boolean") return value;
   if (typeof value !== "string") return undefined;
   if (/^(1|true|yes|on)$/i.test(value)) return true;
@@ -302,15 +300,15 @@ function csv(value: unknown): readonly string[] | undefined {
   return value.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
-function color(value: unknown): TalosColor | undefined {
-  const v = text(value) as TalosColor | undefined;
+function parseColor(value: unknown): TalosColor | undefined {
+  const v = nonEmptyString(value) as TalosColor | undefined;
   return v && ["blue", "cyan", "dim", "gray", "green", "magenta", "red", "white", "yellow"].includes(v)
     ? v
     : undefined;
 }
 
 function banner(value: unknown): TalosBanner | undefined {
-  const v = text(value) as TalosBanner | undefined;
+  const v = nonEmptyString(value) as TalosBanner | undefined;
   return v && ["gobidgroup-terminal", "minimal", "custom", "none"].includes(v) ? v : undefined;
 }
 
@@ -334,11 +332,6 @@ function resolveFrom(cwd: string, path: string): string {
   return isAbsolute(path) ? path : resolve(cwd, path);
 }
 
-function inside(base: string, target: string): boolean {
-  const rel = relative(base, target);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
-
 function loadProjectContext(cwd: string, contextFiles: readonly string[], env: NodeJS.ProcessEnv = process.env): {text:string;files:readonly {path:string;text:string;type:string}[]} {
   const blocks: string[] = [];
   const files: string[] = [];
@@ -350,12 +343,12 @@ function loadProjectContext(cwd: string, contextFiles: readonly string[], env: N
   for (const file of [...new Set(files)].filter(existsSync)) { const context = instructions.expand(file).trim(); if (context) blocks.push(`# Da ${file}\n\n${context}`); }
   for (const name of contextFiles) {
     const p = resolveFrom(cwd, name);
-    if (!inside(cwd, p)) continue;
+    if (!insideStrict(cwd, p)) continue;
     if (existsSync(p)) {
       blocks.push(`# Da ${name}\n\n${instructions.expand(p).trim()}`);
     }
   }
-  return {text:blocks.join("\n\n"),files:instructions.sources().map(file=>({...file,type:inside(cwd,file.path)?"Project":"User"}))};
+  return {text:blocks.join("\n\n"),files:instructions.sources().map(file=>({...file,type:insideStrict(cwd,file.path)?"Project":"User"}))};
 }
 
 function verbosityLevel(value: unknown): TalosUiConfig["verbosity"] {
@@ -367,26 +360,26 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
   return {
     banner: banner(raw["banner"]),
     logoLines: textArray(raw["logoLines"]),
-    title: text(raw["title"]),
-    subtitle: text(raw["subtitle"]),
-    prompt: text(raw["prompt"]),
-    accentColor: color(raw["accentColor"]),
-    mutedColor: color(raw["mutedColor"]),
-    showMeta: bool(raw["showMeta"]),
-    theme: text(raw["theme"]),
-    pets: bool(raw["pets"]),
+    title: nonEmptyString(raw["title"]),
+    subtitle: nonEmptyString(raw["subtitle"]),
+    prompt: nonEmptyString(raw["prompt"]),
+    accentColor: parseColor(raw["accentColor"]),
+    mutedColor: parseColor(raw["mutedColor"]),
+    showMeta: parseBool(raw["showMeta"]),
+    theme: nonEmptyString(raw["theme"]),
+    pets: parseBool(raw["pets"]),
     verbosity: verbosityLevel(raw["verbosity"]),
   };
 }
 
 function parseCompaction(raw: unknown, autoCompact?: unknown): Partial<CompactionConfig> | undefined {
-  if (!isRecord(raw)) return bool(autoCompact) === undefined ? undefined : { enabled: bool(autoCompact) };
+  if (!isRecord(raw)) return parseBool(autoCompact) === undefined ? undefined : { enabled: parseBool(autoCompact) };
   return {
-    enabled: bool(raw["enabled"]) ?? bool(autoCompact),
-    reserveTokens: positiveInt(raw["reserveTokens"]),
-    keepRecentTokens: positiveInt(raw["keepRecentTokens"]),
-    perRoom: bool(raw["perRoom"]),
-    roomFanout: positiveInt(raw["roomFanout"]),
+    enabled: parseBool(raw["enabled"]) ?? parseBool(autoCompact),
+    reserveTokens: parsePositiveInt(raw["reserveTokens"]),
+    keepRecentTokens: parsePositiveInt(raw["keepRecentTokens"]),
+    perRoom: parseBool(raw["perRoom"]),
+    roomFanout: parsePositiveInt(raw["roomFanout"]),
     autoCompactTokens: tokenSetting(raw["autoCompactTokens"]),
   };
 }
@@ -407,17 +400,17 @@ function parseConfigFile(path: string): ConfigPatch {
     throw new InvalidConfigError(path, new Error("la radice deve essere un oggetto JSON"));
   }
   return {
-    model: text(raw["model"]),
+    model: nonEmptyString(raw["model"]),
     fusion: parseFusion(raw["fusion"]),
-    maxTokens: positiveInt(raw["maxTokens"]),
-    sessionDir: text(raw["sessionDir"]),
+    maxTokens: parsePositiveInt(raw["maxTokens"]),
+    sessionDir: nonEmptyString(raw["sessionDir"]),
     contextFiles: csv(raw["contextFiles"]),
-    systemAppend: text(raw["systemAppend"]),
+    systemAppend: nonEmptyString(raw["systemAppend"]),
     ui: parseUi(raw["ui"]),
     compaction: parseCompaction(raw["compaction"], raw["autoCompact"]),
     contextWindow: parseTokenCount(raw["contextWindow"]),
     effort: effort(raw["effort"]),
-    fast: bool(raw["fast"]),
+    fast: parseBool(raw["fast"]),
     advisorModel: typeof raw["advisorModel"] === "string" ? raw["advisorModel"].trim() : undefined,
     permMode: permMode(raw["permMode"]),
     bypassLevel: bypassLevel(raw["bypassLevel"]),
@@ -429,35 +422,35 @@ function parseConfigFile(path: string): ConfigPatch {
 function envPatch(env: NodeJS.ProcessEnv): ConfigPatch {
   return {
     fusion: fusionFromEnv(env),
-    model: text(env["TALOS_MODEL"]),
-    maxTokens: positiveInt(env["TALOS_MAX_TOKENS"]),
-    sessionDir: text(env["TALOS_SESSION_DIR"]),
+    model: nonEmptyString(env["TALOS_MODEL"]),
+    maxTokens: parsePositiveInt(env["TALOS_MAX_TOKENS"]),
+    sessionDir: nonEmptyString(env["TALOS_SESSION_DIR"]),
     contextFiles: csv(env["TALOS_CONTEXT_FILES"]),
-    systemAppend: text(env["TALOS_SYSTEM_APPEND"]),
+    systemAppend: nonEmptyString(env["TALOS_SYSTEM_APPEND"]),
     ui: {
       banner: banner(env["TALOS_BANNER"]),
       logoLines: textArray(env["TALOS_LOGO_LINES"]),
-      title: text(env["TALOS_TITLE"]),
-      subtitle: text(env["TALOS_SUBTITLE"]),
-      prompt: text(env["TALOS_PROMPT"]),
-      accentColor: color(env["TALOS_ACCENT_COLOR"]),
-      mutedColor: color(env["TALOS_MUTED_COLOR"]),
-      showMeta: bool(env["TALOS_SHOW_META"]),
-      theme: text(env["TALOS_THEME"]),
-      pets: bool(env["TALOS_PETS"]),
+      title: nonEmptyString(env["TALOS_TITLE"]),
+      subtitle: nonEmptyString(env["TALOS_SUBTITLE"]),
+      prompt: nonEmptyString(env["TALOS_PROMPT"]),
+      accentColor: parseColor(env["TALOS_ACCENT_COLOR"]),
+      mutedColor: parseColor(env["TALOS_MUTED_COLOR"]),
+      showMeta: parseBool(env["TALOS_SHOW_META"]),
+      theme: nonEmptyString(env["TALOS_THEME"]),
+      pets: parseBool(env["TALOS_PETS"]),
     },
     compaction: {
-      enabled: bool(env["TALOS_COMPACTION"]),
-      reserveTokens: positiveInt(env["TALOS_RESERVE_TOKENS"]),
-      keepRecentTokens: positiveInt(env["TALOS_KEEP_RECENT_TOKENS"]),
-      perRoom: bool(env["TALOS_ROOM_MEMORY"]),
-      roomFanout: positiveInt(env["TALOS_ROOM_FANOUT"]),
+      enabled: parseBool(env["TALOS_COMPACTION"]),
+      reserveTokens: parsePositiveInt(env["TALOS_RESERVE_TOKENS"]),
+      keepRecentTokens: parsePositiveInt(env["TALOS_KEEP_RECENT_TOKENS"]),
+      perRoom: parseBool(env["TALOS_ROOM_MEMORY"]),
+      roomFanout: parsePositiveInt(env["TALOS_ROOM_FANOUT"]),
       autoCompactTokens: tokenSetting(env["TALOS_AUTOCOMPACT_TOKENS"]),
     },
-    contextWindow: parseTokenCount(env["TALOS_CONTEXT_WINDOW"]) ?? (bool(env["TALOS_CONTEXT_1M"]) ? 1_000_000 : undefined),
+    contextWindow: parseTokenCount(env["TALOS_CONTEXT_WINDOW"]) ?? (parseBool(env["TALOS_CONTEXT_1M"]) ? 1_000_000 : undefined),
     effort: effort(env["TALOS_EFFORT"]),
-    fast: bool(env["TALOS_FAST"]),
-    advisorModel: text(env["TALOS_ADVISOR_MODEL"]?.trim()),
+    fast: parseBool(env["TALOS_FAST"]),
+    advisorModel: nonEmptyString(env["TALOS_ADVISOR_MODEL"]?.trim()),
     permMode: permMode(env["TALOS_PERM_MODE"]),
     bypassLevel: bypassLevel(env["TALOS_BYPASS_LEVEL"]),
     vibeMode: parseVibeMode(env["TALOS_VIBE_MODE"]),
@@ -525,7 +518,7 @@ function configFiles(cwd: string, env: NodeJS.ProcessEnv): readonly string[] {
     join(cwd, ".talos", "config.json"),
   ].filter((path): path is string => typeof path === "string" && existsSync(path));
 
-  const explicit = text(env["TALOS_CONFIG"]);
+  const explicit = nonEmptyString(env["TALOS_CONFIG"]);
   if (!explicit) return discovered;
   const explicitPath = resolveFrom(cwd, explicit);
   if (!existsSync(explicitPath)) throw new Error(`config Talos non trovata: ${explicitPath}`);

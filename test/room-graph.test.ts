@@ -8,7 +8,7 @@ import {
   RoomGraph,
   affinity,
   clusterByAffinity,
-  clusterLabel,
+  roomClusterLabel,
   edgesOf,
   filesOf,
   roomEdges,
@@ -103,7 +103,7 @@ test("room-graph: l'etichetta di un gruppo cita l'area comune e i termini ricorr
     formatRoomRecord("R1", turn("refresh token oauth", "src/auth/oauth.ts"), 1),
     formatRoomRecord("R2", turn("lockout oauth login", "src/auth/lockout.ts"), 2),
   ];
-  const label = clusterLabel(group);
+  const label = roomClusterLabel(group);
   assert.match(label, /src\/auth/);
   assert.doesNotMatch(label, /…/);
   assert.ok(topTerms(group, 4).includes("oauth"));

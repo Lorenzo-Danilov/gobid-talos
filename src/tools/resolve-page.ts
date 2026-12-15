@@ -1,4 +1,4 @@
-import {estimateTokens} from '../core/compaction.js';
+import {estimateTokens} from '../core/token-estimate.js';
 import type {ToolHandlerOutput} from '../core/types.js';
 import {protocolError,protocolResult} from './protocol-catalog.js';
 type Data=Record<string,unknown>;

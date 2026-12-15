@@ -1,6 +1,7 @@
 import { sanitizeText } from "../core/text-sanitize.js";
 import { GobidGroupPlanStore } from "./plan-store.js";
 import type { VisionLike } from "./long-term-context.js";
+import { sanitizedLine, hexMask } from "../core/text.js";
 
 export type GobidGroupMode = "off" | "sticky";
 export type GobidGroupPromptMode = "one-shot" | "sticky";
@@ -114,7 +115,7 @@ export function createGobidGroupState(): GobidGroupState {
 }
 
 export function createGobidGroupGoal(state: GobidGroupState, goal: string): GobidGroupState {
-  const title = oneLine(goal).slice(0, MAX_GOAL_CHARS) || "obiettivo";
+  const title = sanitizedLine(goal).slice(0, MAX_GOAL_CHARS) || "obiettivo";
   return { ...state, goal: title, kingdom: { castles: [] } };
 }
 
@@ -224,12 +225,4 @@ export class GobidGroupRuntime {
   private wrap(userText: string, mode: GobidGroupPromptMode): string {
     return wrapGobidGroupPrompt(this.stateValue, userText, mode);
   }
-}
-
-function oneLine(value: string): string {
-  return sanitizeText(value).replace(/\s+/g, " ").trim();
-}
-
-function hexMask(value: number): string {
-  return `0x${value.toString(16).padStart(4, "0")}`;
 }

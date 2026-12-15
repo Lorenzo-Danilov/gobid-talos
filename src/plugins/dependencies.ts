@@ -1,7 +1,8 @@
 import { normalizePluginOptions } from "./options.js";
 import type { InstalledPlugin } from "./store.js";
 import type { PluginDescriptor } from "./manifest.js";
-import { object } from "./paths.js";
+import { recordOrEmpty } from "../core/values.js";
+
 
 export interface PluginDependency { readonly name: string; readonly marketplace?: string; readonly version?: string }
 export function dependencyVersionMatches(actual: string, range?: string): boolean {

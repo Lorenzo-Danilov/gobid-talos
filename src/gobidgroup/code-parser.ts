@@ -48,7 +48,7 @@ function parseImports(source: string): CodeImport[] {
     out.push({
       file: "",
       module,
-      names: dedupe(names),
+      names: dedupeTrimmed(names),
       external: !module.startsWith("."),
     });
   };
@@ -262,10 +262,10 @@ export function parseSource(file: string, source: string): ParsedFile {
 }
 
 export function publicApiOf(parsed: ParsedFile): readonly string[] {
-  return dedupe(parsed.symbols.filter((s) => s.exported).map((s) => s.name));
+  return dedupeTrimmed(parsed.symbols.filter((s) => s.exported).map((s) => s.name));
 }
 
-function dedupe(values: readonly string[]): string[] {
+function dedupeTrimmed(values: readonly string[]): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const v of values) {

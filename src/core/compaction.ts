@@ -1,5 +1,7 @@
 import { modelCapabilities } from "../providers/models-dev.js";
 import type { Message, Provider, ToolDef } from "./types.js";
+import { estimateTokens } from "./token-estimate.js";
+import { flattenMessage } from "./message-text.js";
 
 
 export interface CompactionConfig {
@@ -20,23 +22,7 @@ export const DEFAULT_COMPACTION: CompactionConfig = {
   autoCompactTokens: 0,
 };
 
-export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
-}
-
 export const IMAGE_TOKEN_ESTIMATE = 1_400;
-
-function messageText(message: Message): string {
-  return message.content
-    .map((part) => {
-      if (part.type === "text") return part.text;
-      if (part.type === "tool_call") return part.name + JSON.stringify(part.input);
-      if (part.type === "image") return `[immagine ${part.mime}]`;
-      if (part.type === "attachment") return `[${part.kind} ${part.mime} ${part.filename??""}]`;
-      return part.output;
-    })
-    .join("\n");
-}
 
 function messageImages(message: Message): number {
   return message.content.reduce((count, part) => {
@@ -51,7 +37,7 @@ export function estimateMessagesTokens(messages: readonly Message[]): number {
   const cached = messagesTokens.get(messages);
   if (cached !== undefined) return cached;
   const tokens = messages.reduce(
-    (acc, m) => acc + estimateTokens(messageText(m)) + messageImages(m) * IMAGE_TOKEN_ESTIMATE + 4,
+    (acc, m) => acc + estimateTokens(flattenMessage(m, "")) + messageImages(m) * IMAGE_TOKEN_ESTIMATE + 4,
     0,
   );
   if (Object.isFrozen(messages)) messagesTokens.set(messages, tokens);
@@ -172,7 +158,7 @@ export function verifySummary(
   anchors: readonly string[],
   preservedMessages: readonly Message[] = [],
 ): readonly string[] {
-  const hay = [summary, ...preservedMessages.map(messageText)].join("\n").toLowerCase();
+  const hay = [summary, ...preservedMessages.map((m) => flattenMessage(m, ""))].join("\n").toLowerCase();
   return anchors
     .map((a) => a.trim())
     .filter((a) => a.length > 1 && !hay.includes(a.toLowerCase()));
@@ -184,7 +170,7 @@ export function protectedExcerpts(
   maxChars = EXCERPT_MAX_CHARS,
 ): readonly string[] {
   if (!anchors.length) return [];
-  const lines = messages.flatMap((m) => messageText(m).split("\n")).map((l) => l.trim()).filter(Boolean);
+  const lines = messages.flatMap((m) => flattenMessage(m, "").split("\n")).map((l) => l.trim()).filter(Boolean);
   const out: string[] = [];
   let used = 0;
   for (const anchor of anchors) {
@@ -257,7 +243,7 @@ export async function summarizeMessages(
   },
 ): Promise<string> {
   const transcript = toSummarize
-    .map((m) => `[${m.role}] ${messageText(m)}`)
+    .map((m) => `[${m.role}] ${flattenMessage(m, "")}`)
     .join("\n\n");
   const prev = opts.previousSummary ? `Riassunto precedente:\n${opts.previousSummary}\n\n` : "";
   const extra = opts.instructions ? `Istruzioni aggiuntive: ${opts.instructions}\n\n` : "";

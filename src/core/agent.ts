@@ -64,20 +64,7 @@ import type { ToolRegistry } from "../tools/registry.js";
 import type { Session } from "./session.js";
 import { compactToolSystem, type PiConfig } from "./config.js";
 import type { ExtensionHost } from "../extensions/loader.js";
-import {
-  contextWindowFor,
-  estimateMessagesTokens,
-  estimateTokens,
-  estimateToolDefinitionTokens,
-  IMAGE_TOKEN_ESTIMATE,
-  planCompaction,
-  planCompactionMove,
-  protectedExcerpts,
-  repairInstructions,
-  summarizeMessages,
-  verifySummary,
-  withProtectedExcerpts,
-} from "./compaction.js";
+import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens, IMAGE_TOKEN_ESTIMATE, planCompaction, planCompactionMove, protectedExcerpts, repairInstructions, summarizeMessages, verifySummary, withProtectedExcerpts } from "./compaction.js";
 import { RoomMemory, formatRoomRecord } from "../gobidgroup/room-memory.js";
 import { buildContextLedger, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
 import {
@@ -379,6 +366,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
       modelContext: { model: deps.config.model.startsWith(deps.provider.id + "/") ? deps.config.model : deps.provider.id + "/" + deps.config.model,
         system: deps.config.system, sources:deps.config.contextSources, messages: deps.session.history(), window: deps.config.contextWindow, compaction: deps.config.compaction },
       sessionMessages: () => deps.session.nodeChain().map(node => node.message),
+      liveSession: () => deps.session,
       readSettings: input => readPlainSettings(deps.config, input, { env: deps.env ?? process.env, trusted: deps.projectTrusted === true, session: deps.session }),
       dependsOnTurn: true, currentFsRoots: () => deps.fsRoots, permissionDecision: decidePermission, applyPermissionUpdates: deps.applyPermissionUpdates, interruptTurn: deps.interruptTurn, grantSkillPermissions, cwd: deps.config.cwd, env: deps.env, signal, tools: deps.tools, sessionId: deps.session.id,
       sessionDir: deps.config.sessionDir, memoryDir: deps.config.memoryDir, fsRoots: deps.fsRoots, filePolicy: deps.filePolicy,
@@ -1162,6 +1150,7 @@ async function runAgentLoop(
       readSettings: input => readPlainSettings({ ...config, model: config.model.startsWith(deps.provider.id + "/") ? config.model : deps.provider.id + "/" + config.model }, input,
         { env, trusted: deps.projectTrusted === true, session }),
       sessionMessages: () => session.nodeChain().map(node => node.message),
+      liveSession: () => session,
       get modelContext() { const compiled=sessionModelContext(session,config);return { ...compiled,model:config.model.startsWith(deps.provider.id + "/") ? config.model : deps.provider.id + "/" + config.model,system:compiled.compiled?compiled.system:runtimeSystem,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]} }; },
       applyPermissionUpdates: deps.applyPermissionUpdates,
       interruptTurn: deps.interruptTurn,
@@ -2269,3 +2258,4 @@ import { GoalStore } from "./goals.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
 import { ADVISOR_PROVIDERS, advisorDisabled, advisorFor, type AdvisorEvent } from "../providers/advisor.js";
 import { classifyBrokenToolArgs } from "./tool-args-integrity.js";
+import { estimateTokens } from "./token-estimate.js";

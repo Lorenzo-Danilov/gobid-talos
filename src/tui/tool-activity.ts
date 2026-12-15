@@ -8,17 +8,17 @@ export function isExplorationTool(name: string, input: Readonly<Record<string, u
   return /^(?:pwd\s*$|(?:rg|ls|cat|head|tail|grep|tree|wc)\s|sed\s+-n\b|git\s+(?:status|diff|log|show)\b)/.test(command);
 }
 
-const operations = (count: number): string => count === 1 ? tr("1 operazione", "1 operation") : tr("{count} operazioni", "{count} operations", { count });
+const operationsLabel = (count: number): string => count === 1 ? tr("1 operazione", "1 operation") : tr("{count} operazioni", "{count} operations", { count });
 export function toolActivityTitle(exploration: boolean, count: number, running = false): string {
-  if (!exploration) return operations(count);
+  if (!exploration) return operationsLabel(count);
   const title = running ? tr("Esplorazione in corso", "Exploring") : tr("Esplorato", "Explored");
-  return title + (count > 1 ? " · " + operations(count) : "");
+  return title + (count > 1 ? " · " + operationsLabel(count) : "");
 }
 
 
 export const TEAM_ACTIVITY_TOOLS:ReadonlySet<string>=new Set(["agent","send_message","list_agents","agent_stop","team_engage","team_report","team_inbox","team_say","team_wait"]);
 export function teamActivityTitle(count:number,running=false):string{
- return tr("Collaboratori","Agents")+" · "+operations(count)+(running?" · "+tr("in corso","running"):"");
+ return tr("Collaboratori","Agents")+" · "+operationsLabel(count)+(running?" · "+tr("in corso","running"):"");
 }
 
 export function discoveryCorrection(output:string):boolean{
@@ -26,7 +26,7 @@ export function discoveryCorrection(output:string):boolean{
  try{return ['invalid_input','stale_contract','budget_exceeded'].includes(JSON.parse(output)?.status);}catch{return false;}
 }
 export function discoveryActivityTitle(count:number,corrections:number,running=false):string{
- return tr('Strumenti','Tools')+' · '+operations(count)
+ return tr('Strumenti','Tools')+' · '+operationsLabel(count)
   +(corrections?' · '+tr('{count} correzioni','{count} corrections',{count:corrections}):'')+(running?' · '+tr('in corso','running'):'');
 }
 
@@ -41,7 +41,7 @@ export function recordMemoryActivity(counts: MemoryActivityCounts, tool: string,
 }
 export function memoryActivityTitle(count: number, counts: MemoryActivityCounts, running = false): string {
   const labels: Record<keyof MemoryActivityCounts, string> = {created: tr("salvate", "saved"), updated: tr("aggiornate", "updated"), read: tr("lette", "read"), deleted: tr("eliminate", "deleted"), failed: tr("errori", "errors")};
-  return [tr("Memorie", "Memories"), operations(count),
+  return [tr("Memorie", "Memories"), operationsLabel(count),
     ...Object.entries(counts).filter(([,value]) => value > 0).map(([key,value]) => `${labels[key as keyof MemoryActivityCounts]}: ${value}`),
     ...running ? [tr("in corso", "running")] : []].join(" · ");
 }
@@ -57,7 +57,7 @@ export function recordCodeActivity(counts: CodeActivityCounts, tool: string, inp
 }
 export function codeActivityTitle(count: number, counts: CodeActivityCounts, running = false): string {
   const labels: Record<keyof CodeActivityCounts, string> = {built: tr("mappe", "maps"), searched: tr("ricerche", "searches"), viewed: tr("consultazioni", "views"), noted: tr("note", "notes"), failed: tr("errori", "errors")};
-  return [tr("Code map", "Code map"), operations(count),
+  return [tr("Code map", "Code map"), operationsLabel(count),
     ...Object.entries(counts).filter(([,value]) => value > 0).map(([key,value]) => `${labels[key as keyof CodeActivityCounts]}: ${value}`),
     ...running ? [tr("in corso", "running")] : []].join(" · ");
 }

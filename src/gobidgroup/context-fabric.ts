@@ -29,6 +29,7 @@ import type { BudgetPolicy } from "./budget-allocator.js";
 import type { ScoreWeights, TierThresholds } from "./context-scorer.js";
 import { tokenize } from "./lexical-search.js";
 import { withLockSync } from "./file-lock.js";
+import { collapseSpaces, quoteSafe } from "../core/text.js";
 
 
 export type ContextLeaseSource = "pinned" | "mission" | "turn" | "mode";
@@ -150,7 +151,7 @@ export function loadContextFrame(
   inherit = true,
 ): ContextFrame | null {
   const logOwner = frameLogOwner(frameId, safeName);
-  const own = (logOwner ? logFrame(sessionDir, logOwner) : null) ?? readFrame(contextFramePath(sessionDir, frameId));
+  const own = (logOwner ? logFrame(sessionDir, logOwner) : null) ?? readFrameFile(contextFramePath(sessionDir, frameId));
   if (own && own.projectKey === projectKey) return own;
   if (!inherit) return null;
   const candidates: { frame: ContextFrame; mtime: number }[] = [];
@@ -172,7 +173,7 @@ export function loadContextFrame(
   }
   candidates.push(...files.flatMap((name) => {
     const path = join(dir, name);
-    const frame = readFrame(path);
+    const frame = readFrameFile(path);
     if (!frame || frame.projectKey !== projectKey || frame.owner === frameId) return [];
     let mtime = frame.updatedAt;
     try { mtime = Math.max(mtime, statSync(path).mtimeMs); } catch { }
@@ -372,11 +373,11 @@ function reconcileGoalContract(input: {
   readonly continuation: boolean;
   readonly now: number;
 }): GoalContract {
-  const text = oneLine(input.userText).slice(0, 1_200);
+  const text = collapseSpaces(input.userText).slice(0, 1_200);
   if (input.startsNewEpoch || !input.previous || input.previous.epoch !== input.epoch) {
     return {
       epoch: input.epoch,
-      objective: text && !input.continuation ? text : oneLine(input.fallbackObjective).slice(0, 1_200),
+      objective: text && !input.continuation ? text : collapseSpaces(input.fallbackObjective).slice(0, 1_200),
       revisions: [],
       constraints: extractContractLines(text, "constraint"),
       successCriteria: extractContractLines(text, "success"),
@@ -407,18 +408,18 @@ function extractContractLines(text: string, kind: "constraint" | "success"): rea
   const pattern = kind === "constraint"
     ? /\b(?:non|senza|mai|solo|deve|devono|voglio|serve|bisogna|evita|attenzione|invece|piuttosto|must|should|without|never|only|do not)\b/i
     : /\b(?:funzion\w*|verific\w*|test\w*|mostr\w*|risultat\w*|success\w*|quando|deve|devono|must)\b/i;
-  return dedupeText(text.split(/(?<=[.!?;])\s+|\r?\n/).map((line) => oneLine(line).slice(0, 500)).filter((line) => line.length > 3 && pattern.test(line)));
+  return dedupeText(text.split(/(?<=[.!?;])\s+|\r?\n/).map((line) => collapseSpaces(line).slice(0, 500)).filter((line) => line.length > 3 && pattern.test(line)));
 }
 
 function normalizeContractText(value: string): string {
-  return oneLine(value).toLowerCase().replace(/[^a-z0-9à-ÿ]+/gi, " ").trim();
+  return collapseSpaces(value).toLowerCase().replace(/[^a-z0-9à-ÿ]+/gi, " ").trim();
 }
 
 function dedupeText(values: readonly string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const value of values) {
-    const clean = oneLine(value);
+    const clean = collapseSpaces(value);
     const key = normalizeContractText(clean);
     if (!key || seen.has(key)) continue;
     seen.add(key);
@@ -463,7 +464,7 @@ function renderGoalContract(contract: GoalContract, currentTurn: number): string
 
 export function goalHistory(sessionDir: string, frameId: string): string {
   const owner = frameLogOwner(frameId, safeName);
-  const frame = (owner ? logFrame(sessionDir, owner) : null) ?? readFrame(contextFramePath(sessionDir, frameId));
+  const frame = (owner ? logFrame(sessionDir, owner) : null) ?? readFrameFile(contextFramePath(sessionDir, frameId));
   const contract = frame?.contract;
   if (!contract) return "Nessuna missione registrata per questa sessione.";
   return [
@@ -565,19 +566,19 @@ function missionFor(
   continuation: boolean,
 ): string {
   if (previous && !previous.reset && !startsNewEpoch && (continuation || previous.mission)) return previous.mission;
-  return oneLine(userText).slice(0, MAX_MISSION_CHARS);
+  return collapseSpaces(userText).slice(0, MAX_MISSION_CHARS);
 }
 
 function buildRetrievalQuery(userText: string, mission: string, focusTerms: readonly string[]): string {
-  const parts = [oneLine(userText).slice(0, 2_000)];
-  if (mission && oneLine(userText) !== mission) parts.push(mission);
+  const parts = [collapseSpaces(userText).slice(0, 2_000)];
+  if (mission && collapseSpaces(userText) !== mission) parts.push(mission);
   if (focusTerms.length) parts.push(focusTerms.join(" "));
   return parts.filter(Boolean).join("\n");
 }
 
 function missionValue(mission: string, objective: string | undefined): string {
   const sameAsObjective = objective !== undefined && mission.trim() !== "" && mission.trim() === objective.trim();
-  return sameAsObjective ? "= @obiettivo[corrente]" : `"${escapeValue(mission)}"`;
+  return sameAsObjective ? "= @obiettivo[corrente]" : `"${quoteSafe(mission)}"`;
 }
 
 function renderFabricBlock(frame: ContextFrame, inherited: boolean, objective?: string): string {
@@ -593,8 +594,8 @@ INDICE
 
 DEFINIZIONI
 @epoch[${frame.epoch}]: missione=${missionValue(frame.mission, objective)}, owner=${safeName(frame.owner)}, inherited=${inherited}
-@lane[control]: mode=${frame.activeMode}, pin="${escapeValue(pins.join(", ") || "nessuno")}" 
-@lane[working]: focus="${escapeValue(working.join(", ") || "nessuno")}" 
+@lane[control]: mode=${frame.activeMode}, pin="${quoteSafe(pins.join(", ") || "nessuno")}" 
+@lane[working]: focus="${quoteSafe(working.join(", ") || "nessuno")}" 
 @lane[evidence]: accetta fatti passati solo se presenti negli evidence slot o recuperati con recall
 @lane[quarantine]: epoch precedenti e lease scadute restano fuori dal prompt vivo; sono solo handle richiamabili
 @lease[regola]: turn=scade, mission=dura_per_epoch, pinned=non_scade
@@ -614,7 +615,7 @@ function meaningfulTerms(value: string): readonly string[] {
 }
 
 function pinTerms(value: string): readonly string[] {
-  const clean = oneLine(value).replace(/^(?:"([\s\S]*)"|'([\s\S]*)')$/, (_match, double, single) => double ?? single ?? "");
+  const clean = collapseSpaces(value).replace(/^(?:"([\s\S]*)"|'([\s\S]*)')$/, (_match, double, single) => double ?? single ?? "");
   const normalizedPath = clean.replace(/\\/g, "/");
   const pathLike = /^[a-z]:\//i.test(normalizedPath) || /^\.{0,2}\//.test(normalizedPath) ||
     normalizedPath.startsWith("/") || /^[^\s/]+\/(?:[^/]+\/)*[^/]+$/.test(normalizedPath);
@@ -664,7 +665,7 @@ function writeContextFrame(sessionDir: string, frame: ContextFrame): void {
   contextFrameWritten(sessionDir, path);
 }
 
-function readFrame(path: string): ContextFrame | null {
+function readFrameFile(path: string): ContextFrame | null {
   if (!existsSync(path)) return null;
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
@@ -717,10 +718,3 @@ function safeName(value: string): string {
   return safe || "context";
 }
 
-function oneLine(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
-
-function escapeValue(value: string): string {
-  return oneLine(value).replace(/"/g, "'");
-}

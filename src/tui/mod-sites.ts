@@ -12,7 +12,7 @@ export interface ModSitesHooks {
   tip?(slot: number, candidates: readonly { id: string; label: string }[]): string | null | undefined;
 }
 
-const line = (lines: readonly string[] | undefined): string | undefined => lines?.length ? lines.map(text => oneLine(text)).join(" ") : undefined;
+const joinedLines = (lines: readonly string[] | undefined): string | undefined => lines?.length ? lines.map(text => oneLine(text)).join(" ") : undefined;
 
 export function createModSites(cache: ModSiteCache) {
   return {
@@ -25,7 +25,7 @@ export function createModSites(cache: ModSiteCache) {
     },
     turnDuration(word: string, durationMs: number, columns: number) {
       const result = cache.site("TurnDuration", "turn", { word: oneLine(plainText(word)), durationMs: Math.floor(durationMs / 1000) * 1000 }, columns);
-      return line(result?.lines);
+      return joinedLines(result?.lines);
     },
     toolProgress(callId: string, hint: string, columns: number) {
       const text = cache.text("ToolProgress", callId, { tool_use_id: callId, kind: "background_hint", hint }, columns, hint, "hint");
@@ -48,7 +48,7 @@ export function createModSites(cache: ModSiteCache) {
       const listed = cache.site("BesidePromptList", "beside-prompt-list", { plugins: [...plugins] }, maxColumns)?.props?.plugins;
       const order = Array.isArray(listed) ? listed.filter((plugin): plugin is string => typeof plugin === "string" && plugins.includes(plugin)) : plugins;
       return order.flatMap(plugin => {
-        const cell = line(cache.site("BesidePrompt", "beside-prompt:" + plugin, props, maxColumns, plugin)?.lines);
+        const cell = joinedLines(cache.site("BesidePrompt", "beside-prompt:" + plugin, props, maxColumns, plugin)?.lines);
         return cell ? [cell] : [];
       });
     },
@@ -66,7 +66,7 @@ export function createModSites(cache: ModSiteCache) {
     },
     sessionMode(modes: readonly string[], columns: number): string | undefined {
       const result = cache.site("SessionMode", "session-mode", { modes: [...modes] }, columns);
-      if (result?.lines) return line(result.lines);
+      if (result?.lines) return joinedLines(result.lines);
       const rewritten = result?.props?.modes;
       return Array.isArray(rewritten) && rewritten.every(mode => typeof mode === "string") ? rewritten.join(" & ") || undefined : undefined;
     },

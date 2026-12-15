@@ -6,11 +6,12 @@ import { fingerprint } from "./candidate-fingerprint.js";
 import { tokenize } from "./lexical-search.js";
 import { activeCandidates } from "./supersession-graph.js";
 import { storageRetentionPolicy } from "../core/storage-retention.js";
-import { FRAME_HEADER_BYTES, FrameKind, HEADER_BYTES, appendFrame, scanFrames, writeFileAtomic } from "./talosmem-format.js";
+import { FRAME_HEADER_BYTES, FrameKind, HEADER_BYTES, writeFrameAt, scanFrames, writeFileAtomic } from "./talosmem-format.js";
 import { FileSource } from "./talosmem-source.js";
 import { encodeKey, type ClusterMeta, type NodeInput } from "./talosmem-encode.js";
 import { GraphMemory, type Op } from "./talosmem-model.js";
 import { DeltaWriter, MENTION_WEIGHT, placementOrder } from "./talosmem-place.js";
+import { processAlive } from "../core/process-alive.js";
 
 export interface SyncResult {
   readonly frame: "key" | "delta" | "none";
@@ -164,7 +165,7 @@ export class TalosMem {
   }
 
   private appendDelta(ops: readonly Op[], changed: number): void {
-    this.end = appendFrame(this.fd, this.end, FrameKind.Delta, Buffer.from(JSON.stringify({ ops, changed }), "utf8"));
+    this.end = writeFrameAt(this.fd, this.end, FrameKind.Delta, Buffer.from(JSON.stringify({ ops, changed }), "utf8"));
     this.sinceKey += changed;
   }
 
@@ -259,7 +260,7 @@ function acquireLock(path: string): boolean {
   try { writeFileSync(path, String(process.pid), { flag: "wx" }); return true; } catch { }
   try {
     const pid = Number(readFileSync(path, "utf8"));
-    if (pid && pid !== process.pid && alive(pid)) return false;
+    if (pid && pid !== process.pid && processAlive(pid)) return false;
     writeFileSync(path, String(process.pid));
     return true;
   } catch { return false; }
@@ -269,6 +270,3 @@ function releaseLock(path: string): void {
   try { if (Number(readFileSync(path, "utf8")) === process.pid) unlinkSync(path); } catch { }
 }
 
-function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
-}

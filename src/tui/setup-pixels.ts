@@ -92,7 +92,7 @@ export function pixelScene(name: string): PixelScene {
   }
   return { width: W, height: H, pixels };
 }
-export function renderPixels(scene: PixelScene, maxWidth: number, maxRows: number): readonly string[] {
+export function renderPixelScene(scene: PixelScene, maxWidth: number, maxRows: number): readonly string[] {
   if (maxWidth < 1 || maxRows < 1) return [];
   const scale = Math.min(1, maxWidth / scene.width, maxRows * 2 / scene.height);
   const width = Math.max(1, Math.floor(scene.width * scale)), height = Math.max(2, Math.floor(scene.height * scale / 2) * 2);

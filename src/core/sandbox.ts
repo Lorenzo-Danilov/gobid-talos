@@ -9,9 +9,9 @@ import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
 import type { ToolContext } from "./types.js";
 
 export interface SandboxPolicy { readonly allowedDomains?: readonly string[] | null; readonly allowedPorts?: readonly number[]; readonly allowPrivateNetwork?: boolean; readonly enabled: boolean; readonly network: boolean; readonly protectCredentials: boolean; readonly writePaths: readonly string[]; readonly denyReadPaths: readonly string[] }
-const file = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "sandbox.json");
+const sandboxFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "sandbox.json");
 export function sandboxPolicy(env: NodeJS.ProcessEnv = process.env): SandboxPolicy {
-  const stored = env["TALOS_NO_GLOBAL_CONFIG"] === "1" ? {} : readConfigObject(file(env));
+  const stored = env["TALOS_NO_GLOBAL_CONFIG"] === "1" ? {} : readConfigObject(sandboxFile(env));
   const network = stored["allowedDomains"] == null ? {} : normalizeSandboxNetworkRules({ allowedDomains: stored["allowedDomains"] as string[], ...(stored["allowedPorts"] !== undefined ? { allowedPorts: stored["allowedPorts"] as number[] } : {}), ...(stored["allowPrivateNetwork"] !== undefined ? { allowPrivateNetwork: stored["allowPrivateNetwork"] as boolean } : {}) });
   return { ...network, enabled: env["TALOS_SANDBOX"] !== undefined ? /^(1|true|on)$/.test(env["TALOS_SANDBOX"]!) : stored["enabled"] === true,
     network: env["TALOS_SANDBOX_NETWORK"] !== undefined ? /^(1|true|on)$/.test(env["TALOS_SANDBOX_NETWORK"]!) : stored["network"] === true,
@@ -23,7 +23,7 @@ export function saveSandboxPolicy(env: NodeJS.ProcessEnv, policy: SandboxPolicy)
   if (typeof policy.enabled !== "boolean" || typeof policy.network !== "boolean" || typeof policy.protectCredentials !== "boolean"
     || [policy.writePaths, policy.denyReadPaths].some(paths => !Array.isArray(paths) || paths.length > 100 || paths.some(path => typeof path !== "string" || path.includes("\0")))) throw new Error("Policy sandbox non valida");
   const network = policy.allowedDomains == null ? {} : normalizeSandboxNetworkRules({ allowedDomains: policy.allowedDomains, allowedPorts: policy.allowedPorts, allowPrivateNetwork: policy.allowPrivateNetwork });
-  updateConfigObject(file(env), () => ({ enabled: policy.enabled, network: policy.network, protectCredentials: policy.protectCredentials, writePaths: policy.writePaths, denyReadPaths: policy.denyReadPaths, ...network }));
+  updateConfigObject(sandboxFile(env), () => ({ enabled: policy.enabled, network: policy.network, protectCredentials: policy.protectCredentials, writePaths: policy.writePaths, denyReadPaths: policy.denyReadPaths, ...network }));
 }
 export function sandboxFingerprint(env?: NodeJS.ProcessEnv): string { return createHash("sha256").update(JSON.stringify(sandboxPolicy(env))).digest("hex").slice(0, 16); }
 function executable(name: string, env: NodeJS.ProcessEnv): string | undefined {

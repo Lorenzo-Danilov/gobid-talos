@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { autoUpdateRunning, claimAutoUpdate, processAlive, releaseAutoUpdate, scheduleAutoUpdate, takeAutoUpdateResult, waitForExit, writeAutoUpdateResult } from "../src/core/update-auto.js";
+import { autoUpdateRunning, claimAutoUpdate, releaseAutoUpdate, scheduleAutoUpdate, takeAutoUpdateResult, waitForExit, writeAutoUpdateResult } from "../src/core/update-auto.js";
+import { processAlive } from "../src/core/process-alive.js";
 
 function configDir(t: TestContext): NodeJS.ProcessEnv {
   const dir = mkdtempSync(join(tmpdir(), "talos update auto "));

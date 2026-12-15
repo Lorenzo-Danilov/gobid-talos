@@ -109,7 +109,7 @@ function replayFor(m: CompletionRequest["messages"][number], index: number, boun
   return kept.length ? kept : undefined;
 }
 
-export function toApiMessages(req: CompletionRequest): unknown[] {
+export function toAnthropicMessages(req: CompletionRequest): unknown[] {
   const boundary = closedTurnBoundary(req.messages);
   const mapped: ApiMessage[] = req.messages
     .map((m, index) => ({ m, native: withAdvisorBlocks(replayFor(m, index, boundary, req.model), Boolean(req.advisorModel)) }))
@@ -333,9 +333,9 @@ function turnParts(turn: Pick<ModelTurn, "text" | "toolCalls">): ContentPart[] {
 
 export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m"):{system:unknown[];messages:unknown[]} {
   const fork=forkRequestParts(req);
-  if(fork){const prefix=claudePrompt(fork.prefix,ttl);return {system:prefix.system,messages:endWithUserTurn([...prefix.messages,...toApiMessages(fork.suffix)])};}
+  if(fork){const prefix=claudePrompt(fork.prefix,ttl);return {system:prefix.system,messages:endWithUserTurn([...prefix.messages,...toAnthropicMessages(fork.suffix)])};}
   const inline = supportsConversationSystem(req.model);
-  const messages = endWithUserTurn(toApiMessages(req));
+  const messages = endWithUserTurn(toAnthropicMessages(req));
   if (req.cacheBlocks) {
     const explicit=explicitModelBlocks(req)!;
     const project = (blocks: readonly import("../core/model-text-blocks.js").ModelTextBlock[]) => blocks.map(block => ({ type: "text", text: block.text, ...(block.cache ? { cache_control: cacheControl(ttl) } : {}) }));
@@ -453,7 +453,7 @@ export class AnthropicProvider implements Provider {
       };
     }
 
-    const turn = await parseStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta,req.model,req.onToolReady,req.onTransport,advisorSink(req));
+    const turn = await parseAnthropicStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta,req.model,req.onToolReady,req.onTransport,advisorSink(req));
     return limits ? { ...turn, limits } : turn;
   }
 }
@@ -484,7 +484,7 @@ export async function sendAnthropicJson(json: string, env: NodeJS.ProcessEnv, se
 
 export function __resetRequestGzip(): void { gzipRefused = false; }
 
-export async function parseStream(
+export async function parseAnthropicStream(
   body: ReadableStream<Uint8Array>,
   onDelta?: (chunk: string) => void,
   onActivity?: (label: string) => void,
@@ -529,7 +529,7 @@ export async function parseStream(
     debugStreamEvent(evt);
     nativeCollector.push(evt);
 
-    const providerError = readProviderError(evt);
+    const providerError = readAnthropicError(evt);
     if (providerError) {
       streamError = providerError;
       stopReason = "error";
@@ -609,7 +609,7 @@ export async function parseStream(
     return { text: streamError, toolCalls: [], stopReason: "error", usage };
   }
   if (!sawTerminal) {
-    return prematureStreamTurn("Anthropic", text, readError, usage);
+    return prematureAnthropicTurn("Anthropic", text, readError, usage);
   }
 
   for (const p of partial.values()) {
@@ -640,7 +640,7 @@ export async function parseStream(
   return { ...(nativeContent?{nativeContent}:{}),text, toolCalls: refusal ? [] : toolCalls, stopReason: refusal ? "end" : stopReason ?? "end", usage, ...(refusal ? { refusal } : {}), ...(paused && !refusal && !toolCalls.length ? { paused: true } : {}) };
 }
 
-function prematureStreamTurn(
+function prematureAnthropicTurn(
   provider: string,
   streamedText: string,
   readError?: unknown,
@@ -742,7 +742,7 @@ function hasUnknownStopReason(evt: Record<string, unknown>): boolean {
     && readStopReason(evt) === null;
 }
 
-function readProviderError(evt: Record<string, unknown>): string | null {
+function readAnthropicError(evt: Record<string, unknown>): string | null {
   const raw = evt["error"] as Record<string, unknown> | string | undefined;
   if (evt["type"] !== "error" && raw === undefined) return null;
   if (typeof raw === "string") return `Errore provider Anthropic: ${raw}`;

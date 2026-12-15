@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ProgressiveTools } from "../src/core/progressive-tools.js";
 import type { ToolCallPart } from "../src/core/types.js";
-import { parseStream } from "../src/providers/anthropic.js";
+import { parseAnthropicStream } from "../src/providers/anthropic.js";
 const call = (id: string, name = "write_file"): ToolCallPart => ({ type: "tool_call", id, name, input: { path: "a", content: id } });
 
 test("complete writes start before the provider finishes, stay ordered and are reused", async () => {
@@ -32,7 +32,7 @@ test("Anthropic only announces valid closed tool blocks, before the response ter
   const body = new ReadableStream<Uint8Array>({ start(c) { stream = c; } });
   const emit = (event: unknown) => stream.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
   const ready: ToolCallPart[] = [];
-  const pending = parseStream(body, undefined, undefined, undefined, undefined, "", c => ready.push(c));
+  const pending = parseAnthropicStream(body, undefined, undefined, undefined, undefined, "", c => ready.push(c));
   emit({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "a", name: "write_file", input: {} } });
   emit({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"path":"a","content":"done"}' } });
   await new Promise(resolve => setImmediate(resolve)); assert.equal(ready.length, 0);
@@ -98,7 +98,7 @@ test("interleaved native blocks retain tool order and malformed input cannot unl
     ];
     const encoder = new TextEncoder();
     const ready: string[] = [];
-    await parseStream(new ReadableStream({ start(c) { for (const event of events) c.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); c.close(); } }),
+    await parseAnthropicStream(new ReadableStream({ start(c) { for (const event of events) c.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); c.close(); } }),
       undefined, undefined, undefined, undefined, "", c => ready.push(c.id));
     assert.deepEqual(ready, malformed ? [] : ["first", "second"]);
   }

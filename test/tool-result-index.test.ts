@@ -11,8 +11,8 @@ import {
   DEFAULT_TOOL_INDEX,
 } from "../src/core/tool-result-index.js";
 import { ToolOutputStore } from "../src/core/tool-result-store.js";
-import { estimateTokens } from "../src/core/compaction.js";
 import type { Message } from "../src/core/types.js";
+import { estimateTokens } from "../src/core/token-estimate.js";
 
 function history(sizes: readonly number[], options?: { errorAt?: number }): Message[] {
   const out: Message[] = [{ role: "user", content: [{ type: "text", text: "vai" }] }];

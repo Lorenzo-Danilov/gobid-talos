@@ -7,10 +7,11 @@ import {
   applyBuild, buildCodeMap, CodeWikiError, emptyState, orphanNotes, rebaseState, removeNote, removeRoot, stampsOf, upsertNote, type CodeWikiState,
 } from "../gobidgroup/code-wiki-model.js";
 import { refreshLine, refreshState } from "../gobidgroup/code-wiki-refresh.js";
-import { renderNeighborhood, renderNote, renderStatus } from "../gobidgroup/code-wiki-graph.js";
+import { renderNeighborhood, renderNote, renderWikiStatus } from "../gobidgroup/code-wiki-graph.js";
 import { CodeWikiCatalog, commonAncestor, mapName, relativeInside, scanSources, searchGraph } from "../gobidgroup/code-wiki-store.js";
 import { patchReadConfig, planFor, READ_CONFIG_HELP, rebaseReadConfig, renderReadConfig } from "../gobidgroup/code-wiki-read.js";
 import { LanguageSpecError } from "../gobidgroup/code-wiki-generic.js";
+import { toolError } from "./tool-result.js";
 
 const ACTIONS = ["build", "list", "config", "search", "node", "note", "unnote", "notes", "status", "remove"] as const;
 
@@ -20,15 +21,11 @@ function skippedLine(skipped: ReadonlyMap<string, number>): string | undefined {
   return `estensioni non lette: ${top.map(([ext, n]) => `${ext} (${n})`).join(", ")} — se sono codice aggiungile con action=config read={include:[...]} o un linguaggio in read.languages`;
 }
 
-function fail(output: string, code: string): ToolHandlerOutput {
-  return { output, isError: true, structuredContent: { status: "error", code } };
-}
-
 function ok(output: string, data: Record<string, unknown>, ctx: ToolContext, label: string): ToolHandlerOutput {
   return { output: paginate(output, label, ctx), structuredContent: { status: "ok", ...data } };
 }
 
-const strings = (value: unknown): string[] =>
+const listOrCsv = (value: unknown): string[] =>
   Array.isArray(value) ? value.map(String) : typeof value === "string" && value.trim() ? value.split(",").map((item) => item.trim()) : [];
 
 function emptyHint(state: CodeWikiState): string | undefined {
@@ -87,25 +84,25 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
   },
   handler: async (input, ctx) => {
     const action = String(input["action"] ?? "");
-    if (!(ACTIONS as readonly string[]).includes(action)) return fail(`action non valida: ${action || "(vuota)"}; usa ${ACTIONS.join(" | ")}`, "invalid");
+    if (!(ACTIONS as readonly string[]).includes(action)) return toolError(`action non valida: ${action || "(vuota)"}; usa ${ACTIONS.join(" | ")}`, "invalid");
     const catalog = CodeWikiCatalog.forProject(ctx.cwd, ctx.env ?? process.env);
     const now = Date.now();
     const explicitPath = typeof input["path"] === "string" && input["path"].trim() !== "";
     let abs: string;
     try { abs = await safeToolPath(ctx, explicitPath ? String(input["path"]) : "."); }
-    catch (err) { return fail(`errore percorso: ${(err as Error).message}`, "path"); }
+    catch (err) { return toolError(`errore percorso: ${(err as Error).message}`, "path"); }
     const requested = typeof input["map"] === "string" && input["map"].trim() ? mapName(input["map"]) : undefined;
 
     const pick = (): CodeWikiState | ToolHandlerOutput => {
       if (requested) {
         const state = catalog.load(requested);
-        return state ?? fail(`mappa "${requested}" inesistente. Mappe: ${catalog.names().join(", ") || "nessuna"} (crea con action=build).`, "not_found");
+        return state ?? toolError(`mappa "${requested}" inesistente. Mappe: ${catalog.names().join(", ") || "nessuna"} (crea con action=build).`, "not_found");
       }
       const found = catalog.find(abs);
       if (found) return found;
       const all = catalog.list();
       if (all.length === 1 && !explicitPath) return all[0]!;
-      return fail(all.length
+      return toolError(all.length
         ? `nessuna mappa copre ${abs}. Scegline una con map=<nome>:\n${all.map(listLine).join("\n")}`
         : "nessuna code map nel progetto: creala con action=build (path = cartella del codice).", all.length ? "ambiguous" : "empty");
     };
@@ -138,7 +135,7 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
         }
         case "config": {
           const picked = requested ? catalog.load(requested) : catalog.find(abs);
-          const name = picked?.name ?? requested ?? uniqueName(catalog, basename(abs));
+          const name = picked?.name ?? requested ?? uniqueMapName(catalog, basename(abs));
           if (input["read"] === undefined && input["reset"] !== true) {
             return ok(`lettura della mappa "${name}"${picked ? "" : " (non ancora creata: valgono i default)"}:\n${renderReadConfig(picked?.read)}\n\n${READ_CONFIG_HELP}`,
               { map: name, read: picked?.read ?? {} }, ctx, "code_map config");
@@ -156,13 +153,13 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
         case "build": {
           const query = String(input["query"] ?? "").trim();
           const existing = requested ? catalog.load(requested) : catalog.find(abs);
-          const name = existing?.name ?? requested ?? uniqueName(catalog, basename(abs));
+          const name = existing?.name ?? requested ?? uniqueMapName(catalog, basename(abs));
           const base = !existing ? abs : relativeInside(existing.base, abs) !== undefined ? existing.base : commonAncestor(existing.base, abs);
           const read = existing ? rebaseReadConfig(existing.read, relativeInside(base, existing.base) ?? "") : undefined;
           const plan = planFor(read);
           const scan = scanSources(abs, { plan, prefix: relativeInside(base, abs) ?? "", ...(ctx.filePolicy?.visible ? { fileVisible: ctx.filePolicy.visible } : {}) });
           if (!scan.files.length) {
-            return fail([`nessun file da leggere sotto: ${abs}`, skippedLine(scan.skipped) ?? "(estensioni lette: " + plan.extensions().join(" ") + ")"].join("\n"), "empty");
+            return toolError([`nessun file da leggere sotto: ${abs}`, skippedLine(scan.skipped) ?? "(estensioni lette: " + plan.extensions().join(" ") + ")"].join("\n"), "empty");
           }
           const result = catalog.update(name, (current) => {
             let state = current ?? emptyState(name, abs, now);
@@ -181,10 +178,10 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
             const after = next.nodes.filter((node) => node.kind === "file").length;
             return { state: next, value: { state: next, build, root, added: after - before, rebased: current ? current.base !== next.base : false } };
           });
-          if (!result) return fail(`nessun file o simbolo corrisponde a "${query}" in ${abs}: prova altre parole o build senza query`, "no_match");
+          if (!result) return toolError(`nessun file o simbolo corrisponde a "${query}" in ${abs}: prova altre parole o build senza query`, "no_match");
           const { state, build, root, added, rebased } = result;
           return ok([
-            renderStatus(state, orphanNotes(state)),
+            renderWikiStatus(state, orphanNotes(state)),
             `cartella letta: ${root || "."} · file ${query ? `corrispondenti ${build.matched} (+ vicini)` : `letti ${scan.files.length}`} · differenza file nella mappa: ${added >= 0 ? "+" : ""}${added}`,
             ...rebased ? [`base spostata a ${state.base}: gli id ora partono da li' (note aggiornate)`] : [],
             ...[skippedLine(scan.skipped)].filter((line): line is string => !!line),
@@ -197,22 +194,22 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
           const root = explicitPath ? relativeInside(picked.base, abs) : undefined;
           if (root !== undefined && picked.roots.includes(root) && picked.roots.length > 1) {
             const next = catalog.update(picked.name, (current) => { const state = current && removeRoot(current, root); return state ? { state, value: state } : undefined; });
-            return next ? ok(`cartella ${root || "."} tolta dalla mappa "${picked.name}"; le note restano.\n${renderStatus(next, orphanNotes(next))}`, { map: picked.name, root }, ctx, "code_map remove")
-              : fail(`cartella non trovata nella mappa: ${root}`, "not_found");
+            return next ? ok(`cartella ${root || "."} tolta dalla mappa "${picked.name}"; le note restano.\n${renderWikiStatus(next, orphanNotes(next))}`, { map: picked.name, root }, ctx, "code_map remove")
+              : toolError(`cartella non trovata nella mappa: ${root}`, "not_found");
           }
           if (explicitPath && root !== undefined && !picked.roots.includes(root) && !requested) {
-            return fail(`${root || "."} non e' una cartella della mappa "${picked.name}" (cartelle: ${picked.roots.map((item) => item || ".").join(", ")}). Per togliere la mappa intera passa solo map=${picked.name}.`, "not_found");
+            return toolError(`${root || "."} non e' una cartella della mappa "${picked.name}" (cartelle: ${picked.roots.map((item) => item || ".").join(", ")}). Per togliere la mappa intera passa solo map=${picked.name}.`, "not_found");
           }
-          return catalog.remove(picked.name) ? ok(`mappa "${picked.name}" eliminata con le sue ${picked.notes.length} note.`, { map: picked.name }, ctx, "code_map remove") : fail(`mappa non trovata: ${picked.name}`, "not_found");
+          return catalog.remove(picked.name) ? ok(`mappa "${picked.name}" eliminata con le sue ${picked.notes.length} note.`, { map: picked.name }, ctx, "code_map remove") : toolError(`mappa non trovata: ${picked.name}`, "not_found");
         }
         case "search": {
           const query = String(input["query"] ?? "").trim();
-          if (!query) return fail("search richiede query", "invalid");
+          if (!query) return toolError("search richiede query", "invalid");
           const picked = pickFresh();
           if (!isFresh(picked)) return picked;
           const { state, line } = picked;
           const hint = emptyHint(state);
-          if (hint) return fail(hint, "empty");
+          if (hint) return toolError(hint, "empty");
           const limit = typeof input["limit"] === "number" && input["limit"] > 0 ? Math.min(50, Math.floor(input["limit"])) : 12;
           const found = searchGraph(catalog.capsulePath(state.name), state, query, limit);
           if (!found.results.length) return ok([...line, `nessun risultato per "${query}" nella mappa "${state.name}" (rev ${state.revision}). Aggiungi codice con action=build.`].join("\n"), { map: state.name, results: [] }, ctx, "code_map search");
@@ -226,19 +223,19 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
         }
         case "node": {
           const id = String(input["id"] ?? "").trim();
-          if (!id) return fail("node richiede id (es. src/a.ts, src/a.ts#fn, mod:src, wiki:slug)", "invalid");
+          if (!id) return toolError("node richiede id (es. src/a.ts, src/a.ts#fn, mod:src, wiki:slug)", "invalid");
           const picked = pickFresh();
           if (!isFresh(picked)) return picked;
           const { state, line } = picked;
           const depth = typeof input["depth"] === "number" ? Math.floor(input["depth"]) : 1;
           const view = renderNeighborhood(state, id, depth);
-          if (!view) return fail(`id non presente nella mappa "${state.name}": ${id}. Cercalo con action=search o aggiungi codice con action=build.`, "not_found");
+          if (!view) return toolError(`id non presente nella mappa "${state.name}": ${id}. Cercalo con action=search o aggiungi codice con action=build.`, "not_found");
           return ok([...line, view].join("\n"), { map: state.name, id }, ctx, `code_map ${id}`);
         }
         case "note": {
           const body = String(input["body"] ?? "");
           const title = String(input["title"] ?? "");
-          if (containsSecret(`${title}\n${body}`)) return fail("la nota sembra contenere un segreto: non viene salvata. Togli il valore e descrivi solo dove si trova.", "secret");
+          if (containsSecret(`${title}\n${body}`)) return toolError("la nota sembra contenere un segreto: non viene salvata. Togli il valore e descrivi solo dove si trova.", "secret");
           const chosen = pickFresh();
           if (!isFresh(chosen)) return chosen;
           const picked = chosen.state;
@@ -246,9 +243,9 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
             const done = upsertNote(current ?? picked, {
               ...(typeof input["id"] === "string" && input["id"].trim() ? { id: input["id"] } : {}),
               ...(title ? { title } : {}), ...(body ? { body } : {}),
-              ...(input["anchors"] !== undefined ? { anchors: strings(input["anchors"]) } : {}),
-              ...(input["links"] !== undefined ? { links: strings(input["links"]) } : {}),
-              ...(input["tags"] !== undefined ? { tags: strings(input["tags"]) } : {}),
+              ...(input["anchors"] !== undefined ? { anchors: listOrCsv(input["anchors"]) } : {}),
+              ...(input["links"] !== undefined ? { links: listOrCsv(input["links"]) } : {}),
+              ...(input["tags"] !== undefined ? { tags: listOrCsv(input["tags"]) } : {}),
             }, now);
             return { state: done.state, value: done };
           })!;
@@ -256,17 +253,17 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
         }
         case "unnote": {
           const id = String(input["id"] ?? "").trim();
-          if (!id) return fail("unnote richiede id della nota", "invalid");
+          if (!id) return toolError("unnote richiede id della nota", "invalid");
           const picked = pick();
           if (!isState(picked)) return picked;
           const removed = catalog.update(picked.name, (current) => { const next = current && removeNote(current, id); return next ? { state: next, value: true } : undefined; });
-          return removed ? ok(`nota rimossa: ${id}`, { map: picked.name, id }, ctx, "code_map unnote") : fail(`nota non trovata nella mappa "${picked.name}": ${id}`, "not_found");
+          return removed ? ok(`nota rimossa: ${id}`, { map: picked.name, id }, ctx, "code_map unnote") : toolError(`nota non trovata nella mappa "${picked.name}": ${id}`, "not_found");
         }
         case "notes": {
           const picked = pickFresh();
           if (!isFresh(picked)) return picked;
           const { state } = picked;
-          const tags = strings(input["tags"]).map((tag) => tag.toLowerCase());
+          const tags = listOrCsv(input["tags"]).map((tag) => tag.toLowerCase());
           const anchor = typeof input["id"] === "string" ? input["id"].trim() : "";
           const list = state.notes.filter((note) => (!tags.length || tags.some((tag) => note.tags.includes(tag))) && (!anchor || note.anchors.includes(anchor) || note.links.includes(anchor)));
           if (!list.length) return ok(`nessuna nota nella mappa "${state.name}" con questi filtri.`, { map: state.name, notes: [] }, ctx, "code_map notes");
@@ -276,20 +273,20 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
           const picked = pickFresh();
           if (!isFresh(picked)) return picked;
           const { state, line } = picked;
-          return ok(emptyHint(state) ?? [...line, renderStatus(state, orphanNotes(state)), renderReadConfig(state.read)].join("\n"), { map: state.name, revision: state.revision, nodes: state.nodes.length, notes: state.notes.length }, ctx, "code_map status");
+          return ok(emptyHint(state) ?? [...line, renderWikiStatus(state, orphanNotes(state)), renderReadConfig(state.read)].join("\n"), { map: state.name, revision: state.revision, nodes: state.nodes.length, notes: state.notes.length }, ctx, "code_map status");
         }
       }
     } catch (err) {
-      if (err instanceof CodeWikiError) return fail(`errore: ${err.message}`, "invalid");
-      if (err instanceof LanguageSpecError) return fail(`configurazione non valida: ${err.message}\nnon salvata. Vedi action=config senza read per la guida.`, "invalid_config");
-      if (err instanceof MemoryBusyError) return fail(`errore: ${err.message}`, "busy");
-      return fail(`errore code_map: ${(err as Error).message}`, "io");
+      if (err instanceof CodeWikiError) return toolError(`errore: ${err.message}`, "invalid");
+      if (err instanceof LanguageSpecError) return toolError(`configurazione non valida: ${err.message}\nnon salvata. Vedi action=config senza read per la guida.`, "invalid_config");
+      if (err instanceof MemoryBusyError) return toolError(`errore: ${err.message}`, "busy");
+      return toolError(`errore code_map: ${(err as Error).message}`, "io");
     }
   },
   };
 }
 
-function uniqueName(catalog: CodeWikiCatalog, folder: string): string {
+function uniqueMapName(catalog: CodeWikiCatalog, folder: string): string {
   const base = mapName(folder);
   const taken = new Set(catalog.names());
   let name = base;

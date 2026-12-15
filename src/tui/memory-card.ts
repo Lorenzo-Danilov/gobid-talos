@@ -4,7 +4,7 @@ import type { ButtonPalette } from "./link-button.js";
 import { registerDetail } from "./detail-modal.js";
 import { MemoryModalScreen, memoryLinks, memoryTypeLabel, memoryViewOfInput, type MemoryLibrary } from "./memory-modal.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
-import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
 
 const RESET = "\x1b[0m";
 
@@ -14,27 +14,23 @@ const INDENT = "   ";
 type Input = Readonly<Record<string, unknown>>;
 export type MemoryCardTheme = Pick<TuiTheme, "bold" | "dim" | "silver" | "codeBlock" | "questionPanel"> & Partial<Pick<TuiTheme, "accent" | "memory">>;
 
-function text(value: unknown): string {
-  return typeof value === "string" ? plainText(value).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "") : "";
-}
-
 export function memoryCardTitle(input: Input): string {
-  return oneLine(text(input["title"]) || text(input["name"]));
+  return oneLine(printableText(input["title"]) || printableText(input["name"]));
 }
 
 export function memoryCardDescription(input: Input): string {
-  return oneLine(text(input["description"]).trim());
+  return oneLine(printableText(input["description"]).trim());
 }
 
 export function memoryCardBody(input: Input): string {
-  return text(input["body"]).trim();
+  return printableText(input["body"]).trim();
 }
 
 export function memoryCardTags(input: Input): string {
-  const type = text(input["type"]).trim();
+  const type = printableText(input["type"]).trim();
   const links = memoryLinks(memoryCardBody(input));
-  const replaced = (Array.isArray(input["supersedes"]) ? input["supersedes"] : [input["supersedes"]]).map(text).map(value => value.trim()).filter(Boolean);
-  const source = oneLine(text(input["source"]).trim());
+  const replaced = (Array.isArray(input["supersedes"]) ? input["supersedes"] : [input["supersedes"]]).map(printableText).map(value => value.trim()).filter(Boolean);
+  const source = oneLine(printableText(input["source"]).trim());
   return [
     ...(type ? ["#" + memoryTypeLabel(type)] : []),
     ...(links.length ? [tr("collega: {names}", "links: {names}", { names: links.join(", ") })] : []),
@@ -79,7 +75,7 @@ export function memoryCard(input: Input, columns: number, theme: MemoryCardTheme
     return INDENT + bg + color + "  " + fitted.replace(/\x1b\[0?m/g, RESET + bg + color) + bg + color
       + " ".repeat(Math.max(0, inner - terminalWidth(fitted))) + "  " + RESET;
   };
-  const type = text(input["type"]).trim();
+  const type = printableText(input["type"]).trim();
   const chip = type ? (palette.types[type] ?? palette.chip) + " #" + memoryTypeLabel(type) + " " + RESET : "";
   const titleText = fitLine(title, Math.max(4, inner - terminalWidth(chip) - 2));
   const rows = [line("", header),
@@ -87,8 +83,8 @@ export function memoryCard(input: Input, columns: number, theme: MemoryCardTheme
   for (const row of wrapText(memoryCardDescription(input), inner, true).slice(0, 2)) rows.push(line(row, header, muted));
   rows.push(line("", header));
   const links = memoryLinks(body);
-  const replaced = (Array.isArray(input["supersedes"]) ? input["supersedes"] : [input["supersedes"]]).map(text).map(value => value.trim()).filter(Boolean);
-  const source = oneLine(text(input["source"]).trim());
+  const replaced = (Array.isArray(input["supersedes"]) ? input["supersedes"] : [input["supersedes"]]).map(printableText).map(value => value.trim()).filter(Boolean);
+  const source = oneLine(printableText(input["source"]).trim());
   const chips = [...links.map(name => ["↗ " + name, name] as const), ...replaced.map(name => ["↺ " + name, name] as const)];
   if (chips.length || source) {
     rows.push(line(""));
@@ -121,7 +117,7 @@ export interface MemoryCardSource {
   readonly palette?: () => MemoryPalette;
 }
 
-function remember(key: string, create: () => string): string {
+function memoHref(key: string, create: () => string): string {
   const known = memoryHrefs.get(key);
   if (known) return known;
   const href = create();
@@ -131,13 +127,13 @@ function remember(key: string, create: () => string): string {
 }
 
 export function savedMemoryHref(callId: string, memory: Input, source: MemoryCardSource): string {
-  return remember("call:" + callId, () => registerDetail({ title: memoryCardTitle(memory), subtitle: memoryCardDescription(memory), meta: memoryCardTags(memory),
+  return memoHref("call:" + callId, () => registerDetail({ title: memoryCardTitle(memory), subtitle: memoryCardDescription(memory), meta: memoryCardTags(memory),
     body: width => source.render(memoryCardBody(memory), width),
     screen: (backdrop, close) => new MemoryModalScreen({ start: memoryViewOfInput(memory), render: source.render, backdrop, close, ...(source.library ? { library: source.library } : {}), ...(source.palette ? { palette: source.palette } : {}) }) }));
 }
 
 export function memoryLinkHref(name: string, source: MemoryCardSource): string {
-  return remember("link:" + name, () => registerDetail({ title: name, body: () => [],
+  return memoHref("link:" + name, () => registerDetail({ title: name, body: () => [],
     screen: (backdrop, close) => new MemoryModalScreen({ start: source.library?.read(name) ?? { name, title: name, description: tr("Memoria non trovata", "Memory not found"), type: "", body: "" },
       render: source.render, backdrop, close, ...(source.library ? { library: source.library } : {}), ...(source.palette ? { palette: source.palette } : {}) }) }));
 }

@@ -148,7 +148,7 @@ export function clusterByAffinity(
   return groups;
 }
 
-export function clusterLabel(group: readonly RoomRecord[]): string {
+export function roomClusterLabel(group: readonly RoomRecord[]): string {
   const area = commonArea(group.flatMap((r) => filesOf(r)));
   const terms = topTerms(group, 4);
   const head = area ? `${area}` : terms.slice(0, 2).join(", ");

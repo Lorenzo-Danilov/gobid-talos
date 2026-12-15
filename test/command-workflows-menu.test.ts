@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newRun, validateWorkflow, type CommandWorkflowRun } from "../src/core/command-workflows.js";
-import { runSummary, stepRow, workflowRow } from "../src/tui/command-workflows-menu.js";
+import { runSummary, stepOption, workflowRow } from "../src/tui/command-workflows-menu.js";
 import { BUILTIN_COMMANDS } from "../src/tui/commands.js";
 import { getLanguage, setLanguage, tr } from "../src/tui/i18n.js";
 
@@ -20,7 +20,7 @@ test("ogni passo mostra simbolo, esito, durata, uscita e comando", () => {
   const original = getLanguage();
   try {
     setLanguage("it");
-    const rows = finished().steps.map(stepRow);
+    const rows = finished().steps.map(stepOption);
     assert.deepEqual(rows.map(row => row.label), ["✓ 1. build", "✗ 2. migrate", "– 3. deploy"]);
     assert.equal(rows[0]!.detail, "riuscito · 4.2 s · uscita 0 · npm run build");
     assert.equal(rows[1]!.tone, "error");
@@ -67,9 +67,9 @@ test("il pannello mostra motivo, passi prompt, condizioni, variabili e risultato
     setLanguage("it");
     const run = finished();
     const judged = { ...run, vars: { VERSION: "1.4.0" }, result: "failed: 1.4.0", steps: run.steps.map((step, index) => index === 1 ? { ...step, exit_code: 0, reason: "output corrisponde a fail_if /ERROR/" } : index === 2 ? { ...step, kind: "prompt" as const, state: "succeeded" as const, command: "Riassumi" } : step) };
-    assert.match(stepRow(judged.steps[1]!, 1).detail, /^fallito · 0\.9 s · uscita 0 · output corrisponde a fail_if \/ERROR\/ · npm run migrate$/);
-    assert.doesNotMatch(stepRow(finished().steps[1]!, 1).detail, /exit 2/);
-    assert.match(stepRow(judged.steps[2]!, 2).detail, /^riuscito · prompt · Riassumi$/);
+    assert.match(stepOption(judged.steps[1]!, 1).detail, /^fallito · 0\.9 s · uscita 0 · output corrisponde a fail_if \/ERROR\/ · npm run migrate$/);
+    assert.doesNotMatch(stepOption(finished().steps[1]!, 1).detail, /exit 2/);
+    assert.match(stepOption(judged.steps[2]!, 2).detail, /^riuscito · prompt · Riassumi$/);
     assert.deepEqual(outcomeRows(judged).map(row => [row.label, row.detail]), [["Risultato", "failed: 1.4.0"], ["Variabili", "VERSION=1.4.0"]]);
     assert.equal(conditionLabel({ name: "rb", run: "x", if: "failure", capture: { A: "a" } }), "solo se un passo fallisce · cattura A");
     setLanguage("de");

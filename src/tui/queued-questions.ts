@@ -44,6 +44,7 @@ export class QueuedQuestions {
       };
       const abort = (): void => question.finish(null);
       this.pending.push(question);
+      this.focused = true;
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted) abort();
       else this.changed();
@@ -129,49 +130,70 @@ export class QueuedQuestions {
 
   render(columns: number, maxRows: number, style: QueueStyle = PLAIN_QUEUE_STYLE) {
     this.hitRows.clear();
-    const width = Math.max(4, columns - 1);
-    const heading = fitLine(style.muted("  • " + tr("Richieste in coda", "Queued follow-up inputs")), width);
+    const width = Math.max(8, columns - 1);
     if (!this.count) return { lines: [] as string[], cursorRow: 0, cursorCol: 1 };
+    const countLabel = this.count === 1 ? tr("1 domanda", "1 question") : tr("{count} domande", "{count} questions", { count: this.count });
     if (!this.focused) return {
-      lines: [heading,
-        fitLine(style.heading("    ? " + (this.count === 1 ? tr("1 domanda", "1 question") : tr("{count} domande", "{count} questions", { count: this.count }))), width),
-        fitLine(style.muted("      " + tr("Shift+← per rispondere", "Shift+← to answer")), width)],
+      lines: [fitLine(style.heading("  ? " + countLabel) + style.muted("  ·  " + tr("Alt+↑ per rispondere", "Alt+↑ to answer")), width)],
       cursorRow: 0, cursorCol: 1,
     };
     const q = this.openQuestion()!;
-    const bodyWidth = Math.max(2, width - 4);
+    const card = width - 1;
+    const inner = Math.max(2, card - 4);
+    const textStyle = style.text ?? style.selected;
+    const fill = (row: string): string => {
+      const content = fitLine(row, inner);
+      return content + " ".repeat(Math.max(0, inner - terminalWidth(content)));
+    };
+    const panel = (row: string): string => {
+      if (style.panel) return style.panel(row);
+      return "\x1b[48;5;236m" + row.replace(/\x1b\[0m/g, "\x1b[0m\x1b[48;5;236m") + "\x1b[0m";
+    };
+    const framed = (row: string): string => " " + style.muted("│") + panel(" " + fill(row) + " ") + style.muted("│");
+
+    const title = "? " + tr("Talos chiede", "Talos asks");
+    const counter = this.count > 1
+      ? ` ${this.pending.map((_, index) => index === this.current ? "●" : "○").join(" ")}  ${tr("Domanda {current} di {count}", "Question {current} of {count}", { current: this.current + 1, count: this.count })} `
+      : "";
+    const room = card - 4 - terminalWidth(title) - 1;
+    const shownCounter = terminalWidth(counter) + 1 <= room ? counter : "";
+    const shownTitle = fitLine(title, Math.max(1, card - 5));
+    const dashes = Math.max(0, card - 4 - terminalWidth(shownTitle) - 1 - terminalWidth(shownCounter) - (shownCounter ? 1 : 0));
+    const top = " " + style.muted("╭─ ") + style.heading(shownTitle) + style.muted(" " + "─".repeat(dashes))
+      + (shownCounter ? style.muted(shownCounter + "─") : "") + style.muted("╮");
+
     const body: string[] = [];
-    if (this.count > 1) {
-      const marks = this.pending.map((_, index) => index === this.current ? "●" : "○").join(" ");
-      const label = tr("Domanda {current} di {count}", "Question {current} of {count}", { current: this.current + 1, count: this.count });
-      body.push(style.muted(fitLine(`  ← ${marks} →  ${label}`, bodyWidth + 2)));
-    }
-    body.push(...wrapText(plainText(q.title), bodyWidth, true).map(row => style.heading("  " + row)));
+    body.push(...wrapText(plainText(q.title), inner, true).map(row => style.heading(row)));
     body.push("");
     const ranges: { start: number; end: number; index: number }[] = [];
-    let selectedRow = 0, selectedEnd = 0, cursorCol = 3;
+    let selectedRow = 0, selectedEnd = 0, cursorCol = 4;
     const fixed = [tr("Altro", "Other"), tr("Salta", "Skip"), tr("Parlane in chat", "Chat about this")];
     [...q.options, ...fixed].forEach((option, index) => {
+      if (index === q.options.length && q.options.length) body.push(style.muted("┄".repeat(inner)));
       const start = body.length;
-      const prefix = `${index === q.index ? "›" : " "} ${index + 1}. `;
-      const available = Math.max(1, width - terminalWidth(prefix) - 2);
-      if (index === q.index) selectedRow = body.length;
-      if (index === q.options.length && index === q.index) {
-        let start = 0;
-        while (start < q.cursor && terminalWidth(q.text.slice(start, q.cursor)) >= available) start++;
-        cursorCol = 2 + terminalWidth(prefix) + terminalWidth(q.text.slice(start, q.cursor));
-        body.push(" " + style.heading(prefix) + (style.text ?? style.selected)(fitLine(q.text.slice(start) || option, available)));
+      const selected = index === q.index;
+      const prefix = `${selected ? "›" : " "} ${index + 1}. `;
+      const available = Math.max(1, inner - terminalWidth(prefix));
+      if (selected) selectedRow = body.length;
+      if (index === q.options.length && selected) {
+        let from = 0;
+        while (from < q.cursor && terminalWidth(q.text.slice(from, q.cursor)) >= available) from++;
+        cursorCol = 3 + terminalWidth(prefix) + terminalWidth(q.text.slice(from, q.cursor));
+        body.push(style.heading(prefix) + (q.text ? textStyle(fitLine(q.text.slice(from), available)) : style.muted(fitLine(option, available))));
       } else {
         for (const [part, row] of wrapText(plainText(option), available, true).entries()) {
-          body.push(" " + (index === q.index ? (text: string) => style.selected(padLine(text, width - 2)) : style.muted)((part ? " ".repeat(prefix.length) : prefix) + row));
+          const line = (part ? " ".repeat(prefix.length) : prefix) + row;
+          body.push(selected ? style.selected(padLine(line, inner)) : index < q.options.length ? textStyle(line) : style.muted(line));
         }
       }
       ranges.push({ start, end: body.length, index });
-      if (index === q.index) selectedEnd = body.length;
+      if (selected) selectedEnd = body.length;
     });
+
     const shortcuts = tr("Click / ↑↓ scegli · Invio invia · Canc salta · Alt+↓ prompt", "Click / ↑↓ select · Enter submit · Del skip · Alt+↓ main prompt")
       + (this.count > 1 ? " · " + tr("←→ altre domande", "←→ other questions") : "");
-    const footer = wrapText(shortcuts, bodyWidth, true).map(row => style.muted("  " + row));
+    const footer = wrapText(shortcuts, Math.max(2, width - 3), true).map(row => fitLine(style.muted("   " + row), width))
+      .slice(0, Math.max(0, maxRows - 3));
     const page = Math.max(1, maxRows - footer.length - 2);
     if (q.offset < 0) q.offset = Math.max(0, Math.min(selectedRow, selectedEnd - page));
     q.offset = Math.min(q.offset, Math.max(0, body.length - page));
@@ -180,14 +202,12 @@ export class QueuedQuestions {
         this.hitRows.set(row - q.offset + 1, range.index);
       }
     }
-    const background = (row: string): string => {
-      const content = fitLine(row, width - 1);
-      const padded = content + " ".repeat(Math.max(0, width - 1 - terminalWidth(content)));
-      if (style.panel) return " " + style.panel(padded);
-      return " " + "\x1b[48;5;236m" + padded.replace(/\x1b\[0m/g, "\x1b[0m\x1b[48;5;236m") + "\x1b[0m";
-    };
-    const lines = [heading, ...body.slice(q.offset, q.offset + page).map(background), ...footer.map(background)];
-    return { lines, cursorRow: Math.max(1, Math.min(selectedRow - q.offset + 1, lines.length - footer.length - 1)),
+    const above = q.offset > 0, below = q.offset + page < body.length;
+    const marker = above && below ? " ↕ " : above ? " ↑ " : below ? " ↓ " : "";
+    const bottomDashes = Math.max(0, card - 2 - terminalWidth(marker) - (marker ? 2 : 0));
+    const bottom = " " + style.muted("╰" + "─".repeat(bottomDashes) + (marker ? marker + "──" : "") + "╯");
+    const lines = [top, ...body.slice(q.offset, q.offset + page).map(framed), bottom, ...footer];
+    return { lines, cursorRow: Math.max(1, Math.min(selectedRow - q.offset + 1, lines.length - footer.length - 2)),
       cursorCol: Math.min(width, cursorCol + 1) };
   }
 }

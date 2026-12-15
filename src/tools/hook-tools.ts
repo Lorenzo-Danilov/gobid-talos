@@ -3,8 +3,9 @@ import type { HookRuntime, HookStatus } from "../hooks/runtime.js";
 import { HOOK_EVENTS, normalizeHook, type HookScope } from "../hooks/definition.js";
 import { saveHook, removeHook } from "../hooks/store.js";
 import { protocolResult, protocolError } from "./protocol-catalog.js";
-import { object } from "../plugins/paths.js";
+
 import type { PluginRuntime } from "../plugins/runtime.js";
+import { recordOrEmpty } from "../core/values.js";
 
 export const hookSummary = (entry: HookStatus) => ({ id: entry.hook.id, scope: entry.scope, event: entry.hook.event,
   description: entry.hook.description, matcher: entry.hook.matcher, enabled: entry.hook.enabled, active: entry.active,
@@ -46,10 +47,10 @@ export function registerHookTools(tools: ToolRegistry, runtime: HookRuntime, plu
         if (!entry) return protocolError("not_found", "Hook non trovato: usa hooks_list");
         if (action === "inspect") return protocolResult(hookSummary(entry));
         if (!["update", "enable", "disable", "remove", "reload", "test"].includes(action)) return protocolError("invalid_input", "Azione hook non valida");
-        const hook = action === "update" ? normalizeHook({ ...entry.hook, ...object(input["patch"]), id: entry.hook.id }) : entry.hook;
+        const hook = action === "update" ? normalizeHook({ ...entry.hook, ...recordOrEmpty(input["patch"]), id: entry.hook.id }) : entry.hook;
         if (!await ctx.confirm("hook_manage", `${action}: hook ${key}\n${hook.event} · ${hook.matcher || "tutti"}\n${hook.command || hook.prompt || hook.url || ""}${hook.args ? ` ${JSON.stringify(hook.args)}` : ""}`, ctx.signal) || ctx.signal.aborted) return protocolError("denied", "Gestione hook non autorizzata");
         if (action === "test") {
-          const outcome = await runtime.test(key, object(input["payload"]), ctx.signal);
+          const outcome = await runtime.test(key, recordOrEmpty(input["payload"]), ctx.signal);
           return protocolResult({ tested: true, ...hookSummary(runtime.inventory().find(entry => entry.key === key)!), outcome: outcome ?? null });
         }
         if (action === "remove") { removeHook(runtime.env, runtime.cwd, entry.scope, entry.hook.id); await runtime.reload(); return protocolResult({ id: entry.hook.id, scope, removed: true }); }

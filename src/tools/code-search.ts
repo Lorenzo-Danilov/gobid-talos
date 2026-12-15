@@ -36,21 +36,24 @@ interface Vocabulary {
 
 interface CachedDirectory {
   readonly mtimeMs: number;
+  readonly ctimeMs: number;
+  readonly ino: number;
   readonly entries: readonly { readonly name: string; readonly directory: boolean; readonly file: boolean }[];
 }
 
 const directoryCache = new Map<string, CachedDirectory>();
 
-function listDirectory(abs: string): CachedDirectory["entries"] | null {
-  let mtimeMs: number;
-  try { mtimeMs = statSync(abs).mtimeMs; } catch { return null; }
+export function listDirectory(abs: string): CachedDirectory["entries"] | null {
+  let info: import("node:fs").Stats;
+  try { info = statSync(abs); } catch { return null; }
+  const { mtimeMs, ctimeMs, ino } = info;
   const hit = directoryCache.get(abs);
-  if (hit && hit.mtimeMs === mtimeMs) return hit.entries;
+  if (hit && hit.mtimeMs === mtimeMs && hit.ctimeMs === ctimeMs && hit.ino === ino) return hit.entries;
   let raw: import("node:fs").Dirent[];
   try { raw = readdirSync(abs, { withFileTypes: true }); } catch { return null; }
   const entries = raw.map(entry => ({ name: entry.name, directory: entry.isDirectory(), file: entry.isFile() }));
   if (directoryCache.size > 20_000) directoryCache.clear();
-  directoryCache.set(abs, { mtimeMs, entries });
+  directoryCache.set(abs, { mtimeMs, ctimeMs, ino, entries });
   return entries;
 }
 
@@ -133,7 +136,7 @@ export function buildPendingVocabulary(): void {
   pendingVocabulary.clear();
 }
 
-function tokenAt(starts: Int32Array, position: number): number {
+function tokenIndexAt(starts: Int32Array, position: number): number {
   let low = 0;
   let high = starts.length - 1;
   while (low < high) {
@@ -148,7 +151,7 @@ function vocabularyCount(vocabulary: Vocabulary, term: string, cap: number): num
   let count = 0;
   let at = vocabulary.text.indexOf(term);
   while (at >= 0 && count < cap) {
-    const token = tokenAt(vocabulary.starts, at);
+    const token = tokenIndexAt(vocabulary.starts, at);
     count += vocabulary.counts[token]!;
     const next = token + 1 < vocabulary.starts.length ? vocabulary.starts[token + 1]! : vocabulary.text.length;
     at = vocabulary.text.indexOf(term, next);
@@ -161,7 +164,7 @@ function cachedOutline(entry: CachedSource, extension: string): readonly Outline
   return entry.outline;
 }
 
-function remember(abs: string, entry: CachedSource): CachedSource {
+function cacheSource(abs: string, entry: CachedSource): CachedSource {
   const previous = sourceCache.get(abs);
   if (previous) { cachedBytes -= previous.buffer?.length ?? 0; sourceCache.delete(abs); }
   const size = entry.buffer?.length ?? 0;
@@ -186,8 +189,8 @@ function cachedSource(abs: string, known?: ReadonlyMap<string, import("node:fs")
   }
   const hit = sourceCache.get(abs);
   if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit;
-  if (info.size > MAX_FILE_BYTES) return remember(abs, { mtimeMs: info.mtimeMs, size: info.size, buffer: null });
-  return remember(abs, { mtimeMs: info.mtimeMs, size: info.size, buffer: readBuffer(abs) });
+  if (info.size > MAX_FILE_BYTES) return cacheSource(abs, { mtimeMs: info.mtimeMs, size: info.size, buffer: null });
+  return cacheSource(abs, { mtimeMs: info.mtimeMs, size: info.size, buffer: readBuffer(abs) });
 }
 
 function sourceText(entry: CachedSource): string | null {
@@ -203,7 +206,7 @@ function sourceLower(entry: CachedSource): string | null {
   return entry.lower;
 }
 
-export interface SourceFile {
+export interface SearchSourceFile {
   readonly abs: string;
   readonly rel: string;
 }
@@ -214,14 +217,14 @@ export interface WalkOptions {
   readonly glob?: RegExp | null;
   readonly gitignore?: boolean;
   readonly stats?: ReadonlyMap<string, import("node:fs").Stats | null>;
-  readonly files?: readonly SourceFile[];
+  readonly files?: readonly SearchSourceFile[];
 }
 
-export type SymbolKind = "function" | "method" | "class" | "type" | "variable" | "module" | "heading";
+export type SearchSymbolKind = "function" | "method" | "class" | "type" | "variable" | "module" | "heading";
 
 export interface OutlineSymbol {
   readonly name: string;
-  readonly kind: SymbolKind;
+  readonly kind: SearchSymbolKind;
   readonly line: number;
   readonly depth: number;
 }
@@ -231,9 +234,9 @@ export function extensionOf(name: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
-export function listSourceFiles(root: string, options: WalkOptions = {}): SourceFile[] {
+export function listSourceFiles(root: string, options: WalkOptions = {}): SearchSourceFile[] {
   const max = options.maxFiles ?? 20_000;
-  const files: SourceFile[] = [];
+  const files: SearchSourceFile[] = [];
   const useGitignore = options.gitignore !== false;
   const stack: { rel: string; rules: readonly IgnoreRule[] }[] = [{ rel: "", rules: [] }];
   while (stack.length && files.length < max) {
@@ -292,7 +295,7 @@ export function readSourceText(abs: string): string | null {
 
 interface OutlineRule {
   readonly pattern: RegExp;
-  readonly kind: SymbolKind;
+  readonly kind: SearchSymbolKind;
   readonly name: number;
 }
 
@@ -495,18 +498,18 @@ function countOccurrences(haystack: string | Buffer, needle: string | Buffer, ca
   return count;
 }
 
-export function normalizeTerms(raw: readonly string[]): string[] {
+export function splitTermList(raw: readonly string[]): string[] {
   return [...new Set(raw.flatMap(term => term.toLowerCase().split(/[\s,]+/)).filter(term => term.length >= 2))];
 }
 
 export function findFiles(root: string, options: FindOptions): FindReport {
-  const terms = normalizeTerms(options.terms);
+  const terms = splitTermList(options.terms);
   const limit = options.limit ?? 10;
   if (!terms.length) return { results: [], scanned: 0 };
   const tokenTerms = terms.map(term => /^[a-z0-9_$]+$/.test(term));
   const termBytes = terms.map(term => (isAscii(term) ? Buffer.from(term) : null));
   const files = options.files ?? listSourceFiles(root, options);
-  const scored: { file: SourceFile; entry: CachedSource; score: number; reasons: string[] }[] = [];
+  const scored: { file: SearchSourceFile; entry: CachedSource; score: number; reasons: string[] }[] = [];
   let scanned = 0;
   for (const file of files) {
     const entry = cachedSource(file.abs, options.stats);

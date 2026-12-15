@@ -5,8 +5,8 @@ import { quotaLimitsFromError } from "../src/providers/quota-limits.js";
 import { RetryProvider, isQuotaError, quotaMessage, withRetry } from "../src/providers/retry.js";
 import { planLimitsFromHeaders } from "../src/providers/plan-limits.js";
 import { AnthropicOAuthProvider } from "../src/providers/anthropic-oauth.js";
-import { AnthropicProvider, parseStream as anthropicStream } from "../src/providers/anthropic.js";
-import { OpenAICompatProvider, parseStream as compatStream } from "../src/providers/openai-compat.js";
+import { AnthropicProvider, parseAnthropicStream as anthropicStream } from "../src/providers/anthropic.js";
+import { OpenAICompatProvider, parseOpenAiStream as compatStream } from "../src/providers/openai-compat.js";
 import { parseResponsesStream } from "../src/providers/openai-oauth.js";
 import type { CompletionRequest, PlanLimits, Provider } from "../src/core/types.js";
 

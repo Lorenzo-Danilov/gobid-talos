@@ -50,7 +50,7 @@ const TEXT_LANGUAGE: Readonly<Record<string, string>> = {
   ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".ini": "ini", ".log": "", ".env": "", ".diff": "diff", ".patch": "diff",
 };
 
-function kindOf(name: string): RpcLibraryKind {
+function libraryKind(name: string): RpcLibraryKind {
   const ext = extname(name).toLowerCase();
   if (IMAGE_MIME[ext]) return "image";
   if (ext in SCRIPT_LANGUAGE) return "script";
@@ -102,7 +102,7 @@ function listFiles(root: string): { files: { path: string; size: number; at: num
 
 function scratchpadItem(root: string, file: { path: string; size: number; at: number }): RpcLibraryItem {
   const name = relative(root, file.path).split(sep).join("/");
-  const kind = kindOf(name);
+  const kind = libraryKind(name);
   const base = { id: `file:${name}`, source: "scratchpad" as const, name, path: file.path, size: file.size, at: file.at };
   if (kind === "image") {
     if (file.size > LIBRARY_MAX_IMAGE_BYTES) return { ...base, kind: "file", mime: IMAGE_MIME[extname(name).toLowerCase()] };

@@ -30,7 +30,7 @@ export function policyFromConfig(config: Record<string, unknown> | null): Update
   return undefined;
 }
 
-function globalConfigFile(env: NodeJS.ProcessEnv): string | null {
+function policyConfigFile(env: NodeJS.ProcessEnv): string | null {
   return env["TALOS_NO_GLOBAL_CONFIG"] === "1" ? null : join(talosConfigDir(env), "config.json");
 }
 
@@ -49,7 +49,7 @@ export function updatePolicyState(env: NodeJS.ProcessEnv, cwds: readonly string[
   if (cwds.some(cwd => projectConfigFiles(env, cwd).some(file => policyFromConfig(readObject(file)) === "disable"))) {
     return { policy: "disable", source: "project" };
   }
-  const global = globalConfigFile(env);
+  const global = policyConfigFile(env);
   const configured = global ? policyFromConfig(readObject(global)) : undefined;
   return configured ? { policy: configured, source: "user" } : { policy: "notify", source: "default" };
 }
@@ -60,7 +60,7 @@ export function updatePolicy(env: NodeJS.ProcessEnv, cwds: readonly string[]): U
 
 export function saveUpdatePolicy(env: NodeJS.ProcessEnv, policy: UpdatePolicy): string {
   if (!UPDATE_POLICIES.includes(policy)) throw new Error("Politica di aggiornamento non valida");
-  const file = globalConfigFile(env);
+  const file = policyConfigFile(env);
   if (!file) throw new Error("Configurazione globale disattivata: politica di aggiornamento non salvata");
   updateConfigObject(file, current => {
     const { ignoreUpdates: _ignore, autoupdate: _legacy, ...rest } = current;

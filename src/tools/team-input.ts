@@ -15,32 +15,32 @@ export function parseTeamMembers(raw: unknown, ctx: ToolContext): readonly Spawn
   const members = raw.map((value): SpawnAgentSpec => {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("ogni collaboratore deve essere un oggetto");
     const m = value as Record<string, unknown>;
-    const slug = memberSlug(string(m, "slug"));
-    const goal = string(m, "mandate");
-    const castle = string(m, "group") || string(m, "castle");
+    const slug = memberSlug(stringField(m, "slug"));
+    const goal = stringField(m, "mandate");
+    const castle = stringField(m, "group") || stringField(m, "castle");
     if (!slug || (!goal && !castle)) throw new Error("ogni collaboratore richiede slug e mandate oppure group");
-    const effort = string(m, "effort").toLowerCase();
+    const effort = stringField(m, "effort").toLowerCase();
     if (effort && !["low", "medium", "high", "max"].includes(effort)) throw new Error(`effort non valido: ${effort}`);
-    const after = list(m, "after").map(memberSlug);
+    const after = stringListField(m, "after").map(memberSlug);
     if (after.some((slug) => !slug)) throw new Error("dipendenza senza slug valido");
-    const area = list(m, "area").map((path) => posix.normalize(path.replaceAll("\\", "/")));
+    const area = stringListField(m, "area").map((path) => posix.normalize(path.replaceAll("\\", "/")));
     if (area.some((path) => /[*?\[\]{}]/.test(path))) throw new Error("area richiede percorsi, non glob");
-    const tasks = list(m, "tasks");
+    const tasks = stringListField(m, "tasks");
     if (tasks.length && !castle) throw new Error("tasks richiede group");
     const tools = m["tools"];
     if (tools !== undefined && (!tools || typeof tools !== "object" || Array.isArray(tools))) throw new Error("tools deve essere un oggetto allow/deny");
-    if (tools) for (const key of ["allow", "deny"]) knownTools(list(tools as Record<string, unknown>, key), key, ctx);
+    if (tools) for (const key of ["allow", "deny"]) knownTools(stringListField(tools as Record<string, unknown>, key), key, ctx);
     return {
       slug, goal,
       ...(castle ? { castle } : {}), ...(tasks.length ? { tasks } : {}),
       ...(area.length ? { area } : {}), ...(after.length ? { after: [...new Set(after)] } : {}),
-      ...(string(m, "parent") ? { parent: string(m, "parent") } : {}),
-      ...(string(m, "role") ? { role: string(m, "role") } : {}),
-      ...(string(m, "model") ? { model: string(m, "model") } : {}),
-      ...(effort ? { effort } : {}), ...(string(m, "instructions") ? { instructions: string(m, "instructions") } : {}),
+      ...(stringField(m, "parent") ? { parent: stringField(m, "parent") } : {}),
+      ...(stringField(m, "role") ? { role: stringField(m, "role") } : {}),
+      ...(stringField(m, "model") ? { model: stringField(m, "model") } : {}),
+      ...(effort ? { effort } : {}), ...(stringField(m, "instructions") ? { instructions: stringField(m, "instructions") } : {}),
       ...(tools ? { tools: {
-        ...("allow" in tools ? { allow: list(tools as Record<string, unknown>, "allow") } : {}),
-        ...("deny" in tools ? { deny: list(tools as Record<string, unknown>, "deny") } : {}),
+        ...("allow" in tools ? { allow: stringListField(tools as Record<string, unknown>, "allow") } : {}),
+        ...("deny" in tools ? { deny: stringListField(tools as Record<string, unknown>, "deny") } : {}),
       } } : {}),
     };
   });
@@ -101,7 +101,7 @@ function selectTasks(castle: CastlePlan, refs?: readonly string[]): readonly Pla
   return picked.filter((task, index) => picked.findIndex((other) => other.id === task.id) === index);
 }
 
-function planScope(ctx: ToolContext): string | undefined {
+export function planScope(ctx: ToolContext): string | undefined {
   return ctx.planStoreId ?? ctx.roomStoreId ?? ctx.sessionId;
 }
 
@@ -190,14 +190,14 @@ function knownTools(names: readonly string[], key: string, ctx: ToolContext): vo
     + `Usa nomi esatti, oppure ometti tools per dare al collaboratore gli stessi strumenti dell'orchestratore. Disponibili: ${valid.join(", ")}`);
 }
 
-function string(input: Record<string, unknown>, key: string): string {
+function stringField(input: Record<string, unknown>, key: string): string {
   const value = input[key];
   if (value === undefined) return "";
   if (typeof value !== "string") throw new Error(`${key} deve essere una stringa`);
   return value.trim();
 }
 
-function list(input: Record<string, unknown>, key: string): string[] {
+function stringListField(input: Record<string, unknown>, key: string): string[] {
   const value = input[key];
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || !item.trim())) throw new Error(`${key} deve contenere stringhe non vuote`);

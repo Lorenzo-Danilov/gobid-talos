@@ -85,6 +85,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   memory_read: { memoria: 1, lettura: 0.6, ricerca: 0.4 },
   memory_delete: { memoria: 1, scrittura: 0.5 },
   recall: { memoria: 1, ricerca: 0.7 },
+  session_actions: { memoria: 0.8, ricerca: 0.7, lettura: 0.6, agenti: 0.3 },
   user_profile: { memoria: 0.9, utente: 0.7 },
   self_improve_deep: { memoria: 0.8, automazione: 0.5 },
   agent: { agenti: 1, automazione: 0.3 },
@@ -197,7 +198,7 @@ const NAME_WEIGHT = 3;
 const MIN_SHARE = 0.2;
 const MAX_AUTO_AXES = 5;
 
-function words(text: string): string[] {
+function foldedWords(text: string): string[] {
   return foldAccents(text.toLowerCase()).split(/[^a-z0-9]+/).filter(Boolean);
 }
 
@@ -211,11 +212,11 @@ export function autoCoords(tool: ToolFacts): Coords {
   for (const capability of tool.capabilities ?? []) {
     const parts = capability.split(".");
     for (const [axis, weight] of Object.entries(FAMILY_AXES[parts[0] ?? ""] ?? {})) add(axis, CAPABILITY_WEIGHT * weight);
-    for (const word of words(parts.slice(1).join(" "))) for (const axis of axesOf(word)) add(axis, VERB_WEIGHT);
+    for (const word of foldedWords(parts.slice(1).join(" "))) for (const axis of axesOf(word)) add(axis, VERB_WEIGHT);
   }
-  for (const word of words(tool.name)) for (const axis of axesOf(word)) add(axis, NAME_WEIGHT);
+  for (const word of foldedWords(tool.name)) for (const axis of axesOf(word)) add(axis, NAME_WEIGHT);
   if (tool.name.startsWith("mcp__")) add("rete", NAME_WEIGHT);
-  for (const word of new Set(words(tool.description ?? ""))) for (const axis of axesOf(word)) add(axis, 1);
+  for (const word of new Set(foldedWords(tool.description ?? ""))) for (const axis of axesOf(word)) add(axis, 1);
   const top = Math.max(0, ...score.values());
   if (top === 0) return { estensioni: 1 };
   const kept = [...score.entries()]

@@ -5,7 +5,7 @@ import { mutateConfigObject, readConfigObject } from "./config-storage.js";
 
 interface FileSnapshot { path: string; snapshot: string | null; before: string | null; after?: string | null; mode: number }
 export interface RewindCheckpoint { id: string; at: number; prompt: string; head: string | null; endHead?: string | null; files: Record<string, FileSnapshot> }
-const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+const bufferHash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 const MAX_CHECKPOINTS = 100;
 const checkpointsOf = (data: Record<string, unknown>): RewindCheckpoint[] => Array.isArray(data["checkpoints"]) ? data["checkpoints"] as RewindCheckpoint[] : [];
 const snapshotsOf = (items: readonly RewindCheckpoint[]) => items.flatMap(item => Object.values(item.files).flatMap(file => file.snapshot ? [file.snapshot] : []));
@@ -62,7 +62,7 @@ export class RewindStore {
   }
   before(input: string): void {
     if (!this.current) return;
-    const path = this.path(input), key = hash(Buffer.from(path)), current = this.current;
+    const path = this.path(input), key = bufferHash(Buffer.from(path)), current = this.current;
     mutateConfigObject(this.manifest, manifest => {
       const items = checkpointsOf(manifest), checkpoint = items.find(item => item.id === current);
       if (!checkpoint || checkpoint.files[key]) return undefined;
@@ -70,17 +70,17 @@ export class RewindStore {
       if (stat && (!stat.isFile() || stat.size > 32 * 1024 * 1024)) throw new Error("Rewind: file non regolare o superiore a 32 MiB");
       const data = stat ? readFileSync(path) : null, snapshot = data ? `${current}-${key}.bin` : null;
       if (snapshot) writeFileSync(join(this.directory, snapshot), data!, { mode: 0o600 });
-      const entry: FileSnapshot = { path, snapshot, before: data ? hash(data) : null, mode: stat ? stat.mode & 0o777 : 0o644 };
+      const entry: FileSnapshot = { path, snapshot, before: data ? bufferHash(data) : null, mode: stat ? stat.mode & 0o777 : 0o644 };
       return { ...manifest, checkpoints: items.map(item => item === checkpoint ? { ...item, files: { ...item.files, [key]: entry } } : item) };
     });
   }
   after(input: string): void {
     if (!this.current) return;
-    const path = this.path(input), key = hash(Buffer.from(path)), current = this.current;
+    const path = this.path(input), key = bufferHash(Buffer.from(path)), current = this.current;
     mutateConfigObject(this.manifest, data => {
       const items = checkpointsOf(data), checkpoint = items.find(item => item.id === current), file = checkpoint?.files[key];
       if (!checkpoint || !file) return undefined;
-      const after = existsSync(path) ? hash(readFileSync(path)) : null;
+      const after = existsSync(path) ? bufferHash(readFileSync(path)) : null;
       if (file.after === after) return undefined;
       return { ...data, checkpoints: items.map(item => item === checkpoint ? { ...item, files: { ...item.files, [key]: { ...file, after } } } : item) };
     });
@@ -99,8 +99,8 @@ export class RewindStore {
     const plan = this.plan(id), rollback = new Map<string, { data: Buffer | null; mode: number }>();
     for (const { file, expected } of plan) {
       const path = this.path(file.path), current = existsSync(path) ? readFileSync(path) : null;
-      if ((current ? hash(current) : null) !== expected) throw new Error(`File modificato fuori dal checkpoint: ${relative(this.cwd, path)}. Nessun file ripristinato.`);
-      if (file.snapshot && (!/^[\w.-]+$/.test(file.snapshot) || hash(readFileSync(join(this.directory, file.snapshot))) !== file.before)) throw new Error("Snapshot rewind non valido");
+      if ((current ? bufferHash(current) : null) !== expected) throw new Error(`File modificato fuori dal checkpoint: ${relative(this.cwd, path)}. Nessun file ripristinato.`);
+      if (file.snapshot && (!/^[\w.-]+$/.test(file.snapshot) || bufferHash(readFileSync(join(this.directory, file.snapshot))) !== file.before)) throw new Error("Snapshot rewind non valido");
       rollback.set(path, { data: current, mode: existsSync(path) ? lstatSync(path).mode & 0o777 : file.mode });
     }
     const replace = (path: string, data: Buffer | null, mode: number) => {

@@ -1,6 +1,7 @@
 import type { ScoreWeights, TierThresholds } from "./context-scorer.js";
 import { DEFAULT_WEIGHTS, DEFAULT_THRESHOLDS } from "./context-scorer.js";
 import type { ContextMetrics } from "./context-metrics.js";
+import { round3, clampFinite } from "../core/values.js";
 
 
 export interface QualityTargets {
@@ -43,16 +44,6 @@ export const MID_BOUNDS: readonly [number, number] = [0.2, 0.9];
 
 const STEP = 0.1;
 const THRESH_STEP = 0.08;
-
-function clamp(v: number, lo: number, hi: number): number {
-  if (!Number.isFinite(v)) return lo;
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function round3(v: number): number {
-  return Math.round(v * 1000) / 1000;
-}
-
 
 export interface TuneAdjustment {
   readonly lever: keyof ScoreWeights | "thresholdHigh" | "thresholdMid";
@@ -131,8 +122,8 @@ export function applyAdjustments(config: TuneConfig, adjustments: readonly TuneA
     tokenCost: tuneWeight("tokenCost", config.weights.tokenCost, weightDelta.tokenCost),
   };
 
-  const high = clamp(round3(config.thresholds.high + highDelta), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
-  const midRaw = clamp(round3(config.thresholds.mid + midDelta), MID_BOUNDS[0], MID_BOUNDS[1]);
+  const high = clampFinite(round3(config.thresholds.high + highDelta), HIGH_BOUNDS[0], HIGH_BOUNDS[1]);
+  const midRaw = clampFinite(round3(config.thresholds.mid + midDelta), MID_BOUNDS[0], MID_BOUNDS[1]);
   const mid = Math.min(midRaw, round3(high - 0.1));
 
   return { weights, thresholds: { high, mid } };
@@ -140,7 +131,7 @@ export function applyAdjustments(config: TuneConfig, adjustments: readonly TuneA
 
 function tuneWeight(lever: keyof ScoreWeights, current: number, delta: number | undefined): number {
   const [lo, hi] = WEIGHT_BOUNDS[lever];
-  return clamp(round3(current + (delta ?? 0)), lo, hi);
+  return clampFinite(round3(current + (delta ?? 0)), lo, hi);
 }
 
 export function autotuneStep(
@@ -154,19 +145,19 @@ export function autotuneStep(
 
 
 export function qualityScore(metrics: ContextMetrics, targets: QualityTargets = DEFAULT_TARGETS): number {
-  const utility = clamp(metrics.contextUtility / Math.max(1, targets.minUtility), 0, 1);
+  const utility = clampFinite(metrics.contextUtility / Math.max(1, targets.minUtility), 0, 1);
 
   const staleSlack = Math.max(0.01, targets.maxStaleRate * 3);
-  const cleanliness = clamp(1 - metrics.staleMemoryRate / staleSlack, 0, 1);
+  const cleanliness = clampFinite(1 - metrics.staleMemoryRate / staleSlack, 0, 1);
 
   const cov = metrics.evidenceCoverage;
   let coverage: number;
   if (cov >= targets.minEvidenceCoverage && cov <= targets.maxEvidenceCoverage) {
     coverage = 1;
   } else if (cov < targets.minEvidenceCoverage) {
-    coverage = clamp(cov / Math.max(0.01, targets.minEvidenceCoverage), 0, 1);
+    coverage = clampFinite(cov / Math.max(0.01, targets.minEvidenceCoverage), 0, 1);
   } else {
-    coverage = clamp(1 - (cov - targets.maxEvidenceCoverage) / Math.max(0.01, 1 - targets.maxEvidenceCoverage), 0, 1);
+    coverage = clampFinite(1 - (cov - targets.maxEvidenceCoverage) / Math.max(0.01, 1 - targets.maxEvidenceCoverage), 0, 1);
   }
 
   const consistency = metrics.decisionConsistency ? 1 : 0;

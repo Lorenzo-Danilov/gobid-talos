@@ -25,7 +25,7 @@ export interface UserProfile {
 
 const EMPTY: UserProfile = { version: PROFILE_VERSION, facts: [] };
 
-function normalize(text: string): string {
+function foldText(text: string): string {
   return String(text || "")
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -71,8 +71,8 @@ export function rememberUserFact(
   const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, MAX_FACT_CHARS);
   if (!clean) return { ok: false, reinforced: false, profile: readUserProfile(sessionDir) };
   const current = readUserProfile(sessionDir);
-  const key = normalize(clean);
-  const existing = current.facts.find((fact) => normalize(fact.text) === key);
+  const key = foldText(clean);
+  const existing = current.facts.find((fact) => foldText(fact.text) === key);
   const facts = existing
     ? current.facts.map((fact) => (fact === existing
       ? { ...fact, text: clean, kind: kind || fact.kind, updatedAt: now, hits: fact.hits + 1 }
@@ -89,10 +89,10 @@ export function rememberUserFact(
 }
 
 export function forgetUserFact(sessionDir: string, needle: string): { readonly ok: boolean; readonly removed: number } {
-  const key = normalize(needle);
+  const key = foldText(needle);
   if (!key) return { ok: false, removed: 0 };
   const current = readUserProfile(sessionDir);
-  const facts = current.facts.filter((fact) => !normalize(fact.text).includes(key) && fact.id !== needle);
+  const facts = current.facts.filter((fact) => !foldText(fact.text).includes(key) && fact.id !== needle);
   const removed = current.facts.length - facts.length;
   if (!removed) return { ok: true, removed: 0 };
   return { ok: save(sessionDir, { version: PROFILE_VERSION, facts }), removed };

@@ -5,7 +5,7 @@ import { isAbsolute, join } from "node:path";
 export type DoctorLevel = "ok" | "warn" | "error";
 export interface DoctorFinding { readonly area: string; readonly level: DoctorLevel; readonly message: string }
 
-export interface DoctorInput {
+export interface ConfigDoctorInput {
   readonly cwd: string;
   readonly model: string;
   readonly providerConfigured: boolean;
@@ -30,7 +30,7 @@ export function missingReferencedPaths(text: string, cwd: string, limit = 10): s
   return [...missing];
 }
 
-export function runDoctor(input: DoctorInput): DoctorFinding[] {
+export function runConfigDoctor(input: ConfigDoctorInput): DoctorFinding[] {
   const findings: DoctorFinding[] = [];
   findings.push(input.providerConfigured
     ? { area: "provider", level: "ok", message: `modello ${input.model} configurato` }

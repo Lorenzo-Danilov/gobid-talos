@@ -1,11 +1,7 @@
-import {
-  contextWindowFor,
-  estimateTokens,
-  estimateToolDefinitionTokens,
-  IMAGE_TOKEN_ESTIMATE,
-} from "./compaction.js";
+import { contextWindowFor, estimateToolDefinitionTokens, IMAGE_TOKEN_ESTIMATE } from "./compaction.js";
 import type { Message, ToolDef } from "./types.js";
 import { maxInputFor } from "./model-limits.js";
+import { estimateTokens } from "./token-estimate.js";
 
 export interface ContextBlockInput {
   readonly key: string;

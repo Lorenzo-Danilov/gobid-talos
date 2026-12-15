@@ -10,7 +10,7 @@ const only = (value: unknown, keys: readonly string[], name: string): Data => {
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))) throw new Error(`Opzioni ${name} non valide`);
   return value as Data;
 };
-const text = (value: unknown, name: string): string => {
+const textProp = (value: unknown, name: string): string => {
   if (typeof value === "string") return value;
   if (value && typeof value === "object" && typeof (value as Data).text === "string") return String((value as Data).text);
   throw new Error(`${name} richiede un testo`);
@@ -26,17 +26,17 @@ export function createModUiBasics(plugin: string, ui: ExtensionUi, lifetime: Abo
     pending.clear();
   }, { once: true });
   return {
-    status: (value?: string | Data) => { ui.setStatus(plugin, value === undefined ? "" : text(value, "ui.status")); },
+    status: (value?: string | Data) => { ui.setStatus(plugin, value === undefined ? "" : textProp(value, "ui.status")); },
     toast: (value?: string | Data, options?: Data) => {
       const settings = only(options, ["timeoutMs", "place", "key", "priority"], "ui.toast");
       if (settings.place !== undefined && settings.place !== "bar" || settings.priority !== undefined && !["low", "medium"].includes(String(settings.priority))) throw new Error("Opzioni ui.toast non valide");
       if (value === undefined) return;
-      const message = text(value, "ui.toast");
+      const message = textProp(value, "ui.toast");
       if (message) ui.notify(message, "info");
     },
-    log: (value: string | Data, options?: Data) => { only(options, ["to"], "ui.log"); ui.notify(text(value, "ui.log"), "info"); },
+    log: (value: string | Data, options?: Data) => { only(options, ["to"], "ui.log"); ui.notify(textProp(value, "ui.log"), "info"); },
     ask: async (question: string | Data, options?: readonly string[] | Data): Promise<string> => {
-      const title = text(typeof question === "string" ? question : { text: (question as Data)?.text ?? (question as Data)?.question }, "ui.ask");
+      const title = textProp(typeof question === "string" ? question : { text: (question as Data)?.text ?? (question as Data)?.question }, "ui.ask");
       const settings = Array.isArray(options) ? { options } : only(options, ["options", "header", "multiSelect"], "ui.ask");
       if (settings.multiSelect !== undefined) throw new Error("ui.ask con multiSelect non e' ancora supportato da Talos");
       const choices = settings.options;
@@ -48,7 +48,7 @@ export function createModUiBasics(plugin: string, ui: ExtensionUi, lifetime: Abo
     notify: (value: string | Data, options?: Data): Promise<ModNotifyResult> => {
       lifetime.throwIfAborted();
       const settings = only(options, ["title", "key", "delayMs", "at", "untilBack"], "ui.notify");
-      const message = text(value, "ui.notify"), key = settings.key === undefined ? undefined : String(settings.key);
+      const message = textProp(value, "ui.notify"), key = settings.key === undefined ? undefined : String(settings.key);
       const full = typeof settings.title === "string" && settings.title.trim() ? settings.title + ": " + message : message;
       const delay = typeof settings.delayMs === "number" ? settings.delayMs : typeof settings.at === "number" ? settings.at - Date.now() : 0;
       if (!Number.isFinite(delay)) throw new Error("Opzioni ui.notify non valide");

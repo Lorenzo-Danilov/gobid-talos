@@ -5,7 +5,7 @@ import type { PluginDescriptor } from "./manifest.js";
 
 type Data = Record<string, unknown>;
 
-function scan(files: readonly string[], pattern: RegExp): string[] {
+function scanMatches(files: readonly string[], pattern: RegExp): string[] {
   const found = new Set<string>();
   for (const file of files) {
     let text = "";
@@ -17,8 +17,8 @@ function scan(files: readonly string[], pattern: RegExp): string[] {
 
 export function pluginRegisterInput(plugin: PluginDescriptor, tier: string): Data {
   const modules = plugin.modules ?? [];
-  const events = scan(modules, /\bon\(\s*['"`]([a-zA-Z*][\w.<>*]*)['"`]/g);
-  const calls = scan(modules, /\$\.([a-z][a-zA-Z]*\.[a-zA-Z]+)\s*\(/g);
+  const events = scanMatches(modules, /\bon\(\s*['"`]([a-zA-Z*][\w.<>*]*)['"`]/g);
+  const calls = scanMatches(modules, /\$\.([a-z][a-zA-Z]*\.[a-zA-Z]+)\s*\(/g);
   return {
     name: plugin.name, tier, root: plugin.root, ...(plugin.version ? { version: plugin.version } : {}), provenance: "local",
     uses: { events, calls },

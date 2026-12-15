@@ -1,5 +1,5 @@
 import type { GraphDiagram, GraphEdge, GraphNode } from "./model.js";
-import { cellWidth } from "./text.js";
+import { mermaidWidth } from "./text.js";
 
 const ROUNDED = new Set(["round", "stadium", "circle", "double-circle", "cylinder", "start", "end"]);
 const MIN_BOX = 8;
@@ -12,24 +12,24 @@ function labelOf(node: GraphNode | undefined, id: string): string[] {
   return node?.shape === "diamond" ? ["◇ " + lines[0], ...lines.slice(1)] : lines;
 }
 
-function clip(text: string, width: number): string {
-  if (cellWidth(text) <= width) return text;
+function fitCells(text: string, width: number): string {
+  if (mermaidWidth(text) <= width) return text;
   let out = "";
   for (const char of text) {
-    if (cellWidth(out + char) > width - 1) break;
+    if (mermaidWidth(out + char) > width - 1) break;
     out += char;
   }
   return out + "…";
 }
 
-function wrap(text: string, width: number): string[] {
+function wrapWords(text: string, width: number): string[] {
   const rows: string[] = [];
   let row = "";
   for (const word of text.split(/\s+/).filter(Boolean)) {
     const next = row ? row + " " + word : word;
-    if (cellWidth(next) <= width) { row = next; continue; }
+    if (mermaidWidth(next) <= width) { row = next; continue; }
     if (row) rows.push(row);
-    row = cellWidth(word) <= width ? word : clip(word, width);
+    row = mermaidWidth(word) <= width ? word : fitCells(word, width);
   }
   if (row) rows.push(row);
   return rows.length ? rows : [""];
@@ -37,11 +37,11 @@ function wrap(text: string, width: number): string[] {
 
 function box(node: GraphNode | undefined, id: string, width: number, branches: boolean): string[] {
   const inner = Math.max(1, width - 4);
-  const rows = labelOf(node, id).flatMap(line => wrap(line, inner));
-  const size = Math.max(...rows.map(cellWidth));
+  const rows = labelOf(node, id).flatMap(line => wrapWords(line, inner));
+  const size = Math.max(...rows.map(mermaidWidth));
   const [tl, tr, bl, br] = ROUNDED.has(node?.shape ?? "rect") ? ["╭", "╮", "╰", "╯"] : ["┌", "┐", "└", "┘"];
   const bottom = branches ? bl + "─┬" + "─".repeat(size) + br : bl + "─".repeat(size + 2) + br;
-  return [tl + "─".repeat(size + 2) + tr, ...rows.map(row => "│ " + row + " ".repeat(size - cellWidth(row)) + " │"), bottom];
+  return [tl + "─".repeat(size + 2) + tr, ...rows.map(row => "│ " + row + " ".repeat(size - mermaidWidth(row)) + " │"), bottom];
 }
 
 function arrow(edge: GraphEdge, last: boolean): string {
@@ -66,16 +66,16 @@ export function graphTree(diagram: GraphDiagram, maxWidth: number): string[] | n
     const only = edges.length === 1 ? edges[0]! : null;
     if (only && !drawn.has(only.to)) {
       const line = only.stroke === "dotted" ? "┆" : only.stroke === "thick" ? "┃" : "│";
-      out.push("  " + line + (only.label ? " " + clip(only.label, Math.max(4, width - 4)) : ""), "  ▼", ...block(only.to, width));
+      out.push("  " + line + (only.label ? " " + fitCells(only.label, Math.max(4, width - 4)) : ""), "  ▼", ...block(only.to, width));
       return out;
     }
     edges.forEach((edge, index) => {
       const last = index === edges.length - 1;
       const head = arrow(edge, last);
-      const pad = cellWidth(head);
+      const pad = mermaidWidth(head);
       const room = width - pad;
       const seen = drawn.has(edge.to) || room < MIN_BOX;
-      const sub = seen ? [clip("↪ " + labelOf(nodes.get(edge.to), edge.to).join(" · "), Math.max(4, room))] : block(edge.to, room);
+      const sub = seen ? [fitCells("↪ " + labelOf(nodes.get(edge.to), edge.to).join(" · "), Math.max(4, room))] : block(edge.to, room);
       const attach = seen ? 0 : 1;
       const through = "  │" + " ".repeat(pad - 3);
       const after = last ? " ".repeat(pad) : through;

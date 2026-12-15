@@ -81,7 +81,7 @@ export function retrieveClustered(
       const results = retrieve(pool, { ...base, allow });
       if (results.length >= limit || next >= ranked.length) {
         if (results.length >= limit) return { results, topics, scanned: allow.size, fallback: false };
-        return complete(pool, base, results, limit, topics);
+        return completeFromClusters(pool, base, results, limit, topics);
       }
     } else if (next >= ranked.length) {
       return { results: retrieve(pool, base), topics, scanned: index.candidates.length, fallback: true };
@@ -91,7 +91,7 @@ export function retrieveClustered(
   }
 }
 
-function complete(
+function completeFromClusters(
   pool: readonly ContextCandidate[], base: RetrieveOptions & { readonly index: ContextSearchIndex; readonly limit: number },
   results: readonly RetrievedCandidate[], limit: number, topics: readonly RecallTopic[],
 ): ClusteredRetrieval {

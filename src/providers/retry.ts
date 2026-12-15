@@ -165,7 +165,7 @@ function withTimeout(outer: AbortSignal, timeoutMs: number): {
   };
 }
 
-function delay(ms: number, signal: AbortSignal): Promise<void> {
+function retryDelay(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
     const finish = (): void => {
@@ -193,7 +193,7 @@ async function delayWithCountdown(
       previous = seconds;
       onTick(seconds);
     }
-    await delay(Math.min(1000, remainingMs), signal);
+    await retryDelay(Math.min(1000, remainingMs), signal);
   }
 }
 
@@ -254,7 +254,7 @@ export class RetryProvider implements Provider {
     const time = new Date(resetAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: zone });
     req.onActivity?.(`Limite sessione di 5 ore raggiunto · reset alle ${time} (${zone}) · riprendo automaticamente al reset · Esc per annullare`);
     while (!req.signal.aborted && Date.now() < resetAt) {
-      await delay(Math.min(60_000, resetAt - Date.now()), req.signal);
+      await retryDelay(Math.min(60_000, resetAt - Date.now()), req.signal);
     }
     if (!req.signal.aborted) req.onActivity?.("Limite sessione reimpostato · riprendo automaticamente il lavoro");
     return true;
@@ -337,7 +337,7 @@ export class RetryProvider implements Provider {
           if (isNetworkError(result.text) && netAttempt < this.netMax && !req.signal.aborted) {
             netAttempt += 1;
             req.onActivity?.(`connessione fallita, riprovo (${netAttempt}/${this.netMax})…`);
-            await delay(this.netDelay, req.signal);
+            await retryDelay(this.netDelay, req.signal);
             continue;
           }
           if (isTransientError(result.text) && genAttempt < this.cfg.maxRetries && !req.signal.aborted) {
@@ -345,7 +345,7 @@ export class RetryProvider implements Provider {
             req.onActivity?.(isUpstreamRouterError(result.text)
               ? `il modello a monte ha fallito, riprovo (${genAttempt}/${this.cfg.maxRetries})…`
               : `errore temporaneo, riprovo (${genAttempt}/${this.cfg.maxRetries})…`);
-            await delay(this.backoff(genAttempt), req.signal);
+            await retryDelay(this.backoff(genAttempt), req.signal);
             continue;
           }
         }
@@ -372,7 +372,7 @@ export class RetryProvider implements Provider {
           if (!userAbort && !delivered && streamAttempt < (this.cfg.streamMaxRetries ?? DEFAULT_RETRY.streamMaxRetries!)) {
             streamAttempt++;
             req.onActivity?.(`Stream senza dati · riconnessione (${streamAttempt}/${this.cfg.streamMaxRetries ?? DEFAULT_RETRY.streamMaxRetries!})…`);
-            await delay(this.netDelay, req.signal);
+            await retryDelay(this.netDelay, req.signal);
             continue;
           }
           if (!userAbort) return { text: delivered
@@ -391,12 +391,12 @@ export class RetryProvider implements Provider {
         if (!userAbort && (tm.timedOut() || isNetworkThrow(err)) && netAttempt < this.netMax) {
           netAttempt += 1;
           req.onActivity?.(`connessione fallita, riprovo (${netAttempt}/${this.netMax})…`);
-          await delay(this.netDelay, req.signal);
+          await retryDelay(this.netDelay, req.signal);
           continue;
         }
         if (!userAbort && !isAbort(err) && isTransientError(thrownText) && genAttempt < this.cfg.maxRetries) {
           genAttempt += 1;
-          await delay(this.backoff(genAttempt), req.signal);
+          await retryDelay(this.backoff(genAttempt), req.signal);
           continue;
         }
         throw err;

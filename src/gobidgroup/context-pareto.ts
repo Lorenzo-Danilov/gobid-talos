@@ -1,5 +1,6 @@
 import type { EvaluatedPattern } from "./context-pattern-explorer.js";
 import type { ContextMetrics } from "./context-metrics.js";
+import { clamp01, round3 } from "../core/values.js";
 
 export type PatternMode = "fast" | "safe" | "deep" | "cheap" | "creative" | "surgical";
 
@@ -66,7 +67,7 @@ export function modeFit(metrics: ParetoMetrics, mode: PatternMode): number {
   for (const key of Object.keys(weights) as (keyof ParetoMetrics)[]) {
     sum += (weights[key] ?? 0) * metrics[key];
   }
-  return round(sum);
+  return round3(sum);
 }
 
 function dominates(a: ParetoMetrics, b: ParetoMetrics): boolean {
@@ -162,15 +163,4 @@ export function formatParetoFront(front: ParetoFront): string {
   }
   lines.push("OUTPUT: scegli il pattern in base alla modalita' del task, non un solo best globale.");
   return lines.join("\n");
-}
-
-function clamp01(v: number): number {
-  if (Number.isNaN(v)) return 0;
-  if (v < 0) return 0;
-  if (v > 1) return 1;
-  return v;
-}
-
-function round(v: number): number {
-  return Math.round(v * 1000) / 1000;
 }

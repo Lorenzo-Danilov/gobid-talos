@@ -98,7 +98,7 @@ function testCwdExists(prefix: string, digest: string, roots: readonly string[])
   return false;
 }
 
-function countFiles(dir: string): number {
+function countFilesDeep(dir: string): number {
   let files = 0;
   const walk = (path: string) => {
     for (const name of readdirSync(path)) {
@@ -182,8 +182,8 @@ export function cleanStorage(env: NodeJS.ProcessEnv, options: { readonly dryRun?
   const filesAfter = dryRun
     ? filesBefore - testProjects.reduce((sum, project) => sum + project.files, 0) - absorbed + newFiles
       + [...indexed].filter((name) => !existsSync(join(projects, name, "sessions", ".context-frames.jsonl"))).length
-      - emptyProjects.reduce((sum, name) => sum + countFiles(join(projects, name)), 0)
-    : countFiles(projects);
+      - emptyProjects.reduce((sum, name) => sum + countFilesDeep(join(projects, name)), 0)
+    : countFilesDeep(projects);
 
   const policy = storageRetentionPolicy(env);
   let retention: StorageCleanReport["retention"] = null;

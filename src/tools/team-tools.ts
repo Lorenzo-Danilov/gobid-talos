@@ -8,13 +8,15 @@ import { pendingMembers, teamById, teamByKingdom, teamForSession } from "../gobi
 import { applyPlanHandoff, mandateStillOpen, memberSlug, parseTeamMembers, planHandoff, reassignMember } from "./team-input.js";
 import { kingdomLive } from "../gobidgroup/kingdom-live.js";
 import { messageAgent } from "./agent-tools.js";
+import { sleepUnlessAborted } from "../core/abortable-sleep.js";
+import { trimmedField } from "./input-fields.js";
 
 
 const WAIT_DEFAULT_S = 30;
 const WAIT_MAX_S = 60;
 const engagements = new Set<string>();
 
-function speaker(ctx: ToolContext): string {
+export function speaker(ctx: ToolContext): string {
   return String(ctx.kingdom?.self || "orchestratore");
 }
 
@@ -34,21 +36,6 @@ function bus(ctx: ToolContext) {
 
 function fmt(m: { from: string; to: string | null; text: string }): string {
   return `${m.from} -> ${m.to ?? "tutti"}: ${m.text}`;
-}
-
-function text(input: Record<string, unknown>, key: string): string {
-  const value = input[key];
-  return typeof value === "string" ? value.trim() : "";
-}
-
-async function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) { reject(new Error("interrotto")); return; }
-    const cleanup = (): void => { clearTimeout(timer); signal.removeEventListener("abort", onAbort); };
-    const onAbort = (): void => { cleanup(); reject(new Error("interrotto")); };
-    const timer = setTimeout(() => { cleanup(); resolve(); }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 function currentTeam(ctx: ToolContext) {
@@ -140,7 +127,7 @@ export const teamEngageTool: Tool = {
     engagements.add(session);
     try {
       const dettaglio = `${members.length} collaborator${members.length === 1 ? "e" : "i"}: `
-        + members.map((m) => m.slug).join(", ") + (text(input, "why") ? `; ${text(input, "why")}` : "");
+        + members.map((m) => m.slug).join(", ") + (trimmedField(input, "why") ? `; ${trimmedField(input, "why")}` : "");
       const ok = await ctx.confirm("team_engage", dettaglio);
       if (!ok) return "Ingaggio rifiutato dall'utente";
       if (ctx.signal.aborted) return "ingaggio interrotto";
@@ -179,9 +166,9 @@ export const teamSayTool: Tool = {
   handler: async (input, ctx) => {
     const id = channelId(ctx);
     if (!id) return noTeam();
-    const messaggio = text(input, "text");
+    const messaggio = trimmedField(input, "text");
     if (!messaggio) return "errore: messaggio vuoto";
-    const recipient = text(input, "to");
+    const recipient = trimmedField(input, "to");
     const routed = teamAddress(recipient, ctx);
     const to = recipient ? routed.address : null;
     if (to && !routed.known && (currentTeam(ctx) || ctx.kingdom?.peers?.length)) {
@@ -189,7 +176,7 @@ export const teamSayTool: Tool = {
     }
     const team = currentTeam(ctx);
     const member = to && !ctx.kingdom ? team?.members.find((candidate) => candidate.slug === to) : undefined;
-    const group = text(input, "group");
+    const group = trimmedField(input, "group");
     const refs = Array.isArray(input["tasks"]) ? (input["tasks"] as unknown[]).map((ref) => String(ref).trim()).filter(Boolean) : [];
     if (group || refs.length) {
       if (!group) return { output: "errore: tasks richiede group", isError: true };
@@ -279,8 +266,8 @@ export const teamWaitTool: Tool = {
     const id = channelId(ctx);
     if (!id) return noTeam();
     const me = speaker(ctx);
-    const from = addressKey(teamAddress(text(input, "from"), ctx).address);
-    const contains = text(input, "contains").toLowerCase();
+    const from = addressKey(teamAddress(trimmedField(input, "from"), ctx).address);
+    const contains = trimmedField(input, "contains").toLowerCase();
     const richiesti = Number(input["timeout_s"]);
     const secondi = Number.isFinite(richiesti) ? Math.min(WAIT_MAX_S, Math.max(1, richiesti)) : WAIT_DEFAULT_S;
     const scadenza = Date.now() + secondi * 1000;
@@ -299,7 +286,7 @@ export const teamWaitTool: Tool = {
           + (ancora.length ? `: stanno ancora lavorando ${ancora.join(", ")}` : "")
           + ". Vai avanti con quello che puoi.";
       }
-      try { await sleep(Math.min(250, Math.max(1, scadenza - Date.now())), ctx.signal); } catch { return "attesa interrotta"; }
+      try { await sleepUnlessAborted(Math.min(250, Math.max(1, scadenza - Date.now())), ctx.signal); } catch { return "attesa interrotta"; }
     }
   },
 };
@@ -352,7 +339,7 @@ export const teamReportTool: Tool = {
       if (ctx.signal.aborted || ctx.waitInterrupted?.()) return reportResult("attesa interrotta; il lavoro del team non viene cancellato", selected());
       const current = selected();
       if (current?.done) return finished(current);
-      try { await sleep(Math.min(250, Math.max(1, deadline - Date.now())), ctx.signal); }
+      try { await sleepUnlessAborted(Math.min(250, Math.max(1, deadline - Date.now())), ctx.signal); }
       catch { return reportResult("attesa interrotta; il lavoro del team non viene cancellato", selected()); }
     }
     const current = selected();

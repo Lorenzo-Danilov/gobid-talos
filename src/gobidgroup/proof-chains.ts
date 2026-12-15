@@ -1,4 +1,5 @@
 import type { ContextCandidate } from "./context-candidate.js";
+import { quotedLine } from "../core/text.js";
 
 export interface ChainLink {
   readonly role: "goal" | "decision" | "reason" | "asset" | "state" | "next";
@@ -39,15 +40,15 @@ export function buildProofChain(
   ) ?? null;
 
   const links: ChainLink[] = [];
-  if (opts.goal) links.push({ role: "goal", id: null, text: oneLine(opts.goal, 160) });
+  if (opts.goal) links.push({ role: "goal", id: null, text: quotedLine(opts.goal, 160) });
   if (decision) {
-    links.push({ role: "decision", id: decision.id, text: oneLine(decision.summary, 160) });
-    const reason = extractReason(decision.body, decision.summary);
+    links.push({ role: "decision", id: decision.id, text: quotedLine(decision.summary, 160) });
+    const reason = proofReason(decision.body, decision.summary);
     if (reason) links.push({ role: "reason", id: decision.id, text: reason });
   }
-  if (asset) links.push({ role: "asset", id: asset.id, text: oneLine(asset.summary, 160) });
-  if (state) links.push({ role: "state", id: state.id, text: oneLine(state.summary, 160) });
-  if (opts.nextAction) links.push({ role: "next", id: null, text: oneLine(opts.nextAction, 160) });
+  if (asset) links.push({ role: "asset", id: asset.id, text: quotedLine(asset.summary, 160) });
+  if (state) links.push({ role: "state", id: state.id, text: quotedLine(state.summary, 160) });
+  if (opts.nextAction) links.push({ role: "next", id: null, text: quotedLine(opts.nextAction, 160) });
 
   if (links.length < 2) return null;
   return { id: opts.id ?? "chain-01", links };
@@ -105,14 +106,10 @@ function labelFor(role: ChainLink["role"]): string {
   }
 }
 
-function extractReason(body: string, summary: string): string {
+function proofReason(body: string, summary: string): string {
   const src = (body || summary || "").replace(/\s+/g, " ").trim();
   if (!src) return "";
   const firstSentence = src.split(/(?<=[.!?])\s/)[0] ?? src;
-  return oneLine(firstSentence, 160);
+  return quotedLine(firstSentence, 160);
 }
 
-function oneLine(value: string, max: number): string {
-  const s = (value ?? "").replace(/\s+/g, " ").trim().replace(/"/g, "'");
-  return s.length > max ? s.slice(0, max - 1).trimEnd() + "\u2026" : s;
-}

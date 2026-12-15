@@ -161,7 +161,7 @@ import { PromptQueueFile, recoverableQueue } from "./prompt-queue-store.js";
 import { restoreQueuedInput } from "./restore-queued-input.js";
 import { ReviewStore } from "./review-store.js";
 import { ReviewScreen, reviewText } from "./review-screen.js";
-import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText, padRight } from "./terminal-text.js";
 import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput } from "./live-output.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
 import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
@@ -223,10 +223,11 @@ import { nameSession } from "../core/session-naming.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { saveGlobalSettings, globalSettingsPath } from "../core/settings.js";
 import { findPromptMemories, promptMemoryIndex } from "../core/prompt-memories.js";
+import { schedulePromptMemoryPrewarm } from "../core/prompt-memory-prewarm.js";
 import { bypassAccepts, guardPermissionMode, PERMISSION_MODES } from "../core/permission-policy.js";
 import { trackSessionUsage } from "../core/session-usage.js";
 import { askSideQuestion } from "../core/side-question.js";
-import { doctorLines, runDoctor as runConfigDoctor } from "../core/config-doctor.js";
+import { doctorLines, runConfigDoctor as runConfigDoctor } from "../core/config-doctor.js";
 import { usageWarnings } from "../core/usage-warnings.js";
 import { readHooks } from "../hooks/store.js";
 import { autoApproves, nextPermMode, permModeLabel, type PermMode } from "./perm-mode.js";
@@ -503,13 +504,13 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(harness.config.memoryDir ? { library: projectMemoryLibrary(harness.config.memoryDir)! } : {}) };
   const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
 
-  const taskColumnSpec = (): ThemeSpec | undefined => {
-    const spec = themeCtl.spec();
-    return spec?.mode === "light" ? GOBIDGROUP_DARK : spec;
-  };
   const taskColumnFill = (): string | undefined => {
-    const spec = taskColumnSpec();
+    const spec = themeCtl.spec();
     return spec ? tokenAnsi(spec, "rowBg", true) : undefined;
+  };
+  const taskColumnRule = (): string | undefined => {
+    const spec = themeCtl.spec();
+    return spec ? tokenAnsi(spec, "border") : undefined;
   };
   const themeCtl: ThemeControl = {
     available: store.themes,
@@ -787,7 +788,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         }
         const src = detectImageSource(arg, harness.config.cwd);
         if (!src) {
-          notifyStatus(ctl, theme.yellow(`\n  non riconosciuta come immagine: ${truncate(arg, 60)}\n`) +
+          notifyStatus(ctl, theme.yellow(`\n  non riconosciuta come immagine: ${truncateCells(arg, 60)}\n`) +
             theme.dim("  serve un path a un file immagine esistente (png/jpg/gif/webp/bmp) o un data URI.\n"));
           return;
         }
@@ -969,12 +970,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const tasks = currentActivityGroups(activityGroups()).flatMap(group => group.tasks);
         return tasks.length ? `${tr("Attività", "Activities")} ${tasks.filter(task => task.status === "completed").length}/${tasks.length}` : null;
       },
-      taskSidebar: (width, height) => {
-        const spec = taskColumnSpec();
-        if (!spec) return sessionSidebar.rows(width, height, theme);
-        const columnTheme = spec === themeCtl.spec() ? theme : makeTheme(harness.config.ui, spec);
-        return sessionSidebar.rows(width, height, columnTheme, tokenAnsi(spec, "rowBg", true));
-      },
+      taskSidebar: (width, height) => sessionSidebar.rows(width, height, theme, taskColumnFill()),
       onSidebarToggle: section => sessionSidebar.toggle(section),
       verbosity: () => harness.config.ui.verbosity ?? DEFAULT_VERBOSITY,
       createCompactionScreen: (backdrop, close, run) => new CompactionModalScreen({ backdrop, close, run, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
@@ -982,6 +978,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       createMcpScreen: (backdrop, close, manage) => new McpOverviewScreen({ backdrop, close, manage, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
         servers: () => mcpOverviewEntries([harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime), harness.tools.names()) }),
       taskSidebarFill: () => taskColumnFill(),
+      taskSidebarRule: () => taskColumnRule(),
       onOpenActivityArchive: href => {
         try {
           const archive = readActivityArchive(harness.config.sessionDir, href);
@@ -1089,7 +1086,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       onBackground: () => {
         const task = backgroundManager.requestBackground(harness.session.id);
-        if (task) input.write(theme.dim(`\n  ⤓ in background [${task.id}]: ${truncate(task.command, 60)}\n`));
+        if (task) input.write(theme.dim(`\n  ⤓ in background [${task.id}]: ${truncateCells(task.command, 60)}\n`));
         else input.showScreen(new ProcessScreen(backgroundManager, processTasks, () => theme));
       },
       onBackgroundCompletion: id => {
@@ -1430,6 +1427,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       }).catch(error => input.setRoomStatus(String(error), "failed")).finally(() => { startingMonitors = false; });
     }, 500); monitorTimer.unref();
     const running = input.start();
+    const stopPrewarm = schedulePromptMemoryPrewarm({ sessionDir: harness.config.sessionDir, sessionId: harness.session.id, memoryDir: harness.config.memoryDir, roomStoreId: harness.config.roomStoreId }, { env: harness.env });
     void harness.mcpStartup?.then(() => {
       const notice = mcpStartupNotice(failedMcpServers(harness.mcp, harness.plugins?.mcp));
       if (notice) { input.setRoomStatus(notice, "done", MCP_STARTUP_NOTICE_MS); input.refresh(); }
@@ -1443,7 +1441,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const releaseTerminalPrompt = setTerminalPromptHandler((label, secret, promptSignal) => input.promptInput(plainText(label), {
       panelTitle: tr("Autenticazione", "Authentication"), secret, maxLength: 8000, signal: promptSignal }));
     try { await running; }
-    finally { releaseTerminalPrompt(); harness.host.commandQueue.close(); commandDescriptionsLifetime.abort(); clearInterval(idleTimer); clearInterval(monitorTimer); unsubscribeStorage(); peerWatch?.dispose();  for (const cleanup of workspaceCleanup) cleanup(); }
+    finally { stopPrewarm(); releaseTerminalPrompt(); harness.host.commandQueue.close(); commandDescriptionsLifetime.abort(); clearInterval(idleTimer); clearInterval(monitorTimer); unsubscribeStorage(); peerWatch?.dispose();  for (const cleanup of workspaceCleanup) cleanup(); }
     if (nextWorkspace) { await workspaceShutdown; return nextWorkspace; }
     return;
   }
@@ -1721,7 +1719,7 @@ async function drive(
     const lines = reports
       .map((r) => {
         const mg = r.merge ? (r.merge.ok ? " · merge ✓" : ` · merge ✗ (${r.merge.conflict ? "conflitto" : "errore"}, ramo ${r.branch} conservato)`) : "";
-        return `[${r.slug}] ${r.ok ? "✓" : "✗"} (${r.rooms} attivita)${r.error ? ` errore: ${r.error}` : ""}${mg}: ${truncate(r.summary, 300)}`;
+        return `[${r.slug}] ${r.ok ? "✓" : "✗"} (${r.rooms} attivita)${r.error ? ` errore: ${r.error}` : ""}${mg}: ${truncateCells(r.summary, 300)}`;
       })
       .join("\n");
     let index = "";
@@ -1951,7 +1949,7 @@ async function runTeamReviewer(
       notifyStatus(ctl, theme.dim(`  ◦ [revisore] ${toolLabel(event.call.name)}(${toolArg(event.call)})`));
     } else if (event.type === "tool_result") {
       const rcall = revCalls.get(event.result.callId);
-      const rsum = event.result.isError ? firstLine(event.result.output) : (resultSummary(rcall, event.result.output) ?? firstLine(event.result.output));
+      const rsum = event.result.isError ? firstLinePreview(event.result.output) : (resultSummary(rcall, event.result.output) ?? firstLinePreview(event.result.output));
       notifyStatus(ctl, theme.dim(` ⎿ ${rsum}`));
     } else if (event.type === "done") {
       if (buf.trim()) { notifyStatus(ctl, theme.dim("  " + buf.trim().split("\n").join("\n  ")) + "\n"); buf = ""; }
@@ -2754,7 +2752,7 @@ async function showBackgroundPanel(
         const dur = t.endedAt
           ? `${Math.round((t.endedAt - t.startedAt) / 1000)}s`
           : `${Math.round((Date.now() - t.startedAt) / 1000)}s`;
-        return `${mark} ${t.id}  ${t.status} · ${dur}  ${truncate(t.command, Math.max(24, width - 30))}`;
+        return `${mark} ${t.id}  ${t.status} · ${dur}  ${truncateCells(t.command, Math.max(24, width - 30))}`;
       })
     : ["Nessuna attivita' shell in background."];
   await showReadonlyOverlay({
@@ -2935,8 +2933,8 @@ function createKingdomLive(
         const af = afterOf.get(s) ?? [];
         detail = af.length ? theme.yellow(`⟸ dopo ${af.join(", ")}`) : theme.dim("in coda");
       } else if (v.st === "done") detail = theme.yellow("completato");
-      else if (v.st === "error") detail = theme.red(truncate(v.act || "errore", 52));
-      else detail = theme.silver(truncate(v.act || "…", 54));
+      else if (v.st === "error") detail = theme.red(truncateCells(v.act || "errore", 52));
+      else detail = theme.silver(truncateCells(v.act || "…", 54));
       out.push(`  ${icon} ${name} ${theme.dim("·")} ${detail}`);
     }
     if (msgs.length) {
@@ -2965,13 +2963,13 @@ function createKingdomLive(
       vstate.set(slug, { st: "active", act: `${toolLabel(e.call.name)}${arg ? ` ${arg}` : ""}` });
       if (e.call.name === "kingdom_send") {
         const to = typeof e.call.input["to"] === "string" && e.call.input["to"] ? e.call.input["to"] : "tutti";
-        msgs.push(`✉ ${slug}→${to}  ${truncate(String(e.call.input["text"] ?? ""), 54)}`);
+        msgs.push(`✉ ${slug}→${to}  ${truncateCells(String(e.call.input["text"] ?? ""), 54)}`);
         if (msgs.length > 16) msgs.splice(0, msgs.length - 16);
       }
       refreshStatus(slug, e.call.name); refreshBoard();
     } else if (e.type === "tool_result") {
       const vcall = vassalCalls.get(e.result.callId);
-      const vsum = e.result.isError ? firstLine(e.result.output) : (resultSummary(vcall, e.result.output) ?? firstLine(e.result.output));
+      const vsum = e.result.isError ? firstLinePreview(e.result.output) : (resultSummary(vcall, e.result.output) ?? firstLinePreview(e.result.output));
       pushLine(slug, (e.result.isError ? theme.red("  ⎿ ") : theme.dim("  ⎿ ")) + theme.dim(vsum));
     } else if (e.type === "turn_start") {
       const v = vstate.get(slug); if (v && v.st === "active") vstate.set(slug, { st: "active", act: "ragiona" });
@@ -3045,7 +3043,7 @@ async function resumeInto(
   return true;
 }
 
-function firstLine(s: string): string {
+function firstLinePreview(s: string): string {
   const line = s.split("\n")[0] ?? "";
   return line.length > 100 ? line.slice(0, 97) + "..." : line;
 }
@@ -3281,7 +3279,7 @@ async function handleSlashCommand(
         if (!signal.aborted) notifyStatus(ctl, tr("Domanda a lato non riuscita: {e}", "Side question failed: {e}", { e: (error as Error).message }), true);
         return null;
       } finally { ctl.setStatus(null); }
-      await showReadonlyOverlay({ title: "/btw · " + truncate(question, 60), lines: answer.split("\n"), ctl, theme, terminalColumns });
+      await showReadonlyOverlay({ title: "/btw · " + truncateCells(question, 60), lines: answer.split("\n"), ctl, theme, terminalColumns });
       return null;
     }
     case "copy": {
@@ -4244,7 +4242,7 @@ async function handleSlashCommand(
       for (const s of list) {
         const cur = s.id === harness.session.id ? theme.green(" ← corrente") : "";
         lines.push(theme.dim(`    ${s.id}  `) + (s.name ? theme.silver(`${s.name} `) : "") + theme.dark(`${fmtAge(s.updatedAt)} · ${s.messages} msg`) + cur);
-        if (s.preview) lines.push(theme.dark(`      ${truncate(s.preview, terminalColumns() - 8)}`));
+        if (s.preview) lines.push(theme.dark(`      ${truncateCells(s.preview, terminalColumns() - 8)}`));
       }
       lines.push(theme.dim("    /resume <id> per riprenderne una · /sessions close per nascondere"));
       showCollapsible(
@@ -4319,8 +4317,7 @@ async function handleSlashCommand(
         await resumeInto(harness, gobidgroup, args.trim(), ctl, theme, terminalColumns, resetSessionUi, signal);
         return null;
       }
-      const list = listSessions(harness.config.sessionDir);
-      if (!list.length && !listSessions(harness.config.sessionDir, { includeArchived: true }).length) { ctl.write(theme.dim("\n  " + tr("nessuna sessione da riprendere", "No saved sessions") + "\n\n")); return null; }
+      if (!listSessions(harness.config.sessionDir, { includeArchived: true }).length) { ctl.write(theme.dim("\n  " + tr("nessuna sessione da riprendere", "No saved sessions") + "\n\n")); return null; }
       if (!stdin.isTTY || !stdout.isTTY) {
         ctl.write(theme.dim("\n  indica l'id: /resume <id> (/sessions per la lista)\n\n"));
         return null;
@@ -4332,6 +4329,7 @@ async function handleSlashCommand(
         const visible = all.filter(item => view === "all" || !!item.archived === (view === "archived"));
         if (sort === "name") visible.sort((a, b) => (a.name || a.preview).localeCompare(b.name || b.preview));
         const previews = new Map<string, readonly string[]>();
+        const previewRedraws = new Set<() => void>();
         const viewLabel = view === "active" ? tr("Attive", "Active") : view === "archived" ? tr("Archiviate", "Archived") : tr("Tutte", "All");
         const selected = await selectOption<ResumeChoice>({
           title: tr("Riprendi una sessione precedente", "Resume a previous session"),
@@ -4345,14 +4343,16 @@ async function handleSlashCommand(
             preview: option => {
               if (option.value.kind !== "session") return [];
               const id = option.value.id;
-              let rows = previews.get(id);
-              if (!rows) {
-                try { rows = sessionPreview(Session.load(harness.config.sessionDir, id)); }
-                catch { rows = [tr("Anteprima non disponibile", "Preview unavailable")]; }
-                previews.set(id, rows);
-              }
-              return rows;
+              const cached = previews.get(id);
+              if (cached) return cached;
+              const loading = [tr("Caricamento dell'anteprima...", "Loading preview...")];
+              previews.set(id, loading);
+              void Session.loadAsync(harness.config.sessionDir, id, { signal })
+                .then(session => sessionPreview(session), () => [tr("Anteprima non disponibile", "Preview unavailable")])
+                .then(rows => { previews.set(id, rows); for (const redraw of previewRedraws) redraw(); });
+              return loading;
             },
+            subscribe: redraw => { previewRedraws.add(redraw); return () => previewRedraws.delete(redraw); },
           },
           options: sessionOptions(visible).map(option => ({ ...option, key: option.value,
             value: { kind: "session" as const, id: option.value },
@@ -4364,7 +4364,7 @@ async function handleSlashCommand(
         if (choice.kind === "view") { view = view === "active" ? "archived" : view === "archived" ? "all" : "active"; continue; }
         if (choice.kind === "sort") { sort = sort === "updated" ? "name" : "updated"; continue; }
         if (choice.kind === "archive") {
-          const session = choice.id === harness.session.id ? harness.session : Session.load(harness.config.sessionDir, choice.id);
+          const session = choice.id === harness.session.id ? harness.session : await Session.loadAsync(harness.config.sessionDir, choice.id, { signal });
           session.setArchived(!session.archived);
           continue;
         }
@@ -4440,7 +4440,7 @@ async function handleSlashCommand(
         const decomposed = await decomposeKingdom({ harness, goal: collaborationArgs.trim(), signal });
         if (decomposed.length > 1) {
           castles = decomposed;
-          for (const c of castles) ctl.write(theme.silver(`    · ${c.slug}`) + theme.dim(`  ${truncate(c.goal, 70)}`) + "\n");
+          for (const c of castles) ctl.write(theme.silver(`    · ${c.slug}`) + theme.dim(`  ${truncateCells(c.goal, 70)}`) + "\n");
         } else {
           ctl.write(theme.dim("    obiettivo unico: eseguo un solo gruppo.\n"));
         }
@@ -5168,7 +5168,7 @@ export function modelOptions(
     if (!authProviders.length) continue;
     const dyn = dynamic?.get(spec.id) ?? [];
     const dynById = new Map(dyn.map((d) => [d.id, d]));
-    const models = unique([
+    const models = distinct([
       ...authProviders.flatMap((provider) => provider.models),
       ...spec.models,
       ...dyn.map((d) => d.id),
@@ -5290,10 +5290,6 @@ function authHint(providerId: string): string {
   return spec?.envKey ? ("  " + tr("Configura {p0}.", "Configure {p0}.", { p0: spec.envKey })) : ("  " + tr("Verifica la configurazione del provider.", "Check the provider configuration."));
 }
 
-function unique(values: readonly string[]): readonly string[] {
-  return [...new Set(values)];
-}
-
 async function showReadonlyOverlay(opts: {
   readonly title: string;
   readonly lines: readonly string[];
@@ -5373,21 +5369,8 @@ function gobidgroupRoomGlyph(status: string): string {
   return "·";
 }
 
-function truncate(value: string, max: number): string {
-  if (value.length <= max) return value;
-  if (max <= 1) return value.slice(0, max);
-  return `${value.slice(0, max - 1)}…`;
-}
-
-function padRight(value: string, width: number): string {
-  const pad = width - visibleLength(value);
-  return pad > 0 ? `${value}${" ".repeat(pad)}` : value;
-}
-
-function visibleLength(value: string): number {
-  return value.replace(/\x1b\[[0-9;]*m/g, "").length;
-}
 import { runtimeEvents, RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
+import { distinct } from "../core/values.js";
 
 const loadArchitectureMenu = () => import("./architecture-menu.js");
 const loadAutomationMenu = () => import("./automation-menu.js");

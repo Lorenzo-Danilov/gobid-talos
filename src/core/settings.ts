@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { updateConfigObject } from "./config-storage.js";
 import { talosConfigDir } from "./env-paths.js";
 import type { FusionConfig } from "./fusion.js";
+import { isRecord } from "./values.js";
 
 
 export interface PersistableProvider {
@@ -28,10 +29,6 @@ export interface PersistableSettings {
 export function globalSettingsPath(env: NodeJS.ProcessEnv): string | null {
   if (env["TALOS_NO_GLOBAL_CONFIG"] === "1") return null;
   return join(talosConfigDir(env), "config.json");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function mergeProviders(

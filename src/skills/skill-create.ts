@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { containsSecret } from "../core/project-memory.js";
+import { collapseSpaces } from "../core/text.js";
 
 export type SkillScope = "project" | "user";
 
@@ -51,10 +52,6 @@ export function defaultSkillScope(cwd: string): SkillScope {
   }
 }
 
-function oneLine(value: string): string {
-  return String(value ?? "").replace(/\s+/g, " ").trim();
-}
-
 function yamlValue(value: string): string {
   return /^[\s"'>|&*!%@`#[{-]|: |\s#/.test(value) ? JSON.stringify(value) : value;
 }
@@ -80,11 +77,11 @@ function safeSupportPath(dir: string, raw: string): string {
 }
 
 export function planSkill(root: string, input: CreateSkillInput): { dir: string; skill: string; files: readonly { abs: string; content: string }[] } {
-  const name = oneLine(input.name);
+  const name = collapseSpaces(input.name);
   if (!NAME_RE.test(name) || name.length > 64) {
     throw new SkillCreateError(`nome non valido "${name}": slug kebab-case (a-z, 0-9, trattini), max 64 caratteri`);
   }
-  const description = oneLine(input.description);
+  const description = collapseSpaces(input.description);
   if (!description) throw new SkillCreateError("description mancante: deve dire cosa fa la skill e QUANDO usarla");
   if (description.length > 1024) throw new SkillCreateError("description troppo lunga (max 1024 caratteri)");
   const body = String(input.body ?? "").trim();
@@ -105,7 +102,7 @@ export function planSkill(root: string, input: CreateSkillInput): { dir: string;
     if (content.length > MAX_FILE_CHARS) throw new SkillCreateError(`file di supporto troppo grande: ${f.path}`);
     return { abs: safeSupportPath(dir, f.path), content };
   });
-  const allowedTools = (input.allowedTools ?? []).map(oneLine).filter(Boolean);
+  const allowedTools = (input.allowedTools ?? []).map(collapseSpaces).filter(Boolean);
   const skill = renderSkillFile({ name, description, body, ...(allowedTools.length ? { allowedTools } : {}) });
   return { dir, skill, files: support };
 }

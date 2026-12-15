@@ -1,5 +1,6 @@
 import type { MemoryDomain } from "./memory-store.js";
 import { tokenize } from "./lexical-search.js";
+import { distinct } from "../core/values.js";
 
 export interface RecallPlan {
   readonly needed: boolean;
@@ -64,7 +65,7 @@ export function planRecall(input: PlanRecallInput): RecallPlan {
   }
 
   const hinted = DOMAIN_HINTS.filter((h) => h.re.test(text)).map((h) => h.domain);
-  const domains = hinted.length ? unique([...hinted, "decisions"]) : DEFAULT_DOMAINS;
+  const domains = hinted.length ? distinct([...hinted, "decisions"]) : DEFAULT_DOMAINS;
 
   const queryTokens = tokenize(text).slice(0, 12);
   const query = queryTokens.length ? queryTokens.join(" ") : text.trim().slice(0, 120);
@@ -94,10 +95,6 @@ export function formatRecallPlan(plan: RecallPlan): string {
     "",
     "OUTPUT: esegui recall sui domini indicati con questa query PRIMA di rispondere; non ricostruire a memoria.",
   ].join("\n");
-}
-
-function unique<T>(values: readonly T[]): readonly T[] {
-  return [...new Set(values)];
 }
 
 export const RECALL_FIRST_POLICY = [

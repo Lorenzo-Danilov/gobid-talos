@@ -13,7 +13,7 @@ export function detailTabs(entry: ReviewEntry): readonly DetailTab[] {
     ...(entry.change ? ["diff" as const, "before" as const, "after" as const] : [])];
 }
 
-export function detailLines(entry: ReviewEntry, tab: DetailTab, width: number, t: TuiTheme): readonly string[] {
+export function reviewDetailLines(entry: ReviewEntry, tab: DetailTab, width: number, t: TuiTheme): readonly string[] {
   if (tab === "diff") {
     const change = entry.change;
     if (!change) return [t.muted("Nessuna modifica associata.")];

@@ -8,7 +8,7 @@ import {
   expandRefsInText,
   type RefResolver,
 } from "../src/core/prompt-attachment.js";
-import { toApiMessages } from "../src/providers/anthropic.js";
+import { toAnthropicMessages } from "../src/providers/anthropic.js";
 import type { CompletionRequest, ImagePart } from "../src/core/types.js";
 
 function fakeResolver(map: Record<string, string>): RefResolver {
@@ -132,7 +132,7 @@ test("toApiMessages (anthropic): ImagePart -> blocco image base64", () => {
     signal: new AbortController().signal,
   } as unknown as CompletionRequest;
 
-  const api = toApiMessages(req) as Array<{ role: string; content: Array<Record<string, unknown>> }>;
+  const api = toAnthropicMessages(req) as Array<{ role: string; content: Array<Record<string, unknown>> }>;
   assert.equal(api.length, 1);
   const blocks = api[0]!.content;
   assert.equal(blocks[0]?.["type"], "text");
@@ -154,6 +154,6 @@ test("toApiMessages (anthropic): un SVG storico o camuffato non raggiunge il blo
     tools: [], model: "claude-sonnet-4-6", maxTokens: 1024,
     signal: new AbortController().signal,
   } as unknown as CompletionRequest;
-  const api = toApiMessages(req) as Array<{ content: Array<Record<string, unknown>> }>;
+  const api = toAnthropicMessages(req) as Array<{ content: Array<Record<string, unknown>> }>;
   assert.deepEqual(api[0]?.content.map((block) => block["type"]), ["text", "text"]);
 });

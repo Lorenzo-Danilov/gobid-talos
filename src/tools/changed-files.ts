@@ -12,7 +12,7 @@ export interface ChangedFilesSnapshot {
   readonly entries: ReadonlyMap<string, string>;
 }
 
-function git(cwd: string, args: readonly string[]): Promise<string | undefined> {
+function gitOutput(cwd: string, args: readonly string[]): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile("git", [...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } },
@@ -25,9 +25,9 @@ export function changedFilesEnabled(env: NodeJS.ProcessEnv): boolean {
 }
 
 export async function snapshotChangedFiles(cwd: string): Promise<ChangedFilesSnapshot | undefined> {
-  const root = (await git(cwd, ["rev-parse", "--show-toplevel"]))?.trim();
+  const root = (await gitOutput(cwd, ["rev-parse", "--show-toplevel"]))?.trim();
   if (!root) return undefined;
-  const raw = await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"]);
+  const raw = await gitOutput(root, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"]);
   if (raw === undefined) return undefined;
   const records = raw.split("\0").filter(Boolean);
   if (records.length > MAX_ENTRIES) return undefined;

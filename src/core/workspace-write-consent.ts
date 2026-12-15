@@ -1,6 +1,7 @@
 import {existsSync, lstatSync, realpathSync, statSync} from "node:fs";
 import {mkdir} from "node:fs/promises";
-import {dirname, isAbsolute, relative, resolve, sep} from "node:path";
+import { dirname, relative, resolve } from "node:path";
+import { isInside } from "./path-inside.js";
 
 export function canonicalWriteTarget(path: string): string {
   if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error("Scrittura tramite symlink non supportata");
@@ -21,9 +22,7 @@ export function blockWritesOutsideWorkspace(env: NodeJS.ProcessEnv): boolean {
 export function blockReadsOutsideWorkspace(env: NodeJS.ProcessEnv): boolean {
   return /^(1|true|yes|on)$/i.test((env["TALOS_BLOCK_READS_OUTSIDE_WORKSPACE"] ?? "").trim());
 }
-const within = (root: string, target: string): boolean => {
-  const rel = relative(root, target); return rel === "" || rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel);
-};
+
 export class WorkspaceWriteConsent {
   private readonly pending = new Map<string, Promise<void>>();
   private readonly denied = new Set<string>();
@@ -37,7 +36,7 @@ export class WorkspaceWriteConsent {
     refuseOutside?(): boolean;
   }) {}
   private allowed(path: string): boolean {
-    return this.options.roots().some(root => existsSync(root) && within(realpathSync(root), path));
+    return this.options.roots().some(root => existsSync(root) && isInside(realpathSync(root), path));
   }
   async ensure(path: string, signal: AbortSignal, revalidate: () => void = () => {}, outsideRoots = false): Promise<void> {
     signal.throwIfAborted();
@@ -56,7 +55,7 @@ export class WorkspaceWriteConsent {
       pending = this.tail.then(async () => {
         signal.throwIfAborted(); revalidate();
         if (!outsideRoots && this.allowed(target)) return;
-        if ([...this.denied].some(root => within(root, directory))) throw new Error("Accesso esterno non autorizzato: " + directory);
+        if ([...this.denied].some(root => isInside(root, directory))) throw new Error("Accesso esterno non autorizzato: " + directory);
         if (!await this.options.approve(directory, target, signal)) {
           this.denied.add(directory); throw new Error("Accesso esterno rifiutato dall’utente: " + directory);
         }

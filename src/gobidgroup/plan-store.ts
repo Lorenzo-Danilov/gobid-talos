@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { MemoryStore } from "./memory-store.js";
+import { hexMask } from "../core/text.js";
 
 
 export type PlanTaskStatus = "pending" | "running" | "completed" | "failed" | "suspended";
@@ -74,10 +75,6 @@ export interface CastlePlan {
 
 export interface KingdomPlan {
   readonly castles: readonly CastlePlan[];
-}
-
-function hexMask(value: number): string {
-  return `0x${value.toString(16).padStart(4, "0")}`;
 }
 
 function buildCastle(slug: string, title: string, taskTitles: readonly string[], after?: string): CastlePlan {

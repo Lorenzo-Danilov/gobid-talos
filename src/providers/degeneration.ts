@@ -12,7 +12,7 @@ export function describeChar(ch: string): string {
   return INVISIBLE.test(ch) ? `${code} (carattere invisibile)` : `${code} "${ch}"`;
 }
 
-export function visibleText(text: string): string {
+export function escapeInvisible(text: string): string {
   return text.replace(new RegExp(INVISIBLE.source, "gu"), ch => `\\u{${ch.codePointAt(0)!.toString(16)}}`);
 }
 
@@ -42,7 +42,7 @@ export class LoopDetector {
       const period = this.periodOfTail();
       if (period) {
         const unit = this.text.slice(-period);
-        return this.finding(`frammento di ${period} caratteri ripetuto senza fine: ${JSON.stringify(visibleText(unit.slice(0, 40)))}`,
+        return this.finding(`frammento di ${period} caratteri ripetuto senza fine: ${JSON.stringify(escapeInvisible(unit.slice(0, 40)))}`,
           this.text.length - VISIBLE_LOOP_CHARS);
       }
     }
@@ -64,7 +64,7 @@ export class LoopDetector {
 
   private finding(what: string, keep: number): LoopFinding {
     const valid = this.text.slice(0, Math.max(0, keep));
-    return { what, before: visibleText(valid.slice(-CONTEXT_CHARS)), keep: valid.length };
+    return { what, before: escapeInvisible(valid.slice(-CONTEXT_CHARS)), keep: valid.length };
   }
 
   valid(keep: number): string { return this.text.slice(0, keep); }

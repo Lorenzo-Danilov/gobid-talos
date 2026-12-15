@@ -4,7 +4,7 @@ import { terminateChildProcess } from "../core/background.js";
 import type { EventOutcome } from "../extensions/types.js";
 import type { PluginHook } from "./manifest.js";
 import { hookOutcome } from "../hooks/output.js";
-import { neutralizeHostMarkers } from "../hooks/context-markers.js";
+import { untrustedPromptText } from "../core/host-markers.js";
 import { boundedResponseText } from "../core/bounded-response.js";
 import { invokeMcpHook } from "../hooks/tool-context.js";
 
@@ -72,7 +72,7 @@ async function runCommandHook(hook: PluginHook, payload: unknown, opts: HookEval
         if (/[\x00-\x1f\x7f]/.test(path)) { fail(); return; }
         finish({ worktreePath: path }); return;
       }
-      if (!/^[\s]*[\[{]/.test(stdout) && ["SessionStart", "UserPromptSubmit"].includes(hook.event)) { finish({ systemAppend: neutralizeHostMarkers(stdout.trim()) }); return; }
+      if (!/^[\s]*[\[{]/.test(stdout) && ["SessionStart", "UserPromptSubmit"].includes(hook.event)) { finish({ systemAppend: untrustedPromptText(stdout.trim()) }); return; }
       try { const value: unknown = JSON.parse(stdout); if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Output hook non valido"); finish(hookOutcome(value, hook.event)); }
       catch { fail(); }
     });

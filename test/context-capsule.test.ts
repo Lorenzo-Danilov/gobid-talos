@@ -4,7 +4,7 @@ import {
   capsuleFromCandidate,
   capsulesFromCandidates,
   withExpansion,
-  isStale,
+  isCapsuleStale,
   confidenceWeightOf,
   EXPANSION_LEVELS,
 } from "../src/gobidgroup/context-capsule.js";
@@ -50,8 +50,8 @@ test("capsuleFromCandidate: stale abbassa utility", () => {
   const active = capsuleFromCandidate(cand({ status: "active" }), { now: 1_000 });
   const stale = capsuleFromCandidate(cand({ status: "superseded", supersededBy: "D2" }), { now: 1_000 });
   assert.ok(stale.metrics.utility < active.metrics.utility);
-  assert.equal(isStale(stale), true);
-  assert.equal(isStale(active), false);
+  assert.equal(isCapsuleStale(stale), true);
+  assert.equal(isCapsuleStale(active), false);
 });
 
 test("capsuleFromCandidate: deterministico", () => {

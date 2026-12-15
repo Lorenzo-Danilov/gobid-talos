@@ -3,24 +3,17 @@ import { MemoryBusyError } from "../core/memory-lock.js";
 import { MAX_AXES, MAX_NOTE_CHARS, ToolSpaceError, updateToolSpace } from "../core/tool-space.js";
 import { DEFAULT_AXES, composeToolSpace } from "../core/tool-space-defaults.js";
 import { catalogFacts, toolSpaceFile } from "./tool-space-query.js";
+import { toolOk, toolError } from "./tool-result.js";
 
 type SpaceCode = "invalid" | "busy" | "io";
 
-function done(output: string, data: Record<string, unknown>): ToolHandlerOutput {
-  return { output, structuredContent: { status: "ok", ...data } };
+function spaceFailure(err: unknown): ToolHandlerOutput {
+  if (err instanceof MemoryBusyError) return toolError<SpaceCode>("errore: la mappa e' in scrittura da un'altra sessione, riprova", "busy");
+  if (err instanceof ToolSpaceError) return toolError<SpaceCode>(`errore: ${err.message}`, "invalid");
+  return toolError<SpaceCode>(`errore sulla mappa degli strumenti: ${(err as Error).message}`, "io");
 }
 
-function fail(output: string, code: SpaceCode): ToolHandlerOutput {
-  return { output, isError: true, structuredContent: { status: "error", code } };
-}
-
-function failure(err: unknown): ToolHandlerOutput {
-  if (err instanceof MemoryBusyError) return fail("errore: la mappa e' in scrittura da un'altra sessione, riprova", "busy");
-  if (err instanceof ToolSpaceError) return fail(`errore: ${err.message}`, "invalid");
-  return fail(`errore sulla mappa degli strumenti: ${(err as Error).message}`, "io");
-}
-
-function strings(input: unknown): string[] {
+function trimmedStrings(input: unknown): string[] {
   return Array.isArray(input) ? input.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean) : [];
 }
 
@@ -57,14 +50,14 @@ export const toolSpaceSetTool: Tool = {
   handler: async (input, ctx) => {
     const rawPoints = input["points"] ?? [];
     if (!Array.isArray(rawPoints) || rawPoints.some((point) => typeof point !== "object" || point === null || typeof (point as { tool?: unknown }).tool !== "string")) {
-      return fail("errore: points e' un elenco di { tool, coords, note? }", "invalid");
+      return toolError<SpaceCode>("errore: points e' un elenco di { tool, coords, note? }", "invalid");
     }
     const points = (rawPoints as { tool: string; coords?: unknown; note?: unknown }[]).map((point) => ({
       tool: point.tool.trim(), coords: point.coords, ...(typeof point.note === "string" ? { note: point.note } : {}),
     }));
-    const axes = strings(input["axes"]), removeAxes = strings(input["remove_axes"]), remove = strings(input["remove"]);
+    const axes = trimmedStrings(input["axes"]), removeAxes = trimmedStrings(input["remove_axes"]), remove = trimmedStrings(input["remove"]);
     if (!axes.length && !removeAxes.length && !points.length && !remove.length) {
-      return fail("errore: niente da modificare (axes, points, remove o remove_axes)", "invalid");
+      return toolError<SpaceCode>("errore: niente da modificare (axes, points, remove o remove_axes)", "invalid");
     }
     try {
       const change = updateToolSpace(toolSpaceFile(ctx), { axes: [...DEFAULT_AXES, ...axes], removeAxes, points, remove });
@@ -78,12 +71,12 @@ export const toolSpaceSetTool: Tool = {
       if (change.removed.length) lines.push(`tornati alla posizione di partenza: ${change.removed.join(", ")}`);
       if (change.dropped.length) lines.push(`tornati alla posizione di partenza perche' senza coordinate: ${change.dropped.join(", ")}`);
       if (unknown.length) lines.push(`attenzione, non presenti nel catalogo attuale: ${unknown.join(", ")}`);
-      return done(lines.join("\n"), {
+      return toolOk(lines.join("\n"), {
         axes: space.axes, total: Object.keys(space.points).length, project,
         placed: change.placed, removed: change.removed, dropped: change.dropped, unknown,
       });
     } catch (err) {
-      return failure(err);
+      return spaceFailure(err);
     }
   },
 };

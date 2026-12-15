@@ -67,14 +67,14 @@ test('plugin attachments submitted through the queue reach the provider after co
 });
 
 test('binary attachments reach provider-native payloads and unsupported audio fails explicitly',async()=>{
- const {toApiMessages}=await import('../src/providers/anthropic.js');const {toGeminiContents}=await import('../src/providers/gemini-oauth.js');
+ const {toAnthropicMessages}=await import('../src/providers/anthropic.js');const {toGeminiContents}=await import('../src/providers/gemini-oauth.js');
  const {OpenAICompatProvider}=await import('../src/providers/openai-compat.js');const {OpenAIOAuthProvider}=await import('../src/providers/openai-oauth.js');
  const pdf={type:'attachment' as const,kind:'document' as const,mime:'application/pdf',data:Buffer.from('%PDF').toString('base64'),filename:'note.pdf'};
  const audio={type:'attachment' as const,kind:'audio' as const,mime:'audio/wav',data:Buffer.from('RIFF').toString('base64')};
  const req={model:'fixture',system:'',messages:[{role:'user' as const,content:[pdf]}],tools:[],signal:new AbortController().signal};
- assert.match(JSON.stringify(toApiMessages(req)),/document.*base64.*application\/pdf/s);
+ assert.match(JSON.stringify(toAnthropicMessages(req)),/document.*base64.*application\/pdf/s);
  assert.match(JSON.stringify(toGeminiContents([{role:'user',content:[audio,pdf]}])),/inlineData.*audio\/wav.*application\/pdf/s);
- assert.throws(()=>toApiMessages({...req,messages:[{role:'user',content:[audio]}]}),/audio/);
+ assert.throws(()=>toAnthropicMessages({...req,messages:[{role:'user',content:[audio]}]}),/audio/);
  const original=globalThis.fetch,bodies:any[]=[];globalThis.fetch=(async(_url,init)=>{bodies.push(JSON.parse(String(init?.body)));return new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\ndata: [DONE]\n\n');})as typeof fetch;
  try{
   const compat=new OpenAICompatProvider('fixture','Fixture','https://fixture.invalid/v1','key');

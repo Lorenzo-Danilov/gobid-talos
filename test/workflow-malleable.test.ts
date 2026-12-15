@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandWorkflowStore, executeCommandWorkflow, formatRun, judgeStep, newRun, resolveInputs, validateWorkflow, type StepRunner } from "../src/core/command-workflows.js";
-import { quoteFor, render } from "../src/core/workflow-template.js";
+import { quoteFor, fillPlaceholders } from "../src/core/workflow-template.js";
 
 function store() {
   const root = mkdtempSync(join(tmpdir(), "workflow-malleable-"));
@@ -92,7 +92,7 @@ test("la validazione aiuta il modello: riferimenti sconosciuti, input mancanti, 
 
 test("i segnaposto nei comandi non permettono di iniettare altri comandi", () => {
   const hostile = "x'; rm -rf / #";
-  assert.equal(render("echo {{V}}", { V: hostile }, value => quoteFor("bash", value)), "echo 'x'\\''; rm -rf / #'");
+  assert.equal(fillPlaceholders("echo {{V}}", { V: hostile }, value => quoteFor("bash", value)), "echo 'x'\\''; rm -rf / #'");
   assert.equal(quoteFor("powershell", "it's"), "'it''s'");
 });
 

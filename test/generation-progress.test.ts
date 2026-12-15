@@ -47,13 +47,13 @@ test('worker stream arguments advance its status without polluting its transcrip
 });
 
 test('Anthropic argument chunks update the status before the stream finishes',async()=>{
- const {parseStream}=await import('../src/providers/anthropic.js');
+ const {parseAnthropicStream}=await import('../src/providers/anthropic.js');
  let controller!:ReadableStreamDefaultController<Uint8Array>,received!:()=>void,finished=false;
  const streaming=new ReadableStream<Uint8Array>({start(value){controller=value;}}),encoder=new TextEncoder();
  const send=(data:Record<string,unknown>)=>controller.enqueue(encoder.encode('data: '+JSON.stringify(data)+'\n\n'));
  const tracker=new GenerationProgressTracker();let progress:ReturnType<GenerationProgressTracker['observe']>;
  const early=new Promise<void>(resolve=>received=resolve);
- const response=parseStream(streaming,undefined,undefined,undefined,event=>{progress=tracker.observe({type:'tool_delta',...event});if(progress?.tokens)received();}).then(result=>{finished=true;return result;});
+ const response=parseAnthropicStream(streaming,undefined,undefined,undefined,event=>{progress=tracker.observe({type:'tool_delta',...event});if(progress?.tokens)received();}).then(result=>{finished=true;return result;});
  send({type:'content_block_start',index:0,content_block:{type:'tool_use',id:'write',name:'write_file',input:{}}});
  send({type:'content_block_delta',index:0,delta:{type:'input_json_delta',partial_json:'{"path":"src/in-progress.ts","content":"const value = '}});
  await early;assert.equal(finished,false);assert.match(progress!.activity!,/in-progress.ts/);assert.ok(progress!.estimated);

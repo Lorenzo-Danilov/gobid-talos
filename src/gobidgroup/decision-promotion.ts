@@ -4,6 +4,10 @@ import type { Message } from "../core/types.js";
 import { sanitizeText } from "../core/text-sanitize.js";
 import { withLockSync } from "./file-lock.js";
 import type { RoomRecord } from "./room-memory.js";
+import { distinctNonEmpty } from "../core/values.js";
+import { sanitizedLine, sanitizedQuote, splitSentences, normalizeKey } from "../core/text.js";
+import { asciiTerms } from "./ascii-terms.js";
+import { joinedTextParts } from "../core/message-text.js";
 
 
 
@@ -61,7 +65,7 @@ export function detectDecisions(text: string, source: "user" | "assistant"): rea
   const out: DecisionMatch[] = [];
   const seen = new Set<string>();
   for (const sentence of splitSentences(text)) {
-    const match = matchSentence(sentence, source);
+    const match = matchDecisionSentence(sentence, source);
     if (!match) continue;
     const key = normalizeKey(match.decision);
     if (!key || seen.has(key)) continue;
@@ -75,7 +79,7 @@ export function isRecognizedDecision(event: Pick<DecisionEvent, "context" | "sou
   return !event.context.trim() || detectDecisions(event.context, event.source).length > 0;
 }
 
-function matchSentence(sentence: string, source: "user" | "assistant"): DecisionMatch | null {
+function matchDecisionSentence(sentence: string, source: "user" | "assistant"): DecisionMatch | null {
   const s = sentence.trim();
   if (!s || s.length < 6) return null;
 
@@ -83,9 +87,9 @@ function matchSentence(sentence: string, source: "user" | "assistant"): Decision
     const m = re.exec(s);
     if (m && m[2]) {
       return {
-        decision: cleanClause(m[2]),
-        reason: cleanClause(m[1] ?? ""),
-        context: oneLine(s).slice(0, 280),
+        decision: cleanDecisionClause(m[2]),
+        reason: cleanDecisionClause(m[1] ?? ""),
+        context: sanitizedLine(s).slice(0, 280),
         source,
       };
     }
@@ -96,9 +100,9 @@ function matchSentence(sentence: string, source: "user" | "assistant"): Decision
     if (m && m[1]) {
       const rest = m[1];
       const { decision, reason } = splitReason(rest);
-      const d = cleanClause(decision);
+      const d = cleanDecisionClause(decision);
       if (!d || d.length < 2) continue;
-      return { decision: d, reason: cleanClause(reason), context: oneLine(s).slice(0, 280), source };
+      return { decision: d, reason: cleanDecisionClause(reason), context: sanitizedLine(s).slice(0, 280), source };
     }
   }
   return null;
@@ -126,22 +130,22 @@ export function promoteDecisions(
   for (const m of messages) {
     if (m.role !== "user" && m.role !== "assistant") continue;
     const source: "user" | "assistant" = m.role === "user" ? "user" : "assistant";
-    const text = plainText(m);
+    const text = joinedTextParts(m);
     if (!text.trim()) continue;
     for (const match of detectDecisions(text, source)) {
       const key = normalizeKey(match.decision);
       if (seen.has(key)) continue;
       seen.add(key);
-      events.push(toEvent(match, `${ns}D${num}`, opts.task ?? null, opts.now));
+      events.push(toDecisionEvent(match, `${ns}D${num}`, opts.task ?? null, opts.now));
       num += 1;
     }
   }
   return events;
 }
 
-function toEvent(match: DecisionMatch, id: string, task: string | null, now: number): DecisionEvent {
-  const decision = oneLine(match.decision).slice(0, 240);
-  const reason = oneLine(match.reason).slice(0, 240);
+function toDecisionEvent(match: DecisionMatch, id: string, task: string | null, now: number): DecisionEvent {
+  const decision = sanitizedLine(match.decision).slice(0, 240);
+  const reason = sanitizedLine(match.reason).slice(0, 240);
   const summary = reason ? `${decision} (perche': ${reason})` : decision;
   return {
     type: "decision.made",
@@ -149,10 +153,10 @@ function toEvent(match: DecisionMatch, id: string, task: string | null, now: num
     id,
     decision,
     reason,
-    context: oneLine(match.context).slice(0, 280),
+    context: sanitizedLine(match.context).slice(0, 280),
     task,
     subject: decision,
-    summary: oneLine(summary).slice(0, 280),
+    summary: sanitizedLine(summary).slice(0, 280),
     source: match.source,
     createdAt: now,
   };
@@ -169,16 +173,16 @@ export function decisionToRoomRecord(ev: DecisionEvent): RoomRecord {
 
 DEFINIZIONI
 @decision.made[${ev.id}]: domain=decisions
-@decision[${ev.id}]: "${esc(ev.decision)}"
-@reason[${ev.id}]: "${esc(ev.reason) || "(non espressa)"}"
-@context[${ev.id}]: "${esc(ev.context)}"
-@task[${ev.id}]: ${ev.task ? esc(ev.task) : "(nessuno)"}
+@decision[${ev.id}]: "${sanitizedQuote(ev.decision)}"
+@reason[${ev.id}]: "${sanitizedQuote(ev.reason) || "(non espressa)"}"
+@context[${ev.id}]: "${sanitizedQuote(ev.context)}"
+@task[${ev.id}]: ${ev.task ? sanitizedQuote(ev.task) : "(nessuno)"}
 @source[${ev.id}]: ${ev.source}
 
 RELAZIONI
-@R: ${ev.id} -> decision.made [ dominio decisions${ev.task ? `, task ${esc(ev.task)}` : ""} ]
+@R: ${ev.id} -> decision.made [ dominio decisions${ev.task ? `, task ${sanitizedQuote(ev.task)}` : ""} ]
 
-OUTPUT: ${esc(ev.summary)}`;
+OUTPUT: ${sanitizedQuote(ev.summary)}`;
   return {
     room: ev.id,
     level: 0,
@@ -193,7 +197,7 @@ OUTPUT: ${esc(ev.summary)}`;
 
 function decisionTerms(ev: DecisionEvent): readonly string[] {
   const base = ["decision", "decisione", "decision.made", "decisions"];
-  const fromText = tokenize(`${ev.decision} ${ev.reason}`).slice(0, 10);
+  const fromText = decisionTokens(`${ev.decision} ${ev.reason}`).slice(0, 10);
   return [...new Set([...base, ...fromText])].slice(0, 16);
 }
 
@@ -280,7 +284,7 @@ export class DecisionStore {
     for (const line of raw.split("\n")) {
       if (!line.trim()) continue;
       try {
-        this.events.push(normalizeEvent(JSON.parse(line) as Partial<DecisionEvent>));
+        this.events.push(normalizeDecisionEvent(JSON.parse(line) as Partial<DecisionEvent>));
       } catch {
       }
     }
@@ -291,14 +295,14 @@ export class DecisionStore {
   }
 
   search(query: string, limit = 5): readonly DecisionSearchHit[] {
-    const qTokens = unique(tokenize(query));
+    const qTokens = distinctNonEmpty(decisionTokens(query));
     if (!qTokens.length) {
       return this.events.slice(-limit).reverse().map((event) => ({ event, score: 0 }));
     }
     const n = this.events.length || 1;
     const df = new Map<string, number>();
     const docTokens = this.events.map((e) => {
-      const toks = tokenize(`${e.decision} ${e.reason} ${e.context}`);
+      const toks = decisionTokens(`${e.decision} ${e.reason} ${e.context}`);
       for (const t of new Set(toks)) df.set(t, (df.get(t) ?? 0) + 1);
       return toks;
     });
@@ -320,7 +324,7 @@ export class DecisionStore {
   indexBlock(): string {
     if (!this.events.length) return "";
     const rows = this.events
-      .map((e) => `@decision[${e.id}]: "${esc(e.summary)}"${e.task ? ` · task=${esc(e.task)}` : ""}`)
+      .map((e) => `@decision[${e.id}]: "${sanitizedQuote(e.summary)}"${e.task ? ` · task=${sanitizedQuote(e.task)}` : ""}`)
       .join("\n");
     return `INDICE_DECISIONI (dominio decisions, piano di lavoro)
 Decisioni promosse automaticamente dalle conversazioni. Richiamabili col tool
@@ -352,7 +356,7 @@ function sameDecisionPayload(a: DecisionEvent, b: DecisionEvent): boolean {
     a.createdAt === b.createdAt;
 }
 
-function normalizeEvent(raw: Partial<DecisionEvent>): DecisionEvent {
+function normalizeDecisionEvent(raw: Partial<DecisionEvent>): DecisionEvent {
   return {
     type: "decision.made",
     domain: "decisions",
@@ -368,35 +372,12 @@ function normalizeEvent(raw: Partial<DecisionEvent>): DecisionEvent {
   };
 }
 
-
-function plainText(message: Message): string {
-  return message.content
-    .filter((p) => p.type === "text")
-    .map((p) => (p as { text: string }).text)
-    .join("\n");
-}
-
-function splitSentences(text: string): string[] {
-  return text
-    .split(/(?<=[.!?\n])\s+|\n+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-function cleanClause(s: string): string {
-  return oneLine(s)
+function cleanDecisionClause(s: string): string {
+  return sanitizedLine(s)
     .replace(/^[\s,;:]+/, "")
     .replace(/[\s.,;:]+$/, "")
     .replace(/^(?:di|che|to|that)\s+/i, "")
     .trim();
-}
-
-function normalizeKey(s: string): string {
-  return oneLine(s).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
-}
-
-function tokenize(s: string): string[] {
-  return (s.toLowerCase().match(/[a-z0-9_./-]{2,}/g) ?? []).filter((t) => !STOP.has(t));
 }
 
 const STOP = new Set([
@@ -406,14 +387,6 @@ const STOP = new Set([
   "abbiamo", "deciso", "decidiamo", "ora", "poi", "usiamo", "useremo",
 ]);
 
-function unique(values: readonly string[]): string[] {
-  return [...new Set(values.filter(Boolean))];
-}
-
-function oneLine(value: string): string {
-  return sanitizeText(value).replace(/\s+/g, " ").trim();
-}
-
-function esc(value: string): string {
-  return oneLine(value).replace(/"/g, "'");
+function decisionTokens(text: string): string[] {
+  return asciiTerms(text, STOP);
 }

@@ -1,14 +1,8 @@
 import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
-import { oneLine } from "./terminal-text.js";
+import { oneLine, truncateCells } from "./terminal-text.js";
 import { modelCompleteArg } from "./model-complete-presentation.js";
 import { readableToolArg, readableToolLabel } from "./readable-tool-presentation.js";
-
-function truncate(value: string, max: number): string {
-  if (value.length <= max) return value;
-  if (max <= 1) return value.slice(0, max);
-  return `${value.slice(0, max - 1)}…`;
-}
 
 function compactArgs(input: Readonly<Record<string, unknown>>): string {
   const value = JSON.stringify(input);
@@ -23,27 +17,27 @@ function gobidgroupArg(call: ToolCallPart): string | null {
     case "gobidgroup_mark": {
       const task = String(input["task"] ?? "");
       const status = String(input["status"] ?? "completed");
-      return truncate(`${task} → ${status}${castle}`, 56);
+      return truncateCells(`${task} → ${status}${castle}`, 56);
     }
     case "gobidgroup_plan": {
       const tasks = Array.isArray(input["tasks"]) ? input["tasks"].length : 0;
       const title = typeof input["title"] === "string" ? input["title"] : "";
       const count = tr("{count} attività", "{count} tasks", { count: tasks });
-      return truncate(title ? `${title} · ${count}${castle}` : `${count}${castle}`, 60);
+      return truncateCells(title ? `${title} · ${count}${castle}` : `${count}${castle}`, 60);
     }
     case "gobidgroup_addtasks": {
       const tasks = Array.isArray(input["tasks"]) ? input["tasks"].length : 0;
-      return truncate("+" + tr("{count} attività", "{count} tasks", { count: tasks }) + castle, 56);
+      return truncateCells("+" + tr("{count} attività", "{count} tasks", { count: tasks }) + castle, 56);
     }
     case "gobidgroup_note": {
       const task = typeof input["task"] === "string" && input["task"] ? `${input["task"]}: ` : "";
-      return truncate(`${task}${String(input["text"] ?? input["note"] ?? "")}`, 56);
+      return truncateCells(`${task}${String(input["text"] ?? input["note"] ?? "")}`, 56);
     }
     case "gobidgroup_skill": {
       const task = typeof input["task"] === "string" && input["task"] ? `${input["task"]}: ` : "";
       const skills = Array.isArray(input["skills"])
         ? input["skills"].join(", ") : String(input["skills"] ?? input["skill"] ?? "");
-      return truncate(`${task}${skills}`, 56);
+      return truncateCells(`${task}${skills}`, 56);
     }
     default:
       return null;
@@ -84,7 +78,7 @@ function outputPageArg(input: Readonly<Record<string, unknown>>): string {
   const parts = [id];
   if (input["format"] === "structured") parts.push(tr("dati strutturati", "structured data"));
   else if (input["format"] === "metadata") parts.push(tr("dimensione e impronta", "size and hash"));
-  if (query) parts.push(tr("cerca “{q}”", "search “{q}”", { q: truncate(query, 40) }));
+  if (query) parts.push(tr("cerca “{q}”", "search “{q}”", { q: truncateCells(query, 40) }));
   if (offset !== undefined && !query) parts.push(tr("da carattere {n}", "from character {n}", { n: thousands(offset) }));
   if (limit !== undefined) parts.push(tr("{n} caratteri", "{n} characters", { n: thousands(limit) }));
   if (page !== undefined && offset === undefined && !query) parts.push(tr("pagina {n}", "page {n}", { n: page }));
@@ -101,17 +95,17 @@ export function toolArg(call: ToolCallPart): string {
   if (call.name === "recall") {
     const references = call.input["references"];
     if (Array.isArray(references)) return tr("{count} riferimenti selezionati", "{count} selected references", { count: references.length });
-    return truncate(oneLine(String(call.input["query"] ?? "")), 80);
+    return truncateCells(oneLine(String(call.input["query"] ?? "")), 80);
   }
   if (call.name === "web_fetch") {
     const url = String(call.input["url"] ?? "");
     try {
       const parsed = new URL(url);
-      return truncate(parsed.hostname + (parsed.pathname === "/" ? "" : parsed.pathname), 80);
-    } catch { return truncate(oneLine(url), 80); }
+      return truncateCells(parsed.hostname + (parsed.pathname === "/" ? "" : parsed.pathname), 80);
+    } catch { return truncateCells(oneLine(url), 80); }
   }
   if (call.name === "model_complete") return modelCompleteArg(call.input);
-  if (call.name === "memory_save" || call.name === "memory_delete" || call.name === "memory_read") return truncate(oneLine(String(call.input["title"] ?? call.input["name"] ?? call.input["query"] ?? "")), 80);
+  if (call.name === "memory_save" || call.name === "memory_delete" || call.name === "memory_read") return truncateCells(oneLine(String(call.input["title"] ?? call.input["name"] ?? call.input["query"] ?? "")), 80);
   const readable = readableToolArg(call);
   if (readable !== null) return readable;
   if (call.name === "run_program") {
@@ -122,20 +116,20 @@ export function toolArg(call: ToolCallPart): string {
     const inner = String(call.input["name"] ?? "");
     const args = call.input["args"] && typeof call.input["args"] === "object"
       ? compactArgs(call.input["args"] as Record<string, unknown>) : "";
-    return truncate(`${inner}${args && args !== "{}" ? ` ${args}` : ""}`, 56);
+    return truncateCells(`${inner}${args && args !== "{}" ? ` ${args}` : ""}`, 56);
   }
   if (call.name === "output_page") return outputPageArg(call.input);
-  if (call.name === "tool_search" || call.name === "skill_search") return truncate(String(call.input["query"] ?? ""), 50);
+  if (call.name === "tool_search" || call.name === "skill_search") return truncateCells(String(call.input["query"] ?? ""), 50);
   if (call.name === "skill_load") return String(call.input["name"] ?? "");
-  if (call.name === "grep" || call.name === "glob") return truncate(oneLine(String(call.input["pattern"] ?? ""))
+  if (call.name === "grep" || call.name === "glob") return truncateCells(oneLine(String(call.input["pattern"] ?? ""))
     + (typeof path === "string" && path ? ` in ${oneLine(path)}` : ""), 90);
   if (call.name === "wait") {
     const until = call.input["until"];
-    return typeof until === "string" && until ? `until ${truncate(until, 44)}` : `${call.input["seconds"] ?? 5}s`;
+    return typeof until === "string" && until ? `until ${truncateCells(until, 44)}` : `${call.input["seconds"] ?? 5}s`;
   }
   const danilov = gobidgroupArg(call);
   if (danilov !== null) return danilov;
   if (typeof path === "string" && path) return path;
-  if (call.name === "bash") return truncate(oneLine(String(call.input["command"] ?? "")), 60);
+  if (call.name === "bash") return truncateCells(oneLine(String(call.input["command"] ?? "")), 60);
   return compactArgs(call.input);
 }

@@ -20,8 +20,9 @@ import type { Message } from "./types.js";
 import { sessionTitle } from "./session-title.js";
 import { storageHealth } from "./storage-health.js";
 import { mutateConfigObject, readConfigObject } from "./config-storage.js";
+import { joinedTextParts } from "./message-text.js";
 
-function endsWithNewline(file: string, size: number): boolean {
+function endsWithNewlineAt(file: string, size: number): boolean {
   let fd: number | undefined;
   try {
     fd = openSync(file, "r");
@@ -109,14 +110,10 @@ export interface SessionSummary {
   readonly archived?: boolean;
 }
 
-function messageText(m: Message): string {
-  return m.content.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join(" ").trim();
-}
-
 function goalPreview(history: readonly Message[]): string {
   for (const m of history) {
     if (m.role !== "user" || m.isMeta || m.origin?.kind === "plugin" || hiddenConversationMessage(m)) continue;
-    const title = sessionTitle(messageText(m));
+    const title = sessionTitle(joinedTextParts(m, " ").trim());
     if (title) return title;
   }
   return "";
@@ -460,7 +457,7 @@ export class Session {
       const line = JSON.stringify(entry) + "\n";
       let offset = -1;
       try { offset = statSync(this.file).size; } catch { if (!existsSync(this.file)) offset = 0; }
-      const prefix = offset > 0 && offset !== this.knownEnd && !endsWithNewline(this.file, offset) ? "\n" : "";
+      const prefix = offset > 0 && offset !== this.knownEnd && !endsWithNewlineAt(this.file, offset) ? "\n" : "";
       appendFileSync(this.file, prefix + line, "utf8");
       this.knownEnd = offset >= 0 ? offset + Buffer.byteLength(prefix + line) : -1;
       if (offset >= 0) offset += prefix.length;

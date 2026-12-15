@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { talosConfigDir } from "../core/env-paths.js";
-import { object } from "./config.js";
+
 import { answerElicitation } from "./elicitation.js";
 import type { McpInteraction } from "./ssh-auth.js";
 import { runtimeEvents } from "../core/runtime-events.js";
+import { recordOrEmpty } from "../core/values.js";
 
 type Rpc = (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>;
 export interface RemoteTask { readonly id: string; readonly server: string; readonly sessionId: string; status: string; message?: string; result?: unknown; updatedAt: number; resultFile?: string }
@@ -18,7 +19,7 @@ export class McpTasks {
       const key = createHash("sha256").update(JSON.stringify([cwd, server, identity])).digest("hex");
       this.storage = join(talosConfigDir(env), "mcp-tasks", key);
       for (const raw of Array.isArray(readConfigObject(join(this.storage, "index.json"))["tasks"]) ? readConfigObject(join(this.storage, "index.json"))["tasks"] as unknown[] : []) {
-        const task = object(raw) as unknown as RemoteTask;
+        const task = recordOrEmpty(raw) as unknown as RemoteTask;
         if (typeof task.id === "string" && typeof task.sessionId === "string" && task.server === server && this.tasks.size < 200) this.tasks.set(task.id, { ...task, status: ["completed", "failed", "cancelled"].includes(task.status) ? task.status : "unknown" });
       }
     }
@@ -65,26 +66,26 @@ export class McpTasks {
       while (true) {
         signal.throwIfAborted();
         if (task.status === "cancelled") return { content: [{ type: "text", text: "Task MCP annullato" }], isError: true };
-        const result = object(await this.rpc("tasks/get", { taskId: task.id }, signal));
+        const result = recordOrEmpty(await this.rpc("tasks/get", { taskId: task.id }, signal));
         if (result["taskId"] !== task.id || result["resultType"] !== "complete") throw new Error("Risposta tasks/get non valida");
         if (task.status === "cancelled") return { content: [{ type: "text", text: "Task MCP annullato" }], isError: true };
         const status = String(result["status"]); task.status = status; task.updatedAt = Date.now();
         task.message = typeof result["statusMessage"] === "string" ? result["statusMessage"].slice(0, 2000) : undefined;
         if (status === "completed") {
-          const completed = object(result["result"]); if (!Array.isArray(completed["content"])) throw new Error("Risultato del task MCP non valido");
+          const completed = recordOrEmpty(result["result"]); if (!Array.isArray(completed["content"])) throw new Error("Risultato del task MCP non valido");
           const encoded = JSON.stringify(completed);
           if (encoded.length > 8 * 1024 * 1024) throw new Error("Risultato task MCP oltre 8 MiB");
           if (this.storage) { task.resultFile = createHash("sha256").update(task.id).digest("hex") + ".json"; updateConfigObject(join(this.storage, task.resultFile), () => ({ result: completed })); }
           if (encoded.length <= 48000 || !this.storage) task.result = completed;
           this.persist(); return completed;
         }
-        if (status === "failed" || status === "cancelled") { this.persist(); return { content: [{ type: "text", text: String(object(result["error"])["message"] ?? task.message ?? `Task ${status}`) }], isError: true }; }
+        if (status === "failed" || status === "cancelled") { this.persist(); return { content: [{ type: "text", text: String(recordOrEmpty(result["error"])["message"] ?? task.message ?? `Task ${status}`) }], isError: true }; }
         if (status === "input_required") {
           const responses: Record<string, unknown> = {};
-          for (const [key, raw] of Object.entries(object(result["inputRequests"])).slice(0, 16)) {
+          for (const [key, raw] of Object.entries(recordOrEmpty(result["inputRequests"])).slice(0, 16)) {
             if (answered.has(key)) continue;
-            const request = object(raw);
-            if (request["method"] === "elicitation/create") responses[key] = await answerElicitation(object(request["params"]), interaction, signal);
+            const request = recordOrEmpty(raw);
+            if (request["method"] === "elicitation/create") responses[key] = await answerElicitation(recordOrEmpty(request["params"]), interaction, signal);
             else if (request["method"] === "roots/list") responses[key] = { roots: this.roots?.() ?? mcpRoots(this.cwd) };
             else { await this.rpc("tasks/cancel", { taskId: task.id }, signal); throw new Error("Il task richiede un metodo non supportato"); }
             answered.add(key);

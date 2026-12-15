@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CompletionRequest } from "./types.js";
 
-const hash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value) ?? "").digest("hex");
+const jsonHash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value) ?? "").digest("hex");
 interface Snapshot {
   provider: string; model: string; effort: string; system: string; tools: string; context: string;
   history: readonly string[];
@@ -48,9 +48,9 @@ export class CachePrefixAudit {
     const key = session + "\n" + (request.usagePurpose ?? "context");
     const next: Snapshot = {
       provider, model: request.model, effort: request.effort ?? "",
-      system: hash([request.system, request.cacheBlocks?.system]), tools: hash(request.tools),
-      context: hash(request.turnContext ?? ""),
-      history: request.messages.map((message, index) => hash({ role: message.role, content: message.content,
+      system: jsonHash([request.system, request.cacheBlocks?.system]), tools: jsonHash(request.tools),
+      context: jsonHash(request.turnContext ?? ""),
+      history: request.messages.map((message, index) => jsonHash({ role: message.role, content: message.content,
         nativeContent: message.nativeContent,
         ...(request.cacheBlocks && index === request.messages.length - 1 ? { promptBlocks: request.cacheBlocks.prompt } : {}) })),
       at: this.now(),
@@ -71,7 +71,7 @@ export class CachePrefixAudit {
     while (this.results.size > this.maxSessions) this.results.delete(this.results.keys().next().value!);
     return { baseline: !previous, purpose: request.usagePurpose ?? "context", changed, ...(idleMs !== undefined ? { idleMs } : {}),
       systemHash: next.system, toolsHash: next.tools, contextHash: next.context,
-      historyHash: hash(next.history), messages: next.history.length,
+      historyHash: jsonHash(next.history), messages: next.history.length,
       ...(previous ? { previousMessages: previous.history.length, commonMessages: common, historyPrefixIntact,
         ...(historyPrefixIntact ? {} : { firstChangedMessage: common }), contextChanged: previous.context !== next.context } : {}) };
   }

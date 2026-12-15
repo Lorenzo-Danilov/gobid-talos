@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { TuiTheme } from "../src/tui/branding.js";
 import { ReviewStore } from "../src/tui/review-store.js";
 import { ReviewScreen, reviewText } from "../src/tui/review-screen.js";
-import { detailLines } from "../src/tui/review-detail.js";
+import { reviewDetailLines } from "../src/tui/review-detail.js";
 import { fitLine, plainText, terminalWidth, wrapText } from "../src/tui/terminal-text.js";
 import { buildTerminalHeader, buildStatusLine } from "../src/tui/status-line.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
@@ -138,10 +138,10 @@ test("review detail: output e contenuti completi senza eseguire ANSI esterno", (
   store.record({ type: "tool_call", call: { type: "tool_call", id: "edit", name: "edit_file", input: { path: "file.ts", old_string: "prima", new_string: "nuovo" } } });
   store.record({ type: "tool_result", result: { type: "tool_result", callId: "edit", isError: false, output: "\x1b[2Jok" } });
   const entry = store.entries().at(-1)!;
-  assert.doesNotMatch(detailLines(entry, "output", 50, theme).join("\n"), /\x1b\[2J/);
-  assert.match(detailLines(entry, "before", 50, theme).join("\n"), /prima/);
-  assert.match(detailLines(entry, "after", 50, theme).join("\n"), /nuovo/);
-  assert.match(detailLines(entry, "diff", 50, theme).join("\n"), /Frammento/);
+  assert.doesNotMatch(reviewDetailLines(entry, "output", 50, theme).join("\n"), /\x1b\[2J/);
+  assert.match(reviewDetailLines(entry, "before", 50, theme).join("\n"), /prima/);
+  assert.match(reviewDetailLines(entry, "after", 50, theme).join("\n"), /nuovo/);
+  assert.match(reviewDetailLines(entry, "diff", 50, theme).join("\n"), /Frammento/);
 });
 
 test("testata e status: path lunghi non nascondono i permessi o sforano", () => {
