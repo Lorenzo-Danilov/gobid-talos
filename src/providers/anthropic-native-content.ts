@@ -23,6 +23,12 @@ export class AnthropicContentCollector{
    entry.closed=true;return;
   }
   const delta=event.delta as Record<string,unknown>|undefined;
+  if(delta?.type==='citations_delta'){
+   const citation=delta.citation;
+   if(entry.block.type!=='text'||!citation||typeof citation!=='object'||Array.isArray(citation)){this.invalid=true;return;}
+   this.bytes+=Buffer.byteLength(JSON.stringify(citation));if(this.bytes>4*1024*1024){this.invalid=true;return;}
+   entry.block.citations=[...(Array.isArray(entry.block.citations)?entry.block.citations:[]),structuredClone(citation)];return;
+  }
   const fields:Record<string,string>={text_delta:'text',thinking_delta:'thinking',signature_delta:'signature',input_json_delta:'partial_json'};
   const field=delta&&fields[String(delta.type)];
   if(!field||typeof delta![field]!=='string'){this.invalid=true;return;}

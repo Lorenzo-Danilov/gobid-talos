@@ -50,6 +50,10 @@ import { reflowStyledLine } from "./reflow-line.js";
 import { TerminalTitle, terminalTitleEnabled, type TitleContext } from "./terminal-title.js";
 import { instantTitleSaved } from "./instant-frame.js";
 import { DETAIL_HREF, DetailModalScreen, detailEntry } from "./detail-modal.js";
+import { RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
+import { SESSION_TAB_PICK, sessionTabId, sessionTabsRow } from "./session-tabs.js";
+import { DEFAULT_PANEL_PALETTE } from "./panel-kit.js";
+import { chatOpenHref } from "./chat-sidebar.js";
 
 
 export interface BottomInputHandlers {
@@ -68,13 +72,18 @@ export interface BottomInputHandlers {
   readonly createProcessScreen?: (id?: string) => TerminalScreen;
   readonly createMcpScreen?: (backdrop: readonly string[], close: () => void, manage: (server?: string) => void) => TerminalScreen;
   readonly verbosity?: () => TranscriptVerbosity;
+  readonly createChatPicker?: (backdrop: readonly string[], close: () => void, run: (href: string) => void) => TerminalScreen;
   readonly createCompactionScreen?: (backdrop: readonly string[], close: () => void, run: (command: string) => void) => TerminalScreen;
   readonly backgroundButtons?: () => readonly { id: string; label: string; status?: string }[];
   readonly onOpenActivityArchive?: (href: string) => void;
   readonly activityButton?: () => string | null;
   readonly taskSidebar?: (width: number, height?: number) => readonly string[] | null;
   readonly onSidebarToggle?: (section: string) => boolean;
+  readonly onChatLink?: (href: string) => void;
+  readonly onChatKey?: (key: "new" | number) => boolean;
+  readonly onChatCommand?: (argument: string, sidebarVisible: boolean) => void;
   readonly taskSidebarFill?: () => string | undefined;
+  readonly taskSidebarBleed?: () => boolean;
   readonly taskSidebarRule?: () => string | undefined;
   readonly createReviewScreen?: (section?: string) => TerminalScreen;
   readonly headerLines?: () => readonly string[];
@@ -300,7 +309,7 @@ export class BottomInput {
 
   private ensureWorkerQueue(): PromptQueue | undefined {
     const session = this.agentSessions?.session;
-    if (!session || session.id === "main" || !this.h.bindSessionInbox) return undefined;
+    if (!session || session.id === "main" || session.chat || !this.h.bindSessionInbox) return undefined;
     const queue = this.workerQueues.get(session.id) ?? new PromptQueue(this.h.prepareQueuedInput, () => this.queueScrollRender());
     const result = this.h.bindSessionInbox(session, queue.inbox);
     if (!result.ok) { this.h.review?.sessions.notify(session.id, result.error ?? "Coda non disponibile"); return undefined; }
@@ -360,6 +369,7 @@ export class BottomInput {
     else { this.slashQuery = this.buffer; this.slashHidden = true; this.render(); }
   }
   private overlay: { lines: string[]; cursorRow: number; cursorCol: number } | null = null;
+  private overlayReserved = false;
   private screen: TerminalScreen | null = null;
   private readonly agentSessions?: AgentSessionsScreen;
   private sessionsUnsubscribe?: () => void;
@@ -904,6 +914,50 @@ export class BottomInput {
     this.render();
     return true;
   }
+  get waitingForUser(): boolean {
+    return Boolean(this.modal?.options?.secret || this.questions.count || (this.overlay && this.overlayReserved));
+  }
+
+  get panelOpen(): boolean {
+    return Boolean(this.paused || this.overlay || this.modal || this.queueEditor || (this.screen && this.screen !== this.agentSessions));
+  }
+
+  reserveOverlay(reserved: boolean): void {
+    this.overlayReserved = reserved;
+  }
+
+  externalInput(line: string, tab: string): { ok: true } | { ok: false; error: string } {
+    if (!this.active || this.quitting) return { ok: false, error: "inactive" };
+    if (this.waitingForUser) return { ok: false, error: "waiting for the user in the terminal" };
+    if (this.panelOpen) return { ok: false, error: "a panel is open: drive it with talos action=keys or close it with keys [\"escape\"]" };
+    if (tab !== this.viewedSession && !this.viewAgent(tab)) return { ok: false, error: "tab unavailable" };
+    const draft = { buffer: this.buffer, cursor: this.cursor };
+    this.buffer = line; this.cursor = line.length;
+    this.submit();
+    const failed = this.buffer === line && line.trim() !== "";
+    this.buffer = draft.buffer; this.cursor = draft.cursor;
+    this.render();
+    return failed ? { ok: false, error: "not sent" } : { ok: true };
+  }
+
+  externalKeys(sequence: string): { ok: true } | { ok: false; error: string } {
+    if (!this.active || this.quitting) return { ok: false, error: "inactive" };
+    if (this.waitingForUser) return { ok: false, error: "waiting for the user in the terminal" };
+    if (this.paused) stdin.emit("data", Buffer.from(sequence, "utf8"));
+    else this.feed(sequence, true);
+    return { ok: true };
+  }
+
+  screenFrame(): { readonly lines: readonly string[]; readonly columns: number; readonly rows: number; readonly cursor?: { readonly row: number; readonly col: number } } {
+    const [row, col, hidden] = (this.paintedCursor ?? "").split(":");
+    const cursor = hidden === "false" && Number(row) > 0 ? { row: Number(row), col: Number(col) } : undefined;
+    return { lines: this.paintedRows, columns: this.paintedColumns || this.displayCols(), rows: this.paintedHeight || this.paintedRows.length, ...(cursor ? { cursor } : {}) };
+  }
+
+  screenText(): readonly string[] {
+    return this.paintedRows.map(row => plainText(row).trimEnd());
+  }
+
   wakeRuntime(): boolean {
     if (!this.active || this.quitting || this.paused || this.running || this.commandPending || this.modal || this.overlay || this.screen
       || this.queueEditor || this.questions.count || this.queue.length || this.buffer.trim() || this.textSelection.dragging) return false;
@@ -974,6 +1028,7 @@ export class BottomInput {
     this.overlay = lines && lines.length
       ? { lines, cursorRow: lines.length - 1, cursorCol: 1 }
       : null;
+    if (!this.overlay) this.overlayReserved = false;
     if (!this.overlay) this.startNextQueued();
     else {
       this.terminalFocused = true;
@@ -1639,7 +1694,7 @@ export class BottomInput {
     for (const id of this.sessionDrafts.keys()) if (id !== "main" && !this.h.review?.sessions.get(id)?.live) this.sessionDrafts.delete(id);
     const H = this.rows();
     const W = this.cols();
-    const sidebarWidth = W >= 140 && H >= 20 && !this.nativeScroll && !this.screenVisible && !this.workerVisible && !this.overlay && !this.modal
+    const sidebarWidth = W >= 140 && H >= 20 && !this.nativeScroll && !this.screenVisible && (!this.workerVisible || this.viewingChat) && !this.overlay && !this.modal
       ? Math.min(48, Math.floor(W * .28)) : 0;
     const sidebar = sidebarWidth ? this.h.taskSidebar?.(sidebarWidth - 3, Math.max(1, H - 1)) : null;
     const chatW = sidebar?.length ? W - sidebarWidth - 2 : W;
@@ -1720,16 +1775,23 @@ export class BottomInput {
     }
     const inputGap = !this.overlay && !this.modal && !this.workerVisible && H >= 8 ? 1 : 0;
     const liveH = Math.min(lay.lines.length, H - 1 - inputGap);
-    const requestedHeader = this.workerVisible || sidebar?.length ? [] : this.h.headerLines?.() ?? [];
+    const requestedHeader = [...this.sessionTabRows(W), ...(this.workerVisible || sidebar?.length ? [] : this.h.headerLines?.() ?? [])];
     const headerH = Math.min(requestedHeader.length, Math.max(0, H - liveH - inputGap - 1));
     const header = requestedHeader.slice(0, headerH);
     const chatRows = Math.max(1, H - liveH - headerH - inputGap);
 
     if (this.workerVisible && !this.overlay && !this.modal) {
-      const visible = this.agentSessions!.conversation(W, chatRows);
+      const columns = sidebar?.length ? chatW : W;
+      const visible = this.agentSessions!.conversation(columns, chatRows);
       const frame = [...header, ...Array.from({ length: chatRows }, (_, i) => visible[i] ?? ""), ...lay.lines.slice(0, liveH)];
       this.liveStartRow = headerH + chatRows + 1;
-      this.paint(frame.map(line => fitLine(line, W - 1)), W, H, Math.min(H, this.liveStartRow + lay.cursorRow), lay.cursorCol, force);
+      const rows = frame.map(line => fitLine(line, columns - 1));
+      if (!sidebar?.length) { this.linkButtons = []; this.paint(rows, W, H, Math.min(H, this.liveStartRow + lay.cursorRow), lay.cursorCol, force); return; }
+      this.composeSidebar(rows, sidebar, chatW, W, H, headerH);
+      const buttons = renderLinkButtons(rows, this.linkPointer, this.h.buttonPalette?.());
+      this.linkButtons = buttons.links;
+      this.trackHover(this.linkButtons.length > 0);
+      this.paint(buttons.rows, W, H, Math.min(H, this.liveStartRow + lay.cursorRow), lay.cursorCol, force);
       return;
     }
     this.renderedLog();
@@ -1785,22 +1847,50 @@ export class BottomInput {
 
     const cursorRow = Math.max(1, Math.min(H, this.liveStartRow + Math.min(lay.cursorRow, Math.max(0, liveH - 1))));
     const cursorCol = Math.max(1, Math.min(W, lay.cursorCol));
-    if (sidebar?.length) {
-      const bodyHeight = Math.max(0, H - headerH - 1);
-      this.sidebarMax = Math.max(0, sidebar.length - bodyHeight);
-      this.sidebarScroll = Math.min(this.sidebarScroll, this.sidebarMax);
-      for (let i = headerH; i < H; i++) {
-        const left = fitLine(frameRows[i] ?? "", chatW - 1);
-        const right = i === headerH ? sidebar[0] ?? "" : sidebar[this.sidebarScroll + i - headerH] ?? "";
-        const fillBg = this.h.taskSidebarFill?.(), rule = this.h.taskSidebarRule?.() || "\x1b[90m";
-        const cell = fillBg ? fillBg + " " + right.replace(/\x1b\[0m/g, "\x1b[0m" + fillBg) + " ".repeat(Math.max(0, W - chatW - 3 - terminalWidth(right))) + "\x1b[0m" : " " + right;
-        frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[0m\x1b]8;;\x1b\\\x1b[" + (chatW + 1) + "G" + rule + "│\x1b[0m" + cell;
-      }
-    }
+    if (sidebar?.length) this.composeSidebar(frameRows, sidebar, chatW, W, H, headerH);
     const buttons = renderLinkButtons(frameRows, this.linkPointer, this.h.buttonPalette?.());
     this.linkButtons = this.overlay || this.modal ? [] : buttons.links;
     this.trackHover((this.scrollOffset > 0 || this.linkButtons.length > 0) && !this.overlay && !this.modal && !this.queueEditor && !this.questions.focused);
     this.paint(buttons.rows, W, H, cursorRow, cursorCol, force, this.overlay !== null);
+  }
+
+  private composeSidebar(frameRows: string[], sidebar: readonly string[], chatW: number, W: number, H: number, headerH: number): void {
+    const bodyHeight = Math.max(0, H - headerH - 1);
+    this.sidebarMax = Math.max(0, sidebar.length - bodyHeight);
+    this.sidebarScroll = Math.min(this.sidebarScroll, this.sidebarMax);
+    for (let i = headerH; i < H; i++) {
+      const left = fitLine(frameRows[i] ?? "", chatW - 1);
+      const right = i === headerH ? sidebar[0] ?? "" : sidebar[this.sidebarScroll + i - headerH] ?? "";
+      const fillBg = this.h.taskSidebarFill?.(), rule = this.h.taskSidebarRule?.() || "\x1b[90m";
+      const cell = this.h.taskSidebarBleed?.() ? right || sidebar[sidebar.length - 1]! : fillBg ? fillBg + " " + right.replace(/\x1b\[0m/g, "\x1b[0m" + fillBg) + " ".repeat(Math.max(0, W - chatW - 3 - terminalWidth(right))) + "\x1b[0m" : " " + right;
+      frameRows[i] = left + " ".repeat(Math.max(0, chatW - terminalWidth(left))) + "\x1b[0m\x1b]8;;\x1b\\\x1b[" + (chatW + 1) + "G" + rule + "│\x1b[0m" + cell;
+    }
+  }
+
+  private get tabsShown(): boolean {
+    return !!this.agentSessions && (this.agentSessions.available || !!this.h.onChatKey) && (!this.nativeScroll || this.alternateScreen) && this.rows() >= 10;
+  }
+
+  private sessionTabRows(width: number): string[] {
+    if (!this.tabsShown || this.overlay || this.modal || this.screenVisible) return [];
+    const row = sessionTabsRow(this.agentSessions!.sessions(), this.viewedSession, Math.max(1, width - 1),
+      { palette: this.h.queueStyle?.palette?.() ?? DEFAULT_PANEL_PALETTE, newTab: !!this.h.onChatKey });
+    return row ? [row, ""] : [];
+  }
+
+  private openSessionTab(id: string): void {
+    const session = this.agentSessions?.sessions().find(item => item.id === id);
+    if (!session) return;
+    if (this.h.onChatLink && (id === "main" || session.chat)) { this.h.onChatLink(chatOpenHref(id)); return; }
+    this.viewAgent(id);
+  }
+
+  private get viewingChat(): boolean {
+    return this.workerVisible && !!this.agentSessions?.session.chat;
+  }
+
+  get viewedSession(): string {
+    return this.workerVisible ? this.agentSessions?.activeId ?? "main" : "main";
   }
 
   private paint(frameRows: readonly string[], W: number, H: number, cursorRow: number, cursorCol: number, force: boolean, hideCursor = false): void {
@@ -1897,10 +1987,13 @@ export class BottomInput {
       const style = this.h.statusStyle ?? ((s: string) => s);
       if(this.workerThinkingOwner!==worker.id){this.workerThinkingRotation.observe(false);this.workerThinkingOwner=worker.id;}
       this.workerThinkingRotation.observe(!worker.compacting&&isThinking(worker.generation,worker.activity));
-      const activity=this.workerThinkingRotation.label(worker.activity);
-      lines.push(fitLine(style(`  ${worker.actor} · ${worker.compacting ? tr("Compattazione in corso", "Compacting") : activity}`), cols - 1));
-      const generated = generationTokenLabel(worker.generation, cols < 100);
-      if(generated)lines.push(fitLine(style("  " + generated), cols - 1));
+      if (worker.chat && worker.running && !worker.compacting) lines.push("", this.statusLine(worker));
+      else {
+        const activity=this.workerThinkingRotation.label(worker.activity);
+        if (!worker.chat || worker.compacting) lines.push(fitLine(style(`  ${worker.actor} · ${worker.compacting ? tr("Compattazione in corso", "Compacting") : activity}`), cols - 1));
+        const generated = generationTokenLabel(worker.generation, cols < 100);
+        if(generated)lines.push(fitLine(style("  " + generated), cols - 1));
+      }
       if (worker.notice) lines.push(fitLine(style("  " + worker.notice), cols - 1));
       if (worker.compacting) lines.push(...renderCompactionStatus({ frame: this.frame,
         elapsedSeconds: (Date.now() - (worker.compactingAt ?? Date.now())) / 1000, columns: cols, style: this.h.statusStyle, reason: worker.compactingReason }));
@@ -1934,7 +2027,7 @@ export class BottomInput {
     }
     }
     if (!worker && this.kingdomBoard && this.statusLabel === null) lines.push(fitLine(this.kingdomBoard[0] ?? "", cols - 1));
-    if (!this.modal && !this.queueEditor && !this.questions.focused) {
+    if (!this.modal && !this.queueEditor && !this.questions.focused && (this.agentSessions?.focused || !this.tabsShown)) {
       lines.push(...(this.agentSessions?.preview(cols, Math.min(5, Math.max(2, this.rows() - 12)), this.backgroundShells().length
         ? tr("← sessioni · Alt+A seleziona", "← sessions · Alt+A select") : undefined) ?? []));
     }
@@ -2021,7 +2114,7 @@ export class BottomInput {
     const inputCap = Math.max(1, Math.min(3, Math.floor(this.rows() / 4)));
     const rowOffset = Math.max(0, Math.min(crow - Math.floor(inputCap / 2), rows.length - inputCap));
     const visibleRows = rows.slice(rowOffset, rowOffset + inputCap);
-    const padding = !worker && !this.modal && !this.queueEditor && this.rows() >= 16 && this.h.composerPadding?.();
+    const padding = (!worker || worker.chat) && !this.modal && !this.queueEditor && this.rows() >= 16 && this.h.composerPadding?.();
     const blank = " " + (this.h.composerStyle?.(" ".repeat(cell)) ?? " ".repeat(cell));
     if (padding) lines.push(blank);
     const inputStart = lines.length;
@@ -2108,15 +2201,17 @@ export class BottomInput {
     return style(`${glyph} ${label}`);
   }
 
-  private statusLine(): string {
-    const elapsed = this.startedAt ? Math.max(0, Math.round((Date.now() - this.startedAt) / 1000)) : 0;
+  private statusLine(session?: import("./agent-sessions.js").AgentSession): string {
+    const startedAt = session ? session.startedAt ?? 0 : this.startedAt;
+    const generation = session ? session.generation : this.generationProgress;
+    const elapsed = startedAt ? Math.max(0, Math.round((Date.now() - startedAt) / 1000)) : 0;
     const style = this.h.statusStyle ?? ((s) => s);
-    const pendingRead = [...this.backgroundReads.values()].at(-1);
+    const pendingRead = session ? undefined : [...this.backgroundReads.values()].at(-1);
     const readTask = pendingRead && this.h.backgroundReadTask?.(pendingRead.id);
     const actual = readTask ? backgroundReadStatus(readTask.status)
-      : this.generationProgress?.active && this.generationProgress.activity || this.statusLabel || tr("Al lavoro", "Working");
+      : generation?.active && generation.activity || (session ? session.activity : this.statusLabel) || tr("Al lavoro", "Working");
     const columns = this.displayCols(), compact = columns < 100;
-    let label = this.thinkingRotation.label(actual);
+    let label = (session ? this.workerThinkingRotation : this.thinkingRotation).label(actual);
     let bullet = "•";
     const waiting = WAITING_TOKENS.exec(oneLine(plainText(label)).trim());
     if (waiting) {
@@ -2128,7 +2223,7 @@ export class BottomInput {
     if (spinner) bullet = spinner;
     if (compact) label = label.replace(/( · )([^·]+)$/, (_all, separator: string, path: string) => separator + path.replace(/\\/g, "/").split("/").at(-1));
     const shortcut = compact ? "" : this.scrollOffset > 0 ? tr("esc per tornare in fondo", "esc to return to bottom") : tr("esc per interrompere", "esc to interrupt");
-    let tokenLabel = generationTokenLabel(this.generationProgress, compact);
+    let tokenLabel = generationTokenLabel(generation, compact);
     if (columns < 52) tokenLabel = tokenLabel.replace(/ token$/, "");
     const metrics = ([["time", columns >= 52 || !tokenLabel && columns >= 40 ? fmtElapsed(elapsed).trim() : ""], ["tokens", tokenLabel], ["key", columns >= 26 ? shortcut : ""]] as const)
       .filter(([, text]) => text);
@@ -2141,7 +2236,7 @@ export class BottomInput {
     const metric = this.h.statusMetric;
     const colored = !metric || !parts.length ? style(suffix)
       : style(compact ? " · " : " (") + metrics.map(([kind, text]) => metric(kind, text)).join(style(" · ")) + (compact ? "" : style(")"));
-    const custom = this.h.modSites?.turnDuration?.(plainText(label), this.startedAt ? Date.now() - this.startedAt : 0, columns);
+    const custom = this.h.modSites?.turnDuration?.(plainText(label), startedAt ? Date.now() - startedAt : 0, columns);
     const row = custom !== undefined ? fitLine(` ${bullet} ${custom}`, cell) : fitLine(` ${bullet} ${shimmerText(visible, this.frame)}${padding}${colored}`, cell);
     return " " + (this.h.rowStripe ? this.h.rowStripe(padLine(row, cell), 1) : row);
   }
@@ -2367,6 +2462,8 @@ export class BottomInput {
         return;
       }
     }
+    if (k.meta && !k.ctrl && (k.name === "n" || /^[1-9]$/.test(k.name ?? "")) && !this.modal && !this.overlay && !this.queueEditor
+      && this.h.onChatKey?.(k.name === "n" ? "new" : Number(k.name) - 1)) return;
     if (k.meta && k.name === "q" && !this.modal) { this.showQueue(); return; }
     if (k.meta && k.name === "a") { this.focusAgentStrip(); return; }
     if (!this.modal && !this.overlay && !this.queueEditor && !this.workerVisible && !this.questions.focused && this.h.createProcessScreen
@@ -2423,7 +2520,7 @@ export class BottomInput {
       } else this.h.onBackground?.();
       return;
     }
-    if ((k.ctrl || k.meta) && k.name === "v") { void this.captureImage(); return; }
+    if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
       this.agentSessions!.key("", { name: k.name }); this.render(); return;
@@ -2585,7 +2682,7 @@ export class BottomInput {
     if (own && own.text === text && now - own.at < PASTE_ECHO_MS) { this.lastClipboardPaste = undefined; return; }
     this.handlePaste(text);
   }
-  private async pasteClipboard(): Promise<void> {
+  private async pasteClipboard(fromKey = false): Promise<void> {
     if (!this.active || this.overlay || this.screenVisible || this.pastingClipboard) return;
     const clickedAt = Date.now();
     if (this.lastNativePaste && clickedAt - this.lastNativePaste.at < PASTE_ECHO_MS) return;
@@ -2597,7 +2694,7 @@ export class BottomInput {
       if (!this.active || this.overlay || this.screenVisible || generation !== this.inputGeneration || editor !== this.queueEditor) return;
       if (this.lastNativePaste && this.lastNativePaste.at >= clickedAt) return;
       if (text?.length) { this.lastClipboardPaste = { text, at: Date.now() }; this.handlePaste(text); }
-      else if (text === "") await this.captureImage();
+      else if (text === "" || fromKey) await this.captureImage();
       else this.reportFailure(tr("Lettura degli appunti non disponibile · usa Ctrl+Shift+V", "Clipboard unavailable · use Ctrl+Shift+V"));
     } catch { this.reportFailure(tr("Impossibile leggere gli appunti", "Unable to read clipboard")); }
     finally { this.pastingClipboard = false; }
@@ -2690,6 +2787,17 @@ export class BottomInput {
           this.showScreen(screen);
           return;
         }
+        if (link.href === SESSION_TAB_PICK) {
+          if (!this.h.createChatPicker) { this.h.onChatLink?.("talos-chat:new"); return; }
+          let screen: TerminalScreen | undefined;
+          const close = () => { if (screen) this.dismissScreen(screen); };
+          screen = this.h.createChatPicker(this.paintedRows, close, href => { close(); this.h.onChatLink?.(href); });
+          this.showScreen(screen);
+          return;
+        }
+        if (link.href.startsWith("talos-chat:")) { this.h.onChatLink?.(link.href); return; }
+        const tab = sessionTabId(link.href);
+        if (tab !== undefined) { this.openSessionTab(tab); return; }
         if (link.href.startsWith("talos-sidebar:toggle:")) { if (this.h.onSidebarToggle?.(link.href.slice("talos-sidebar:toggle:".length))) this.render(); return; }
         if (link.href.startsWith("talos-tasks:open:")) { this.h.onShowPlan?.(decodeURIComponent(link.href.slice("talos-tasks:open:".length))); return; }
         if (link.href === "talos-error:details") { this.showReview("errors"); return; }
@@ -2716,7 +2824,7 @@ export class BottomInput {
           if (entry) {
             this.textSelection.clear(); this.selectionEntry = undefined;
             let screen: TerminalScreen | undefined;
-            screen = entry.screen ? entry.screen(this.paintedRows, () => { if (screen) this.dismissScreen(screen); }) : new DetailModalScreen(entry, this.paintedRows);
+            screen = entry.screen ? entry.screen(this.paintedRows, () => { if (screen) this.dismissScreen(screen); }) : new DetailModalScreen(entry, this.paintedRows, this.h.queueStyle?.palette?.());
             this.showScreen(screen);
           }
           return;
@@ -3021,6 +3129,8 @@ export class BottomInput {
     }
     if (/^\/(?:queue|coda)\s*$/i.test(line.trim())) { this.showQueue(); return; }
     if (/^\/(?:agents|agenti)\s*$/i.test(line.trim())) { this.showAgents(); return; }
+    const chatCommand = /^\/chat(?:\s+(\S+(?:\s+[1-9])?))?\s*$/i.exec(line.trim());
+    if (chatCommand && this.h.onChatCommand) { this.h.onChatCommand(chatCommand[1] ?? "", this.sidebarActive); this.render(); return; }
     const review = /^\/(?:review|revisione)(?:\s+(\S+))?\s*$/i.exec(line.trim());
     if (review && this.h.createReviewScreen) { this.showReview(review[1]); return; }
     if (this.workerVisible) {
@@ -3043,7 +3153,7 @@ export class BottomInput {
         if (session.running && !line.trimStart().startsWith("/")) this.h.onSessionBackground?.(session);
       }
       else { this.buffer = line; this.cursor = line.length; }
-      this.h.review?.sessions.notify(session.id, result?.ok ? tr("Messaggio in attesa di consegna", "Message awaiting delivery")
+      if (!result?.ok || !session.chat) this.h.review?.sessions.notify(session.id, result?.ok ? tr("Messaggio in attesa di consegna", "Message awaiting delivery")
         : result?.error ?? tr("Invio non disponibile", "Send unavailable"));
       this.render();
       return;
@@ -3345,4 +3455,3 @@ function scrollHint(line: string, hint: string, width: number): string {
   if (room < 1) return line;
   return line + " ".repeat(room) + hint;
 }
-import { RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";

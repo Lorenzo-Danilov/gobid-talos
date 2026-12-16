@@ -131,7 +131,7 @@ export function geminiRequestBody(req: CompletionRequest, project: string): Reco
       ...(req.tools.length ? { tools: [{ functionDeclarations: req.tools.map((tool) => ({
         name: tool.name, description: tool.description,
         parametersJsonSchema: tool.inputSchema ?? tool.schema ?? { type: "object", properties: {} },
-      })) }] } : {}),
+      })) }] } : req.webSearch ? { tools: [{ googleSearch: {} }] } : {}),
       ...(req.toolChoice==='none'?{toolConfig:{functionCallingConfig:{mode:'NONE'}}}:{}),
       generationConfig: {
         ...(req.maxTokens > 0 ? { maxOutputTokens: req.maxTokens } : {}),
@@ -152,6 +152,7 @@ export async function parseGeminiStream(body: ReadableStream<Uint8Array>, req: C
   let text = "";
   let finish = "";
   let usage: Usage | undefined;
+  let grounding: Record<string, unknown> | undefined;
   const calls: ToolCallPart[] = [];
   const handle = (line: string): void => {
     if (streamError||!line.startsWith("data:")) return;
@@ -178,6 +179,7 @@ export async function parseGeminiStream(body: ReadableStream<Uint8Array>, req: C
         });
       }
     }
+    if (candidate?.groundingMetadata && typeof candidate.groundingMetadata === "object" && !Array.isArray(candidate.groundingMetadata)) grounding = structuredClone(candidate.groundingMetadata);
     if (candidate?.finishReason) finish = String(candidate.finishReason);
     const meta = response?.usageMetadata;
     if (meta) {
@@ -210,7 +212,7 @@ export async function parseGeminiStream(body: ReadableStream<Uint8Array>, req: C
   const stopReason: ModelTurn["stopReason"] = finish === "MAX_TOKENS" ? "max_tokens" : calls.length ? "tool_use" : "end";
   const normalized:import("../core/types.js").ContentPart[]=[...(text?[{type:'text' as const,text}]:[]),...calls];
   const nativeContent=finish==='STOP'?nativeCollector.finish(req.model,normalized):undefined;
-  return { ...(nativeContent?{nativeContent}:{}),text, toolCalls: calls, stopReason, ...(usage ? { usage } : {}) };
+  return { ...(nativeContent?{nativeContent}:{}),text, toolCalls: calls, stopReason, ...(usage ? { usage } : {}), ...(grounding ? { webSearchRaw: { format: "gemini" as const, grounding } } : {}) };
 }
 
 export class GeminiOAuthProvider implements Provider {

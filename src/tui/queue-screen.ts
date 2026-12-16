@@ -2,6 +2,8 @@ import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import { tr } from "./i18n.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { fitLine, padLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { bandRow, filledRow, focusRow, hintRow, ruleRow, type PanelPalette } from "./panel-kit.js";
+import { fgRgb } from "./rgb.js";
 
 export interface QueueStyle {
   readonly heading: (s: string) => string;
@@ -10,6 +12,7 @@ export interface QueueStyle {
   readonly text?: (s: string) => string;
   readonly panel?: (s: string) => string;
   readonly colors?: boolean;
+  readonly palette?: () => PanelPalette;
 }
 export const PLAIN_QUEUE_STYLE: QueueStyle = { heading: s => s, muted: s => s, selected: s => s };
 export const deliveryLabel = (entry: QueuedPrompt): string => (entry.teamBatchId ? tr("al team · ", "to team · ") : "")
@@ -64,8 +67,10 @@ export class QueueScreen implements TerminalScreen {
     const t = this.style;
     const selected = this.selected();
     const items = this.queue.items();
-    const divider = t.muted("─".repeat(w));
-    const head = [t.heading(`${tr("Messaggi in coda", "Queued messages")} · ${items.length}${this.queue.paused ? tr(" · pausa", " · paused") : ""}`),
+    const p = t.palette?.();
+    const divider = p ? ruleRow(p, w) : t.muted("─".repeat(w));
+    const title = `${tr("Messaggi in coda", "Queued messages")} · ${items.length}${this.queue.paused ? tr(" · pausa", " · paused") : ""}`;
+    const head = [p ? bandRow(p, w, title) : t.heading(title),
       divider,
       t.muted(tr("La consegna resta sospesa finché questa schermata è aperta.", "Delivery is paused while this screen is open.")), divider];
     const help = [tr("↑↓ scegli · Invio modifica · Canc elimina · Shift+↑↓ riordina", "↑↓ select · Enter edit · Del remove · Shift+↑↓ reorder"),
@@ -84,10 +89,11 @@ export class QueueScreen implements TerminalScreen {
         const timing = w >= 60 ? "  " + fitLine(deliveryLabel(entry), w - labelWidth - 2) : "";
         const tone = entry.delivery === "immediate" ? "211;164;181" : entry.delivery === "during-turn" ? "157;190;176" : "158;181;207";
         const background = `\x1b[48;2;${(start + offset) % 2 ? "30;36;46" : "21;27;36"}m`;
-        const paint = (text: string, color: string) => !t.colors ? active ? t.selected(padLine(text, w)) : t.muted(text)
+        const paint = (text: string, color: string) => p ? active ? focusRow(text, w, p) : filledRow(fgRgb(color === "193;201;213" ? p.text : p.muted) + text, w, (start + offset) % 2 ? p.card : p.base, p.text)
+          : !t.colors ? active ? t.selected(padLine(text, w)) : t.muted(text)
           : active ? "\x1b[48;2;255;255;255m\x1b[38;2;0;0;0m\x1b[1m" + padLine(text, w) + "\x1b[0m"
           : background + `\x1b[38;2;${color}m` + padLine(text, w) + "\x1b[0m";
-        if (w >= 60 && t.colors && !active) {
+        if (w >= 60 && t.colors && !active && !p) {
           body.push(background + "\x1b[38;2;193;201;213m" + label + `\x1b[38;2;${tone}m` + padLine(timing, w - labelWidth) + "\x1b[0m");
         } else body.push(paint(label + timing, "193;201;213"));
         if (w < 60) body.push(paint(`   ${deliveryLabel(entry)}`, tone));
@@ -103,7 +109,7 @@ export class QueueScreen implements TerminalScreen {
       : selected?.delivery === "during-turn"
       ? tr("Durante il lavoro: dopo la risposta o l'operazione corrente.", "During work: after the current response or operation.")
       : tr("Dopo la risposta: un nuovo turno, in ordine di coda.", "After response: a new turn, in queue order."));
-    const footer = [divider, t.muted(note), ...help.map(t.muted)];
+    const footer = [divider, t.muted(note), ...help.map(line => p ? hintRow(p, w, line) : t.muted(line))];
     const room = Math.max(0, h - head.length - footer.length);
     const rows = [...head, ...body.slice(0, room)];
     while (rows.length < h - footer.length) rows.push("");

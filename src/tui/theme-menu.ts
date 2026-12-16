@@ -7,6 +7,7 @@ import { padLine } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { stdout } from "node:process";
 import { scenePanel } from "./scene-panel.js";
+import { ThemePickerScreen, type ThemePickerEntry } from "./theme-picker-screen.js";
 
 export function themeLabel(spec: ThemeSpec): string {
   const names: Readonly<Record<string, string>> = { "gobidgroup-dark": "Dark", "gobidgroup-light": "Paper", "gobidgroup-white": "White", "gobidgroup-lime": "Lime",
@@ -36,8 +37,29 @@ export function themeMenuOrder(available: readonly ThemeSpec[]): readonly { spec
     ...available.filter(spec => !RECOMMENDED_THEMES.includes(spec.name)).map(spec => ({ spec, recommended: false }))];
 }
 
+export function themePickerEntries(available: readonly ThemeSpec[], auto?: ThemeSpec): readonly ThemePickerEntry[] {
+  return [
+    ...(auto ? [{ key: AUTO, label: "Auto", detail: tr("Segue il terminale · White o Dark", "Follows the terminal · White or Dark"), spec: auto, auto: true }] : []),
+    ...themeMenuOrder(available).map(({ spec }) => ({ key: spec.name, label: themeLabel(spec), detail: themeDescription(spec), spec })),
+  ];
+}
+
+function pickThemeOnScreen(opts: { available: readonly ThemeSpec[]; current: string; auto?: ThemeSpec; ctl: InputControl; signal: AbortSignal }): Promise<string | null> {
+  const { ctl, signal } = opts;
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const abort = (): void => { ctl.dismissScreen!(screen); };
+    const screen: ThemePickerScreen = new ThemePickerScreen({ entries: themePickerEntries(opts.available, opts.auto), current: opts.current,
+      close: () => ctl.dismissScreen!(screen),
+      done: key => { signal.removeEventListener("abort", abort); resolve(key); } });
+    signal.addEventListener("abort", abort, { once: true });
+    ctl.showScreen!(screen);
+  });
+}
+
 export async function showThemeMenu(opts: { available: readonly ThemeSpec[]; current: string; auto?: ThemeSpec; ui: TalosUiConfig;
   ctl: InputControl; terminalColumns(): number; signal: AbortSignal }): Promise<string | null> {
+  if (opts.ctl.showScreen && opts.ctl.dismissScreen) return pickThemeOnScreen(opts);
   const active = opts.current === AUTO ? opts.auto : opts.available.find(spec => spec.name === opts.current);
   const theme = makeTheme(opts.ui, active);
   const common = { ctl: opts.ctl, terminalColumns: opts.terminalColumns, signal: opts.signal,

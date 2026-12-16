@@ -180,7 +180,7 @@ test("session log: block reads and the byte budget return the same records as a 
     const base = mkdtempSync(join(tmpdir(), "talos-logeq-"));
     const file = sessionLogFile(base, "s-log");
     appendSessionRecords(base, "s-log", [
-      { type: "memory", data: { id: "E1", subject: "perché città 漢字 🙂" } },
+      { type: "memory", data: { id: "E1", subject: "perché città 漢字 \u{1F642}" } },
       { type: "timing", data: { event: "run_start" } },
       { type: "usage", data: { n: 1 }, legacy: true },
     ]);

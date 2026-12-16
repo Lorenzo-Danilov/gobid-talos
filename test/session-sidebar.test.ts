@@ -112,7 +112,7 @@ test("una riga di chat con ▶ non sposta la colonna: ▶ occupa una cella come 
   const { terminalWidth: width } = await import("../src/tui/terminal-text.js");
   assert.equal(width("▶"), 1);
   assert.equal(width("▶\ufe0f"), 2);
-  assert.equal(width("😀"), 2);
+  assert.equal(width("\u{1F600}"), 2);
   const input = new BottomInput({ promptText: () => "> ", footerLines: () => [], hint: () => "", completion: () => null,
     taskSidebar: (w, h) => sessionSidebarRows(data, w, theme, { height: h }), onSubmit: async () => {}, onQuit() {} });
   const p = input as unknown as { active: boolean; paintedRows: readonly string[]; cols(): number; rows(): number; paint(rows: readonly string[]): void };
@@ -128,12 +128,12 @@ test("la colonna parte da una colonna assoluta del terminale: emoji misurati div
     taskSidebar: (w, h) => sessionSidebarRows(data, w, theme, { height: h }), onSubmit: async () => {}, onQuit() {} });
   const p = input as unknown as { active: boolean; paintedRows: readonly string[]; cols(): number; rows(): number; paint(rows: readonly string[]): void };
   p.active = true; p.cols = () => 170; p.rows = () => 30; p.paint = rows => { p.paintedRows = rows; };
-  input.write("sequenze ZWJ (▶️ 👨‍💻) e bandiere 🇮🇹\n");
+  input.write("sequenze ZWJ (▶\u{FE0F} \u{1F468}\u{200D}\u{1F4BB}) e bandiere \u{1F1EE}\u{1F1F9}\n");
   const chatW = input.conversationWidth();
   const rows = p.paintedRows.filter(row => row.includes("│"));
   assert.ok(rows.length > 5);
   assert.ok(rows.every(row => row.includes(`\x1b[${chatW + 1}G\x1b[90m│`)), "ogni riga riposiziona il cursore prima del separatore");
-  assert.ok(rows.some(row => plainText(row).includes("👨‍💻")));
+  assert.ok(rows.some(row => plainText(row).includes("\u{1F468}\u{200D}\u{1F4BB}")));
 });
 
 test("con la colonna visibile marchio, progetto e permessi passano in cima alla colonna; senza colonna restano in alto", () => {
@@ -170,4 +170,13 @@ test("a finished todo list shows as completed instead of 0 remaining", () => {
   const text = sessionSidebarRows({ title: "s", mcp: [], groups }, 40, theme, { closed: new Set(["todo"]) }).map(row => plainText(row).trim());
   assert.ok(text.some(row => /^▶ (Attività \(completata\)|To do \(completed\))$/.test(row)), text.join("\n"));
   assert.ok(!text.some(row => /0 (da fare|remaining)/.test(row)));
+});
+
+test("la colonna piu' alta dello schermo finisce con una riga vuota, cosi' il cielo non ripete il piede cartella:ramo", () => {
+  const long: SessionSidebarData = { ...data, groups: [{ title: "Lavoro", tasks: Array.from({ length: 40 }, (_, i) => ({ id: `T${i}`, title: `Passo ${i}`, status: "pending" })) }] };
+  for (const height of [10, 30, 80]) {
+    const rows = sessionSidebarRows(long, 40, theme, { height }).map(row => plainText(row).trim());
+    assert.equal(rows.at(-1), "");
+    assert.equal(rows.filter(row => row === data.location).length, 1);
+  }
 });

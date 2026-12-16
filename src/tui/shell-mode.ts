@@ -1,4 +1,5 @@
 import type { Session } from "../core/session.js";
+import { backgroundManager, type BackgroundManager } from "../core/background.js";
 import { runUserShell, shellOutcome, type ShellInput, type UserShellResult } from "../core/user-shell.js";
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
@@ -83,6 +84,7 @@ export async function runShellLine(input: {
   readonly config: { readonly cwd: string; readonly sessionDir?: string; readonly roomStoreId?: string };
   readonly env?: NodeJS.ProcessEnv;
   readonly signal: AbortSignal;
+  readonly manager?: BackgroundManager;
 }): Promise<UserShellResult | null> {
   const { shell, ctl, theme } = input;
   const rowWidth = () => Math.max(8, input.columns() - 2);
@@ -102,7 +104,7 @@ export async function runShellLine(input: {
     }
     if (visible.length) ctl.write(visible.join("\n"));
   };
-  ctl.setStatus(tr("Comando shell in esecuzione · Esc o Ctrl+C interrompe", "Shell command running · Esc or Ctrl+C to stop"));
+  ctl.setStatus(tr("Comando shell in esecuzione · Ctrl+B in background · Esc o Ctrl+C interrompe", "Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop"));
   let result: UserShellResult;
   try {
     result = await runUserShell({
@@ -110,6 +112,7 @@ export async function runShellLine(input: {
       cwd: input.config.cwd,
       signal: input.signal,
       ...(input.env ? { env: input.env } : {}),
+      track: { manager: input.manager ?? backgroundManager, sessionId: input.session.id },
       onOutput: (chunk) => {
         const parts = (pending + chunk.replace(/\r\n/g, "\n")).split("\n");
         pending = parts.pop() ?? "";
@@ -121,6 +124,11 @@ export async function runShellLine(input: {
     throw error;
   } finally {
     ctl.setStatus(null);
+  }
+  if (result.backgrounded) {
+    if (pending) emitLines([pending]);
+    ctl.write(theme.dim("  " + tr("⤓ in background [{id}] · /bg per vederlo o fermarlo", "⤓ in background [{id}] · /bg to view or stop it", { id: result.backgrounded })));
+    return result;
   }
   if (row >= 0) ctl.setLogLine?.(row, shellCommandRow(shell.prefix, shell.command, shellOutcome(result) ? "failure" : "success", rowWidth(), theme));
   if (pending) emitLines([pending]);

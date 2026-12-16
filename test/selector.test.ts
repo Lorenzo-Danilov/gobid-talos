@@ -20,8 +20,8 @@ test("commands cover chat and separate header, striped descriptions and footer",
     assert.match(plainText(frame[1]!), /─/);
     assert.match(plainText(frame[3]!), /─/);
     if (rows >= 24) {
-      assert.match(plainText(frame[4]!), /\/voce-0\s+Descrizione 0/);
-      assert.match(plainText(frame[5]!), /\/voce-1\s+Descrizione 1/);
+      assert.match(plainText(frame[4]!), /\/voce-0 \[prima\|dopo\]\s+Descrizione 0/);
+      assert.match(plainText(frame[5]!), /\/voce-1 \[prima\|dopo\]\s+Descrizione 1/);
       assert.match(plainText(frame.at(-3)!), /─/);
     }
     assert.ok(frame.every(line => terminalWidth(line) < 100));

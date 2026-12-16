@@ -6,6 +6,7 @@ import { tr } from "./i18n.js";
 import { BRAND_NAME, paintPermissionMode } from "./status-line.js";
 import { TALOS_WORDMARK, TALOS_WORDMARK_WIDTH } from "./talos-wordmark.js";
 import { contextInks, paintContext } from "./context-palette.js";
+import { chatListRows, sidebarBackRow, type SidebarChats } from "./chat-sidebar.js";
 
 export type SidebarMcpState = "connected" | "failed" | "auth" | "pending" | "disabled";
 export type SidebarSection = "mcp" | "todo";
@@ -22,12 +23,16 @@ export interface SessionSidebarData {
   readonly groups: readonly ActivityGroup[];
   readonly location?: string;
   readonly brand?: { readonly project: string; readonly permissions?: string };
+  readonly chats?: SidebarChats;
 }
 export interface SessionSidebarOptions {
   readonly height?: number;
   readonly fill?: string;
   readonly closed?: ReadonlySet<SidebarSection>;
+  readonly brand?: "welcome";
 }
+
+export const WELCOME_BRAND_NAME = "GOBIDGROUP TALOS";
 
 const PAD = "  ";
 
@@ -212,9 +217,17 @@ function wordmarkRows(brand: NonNullable<SessionSidebarData["brand"]>, width: nu
   return [...TALOS_WORDMARK.map(line => t.accent(line.trimEnd())), "", ...info, ""];
 }
 
-function brandRows(brand: SessionSidebarData["brand"], width: number, t: TuiTheme): string[] {
+function welcomeRows(brand: NonNullable<SessionSidebarData["brand"]>, width: number, t: TuiTheme): string[] {
+  const pad = (cells: number): string => " ".repeat(Math.max(0, Math.floor((width - cells) / 2)));
+  const mark = pad(TALOS_WORDMARK_WIDTH);
+  const rows = wordmarkRows(brand, width, t).slice(TALOS_WORDMARK.length);
+  return [...TALOS_WORDMARK.map(line => mark + t.accent(line.trimEnd())), "",
+    pad(terminalWidth(WELCOME_BRAND_NAME)) + t.accent(WELCOME_BRAND_NAME), ...rows];
+}
+
+function brandRows(brand: SessionSidebarData["brand"], width: number, t: TuiTheme, welcome = false): string[] {
   if (!brand) return [];
-  if (width >= TALOS_WORDMARK_WIDTH) return wordmarkRows(brand, width, t);
+  if (width >= TALOS_WORDMARK_WIDTH) return welcome ? welcomeRows(brand, width, t) : wordmarkRows(brand, width, t);
   const name = t.silver(BRAND_NAME), project = t.muted(" · " + oneLine(brand.project));
   const permission = paintPermissionMode(brand.permissions, t);
   const head = terminalWidth(BRAND_NAME) + 3 <= width ? fitLine(name + project, width) : fitLine(name, width);
@@ -227,14 +240,19 @@ export function sessionSidebarRows(data: SessionSidebarData, width: number, t: T
   const closed = options.closed ?? new Set<SidebarSection>();
   const title = wrapText(oneLine(data.title) || tr("Nuova sessione", "New session"), inner, true).slice(0, 2)
     .map(line => hyperlink("talos-tasks:open", t.bold(t.silver(line))));
-  const body: string[] = [...brandRows(data.brand, inner, t), ...title, ""];
-  for (const section of [contextRows(data, inner, t), mcpRows(data, inner, t, closed), todoRows(data, inner, t, closed)]) {
-    if (section.length) body.push(...section, "");
+  const chats = data.chats;
+  const body: string[] = [...brandRows(data.brand, inner, t, options.brand === "welcome"), ...(chats?.view === "chats" ? [sidebarBackRow(inner, t), ""] : [])];
+  if (chats?.view === "chats") body.push(...chatListRows(chats, inner, t), "");
+  else {
+    body.push(...title, "");
+    for (const section of [contextRows(data, inner, t), mcpRows(data, inner, t, closed), todoRows(data, inner, t, closed)]) {
+      if (section.length) body.push(...section, "");
+    }
   }
   const footer = data.location ? [fitLine(t.muted(data.location.length > inner ? "…" + data.location.slice(-(inner - 1)) : data.location), inner)] : [];
   const height = options.height ?? 0;
   const gap = Math.max(0, height - body.length - footer.length - 1);
-  const rows = [...body, ...Array.from({ length: gap }, () => ""), ...footer, ...(height > body.length + footer.length ? [""] : [])];
+  const rows = [...body, ...Array.from({ length: gap }, () => ""), ...footer, ...(footer.length || height > body.length ? [""] : [])];
   const fill = options.fill;
   return rows.map(row => {
     const fitted = PAD + fitLine(row, inner);

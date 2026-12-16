@@ -3,7 +3,10 @@ import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js"
 import { mcpSidebarState, type SidebarMcpRuntime } from "./session-sidebar-source.js";
 import type { SidebarMcpState } from "./session-sidebar.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
-import { fitLine, oneLine, plainText, terminalWidth } from "./terminal-text.js";
+import { fitLine, oneLine, overlayRow, terminalWidth } from "./terminal-text.js";
+import { dimBackdropRows } from "./modal-backdrop.js";
+import { type PanelPalette } from "./panel-kit.js";
+import { fgRgb } from "./rgb.js";
 
 const RESET = "\x1b[0m";
 export const MCP_OVERVIEW_HREF = "talos-mcp:open";
@@ -45,6 +48,7 @@ export interface McpOverviewOptions {
   readonly close?: () => void;
   readonly backdrop?: readonly string[];
   readonly palette?: () => MemoryPalette;
+  readonly panel?: () => PanelPalette;
 }
 
 type Action = { readonly kind: "manage"; readonly server?: string } | { readonly kind: "close" };
@@ -62,7 +66,7 @@ export class McpOverviewScreen implements TerminalScreen {
   private readonly backdrop: readonly string[];
 
   constructor(private readonly options: McpOverviewOptions) {
-    this.backdrop = (options.backdrop ?? []).map(row => plainText(row));
+    this.backdrop = options.backdrop ?? [];
   }
 
   private get p(): MemoryPalette { return this.options.palette?.() ?? DEFAULT_MEMORY_PALETTE; }
@@ -109,7 +113,8 @@ export class McpOverviewScreen implements TerminalScreen {
 
   render(width: number, height: number): readonly string[] {
     const p = this.p;
-    const rows = Array.from({ length: height }, (_, index) => p.backdrop + fitLine(this.backdrop[index] ?? "", Math.max(1, width - 1)) + RESET);
+    const backdrop = dimBackdropRows(this.backdrop, p.backdrop);
+    const rows = Array.from({ length: height }, (_, index) => fitLine(backdrop[index] ?? "", Math.max(1, width - 1)) + RESET);
     const boxWidth = Math.max(24, Math.min(76, width - 6)), inner = boxWidth - 4;
     const servers = this.options.servers();
     const lines: { content: string; bg: string; fg: string; spans: { key: string; start: number; end: number; action: Action }[] }[] = [];
@@ -129,7 +134,9 @@ export class McpOverviewScreen implements TerminalScreen {
     if (!servers.length) add(p.muted + tr("Nessun server MCP configurato", "No MCP servers configured") + RESET);
     for (const [index, server] of servers.slice(this.offset, this.offset + listRows).entries()) {
       const at = this.offset + index, key = "server:" + at, active = this.focus === at || this.hover === key;
-      const [dot, ink] = DOTS[server.state];
+      const [dot, fixedInk] = DOTS[server.state], tones = this.options.panel?.();
+      const ink = tones ? server.state === "connected" ? fgRgb(tones.success) : server.state === "failed" ? fgRgb(tones.error)
+        : server.state === "disabled" ? "" : fgRgb(tones.warning) : fixedInk;
       const right = (server.state === "connected" ? "" : mcpStateLabel(server.state) + (server.tools ? " · " : ""))
         + (server.tools ? tr("{count} strumenti", "{count} tools", { count: server.tools }) : "");
       const name = fitLine(server.name, Math.max(4, Math.floor(inner * 0.45)));
@@ -157,7 +164,7 @@ export class McpOverviewScreen implements TerminalScreen {
       if (y >= height) break;
       const fitted = fitLine(line.content, inner);
       const body = line.bg + line.fg + "  " + fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg) + line.bg + line.fg + " ".repeat(Math.max(0, inner - terminalWidth(fitted))) + "  " + RESET;
-      rows[y] = p.backdrop + " ".repeat(left) + RESET + body;
+      rows[y] = overlayRow(backdrop[y] ?? "", left, body, boxWidth, width, p.backdrop);
       for (const span of line.spans) this.regions.push({ key: span.key, row: y, start: left + 2 + span.start, end: left + 2 + span.end, action: span.action });
     }
     return rows;

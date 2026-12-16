@@ -12,7 +12,7 @@ export function setSessionPermissionRules(session: object, rules: PermissionRule
   sessionRules.set(session, Object.freeze({ allow: Object.freeze([...normalized.allow]), ask: Object.freeze([...normalized.ask]), deny: Object.freeze([...normalized.deny]) }));
 }
 export type RuleDecision = "allow" | "ask" | "deny" | "none";
-const aliases: Readonly<Record<string, string>> = { Bash: "bash", Read: "read_file", Write: "write_file", Edit: "edit_file", Grep: "grep", Glob: "glob", Agent: "agent", WebFetch: "web_fetch", Skill: "skill_invoke", Monitor: "monitor" };
+const aliases: Readonly<Record<string, string>> = { Bash: "bash", Read: "read_file", Write: "write_file", Edit: "edit_file", Grep: "grep", Glob: "glob", Agent: "agent", WebFetch: "web_fetch", WebSearch: "web_search", Skill: "skill_invoke", Monitor: "monitor" };
 const parseRule = (rule: string) => /^([A-Za-z_*][\w*:.-]*)(?:\(([^\r\n]*)\))?$/.exec(rule);
 
 export function permissionGlob(pattern: string, text: string, path = false): boolean {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryStore } from "../src/gobidgroup/memory-store.js";
@@ -95,4 +95,21 @@ test("prewarm: can be disabled and stops when aborted", async () => {
   assert.equal(done, 4);
   stop2();
   clearMemorySearchViews();
+});
+
+test("the prewarm leaves the event loop free at least as long as each slice keeps it busy", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-prewarm-duty-"));
+  try {
+    for (let s = 0; s < 6; s++) {
+      mkdirSync(join(dir, `s-duty${s}`), { recursive: true });
+      writeFileSync(join(dir, `s-duty${s}.jsonl`), Array.from({ length: 4000 }, (_, i) => JSON.stringify({ id: `n${i}`, message: { role: "user", content: [{ type: "text", text: `riga ${i} con parole da indicizzare `.repeat(4) }] } })).join("\n") + "\n");
+    }
+    let ticks = 0;
+    const probe = setInterval(() => { ticks++; }, 1);
+    const started = performance.now();
+    await prewarmPromptMemories({ sessionDir: dir, sessionId: "s-duty0" }, new AbortController().signal, { logBytes: 16 << 10, memoryRows: 20, sessionBytes: 16 << 10 });
+    clearInterval(probe);
+    const elapsed = performance.now() - started;
+    assert.ok(ticks >= elapsed / 20, `timers ran ${ticks} times in ${Math.round(elapsed)} ms`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

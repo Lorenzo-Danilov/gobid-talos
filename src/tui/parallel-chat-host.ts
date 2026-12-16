@@ -1,0 +1,165 @@
+import { randomUUID } from "node:crypto";
+import { bootstrap, type Harness } from "../core/bootstrap.js";
+import { runTurn } from "../core/agent.js";
+import { listSessions, type Session, type SessionSummary } from "../core/session.js";
+import type { AgentDeps } from "../core/agent.js";
+import type { ConfirmOrigin } from "../core/types.js";
+import type { AgentSessions } from "./agent-sessions.js";
+import type { SidebarChats } from "./chat-sidebar.js";
+import { ParallelChats, chatIdFor, isChatId, type ChatEngine, type ParallelChat } from "./parallel-chats.js";
+
+export interface ParallelChatHostOptions {
+  readonly main: () => Harness;
+  readonly sessions: () => AgentSessions;
+  readonly activeId: () => string;
+  readonly mainState: () => { readonly running: boolean; readonly preview: string };
+  readonly confirm: (chat: ParallelChat, action: string, detail: string, signal: AbortSignal, origin?: ConfirmOrigin) => Promise<boolean>;
+  readonly turnDeps?: (deps: AgentDeps) => AgentDeps;
+  readonly refresh: () => void;
+  readonly factory?: typeof bootstrap;
+  readonly runTurn?: typeof runTurn;
+  readonly listSaved?: (sessionDir: string) => readonly SessionSummary[];
+  readonly now?: () => number;
+  readonly replay?: (session: Session, width: number) => string;
+}
+
+const SAVED_TTL_MS = 5000;
+
+export class ParallelChatHost {
+  readonly chats: ParallelChats;
+  private saved?: { at: number; dir: string; list: readonly SessionSummary[] };
+  private permissionChain: Promise<unknown> = Promise.resolve();
+  private harnesses = new Map<string, Harness>();
+
+  constructor(private readonly o: ParallelChatHostOptions) {
+    this.chats = new ParallelChats({
+      open: sessionId => this.engine(sessionId),
+      confirm: (chat, action, detail, signal, origin) => this.serialConfirm(chat, action, detail, signal, origin),
+      onEvent: (chat, event) => {
+        this.ensure(chat);
+        this.o.sessions().record(event, this.now(), chat.id);
+      },
+      onChange: () => this.changed(),
+      ...(o.now ? { now: o.now } : {}),
+    });
+  }
+
+  private now(): number {
+    return this.o.now?.() ?? Date.now();
+  }
+
+  private async engine(sessionId?: string): Promise<ChatEngine> {
+    const main = this.o.main();
+    const env = { ...main.env, TALOS_DEFAULT_TRUST: main.projectTrusted ? "trust" : "deny" };
+    const harness = await (this.o.factory ?? bootstrap)({
+      clientMode: "tui", cwd: main.config.cwd, fsRoots: main.fsRoots, model: main.config.model, env,
+      ...(sessionId ? { sessionId } : {}),
+    });
+    const id = chatIdFor(harness.session.id);
+    this.harnesses = new Map(this.harnesses).set(id, harness);
+    this.showHistory(id, harness.session);
+    return {
+      sessionId: harness.session.id,
+      title: () => harness.session.name,
+      run: async (input, sink, signal, confirm) => {
+        harness.config = { ...harness.config, permMode: main.config.permMode };
+        if (harness.config.model !== main.config.model) harness.setModel(main.config.model);
+        const deps: AgentDeps = { ...harness.deps(confirm), inputMessage: { id: randomUUID() } };
+        await (this.o.runTurn ?? runTurn)(this.o.turnDeps ? this.o.turnDeps(deps) : deps, input, sink, signal);
+      },
+      dispose: () => { const next = new Map(this.harnesses); next.delete(id); this.harnesses = next; harness.dispose?.(); },
+    };
+  }
+
+  private serialConfirm(chat: ParallelChat, action: string, detail: string, signal: AbortSignal, origin?: ConfirmOrigin): Promise<boolean> {
+    const answer = this.permissionChain.then(() => signal.aborted ? false : this.o.confirm(chat, action, detail, signal, origin));
+    this.permissionChain = answer.catch(() => false);
+    return answer;
+  }
+
+  private ensure(chat: ParallelChat): void {
+    const sessions = this.o.sessions(), current = sessions.get(chat.id);
+    if (!current || current.actor !== chat.title && chat.title) sessions.openChat(chat.id, chat.title);
+  }
+
+  private changed(): void {
+    const sessions = this.o.sessions(), active = this.o.activeId();
+    for (const chat of this.chats.list()) {
+      this.ensure(chat);
+      if (chat.state !== "running" && chat.state !== "waiting" && sessions.get(chat.id)?.running) sessions.settleChat(chat.id, this.now());
+      if (chat.state === "done" && chat.id === active) this.chats.markSeen(chat.id);
+    }
+    this.o.refresh();
+  }
+
+  async create(): Promise<ParallelChat> {
+    const chat = await this.chats.open();
+    this.ensure(chat);
+    this.saved = undefined;
+    return chat;
+  }
+
+  async resume(sessionId: string): Promise<ParallelChat | "main"> {
+    if (sessionId === this.o.main().session.id) return "main";
+    const chat = await this.chats.open(sessionId);
+    this.ensure(chat);
+    this.saved = undefined;
+    return chat;
+  }
+
+  harnessFor(id: string): Harness | undefined {
+    return this.harnesses.get(id);
+  }
+
+  private showHistory(id: string, session: Session): void {
+    const replay = this.o.replay;
+    if (!replay || !session.head) return;
+    const chain = [...session.nodeChain()];
+    const frozen = Object.create(session, { nodeChain: { value: () => chain } }) as Session;
+    this.o.sessions().conversations.prelude(id, width => replay(frozen, width));
+  }
+
+  viewed(id: string): void {
+    if (isChatId(id)) this.chats.markSeen(id);
+  }
+
+  ids(): readonly string[] {
+    return ["main", ...this.chats.list().map(chat => chat.id)];
+  }
+
+  close(id: string): boolean {
+    const closed = this.chats.close(id);
+    if (closed) { this.saved = undefined; this.o.sessions().delete(id); }
+    return closed;
+  }
+
+  dispose(): void {
+    this.chats.closeAll();
+  }
+
+  private savedSessions(): readonly SessionSummary[] {
+    const dir = this.o.main().config.sessionDir, now = this.now();
+    if (!this.saved || this.saved.dir !== dir || now - this.saved.at > SAVED_TTL_MS) {
+      let list: readonly SessionSummary[] = [];
+      try { list = (this.o.listSaved ?? listSessions)(dir); } catch { }
+      this.saved = { at: now, dir, list };
+    }
+    return this.saved.list;
+  }
+
+  sidebar(): Omit<SidebarChats, "view"> {
+    const main = this.o.main(), active = this.o.activeId(), state = this.o.mainState();
+    const busyElsewhere = new Set((main.workspaceSession?.peers() ?? []).map(peer => peer.sessionId));
+    const open = this.chats.list();
+    const openIds = new Set([main.session.id, ...open.map(chat => chat.sessionId)]);
+    return {
+      now: this.now(),
+      open: [
+        { id: "main", title: main.session.name ?? "", state: state.running ? "running" : "idle", preview: state.preview, active: active === "main", main: true },
+        ...open.map(chat => ({ id: chat.id, title: chat.title, state: chat.state, preview: chat.preview, active: active === chat.id })),
+      ],
+      saved: this.savedSessions().filter(item => !openIds.has(item.id) && !busyElsewhere.has(item.id) && item.messages > 0)
+        .map(item => ({ id: item.id, title: item.name ?? item.preview, updatedAt: item.updatedAt })),
+    };
+  }
+}

@@ -18,6 +18,7 @@ import { loadedSkill, skillPreview } from "./skill-transcript.js";
 import { fitLine, terminalWidth } from "./terminal-text.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
 import { readableToolSummary } from "./readable-tool-presentation.js";
+import { userAnswerHref, userAnswerRows, userAnswerText } from "./user-answer-card.js";
 import { peerMessageCard, peerMessageFromText } from "./peer-message-card.js";
 
 export function sessionConversation(session: Session): readonly Message[] {
@@ -187,6 +188,9 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
           resultBlocks.push(mcpOutput(part.output, part.isError, theme, columns).join("\n") + "\n");
         } else if (call?.name === "bash" && commandSource(call) !== undefined) {
           resultBlocks.push(commandOutput(part.output, theme, columns, Boolean(part.isError)).join("\n") + "\n");
+        } else if (call && userAnswerText(call, part)) {
+          const answer = userAnswerText(call, part)!;
+          resultBlocks.push(userAnswerRows(answer, userAnswerHref(part.callId, call.input["question"], answer), columns, theme).join("\n") + "\n");
         } else {
           const summary = pollId!==undefined ? backgroundResultSummary(part.output, columns) : liveResultSummary(userQuestionOutput(call, part), call?.name === "resolve" ? tr("Strumenti pronti", "Tools ready") : part.isError ? null : readableToolSummary(call, part.output), columns);
           resultBlocks.push(fitLine(theme.dark(" └ ") + (part.isError ? theme.red("× ") : "")

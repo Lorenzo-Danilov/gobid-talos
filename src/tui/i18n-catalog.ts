@@ -9,6 +9,12 @@ import { ACTIVITY_TRANSLATIONS } from "./i18n-activity-catalog.js";
 import { CONNECTION_TRANSLATIONS } from "./i18n-connections-catalog.js";
 import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
 import { WORKFLOW_TRANSLATIONS } from "./i18n-workflow-catalog.js";
+import { NOTIFICATION_TRANSLATIONS } from "./i18n-notifications-catalog.js";
+import { THEME_PICKER_TRANSLATIONS } from "./i18n-theme-picker-catalog.js";
+import { PANEL_KIT_TRANSLATIONS } from "./i18n-panel-kit-catalog.js";
+import { SKILL_IMPORT_TRANSLATIONS } from "./i18n-skill-import-catalog.js";
+import { PARALLEL_CHATS_TRANSLATIONS } from "./i18n-parallel-chats-catalog.js";
+import { LIVE_TRANSLATIONS } from "./i18n-live-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...SETUP_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,
@@ -21,6 +27,12 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...CONTEXT_TRANSLATIONS,
   ...RUNTIME_TRANSLATIONS,
   ...WORKFLOW_TRANSLATIONS,
+  ...NOTIFICATION_TRANSLATIONS,
+  ...THEME_PICKER_TRANSLATIONS,
+  ...PANEL_KIT_TRANSLATIONS,
+  ...SKILL_IMPORT_TRANSLATIONS,
+  ...PARALLEL_CHATS_TRANSLATIONS,
+  ...LIVE_TRANSLATIONS,
   ["Browse MCP servers, tools and parameters", "Explora servidores MCP, herramientas y parámetros", "MCP-Server, Werkzeuge und Parameter durchsuchen"],
   ["Registered tools; connection not verified", "Herramientas registradas; conexión no verificada", "Registrierte Werkzeuge; Verbindung nicht geprüft"],
   ["Available on demand", "Disponible bajo demanda", "Bei Bedarf verfügbar"],
@@ -665,6 +677,8 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
     ["You've hit your session limit · resets {time}\nContinuing automatically at {clock} · esc to cancel", "Has alcanzado el límite de la sesión · se restablece {time}\nContinúo automáticamente a las {clock} · esc para cancelar", "Sitzungslimit erreicht · wird zurückgesetzt {time}\nAutomatische Fortsetzung um {clock} · Esc zum Abbrechen"],
     ["  ! shell mode · Enter runs in the session folder", "  ! modo shell · Intro ejecuta en la carpeta de la sesión", "  ! Shell-Modus · Enter führt im Sitzungsordner aus"],
     ["Shell command running · Esc or Ctrl+C to stop", "Comando de shell en ejecución · Esc o Ctrl+C para detener", "Shell-Befehl läuft · Esc oder Strg+C zum Stoppen"],
+    ["Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop", "Comando de shell en ejecución · Ctrl+B a segundo plano · Esc o Ctrl+C para detener", "Shell-Befehl läuft · Strg+B in den Hintergrund · Esc oder Strg+C zum Stoppen"],
+    ["⤓ in background [{id}] · /bg to view or stop it", "⤓ en segundo plano [{id}] · /bg para verlo o detenerlo", "⤓ im Hintergrund [{id}] · /bg zum Anzeigen oder Stoppen"],
     ["… {count} more lines (saved in the session)", "… {count} líneas más (guardadas en la sesión)", "… {count} weitere Zeilen (in der Sitzung gespeichert)"],
     ["Conversation compacted", "Conversación compactada", "Unterhaltung komprimiert"],
     ["Auto-compact", "Compactación automática", "Automatische Komprimierung"],

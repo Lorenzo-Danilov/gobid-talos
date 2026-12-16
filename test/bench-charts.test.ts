@@ -1,8 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-// @ts-expect-error script JavaScript senza dichiarazioni di tipo
 import { barChart, renderCharts } from "../scripts/bench-charts.mjs";
-// @ts-expect-error script JavaScript senza dichiarazioni di tipo
 import { README_TEXT, chartLabels, renderReadme } from "../scripts/bench-readme.mjs";
 
 const labels = { ...chartLabels(README_TEXT["README.md"]), locale: "en-US", turns: "turns", realistic: "realistic", native: "native", clientOnly: "client only",

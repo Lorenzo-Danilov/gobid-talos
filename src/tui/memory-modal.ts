@@ -1,7 +1,8 @@
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { listMemories, readMemory, type MemoryEntry } from "../core/project-memory.js";
 import { tr } from "./i18n.js";
-import { fitLine, oneLine, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
+import { fitLine, oneLine, overlayRow, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
+import { dimBackdropRows } from "./modal-backdrop.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 
 export interface MemoryView {
@@ -87,7 +88,7 @@ export class MemoryModalScreen implements TerminalScreen {
   constructor(private readonly options: MemoryModalOptions) {
     const fresh = options.library?.read(options.start.name);
     this.current = fresh ? { ...fresh, title: options.start.title || fresh.title } : options.start;
-    this.backdrop = (options.backdrop ?? []).map(row => plainText(row));
+    this.backdrop = options.backdrop ?? [];
   }
 
   get memory(): MemoryView { return this.current; }
@@ -209,7 +210,8 @@ export class MemoryModalScreen implements TerminalScreen {
   }
 
   render(width: number, height: number): readonly string[] {
-    const rows = Array.from({ length: height }, (_, index) => this.p.backdrop + fitLine(this.backdrop[index] ?? "", Math.max(1, width - 1)) + RESET);
+    const backdrop = dimBackdropRows(this.backdrop, this.p.backdrop);
+    const rows = Array.from({ length: height }, (_, index) => fitLine(backdrop[index] ?? "", Math.max(1, width - 1)) + RESET);
     const boxWidth = Math.min(width, Math.max(24, Math.min(110, width - 4)));
     const inner = Math.max(10, boxWidth - 6);
     const list = this.memories();
@@ -292,7 +294,7 @@ export class MemoryModalScreen implements TerminalScreen {
     shown.forEach((line, index) => {
       const fitted = fitLine(line.content, inner);
       const filled = fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg);
-      rows[top + index] = " ".repeat(left) + line.bg + line.fg + "   " + filled + line.bg + " ".repeat(Math.max(0, inner - terminalWidth(fitted)) + boxWidth - inner - 3) + RESET;
+      rows[top + index] = overlayRow(backdrop[top + index] ?? "", left, line.bg + line.fg + "   " + filled + line.bg + " ".repeat(Math.max(0, inner - terminalWidth(fitted)) + boxWidth - inner - 3) + RESET, boxWidth, width, this.p.backdrop);
       for (const span of line.spans) this.regions.push({ ...span, row: top + index, start: left + 3 + span.start, end: left + 3 + span.end });
     });
     return rows;

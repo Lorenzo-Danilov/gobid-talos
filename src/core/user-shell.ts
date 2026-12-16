@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { terminateChildProcess } from "./background.js";
+import { terminateChildProcess, type BackgroundManager } from "./background.js";
 import { redactToolResult } from "./secrets.js";
 import type { Session } from "./session.js";
 import type { AgentEvent, ContentPart, ToolContext } from "./types.js";
@@ -41,6 +41,7 @@ export interface UserShellResult {
   readonly aborted: boolean;
   readonly error?: string;
   readonly durationMs: number;
+  readonly backgrounded?: string;
 }
 
 export interface UserShellOptions {
@@ -50,6 +51,7 @@ export interface UserShellOptions {
   readonly timeoutMs?: number;
   readonly env?: NodeJS.ProcessEnv;
   readonly onOutput?: (chunk: string, stream: "stdout" | "stderr") => void;
+  readonly track?: { readonly manager: BackgroundManager; readonly sessionId?: string };
 }
 
 export function userShellTimeout(env: NodeJS.ProcessEnv = process.env): number {
@@ -109,23 +111,51 @@ export function runUserShell(options: UserShellOptions): Promise<UserShellResult
       terminateChildProcess(child);
     };
     const onAbort = (): void => { aborted = true; kill(); };
-    const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
+    const timer = setTimeout(() => {
+      if (options.track) { options.track.manager.requestTaskBackground(task!.id); return; }
+      timedOut = true; kill();
+    }, timeoutMs);
     options.signal.addEventListener("abort", onAbort, { once: true });
+
+    const track = options.track;
+    const task = track ? track.manager.createTask(options.command, { cwd: options.cwd, sessionId: track.sessionId,
+      description: "comando dell'utente (modalità shell)" }) : undefined;
+    let detachedId: string | undefined;
+    const toBackground = (): void => {
+      if (settled || !task || !track) return;
+      detachedId = task.id;
+      track.manager.markDetached(task.id, 0);
+      finish({ backgrounded: task.id });
+    };
+    if (task && track) {
+      track.manager.setChild(task.id, child, group);
+      track.manager.setForeground({ taskId: task.id, ...(track.sessionId ? { sessionId: track.sessionId } : {}), background: toBackground });
+    }
+    const ended = (code: number | null): void => {
+      if (!task || !track) return;
+      track.manager.clearForeground(task.id);
+      if (task.status === "running") track.manager.finishTask(task.id, aborted ? "killed" : code === 0 ? "done" : "failed", code ?? undefined,
+        aborted ? "user" : undefined);
+    };
 
     child.stdout?.setEncoding("utf8");
     child.stderr?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => {
+      if (task) track!.manager.appendOutput(task.id, chunk);
+      if (detachedId) return;
       if (stdout.length < MAX_CAPTURE * 2) stdout += chunk;
       options.onOutput?.(chunk, "stdout");
     });
     child.stderr?.on("data", (chunk: string) => {
+      if (task) track!.manager.appendOutput(task.id, chunk);
+      if (detachedId) return;
       if (stderr.length < MAX_CAPTURE * 2) stderr += chunk;
       options.onOutput?.(chunk, "stderr");
     });
-    child.on("error", (err) => finish({ error: err.message }));
-    child.on("close", (code) => finish({ exitCode: code, timedOut, aborted }));
+    child.on("error", (err) => { ended(null); finish({ error: err.message }); });
+    child.on("close", (code) => { ended(code); finish({ exitCode: code, timedOut, aborted }); });
     child.on("exit", (code) => {
-      grace = setTimeout(() => finish({ exitCode: code, timedOut, aborted }), 500);
+      grace = setTimeout(() => { ended(code); finish({ exitCode: code, timedOut, aborted }); }, 500);
     });
   });
 }

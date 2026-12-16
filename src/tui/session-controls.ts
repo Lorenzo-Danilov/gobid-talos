@@ -9,6 +9,18 @@ import { tr } from "./i18n.js";
 import { fitLine } from "./terminal-text.js";
 import { ContextMeter } from "./context-meter.js";
 
+export interface ChatControls {
+  send(id: string, input: string | readonly ContentPart[]): { ok: boolean; error?: string };
+  stop(id: string): { ok: boolean; error?: string };
+  close(id: string): boolean;
+}
+
+let chatControls: ChatControls | undefined;
+
+export function bindChatControls(controls: ChatControls | undefined): void {
+  chatControls = controls;
+}
+
 const meters = new WeakMap<object, { meter: ContextMeter; observed?: AgentSession["context"] }>();
 
 export function workerFooter(session: AgentSession, width: number, theme: TuiTheme,
@@ -38,11 +50,13 @@ export function workerFooter(session: AgentSession, width: number, theme: TuiThe
 
 export function deleteWorker(session: AgentSession): { ok: boolean; error?: string } {
   if (session.id === "main") return { ok: false, error: tr("La sessione principale non si elimina", "Cannot delete the main session") };
-  if (session.kingdomId) kingdomLive.release(session.kingdomId, session.actor);
+  if (session.chat) chatControls?.close(session.id);
+  else if (session.kingdomId) kingdomLive.release(session.kingdomId, session.actor);
   return { ok: true };
 }
 
 export function stopWorker(session: AgentSession): { ok: boolean; error?: string } {
+  if (session.chat) return chatControls?.stop(session.id) ?? { ok: false, error: tr("Chat non attiva", "Chat inactive") };
   if (!session.kingdomId) return { ok: false, error: tr("Collaboratore non attivo", "Worker inactive") };
   return kingdomLive.stop(session.kingdomId, session.actor);
 }
@@ -56,6 +70,11 @@ export function wakeWorker(session: AgentSession): { ok: boolean; error?: string
 }
 
 export function sendWorker(session: AgentSession, text: string, parts: readonly ContentPart[], immediate: boolean): { ok: boolean; error?: string } {
+  if (session.chat) {
+    if (!chatControls) return { ok: false, error: tr("Chat non attiva", "Chat inactive") };
+    if (text.trimStart().startsWith("/")) return { ok: false, error: tr("Comando non disponibile per questa sessione", "Command unavailable for this session") };
+    return chatControls.send(session.id, parts.length ? [{ type: "text", text }, ...parts] : text);
+  }
   if (!session.kingdomId) return { ok: false, error: tr("Collaboratore non attivo", "Worker inactive") };
   const compact = /^\/compact(?:\s+([\s\S]*))?\s*$/.exec(text.trim());
   if (compact) return kingdomLive.compact(session.kingdomId, session.actor, compact[1]);

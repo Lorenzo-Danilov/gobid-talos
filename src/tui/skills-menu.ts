@@ -5,21 +5,33 @@ import { selectOption } from "./selector.js";
 import { tr } from "./i18n.js";
 import { plainText } from "./terminal-text.js";
 
+const IMPORT_KEY = "\u0000import";
+
 export async function showSkillsMenu(opts: { skills: readonly Skill[]; commandsEnabled: boolean; title: string;
-  ctl: InputControl; theme: TuiTheme; terminalColumns(): number; signal: AbortSignal }): Promise<string | null> {
+  ctl: InputControl; theme: TuiTheme; terminalColumns(): number; signal: AbortSignal;
+  onImport?: () => Promise<readonly Skill[] | null> }): Promise<string | null> {
   const common = { ctl: opts.ctl, theme: opts.theme, terminalColumns: opts.terminalColumns, signal: opts.signal,
     commandList: true, fullHeight: true, wide: true, striped: true, labelRatio: .3 };
-  const options = [...opts.skills].sort((a, b) => a.name.localeCompare(b.name)).map(skill => ({
+  const listOf = (skills: readonly Skill[]) => [...skills].sort((a, b) => a.name.localeCompare(b.name)).map(skill => ({
     key: skill.name, label: skill.name, detail: skill.description, group: skill.path,
-    hint: opts.commandsEnabled && skill.userInvocable !== false ? `/skill:${skill.name}` : tr("Comandi disabilitati", "Commands disabled"), value: skill,
+    hint: opts.commandsEnabled && skill.userInvocable !== false ? `/skill:${skill.name}` : tr("Comandi disabilitati", "Commands disabled"), value: skill as Skill | null,
   }));
+  const importEntry = { key: IMPORT_KEY, label: tr("[ Importa skill ]", "[ Import skills ]"), detail: "Claude Code · Codex · Cursor · OpenCode · " + tr("file / cartella", "file / folder"),
+    value: null as Skill | null, alwaysVisible: true, tone: "action" as const };
+  let options = listOf(opts.skills);
   let lastKey: string | undefined, lastQuery = "";
   while (!opts.signal.aborted) {
     const selected = await selectOption({ ...common, title: opts.title, filterable: true,
-      searchPlaceholder: tr("Cerca una skill", "Search skills"), options,
+      searchPlaceholder: tr("Cerca una skill", "Search skills"), options: opts.onImport ? [importEntry, ...options] : options,
       initialQuery: lastQuery, onQueryChange: query => { lastQuery = query; },
       ...(lastKey !== undefined ? { initialKey: lastKey } : {}) });
     if (!selected) return null;
+    if (!selected.value) {
+      lastKey = IMPORT_KEY;
+      const reloaded = await opts.onImport?.();
+      if (reloaded) options = listOf(reloaded);
+      continue;
+    }
     const skill = selected.value;
     lastKey = skill.name;
     while (!opts.signal.aborted) {

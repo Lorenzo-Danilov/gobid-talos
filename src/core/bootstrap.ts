@@ -10,6 +10,7 @@ import { resolvePromptCommand } from "../mcp/prompt-commands.js";
 import { pluginScopeEnvironment } from "../plugins/scopes.js";
 import { registerPluginEvalTools } from "../tools/plugin-evals.js";
 import { registerModServices } from "../tools/mod-services.js";
+import { registerWebSearch } from "../web-access/web-search-tool.js";
 import { registerCoreConfiguration } from "./configuration-rows.js";
 import { readPlainSettings } from "./settings-view.js";
 import { registerWorkflowTools } from "../tools/workflows.js";
@@ -269,6 +270,7 @@ export async function bootstrap(opts: {
   tools.register(monitorTool, true);
   registerMcpTools(tools, env, mcp, plugins.mcp);
   registerModServices(tools, () => providers, () => config);
+  registerWebSearch(tools, () => providers, () => config);
   registerAutomationTools(tools, env);
   registerPluginEvalTools(tools, env, (model?: string) => { const resolved = providers.resolve(model ?? config.model); if (!resolved) throw new Error("Modello eval non disponibile"); return { provider: resolved.provider, config: { ...config, model: resolved.modelId } }; });
   registerWorkflowTools(tools, env, projectTrusted, modelCompleter(providers, () => config));

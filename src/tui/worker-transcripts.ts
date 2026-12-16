@@ -29,6 +29,7 @@ interface Rendered {
 export class WorkerTranscripts {
   private readonly events = new Map<string, TranscriptStore<AgentEvent>>();
   private readonly rendered = new Map<string, Rendered>();
+  private readonly preludes = new Map<string, (width: number) => string>();
   private factory?: WorkerSinkFactory;
   private revision?: () => unknown;
   private renderedRevision?: unknown;
@@ -45,7 +46,12 @@ export class WorkerTranscripts {
     for (const events of this.events.values()) events.clear();
     this.events.clear();
   }
+  prelude(id: string, render: ((width: number) => string) | undefined): void {
+    if (render) this.preludes.set(id, render); else this.preludes.delete(id);
+    this.rendered.get(id)?.rows.clear(); this.rendered.delete(id);
+  }
   delete(id: string): void {
+    this.preludes.delete(id);
     this.events.get(id)?.clear(); this.events.delete(id);
     this.rendered.get(id)?.rows.clear(); this.rendered.delete(id);
   }
@@ -74,11 +80,15 @@ export class WorkerTranscripts {
         setLogLine: (index, text) => rows.set(index, text),
         getLogLine: index => rows.get(index),
       }, width);
+      const prelude = this.preludes.get(id)?.(width) ?? "";
+      if (prelude) for (const line of prelude.replace(/\n+$/, "").split("\n")) rows.push(line);
       view = { width, rows, sink, consumed: 0, preview: [], layout: { length: 0, slice: () => [] } };
+      view.consumed = -1;
     }
     if (view.consumed !== (events?.length ?? 0)) {
-      for (const event of events!.from(view.consumed)) view.sink(event);
-      view.consumed = events!.length;
+      view.consumed = Math.max(0, view.consumed);
+      if (events) for (const event of events.from(view.consumed)) view.sink(event);
+      view.consumed = events?.length ?? 0;
       const preview = view.sink.preview?.() ?? "";
       view.preview = preview ? preview.replace(/\n+$/, "").split("\n") : [];
       const { rows } = view, pending = view.preview;

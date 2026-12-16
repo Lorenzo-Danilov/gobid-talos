@@ -10,6 +10,7 @@ import { selectOption, type SelectOption } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { panelPalette } from "../src/tui/panel-kit.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
 const options = Array.from({ length: 30 }, (_, value) => ({ key: String(value), value, label: `Session ${value}`, detail: `Preview-${value}`, age: "2h ago" }));
@@ -24,7 +25,7 @@ test("resume uses a separate filter bar, alternate rows and a white selection wi
       sessionControls: controls, query: "", theme });
     assert.equal(frame.length, rows - 1);
     assert.ok(frame.every(line => terminalWidth(line) < columns));
-    assert.match(frame.join(""), /48;2;255;255;255m/);
+    assert.ok(frame.join("").includes(`48;2;${panelPalette(GOBIDGROUP_DARK).focus.join(";")}m`), "the selection uses the theme focus colour");
     if (columns >= 100) assert.match(plainText(frame.join("\n")), /2h ago\s+Session 20/);
     const layout = sessionPickerLayout(rows, 100, comfy);
     assert.match(plainText(frame[layout.headerRows - 1]!), /─/);

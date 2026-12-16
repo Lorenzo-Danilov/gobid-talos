@@ -8,6 +8,7 @@ import { openRouterApiKey } from "../providers/openrouter-auth.js";
 import { tr } from "./i18n.js";
 import { emptyUsageHistory, readUsageHistory } from "./usage-history.js";
 import { usageOverviewBlocks } from "./usage-overview.js";
+import { bandRow, hintRow, ruleRow, themePanel } from "./panel-kit.js";
 
 export interface RouterWallet {
   readonly key?: Readonly<Record<string, unknown>>;
@@ -128,7 +129,7 @@ export class UsageScreen implements TerminalScreen {
     const bodyHeight = Math.max(0, height - 8);
     this.maxOffset = Math.max(0, rows.length - bodyHeight);
     this.offset = Math.min(this.offset, this.maxOffset);
-    const divider = "  " + t.dark("─".repeat(w));
+    const palette = themePanel(t), divider = "  " + ruleRow(palette, w);
     const body = Array.from({ length: bodyHeight }, (_, index) => {
       const row = rows[this.offset + index];
       return row === undefined ? "" : "  " + fitLine(row, w);
@@ -139,10 +140,10 @@ export class UsageScreen implements TerminalScreen {
       const label = " " + title + " ";
       this.tabHits.push({ start: position, end: position + terminalWidth(label) });
       position += terminalWidth(label) + 1;
-      return reviewButton(label, this.section === index, this.hoveredTab === index);
+      return reviewButton(label, this.section === index, this.hoveredTab === index, themePanel(this.options.theme));
     }).join(" ");
     return [
-      "  " + fitLine(t.accent("/usage") + t.dim(" · " + oneLine(this.options.name)), w),
+      "  " + bandRow(palette, w, "/usage", oneLine(this.options.name)),
       divider,
       "  " + fitLine(tabs, w),
       "  " + fitLine(this.query ? t.silver("/ " + this.query + "▏") : t.dim(tr("/ Cerca nella sezione", "/ Search this section")), w),
@@ -150,7 +151,7 @@ export class UsageScreen implements TerminalScreen {
       ...body,
       divider,
       "  " + t.dim(fitLine(titles[this.section] + ` · ${filtered.length}/${blocks.length} · ${rows.length ? this.offset + 1 : 0}–${Math.min(rows.length, this.offset + bodyHeight)}/${rows.length}`, w)),
-      "  " + t.dim(fitLine(tr("Tab / ←→ sezioni · ↑↓ scorri · F5 aggiorna · Esc chiudi", "Tab / ←→ sections · ↑↓ scroll · F5 refresh · Esc close"), w)),
+      "  " + hintRow(palette, w, tr("Tab / ←→ sezioni · ↑↓ scorri · F5 aggiorna · Esc chiudi", "Tab / ←→ sections · ↑↓ scroll · F5 refresh · Esc close")),
     ].slice(0, height);
   }
 }

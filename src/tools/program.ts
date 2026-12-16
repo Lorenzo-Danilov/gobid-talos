@@ -70,8 +70,6 @@ function callTool(name, args, structured = false) {
   });
 }
 
-// Qualsiasi proprieta' e' una funzione-tool: tools.read_file({...}),
-// tools["nome-con-trattini"]({...}). "then" escluso per non sembrare thenable.
 const tools = new Proxy({}, {
   get(_t, prop) {
     if (typeof prop !== "string" || prop === "then" || prop === "toJSON") return undefined;
@@ -81,10 +79,6 @@ const tools = new Proxy({}, {
   },
 });
 
-// Scorciatoie stile Code Mode. $ come template tag: i valori interpolati vengono
-// quotati per la shell; await restituisce {stdout, stderr, exitCode} e lancia
-// se il comando fallisce, salvo .nothrow(); .text(), .lines() e .json() danno
-// direttamente lo stdout. edit(path, vecchio, nuovo) e' edit_file.
 function shellQuote(value) {
   const text = String(value);
   return /^[A-Za-z0-9_\\/.:=@%+,-]+$/.test(text) ? text : "'" + text.replace(/'/g, "'\\\\''") + "'";
@@ -149,9 +143,6 @@ async function execute(msg) {
   return executionScope.run(scope, async () => {
     const AsyncFunction = (async () => {}).constructor;
     try {
-      // require/process oscurati: e' un invito a passare dai tool (che portano i
-      // permessi), non un confine di sicurezza — il confine e' la conferma utente.
-      // Globali e non parametri: un programma che dichiara const edit resta valido.
       globalThis.$ = $;
       globalThis.edit = edit;
       const fn = new AsyncFunction("tools", "state", "console", "require", "process", msg.code);
@@ -168,8 +159,6 @@ async function execute(msg) {
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
   buf += chunk;
-  // Una riga grande arriva in molti chunk: si cerca il newline solo nella parte nuova
-  // e il buffer si taglia una volta per chunk, non una volta per riga.
   let idx, start = 0;
   while ((idx = buf.indexOf("\\n", Math.max(start, scanned))) >= 0) {
     const line = buf.slice(start, idx);
@@ -190,7 +179,6 @@ process.stdin.on("data", (chunk) => {
   buf = buf.slice(start);
   scanned = buf.length;
 });
-// Il parent muore -> stdin si chiude -> il kernel esce: nessun orfano.
 process.stdin.on("end", () => process.exit(0));
 process.stdin.resume();
 `;

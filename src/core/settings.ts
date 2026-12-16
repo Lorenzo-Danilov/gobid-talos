@@ -23,6 +23,7 @@ export interface PersistableSettings {
   readonly autoCompact?: boolean;
   readonly autoCompactTokens?: number;
   readonly contextWindow?: number;
+  readonly notifications?: { readonly enabled?: boolean; readonly sound?: boolean; readonly style?: "talos" | "system" };
   readonly providers?: Readonly<Record<string, PersistableProvider>>;
 }
 
@@ -88,6 +89,9 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
   if (patch.contextWindow !== undefined) {
     if (patch.contextWindow > 0) next["contextWindow"] = Math.floor(patch.contextWindow);
     else delete next["contextWindow"];
+  }
+  if (patch.notifications) {
+    next["notifications"] = { ...(isRecord(current["notifications"]) ? current["notifications"] : {}), ...patch.notifications };
   }
   if (patch.ui) {
     const baseUi = current["ui"] && typeof current["ui"] === "object" && !Array.isArray(current["ui"])

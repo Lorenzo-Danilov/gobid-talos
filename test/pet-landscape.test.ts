@@ -40,7 +40,7 @@ const sidebarData: SessionSidebarData = { title: "Sessione con un titolo", conte
   mcp: [{ name: "github", state: "connected" }], groups: [], location: "~/progetto:develop",
   brand: { project: "progetto", permissions: "normal" } };
 
-test("in chat the side column stays static: no sky, no pets, no animation timer", () => {
+test("without the sky the side column stays static: no landscape pixels, no pets, no animation timer", () => {
   const input = new BottomInput({ promptText: () => "> ", footerLines: () => [], hint: () => "", completion: () => null,
     taskSidebar: (w, h) => sessionSidebarRows(sidebarData, w, theme, { height: h }), onSubmit: async () => {}, onQuit() {} });
   const p = input as unknown as { active: boolean; paintedRows: readonly string[]; petTimer?: unknown; cols(): number; rows(): number; paint(rows: readonly string[]): void };
@@ -48,7 +48,7 @@ test("in chat the side column stays static: no sky, no pets, no animation timer"
   input.write("ciao\n");
   const column = p.paintedRows.map(row => plainText(row).split("│")[1] ?? "");
   assert.ok(column.some(row => row.includes("Sessione con un titolo")), "the column is shown");
-  assert.ok(p.paintedRows.every(row => !(row.split("│")[1] ?? "").includes("\x1b[48;2;")), "no painted sky, landscape or pets in the column");
+  assert.ok(p.paintedRows.every(row => !/48;2;\d+;\d+;\d+m[\u2580 ]/.test(row.split("│")[1] ?? "")), "no painted landscape or pet pixels in the column");
   assert.equal(p.petTimer, undefined, "nothing animates the column");
 });
 

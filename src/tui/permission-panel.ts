@@ -4,6 +4,7 @@ import type { TuiTheme } from "./branding.js";
 import { highlightCommand } from "./command-transcript.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { themePanel, chipFace, filledRow, ink } from "./panel-kit.js";
 
 export interface PermissionOptionRange { start: number; end: number; index: number; x0?: number; x1?: number }
 
@@ -13,13 +14,13 @@ export function renderPermissionPanel(opts: {
   index: number; columns: number; rows: number; theme: TuiTheme; details?: boolean; offset?: number;
 }) {
   if(opts.prompt)return renderHookPermissionPanel({...opts,prompt:opts.prompt});
-  const t = opts.theme;
+  const t = opts.theme, p = themePanel(t);
   const width = Math.max(4, opts.columns - 2);
   const inner = Math.max(1, width - 4);
   const limit = Math.max(1, opts.rows - 1);
-  const bar = t.accent("┃");
-  const body = (text: string) => " " + bar + t.chatText(padLine(fitLine(text, width - 1), width - 1));
-  const strip = (text: string) => " " + bar + (t.questionPanel ?? t.chatText)(padLine(fitLine(text, width - 1), width - 1));
+  const bar = ink(p.warning, "┃");
+  const body = (text: string) => " " + bar + filledRow(text, width - 1, p.card, p.text);
+  const strip = (text: string) => " " + bar + filledRow(text, width - 1, p.header, p.text);
   const hint = fitLine(t.muted(opts.details
     ? tr("↑↓ scorri · Tab scelte · Invio conferma · Esc rifiuta", "↑↓ scroll · Tab choices · Enter confirm · Esc reject")
     : tr("⇆ scegli · Invio conferma · Shift+Tab modalità · Esc rifiuta", "⇆ select · Enter confirm · Shift+Tab mode · Esc reject")), inner);
@@ -28,7 +29,7 @@ export function renderPermissionPanel(opts: {
   const spaced = opts.rows >= 18;
   const lines = [
     ...(spaced ? [body("")] : []),
-    body(" " + t.yellow("△") + " " + t.bold(tr("Permesso richiesto", "Permission required"))),
+    body(" " + ink(p.warning, "△") + " " + t.bold(tr("Permesso richiesto", "Permission required"))),
     body("   " + t.muted(opts.title)),
     ...(spaced ? [body("")] : []),
   ];
@@ -45,7 +46,7 @@ export function renderPermissionPanel(opts: {
   lines.push(...shown.map((text, row) => body("   " + (row === 0 ? "$ " : "  ") + highlightCommand(text, t))));
   if (selectedDetail) lines.push(body("   " + t.muted(plainText(opts.options[opts.index]!.detail))));
   lines.push(body(""));
-  const face = (label: string, index: number) => index === opts.index ? t.selected(label) : t.silver(label);
+  const face = (label: string, index: number) => chipFace(label, index === opts.index, p);
   const optionRanges: PermissionOptionRange[] = [];
   const optionRows: number[] = [];
   if (horizontal) {

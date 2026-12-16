@@ -17,16 +17,20 @@ export interface PrewarmSteps {
   readonly sessionBytes: number;
 }
 
-export const DEFAULT_PREWARM_STEPS: PrewarmSteps = { logBytes: 1 << 20, memoryRows: 600, sessionBytes: 1 << 20 };
+export const DEFAULT_PREWARM_STEPS: PrewarmSteps = { logBytes: 128 << 10, memoryRows: 80, sessionBytes: 128 << 10 };
+export const PREWARM_MAX_PAUSE_MS = 50;
 
 const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function untilDone(step: () => boolean, signal: AbortSignal): Promise<boolean> {
   for (;;) {
     if (signal.aborted) return false;
     let done = true;
+    const started = performance.now();
     try { done = step(); } catch { }
-    await yieldTurn();
+    const busy = performance.now() - started;
+    await (busy >= 1 ? pause(Math.min(PREWARM_MAX_PAUSE_MS, Math.ceil(busy))) : yieldTurn());
     if (done) return true;
   }
 }

@@ -16,7 +16,7 @@ test("truncateCells matches the previous truncate on printable ASCII", () => {
 });
 
 test("truncateCells never exceeds the terminal cells with wide characters", () => {
-  for (const value of ["日本語のテキストを切る", "deploy 🚀🚀🚀 ok", "👨‍👩‍👧 famiglia", "città è è è"]) {
+  for (const value of ["日本語のテキストを切る", "deploy \u{1F680}\u{1F680}\u{1F680} ok", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} famiglia", "città è è è"]) {
     for (let max = 1; max <= 24; max++) {
       const shown = truncateCells(value, max);
       assert.ok(terminalWidth(shown) <= max, `${value} ${max}: ${shown}`);

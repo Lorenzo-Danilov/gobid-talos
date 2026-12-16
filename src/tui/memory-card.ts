@@ -1,7 +1,7 @@
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import type { ButtonPalette } from "./link-button.js";
-import { registerDetail } from "./detail-modal.js";
+import { detailButton, keyedDetail } from "./detail-modal.js";
 import { MemoryModalScreen, memoryLinks, memoryTypeLabel, memoryViewOfInput, type MemoryLibrary } from "./memory-modal.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 import { fitLine, oneLine, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
@@ -48,7 +48,7 @@ export interface MemoryCard {
 
 export function memoryDetailsButton(href: string, hidden: number, palette: MemoryPalette = DEFAULT_MEMORY_PALETTE): string {
   const label = hidden ? tr("Mostra memoria salvata · +{count} righe", "Show saved memory · +{count} lines", { count: hidden }) : tr("Mostra memoria salvata", "Show saved memory");
-  return INDENT + "\x1b]8;;" + href + "\x1b\\" + palette.button + "[ " + label + " ]" + RESET + "\x1b]8;;\x1b\\";
+  return INDENT + detailButton(href, palette.button + "[ " + label + " ]" + RESET);
 }
 
 function linkedTags(tags: string, links: readonly string[], linkHref: (name: string) => string): string {
@@ -109,31 +109,20 @@ export function memoryCard(input: Input, columns: number, theme: MemoryCardTheme
   return { preview: rows, hidden, button, end: line("") };
 }
 
-const memoryHrefs = new Map<string, string>();
-
 export interface MemoryCardSource {
   readonly render: (body: string, width: number) => readonly string[];
   readonly library?: MemoryLibrary;
   readonly palette?: () => MemoryPalette;
 }
 
-function memoHref(key: string, create: () => string): string {
-  const known = memoryHrefs.get(key);
-  if (known) return known;
-  const href = create();
-  memoryHrefs.set(key, href);
-  if (memoryHrefs.size > 400) memoryHrefs.delete(memoryHrefs.keys().next().value!);
-  return href;
-}
-
 export function savedMemoryHref(callId: string, memory: Input, source: MemoryCardSource): string {
-  return memoHref("call:" + callId, () => registerDetail({ title: memoryCardTitle(memory), subtitle: memoryCardDescription(memory), meta: memoryCardTags(memory),
+  return keyedDetail("memory-call:" + callId, () => ({ title: memoryCardTitle(memory), subtitle: memoryCardDescription(memory), meta: memoryCardTags(memory),
     body: width => source.render(memoryCardBody(memory), width),
     screen: (backdrop, close) => new MemoryModalScreen({ start: memoryViewOfInput(memory), render: source.render, backdrop, close, ...(source.library ? { library: source.library } : {}), ...(source.palette ? { palette: source.palette } : {}) }) }));
 }
 
 export function memoryLinkHref(name: string, source: MemoryCardSource): string {
-  return memoHref("link:" + name, () => registerDetail({ title: name, body: () => [],
+  return keyedDetail("memory-link:" + name, () => ({ title: name, body: () => [],
     screen: (backdrop, close) => new MemoryModalScreen({ start: source.library?.read(name) ?? { name, title: name, description: tr("Memoria non trovata", "Memory not found"), type: "", body: "" },
       render: source.render, backdrop, close, ...(source.library ? { library: source.library } : {}), ...(source.palette ? { palette: source.palette } : {}) }) }));
 }
