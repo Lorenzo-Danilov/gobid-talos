@@ -752,7 +752,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         if (!shell.command) return;
         const result = await runShellLine({ shell, ctl, theme, columns: terminalColumns, session: harness.session,
           config: harness.config, env: harness.env, signal });
-        if (result && !result.aborted && !signal.aborted) {
+        if (result && !result.aborted && !result.backgrounded && !signal.aborted) {
           await drive(deps, formatShellMessage(result, { ...harness.config, sessionId: harness.session.id, env: harness.env }), ctl, theme,
             terminalColumns, stats, signal, getPermMode, undefined, line);
         }
