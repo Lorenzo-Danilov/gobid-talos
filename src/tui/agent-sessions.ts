@@ -8,6 +8,7 @@ import { runtimeError } from "./runtime-error.js";
 import { oneLine, plainText } from "./terminal-text.js";
 
 export interface AgentSession {
+  readonly chat?: boolean;
   readonly generation?: GenerationProgress | null;
   readonly kingdomId?: string;
   readonly context?: ContextLedger;
@@ -107,7 +108,7 @@ export class AgentSessions {
 
   private snapshot(s: StoredSession, now: number): AgentSession {
     const usage = s.ledgerSeen ? s.ledger : s.fallback;
-    return { generation: s.generation, kingdomId: s.kingdomId, context: s.context, compacting: s.compacting, compactingAt: s.compactingAt, compactingReason: s.compactingReason, notice: s.notice, id: s.id, actor: s.actor, goal: s.goal, activity: s.activity, live: s.live, running: s.running,
+    return { chat: s.chat, generation: s.generation, kingdomId: s.kingdomId, context: s.context, compacting: s.compacting, compactingAt: s.compactingAt, compactingReason: s.compactingReason, notice: s.notice, id: s.id, actor: s.actor, goal: s.goal, activity: s.activity, live: s.live, running: s.running,
       startedAt: s.startedAt, elapsedMs: s.elapsedMs + (s.startedAt === undefined ? 0 : Math.max(0, now - s.startedAt)),
       inputTokens: usage.input, outputTokens: usage.output, usageKnown: s.usageKnown, usageMissing: s.usageMissing,
       transcript: s.streaming ? [...s.transcript, s.streaming] : s.transcript };
@@ -121,6 +122,21 @@ export class AgentSessions {
     for (const [actor, sessionId] of this.actors) if (sessionId === id) this.actors.delete(actor);
     this.changed();
     return true;
+  }
+
+  openChat(id: string, title: string): void {
+    if (id === MAIN) return;
+    this.deleted.delete(id);
+    const current = this.sessions.get(id) ?? fresh(id, title, title);
+    this.sessions.set(id, { ...current, actor: title || current.actor, goal: title || current.goal, live: true, chat: true });
+    this.actors.set(id, id);
+    this.changed();
+  }
+
+  settleChat(id: string, at = Date.now()): void {
+    if (!this.sessions.get(id)?.chat) return;
+    this.stop(id, at, false);
+    this.changed();
   }
 
   notify(id: string, notice: string): void {

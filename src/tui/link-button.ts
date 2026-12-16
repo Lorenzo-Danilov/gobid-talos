@@ -52,6 +52,8 @@ export function errorFace(text: string, width: number, palette: ButtonPalette = 
 }
 
 const PANEL_LINK = "talos-tasks:";
+const SIDEBAR_LINKS = ["talos-sidebar:", "talos-chat:", "talos-session:"] as const;
+export const isSidebarLink = (href: string): boolean => SIDEBAR_LINKS.some(prefix => href.startsWith(prefix));
 
 export function styleBefore(text: string): string {
   let active = "";
@@ -77,6 +79,7 @@ export function renderLinkButtons(rows: readonly string[], pointer?: { x: number
       const active = pointer?.y === index + 1 && pointer.x >= start && pointer.x <= end;
       const context = styleBefore(row.slice(0, offset));
       if (href.startsWith(PANEL_LINK) && !active) return label + "\x1b[0m" + context;
+      if (isSidebarLink(href)) return (active ? "\x1b[4m" + label.replace(/\x1b\[0?m/g, "$&\x1b[4m") : label) + "\x1b[0m" + context;
       if (href.startsWith("talos-detail:") && !active && /\x1b\[48;/.test(label)) return label + "\x1b[0m" + context;
       const code = href === DETAILS_LINK || href.startsWith("talos-detail:") ? (active ? palette.detailsHover ?? DETAILS_HOVER : palette.details ?? DETAILS_FACE)
         : active ? palette.hover : palette.face;

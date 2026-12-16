@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import type { TuiTheme } from "./branding.js";
 import type { ActivityGroup } from "./activity-screen.js";
 import { sessionSidebarRows, type SessionSidebarData, type SidebarMcpState, type SidebarSection } from "./session-sidebar.js";
+import type { SidebarChats, SidebarView } from "./chat-sidebar.js";
 
 export interface SidebarMcpRuntime {
   configurations(): Readonly<Record<string, { readonly enabled?: boolean }>>;
@@ -25,6 +26,8 @@ export interface SessionSidebarSourceDeps {
   readonly refresh: () => void;
   readonly permissions?: () => string | undefined;
   readonly now?: () => number;
+  readonly chats?: () => Omit<SidebarChats, "view"> | undefined;
+  readonly viewed?: () => string;
 }
 
 const CONTEXT_TTL_MS = 1000;
@@ -45,13 +48,22 @@ export function displayLocation(cwd: string, branch: string | null | undefined, 
 
 export class SessionSidebarSource {
   private readonly closed = new Set<SidebarSection>();
-  private context?: { at: number; value: SessionSidebarData["context"] };
+  private context?: { at: number; key: string; value: SessionSidebarData["context"] };
   private branch?: { at: number; cwd: string; value: string | null; pending: boolean };
   constructor(private readonly deps: SessionSidebarSourceDeps) {}
 
   private contextDetailsUntil = 0;
 
+  private sidebarView: SidebarView = "session";
+
+  get view(): SidebarView { return this.sidebarView; }
+
+  setView(view: SidebarView): void {
+    this.sidebarView = view;
+  }
+
   toggle(section: string): boolean {
+    if (section === "view-chats" || section === "view-session") { this.setView(section === "view-chats" ? "chats" : "session"); return true; }
     if (section === "context") {
       const open = this.contextDetailsUntil <= this.now();
       this.contextDetailsUntil = open ? this.now() + CONTEXT_DETAILS_MS : 0;
@@ -71,7 +83,8 @@ export class SessionSidebarSource {
 
   private readContext(): SessionSidebarData["context"] {
     const now = this.now();
-    if (this.context && now - this.context.at < CONTEXT_TTL_MS) return this.context.value;
+    const key = this.deps.viewed?.() ?? "main";
+    if (this.context && this.context.key === key && now - this.context.at < CONTEXT_TTL_MS) return this.context.value;
     let value: SessionSidebarData["context"];
     try {
       const reading = this.deps.context();
@@ -81,7 +94,7 @@ export class SessionSidebarSource {
           ...(reading.parts ? { parts: reading.parts } : {}), ...(this.deps.compaction ? { compaction: this.deps.compaction() } : {}),
           ...(archived > 0 ? { archived: Math.round(archived) } : {}) } : undefined;
     } catch { value = undefined; }
-    this.context = { at: now, value };
+    this.context = { at: now, key, value };
     return value;
   }
 
@@ -102,6 +115,7 @@ export class SessionSidebarSource {
     const mcp = this.deps.mcp().flatMap(runtime => Object.entries(runtime.configurations())
       .map(([name, config]) => ({ name, state: mcpSidebarState(runtime, name, config.enabled !== false) })));
     const cwd = this.deps.cwd();
+    const chats = this.deps.chats?.();
     return {
       title: this.deps.title() ?? "",
       context: this.readContext(),
@@ -111,13 +125,15 @@ export class SessionSidebarSource {
       groups: this.deps.groups(),
       location: displayLocation(cwd, this.readBranch(cwd)),
       brand: { project: basename(cwd) || cwd, permissions: this.deps.permissions?.() },
+      ...(chats ? { chats: { ...chats, view: this.sidebarView } } : {}),
     };
   }
 
   rows(width: number, height: number | undefined, theme: TuiTheme, fill?: string, brand?: "welcome"): readonly string[] | null {
-    if (!this.deps.started()) return null;
+    const parallel = (this.deps.chats?.()?.open.length ?? 0) > 1;
+    if (!this.deps.started() && !parallel && this.sidebarView !== "chats") return null;
     const data = this.data();
-    const hasContent = Boolean(data.context) || data.mcp.length > 0 || data.groups.some(group => group.tasks.length);
+    const hasContent = parallel || this.sidebarView === "chats" || Boolean(data.context) || data.mcp.length > 0 || data.groups.some(group => group.tasks.length);
     return hasContent ? sessionSidebarRows(data, width, theme, { height, fill, closed: this.closed, brand }) : null;
   }
 }

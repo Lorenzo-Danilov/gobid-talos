@@ -171,3 +171,12 @@ test("a finished todo list shows as completed instead of 0 remaining", () => {
   assert.ok(text.some(row => /^▶ (Attività \(completata\)|To do \(completed\))$/.test(row)), text.join("\n"));
   assert.ok(!text.some(row => /0 (da fare|remaining)/.test(row)));
 });
+
+test("la colonna piu' alta dello schermo finisce con una riga vuota, cosi' il cielo non ripete il piede cartella:ramo", () => {
+  const long: SessionSidebarData = { ...data, groups: [{ title: "Lavoro", tasks: Array.from({ length: 40 }, (_, i) => ({ id: `T${i}`, title: `Passo ${i}`, status: "pending" })) }] };
+  for (const height of [10, 30, 80]) {
+    const rows = sessionSidebarRows(long, 40, theme, { height }).map(row => plainText(row).trim());
+    assert.equal(rows.at(-1), "");
+    assert.equal(rows.filter(row => row === data.location).length, 1);
+  }
+});
