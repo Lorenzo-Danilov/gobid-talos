@@ -84,10 +84,17 @@ function composeRow(row: string, top: readonly Rgb[], bottom: readonly Rgb[], wi
   return out + "\x1b[0m";
 }
 
+/** Last painted column: the sky is still, so a redraw with the same text, width and colours reuses it. */
+let painted: { readonly key: string; readonly rows: readonly string[] } | null = null;
+
 export function skySidebarRows(rows: readonly string[], width: number, palette: LandscapePalette = DEFAULT_PALETTE): readonly string[] {
   const w = Math.max(1, Math.floor(width));
   if (!rows.length) return [];
+  const key = JSON.stringify([w, palette, rows]);
+  if (painted?.key === key) return painted.rows;
   const plain = rows.map(row => plainText(row));
   const pixels = panelPixels(w, rows.length * 2, textBands(plain, w), palette);
-  return rows.map((row, y) => composeRow(row, pixels[y * 2]!, pixels[y * 2 + 1]!, w));
+  const out = Object.freeze(rows.map((row, y) => composeRow(row, pixels[y * 2]!, pixels[y * 2 + 1]!, w)));
+  painted = { key, rows: out };
+  return out;
 }

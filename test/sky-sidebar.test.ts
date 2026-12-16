@@ -101,3 +101,16 @@ test("with bleed the bottom input draws the sky column right after the rule and 
   assert.ok(column.some(row => plainText(row).includes("Sessione con un titolo")));
   assert.ok(p.paintedRows.every(row => terminalWidth(row) <= 169));
 });
+
+test("a redraw with the same text, width and colours reuses the painted column", () => {
+  const rows = ["uno", "", "due tre"];
+  const first = skySidebarRows(rows, 24);
+  assert.equal(skySidebarRows([...rows], 24), first, "same input: cached rows");
+  assert.ok(Object.isFrozen(first));
+  const changed = skySidebarRows(["uno", "", "due quattro"], 24);
+  assert.notEqual(changed, first);
+  assert.ok(plainText(changed[2]!).includes("quattro"));
+  assert.notEqual(skySidebarRows(rows, 25), changed, "new width: painted again");
+  const blue = landscapePalette([40, 90, 220]);
+  assert.notDeepEqual(skySidebarRows(rows, 24, blue), skySidebarRows(rows, 24), "new theme: painted again");
+});
