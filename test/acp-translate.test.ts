@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clipToolOutput, planEntries, promptText, stopReasonOf, toolCallStart, toolKind, ACP_TOOL_OUTPUT_MAX, sessionModes } from "../src/acp/translate.js";
+import { clipToolOutput, diffContent, mcpConnections, planEntries, promptText, skillInvocation, stopReasonOf, toolCallStart, toolKind, usageOf, userRequestOf, ACP_TOOL_OUTPUT_MAX, sessionModes } from "../src/acp/translate.js";
 import { modelInfo } from "../src/acp/session.js";
 
 describe("traduzione ACP", () => {
@@ -52,6 +52,19 @@ describe("traduzione ACP", () => {
     const long = "x".repeat(ACP_TOOL_OUTPUT_MAX + 10);
     expect(clipToolOutput(long).length).toBe(ACP_TOOL_OUTPUT_MAX + 4);
     expect(clipToolOutput("breve")).toBe("breve");
+  });
+
+  test("converte server MCP, diff, uso del contesto e skill per T3", () => {
+    expect(mcpConnections([{ name: "bad name", command: "x" }, { name: "ok", command: "c", args: ["a", 1] }, { type: "sse", name: "s", url: "u" }]))
+      .toEqual({ ok: { command: "c", args: ["a"] } });
+    expect(diffContent({ name: "write_file", input: { path: "/a", content: "x" } })).toEqual([{ type: "diff", path: "/a", newText: "x" }]);
+    expect(diffContent({ name: "write_file", input: { path: "/a", content: "x", append: true } })).toEqual([]);
+    expect(diffContent({ name: "bash", input: { command: "ls" } })).toEqual([]);
+    expect(usageOf({ tokens: 10.4, window: 0 })).toEqual({ used: 10, size: 0 });
+    expect(usageOf({})).toBeNull();
+    expect(skillInvocation("$fix", new Set(["fix"]))).toBe("/fix");
+    expect(skillInvocation("$ignota ciao", new Set(["fix"]))).toBe("$ignota ciao");
+    expect(userRequestOf("<t3_code_instructions>a</t3_code_instructions>\n<user_request>\n testo \n</user_request>")).toBe("testo");
   });
 
   test("espone le modalita' di permesso e i modelli", () => {

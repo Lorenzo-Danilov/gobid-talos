@@ -44,6 +44,7 @@ export interface CliArgs {
   readonly workVerify?: string;
   readonly workMax?: number;
   readonly workMinutes?: number;
+  readonly login?: boolean;
 }
 
 export class CliArgumentError extends Error {
@@ -56,6 +57,7 @@ export class CliArgumentError extends Error {
 
 interface MutableArgs {
   mode: CliMode;
+  login?: boolean;
   workList?: boolean;
   workScope?: string;
   workVerify?: string;
@@ -166,6 +168,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         break;
       case "--acp":
         setMode("acp", token);
+        break;
+      case "--login":
+        args.login = true;
         break;
       case "--doctor":
         setMode("doctor", token);
@@ -306,6 +311,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     }
   }
 
+  if (args.login) {
+    if (explicitMode && explicitMode !== "acp") throw new CliArgumentError(`--login e la modalita' ${explicitMode} non possono essere usati insieme`);
+    args.mode = "tui";
+  }
   if (args.help || args.version) return Object.freeze({ ...args });
   if (args.setup && !args.initOnly && args.mode !== "print") throw new CliArgumentError("--init e --maintenance richiedono --print");
   if (args.initOnly && args.mode !== "tui") throw new CliArgumentError("--init-only non può essere combinato con altre modalità");

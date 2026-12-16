@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { effortDescriptions } from "./effort-labels.js";
 import type { Harness } from "../core/bootstrap.js";
 import { saveGlobalSettings } from "../core/settings.js";
 import { cachedModelCatalog, loadModelsDev } from "../providers/models-dev.js";
@@ -7,19 +8,6 @@ import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption, type SelectOption } from "./selector.js";
 import { notifyStatus } from "./command-feedback.js";
-
-function effortDescriptions(): Readonly<Record<ModelEffort, string>> {
-  return {
-    "": tr("Impostazione predefinita del provider", "Provider default"),
-    none: tr("Reasoning disattivato", "Reasoning disabled"),
-    minimal: tr("Ragionamento minimo", "Minimal reasoning"),
-    low: tr("Ragionamento leggero", "Light reasoning"),
-    medium: tr("Ragionamento intermedio", "Medium reasoning"),
-    high: tr("Ragionamento approfondito", "Deep reasoning"),
-    xhigh: tr("Ragionamento molto approfondito", "Very deep reasoning"),
-    max: tr("Massimo livello disponibile per questo modello", "Highest level available for this model"),
-  };
-}
 
 export async function pickEffort(fullModel: string, harness: Harness, ctl: InputControl, theme: TuiTheme,
   terminalColumns: () => number, select: typeof selectOption = selectOption): Promise<ModelEffort | null> {

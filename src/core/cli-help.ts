@@ -16,6 +16,7 @@ MODALITA'
   -p, --print                 esegue un prompt one-shot
       --rpc                   protocollo JSONL su stdin/stdout
       --acp                   Agent Client Protocol su stdin/stdout (T3 Code, Zed, ...)
+      --login                 apre la TUI per accedere a un provider (usato dal login ACP)
       --init-only             esegue Setup e SessionStart, poi esce senza modello
       --init                  esegue Setup prima di --print
       --maintenance           esegue Setup maintenance prima di --print
