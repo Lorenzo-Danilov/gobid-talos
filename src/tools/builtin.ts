@@ -403,6 +403,7 @@ async function runBashSpawn(
       if (!text) return;
       if (stream === "stderr" && text.trim()) stderrSeen = true;
       mgr.appendOutput(task.id,text);
+      if (!settled) ctx.onToolOutput?.(text);
       if (options.structured) {
         const old = stream === "stdout" ? capturedOut : capturedErr;
         captureTruncated ||= old.length + text.length > MAX_OUTPUT;
