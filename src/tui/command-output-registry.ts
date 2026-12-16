@@ -76,6 +76,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "tree", category: "sessione", output: "navigable", mechanism: "panel", argDependent: true, longOutput: true, note: "lista nodi sessione (statica); con id e' azione di checkout" },
   { name: "sessions", category: "sessione", output: "navigable", mechanism: "panel", argDependent: false, longOutput: true, note: "elenco sessioni in pannello temporaneo, cresce col numero di sessioni" },
   { name: "resume", category: "sessione", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker sessioni se senza arg; azione diretta se passato id" },
+  { name: "fork", category: "sessione", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "copia la sessione corrente (o quella indicata) sotto un nuovo id e la riapre; l'originale resta intatto" },
   { name: "new", category: "sessione", output: "none", mechanism: "action", argDependent: false, longOutput: false, note: "crea una sessione nuova e vuota (alias /clear); azzera il contesto" },
   { name: "language", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "sceglie la lingua o segue il sistema; preferenza persistita" },
   { name: "remote", category: "sistema", output: "static", mechanism: "inline-text", argDependent: true, longOutput: false, note: "avvia il controllo remoto del provider (claude remote-control) e ne scrive l'output in chat" },

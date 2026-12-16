@@ -224,6 +224,7 @@ import { failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS } from "./mcp
 import { pendingUpdateNotice } from "./talos-update.js";
 import { UPDATE_REMINDER_MS, UpdateReminderSlot } from "./update-reminder.js";
 import { Session, listSessions, sessionFilePath, type SessionSummary } from "../core/session.js";
+import { forkSession } from "../core/session-fork.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
 import { ToolRegistry } from "../tools/registry.js";
@@ -4380,6 +4381,20 @@ async function handleSlashCommand(
       resetSessionUi();
       if (cmd === "clear") ctl.clearConversation?.();
       else ctl.write(tr("nuova sessione {id} · chat precedente salvata: /resume {previous}", "New session {id} · previous chat saved: /resume {previous}", { id: fresh.id, previous: previousId }) + "\n");
+      return null;
+    }
+    case "fork": {
+      const source = args.trim() || harness.session.id;
+      let forked: string;
+      try {
+        forked = forkSession(harness.config.sessionDir, source);
+      } catch (err) {
+        ctl.write(theme.yellow("\n  " + tr("impossibile duplicare la sessione {id}: {error}", "Unable to fork session {id}: {error}", { id: source, error: (err as Error).message }) + "\n"));
+        return null;
+      }
+      if (await resumeInto(harness, gobidgroup, forked, ctl, theme, terminalColumns, resetSessionUi, signal)) {
+        ctl.write(tr("chat duplicata in {id} · originale: /resume {source}", "Chat forked into {id} · original: /resume {source}", { id: forked, source }) + "\n");
+      }
       return null;
     }
     case "chats":
