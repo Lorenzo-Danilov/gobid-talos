@@ -7,7 +7,7 @@ export function bypassAccepts(level: TalosBypassLevel | undefined, action: strin
   if (action === "hook_permission_request") return level === "risk";
   return true;
 }
-const PLAN_READS = new Set(["tool_check", "settings_read", "file_stat", "process_monitor", "resolve", "read_file", "list_dir", "grep", "glob", "recall", "tool_search", "skill_search", "skill_load", "extensions_list", "extensions_inspect", "plugins_list", "mcp_list", "hooks_list", "output_page", "web_fetch", "ask_user", "vault_list"]);
+const PLAN_READS = new Set(["tool_check", "settings_read", "file_stat", "process_monitor", "resolve", "read_file", "list_dir", "grep", "glob", "recall", "tool_search", "skill_search", "skill_load", "extensions_list", "extensions_inspect", "plugins_list", "mcp_list", "hooks_list", "output_page", "web_fetch", "web_search", "ask_user", "vault_list"]);
 
 export function guardPermissionMode(mode: TalosPermMode, call: ToolCallPart): void {
   if (mode !== "plan") return;

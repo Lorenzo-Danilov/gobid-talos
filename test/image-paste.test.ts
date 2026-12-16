@@ -21,7 +21,7 @@ interface Probe {
 
 function fixture(capture: () => Promise<string | null>) {
   const input = new BottomInput({ promptText: () => "> ", footerLines: () => [], completion: () => null,
-    hint: () => "Invio invia", onSubmit: async () => {}, onQuit: () => {}, onCaptureImage: capture,
+    hint: () => "Invio invia", onSubmit: async () => {}, onQuit: () => {}, onCaptureImage: capture, readClipboard: async () => "",
   }) as unknown as Probe;
   input.active = true;
   input.render = () => {};
@@ -31,7 +31,7 @@ function fixture(capture: () => Promise<string | null>) {
   input.dispatch = (text, immediate) => { sent.push({ text, immediate }); };
   return { input, notices, sent };
 }
-const tick = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+const tick = async (): Promise<void> => { for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 for (const key of ["\x16", "\x1bv", "\x1b[118;5u", "\x1b[27;5;118~", "\x1b[200~\x1b[201~"]) {
   test(`image paste: first shortcut ${JSON.stringify(key)} inserts the attachment`, async () => {

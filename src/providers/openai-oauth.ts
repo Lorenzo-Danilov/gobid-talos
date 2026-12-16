@@ -206,13 +206,13 @@ export class OpenAIOAuthProvider implements Provider {
       input: toResponsesInput(req,"chatgpt"),
       stream: true,
       store: false,
-      include: ["reasoning.encrypted_content"],
-      tools: req.tools.map((t) => ({
+      include: ["reasoning.encrypted_content", ...(req.webSearch ? ["web_search_call.action.sources"] : [])],
+      tools: [...req.tools.map((t) => ({
         type: "function",
         name: t.name,
         description: t.description,
         parameters: t.inputSchema,
-      })),
+      })), ...(req.webSearch ? [{ type: "web_search" }] : [])],
       tool_choice: req.toolChoice??"auto",
     };
 
@@ -257,6 +257,7 @@ export async function parseResponsesStream(
   nativeRequest?.onTransport?.({ phase: "connected" });
   const reader = body.getReader();
   const nativeCollector=new ResponsesContentCollector();
+  const searchItems: Record<string, unknown>[] = [];
   const decoder = new TextDecoder();
   let buffer = "";
   let text = "";
@@ -309,6 +310,7 @@ export async function parseResponsesStream(
       onToolDelta?.({ id, name, index, delta: String(evt["delta"] ?? "") });
     } else if (type === "response.output_item.done") {
       const item = evt["item"] as Record<string, unknown> | undefined;
+      if (nativeRequest?.webSearch && item && (item["type"] === "web_search_call" || item["type"] === "message") && searchItems.length < 256) searchItems.push(structuredClone(item));
       if (item && item["type"] === "function_call") {
         const callId=String(item["call_id"]??item["id"]??"");
         if(!callId||toolCalls.some(call=>call.id===callId)){streamError="Identità function_call ChatGPT mancante o duplicata.";return;}
@@ -382,7 +384,8 @@ export async function parseResponsesStream(
   nativeRequest?.signal.throwIfAborted();
   const normalized:import("../core/types.js").ContentPart[]=[...(text?[{type:'text' as const,text}]:[]),...toolCalls];
   const nativeContent=refusal||stopReason==='max_tokens'?undefined:nativeCollector.finish(nativeRequest,normalized,nativeScope);
-  return { ...(nativeContent?{nativeContent}:{}),text, toolCalls: refusal ? [] : toolCalls, stopReason: refusal ? "end" : stopReason ?? "end", usage, ...(refusal ? { refusal } : {}) };
+  return { ...(nativeContent?{nativeContent}:{}),text, toolCalls: refusal ? [] : toolCalls, stopReason: refusal ? "end" : stopReason ?? "end", usage, ...(refusal ? { refusal } : {}),
+    ...(searchItems.length ? { webSearchRaw: { format: "responses" as const, items: searchItems } } : {}) };
 }
 
 function prematureResponsesTurn(

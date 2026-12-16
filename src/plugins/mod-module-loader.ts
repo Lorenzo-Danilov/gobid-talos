@@ -13,6 +13,18 @@ interface HooksApi {
   stripTypeScriptTypes?(source: string, options: { mode: "transform"; sourceUrl: string }): string;
 }
 
+const STRIP_WARNING = /stripTypeScriptTypes is an experimental feature/;
+
+export function withoutStripTypesWarning<T>(run: () => T): T {
+  const emitWarning = process.emitWarning;
+  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+    const message = typeof warning === "string" ? warning : warning.message;
+    if (STRIP_WARNING.test(message)) return;
+    (emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
+  }) as typeof process.emitWarning;
+  try { return run(); } finally { process.emitWarning = emitWarning; }
+}
+
 export function installModModuleLoader(root: string): () => void {
   if (process.versions.bun) return () => {};
   const native = moduleApi as unknown as HooksApi;
@@ -38,7 +50,7 @@ export function installModModuleLoader(root: string): () => void {
       if (!/\.[cm]?ts$/.test(path)) return next(url, context);
       const source = readFileSync(path, "utf8");
       if (Buffer.byteLength(source) > 512000) throw new Error("Modulo TypeScript della mod troppo grande");
-      return { format: "module", source: native.stripTypeScriptTypes!(source, { mode: "transform", sourceUrl: url }), shortCircuit: true };
+      return { format: "module", source: withoutStripTypesWarning(() => native.stripTypeScriptTypes!(source, { mode: "transform", sourceUrl: url })), shortCircuit: true };
     },
   });
   return () => hooks.deregister();

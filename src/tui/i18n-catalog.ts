@@ -9,6 +9,7 @@ import { ACTIVITY_TRANSLATIONS } from "./i18n-activity-catalog.js";
 import { CONNECTION_TRANSLATIONS } from "./i18n-connections-catalog.js";
 import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
 import { WORKFLOW_TRANSLATIONS } from "./i18n-workflow-catalog.js";
+import { NOTIFICATION_TRANSLATIONS } from "./i18n-notifications-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...SETUP_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,
@@ -21,6 +22,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...CONTEXT_TRANSLATIONS,
   ...RUNTIME_TRANSLATIONS,
   ...WORKFLOW_TRANSLATIONS,
+  ...NOTIFICATION_TRANSLATIONS,
   ["Browse MCP servers, tools and parameters", "Explora servidores MCP, herramientas y parámetros", "MCP-Server, Werkzeuge und Parameter durchsuchen"],
   ["Registered tools; connection not verified", "Herramientas registradas; conexión no verificada", "Registrierte Werkzeuge; Verbindung nicht geprüft"],
   ["Available on demand", "Disponible bajo demanda", "Bei Bedarf verfügbar"],

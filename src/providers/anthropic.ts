@@ -273,8 +273,11 @@ export function anthropicTools(req: CompletionRequest): unknown[] {
   return [
     ...req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema })),
     ...(req.advisorModel ? [advisorToolDefinition(req.advisorModel)] : []),
+    ...(req.webSearch ? [ANTHROPIC_WEB_SEARCH_TOOL] : []),
   ];
 }
+
+export const ANTHROPIC_WEB_SEARCH_TOOL = { type: "web_search_20260209", name: "web_search", max_uses: 10, allowed_callers: ["direct"] } as const;
 
 export function advisorBeta(req: CompletionRequest): string | false {
   return Boolean(req.advisorModel) && ADVISOR_BETA;

@@ -2423,7 +2423,7 @@ export class BottomInput {
       } else this.h.onBackground?.();
       return;
     }
-    if ((k.ctrl || k.meta) && k.name === "v") { void this.captureImage(); return; }
+    if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
       this.agentSessions!.key("", { name: k.name }); this.render(); return;
@@ -2585,7 +2585,7 @@ export class BottomInput {
     if (own && own.text === text && now - own.at < PASTE_ECHO_MS) { this.lastClipboardPaste = undefined; return; }
     this.handlePaste(text);
   }
-  private async pasteClipboard(): Promise<void> {
+  private async pasteClipboard(fromKey = false): Promise<void> {
     if (!this.active || this.overlay || this.screenVisible || this.pastingClipboard) return;
     const clickedAt = Date.now();
     if (this.lastNativePaste && clickedAt - this.lastNativePaste.at < PASTE_ECHO_MS) return;
@@ -2597,7 +2597,7 @@ export class BottomInput {
       if (!this.active || this.overlay || this.screenVisible || generation !== this.inputGeneration || editor !== this.queueEditor) return;
       if (this.lastNativePaste && this.lastNativePaste.at >= clickedAt) return;
       if (text?.length) { this.lastClipboardPaste = { text, at: Date.now() }; this.handlePaste(text); }
-      else if (text === "") await this.captureImage();
+      else if (text === "" || fromKey) await this.captureImage();
       else this.reportFailure(tr("Lettura degli appunti non disponibile · usa Ctrl+Shift+V", "Clipboard unavailable · use Ctrl+Shift+V"));
     } catch { this.reportFailure(tr("Impossibile leggere gli appunti", "Unable to read clipboard")); }
     finally { this.pastingClipboard = false; }

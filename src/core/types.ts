@@ -267,6 +267,7 @@ export interface ModelTurn {
   readonly paused?: boolean;
   readonly usage?: Usage;
   readonly limits?: PlanLimits;
+  readonly webSearchRaw?: { readonly format: "gemini"; readonly grounding: Readonly<Record<string, unknown>> } | { readonly format: "responses"; readonly items: readonly Readonly<Record<string, unknown>>[] };
 }
 
 export interface CompletionRequest {
@@ -298,6 +299,7 @@ export interface CompletionRequest {
   readonly serviceTier?: "priority";
   readonly advisorModel?: string;
   readonly onAdvisor?: (event: import("../providers/advisor.js").AdvisorEvent & { readonly model: string }) => void;
+  readonly webSearch?: boolean;
 }
 
 export type TokenCountRequest = Pick<CompletionRequest,"model"|"system"|"messages"|"tools"|"signal"|"turnContext">;

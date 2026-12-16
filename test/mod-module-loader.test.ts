@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { inspectEnvironmentDeclarations } from "../src/plugins/mod-environment-source.js";
 
 test("native Node transforms reviewed TS/MTS/CTS helpers, confines resolution and releases its hooks", t => {
@@ -32,4 +32,22 @@ test("environment declarations cover MTS and CTS helpers before module activatio
   writeFileSync(join(root, "read.mts"), "export const read=($:any)=>$.env.get('MTS_FIXTURE');");
   writeFileSync(join(root, "write.cts"), "export const write=($:any)=>$.env.set('CTS_FIXTURE','value');");
   assert.deepEqual(inspectEnvironmentDeclarations(root), { get: ["MTS_FIXTURE"], set: ["CTS_FIXTURE"] });
+});
+
+test("loading TypeScript mods does not print the stripTypeScriptTypes experimental warning", t => {
+  const supported = execFileSync("node", ["--input-type=module", "-e", "import * as m from 'node:module';process.stdout.write(String(Boolean(m.registerHooks&&m.stripTypeScriptTypes)))"], { encoding: "utf8" }).trim();
+  if (supported !== "true") { t.skip("Native module hooks require Node 22.15 or later"); return; }
+  const root = mkdtempSync(join(tmpdir(), "mod-strip-warning-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "entry.ts"), "export const answer: number = 4;");
+  const run = spawnSync("node", ["--input-type=module", "-e", `
+    import {pathToFileURL} from 'node:url';import {join} from 'node:path';
+    const {installModModuleLoader}=await import(process.argv[2]);const root=process.argv[1];
+    installModModuleLoader(root);const entry=await import(pathToFileURL(join(root,'entry.ts')).href);
+    process.emitWarning('other warning stays visible');
+    console.log('ANSWER', entry.answer);
+  `, root, new URL("../src/plugins/mod-module-loader.ts", import.meta.url).href], { encoding: "utf8", timeout: 10000 });
+  assert.match(run.stdout, /ANSWER 4/);
+  assert.doesNotMatch(run.stderr, /stripTypeScriptTypes|ExperimentalWarning/);
+  assert.match(run.stderr, /other warning stays visible/);
 });

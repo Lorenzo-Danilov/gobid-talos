@@ -182,6 +182,9 @@ import {
 import { queryBackgroundMode } from "./term-bg.js";
 import { takeInstantFrame } from "./instant-frame.js";
 import { runFastCommand } from "./fast-command.js";
+import { notificationModal, runNotificationCommand } from "./notification-command.js";
+import { bindDesktopNotifications } from "./desktop-notifications-binding.js";
+import { DesktopNotifier } from "../notifications/desktop.js";
 import { advisorTranscriptLine, runAdvisorCommand } from "./advisor-command.js";
 import { ADVISOR_PROVIDERS, advisorDisabled } from "../providers/advisor.js";
 import { runKingdomWarm, warmConcurrency, decomposeKingdom, looksBigGoal, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../gobidgroup/kingdom.js";
@@ -492,6 +495,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       setWidget: () => {},
     },
   });
+  await bindDesktopNotifications(harness, harness.env);
   await harness.host.emit("session_start", { reason: "startup" });
 
   const store = loadThemes(harness.config.cwd, env, harness.projectTrusted, harness.packages.themeDirs);
@@ -4383,6 +4387,14 @@ async function handleSlashCommand(
         notify: (message, error) => notifyStatus(ctl, message, error),
       });
       ctl.refresh?.();
+      return null;
+    }
+    case "notification": case "notifications": case "notifiche": {
+      const notificationHost = { env: harness.env, notifier: new DesktopNotifier({ env: harness.env }), notify: (message: string, error?: boolean) => notifyStatus(ctl, message, error) };
+      if (!args.trim() && ctl.showScreen && ctl.dismissScreen) {
+        const screen = notificationModal(notificationHost, () => ctl.dismissScreen!(screen), () => theme.memory ?? DEFAULT_MEMORY_PALETTE);
+        ctl.showScreen(screen);
+      } else runNotificationCommand(args, notificationHost);
       return null;
     }
     case "advisor": {

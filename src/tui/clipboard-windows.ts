@@ -12,6 +12,8 @@ for ($attempt = 0; $attempt -lt 16; $attempt++) {
     $data = [System.Windows.Forms.Clipboard]::GetDataObject()
     $bytes = $null
     if ($null -ne $data) {
+      $hasImage = $data.GetDataPresent('PNG', $false) -or $data.GetDataPresent([System.Windows.Forms.DataFormats]::Bitmap, $true)
+      if (-not $hasImage -and $data.GetDataPresent([System.Windows.Forms.DataFormats]::UnicodeText, $true)) { exit 20 }
       if ($data.GetDataPresent('PNG', $false)) {
         $png = $data.GetData('PNG', $false)
         if ($png -is [System.IO.MemoryStream]) { $bytes = $png.ToArray() }
