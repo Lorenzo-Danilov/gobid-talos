@@ -2,6 +2,7 @@ import type { TerminalScreen, ScreenKey } from "./terminal-screen.js";
 import { UsageScreen } from "./usage-screen.js";
 import { fitLine, oneLine, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { bandRow, filledRow, focusRow, hintRow, themePanel } from "./panel-kit.js";
 
 export class UsageEntryScreen implements TerminalScreen {
   private detail?: UsageScreen;
@@ -37,23 +38,23 @@ export class UsageEntryScreen implements TerminalScreen {
   }
   render(width: number, height: number): readonly string[] {
     if (this.detail) return this.detail.render(width, height);
-    const t = this.options.theme;
+    const t = this.options.theme, p = themePanel(t);
     const w = Math.max(1, Math.min(78, width - 3));
     const x = 1, y = Math.max(0, height - 11);
     this.origin = { x, y, width: w };
     const pad = (text: string) => { const value = fitLine(text, w); return value + " ".repeat(Math.max(0, w - terminalWidth(value))); };
-    const card = (text = "") => " ".repeat(x) + `\x1b[48;2;40;42;54m${pad(text).replace(/\x1b\[(?:0)?m/g, "\x1b[0m\x1b[48;2;40;42;54m")}\x1b[0m`;
+    const card = (text = "") => " ".repeat(x) + filledRow(text, w, p.card, p.text);
     const labels = [tr("1. Visualizza analitiche", "1. View analytics"), tr("2. Quote e reset", "2. Quotas and resets")];
     const descriptions = [tr("Storico dei consumi", "Usage history"), tr("Disponibilità e ripristini", "Availability and resets")];
     const labelWidth = Math.min(Math.max(...labels.map(terminalWidth)), Math.max(10, Math.floor(w * .53)));
     const choices = labels.map((label, index) => {
       const left = fitLine(label, labelWidth);
       const text = `${index === this.index ? "›" : " "} ${left}${" ".repeat(Math.max(0, labelWidth - terminalWidth(left)))}  ${descriptions[index]}`;
-      return index === this.index || index === this.hovered ? " ".repeat(x) + t.selected(pad(oneLine(text))) : card(t.silver(text));
+      return index === this.index || index === this.hovered ? " ".repeat(x) + focusRow(oneLine(text), w, p) : card(t.silver(text));
     });
     const rows = Array.from({ length: height }, () => "");
-    const menu = [card(), card(t.bold("  Usage")), card(t.muted("  " + tr("Consumi dell’account e ripristino delle quote.", "Account usage and resets."))), card(), card(),
-      ...choices, card(), " ".repeat(x + 2) + t.dim(fitLine(tr("Invio apri · Esc indietro", "Enter open · Esc back"), Math.max(1, w - 2)))];
+    const menu = [" ".repeat(x) + bandRow(p, w, "Usage"), card(), card(t.muted("  " + tr("Consumi dell’account e ripristino delle quote.", "Account usage and resets."))), card(), card(),
+      ...choices, card(), " ".repeat(x) + hintRow(p, w, tr("Invio apri · Esc indietro", "Enter open · Esc back"))];
     menu.forEach((line, index) => { if (y + index < height) rows[y + index] = line; });
     return rows;
   }

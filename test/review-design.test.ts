@@ -6,6 +6,7 @@ import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
+import { panelPalette } from "../src/tui/panel-kit.js";
 
 function fixture() {
   const store = new ReviewStore();
@@ -18,16 +19,16 @@ function fixture() {
   return new ReviewScreen(store, () => theme, () => ({ cwd: "/project", model: "model", permissions: "normal", sessionId: "session" }));
 }
 
-test("review has divided header and footer, white section buttons and striped rows", () => {
+test("review has divided header and footer, themed section buttons and striped rows", () => {
   const screen = fixture();
   let rows = screen.render(110, 30);
   assert.equal(rows.length, 30);
   assert.match(plainText(rows[1]!), /─/); assert.match(plainText(rows[3]!), /─/);
   assert.match(plainText(rows.at(-3)!), /─/);
-  assert.match(rows[2]!, /48;2;255;255;255/);
+  assert.ok(rows[2]!.includes(`48;2;${panelPalette(GOBIDGROUP_DARK).primary.join(";")}m`), "the active section uses the theme primary colour");
   screen.key("2", {}); rows = screen.render(110, 30);
-  assert.ok(rows.some(row => row.includes("48;2;30;36;46")));
-  assert.ok(rows.some(row => row.includes("48;2;21;27;36")));
+  assert.ok(rows.some(row => row.includes(`48;2;${panelPalette(GOBIDGROUP_DARK).card.join(";")}m`)), "striped rows use the theme card colour");
+  assert.ok(rows.some(row => row.includes(`48;2;${panelPalette(GOBIDGROUP_DARK).base.join(";")}m`)), "and alternate with the theme background");
   assert.ok(rows.every(row => terminalWidth(row) < 110));
 });
 

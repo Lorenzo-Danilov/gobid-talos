@@ -3,6 +3,8 @@ import type { ReviewEntry, ReviewState, ReviewStore } from "./review-store.js";
 import { teamEntries } from "./review-team.js";
 import { fitLine, oneLine, padLine, terminalWidth, wrapText } from "./terminal-text.js";
 import { reviewButton, reviewRow } from "./review-style.js";
+import { themePanel } from "./panel-kit.js";
+import { fgRgb } from "./rgb.js";
 
 export interface ReviewContext {
   readonly cwd: string;
@@ -29,9 +31,9 @@ export function entryDuration(entry: ReviewEntry): string {
 }
 export function reviewTabs(tab: number, width: number, t: TuiTheme, navigating = true, hovered = -1): string {
   if (!navigating) return t.muted(REVIEW_TABS[tab] + " / ") + t.bold("Dettaglio");
-  const full = REVIEW_TABS.map((label, i) => reviewButton(`[${i + 1} ${label}]`, i === tab, i === hovered)).join(" ");
+  const full = REVIEW_TABS.map((label, i) => reviewButton(`[${i + 1} ${label}]`, i === tab, i === hovered, themePanel(t))).join(" ");
   if (terminalWidth(full) <= width) return full;
-  return reviewButton(`[${tab + 1} ${REVIEW_TABS[tab]}]`, true) + t.dim("   ← → sezioni");
+  return reviewButton(`[${tab + 1} ${REVIEW_TABS[tab]}]`, true, false, themePanel(t)) + t.dim("   ← → sezioni");
 }
 
 export function reviewNextStep(store: ReviewStore): { tab: number; label: string } {
@@ -51,9 +53,10 @@ export function overview(store: ReviewStore, context: ReviewContext, width: numb
   const files = new Set(changed.map(e => e.target)).size;
   const metrics = [`${tools.length} operazioni`, `${done} ok`, `${files} file`, `${failed.length} da esaminare`];
   const rows: string[] = [t.bold(t.silver("Sessione")), ""];
-  const metricColors = ["156;185;209", "154;190;173", "184;169;205", failed.length ? "216;148;155" : "154;190;173"];
-  if (width >= 60) rows.push(metrics.map((metric, index) => `\x1b[38;2;${metricColors[index]}m${metric}\x1b[0m`).join(t.muted("   ·   ")));
-  else rows.push(...metrics.map((metric, index) => `\x1b[38;2;${metricColors[index]}m${metric}\x1b[0m`));
+  const palette = themePanel(t);
+  const metricColors = [palette.accent, palette.success, palette.muted, failed.length ? palette.error : palette.success];
+  if (width >= 60) rows.push(metrics.map((metric, index) => fgRgb(metricColors[index]!) + metric + "\x1b[0m").join(t.muted("   ·   ")));
+  else rows.push(...metrics.map((metric, index) => fgRgb(metricColors[index]!) + metric + "\x1b[0m"));
   rows.push("");
   const field = (label: string, value: string, full = expanded): void => {
     const prefix = t.muted(padLine(label, 10));
@@ -63,7 +66,7 @@ export function overview(store: ReviewStore, context: ReviewContext, width: numb
   field("Stato", store.label);
   if (entries.length) {
     rows.push("");
-    rows.push(reviewButton(`[ ${reviewNextStep(store).label} ]`, false));
+    rows.push(reviewButton(`[ ${reviewNextStep(store).label} ]`, false, false, themePanel(t)));
     if (failed.length) rows.push(...wrapText("Apri Problemi per leggere gli errori e le operazioni interrotte.", width).map(t.muted));
     else if (files) rows.push(...wrapText("Apri Modifiche per confrontare il contenuto prima e dopo.", width).map(t.muted));
     rows.push("");
@@ -99,5 +102,5 @@ export function entryRows(entry: ReviewEntry, selected: boolean, width: number, 
   const suffix = meta ? " " + t.muted(fitLine(meta, Math.min(22, Math.floor(width / 4)))) : "";
   const targetWidth = Math.max(1, width - terminalWidth(prefix) - terminalWidth(suffix));
   const target = oneLine(entry.target) || entry.title;
-  return [reviewRow(fitLine(prefix + padLine(selected ? t.bold(target) : t.muted(target), targetWidth) + suffix, width), width, index, selected, entry.state, hovered)];
+  return [reviewRow(fitLine(prefix + padLine(selected ? t.bold(target) : t.muted(target), targetWidth) + suffix, width), width, index, selected, entry.state, hovered, themePanel(t))];
 }

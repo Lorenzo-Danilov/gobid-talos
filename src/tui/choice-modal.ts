@@ -1,6 +1,7 @@
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
-import { backdropText, fitLine, overlayRow, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, overlayRow, terminalWidth, wrapText } from "./terminal-text.js";
+import { dimBackdropRows } from "./modal-backdrop.js";
 
 const RESET = "\x1b[0m";
 
@@ -57,7 +58,7 @@ export class ChoiceModalScreen implements TerminalScreen {
   private readonly backdrop: readonly string[];
 
   constructor(private readonly options: ChoiceModalOptions) {
-    this.backdrop = (options.backdrop ?? []).map(row => backdropText(row));
+    this.backdrop = options.backdrop ?? [];
     this.focus = Math.max(0, flatChoices(options.content()).findIndex(choice => choice.current));
   }
 
@@ -104,7 +105,8 @@ export class ChoiceModalScreen implements TerminalScreen {
 
   render(width: number, height: number): readonly string[] {
     const p = this.p, content = this.options.content();
-    const rows = Array.from({ length: height }, (_, index) => p.backdrop + fitLine(this.backdrop[index] ?? "", Math.max(1, width - 1)) + RESET);
+    const backdrop = dimBackdropRows(this.backdrop, p.backdrop);
+    const rows = Array.from({ length: height }, (_, index) => fitLine(backdrop[index] ?? "", Math.max(1, width - 1)) + RESET);
     const boxWidth = Math.max(28, Math.min(64, width - 6)), inner = boxWidth - 4;
     const lines: { content: string; bg: string; fg: string; region?: { key: string; start: number; end: number; command?: string } }[] = [];
     const add = (text = "", bg = p.panel, fg = p.text, region?: { key: string; start: number; end: number; command?: string }): void => { lines.push({ content: text, bg, fg, ...(region ? { region } : {}) }); };
@@ -149,7 +151,7 @@ export class ChoiceModalScreen implements TerminalScreen {
       const y = top + lineIndex;
       if (y >= height) break;
       const fitted = fitLine(line.content, inner);
-      rows[y] = overlayRow(this.backdrop[y] ?? "", left, line.bg + line.fg + "  " + fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg) + line.bg + line.fg
+      rows[y] = overlayRow(backdrop[y] ?? "", left, line.bg + line.fg + "  " + fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg) + line.bg + line.fg
         + " ".repeat(Math.max(0, inner - terminalWidth(fitted))) + "  " + RESET, boxWidth, width, p.backdrop);
       const shift = left + 2;
       if (line.region) this.regions.push({ key: line.region.key, row: y, start: shift + line.region.start, end: shift + line.region.end, ...(line.region.command ? { command: line.region.command } : {}) });

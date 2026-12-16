@@ -5,23 +5,29 @@ export function plainText(value: string): string {
     .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\t/g, "    ");
 }
 
-export function backdropText(value: string): string {
-  return plainText(value).replace(/[\u2580-\u259f]/g, " ");
-}
-
 export function overlayRow(backdrop: string, left: number, box: string, boxWidth: number, width: number, face: string): string {
   const right = left + boxWidth, end = Math.max(right, width - 1);
-  let before = "", after = "", column = 0;
-  for (const { segment } of graphemes.segment(backdrop)) {
-    const size = cellWidth(segment);
-    if (column >= end) break;
-    if (column + size <= left) before += segment;
-    else if (column < left) before += " ".repeat(left - column);
-    else if (column >= right && column + size <= end) after += segment;
-    else if (column < right && column + size > right) after += " ".repeat(column + size - right);
-    column += size;
+  let before = "", after = "", style = "", column = 0, beforeWidth = 0, opened = false;
+  const open = (): void => { if (!opened) { after += style; opened = true; } };
+  outer: for (const part of backdrop.split(new RegExp(`(${ansi.source})`, "g"))) {
+    if (!part) continue;
+    if (part.startsWith("\x1b")) {
+      if (!part.startsWith("\x1b[")) continue;
+      style = /^\x1b\[0?m/.test(part) ? part : style + part;
+      if (column < left) before += part; else if (opened) after += part;
+      continue;
+    }
+    for (const { segment } of graphemes.segment(part)) {
+      const size = cellWidth(segment);
+      if (column >= end) break outer;
+      if (column + size <= left) { before += segment; beforeWidth += size; }
+      else if (column < left) { before += " ".repeat(left - column); beforeWidth = left; }
+      else if (column >= right && column + size <= end) { open(); after += segment; }
+      else if (column < right && column + size > right) { open(); after += " ".repeat(column + size - right); }
+      column += size;
+    }
   }
-  return face + before + " ".repeat(Math.max(0, left - terminalWidth(before))) + "\x1b[0m" + box + face + after + "\x1b[0m";
+  return face + before + "\x1b[0m" + face + " ".repeat(Math.max(0, left - beforeWidth)) + "\x1b[0m" + box + face + after + "\x1b[0m";
 }
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });

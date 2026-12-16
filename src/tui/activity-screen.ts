@@ -4,6 +4,7 @@ import { fitLine, oneLine, wrapText, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { renderActivityCard, type ActivityTask } from "./activity-card.js";
 import { activitySidebarRows } from "./activity-sidebar.js";
+import { bandRow, hintRow, ruleRow, themePanel } from "./panel-kit.js";
 
 export interface ActivityGroup { readonly key?: string; readonly slug?: string; readonly after?: string; readonly title: string; readonly tasks: readonly ActivityTask[] }
 const groupToken = (group: ActivityGroup, index: number) => encodeURIComponent(group.key ?? group.slug ?? String(index));
@@ -53,7 +54,7 @@ export function activityRows(groups: readonly ActivityGroup[], width: number, t:
       const key = `${token}:${task.id}`;
       const start = rows.length;
       rows.push(...renderActivityCard(task, w, { key, index: index++, hovered: options.hovered === key,
-        selected: options.selected === key, expanded: options.expanded === key, inverted: Boolean(options.fill) }));
+        selected: options.selected === key, expanded: options.expanded === key, inverted: Boolean(options.fill), ...(options.fill ? {} : { palette: themePanel(t) }) }));
       options.regions?.push({ key, start, end: rows.length });
       rows.push("");
     }
@@ -125,8 +126,9 @@ export class ActivityScreen implements TerminalScreen {
       this.followSelection = false;
     }
     this.regions = regions.map(region => ({ ...region, start: region.start - this.offset + 2, end: region.end - this.offset + 2 }));
-    const pad = " ".repeat(this.inset);
-    return ["", ...Array.from({ length: h }, (_, i) => pad + (rows[this.offset + i] ?? "")), "",
-      pad + t.muted(fitLine(tr("↑↓ seleziona · Invio / click dettagli · Ctrl+G / Esc chiudi", "↑↓ select · Enter / click details · Ctrl+G / Esc close"), w)), ""].slice(0, height);
+    const pad = " ".repeat(this.inset), p = themePanel(t);
+    const position = this.max ? `${Math.round(this.offset / this.max * 100)}%` : "";
+    return [pad + bandRow(p, w, tr("Attività", "Activities"), position), ...Array.from({ length: h }, (_, i) => pad + (rows[this.offset + i] ?? "")), pad + ruleRow(p, w),
+      pad + hintRow(p, w, tr("↑↓ seleziona · Invio / click dettagli · Ctrl+G / Esc chiudi", "↑↓ select · Enter / click details · Ctrl+G / Esc close")), ""].slice(0, height);
   }
 }

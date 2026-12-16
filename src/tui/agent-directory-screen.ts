@@ -6,6 +6,7 @@ import { fitLine, oneLine, padLine, terminalWidth } from "./terminal-text.js";
 import { reviewRow } from "./review-style.js";
 import { tr } from "./i18n.js";
 import { agentLabel } from "./agent-label.js";
+import { bandRow, hintRow, ruleRow } from "./panel-kit.js";
 
 export class AgentDirectoryScreen implements TerminalScreen {
   private selected: string;
@@ -18,14 +19,16 @@ export class AgentDirectoryScreen implements TerminalScreen {
   render(columns: number, rows: number): readonly string[] {
     const width = Math.max(1, columns - 2), height = Math.max(1, rows), t = this.style;
     const line = (text: string) => " " + fitLine(text, width);
-    const divider = line(t.muted("─".repeat(width)));
+    const p = t.palette?.();
+    const divider = p ? " " + ruleRow(p, width) : line(t.muted("─".repeat(width)));
     const sessions = this.sessions.list();
     if (!sessions.some(session => session.id === this.selected)) this.selected = "main";
     const index = Math.max(0, sessions.findIndex(session => session.id === this.selected));
     this.page = Math.max(1, height - 8);
     const start = Math.max(0, Math.min(index - Math.floor(this.page / 2), sessions.length - this.page));
     const selected = sessions[index];
-    const frame = [line(t.heading(tr("Sub agent della chat", "Chat subagents"))), divider,
+    const heading = tr("Sub agent della chat", "Chat subagents");
+    const frame = [p ? " " + bandRow(p, width, heading) : line(t.heading(heading)), divider,
       line(t.muted(tr("Scegli una chat: puoi leggere e inviare messaggi all'agente.", "Choose a chat to read and message its agent."))), divider];
     this.hits = [];
     for (const [offset, session] of sessions.slice(start, start + this.page).entries()) {
@@ -37,7 +40,7 @@ export class AgentDirectoryScreen implements TerminalScreen {
       const text = prefix + meta + "  " + fitLine(oneLine(session.activity || session.goal), Math.max(1, width - terminalWidth(prefix + meta) - 2));
       this.hits.push({ row: frame.length + 1, id: session.id });
       frame.push(line(reviewRow(text, width, start + offset, session.id === this.selected,
-        session.running ? "running" : "ok", this.hovered === session.id)));
+        session.running ? "running" : "ok", this.hovered === session.id, p ?? undefined)));
     }
     if (sessions.length === 1 && height >= 12) frame.push("", line(t.muted(tr("Nessun sub agent creato in questa chat.", "No subagents created in this chat."))));
     while (frame.length < height - 4) frame.push("");
@@ -45,7 +48,7 @@ export class AgentDirectoryScreen implements TerminalScreen {
     frame.push(divider,
       line(t.muted(oneLine(selected?.goal || tr("Conversazione principale", "Main conversation")))),
       line(t.muted(count)),
-      line(t.heading(tr("↑↓ scegli · Invio / clic apri · Home principale · Ctrl+R / Esc torna", "↑↓ select · Enter / click open · Home main · Ctrl+R / Esc back"))));
+      (() => { const keys = tr("↑↓ scegli · Invio / clic apri · Home principale · Ctrl+R / Esc torna", "↑↓ select · Enter / click open · Home main · Ctrl+R / Esc back"); return p ? " " + hintRow(p, width, keys) : line(t.heading(keys)); })());
     if (frame.length > height) {
       this.hits = this.hits.filter(hit => hit.row < height);
       return [...frame.slice(0, height - 1), line(t.muted("Esc"))];

@@ -14,6 +14,8 @@ import { renderSettingsPicker, settingsDetailLines } from "./settings-picker.js"
 import { renderPermissionPanel, type PermissionOptionRange } from "./permission-panel.js";
 import { renderSessionPicker, sessionPickerLayout, type SessionPickerHit } from "./session-picker.js";
 import { renderModelPicker, type ModelPickerHit } from "./model-picker.js";
+import { renderCommandPanel, type CommandHit } from "./command-panel.js";
+import { renderCompactPanel } from "./compact-panel.js";
 
 export interface SelectOption<T> {
   readonly key?: string;
@@ -38,6 +40,7 @@ interface SelectorControl {
   resume(): void;
   write(text: string): void;
   setOverlay(lines: string[] | null): void;
+  reserveOverlay?(reserved: boolean): void;
   redraw?(): void;
 }
 
@@ -131,7 +134,7 @@ export function filterOptions<T extends { label: string; detail: string; group?:
   });
 }
 
-function isCurrent<T>(option: SelectOption<T>, current: T | undefined, currentKey?: string): boolean {
+export function isCurrent<T>(option: SelectOption<T>, current: T | undefined, currentKey?: string): boolean {
   if (currentKey !== undefined) return (option.key ?? String(option.value)) === currentKey;
   return current !== undefined && option.value === current;
 }
@@ -140,11 +143,11 @@ function selectorWidth(columns: number, wide?: boolean): number {
   return Math.max(1, Math.min(wide ? 120 : 96, columns - 2));
 }
 
-function bannerLines<T>(opts: SelectorOptions<T>, columns: number, rows: number): readonly string[] {
+export function bannerLines<T>(opts: SelectorOptions<T>, columns: number, rows: number): readonly string[] {
   return (opts.banner?.(columns, rows) ?? []).slice(0, Math.max(0, rows - 14));
 }
 
-function optionDetailLines<T>(opts: SelectorOptions<T>, option: SelectOption<T> | undefined, width: number): string[] {
+export function optionDetailLines<T>(opts: SelectorOptions<T>, option: SelectOption<T> | undefined, width: number): string[] {
   if (!option) return [];
   if (opts.messageView) return wrapText(option.detail, width, true);
   if (opts.commandList) return [
@@ -164,127 +167,15 @@ function optionDetailLines<T>(opts: SelectorOptions<T>, option: SelectOption<T> 
   ];
 }
 
-export function renderSelector<T>(opts: SelectorRenderOptions<T>): string[] {
+export function renderSelector<T>(opts: SelectorRenderOptions<T>, hits?: CommandHit[]): string[] {
   if (opts.projectTrust) return renderProjectTrustPanel({...opts.projectTrust, index: opts.index, options: opts.options, columns: opts.columns, rows: opts.rows ?? 24, theme: opts.theme});
-  if (opts.commandList) {
-    const width = selectorWidth(opts.columns, true);
-    const height = Math.max(1, (opts.rows ?? 24) - 1);
-    const row = (text: string) => " " + fitLine(text, width);
-    const divider = row(opts.theme.muted("─".repeat(width)));
-    const banner = bannerLines(opts, opts.columns, opts.rows ?? 24);
-    const page = Math.max(1, height - 7 - banner.length);
-    const selected = opts.options[opts.index];
-    const allDetails = opts.details ? optionDetailLines(opts, selected, width) : [];
-    const body = opts.details
-      ? allDetails.slice(opts.detailOffset ?? 0, (opts.detailOffset ?? 0) + page).map(text => row(opts.theme.silver(text)))
-      : renderSelector({ ...opts, commandList: false, wide: true, pageSize: page }).slice(1, 1 + Math.min(page, Math.max(1, opts.options.length)));
-    const lines = [row(opts.theme.bold(opts.title)), divider,
-      opts.messageView || opts.details ? "" : row(opts.theme.muted("/ ") + (opts.query ? opts.theme.silver(oneLine(opts.query)) : opts.theme.muted(opts.searchPlaceholder ?? tr("Cerca un comando", "Search commands")))), opts.messageView ? "" : divider,
-      ...banner.map(row), ...body];
-    while (lines.length < height - 3) lines.push("");
-    lines.push(divider,
-      opts.messageView ? (allDetails.length > page ? row(opts.theme.muted(`${(opts.detailOffset ?? 0) + 1}–${Math.min(allDetails.length, (opts.detailOffset ?? 0) + page)} / ${allDetails.length}`)) : "")
-        : row(opts.controlError ? opts.theme.red(oneLine(opts.controlError)) : opts.theme.muted((opts.rowControls && selected ? selected.detail : opts.hint) ?? (selected ? `${selected.label}${selected.hint ? ` ${selected.hint}` : ""}` : tr("Nessun risultato", "No results")))),
-      row(opts.theme.silver(opts.messageView ? (allDetails.length > page
-        ? tr("↑↓ / PgUp/PgDn scorri · Esc / Invio chiudi", "↑↓ / PgUp/PgDn scroll · Esc / Enter close")
-        : tr("Esc / Invio chiudi", "Esc / Enter close"))
-        : opts.rowControls ? tr("↑↓ scegli · ←→ regola · Invio apri · Esc indietro", "↑↓ select · ←→ adjust · Enter open · Esc back") : tr("↑↓ scegli · Invio apri · Tab dettagli · Esc indietro", "↑↓ select · Enter open · Tab details · Esc back"))
-        + (opts.messageView ? "" : opts.theme.muted(`   ${opts.options.length ? opts.index + 1 : 0}/${opts.options.length}`))));
-    return lines.slice(0, height);
-  }
+  if (opts.commandList) return renderCommandPanel(opts, hits);
   if (opts.settingsList) return renderSettingsPicker(opts);
   if (opts.permission) return renderPermissionPanel({ title: opts.title, command: opts.hint ?? "", options: opts.options,
     index: opts.index, columns: opts.columns, rows: opts.rows ?? 24, theme: opts.theme, details: opts.details, offset: opts.detailOffset }).lines;
   if (opts.modelList && !opts.details) return renderModelPicker(opts);
   if (opts.sessionList && !opts.details) return renderSessionPicker(opts);
-  const t = opts.theme;
-  const width = selectorWidth(opts.columns, opts.wide);
-  const page = Math.max(1, opts.pageSize);
-  const index = Math.max(0, Math.min(opts.index, opts.options.length - 1));
-  const selected = opts.options[index];
-  const row = (text: string): string => " " + fitLine(text, width);
-  const title = fitLine(oneLine(opts.title), opts.query === undefined ? width : Math.max(4, Math.floor(width * 0.45)));
-  const searchWidth = Math.max(1, width - terminalWidth(title) - 3);
-  const query = Array.from(oneLine(opts.query ?? ""));
-  while (query.length && terminalWidth(query.join("")) > searchWidth - 2) query.shift();
-  const search = opts.query === undefined ? "" : t.muted(" / ") +
-    (opts.query ? t.silver(query.join("")) : t.muted(fitLine(tr("Cerca", "Search"), searchWidth - 1))) + t.accent("▏");
-  const lines = [row(t.bold(title) + search)];
-  let range: string;
-
-  if (opts.details && selected) {
-    const all = optionDetailLines(opts, selected, width - 2);
-    const offset = Math.max(0, Math.min(opts.detailOffset ?? 0, all.length - page));
-    for (const [i, line] of all.slice(offset, offset + page).entries()) {
-      lines.push(row(" " + (offset + i === 0 ? t.bold(line) : t.silver(line))));
-    }
-    range = `${offset + 1}–${Math.min(all.length, offset + page)}/${all.length}`;
-  } else {
-    const start = Math.max(0, Math.min(index - Math.floor(page / 2), opts.options.length - page));
-    const visible = opts.options.slice(start, start + page);
-    const maxLabel = Math.max(0, ...opts.options.map(option => terminalWidth(oneLine(option.label))));
-    const contentWidth = Math.max(1, width - 4);
-    const labelWidth = width < 38 ? contentWidth : Math.min(maxLabel, Math.max(10, Math.floor(contentWidth * Math.max(.3, Math.min(.9, opts.labelRatio ?? .48)))));
-    const detailWidth = Math.max(0, contentWidth - labelWidth - 2);
-    for (const [offset, option] of visible.entries()) {
-      const active = start + offset === index;
-      const current = isCurrent(option, opts.current, opts.currentKey);
-      const mark = `${active ? "›" : " "}${current ? "●" : " "} `;
-      const label = padLine(oneLine(option.label), labelWidth);
-      const choices = opts.rowControls?.values(option) ?? [];
-      const currentLabel = choices.length ? (opts.rowControls!.label?.(opts.rowControls!.current(option)) ?? (opts.rowControls!.current(option) || "default")) : "";
-      const description = choices.length ? `${currentLabel} · ${option.detail}` : option.detail;
-      const detail = detailWidth > 2 && (!opts.selectedDetailsOnly || active)
-        ? "  " + fitLine(oneLine(description), detailWidth) : "";
-      const values = opts.rowControls?.values(option) ?? [];
-      if (active && values.length) {
-        const prefix = mark + label + "  ";
-        const segments = settingSegments(values, opts.rowControls!.current(option), Math.max(1, width - terminalWidth(prefix)), t, opts.rowControls!.label);
-        lines.push(row(t.selected(prefix) + segments.text));
-        continue;
-      }
-      if (opts.striped) {
-        if (t.stripe) {
-          const content = opts.accentRows && !active ? t.accent(plainText(mark + label)) + t.muted(plainText(detail)) : plainText(mark + label + detail);
-          const padded = padLine(content, width);
-          lines.push(row(active ? t.selected(padded) : t.stripe(padded, start + offset)));
-          continue;
-        }
-        const fill = active ? "\x1b[48;2;255;255;255m\x1b[38;2;0;0;0m\x1b[1m"
-          : `\x1b[48;2;${(start + offset) % 2 ? "30;36;46" : "21;27;36"}m\x1b[38;2;141;151;166m\x1b[22m`;
-        if (opts.coloredRows && !active) {
-          const palette = ["156;185;209", "184;169;205", "154;190;173", "205;171;187"];
-          const color = option.tone === "action" ? "196;205;145" : option.tone === "error" ? "216;148;155"
-            : option.tone === "success" ? "154;190;173" : palette[(start + offset) % palette.length];
-          const text = plainText(mark + label + detail);
-          const paintedLabel = opts.accentRows ? t.accent(plainText(mark + label)) + fill : `\x1b[38;2;${color}m` + plainText(mark + label);
-          lines.push(row(fill + paintedLabel
-            + "\x1b[38;2;151;160;174m" + plainText(detail)
-            + " ".repeat(Math.max(0, width - terminalWidth(text))) + "\x1b[0m"));
-        } else lines.push(row(fill + padLine(plainText(mark + label + detail), width) + "\x1b[0m"));
-      } else if (active) {
-        lines.push(row(t.selected(padLine(plainText(mark + label + detail), width))));
-      } else {
-        lines.push(row(t.muted(mark + label + detail)));
-      }
-    }
-    if (!visible.length) lines.push(row(t.muted(tr(" Nessun risultato. Modifica la ricerca.", " No results. Change your search."))));
-    range = opts.options.length ? `${start + 1}–${start + visible.length}/${opts.options.length}` : "0";
-    if (opts.totalCount !== undefined && opts.totalCount !== opts.options.length) range += ` ${tr("di", "of")} ${opts.totalCount}`;
-    if (opts.hint || (selected && (selected.group || selected.hint))) {
-      const meta = [opts.hint, selected?.group, selected?.hint ? `${selected.label} ${selected.hint}` : ""].filter(Boolean).join(" · ");
-      lines.push(row(t.muted(" " + meta)));
-    }
-  }
-
-  const shortcut = opts.details ? tr("↑↓ scorri · Tab elenco · Invio · Esc", "↑↓ scroll · Tab list · Enter · Esc")
-    : opts.mouse !== false ? tr("↑↓ / click · Invio apri · Tab dettagli · Esc", "↑↓ / click · Enter open · Tab details · Esc")
-    : tr("↑↓ · Invio scegli · Tab dettagli · Esc", "↑↓ · Enter select · Tab details · Esc");
-  const short = opts.details ? tr("Tab elenco · Invio · Esc", "Tab list · Enter · Esc") : tr("↑↓ · Invio · Tab · Esc", "↑↓ · Enter · Tab · Esc");
-  const hintWidth = width - terminalWidth(range) - 2;
-  const hint = fitLine(terminalWidth(shortcut) <= hintWidth ? shortcut : short, hintWidth);
-  lines.push(row(t.muted(hint + " ".repeat(Math.max(1, width - terminalWidth(hint) - terminalWidth(range))) + range)));
-  return lines;
+  return renderCompactPanel(opts, selectorWidth(opts.columns, opts.wide));
 }
 
 const pendingClose = new WeakMap<SelectorControl, ReturnType<typeof setImmediate>>();
@@ -328,6 +219,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   let questionOffset = 0;
   let questionView: ReturnType<typeof renderQuestionChoices> | undefined;
   let modelHits: ModelPickerHit<T>[] = [];
+  let commandHits: CommandHit[] = [];
   let sessionHits: SessionPickerHit[] = [];
   let sessionFocus = -1, sessionComfy = false;
   const modelLayout = { headerRows: 3 };
@@ -356,6 +248,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   };
   const draw = (): void => {
     opts.onHighlight?.(filtered[index]);
+    opts.ctl.reserveOverlay?.(Boolean(opts.question || opts.permission));
     if (opts.question) {
       questionView = renderQuestionChoices({ title: opts.title, options: filtered, index, offset: questionOffset,
         columns: opts.terminalColumns(), rows: Math.max(5, (stdout.rows || 24) - 1), theme: opts.theme });
@@ -405,10 +298,11 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       return;
     }
     detailOffset = Math.min(detailOffset, detailMax());
+    commandHits = [];
     const lines = renderSelector({ ...opts, controlError, options: filtered, index,
       pageSize: pageSize(), columns: opts.terminalColumns(), query: opts.filterable ? query : undefined,
       totalCount: sourceOptions.length, details, detailOffset, rows: stdout.rows || 24,
-    });
+    }, commandHits);
     renderedRows = lines.length;
     opts.ctl.setOverlay(lines);
     pointerModes("\x1b[?1000h\x1b[?1006h\x1b[?1004h");
@@ -492,6 +386,18 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
           if (target) cleanup(target);
           return;
         }
+      }
+      if (opts.commandList) {
+        const row = event.y - selectorOverlayTop(stdout.rows || 24, renderedRows), column = event.x - 1;
+        const targets = commandHits.filter(target => target.row === row);
+        const segment = targets.find(target => target.value !== undefined && column >= target.start! && column < target.end!);
+        if (segment && filtered[segment.index]) { applyRow(filtered[segment.index]!, segment.value!); draw(); return; }
+        const target = targets.find(item => item.value === undefined && column >= (item.start ?? 0) && column < (item.end ?? Infinity));
+        if (!target) return;
+        if (index !== target.index) { index = target.index; draw(); return; }
+        if (opts.rowControls && filtered[index] && opts.rowControls.values(filtered[index]!).length) { draw(); return; }
+        cleanup(filtered[index] ?? null);
+        return;
       }
       const hit = selectorMouseIndex({ y: event.y, x: event.x, rows: stdout.rows || 24,
         columns: opts.modelList || opts.settingsList || opts.sessionList ? Math.max(1, opts.terminalColumns() - 2) : selectorWidth(opts.terminalColumns(), opts.wide), renderedRows,

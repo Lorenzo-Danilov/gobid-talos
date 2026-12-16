@@ -2,6 +2,7 @@ import type { TerminalScreen, ScreenKey } from "./terminal-screen.js";
 import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { bandRow, filledRow, focusRow, hintRow, ink, ruleRow, themePanel } from "./panel-kit.js";
 
 export interface ExitResource { readonly id: string; readonly label: string; readonly kind: "shell" | "agent" | "monitor" | "mcp" | "workflow" }
 interface ExitOptions {
@@ -51,22 +52,22 @@ export class ExitScreen implements TerminalScreen {
   }
   render(width: number, height: number): readonly string[] {
     if (this.detail) return this.detail.render(width, height);
-    const t = this.options.theme(), w = Math.max(1, width - 3), h = Math.max(1, height);
+    const t = this.options.theme(), p = themePanel(t), w = Math.max(1, width - 3), h = Math.max(1, height);
     const row = (text: string) => " " + fitLine(text, w);
-    const divider = row(t.muted("─".repeat(w)));
+    const divider = " " + ruleRow(p, w);
     const resources = this.options.resources();
     const shellCount = resources.filter(item => item.kind === "shell").length;
     const agentCount = resources.filter(item => item.kind === "agent").length;
     const otherCount = resources.length - shellCount - agentCount;
     const lines = Array.from({ length: h }, () => "");
-    lines[0] = row(t.accent("/quit"));
+    lines[0] = " " + bandRow(p, w, "/quit");
     if (h > 1) lines[1] = divider;
     if (h > 3) lines[3] = row(t.bold(tr("Lavoro ancora aperto", "Work still running")) + t.muted(` · ${shellCount} shell · ${agentCount} ${tr("agenti", "agents")}${otherCount ? ` · ${otherCount} monitor/MCP/workflow` : ""}`));
     const cap = Math.max(0, h - 14);
     resources.slice(0, cap).forEach((item, index) => {
       const text = `${item.kind === "shell" ? "●" : "◆"} ${item.id}  ${oneLine(item.label)}`;
       const fitted = fitLine(text, w), padded = fitted + " ".repeat(Math.max(0, w - terminalWidth(fitted)));
-      lines[5 + index] = row(index % 2 ? t.muted(padded) : t.silver(padded));
+      lines[5 + index] = " " + filledRow(ink(item.kind === "shell" ? p.success : p.accent, text.slice(0, 1)) + ink(p.text, fitted.slice(1)), w, index % 2 ? p.card : p.base, p.text);
     });
     const start = Math.max(4, h - 8);
     const labels = [tr("1. Ferma tutto ed esci", "1. Stop everything and exit"), tr("2. Gestisci shell", "2. Manage shells"), tr("3. Torna alla chat", "3. Return to chat"), ...(this.options.leaveAndExit ? [tr("4. Esci lasciando i task remoti", "4. Exit leaving remote tasks running")] : [])];
@@ -76,11 +77,11 @@ export class ExitScreen implements TerminalScreen {
       if (start + 1 + index >= h) return;
       const text = fitLine(`${index === this.index ? "›" : " "} ${label}`, w);
       const padded = text + " ".repeat(Math.max(0, w - terminalWidth(text)));
-      lines[start + 1 + index] = row(index === this.index || index === this.hovered ? t.selected(padded) : t.silver(padded));
+      lines[start + 1 + index] = " " + (index === this.index || index === this.hovered ? focusRow(padded, w, p) : filledRow(ink(index === 0 ? p.error : p.text, padded), w, p.base, p.text));
       this.hits.push({ row: start + 1 + index, index, width: w });
     });
     if (h > 2) lines[h - 3] = divider;
-    if (h > 1) lines[h - 2] = row(t.muted(this.stopping ? tr("Arresto dei processi in corso…", "Stopping running processes…") : this.error || tr("↑↓ scegli · Invio conferma · Esc annulla", "↑↓ choose · Enter confirm · Esc cancel")));
+    if (h > 1) lines[h - 2] = this.stopping || this.error ? row(this.error ? t.red(this.error) : t.muted(tr("Arresto dei processi in corso…", "Stopping running processes…"))) : " " + hintRow(p, w, tr("↑↓ scegli · Invio conferma · Esc annulla", "↑↓ choose · Enter confirm · Esc cancel"));
     lines[h - 1] = row(t.dim(tr("Le conversazioni restano salvate. Vengono fermati anche i processi figli.", "Conversations stay saved. Child processes are stopped too.")));
     return lines;
   }

@@ -1,6 +1,7 @@
 import type {TuiTheme} from "./branding.js";
 import {tr} from "./i18n.js";
 import {fitLine, oneLine, padLine, wrapText} from "./terminal-text.js";
+import {themePanel, filledRow, ink} from "./panel-kit.js";
 
 export interface ProjectTrustPanel {
   cwd: string; resources: readonly string[]; index: number; columns: number; rows: number;
@@ -8,11 +9,11 @@ export interface ProjectTrustPanel {
 }
 
 export function renderProjectTrustPanel(input: ProjectTrustPanel): string[] {
-  const t=input.theme, width=Math.max(8,Math.min(88,input.columns-3)), inner=width-4;
+  const t=input.theme, p=themePanel(t), width=Math.max(8,Math.min(88,input.columns-3)), inner=width-4;
   const height=Math.max(1,input.rows-1), compact=height<17;
-  const row=(text:string)=>" "+t.frame("│ ")+padLine(text,inner)+t.frame(" │");
-  const top=" "+t.frame("╭"+"─".repeat(width-2)+"╮"),bottom=" "+t.frame("╰"+"─".repeat(width-2)+"╯");
-  const heading=[row(t.accent(t.bold("GOBIDGROUP TALOS"))),
+  const row=(text:string,fill=p.card)=>" "+filledRow("  "+padLine(text,inner)+"  ",width,fill,p.text);
+  const top=" "+filledRow("",width,p.header,p.text),bottom=" "+filledRow("",width,p.card,p.text);
+  const heading=[row(ink(p.accent,"◆ ")+t.bold(ink(p.accent,"GOBIDGROUP TALOS")),p.header),
     row(t.bold(tr("Fiducia nel progetto","Project trust"))),
     ...wrapText(oneLine(input.cwd),inner,true).slice(0,compact?1:2).map(path=>row(t.muted(path)))];
   if(!compact)heading.push(row(""),...wrapText(tr(
@@ -23,7 +24,7 @@ export function renderProjectTrustPanel(input: ProjectTrustPanel): string[] {
     const marker=index===input.index?"› ":"  ";
     const text=fitLine(marker+label,inner);
     const selected=index===input.index;
-    const lines=[row(selected?t.selected(padLine(text,inner)):t.silver(text))];
+    const lines=[row(selected?"\x1b[1m"+ink(p.text,text):ink(p.muted,text),selected?p.focus:p.card)];
     if(height>=24&&option.detail)lines.push(...wrapText(option.detail,Math.max(1,inner-2),true).slice(0,2).map(line=>row(t.muted("  "+line))));
     return lines;
   });
@@ -32,7 +33,7 @@ export function renderProjectTrustPanel(input: ProjectTrustPanel): string[] {
   const remaining=height-heading.length-choices.length-footer.length-persistence.length-4;
   const resources:string[]=[];
   if(remaining>0){
-    resources.push(row(t.bold(tr("Risorse locali","Local resources"))));
+    resources.push(row(ink(p.faint,t.bold(tr("RISORSE LOCALI","LOCAL RESOURCES")))));
     const capacity=Math.max(0,remaining-1), shown=input.resources.slice(0,capacity);
     for(const resource of shown)resources.push(row(t.accent("  "+oneLine(resource))));
     if(input.resources.length>shown.length&&resources.length>1)resources[resources.length-1]=row(t.muted(tr("… altre {count} risorse","… {count} more resources",{count:input.resources.length-shown.length+1})));

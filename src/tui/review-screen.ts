@@ -7,6 +7,8 @@ import { fileChanges, fileEntries } from "./review-files.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { reviewButton } from "./review-style.js";
+import { themePanel } from "./panel-kit.js";
+import { bandRow, ruleRow } from "./panel-kit.js";
 
 interface ReviewHit { row: number; start: number; end: number; kind: "tab" | "detail" | "entry" | "next"; value: string }
 
@@ -90,11 +92,11 @@ export class ReviewScreen implements TerminalScreen {
     const h = Math.max(1, height);
     const margin = width >= 12 ? " " : "";
     this.hits = [];
-    const divider = t.muted("─".repeat(w));
+    const palette = themePanel(t), divider = ruleRow(palette, w);
     const tabs = reviewTabs(this.tab, w, t, true, this.hovered?.startsWith("tab:") ? Number(this.hovered.slice(4)) - 1 : -1);
     const state = this.store.running ? "in corso" : oneLine(this.store.label);
     const title = t.bold(t.silver("Revisione"));
-    const head = [title + " ".repeat(Math.max(2, w - terminalWidth(title) - terminalWidth(state))) + t.muted(state), divider, tabs, divider];
+    const head = [bandRow(palette, w, plainText(title), state), divider, tabs, divider];
     for (const match of plainText(tabs).matchAll(/\[(\d) [^\]]+\]/g)) this.hits.push({ row: 3,
       start: margin.length + match.index! + 1, end: margin.length + match.index! + match[0].length,
       kind: "tab", value: match[1]! });
@@ -121,9 +123,9 @@ export class ReviewScreen implements TerminalScreen {
         (h < 16 ? t.muted(" · " + oneLine(selected.target)) : ""));
       if (h >= 16) head.push(...wrapText(oneLine(selected.target), w).slice(0, 2).map(t.muted));
       const detailOptions = detailTabs(selected);
-      const sections = detailOptions.map(tab => reviewButton(`[${DETAIL_LABELS[tab]}]`, tab === this.detailTab, this.hovered === `detail:${tab}`)).join(" ");
+      const sections = detailOptions.map(tab => reviewButton(`[${DETAIL_LABELS[tab]}]`, tab === this.detailTab, this.hovered === `detail:${tab}`, themePanel(t))).join(" ");
       const detailRow = head.length + 1;
-      head.push(terminalWidth(sections) <= w ? sections : reviewButton(`[${DETAIL_LABELS[this.detailTab]}]`, true) + t.dim(" · Tab"));
+      head.push(terminalWidth(sections) <= w ? sections : reviewButton(`[${DETAIL_LABELS[this.detailTab]}]`, true, false, themePanel(t)) + t.dim(" · Tab"));
       let detailX = margin.length + 1;
       for (const tab of terminalWidth(sections) <= w ? detailOptions : [this.detailTab]) {
         const size = terminalWidth(`[${DETAIL_LABELS[tab]}]`);
@@ -172,7 +174,7 @@ export class ReviewScreen implements TerminalScreen {
     this.maxOffset = Math.max(0, body.length - available);
     this.offset = Math.min(this.offset, this.maxOffset);
     const visible = body.slice(this.offset, this.offset + available).map(line => this.tab === 0 && this.hovered === "next:next"
-      && plainText(line).includes(`[ ${reviewNextStep(this.store).label} ]`) ? reviewButton(plainText(line), false, true) : line);
+      && plainText(line).includes(`[ ${reviewNextStep(this.store).label} ]`) ? reviewButton(plainText(line), false, true, themePanel(this.theme())) : line);
     if (this.tab === 0 && !selected) visible.forEach((line, index) => {
       if (plainText(line).includes(`[ ${reviewNextStep(this.store).label} ]`)) this.hits.push({ row: head.length + index + 1,
         start: margin.length + 1, end: margin.length + terminalWidth(line), kind: "next", value: "next" });

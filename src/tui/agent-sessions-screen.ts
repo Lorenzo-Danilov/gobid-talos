@@ -7,6 +7,8 @@ import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { fitLine, oneLine, terminalWidth } from "./terminal-text.js";
 import { SessionTranscriptLayout } from "./session-transcript-layout.js";
 import { agentLabel } from "./agent-label.js";
+import { bandRow, hintRow } from "./panel-kit.js";
+import { PromptViewport } from "./prompt-viewport.js";
 
 export function sessionDuration(ms: number): string {
   const seconds = Math.floor(Math.max(0, ms) / 1000);
@@ -20,9 +22,12 @@ function metrics(session: AgentSession): string {
   return `${sessionDuration(session.elapsedMs)} · ${session.usageMissing ? "≥" : ""}${session.usageKnown ? tokenCount(total) : "—"} tokens`;
 }
 
+const PROMPT_SEARCH_ROWS = 4000;
+
 export class AgentSessionsScreen implements TerminalScreen {
   private selected = "main";
   private shown = "main";
+  private readonly promptViewport = new PromptViewport();
   private get active(): string { return this.shown; }
   private set active(id: string) { this.shown = id; this.store.view(id); }
   private offset = 0;
@@ -62,12 +67,17 @@ export class AgentSessionsScreen implements TerminalScreen {
     this.pageSize = Math.max(1, height);
     this.maxOffset = Math.max(0, lines.length - this.pageSize);
     this.offset = this.follow ? this.maxOffset : Math.min(this.offset, this.maxOffset);
-    return lines.slice(this.offset, this.offset + this.pageSize);
+    if (!session.chat || this.offset !== this.maxOffset) return lines.slice(this.offset, this.offset + this.pageSize);
+    const start = Math.max(0, lines.length - PROMPT_SEARCH_ROWS);
+    const entries = lines.slice(start, lines.length).map((text, index) => ({ id: start + index, text }));
+    return this.promptViewport.view(entries, this.pageSize, 0).entries.map(entry => entry?.text ?? "");
   }
 
   get selectedId(): string { this.sync(); return this.selected; }
   get activeId(): string { this.sync(); return this.active; }
   get available(): boolean { return this.store.hasAgents; }
+
+  sessions(): readonly AgentSession[] { return this.store.list(); }
 
   open(id: string): boolean {
     if (!this.store.get(id)?.live) return false;
@@ -163,9 +173,12 @@ export class AgentSessionsScreen implements TerminalScreen {
     this.sync();
     const h = Math.max(1, height), w = Math.max(1, width - 2);
     const session = this.store.get(this.active)!;
-    const heading = this.style.heading(fitLine(` ${tr("Sessione", "Session")} · ${oneLine(agentLabel(session.actor))} · ${metrics(session)}`, width - 1));
+    const palette = this.style.palette?.();
+    const title = `${tr("Sessione", "Session")} · ${oneLine(agentLabel(session.actor))}`;
+    const heading = palette ? bandRow(palette, width - 1, title, metrics(session)) : this.style.heading(fitLine(` ${title} · ${metrics(session)}`, width - 1));
     const list = this.preview(width, Math.min(6, Math.max(2, Math.floor(h / 3))));
-    const help = this.style.muted(fitLine(tr("↑↓ seleziona · Invio apri · seleziona principale per tornare · PgSu/PgGiù output", "↑↓ select · Enter open · select main to return · PgUp/PgDn output"), width - 1));
+    const keys = tr("↑↓ seleziona · Invio apri · seleziona principale per tornare · PgSu/PgGiù output", "↑↓ select · Enter open · select main to return · PgUp/PgDn output");
+    const help = palette ? hintRow(palette, width - 1, keys) : this.style.muted(fitLine(keys, width - 1));
     const head = [heading, ...list, ""];
     const usage = session.usageKnown
       ? `Input: ${tokenCount(session.inputTokens)} · Output: ${tokenCount(session.outputTokens)}`

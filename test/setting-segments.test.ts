@@ -24,7 +24,7 @@ test("setting values use model-style segments and stay visible when compressed",
     index: 0, pageSize: 15, columns: 100, rows: 24, theme });
   assert.match(plainText(frame[4]!), /medium/);
   assert.match(plainText(frame.at(-2)!), /Intensità/);
-  assert.match(plainText(frame.at(-1)!), /←→ regola/);
+  assert.match(plainText(frame.at(-1)!), /←→\s+regola/);
 });
 
 test("arrows apply setting changes without closing; Enter opens action rows", async t => {

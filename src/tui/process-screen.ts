@@ -3,6 +3,7 @@ import type { TerminalScreen, ScreenKey } from "./terminal-screen.js";
 import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { bandRow, focusRow, hintRow, ruleRow, themePanel } from "./panel-kit.js";
 
 const statusLabel = (task: ProcessSnapshot) => task.terminationReason === "timeout" ? tr("Limite raggiunto", "Timed out") : task.status === "running" ? tr("In corso", "Running")
   : task.status === "done" ? tr("Completato", "Done") : task.status === "failed" ? tr("Fallito", "Failed") : tr("Terminato", "Stopped");
@@ -91,11 +92,11 @@ export class ProcessScreen implements TerminalScreen {
     return changed;
   }
   render(width: number, height: number): readonly string[] {
-    const t = this.theme(), w = Math.max(1, width - 5);
+    const t = this.theme(), p = themePanel(t), w = Math.max(1, width - 5);
     const tasks = this.items(), selected = tasks.find(task => task.id === this.selected);
     const index = tasks.findIndex(task => task.id === this.selected);
     const bodyHeight = Math.max(0, height - 7);
-    const divider = "  " + t.dark("─".repeat(w));
+    const divider = "  " + ruleRow(p, w);
     const body: string[] = [];
     this.hits = [];
     const stateColor = (task: ProcessSnapshot) => task.terminationReason === "timeout" ? t.yellow : task.status === "running" ? t.green : task.status === "failed" ? t.red : t.muted;
@@ -117,15 +118,15 @@ export class ProcessScreen implements TerminalScreen {
       const room = Math.max(1, bodyHeight - 1);
       const start = Math.max(0, Math.min(index - Math.floor(room / 2), tasks.length - room));
       const rightWidth = w >= 75 ? 36 : w >= 46 ? 22 : 0;
-      const commandWidth = Math.max(1, w - rightWidth - (rightWidth ? 2 : 0));
-      body.push(t.dim(pad(tr("Processo / comando", "Process / command"), commandWidth))
+      const commandWidth = Math.max(1, w - rightWidth - (rightWidth ? 2 : 0) - 2);
+      body.push("  " + t.dim(pad(tr("Processo / comando", "Process / command"), commandWidth))
         + (rightWidth ? t.dim("  " + (rightWidth > 22 ? tr("Stato · posizione · durata", "Status · placement · elapsed") : tr("Stato · durata", "Status · elapsed"))) : ""));
       tasks.slice(start, start + room).forEach(task => {
         const label = `${task.id}  ${oneLine(task.description || task.command)}`;
         const meta = statusLabel(task) + (rightWidth > 22 ? ` · ${placementLabel(task)}` : "") + ` · ${shortDuration(task.elapsedMs)}`;
         const row = t.silver(pad(label, commandWidth)) + (rightWidth ? "  " + stateColor(task)(fitLine(meta, rightWidth)) : "");
         this.hits.push({ row: 4 + body.length, id: task.id });
-        body.push(task.id === this.selected || task.id === this.hovered ? t.selected(pad(plainText(row), w)) : row);
+        body.push(task.id === this.selected || task.id === this.hovered ? focusRow("› " + row, w, p) : "  " + row);
       });
       if (!tasks.length) body.push(t.muted(this.query ? tr("Nessun processo corrispondente.", "No matching processes.")
         : tr("Nessun processo tracciato nella chat.", "No tracked processes in this chat.")));
@@ -136,11 +137,11 @@ export class ProcessScreen implements TerminalScreen {
       : tr("↑↓ seleziona · Invio output · Esc chiudi", "↑↓ select · Enter output · Esc close"));
     const metadata = this.details && selected ? `${selected.id} · ${this.offset ? tr("Scorrimento output", "Scrolling output") : tr("Output in tempo reale", "Live output")}`
       : `${tasks.length} ${tr("processi", "processes")} · ${index < 0 ? 0 : index + 1}/${tasks.length}`;
-    return ["  " + t.accent(this.details && selected ? `/shell · ${selected.id}` : "/shell"), divider,
+    return [" " + bandRow(p, Math.max(1, width - 2), this.details && selected ? `/shell · ${selected.id}` : "/shell", metadata), divider,
       "  " + fitLine(this.limitInput !== undefined ? t.accent(`${this.limitError ? tr("Limite non valido · ", "Invalid limit · ") : ""}${tr("Limite totale: ", "Total limit: ")}${this.limitInput}▏ · 30m / 2h / 0 · Invio / Esc`)
         : this.details ? t.muted(tr("Monitor del processo", "Process monitor"))
         : this.query ? t.silver(`/ ${this.query}▏`) : t.dim(tr("/ Cerca comando, stato o cartella", "/ Search command, status or directory")), w), divider,
       ...Array.from({ length: bodyHeight }, (_, i) => body[i] === undefined ? "" : "  " + fitLine(body[i]!, w)),
-      divider, "  " + t.dim(fitLine(metadata, w)), "  " + t.dim(fitLine(help, w))].slice(0, height);
+      divider, "", "  " + hintRow(p, w, help)].slice(0, height);
   }
 }

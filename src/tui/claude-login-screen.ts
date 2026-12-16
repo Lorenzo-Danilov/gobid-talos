@@ -2,6 +2,7 @@ import type { TerminalScreen, ScreenKey } from "./terminal-screen.js";
 import type { TuiTheme } from "./branding.js";
 import { fitLine, padLine, plainText, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { bandRow, filledRow, hintRow, themePanel } from "./panel-kit.js";
 
 export function claudeAuthorizationUrl(value:string):string|undefined {
   try {
@@ -48,9 +49,10 @@ export class ClaudeLoginScreen implements TerminalScreen {
   render(width:number,height:number):readonly string[] {
     const t=this.theme(),outer=Math.max(1,Math.min(84,width-2)),inner=Math.max(1,outer-4);
     const rows:string[]=[];
-    const add=(text:string)=>rows.push(` ${t.muted("│")} ${padLine(fitLine(text,inner),inner)} ${t.muted("│")}`);
-    rows.push(" "+t.muted("╭"+"─".repeat(Math.max(0,outer-2))+"╮"));
-    add(t.bold(t.accent("GOBIDGROUP TALOS")));add(t.bold(tr("Collega Claude Code","Connect Claude Code")));add("");
+    const p=themePanel(t);
+    const add=(text:string)=>rows.push(" "+filledRow("  "+padLine(fitLine(text,inner),inner)+"  ",outer,p.card,p.text));
+    rows.push(" "+bandRow(p,outer,"GOBIDGROUP TALOS"));
+    add("");add(t.bold(tr("Collega Claude Code","Connect Claude Code")));add("");
     for(const line of wrapText(tr("1. Completa l’accesso nel browser","1. Complete sign-in in your browser"),inner))add(line);
     if(this.url) {
       const label=fitLine(tr("Apri la pagina di accesso","Open the sign-in page")+" · "+new URL(this.url).hostname,inner);
@@ -65,8 +67,7 @@ export class ClaudeLoginScreen implements TerminalScreen {
     for(const line of wrapText(status,inner))add(t.muted(line));
     if(height>=19) {add("");for(const line of wrapText(tr("Accesso gestito dal CLI ufficiale. Il codice non viene salvato nella chat.","Sign-in is handled by the official CLI. The code is not saved in chat."),inner))add(t.muted(line));}
     add("");
-    for(const line of wrapText(tr("Invio continua · Ctrl+O apri · Ctrl+L copia · Esc annulla","Enter continue · Ctrl+O open · Ctrl+L copy · Esc cancel"),inner))add(t.muted(line));
-    rows.push(" "+t.muted("╰"+"─".repeat(Math.max(0,outer-2))+"╯"));
+    rows.push(" "+hintRow(p,outer,tr("Invio continua · Ctrl+O apri · Ctrl+L copia · Esc annulla","Enter continue · Ctrl+O open · Ctrl+L copy · Esc cancel")));
     return rows.slice(0,Math.max(1,height)).map(row=>fitLine(row,Math.max(1,width-1)));
   }
   key(text:string,key:ScreenKey):void {
