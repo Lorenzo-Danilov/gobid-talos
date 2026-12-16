@@ -99,7 +99,7 @@ import { ContextMeter } from "./context-meter.js";
 import { composerUsageHint, buildUsageFooter } from "./usage-footer.js";
 import { copyText, lastAssistantText } from "./clipboard-text.js";
 import type { Harness } from "../core/bootstrap.js";
-import { sendWorker, stopWorker, deleteWorker, workerFooter, bindWorkerInbox, wakeWorker } from "./session-controls.js";
+import { sendWorker, stopWorker, deleteWorker, workerFooter, bindWorkerInbox, wakeWorker, bindChatControls } from "./session-controls.js";
 import { withCommandFeedback, notifyStatus } from "./command-feedback.js";
 import { loadModelsDev, cachedModelCatalog } from "../providers/models-dev.js";
 import { modelEfforts, type ModelEffort } from "../providers/model-effort.js";
@@ -154,7 +154,7 @@ import { loadStatusExt, statusLineFiles, type StatusExt } from "./status-line-lo
 import { createCostTracker } from "./cost-binding.js";
 import { formatCost, formatTokenCount, promptTokens, type CostTracker } from "./cost-tracker.js";
 import { BottomInput } from "./bottom-input.js";
-import { replaySession, sessionConversation } from "./session-replay.js";
+import { replaySession, resumeReplay, sessionConversation } from "./session-replay.js";
 export { resumeReplay } from "./session-replay.js";
 import type { QueuedPrompt } from "./prompt-queue.js";
 import { PromptQueueFile, recoverableQueue } from "./prompt-queue-store.js";
@@ -163,11 +163,13 @@ import { ReviewStore } from "./review-store.js";
 import { ReviewScreen, reviewText } from "./review-screen.js";
 import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText, padRight } from "./terminal-text.js";
 import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput } from "./live-output.js";
+import { userAnswerHref, userAnswerRows, userAnswerText } from "./user-answer-card.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
 import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
-import { PET_TICK_MS, landscapePalette } from "./pet-landscape.js";
+import { PET_TICK_MS } from "./pet-landscape.js";
+import { themeLandscapePalette } from "./theme-landscape.js";
 import { skyWelcome } from "./sky-welcome.js";
-import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
+import { skySidebarRows } from "./sky-sidebar.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
 import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
@@ -199,7 +201,6 @@ import { RoomMemory } from "../gobidgroup/room-memory.js";
 import { renderArchitectureMap, scanArchitectureMap } from "../gobidgroup/architecture-map.js";
 import { isAbsolute, resolve } from "node:path";
 import {
-  colorRgb,
   defaultThemeName,
   findTheme,
   GOBIDGROUP_DARK,
@@ -516,7 +517,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   };
   const taskColumnRule = (): string | undefined => {
     const spec = themeCtl.spec();
-    return spec ? tokenAnsi(spec, "border") : undefined;
+    return spec ? columnRuleAnsi(spec) : undefined;
   };
   const themeCtl: ThemeControl = {
     available: store.themes,
@@ -879,16 +880,42 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     };
     const petsVisible = () => harness.config.ui.pets !== false && theme.bold("x") !== "x";
     const petTick = () => Math.floor(Date.now() / PET_TICK_MS);
+    const parallelChats = new ParallelChatHost({
+      main: () => harness,
+      sessions: () => review.sessions,
+      activeId: () => activeInput?.viewedSession ?? "main",
+      mainState: () => { const main = review.sessions.get("main"); return { running: !!main?.running, preview: main?.running ? main.activity : "" }; },
+      confirm: chatPermissionGate({ ctl: () => activeInput, theme: () => theme, terminalColumns, mode: () => getPermMode(), bypassLevel: () => harness.config.bypassLevel }),
+      turnDeps: turn => ({ ...turn, guardToolCall: call => guardPermissionMode(getPermMode(), call) }),
+      refresh: () => activeInput?.refresh(),
+      replay: (session, width) => resumeReplay(session, theme, width),
+    });
+    bindChatControls({ send: (id, value) => parallelChats.chats.send(id, value), stop: id => parallelChats.chats.stop(id), close: id => parallelChats.close(id) });
+    process.once("exit", () => parallelChats.dispose());
+    const chatNav: ChatNavigation = {
+      host: () => parallelChats,
+      view: id => activeInput?.viewAgent(id) ?? false,
+      viewed: () => activeInput?.viewedSession ?? "main",
+      notify: (text, failed) => activeInput?.setRoomStatus(text, failed ? "failed" : "done"),
+    };
+    void startLiveControl({ harness: () => harness, input: () => activeInput, sessions: () => review.sessions, nav: chatNav,
+      model: () => harness.config.model, permissions: () => getPermMode(),
+      colors: () => { const palette = themePanel(theme); return { background: palette.base, foreground: palette.text }; },
+      extensionCommands: () => [...harness.host.commands.values()].map(command => ({ name: command.name, description: command.description ?? "" })) }, process.env)
+      .catch(() => undefined);
+    const viewedHarness = (): Harness => parallelChats.harnessFor(activeInput?.viewedSession ?? "main") ?? harness;
     const sessionSidebar = new SessionSidebarSource({
-      title: () => harness.session.name,
-      started: () => Boolean(harness.session.head),
+      chats: () => parallelChats.sidebar(),
+      viewed: () => activeInput?.viewedSession ?? "main",
+      title: () => viewedHarness().session.name,
+      started: () => Boolean(viewedHarness().session.head),
       cwd: () => harness.config.cwd,
       branch: cwd => currentBranch(cwd),
-      context: () => stats.context?.read(harness),
-      compaction: () => { const s = contextSettingsSummary(harness.config, harness.env); return { enabled: s.enabled, requested: s.requested, at: s.autoCompactAt }; },
-      cost: () => costTracker.snapshot(harness.config.model).totalCost,
+      context: () => stats.context?.read(viewedHarness()),
+      compaction: () => { const h = viewedHarness(), s = contextSettingsSummary(h.config, h.env); return { enabled: s.enabled, requested: s.requested, at: s.autoCompactAt }; },
+      cost: () => viewedHarness() === harness ? costTracker.snapshot(harness.config.model).totalCost : 0,
       mcp: () => [harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime),
-      groups: () => { const groups = currentActivityGroups(activityGroups()); return activityLifecycle.visible ? groups : []; },
+      groups: () => { if (viewedHarness() !== harness) return []; const groups = currentActivityGroups(activityGroups()); return activityLifecycle.visible ? groups : []; },
       refresh: () => activeInput?.refresh(),
       permissions: () => getPermMode(),
     });
@@ -921,6 +948,22 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         })(),
         width: activeInput?.conversationWidth() ?? terminalColumns(),
       };
+    };
+    const composerBelowLines = (data = statusData(), started = !!harness.session.head): string[] => {
+      const width = activeInput?.conversationWidth() ?? terminalColumns();
+      const modes = modSites.sessionMode(getPermMode() === "normal" ? [] : [permModeLabel(getPermMode())], width);
+      const plugins = [...updateReminder.lines(width, theme, Date.now(), !harness.session.head),
+        ...(modes ? [theme.dim(fitLine(modes, Math.max(1, width - 1)))] : []), ...modStatus.lines(width, theme)];
+      if (!started) return [...plugins, buildStartupRuntime(data, theme)];
+      const providerId = harness.providers.resolve(harness.config.model)?.provider.id ?? "";
+      return [...plugins, ...buildUsageFooter(data, theme, stats, providerId, { ...statusOpts(), quotaInComposer: true }).slice(1)];
+    };
+    const chatBelowLines = (session: AgentSession): string[] => {
+      const chat = parallelChats.harnessFor(session.id);
+      const reading = chat ? stats.context.read(chat) : undefined;
+      return composerBelowLines({ ...statusData(), sessionLabel: session.actor,
+        contextTokens: reading?.tokens ?? session.context?.tokens ?? 0, contextWindow: reading?.window ?? session.context?.window ?? 0,
+        contextArchive: reading?.archived ?? [], contextAutoCompactAt: reading?.autoCompactAt }, true);
     };
     const abovePrompt=new ModAbovePromptHost(()=>theme,()=>input.refresh(),(plugins,state)=>modSites.abovePromptList(plugins,state));
     workspaceCleanup.push(()=>abovePrompt.dispose());
@@ -978,16 +1021,32 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       taskSidebar: (width, height) => {
         if (!petsVisible()) return sessionSidebar.rows(width, height, theme, taskColumnFill());
-        const palette = landscapePalette(activeSpec ? colorRgb(activeSpec, activeSpec.colors.accent) : null);
-        const rows = sessionSidebar.rows(width, height, skySidebarTheme(theme, palette), undefined, "welcome");
+        const palette = themeLandscapePalette(activeSpec);
+        const rows = sessionSidebar.rows(width, height, theme, undefined, "welcome");
         return rows ? skySidebarRows(rows.map(row => " " + row), width + 2, palette) : rows;
       },
       taskSidebarBleed: () => petsVisible(),
       onSidebarToggle: section => sessionSidebar.toggle(section),
+      onChatLink: href => { void handleChatLink(chatNav, href); },
+      onChatKey: key => handleChatKey(chatNav, key),
+      onChatCommand: (argument, sidebarVisible) => {
+        const value = argument.toLowerCase();
+        if (value === "new" || value === "nuova") { void newParallelChat(chatNav); return; }
+        const closing = /^(?:close|chiudi)(?:\s+([1-9]))?$/.exec(value);
+        if (closing) {
+          const id = closing[1] ? parallelChats.ids()[Number(closing[1]) - 1] : chatNav.viewed();
+          if (!id || !closeChat(chatNav, id)) chatNav.notify(tr("Nessuna chat da chiudere: la principale resta aperta", "No chat to close: the main one stays open"), true);
+          return;
+        }
+        if (/^[1-9]$/.test(value)) { if (!handleChatKey(chatNav, Number(value) - 1)) chatNav.notify(tr("Nessuna chat {n}", "No chat {n}", { n: value }), true); return; }
+        sessionSidebar.setView("chats");
+        if (!sidebarVisible) activeInput?.showAgents();
+      },
       verbosity: () => harness.config.ui.verbosity ?? DEFAULT_VERBOSITY,
+      createChatPicker: (backdrop, close, run) => createChatPicker({ chats: () => parallelChats.sidebar(), backdrop, close, run, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE }),
       createCompactionScreen: (backdrop, close, run) => new CompactionModalScreen({ backdrop, close, run, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
         summary: () => contextSettingsSummary(harness.config, harness.env) }),
-      createMcpScreen: (backdrop, close, manage) => new McpOverviewScreen({ backdrop, close, manage, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
+      createMcpScreen: (backdrop, close, manage) => new McpOverviewScreen({ backdrop, close, manage, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, panel: () => themePanel(theme),
         servers: () => mcpOverviewEntries([harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime), harness.tools.names()) }),
       taskSidebarFill: () => petsVisible() ? undefined : taskColumnFill(),
       taskSidebarRule: () => taskColumnRule(),
@@ -1006,9 +1065,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onSessionStop: stopWorker,
       onSessionDelete: deleteWorker,
       onSessionBackground: session => ({ ok: !!backgroundManager.requestBackground(session.id) }),
-      sessionFooter: (session, width) => workerFooter(session, width, theme, stats,
+      sessionFooter: (session, width) => session.chat ? [] : workerFooter(session, width, theme, stats,
         model => harness.providers.resolve(model)?.provider.id ?? "").slice(0, 1),
-      sessionBelowInput: (session, width) => workerFooter(session, width, theme, stats,
+      sessionBelowInput: (session, width) => session.chat ? chatBelowLines(session) : workerFooter(session, width, theme, stats,
         model => harness.providers.resolve(model)?.provider.id ?? "").slice(1),
       createReviewScreen: (section) => new ReviewScreen(review, () => theme, reviewContext, section),
       nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1",
@@ -1047,15 +1106,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       }, columns < 100 ? COMPACT_SCANNER_WIDTH : SCANNER_WIDTH),
       currentModel: () => harness.config.model,
       limitWarningStyle: s => theme.yellow(s),
-      belowInputLines: () => {
-        const width = activeInput?.conversationWidth() ?? terminalColumns();
-        const modes = modSites.sessionMode(getPermMode() === "normal" ? [] : [permModeLabel(getPermMode())], width);
-        const plugins = [...updateReminder.lines(width, theme, Date.now(), !harness.session.head),
-          ...(modes ? [theme.dim(fitLine(modes, Math.max(1, width - 1)))] : []), ...modStatus.lines(width, theme)];
-        if (!harness.session.head) return [...plugins, buildStartupRuntime(statusData(), theme)];
-        const providerId = harness.providers.resolve(harness.config.model)?.provider.id ?? "";
-        return [...plugins, ...buildUsageFooter(statusData(), theme, stats, providerId, { ...statusOpts(), quotaInComposer: true }).slice(1)];
-      },
+      belowInputLines: () => composerBelowLines(),
       footerLines: () => [],
       warningLines: () => storageWarning(storageHealth.snapshot(harness.config.sessionDir), terminalColumns(), theme.yellow),
       completion,
@@ -1121,7 +1172,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       queuePersistence: () => new PromptQueueFile(harness.config.sessionDir, harness.session.id),
       restoreQueuedInput: entry => restoreQueuedInput(entry, imageRegistry),
       errorStyle: s => theme.red(s),
-      queueStyle: { heading: s => theme.accent(s), muted: s => theme.muted(s), selected: s => theme.selected(s), text: s => theme.silver(s), panel: s => theme.questionPanel?.(s) ?? s, colors: true },
+      queueStyle: { heading: s => theme.accent(s), muted: s => theme.muted(s), selected: s => theme.selected(s), text: s => theme.silver(s), panel: s => theme.questionPanel?.(s) ?? s, palette: () => themePanel(theme), colors: true },
       onSubmit: async (line, signal, fromQueue, queued) => {
         if (line!==RUNTIME_EVENT_WAKE&&!peerWatch?.isWake(line)) peerWatch?.humanTurn();
         const userTurn = !line.trimStart().startsWith("/");
@@ -2461,7 +2512,10 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           break;
         }
         if (toolCard && toolCard.end !== ctl.logLength()) ctl.write("\n" + finalHeader + "\n");
-        {
+        const answer = userAnswerText(call, event.result);
+        if (call && answer) {
+          ctl.write(userAnswerRows(answer, userAnswerHref(event.result.callId, call.input["question"], answer), terminalColumns(), theme, extensionTree ? " │ " : "").join("\n") + "\n");
+        } else {
           const publicOutput = userQuestionOutput(call, event.result);
           const summary = liveResultSummary(publicOutput,
             event.result.isError ? null : resultSummary(call, publicOutput), terminalColumns() - (extensionTree ? 3 : 0));
@@ -3218,7 +3272,12 @@ async function handleSlashCommand(
         return null;
       }
       const invocation = await (await loadSkillsMenu()).showSkillsMenu({ skills: harness.skills, commandsEnabled: harness.skillCommandsEnabled, title: inventory.title,
-        ctl, theme, terminalColumns, signal });
+        ctl, theme, terminalColumns, signal,
+        onImport: async () => {
+          const { showSkillImportMenu } = await import("./skill-import-menu.js");
+          const result = await showSkillImportMenu({ ctl, theme, terminalColumns, signal, env: harness.env, cwd: harness.config.cwd, installed: harness.skills });
+          return result?.imported.length ? harness.reloadSkills() : null;
+        } });
       return invocation ? handleSlashCommand(invocation, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin) : null;
     }
     case "memory":
@@ -5391,6 +5450,12 @@ function gobidgroupRoomGlyph(status: string): string {
 
 import { runtimeEvents, RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
 import { distinct } from "../core/values.js";
+import { columnRuleAnsi, themePanel } from "./panel-kit.js";
+import { ParallelChatHost } from "./parallel-chat-host.js";
+import { chatPermissionGate, closeChat, handleChatKey, handleChatLink, newParallelChat, type ChatNavigation } from "./parallel-chat-wiring.js";
+import { createChatPicker } from "./chat-picker.js";
+import type { AgentSession } from "./agent-sessions.js";
+import { startLiveControl } from "./live-wiring.js";
 
 const loadArchitectureMenu = () => import("./architecture-menu.js");
 const loadAutomationMenu = () => import("./automation-menu.js");

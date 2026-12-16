@@ -8,6 +8,7 @@ USO
   talos --doctor
   talos --work [--work-verify "npm test"] [--work-max N] [--work-minutes N]
   talos storage clean [--dry-run]   ripulisce e compatta lo storico in ~/.talos
+  talos mcp                         server MCP (con MCP App) per comandare le Talos aperte da Claude Desktop
   talos update [versione]           installa l'ultima release o la versione indicata
 
 MODALITA'

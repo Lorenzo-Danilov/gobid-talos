@@ -10,6 +10,11 @@ import { CONNECTION_TRANSLATIONS } from "./i18n-connections-catalog.js";
 import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
 import { WORKFLOW_TRANSLATIONS } from "./i18n-workflow-catalog.js";
 import { NOTIFICATION_TRANSLATIONS } from "./i18n-notifications-catalog.js";
+import { THEME_PICKER_TRANSLATIONS } from "./i18n-theme-picker-catalog.js";
+import { PANEL_KIT_TRANSLATIONS } from "./i18n-panel-kit-catalog.js";
+import { SKILL_IMPORT_TRANSLATIONS } from "./i18n-skill-import-catalog.js";
+import { PARALLEL_CHATS_TRANSLATIONS } from "./i18n-parallel-chats-catalog.js";
+import { LIVE_TRANSLATIONS } from "./i18n-live-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...SETUP_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,
@@ -23,6 +28,11 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...RUNTIME_TRANSLATIONS,
   ...WORKFLOW_TRANSLATIONS,
   ...NOTIFICATION_TRANSLATIONS,
+  ...THEME_PICKER_TRANSLATIONS,
+  ...PANEL_KIT_TRANSLATIONS,
+  ...SKILL_IMPORT_TRANSLATIONS,
+  ...PARALLEL_CHATS_TRANSLATIONS,
+  ...LIVE_TRANSLATIONS,
   ["Browse MCP servers, tools and parameters", "Explora servidores MCP, herramientas y parámetros", "MCP-Server, Werkzeuge und Parameter durchsuchen"],
   ["Registered tools; connection not verified", "Herramientas registradas; conexión no verificada", "Registrierte Werkzeuge; Verbindung nicht geprüft"],
   ["Available on demand", "Disponible bajo demanda", "Bei Bedarf verfügbar"],

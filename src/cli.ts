@@ -43,6 +43,11 @@ async function main(): Promise<void> {
     process.exitCode = runEvalReportCommand(raw.slice(2), text => process.stdout.write(text + "\n"));
     return;
   }
+  if (raw[0] === "mcp" && (raw[1] === undefined || raw[1] === "serve")) {
+    const { runLiveMcp } = await import("./live/live-mcp.js");
+    await runLiveMcp(process.env);
+    return;
+  }
   if (raw[0] === "update") {
     const { runTalosUpdateCommand } = await import("./tui/talos-update.js");
     const { updatePaint } = await import("./tui/update-prompt.js");
