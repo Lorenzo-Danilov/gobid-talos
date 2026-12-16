@@ -5,6 +5,25 @@ export function plainText(value: string): string {
     .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\t/g, "    ");
 }
 
+export function backdropText(value: string): string {
+  return plainText(value).replace(/[\u2580-\u259f]/g, " ");
+}
+
+export function overlayRow(backdrop: string, left: number, box: string, boxWidth: number, width: number, face: string): string {
+  const right = left + boxWidth, end = Math.max(right, width - 1);
+  let before = "", after = "", column = 0;
+  for (const { segment } of graphemes.segment(backdrop)) {
+    const size = cellWidth(segment);
+    if (column >= end) break;
+    if (column + size <= left) before += segment;
+    else if (column < left) before += " ".repeat(left - column);
+    else if (column >= right && column + size <= end) after += segment;
+    else if (column < right && column + size > right) after += " ".repeat(column + size - right);
+    column += size;
+  }
+  return face + before + " ".repeat(Math.max(0, left - terminalWidth(before))) + "\x1b[0m" + box + face + after + "\x1b[0m";
+}
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const printableAscii = /^[\x20-\x7e]*$/;
 const ansi = /\x1b\[[0-9;]*m|\x1b\][\s\S]*?(?:\x07|\x1b\\)/g;

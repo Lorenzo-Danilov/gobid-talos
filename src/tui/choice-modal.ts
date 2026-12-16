@@ -1,6 +1,6 @@
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
-import { fitLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { backdropText, fitLine, overlayRow, terminalWidth, wrapText } from "./terminal-text.js";
 
 const RESET = "\x1b[0m";
 
@@ -57,7 +57,7 @@ export class ChoiceModalScreen implements TerminalScreen {
   private readonly backdrop: readonly string[];
 
   constructor(private readonly options: ChoiceModalOptions) {
-    this.backdrop = (options.backdrop ?? []).map(row => plainText(row));
+    this.backdrop = (options.backdrop ?? []).map(row => backdropText(row));
     this.focus = Math.max(0, flatChoices(options.content()).findIndex(choice => choice.current));
   }
 
@@ -149,8 +149,8 @@ export class ChoiceModalScreen implements TerminalScreen {
       const y = top + lineIndex;
       if (y >= height) break;
       const fitted = fitLine(line.content, inner);
-      rows[y] = p.backdrop + " ".repeat(left) + RESET + line.bg + line.fg + "  " + fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg) + line.bg + line.fg
-        + " ".repeat(Math.max(0, inner - terminalWidth(fitted))) + "  " + RESET;
+      rows[y] = overlayRow(this.backdrop[y] ?? "", left, line.bg + line.fg + "  " + fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg) + line.bg + line.fg
+        + " ".repeat(Math.max(0, inner - terminalWidth(fitted))) + "  " + RESET, boxWidth, width, p.backdrop);
       const shift = left + 2;
       if (line.region) this.regions.push({ key: line.region.key, row: y, start: shift + line.region.start, end: shift + line.region.end, ...(line.region.command ? { command: line.region.command } : {}) });
       if (lineIndex === closeRow) this.regions.push({ key: "close", row: y, start: shift + closeStart, end: shift + inner - 1 });

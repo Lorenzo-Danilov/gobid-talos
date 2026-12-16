@@ -1,6 +1,6 @@
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { tr } from "./i18n.js";
-import { fitLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { backdropText, fitLine, overlayRow, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 
 export const DETAIL_HREF = "talos-detail:";
 const MAX_ENTRIES = 200;
@@ -44,7 +44,7 @@ export class DetailModalScreen implements TerminalScreen {
   private total = 0;
   private readonly backdrop: readonly string[];
   constructor(private readonly entry: DetailEntry, backdrop: readonly string[] = []) {
-    this.backdrop = backdrop.map(row => plainText(row));
+    this.backdrop = backdrop.map(row => backdropText(row));
   }
 
   key(_text: string, key: ScreenKey): "close" | void {
@@ -82,8 +82,8 @@ export class DetailModalScreen implements TerminalScreen {
     const footer = [line(), line(tr("↑↓ PgSu/PgGiù scorri · Esc chiudi", "↑↓ PgUp/PgDn scroll · Esc close") + position, MUTED)];
     const box = [...head, ...body.slice(this.offset, this.offset + maxBody).map(row => line(row)), ...footer];
     const top = Math.max(0, Math.floor((height - box.length) / 2));
-    const left = " ".repeat(Math.max(0, Math.floor((width - boxWidth) / 2)));
-    box.forEach((row, index) => { if (top + index < height) rows[top + index] = left + row; });
+    const left = Math.max(0, Math.floor((width - boxWidth) / 2));
+    box.forEach((row, index) => { if (top + index < height) rows[top + index] = overlayRow(this.backdrop[top + index] ?? "", left, row, boxWidth, width, BACKDROP); });
     return rows;
   }
 }

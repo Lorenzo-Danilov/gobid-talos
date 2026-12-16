@@ -3,7 +3,7 @@ import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js"
 import { mcpSidebarState, type SidebarMcpRuntime } from "./session-sidebar-source.js";
 import type { SidebarMcpState } from "./session-sidebar.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
-import { fitLine, oneLine, plainText, terminalWidth } from "./terminal-text.js";
+import { backdropText, fitLine, oneLine, overlayRow, terminalWidth } from "./terminal-text.js";
 
 const RESET = "\x1b[0m";
 export const MCP_OVERVIEW_HREF = "talos-mcp:open";
@@ -62,7 +62,7 @@ export class McpOverviewScreen implements TerminalScreen {
   private readonly backdrop: readonly string[];
 
   constructor(private readonly options: McpOverviewOptions) {
-    this.backdrop = (options.backdrop ?? []).map(row => plainText(row));
+    this.backdrop = (options.backdrop ?? []).map(row => backdropText(row));
   }
 
   private get p(): MemoryPalette { return this.options.palette?.() ?? DEFAULT_MEMORY_PALETTE; }
@@ -157,7 +157,7 @@ export class McpOverviewScreen implements TerminalScreen {
       if (y >= height) break;
       const fitted = fitLine(line.content, inner);
       const body = line.bg + line.fg + "  " + fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg) + line.bg + line.fg + " ".repeat(Math.max(0, inner - terminalWidth(fitted))) + "  " + RESET;
-      rows[y] = p.backdrop + " ".repeat(left) + RESET + body;
+      rows[y] = overlayRow(this.backdrop[y] ?? "", left, body, boxWidth, width, p.backdrop);
       for (const span of line.spans) this.regions.push({ key: span.key, row: y, start: left + 2 + span.start, end: left + 2 + span.end, action: span.action });
     }
     return rows;

@@ -1,7 +1,7 @@
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { listMemories, readMemory, type MemoryEntry } from "../core/project-memory.js";
 import { tr } from "./i18n.js";
-import { fitLine, oneLine, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
+import { backdropText, fitLine, oneLine, overlayRow, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 
 export interface MemoryView {
@@ -87,7 +87,7 @@ export class MemoryModalScreen implements TerminalScreen {
   constructor(private readonly options: MemoryModalOptions) {
     const fresh = options.library?.read(options.start.name);
     this.current = fresh ? { ...fresh, title: options.start.title || fresh.title } : options.start;
-    this.backdrop = (options.backdrop ?? []).map(row => plainText(row));
+    this.backdrop = (options.backdrop ?? []).map(row => backdropText(row));
   }
 
   get memory(): MemoryView { return this.current; }
@@ -292,7 +292,7 @@ export class MemoryModalScreen implements TerminalScreen {
     shown.forEach((line, index) => {
       const fitted = fitLine(line.content, inner);
       const filled = fitted.replace(/\x1b\[0?m/g, RESET + line.bg + line.fg);
-      rows[top + index] = " ".repeat(left) + line.bg + line.fg + "   " + filled + line.bg + " ".repeat(Math.max(0, inner - terminalWidth(fitted)) + boxWidth - inner - 3) + RESET;
+      rows[top + index] = overlayRow(this.backdrop[top + index] ?? "", left, line.bg + line.fg + "   " + filled + line.bg + " ".repeat(Math.max(0, inner - terminalWidth(fitted)) + boxWidth - inner - 3) + RESET, boxWidth, width, this.p.backdrop);
       for (const span of line.spans) this.regions.push({ ...span, row: top + index, start: left + 3 + span.start, end: left + 3 + span.end });
     });
     return rows;
