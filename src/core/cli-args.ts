@@ -2,7 +2,7 @@ import { parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
 import { SessionIdError, validateSessionId } from "./session.js";
 export { cliHelp } from "./cli-help.js";
 
-export type CliMode = "tui" | "print" | "rpc" | "doctor" | "work";
+export type CliMode = "tui" | "print" | "rpc" | "acp" | "doctor" | "work";
 
 export interface ExtensionFlagArg {
   readonly name: string;
@@ -163,6 +163,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       }
       case "--rpc":
         setMode("rpc", token);
+        break;
+      case "--acp":
+        setMode("acp", token);
         break;
       case "--doctor":
         setMode("doctor", token);

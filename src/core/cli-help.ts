@@ -5,6 +5,7 @@ USO
   talos [opzioni]
   talos --print [opzioni] "prompt"
   talos --rpc [opzioni]
+  talos --acp [opzioni]
   talos --doctor
   talos --work [--work-verify "npm test"] [--work-max N] [--work-minutes N]
   talos storage clean [--dry-run]   ripulisce e compatta lo storico in ~/.talos
@@ -14,6 +15,7 @@ USO
 MODALITA'
   -p, --print                 esegue un prompt one-shot
       --rpc                   protocollo JSONL su stdin/stdout
+      --acp                   Agent Client Protocol su stdin/stdout (T3 Code, Zed, ...)
       --init-only             esegue Setup e SessionStart, poi esce senza modello
       --init                  esegue Setup prima di --print
       --maintenance           esegue Setup maintenance prima di --print

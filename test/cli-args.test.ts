@@ -28,6 +28,15 @@ test("cli args: print completo con prompt, vibe e liste ripetibili", () => {
   assert.equal(args.prompt, "correggi il bug");
 });
 
+test("cli args: --acp avvia l'Agent Client Protocol e non si combina con altre modalita'", () => {
+  const args = parseCliArgs(["--acp", "--model", "anthropic/x", "--yolo"]);
+  assert.equal(args.mode, "acp");
+  assert.equal(args.model, "anthropic/x");
+  assert.equal(args.yolo, true);
+  assert.throws(() => parseCliArgs(["--acp", "--rpc"]), /non possono/);
+  assert.match(cliHelp(), /--acp/);
+});
+
 test("cli args: valori mancanti producono errore d'uso", () => {
   assert.throws(() => parseCliArgs(["--model", "--json"]), CliArgumentError);
   assert.throws(() => parseCliArgs(["--vibe", "inventata"]), /sconosciuta/);
