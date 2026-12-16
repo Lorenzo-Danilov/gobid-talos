@@ -1,5 +1,4 @@
-import { resolve, join } from "node:path";
-import { homeDirFromEnv } from "../core/env-paths.js";
+import { normalizeImportPath } from "./import-path.js";
 import { importMcpCandidates, mcpImportSources, saveMcpCandidates } from "../mcp/config.js";
 import type { McpRuntime } from "../mcp/runtime.js";
 import type { InputControl } from "./repl.js";
@@ -20,13 +19,10 @@ export async function showMcpImportMenu(opts: { ctl: InputControl; theme: TuiThe
     options: [...mcpImportSources(opts.env, opts.cwd).map(source => ({ label: source.label, detail: source.path, value: source.path })),
       { label: tr("Apri un file di configurazione…", "Open a configuration file…"), detail: "JSON / TOML · mcpServers / mcp_servers / servers", value: "", alwaysVisible: true }] });
   if (!selected || opts.signal.aborted) return;
-  let path = selected.value || (await opts.ctl.promptInput(tr("Percorso della configurazione MCP JSON/TOML (Esc annulla)", "MCP JSON/TOML configuration path (Esc cancels)")))?.trim();
+  const path = selected.value || (await opts.ctl.promptInput(tr("Percorso della configurazione MCP JSON/TOML (Esc annulla)", "MCP JSON/TOML configuration path (Esc cancels)")))?.trim();
   if (!path || opts.signal.aborted) return;
-  path = path.replace(/^(["'])([\s\S]*)\1$/, "$2");
-  if (path.startsWith("~/")) path = join(homeDirFromEnv(opts.env), path.slice(2));
-  if (process.platform !== "win32" && /^[a-z]:[\\/]/i.test(path)) path = `/mnt/${path[0]!.toLowerCase()}/${path.slice(3).replace(/\\/g, "/")}`;
   try {
-    const { candidates, skipped } = importMcpCandidates(resolve(opts.cwd, path), opts.cwd);
+    const { candidates, skipped } = importMcpCandidates(normalizeImportPath(path, opts.env, opts.cwd), opts.cwd);
     if (!candidates.length) {
       await notify([tr("Nessun server MCP importabile nel file.", "No importable MCP servers in this file."), ...skipped]); return;
     }

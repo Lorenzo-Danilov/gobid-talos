@@ -112,6 +112,12 @@ function discoverInRoot(root: string, into: Map<string, Skill>, source: string):
   }
 }
 
+export function skillsInRoot(root: string, source = "import"): readonly Skill[] {
+  const found = new Map<string, Skill>();
+  discoverInRoot(root, found, source);
+  return [...found.values()];
+}
+
 export interface SkillDiscoveryOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly extraPaths?: readonly string[];
