@@ -144,6 +144,17 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args.mode === "acp") {
+    const { startAcpServer } = await import("./acp/server.js");
+    const { acpHarnessOpener } = await import("./acp/harness-opener.js");
+    startAcpServer({
+      io: { input: process.stdin, write: (line) => { process.stdout.write(line); } },
+      open: acpHarnessOpener({ env, yolo: args.yolo, ...(args.model ? { model: args.model } : {}), fsRoots: args.addDirs }),
+      onClose: () => { setTimeout(() => process.exit(typeof process.exitCode === "number" ? process.exitCode : 0), 3000).unref(); },
+    });
+    return;
+  }
+
   const trustPrompt = args.mode === "tui" && !args.approve && !args.noApprove
     ? async (resources: readonly string[]): Promise<boolean> => {
       const { promptProjectTrust } = await import("./tui/project-trust-prompt.js");

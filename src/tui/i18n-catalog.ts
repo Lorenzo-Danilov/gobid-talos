@@ -15,8 +15,10 @@ import { PANEL_KIT_TRANSLATIONS } from "./i18n-panel-kit-catalog.js";
 import { SKILL_IMPORT_TRANSLATIONS } from "./i18n-skill-import-catalog.js";
 import { PARALLEL_CHATS_TRANSLATIONS } from "./i18n-parallel-chats-catalog.js";
 import { LIVE_TRANSLATIONS } from "./i18n-live-catalog.js";
+import { ACP_TRANSLATIONS } from "./i18n-acp-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...SETUP_TRANSLATIONS,
+  ...ACP_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,
   ...ACTIVITY_TRANSLATIONS,
