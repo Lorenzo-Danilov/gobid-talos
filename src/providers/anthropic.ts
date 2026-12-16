@@ -1,6 +1,7 @@
 import {AnthropicContentCollector,nativeAnthropicReplay,ADVISOR_BLOCK_TYPES} from "./anthropic-native-content.js";
 import {fetchProviderModels} from "./provider-models.js";
 import {explicitModelBlocks} from '../core/model-text-blocks.js';
+import { retireStaleAttachments } from "./attachment-history.js";
 import {forkRequestParts} from '../core/model-fork-context.js';
 import { countAnthropicTokens } from "./count-tokens.js";
 import { appendFileSync } from "node:fs";
@@ -109,7 +110,8 @@ function replayFor(m: CompletionRequest["messages"][number], index: number, boun
   return kept.length ? kept : undefined;
 }
 
-export function toAnthropicMessages(req: CompletionRequest): unknown[] {
+export function toAnthropicMessages(req: CompletionRequest, keepLatest = true): unknown[] {
+  req = { ...req, messages: retireStaleAttachments(req.messages, (part) => part.kind === "audio" || part.mime !== "application/pdf", keepLatest) };
   const boundary = closedTurnBoundary(req.messages);
   const mapped: ApiMessage[] = req.messages
     .map((m, index) => ({ m, native: withAdvisorBlocks(replayFor(m, index, boundary, req.model), Boolean(req.advisorModel)) }))
@@ -334,11 +336,11 @@ function turnParts(turn: Pick<ModelTurn, "text" | "toolCalls">): ContentPart[] {
   return [...(turn.text ? [{ type: "text" as const, text: turn.text }] : []), ...turn.toolCalls];
 }
 
-export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m"):{system:unknown[];messages:unknown[]} {
+export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m", keepLatest = true):{system:unknown[];messages:unknown[]} {
   const fork=forkRequestParts(req);
-  if(fork){const prefix=claudePrompt(fork.prefix,ttl);return {system:prefix.system,messages:endWithUserTurn([...prefix.messages,...toAnthropicMessages(fork.suffix)])};}
+  if(fork){const prefix=claudePrompt(fork.prefix,ttl,false);return {system:prefix.system,messages:endWithUserTurn([...prefix.messages,...toAnthropicMessages(fork.suffix)])};}
   const inline = supportsConversationSystem(req.model);
-  const messages = endWithUserTurn(toAnthropicMessages(req));
+  const messages = endWithUserTurn(toAnthropicMessages(req, keepLatest));
   if (req.cacheBlocks) {
     const explicit=explicitModelBlocks(req)!;
     const project = (blocks: readonly import("../core/model-text-blocks.js").ModelTextBlock[]) => blocks.map(block => ({ type: "text", text: block.text, ...(block.cache ? { cache_control: cacheControl(ttl) } : {}) }));

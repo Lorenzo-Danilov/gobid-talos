@@ -3,6 +3,7 @@ import {ResponsesContentCollector,nativeResponsesReplay} from "./responses-nativ
 import {refreshCliModels} from "./cli-models.js";
 import {explicitModelBlocks} from '../core/model-text-blocks.js';
 import {forkRequestParts} from '../core/model-fork-context.js';
+import { retireStaleAttachments } from "./attachment-history.js";
 import { createHash } from "node:crypto";
 import type { CliModel } from "./cli-models.js";
 import { imageMimeOf } from "../core/image-mime.js";
@@ -30,8 +31,9 @@ const RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses";
 const TOKEN_URL = "https://auth.openai.com/oauth/token";
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 
-export function toResponsesInput(req: CompletionRequest,nativeScope?:"chatgpt"): unknown[] {
-  const fork=forkRequestParts(req);if(fork)return [...toResponsesInput(fork.prefix,nativeScope),...toResponsesInput(fork.suffix,nativeScope)];
+export function toResponsesInput(req: CompletionRequest,nativeScope?:"chatgpt",keepLatest=true): unknown[] {
+  const fork=forkRequestParts(req);if(fork)return [...toResponsesInput(fork.prefix,nativeScope,false),...toResponsesInput(fork.suffix,nativeScope)];
+  req={...req,messages:retireStaleAttachments(req.messages,part=>part.kind==="audio",keepLatest)};
   const blocks=explicitModelBlocks(req);
   const items: unknown[] = [];
   const pendingCalls = new Set<string>();

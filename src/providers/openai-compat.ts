@@ -2,6 +2,7 @@ import {countOpenAITokens} from "./count-openai-tokens.js";
 import {fetchProviderModels} from "./provider-models.js";
 import {compatModelBlocks} from './model-blocks.js';
 import {forkRequestParts} from '../core/model-fork-context.js';
+import { retireStaleAttachments } from "./attachment-history.js";
 import { messaggioErroreTurno } from "../core/image-limits.js";
 import { planLimitsFromHeaders } from "./plan-limits.js";
 import { imageMimeOf } from "../core/image-mime.js";
@@ -146,7 +147,7 @@ export class OpenAICompatProvider implements Provider {
   }
   private messages(req:CompletionRequest,options:{includeImages?:boolean;gemini?:boolean}):unknown[]{
     const fork=forkRequestParts(req);
-    if(fork)return [...compatModelBlocks(fork.prefix,toOpenAiMessages(fork.prefix,options),this.baseUrl),...toOpenAiMessages(fork.suffix,options)];
+    if(fork)return [...compatModelBlocks(fork.prefix,toOpenAiMessages(fork.prefix,{...options,history:true}),this.baseUrl),...toOpenAiMessages(fork.suffix,options)];
     return compatModelBlocks(req,toOpenAiMessages(req,options),this.baseUrl);
   }
 }
@@ -163,7 +164,8 @@ function rejectsImageInput(status: number, detail: string): boolean {
     && /(?:not support|unsupported|no endpoints|cannot|can't|does not|invalid)/.test(message);
 }
 
-function toOpenAiMessages(req: CompletionRequest, options: { includeImages?: boolean; gemini?: boolean } = {}): unknown[] {
+function toOpenAiMessages(req: CompletionRequest, options: { includeImages?: boolean; gemini?: boolean; history?: boolean } = {}): unknown[] {
+  req = { ...req, messages: retireStaleAttachments(req.messages, (part) => part.kind === "document" ? part.mime !== "application/pdf" : !["audio/wav", "audio/mpeg", "audio/mp3"].includes(part.mime), !options.history) };
   const includeImages = options.includeImages !== false;
   const out: unknown[] = [];
   if (req.system) out.push({ role: "system", content: req.system });
