@@ -18,6 +18,7 @@ export interface ToolExecutionHooks {
   readonly finalize?: (call: ToolCallPart, result: ToolResultPart) => ToolResultPart;
   readonly onCall?: (call: ToolCallPart, parentId?: string) => void;
   readonly onResult?: (call: ToolCallPart, result: ToolResultPart, parentId?: string) => void;
+  readonly onOutput?: (call: ToolCallPart, chunk: string) => void;
 }
 
 export type ToolExecutor = (call: ToolCallPart) => Promise<ToolResultPart>;
@@ -127,6 +128,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
           if (event.type === "tool_call") hooks.onCall?.(event.call, call.id);
           else hooks.onResult?.(event.call, event.result, call.id);
         },
+        ...(hooks.onOutput ? { onToolOutput: (chunk: string) => { if (chunk && !signal.aborted) hooks.onOutput?.(call, chunk); } } : {}),
       }));
       const runWithMods = () => runToolWithMods(ctx.tools?.middleware, call, signal, runHandler,
         value => typeof value === "string" ? value : JSON.stringify(value));

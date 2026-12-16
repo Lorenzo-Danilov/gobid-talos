@@ -5,7 +5,8 @@ import type { AgentDeps } from "../core/agent.js";
 import { compactNow, runTurn } from "../core/agent.js";
 import { createUserInbox, type UserInbox } from "../core/user-inbox.js";
 import { executeUserShell, parseShellInput } from "../core/user-shell.js";
-import type { AgentEvent } from "../core/types.js";
+import type { AgentEvent, ContentPart, ImagePart, ToolContext } from "../core/types.js";
+import { ingestPromptAttachments } from "../plugins/mod-prompt-attachments.js";
 import { listSessions } from "../core/session.js";
 import { normalizeMcpToolResult, textFromMcpToolResult } from "../mcp/protocol.js";
 import { RpcPermissionBroker, parsePermissionMode, type RpcPermissionMode } from "./permissions.js";
@@ -27,7 +28,7 @@ import { listRpcCommands, parseSlashInput, prepareRpcCommand, RpcCommandError, t
 
 
 type RpcRequest =
-  | { readonly id: string; readonly type: "prompt"; readonly text: string }
+  | { readonly id: string; readonly type: "prompt"; readonly text: string; readonly images?: unknown; readonly attachments?: unknown }
   | {
       readonly id: string;
       readonly type: "bash";
@@ -423,12 +424,13 @@ export function startRpc(
       }
       case "prompt": {
         const text = String(request_text(req));
-        if (!text.trim()) {
+        if (!text.trim() && !promptImages(req.images).length && !(Array.isArray(req.attachments) && req.attachments.length)) {
           emit(id, { type: "error", message: "prompt vuoto", code: "RPC_BAD_REQUEST" });
           return;
         }
         const shell = parseShellInput(text);
         const slash = !shell && opts.commands ? parseSlashInput(text) : null;
+        const images = shell || slash ? [] : promptImages(req.images);
         queue.push(id, async (signal) => {
           if (signal.aborted) {
             emit(id, { type: "error", message: "interrotto", code: "RPC_ABORTED" });
@@ -440,6 +442,15 @@ export function startRpc(
           } catch (err) {
             emit(id, { type: "error", message: (err as Error).message, code: "RPC_MODEL" });
             return;
+          }
+          let attached: readonly ContentPart[] = [];
+          if (!shell && !slash && req.attachments !== undefined) {
+            try {
+              attached = await promptAttachments(req.attachments, turnAgent, signal);
+            } catch (err) {
+              emit(id, { type: "error", message: (err as Error).message, code: "RPC_BAD_REQUEST" });
+              return;
+            }
           }
           if (!shell && !slash) lastGoal = text;
           let input = shell || slash ? text : await expandFileMentionsWith(text, turnAgent.config.cwd, turnAgent.fsRoots ?? [], modMentionGate(turnAgent.tools.middleware, signal));
@@ -475,24 +486,35 @@ export function startRpc(
           const progress = new RpcProgressRelay((state) => emit(id, { type: "progress", ...state }));
           const inbox = createUserInbox();
           activeInbox = inbox;
-          await runTurn(
-            { ...turnAgent, ...commandDeps, confirm, ask, inbox },
-            input,
-            (event) => {
-              if (event.type === "done" || event.type === "error") {
-                finished = true;
-                emitPlanIfChanged(id);
-                emitUsage(id);
-              }
-              if (progress.observe(event) && !rawToolDeltas) return;
-              emit(id, event);
-              if (event.type === "tool_result") emitPlanIfChanged(id);
-            },
-            signal,
-          ).finally(() => {
-            progress.reset();
-            if (activeInbox === inbox) activeInbox = null;
-          });
+          try {
+            await runTurn(
+              { ...turnAgent, ...commandDeps, confirm, ask, inbox },
+              images.length || attached.length ? [{ type: "text", text: input }, ...images, ...attached] : input,
+              (event) => {
+                if (event.type === "done" || event.type === "error") {
+                  finished = true;
+                  emitPlanIfChanged(id);
+                  emitUsage(id);
+                }
+                if (progress.observe(event) && !rawToolDeltas) return;
+                emit(id, event);
+                if (event.type === "tool_result") emitPlanIfChanged(id);
+              },
+              signal,
+            ).finally(() => {
+              progress.reset();
+              if (activeInbox === inbox) activeInbox = null;
+            });
+          } catch (err) {
+            if (finished) return;
+            finished = true;
+            emitPlanIfChanged(id);
+            emitUsage(id);
+            emit(id, signal.aborted
+              ? { type: "error", message: "interrotto", code: "RPC_ABORTED" }
+              : { type: "error", message: err instanceof Error ? err.message : String(err), code: "RPC_TURN" });
+            return;
+          }
           if (!finished) {
             emitPlanIfChanged(id);
             emitUsage(id);
@@ -521,6 +543,28 @@ function commandTurnDeps(agent: AgentDeps, prepared: RpcPreparedCommand): Partia
       ? { promptAlreadyChecked: true, config: { ...agent.config, system: agent.config.system + (context ? "\n[HOOK_CONTEXT]\n" + context : "") } }
       : {}),
   };
+}
+
+const PROMPT_IMAGE_MIME = /^image\/(png|jpeg|gif|webp)$/;
+export const PROMPT_IMAGES_MAX = 10;
+
+export function promptImages(value: unknown): ImagePart[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): ImagePart[] => {
+    if (!item || typeof item !== "object") return [];
+    const { data, mime, filename } = item as { data?: unknown; mime?: unknown; filename?: unknown };
+    if (typeof data !== "string" || !data || typeof mime !== "string" || !PROMPT_IMAGE_MIME.test(mime)) return [];
+    return [{ type: "image", data, mime, ...(typeof filename === "string" && filename ? { filename } : {}) }];
+  }).slice(0, PROMPT_IMAGES_MAX);
+}
+
+export async function promptAttachments(value: unknown, agent: Pick<AgentDeps, "createExtensionToolContext">, signal: AbortSignal): Promise<readonly ContentPart[]> {
+  if (value === undefined) return [];
+  const ctx = agent.createExtensionToolContext?.(signal);
+  if (!ctx && Array.isArray(value) && value.some((row) => row && typeof row === "object" && "path" in row)) {
+    throw new Error("Allegati con path non disponibili in questa sessione: usa data o text");
+  }
+  return ingestPromptAttachments(value, ctx ?? ({ signal } as unknown as ToolContext));
 }
 
 function request_text(req: { readonly text?: unknown }): string {

@@ -174,6 +174,7 @@ export interface ToolContext {
   readonly planCastle?: string;
   readonly planTasks?: readonly string[];
   readonly emitToolEvent?: (event: NestedToolEvent) => void;
+  readonly onToolOutput?: (chunk: string) => void;
   readonly visibleOutputPages?: ReadonlySet<string>;
   readonly contextLearning?: { readonly storeId: string; readonly scope: string };
   readonly guardToolCall?: (call: ToolCallPart) => void;
@@ -394,6 +395,7 @@ export type AgentEvent =
   | { readonly type: "text"; readonly delta: string }
   | { readonly type: "tool_delta"; readonly id: string; readonly name: string; readonly index: number; readonly delta: string }
   | { readonly type: "tool_call"; readonly call: ToolCallPart; readonly parentId?: string }
+  | { readonly type: "tool_output"; readonly callId: string; readonly chunk: string }
   | { readonly type: "status"; readonly label: string; readonly category?: "context" }
   | ({ readonly type: "advisor"; readonly model: string } & import("../providers/advisor.js").AdvisorEvent)
   | { readonly type: "usage"; readonly record: SessionUsageRecord; readonly persisted: boolean }

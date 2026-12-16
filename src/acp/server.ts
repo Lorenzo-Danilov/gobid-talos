@@ -1,7 +1,8 @@
 import * as readline from "node:readline";
 import { TALOS_VERSION } from "../core/version.js";
-import { AcpPromptError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
-import { ACP_PROTOCOL_VERSION, promptText, sessionModes, type AcpContentBlock } from "./translate.js";
+import { AcpAuthRequiredError, AcpPromptError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
+import { ACP_PROTOCOL_VERSION, mcpConnections, promptAttachments, promptImages, promptText, sessionModes, type AcpContentBlock, type AcpStopReason } from "./translate.js";
+import { AcpV2Translator, isV2Request, supportsFormElicitation, v1AuthMethods, v1Update, wantsPromptSuggestions, v2AuthMethods, v2ConfigOptions, v2PermissionParams, type AcpAuthMethod } from "./v2.js";
 
 export interface AcpIo {
   readonly input: NodeJS.ReadableStream;
@@ -11,10 +12,15 @@ export interface AcpIo {
 export interface AcpServerOptions {
   readonly io: AcpIo;
   readonly open: AcpTalosOpener;
+  readonly list?: (cwd: string) => Promise<readonly { readonly sessionId: string; readonly cwd: string; readonly title?: string; readonly updatedAt?: string }[]>;
+  readonly fork?: (cwd: string, sessionId: string) => Promise<string>;
+  readonly remove?: (cwd: string, sessionId: string) => Promise<void>;
+  readonly authMethods?: readonly AcpAuthMethod[];
   readonly onClose?: () => void;
 }
 
 type JsonRpcId = string | number;
+type Params = Readonly<Record<string, unknown>> | undefined;
 
 interface JsonRpcMessage {
   readonly jsonrpc?: string;
@@ -31,7 +37,10 @@ export const ACP_ERRORS = Object.freeze({
   methodNotFound: -32601,
   invalidParams: -32602,
   internal: -32603,
+  authRequired: -32000,
 });
+
+export const ACP_CLOSE_WAIT_MS = 8000;
 
 class AcpRequestError extends Error {
   constructor(readonly code: number, message: string) {
@@ -44,14 +53,40 @@ export interface AcpServer {
   readonly close: () => void;
 }
 
+interface SessionEntry {
+  readonly session: AcpTalosSession;
+  readonly translator: AcpV2Translator;
+  running: Promise<unknown> | null;
+  turns: number;
+}
+
 export function startAcpServer(options: AcpServerOptions): AcpServer {
-  const sessions = new Map<string, AcpTalosSession>();
+  const sessions = new Map<string, SessionEntry>();
   const outgoing = new Map<JsonRpcId, (message: JsonRpcMessage) => void>();
+  const authMethods = options.authMethods ?? [];
+  const knownCwds = new Map<string, string>();
   let outgoingCounter = 0;
   let closed = false;
+  let v2 = false;
+  let suggestions = false;
+  let forms = false;
 
   const send = (message: Readonly<Record<string, unknown>>): void => {
     options.io.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+  };
+
+  const notify = (sessionId: string, update: Readonly<Record<string, unknown>>, replay = false): void => {
+    send({ method: "session/update", params: { sessionId, update, ...(replay && v2 ? { _meta: { isReplay: true } } : {}) } });
+  };
+
+  const translators = new Map<string, AcpV2Translator>();
+  const translatorFor = (sessionId: string): AcpV2Translator => {
+    let translator = translators.get(sessionId);
+    if (!translator) {
+      translator = new AcpV2Translator(`talos-${translators.size + 1}`);
+      translators.set(sessionId, translator);
+    }
+    return translator;
   };
 
   const callClient = (method: string, params: Readonly<Record<string, unknown>>): Promise<unknown> => {
@@ -67,80 +102,271 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
   };
 
   const client: AcpClientChannel = {
-    update: (sessionId, update) => send({ method: "session/update", params: { sessionId, update } }),
+    update: (sessionId, update, replay = false) => {
+      if (!v2) {
+        const legacy = v1Update(update);
+        if (legacy) notify(sessionId, legacy, replay);
+        return;
+      }
+      const translated = translatorFor(sessionId).translate(update, replay);
+      if (translated) notify(sessionId, translated, replay);
+    },
     requestPermission: async (sessionId, toolCall, permissionOptions) => {
-      const result = await callClient("session/request_permission", { sessionId, toolCall, options: permissionOptions }) as { outcome?: { outcome?: string; optionId?: string } } | undefined;
+      const params = v2 ? v2PermissionParams(sessionId, toolCall, permissionOptions) : { sessionId, toolCall, options: permissionOptions };
+      const result = await callClient("session/request_permission", params) as { outcome?: { outcome?: string; optionId?: string } } | undefined;
       const outcome = result?.outcome;
       if (outcome?.outcome !== "selected") return "cancelled";
       const chosen = permissionOptions.find((option) => option.optionId === outcome.optionId);
       return chosen ? chosen.optionId as AcpPermissionAnswer : "cancelled";
     },
+    canElicit: () => forms,
+    elicit: async (sessionId, form, toolCallId) => {
+      const result = await callClient("elicitation/create", {
+        sessionId,
+        ...(toolCallId ? { toolCallId } : {}),
+        mode: "form",
+        message: form.message,
+        requestedSchema: form.requestedSchema,
+      }) as { action?: unknown; content?: unknown } | undefined;
+      return {
+        action: typeof result?.action === "string" ? result.action : "cancel",
+        ...(result?.content && typeof result.content === "object" ? { content: result.content as Record<string, unknown> } : {}),
+      };
+    },
   };
 
-  const sessionOf = (params: Readonly<Record<string, unknown>> | undefined): AcpTalosSession => {
+  const entryOf = (params: Params): SessionEntry => {
     const id = params?.["sessionId"];
-    const session = typeof id === "string" ? sessions.get(id) : undefined;
-    if (!session) throw new AcpRequestError(ACP_ERRORS.invalidParams, `sessione sconosciuta: ${String(id)}`);
-    return session;
+    const entry = typeof id === "string" ? sessions.get(id) : undefined;
+    if (!entry) throw new AcpRequestError(ACP_ERRORS.invalidParams, `sessione sconosciuta: ${String(id)}`);
+    return entry;
   };
 
-  const newSession = async (params: Readonly<Record<string, unknown>> | undefined): Promise<unknown> => {
+  const configOptionsOf = (session: AcpTalosSession): readonly unknown[] =>
+    v2 ? v2ConfigOptions(session.configOptions()) : session.configOptions();
+
+  const openSession = async (params: Params, sessionId?: string): Promise<SessionEntry> => {
     const cwd = params?.["cwd"];
     if (typeof cwd !== "string" || !cwd.trim()) throw new AcpRequestError(ACP_ERRORS.invalidParams, "cwd mancante");
-    const session = new AcpTalosSession(client);
+    const extra = Array.isArray(params?.["additionalDirectories"]) ? (params["additionalDirectories"] as unknown[]).filter((dir): dir is string => typeof dir === "string" && dir.trim().length > 0) : [];
+    const session = new AcpTalosSession(client, suggestions);
     try {
-      await session.open(options.open, { cwd });
+      await session.open(options.open, {
+        cwd,
+        ...(sessionId ? { sessionId } : {}),
+        mcpServers: mcpConnections(params?.["mcpServers"]),
+        ...(extra.length ? { additionalDirectories: extra } : {}),
+      });
     } catch (err) {
       session.close();
-      throw new AcpRequestError(ACP_ERRORS.internal, (err as Error).message);
+      throw new AcpRequestError(err instanceof AcpAuthRequiredError ? ACP_ERRORS.authRequired : ACP_ERRORS.internal, (err as Error).message);
     }
-    sessions.set(session.id, session);
+    sessions.get(session.id)?.session.close();
+    knownCwds.set(session.id, cwd);
+    const entry: SessionEntry = { session, translator: translatorFor(session.id), running: null, turns: 0 };
+    sessions.set(session.id, entry);
+    return entry;
+  };
+
+  const sessionState = async (session: AcpTalosSession): Promise<Record<string, unknown>> => {
     const models = await session.models();
-    setTimeout(() => { void session.announceCommands(); }, 0);
+    if (v2) return { configOptions: configOptionsOf(session) };
     return {
-      sessionId: session.id,
       modes: { currentModeId: session.mode, availableModes: sessionModes() },
       ...(models ? { models } : {}),
+      configOptions: configOptionsOf(session),
     };
   };
 
-  const handlers: Readonly<Record<string, (params: Readonly<Record<string, unknown>> | undefined) => Promise<unknown>>> = {
-    initialize: async () => ({
+  const afterOpen = (session: AcpTalosSession): void => {
+    setTimeout(() => { void session.announceCommands(); }, 0);
+  };
+
+  const newSession = async (params: Params): Promise<unknown> => {
+    const { session } = await openSession(params);
+    const state = await sessionState(session);
+    afterOpen(session);
+    return { sessionId: session.id, ...state };
+  };
+
+  const reopenSession = async (params: Params, replay: boolean): Promise<unknown> => {
+    const sessionId = params?.["sessionId"];
+    if (typeof sessionId !== "string" || !sessionId.trim()) throw new AcpRequestError(ACP_ERRORS.invalidParams, "sessionId mancante");
+    const { session } = await openSession(params, sessionId);
+    if (replay) await session.replay().catch(() => {});
+    const state = await sessionState(session);
+    afterOpen(session);
+    return state;
+  };
+
+  const runPrompt = async (entry: SessionEntry, params: Params): Promise<unknown> => {
+    const { session } = entry;
+    const blocks = Array.isArray(params?.["prompt"]) ? params["prompt"] as AcpContentBlock[] : [];
+    entry.turns += 1;
+    if (v2) {
+      entry.translator.newTurn();
+      notify(session.id, { sessionUpdate: "user_message", messageId: `${session.id}-u${entry.turns}`, content: blocks });
+      notify(session.id, { sessionUpdate: "state_update", state: "running" });
+    }
+    const turn = session.prompt(promptText(blocks), promptImages(blocks), promptAttachments(blocks));
+    entry.running = turn.catch(() => {});
+    let stopReason: AcpStopReason;
+    const touched = (): void => notify(session.id, { sessionUpdate: "session_info_update", updatedAt: new Date().toISOString() });
+    try {
+      stopReason = await turn;
+      touched();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      touched();
+      if (v2) {
+        notify(session.id, { sessionUpdate: "state_update", state: "idle", stopReason: "error", error: { code: ACP_ERRORS.internal, message } });
+        return {};
+      }
+      if (err instanceof AcpPromptError) throw new AcpRequestError(ACP_ERRORS.internal, message);
+      throw err;
+    } finally {
+      entry.running = null;
+    }
+    if (v2) {
+      const usage = session.turnUsage();
+      notify(session.id, { sessionUpdate: "state_update", state: "idle", stopReason, ...(usage ? { usage } : {}) });
+      return {};
+    }
+    return { stopReason };
+  };
+
+  const stopEntry = async (entry: SessionEntry): Promise<void> => {
+    if (entry.running) {
+      entry.session.cancel();
+      await Promise.race([entry.running, new Promise((resolve) => setTimeout(resolve, ACP_CLOSE_WAIT_MS).unref?.())]);
+    }
+    entry.session.close();
+    sessions.delete(entry.session.id);
+  };
+
+  const closeSession = async (params: Params): Promise<unknown> => {
+    const id = params?.["sessionId"];
+    const entry = typeof id === "string" ? sessions.get(id) : undefined;
+    if (entry) await stopEntry(entry);
+    return {};
+  };
+
+  const sessionIdOf = (params: Params): string => {
+    const id = params?.["sessionId"];
+    if (typeof id !== "string" || !id.trim()) throw new AcpRequestError(ACP_ERRORS.invalidParams, "sessionId mancante");
+    return id;
+  };
+
+  const cwdFor = (sessionId: string, params: Params): string => {
+    const cwd = knownCwds.get(sessionId) ?? params?.["cwd"];
+    if (typeof cwd !== "string" || !cwd.trim()) throw new AcpRequestError(ACP_ERRORS.invalidParams, `cartella della sessione sconosciuta: ${sessionId}`);
+    return cwd;
+  };
+
+  const deleteSession = async (params: Params): Promise<unknown> => {
+    if (!options.remove) throw new AcpRequestError(ACP_ERRORS.methodNotFound, "eliminazione sessioni non disponibile");
+    const sessionId = sessionIdOf(params);
+    const cwd = cwdFor(sessionId, params);
+    const entry = sessions.get(sessionId);
+    if (entry) await stopEntry(entry);
+    await options.remove(cwd, sessionId).catch((err: Error) => { throw new AcpRequestError(ACP_ERRORS.invalidParams, err.message); });
+    knownCwds.delete(sessionId);
+    return {};
+  };
+
+  const forkSession = async (params: Params): Promise<unknown> => {
+    if (!options.fork) throw new AcpRequestError(ACP_ERRORS.methodNotFound, "fork delle sessioni non disponibile");
+    const sourceId = sessionIdOf(params);
+    const forkedId = await options.fork(cwdFor(sourceId, params), sourceId)
+      .catch((err: Error) => { throw new AcpRequestError(ACP_ERRORS.invalidParams, err.message); });
+    const { session } = await openSession(params, forkedId);
+    const state = await sessionState(session);
+    afterOpen(session);
+    return { sessionId: session.id, ...state };
+  };
+
+  const initialize = async (params: Params): Promise<unknown> => {
+    v2 = isV2Request(params);
+    suggestions = wantsPromptSuggestions(params);
+    forms = supportsFormElicitation(params);
+    if (v2) {
+      return {
+        protocolVersion: 2,
+        info: { name: "gobidgroup-talos", title: "GobidGroup Talos", version: TALOS_VERSION },
+        capabilities: {
+          session: {
+            prompt: { image: {}, audio: {}, embeddedContext: {} },
+            mcp: { stdio: {}, http: {} },
+            ...(options.remove ? { delete: {} } : {}),
+            ...(options.fork ? { fork: {} } : {}),
+            additionalDirectories: {},
+          },
+        },
+        authMethods: v2AuthMethods(authMethods),
+      };
+    }
+    return {
       protocolVersion: ACP_PROTOCOL_VERSION,
       agentCapabilities: {
-        loadSession: false,
-        promptCapabilities: { image: false, audio: false, embeddedContext: true },
-        mcpCapabilities: { http: false, sse: false },
+        loadSession: true,
+        promptCapabilities: { image: true, audio: true, embeddedContext: true },
+        mcpCapabilities: { http: true, sse: true },
+        sessionCapabilities: { ...(options.list ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}), close: {}, resume: {}, additionalDirectories: {} },
       },
       agentInfo: { name: "gobidgroup-talos", title: "GobidGroup Talos", version: TALOS_VERSION },
-      authMethods: [],
-    }),
-    authenticate: async () => ({}),
+      authMethods: v1AuthMethods(authMethods),
+    };
+  };
+
+  const authenticate = async (params: Params): Promise<unknown> => {
+    const methodId = params?.["methodId"];
+    if (authMethods.length && !authMethods.some((method) => method.id === methodId)) {
+      throw new AcpRequestError(ACP_ERRORS.invalidParams, `metodo di autenticazione sconosciuto: ${String(methodId)}`);
+    }
+    return {};
+  };
+
+  const handlers: Readonly<Record<string, (params: Params) => Promise<unknown>>> = {
+    initialize,
+    authenticate,
+    "auth/login": authenticate,
+    logout: async () => ({}),
+    "auth/logout": async () => ({}),
     "session/new": newSession,
-    "session/prompt": async (params) => {
-      const session = sessionOf(params);
-      const blocks = Array.isArray(params?.["prompt"]) ? params["prompt"] as AcpContentBlock[] : [];
-      try {
-        return { stopReason: await session.prompt(promptText(blocks)) };
-      } catch (err) {
-        if (err instanceof AcpPromptError) throw new AcpRequestError(ACP_ERRORS.internal, err.message);
-        throw err;
-      }
+    "session/load": (params) => reopenSession(params, true),
+    "session/resume": (params) => reopenSession(params, v2 && (params?.["replayFrom"] as { type?: unknown } | undefined)?.type === "start"),
+    "session/list": async (params) => {
+      if (!options.list) throw new AcpRequestError(ACP_ERRORS.methodNotFound, "elenco sessioni non disponibile");
+      const requested = params?.["cwd"];
+      if (requested !== undefined && requested !== null && (typeof requested !== "string" || !requested.trim())) throw new AcpRequestError(ACP_ERRORS.invalidParams, "cwd non valido");
+      const listed = await options.list(typeof requested === "string" ? requested : process.cwd());
+      for (const item of listed) knownCwds.set(item.sessionId, item.cwd);
+      return { sessions: listed };
     },
+    "session/close": closeSession,
+    "session/delete": deleteSession,
+    "session/fork": forkSession,
+    "session/prompt": async (params) => runPrompt(entryOf(params), params),
     "session/set_mode": async (params) => {
-      await sessionOf(params).setMode(params?.["modeId"]).catch((err: Error) => { throw new AcpRequestError(ACP_ERRORS.invalidParams, err.message); });
+      await entryOf(params).session.setMode(params?.["modeId"]).catch((err: Error) => { throw new AcpRequestError(ACP_ERRORS.invalidParams, err.message); });
       return {};
     },
+    "session/set_config_option": async (params) => {
+      const { session } = entryOf(params);
+      await session.setConfigOption(params?.["configId"], params?.["value"])
+        .catch((err: Error) => { throw new AcpRequestError(ACP_ERRORS.invalidParams, err.message); });
+      return { configOptions: configOptionsOf(session) };
+    },
     "session/set_model": async (params) => {
-      await sessionOf(params).setModel(params?.["modelId"]).catch((err: Error) => { throw new AcpRequestError(ACP_ERRORS.invalidParams, err.message); });
+      await entryOf(params).session.setModel(params?.["modelId"]).catch((err: Error) => { throw new AcpRequestError(ACP_ERRORS.invalidParams, err.message); });
       return {};
     },
   };
 
-  const notifications: Readonly<Record<string, (params: Readonly<Record<string, unknown>> | undefined) => void>> = {
+  const notifications: Readonly<Record<string, (params: Params) => void>> = {
     "session/cancel": (params) => {
       const id = params?.["sessionId"];
-      if (typeof id === "string") sessions.get(id)?.cancel();
+      if (typeof id === "string") sessions.get(id)?.session.cancel();
     },
   };
 
@@ -173,7 +399,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
   const close = (): void => {
     if (closed) return;
     closed = true;
-    for (const session of sessions.values()) session.close();
+    for (const entry of sessions.values()) entry.session.close();
     sessions.clear();
     for (const settle of outgoing.values()) settle({ error: { message: "connessione chiusa" } });
     outgoing.clear();

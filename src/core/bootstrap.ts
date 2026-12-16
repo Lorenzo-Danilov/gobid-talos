@@ -36,6 +36,7 @@ import { authoringSystemBlock } from "../tools/family-guides.js";
 import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
 import { McpRuntime } from "../mcp/runtime.js";
+import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js";
 import type { PiConfig } from "./config.js";
 import { Session, listSessions, latestSessionId } from "./session.js";
 import { sessionLogFile } from "./session-log.js";
@@ -150,6 +151,7 @@ export async function bootstrap(opts: {
   env?: NodeJS.ProcessEnv;
   trustPrompt?: (resources: readonly string[]) => Promise<boolean>;
   workspaceSession?: WorkspaceSession;
+  mcpServers?: Readonly<Record<string, McpConnectionConfig>>;
 }): Promise<Harness> {
   let env = applyStoredCredentials(opts.env ?? process.env);
   const executionTarget = normalizeExecutionTarget(opts.executionTarget);
@@ -191,7 +193,8 @@ export async function bootstrap(opts: {
   const packages = resolvePackages(env, [], { cwd: config.cwd, projectTrusted });
 
   const host = new ExtensionHost(tools, config.cwd, env);
-  const mcp = new McpRuntime(tools, env, config.cwd);
+  const sessionMcpServers = opts.mcpServers;
+  const mcp = new McpRuntime(tools, env, config.cwd, sessionMcpServers ? () => ({ ...configuredMcpServers(env), ...sessionMcpServers }) : undefined);
   if (fsRoots.length) await mcp.setRoots(fsRoots);
   const waitMcp = opts.clientMode !== "tui";
   const mcpReady = mcp.reload();

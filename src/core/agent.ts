@@ -1223,6 +1223,7 @@ async function runAgentLoop(
     const results: ToolResultPart[] = [];
     const executeCall = createToolExecutor(ctx, {
       onCall: (call, parentId) => sink({ type: "tool_call", call, ...(parentId ? { parentId } : {}) }),
+      onOutput: (call, chunk) => sink({ type: "tool_output", callId: call.id, chunk }),
       before: async (call) => {
         const roots = deps.currentPermissionState?.().roots ?? deps.fsRoots ?? [];
         if (fileInstructions && instructionRoots !== JSON.stringify(roots)) { fileInstructions = new InstructionRuntime(config.cwd, roots, [], personalRuleDirectories(env)); instructionRoots = JSON.stringify(roots); }

@@ -37,6 +37,14 @@ test("cli args: --acp avvia l'Agent Client Protocol e non si combina con altre m
   assert.match(cliHelp(), /--acp/);
 });
 
+test("cli args: --login apre la TUI anche quando arriva insieme a --acp", () => {
+  assert.equal(parseCliArgs(["--acp", "--login"]).mode, "tui");
+  assert.equal(parseCliArgs(["--login"]).mode, "tui");
+  assert.equal(parseCliArgs(["--acp", "--login"]).login, true);
+  assert.throws(() => parseCliArgs(["--rpc", "--login"]), /non possono/);
+  assert.match(cliHelp(), /--login/);
+});
+
 test("cli args: valori mancanti producono errore d'uso", () => {
   assert.throws(() => parseCliArgs(["--model", "--json"]), CliArgumentError);
   assert.throws(() => parseCliArgs(["--vibe", "inventata"]), /sconosciuta/);
