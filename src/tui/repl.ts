@@ -165,8 +165,9 @@ import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText, pa
 import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput } from "./live-output.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
 import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
-import { PET_TICK_MS } from "./pet-landscape.js";
+import { PET_TICK_MS, landscapePalette } from "./pet-landscape.js";
 import { skyWelcome } from "./sky-welcome.js";
+import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
 import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
@@ -198,6 +199,7 @@ import { RoomMemory } from "../gobidgroup/room-memory.js";
 import { renderArchitectureMap, scanArchitectureMap } from "../gobidgroup/architecture-map.js";
 import { isAbsolute, resolve } from "node:path";
 import {
+  colorRgb,
   defaultThemeName,
   findTheme,
   GOBIDGROUP_DARK,
@@ -974,14 +976,20 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const tasks = currentActivityGroups(activityGroups()).flatMap(group => group.tasks);
         return tasks.length ? `${tr("Attività", "Activities")} ${tasks.filter(task => task.status === "completed").length}/${tasks.length}` : null;
       },
-      taskSidebar: (width, height) => sessionSidebar.rows(width, height, theme, taskColumnFill()),
+      taskSidebar: (width, height) => {
+        if (!petsVisible()) return sessionSidebar.rows(width, height, theme, taskColumnFill());
+        const palette = landscapePalette(activeSpec ? colorRgb(activeSpec, activeSpec.colors.accent) : null);
+        const rows = sessionSidebar.rows(width, height, skySidebarTheme(theme, palette), undefined, "welcome");
+        return rows ? skySidebarRows(rows.map(row => " " + row), width + 2, palette) : rows;
+      },
+      taskSidebarBleed: () => petsVisible(),
       onSidebarToggle: section => sessionSidebar.toggle(section),
       verbosity: () => harness.config.ui.verbosity ?? DEFAULT_VERBOSITY,
       createCompactionScreen: (backdrop, close, run) => new CompactionModalScreen({ backdrop, close, run, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
         summary: () => contextSettingsSummary(harness.config, harness.env) }),
       createMcpScreen: (backdrop, close, manage) => new McpOverviewScreen({ backdrop, close, manage, palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE,
         servers: () => mcpOverviewEntries([harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is NonNullable<typeof runtime> => !!runtime), harness.tools.names()) }),
-      taskSidebarFill: () => taskColumnFill(),
+      taskSidebarFill: () => petsVisible() ? undefined : taskColumnFill(),
       taskSidebarRule: () => taskColumnRule(),
       onOpenActivityArchive: href => {
         try {
