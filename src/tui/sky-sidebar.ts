@@ -9,9 +9,9 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const paint = (rgb: Rgb) => (text: string): string => `${fgRgb(rgb)}${text}\x1b[39m`;
 const bgRgb = (rgb: Rgb): string => `\x1b[48;2;${rgb[0]};${rgb[1]};${rgb[2]}m`;
 const sameRgb = (a: Rgb, b: Rgb): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-const INK_PARAMS = `38;2;${PET_INK.join(";")}`;
+const inkParams = (ink: Rgb): string => `38;2;${ink.join(";")}`;
 
-function nextStyle(style: string, token: string): string {
+function nextStyle(style: string, token: string, ink: Rgb = PET_INK): string {
   const params = token.slice(2, -1).split(";");
   let base = style, kept: string[] = [];
   for (let i = 0; i < params.length; i++) {
@@ -23,7 +23,7 @@ function nextStyle(style: string, token: string): string {
       i += size - 1;
       continue;
     }
-    kept.push(param === "39" ? INK_PARAMS : param);
+    kept.push(param === "39" ? inkParams(ink) : param);
   }
   return kept.length ? base + `\x1b[${kept.join(";")}m` : base;
 }
@@ -51,7 +51,7 @@ function textSpan(text: string): readonly [number, number] | null {
   return first < 0 ? null : [first, last];
 }
 
-function composeRow(row: string, top: readonly Rgb[], bottom: readonly Rgb[], width: number): string {
+function composeRow(row: string, top: readonly Rgb[], bottom: readonly Rgb[], width: number, ink: Rgb): string {
   const span = textSpan(plainText(row));
   let out = "", painted = "", style = "", x = 0, full = false;
   const put = (state: string, glyph: string): void => {
@@ -67,7 +67,7 @@ function composeRow(row: string, top: readonly Rgb[], bottom: readonly Rgb[], wi
     const token = match[0];
     if (token.startsWith("\x1b]")) { out += token; continue; }
     if (token.startsWith("\x1b")) {
-      if (token.startsWith("\x1b[") && token.endsWith("m")) style = nextStyle(style, token);
+      if (token.startsWith("\x1b[") && token.endsWith("m")) style = nextStyle(style, token, ink);
       continue;
     }
     const text = token.replace(/\t/g, "    ").replace(/[\x00-\x1f\x7f-\x9f]/g, "");
@@ -76,7 +76,7 @@ function composeRow(row: string, top: readonly Rgb[], bottom: readonly Rgb[], wi
       if (full || !cells) continue;
       if (x + cells > width) { full = true; continue; }
       if (segment === " " && (!span || x < span[0] || x > span[1])) scene(x);
-      else put(fgRgb(PET_INK) + style + bgRgb(mixRgb(top[x]!, bottom[x]!, 0.5)), segment);
+      else put(fgRgb(ink) + style + bgRgb(mixRgb(top[x]!, bottom[x]!, 0.5)), segment);
       x += cells;
     }
   }
@@ -93,7 +93,7 @@ export function skySidebarRows(rows: readonly string[], width: number, palette: 
   if (painted?.key === key) return painted.rows;
   const plain = rows.map(row => plainText(row));
   const pixels = panelPixels(w, rows.length * 2, textBands(plain, w), palette);
-  const out = Object.freeze(rows.map((row, y) => composeRow(row, pixels[y * 2]!, pixels[y * 2 + 1]!, w)));
+  const out = Object.freeze(rows.map((row, y) => composeRow(row, pixels[y * 2]!, pixels[y * 2 + 1]!, w, palette.ink ?? PET_INK)));
   painted = { key, rows: out };
   return out;
 }

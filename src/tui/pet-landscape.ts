@@ -30,6 +30,9 @@ export interface LandscapePalette {
   readonly cloudShade: Rgb;
   readonly muted: Rgb;
   readonly dark: Rgb;
+  readonly ink?: Rgb;
+  readonly sprite?: Rgb;
+  readonly star?: Rgb;
 }
 
 export const DEFAULT_PALETTE: LandscapePalette = {
@@ -56,7 +59,7 @@ function fromHsl(h: number, s: number, l: number): Rgb {
 }
 
 const linear = (v: number): number => { const u = v / 255; return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; };
-const luminance = (c: Rgb): number => 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
+export const luminance = (c: Rgb): number => 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
 
 function tint(c: Rgb, turn: number, strength: number): Rgb {
   const [h, s] = toHsl(c), hue = (h + turn + 360) % 360, sat = Math.min(1, s * strength), want = luminance(c);
@@ -76,7 +79,7 @@ export function landscapePalette(accent?: Rgb | null): LandscapePalette {
   if (Math.abs(turn) < SAME_HUE && s >= 0.4) return DEFAULT_PALETTE;
   const strength = Math.min(1.4, s / s0);
   const out = {} as Record<keyof LandscapePalette, Rgb>;
-  for (const key of Object.keys(DEFAULT_PALETTE) as (keyof LandscapePalette)[]) out[key] = tint(DEFAULT_PALETTE[key], turn, strength);
+  for (const key of Object.keys(DEFAULT_PALETTE) as (keyof LandscapePalette)[]) { const value = DEFAULT_PALETTE[key]; if (value) out[key] = tint(value, turn, strength); }
   return out;
 }
 
@@ -120,12 +123,12 @@ function landscape(x: number, y: number, height: number, p: LandscapePalette = D
 
 export type FreeCell = (x: number, y: number) => boolean;
 
-function drawSprite(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1, whole = false, p: LandscapePalette = DEFAULT_PALETTE): void {
+function drawSprite(canvas: Rgb[][], sprite: readonly string[], left: number, top: number, free?: FreeCell, alpha = 1, whole = false, p: LandscapePalette = DEFAULT_PALETTE, ink: Rgb = INK): void {
   if (whole && free && sprite.some((row, dy) => [...row].some((cell, dx) => cell !== "." && !free(left + dx, top + dy)))) return;
   sprite.forEach((row, dy) => [...row].forEach((cell, dx) => {
     const line = canvas[top + dy], x = left + dx;
     if (cell === "." || !line || x < 0 || x >= line.length || free && !free(x, top + dy)) return;
-    const color = cell === "o" ? EYE : cell === "g" ? p.cloud : cell === "m" ? p.cloudShade : INK;
+    const color = cell === "o" ? EYE : cell === "g" ? p.cloud : cell === "m" ? p.cloudShade : ink;
     line[x] = alpha >= 1 ? color : mixRgb(line[x]!, color, alpha);
   }));
 }
@@ -148,7 +151,7 @@ function drawStars(canvas: Rgb[][], width: number, height: number, tick: number,
   const skyBottom = height - 14;
   const stars = Math.max(1, Math.round(width * skyBottom / STAR_AREA));
   for (let i = 0; i < stars; i++) {
-    drawSprite(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i), whole, p);
+    drawSprite(canvas, STAR, Math.floor(noise(i, 1) * (width - STAR.length)), Math.floor(noise(i, 2) * Math.max(1, skyBottom - STAR.length)), free, starGlow(tick, i), whole, p, p.star ?? INK);
   }
 }
 
@@ -209,7 +212,7 @@ export function panelPixels(width: number, height: number, free?: FreeCell, p: L
   }
   for (let base = 0; base < w; base += PINE_SPAN) for (const at of PINES) {
     const x = base + at;
-    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free, 1, false, p);
+    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free, 1, false, p, p.sprite ?? INK);
   }
   return canvas;
 }
