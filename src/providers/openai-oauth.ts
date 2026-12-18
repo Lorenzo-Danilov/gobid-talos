@@ -25,6 +25,7 @@ import {
 } from "./oauth-store.js";
 import { CHATGPT_MODELS } from "./catalog.js";
 import { responsesReasoningEffort } from "./effort.js";
+import { INTERRUPTED_TOOL_RESULT } from "../core/interrupted-tools.js";
 
 
 const RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses";
@@ -42,7 +43,7 @@ export function toResponsesInput(req: CompletionRequest,nativeScope?:"chatgpt",k
       items.push({
         type: "function_call_output",
         call_id: callId,
-        output: "Tool result unavailable: the previous execution was interrupted or its result was not retained. Outcome unknown; do not assume success or replay side effects without verification.",
+        output: INTERRUPTED_TOOL_RESULT,
       });
     }
     pendingCalls.clear();

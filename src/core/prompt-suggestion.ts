@@ -16,6 +16,18 @@ export async function interceptEngineSuggestion(middleware: MiddlewareRegistry, 
   return signal.aborted ? null : accepted;
 }
 
+export async function promptSuggestionOffered(middleware: MiddlewareRegistry, signal: AbortSignal): Promise<boolean> {
+  if (!middleware.has("ui.offer")) return true;
+  const offer = { kind: "suggestion", place: "prompt", id: "prompt-suggestion" };
+  try {
+    const result = await middleware.dispatch("ui.offer", offer, async value => {
+      if (!isDeepStrictEqual(value, offer)) throw new Error("Offerta ui.offer immutabile");
+      return { isShown: true };
+    }, { signal, origin: { plugin: "engine", tier: "core" } });
+    return !signal.aborted && (result as { isShown?: unknown } | undefined)?.isShown !== false;
+  } catch { return !signal.aborted; }
+}
+
 export function normalizePromptSuggestion(value: unknown): string | null {
   if (typeof value !== "string" || /[\x00-\x1f\x7f-\x9f]/u.test(value)) return null;
   const prompt = value.trim().replace(/\s+/gu, " ");

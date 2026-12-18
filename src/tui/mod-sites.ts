@@ -36,7 +36,7 @@ export function createModSites(cache: ModSiteCache) {
     },
     abovePromptList(plugins: readonly string[], state: AbovePromptArrangement): readonly string[] | undefined {
       const result = cache.site("AbovePromptList", "above-prompt-list", { rows: plugins.map(plugin => ({ plugin, tree: null })), hasSurvey: false,
-        isCollapsed: state.isCollapsed, isWorking: state.isWorking, maxRows: state.maxRows, bodyColumns: state.bodyColumns, scroll: { offset: 0 }, view: state.view }, state.bodyColumns);
+        isCollapsed: state.isCollapsed, isFocused: state.isFocused, isWorking: state.isWorking, maxRows: state.maxRows, bodyColumns: state.bodyColumns, scroll: { offset: 0 }, view: state.view }, state.bodyColumns);
       const rows = result?.props?.rows;
       if (!Array.isArray(rows)) return undefined;
       return rows.flatMap(row => row && typeof row === "object" && typeof (row as { plugin?: unknown }).plugin === "string" && plugins.includes((row as { plugin: string }).plugin) ? [(row as { plugin: string }).plugin] : []);

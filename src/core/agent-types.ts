@@ -24,7 +24,7 @@ const READ_ONLY_DENY = [
   "skill_create", "gobidgroup_plan", "gobidgroup_mark", "gobidgroup_addtasks", "gobidgroup_note",
   "extensions_create", "extensions_load", "extensions_promote", "extensions_set",
   "skill_install", "plugin_create", "plugin_install", "plugin_manage", "mcp_add", "mcp_manage",
-  "hook_create", "hook_manage", "process_stop", "monitor", "goal", "schedule", "plugin_marketplace", "mcp_tasks", "permissions_manage", "sandbox_settings", "workflow", "plugin_eval",
+  "hook_create", "hook_manage", "process_stop", "monitor", "goal", "schedule", "plugin_marketplace", "mcp_tasks", "mcp_events", "permissions_manage", "sandbox_settings", "workflow", "plugin_eval",
 ];
 
 export const BUILTIN_AGENT_TYPES: readonly AgentType[] = [

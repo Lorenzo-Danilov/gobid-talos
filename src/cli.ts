@@ -129,7 +129,9 @@ async function main(): Promise<void> {
 
   if (args.mode === "doctor") {
     const { runDoctor, renderDoctorReport, doctorExitCode } = await import("./core/doctor.js");
-    const report = runDoctor({ cwd: args.cwd, model: args.model, env });
+    const { apiConnectivityCheck, withCheck } = await import("./core/doctor-connectivity.js");
+    const base = runDoctor({ cwd: args.cwd, model: args.model, env });
+    const report = withCheck(base, await apiConnectivityCheck({ model: args.model, env }));
     process.stdout.write((args.json ? JSON.stringify(report, null, 2) : renderDoctorReport(report)) + "\n");
     process.exitCode = doctorExitCode(report);
     return;

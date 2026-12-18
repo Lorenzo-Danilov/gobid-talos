@@ -15,6 +15,7 @@ import { McpAuthRequired } from "./oauth.js";
 import type { McpInteraction } from "./ssh-auth.js";
 import { normalizePromptCatalog, type McpPromptCommand } from "./prompt-commands.js";
 import { recordOrEmpty } from "../core/values.js";
+import { offerMcpSignIn } from "./sign-in-offer.js";
 
 export class McpRuntime {
   private rootPaths: readonly string[];
@@ -90,6 +91,13 @@ export class McpRuntime {
     private readonly source?: () => ReturnType<typeof configuredMcpServers>, private readonly persistentChannels = true) { this.rootPaths = Object.freeze([cwd]); }
   configurations(): Readonly<Record<string, McpConnectionConfig>> { return this.source ? this.source() : configuredMcpServers(this.env); }
   connected(name: string): boolean { return this.clients.has(name); }
+  eventsFor(name: string): import("./events.js").McpEvents {
+    const client = this.clients.get(name);
+    if (!client) throw new Error("Server MCP non connesso");
+    if (!client.offersEvents()) throw new Error(`Il server MCP ${name} non offre eventi (estensione io.modelcontextprotocol/events)`);
+    return client.events;
+  }
+  eventSubscriptions(sessionId: string): readonly import("./events.js").McpEventSubscription[] { return [...this.clients.values()].flatMap(client => client.events.listSubscriptions(sessionId)); }
   disconnect(name: string): void {
     this.promptCatalogs.delete(name); this.promptRefreshes.delete(name); this.promptErrors.delete(name);
     this.serverEpoch.set(name, (this.serverEpoch.get(name) ?? 0) + 1);
@@ -157,11 +165,18 @@ export class McpRuntime {
           if (!await ctx.confirm(id, `${name} · ${tool.name}\n${JSON.stringify(args)}`, ctx.signal))
             return { content: [{ type: "text" as const, text: "Azione MCP non autorizzata" }], isError: true };
           await authorizeConnector({ ...ctx, tools: ctx.tools ?? this.registry }, { type: "tool_call", id: "mcp-connector", name: id, input: args });
-          try { return await client.call(tool.name, args, ctx.signal, (ctx.ask || ctx.emitLifecycle) ? {
+          const interaction: McpInteraction | undefined = (ctx.ask || ctx.emitLifecycle) ? {
             elicitationHook: (event, data, signal) => ctx.emitLifecycle?.(event, { ...data, mcp_server_name: name }, signal) ?? Promise.resolve([]),
             prompt: (label, _secret, signal) => ctx.ask?.(label, undefined, AbortSignal.any([signal, ctx.signal])) ?? Promise.resolve(null),
-          } : undefined, ctx.sessionId); }
-          catch (error) { if (error instanceof McpAuthRequired) { this.authRequired.set(name, error.challenge); this.errors.set(name, error.message); } else if (this.configurations()[name]?.url && !ctx.signal.aborted && this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Connessione interrotta: esito della chiamata da verificare prima di ripeterla"); this.scheduleReconnect(name); } throw error; }
+          } : undefined;
+          try { return await client.call(tool.name, args, ctx.signal, interaction, ctx.sessionId); }
+          catch (error) { if (error instanceof McpAuthRequired) {
+            this.authRequired.set(name, error.challenge); this.errors.set(name, error.message);
+            if (await offerMcpSignIn(name, { ask: ctx.ask, authenticate: this.authenticateWith ? signal => this.authenticate(name, signal) : undefined, signal: ctx.signal })) {
+              const fresh = this.clients.get(name);
+              if (fresh) return await fresh.call(tool.name, args, ctx.signal, interaction, ctx.sessionId);
+            }
+          } else if (this.configurations()[name]?.url && !ctx.signal.aborted && this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Connessione interrotta: esito della chiamata da verificare prima di ripeterla"); this.scheduleReconnect(name); } throw error; }
         } }, true);
       this.registered.add(id);
     }

@@ -1899,6 +1899,8 @@ async function drive(
       return;
     }
 
+    if (!signal.aborted) await (await import("./sandbox-network-card.js")).offerDeniedSandboxHosts((question, options) => ask(question, options), env);
+
     if (gobidgroup && !signal.aborted) {
       const ro = (await loadReviewer()).reviewOptions(env);
       gobidgroup.loadPlan(sdir, sid);
@@ -3314,6 +3316,18 @@ async function handleSlashCommand(
         draft: (description, bound) => composeFeedbackDraft(harness, description, bound) });
       return null;
     }
+    case "code-review": {
+      const { codeReviewInput } = await import("./code-review-command.js");
+      const outcome = await codeReviewInput(args, harness.config.cwd);
+      if ("error" in outcome) { notifyStatus(ctl, outcome.error); return null; }
+      return { input: outcome.input };
+    }
+    case "changelog":
+    case "release-notes": {
+      const [{ runChangelogCommand }, { fetchReleaseNotes }, { TALOS_VERSION }] = await Promise.all([import("./changelog-command.js"), import("../core/release-notes.js"), import("../core/version.js")]);
+      await runChangelogCommand(args, { env: harness.env, currentVersion: TALOS_VERSION, load: () => fetchReleaseNotes({ env: harness.env, cwd: harness.config.cwd }), write: text => ctl.write("\n" + text) });
+      return null;
+    }
     case "doctor":
     case "checkup": {
       const hookErrors: { scope: string; error: string }[] = [];
@@ -3498,6 +3512,7 @@ async function handleSlashCommand(
         commandList: true,
         options: items,
         filterable: true,
+        ...(args.trim() ? { initialQuery: args.trim() } : {}),
         fullHeight: true,
         wide: true,
         striped: true,

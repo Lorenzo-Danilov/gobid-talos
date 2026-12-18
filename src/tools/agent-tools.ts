@@ -14,6 +14,7 @@ import { memberSlug } from "./team-input.js";
 import { gateSessionSend } from "../core/mod-native-events.js";
 import { toolFailure } from "./tool-result.js";
 import { trimmedField } from "./input-fields.js";
+import { activeSubagents, maxConcurrentSubagents, subagentLimitError } from "../core/subagent-limit.js";
 
 export function subagentDefaultEffort(env: NodeJS.ProcessEnv): string {
   const value = (env["TALOS_SUBAGENT_EFFORT"] ?? "").trim().toLowerCase();
@@ -109,6 +110,8 @@ export const agentTool: Tool = {
     const description = trimmedField(input, "description");
     const prompt = trimmedField(input, "prompt");
     if (!description || !prompt) return toolFailure("agent richiede description e prompt");
+    const limitError = subagentLimitError(activeSubagents(teamsForSession(ctx.sessionId ?? "")), maxConcurrentSubagents(ctx.env ?? process.env));
+    if (limitError) return toolFailure(limitError);
     const cwd = agentDirectory(input.cwd, ctx);
     const types = sessionAgentTypes(ctx,loadAgentTypes(ctx.cwd, ctx.env));
     const type = findAgentType(types, trimmedField(input, "subagent_type"));

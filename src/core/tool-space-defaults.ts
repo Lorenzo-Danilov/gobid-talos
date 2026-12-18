@@ -124,6 +124,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   mcp_list_resources: { estensioni: 0.9, rete: 0.5, lettura: 0.6, ricerca: 0.3, file: 0.3 },
   mcp_read_resource: { estensioni: 0.9, rete: 0.5, lettura: 0.8, file: 0.3 },
   mcp_tasks: { estensioni: 0.8, rete: 0.4, automazione: 0.5 },
+  mcp_events: { estensioni: 0.8, rete: 0.5, automazione: 0.7 },
   hooks_list: { estensioni: 1, automazione: 0.5, lettura: 0.6 },
   hook_create: { estensioni: 1, automazione: 0.6, scrittura: 0.7 },
   hook_manage: { estensioni: 1, automazione: 0.6, scrittura: 0.5, lettura: 0.3 },

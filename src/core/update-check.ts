@@ -140,7 +140,7 @@ function compareCore(a: readonly bigint[], b: readonly bigint[]): number {
   return 0;
 }
 
-function githubReader(options: {
+export function githubReader(options: {
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: string;
   readonly timeoutMs?: number;

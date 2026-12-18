@@ -17,11 +17,12 @@ export function pluginGraphErrors(env: NodeJS.ProcessEnv, records: Record<string
     catch { errors.add(name + ":unreadable"); }
   }
   for (const [name, plugin] of descriptors) for (const dependency of plugin.dependencies ?? []) {
+    if (dependency.optional) continue;
     const target = descriptors.get(dependency.name);
     if (!target || !dependencyVersionMatches(target.version, dependency.version) || dependency.marketplace && recordOrEmpty(records[dependency.name])["source"] !== `${dependency.name}@${dependency.marketplace}`) errors.add(name + ":dependency:" + dependency.name);
   }
   const visited = new Set<string>(), visiting = new Set<string>();
-  const visit = (name: string) => { if (visiting.has(name)) { errors.add("cycle:" + name); return; } if (visited.has(name)) return; visiting.add(name); for (const dependency of descriptors.get(name)?.dependencies ?? []) visit(dependency.name); visiting.delete(name); visited.add(name); };
+  const visit = (name: string) => { if (visiting.has(name)) { errors.add("cycle:" + name); return; } if (visited.has(name)) return; visiting.add(name); for (const dependency of descriptors.get(name)?.dependencies ?? []) if (!dependency.optional || descriptors.has(dependency.name)) visit(dependency.name); visiting.delete(name); visited.add(name); };
   for (const name of descriptors.keys()) visit(name);
   return errors;
 }

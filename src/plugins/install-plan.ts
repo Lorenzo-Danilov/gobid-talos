@@ -2,6 +2,8 @@ import type { ToolContext } from "../core/types.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
 import { installedPlugins, installedPluginRoot } from "./store.js";
 import { dependencyVersionMatches } from "./dependencies.js";
+import { pluginEngineError } from "./plugin-engines.js";
+import { TALOS_VERSION } from "../core/version.js";
 import { marketplaceEntries } from "./marketplaces.js";
 import { preparePluginSource } from "./sources.js";
 import { pluginDigest } from "./files.js";
@@ -18,6 +20,8 @@ export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: strin
     ctx.signal.throwIfAborted();
     if (depth > 20 || order.length >= 100) throw new Error("Grafo delle dipendenze troppo grande");
     if (visiting.has(plugin.name)) throw new Error("Dipendenze plugin cicliche"); if (planned.has(plugin.name)) return;
+    const engineError = pluginEngineError(plugin.engines, TALOS_VERSION);
+    if (engineError) throw new Error(`${plugin.name}: ${engineError}`);
     visiting.add(plugin.name);
     for (const dependency of scope && !enabled ? [] : plugin.dependencies ?? []) {
       if (dependency.name === root.name) { await visit(root, depth + 1); continue; }
@@ -37,12 +41,14 @@ export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: strin
       }
       if (!descriptor) {
         const candidates = marketplaceEntries(env, dependency.marketplace).filter(entry => entry.label === dependency.name);
+        if (candidates.length !== 1 && dependency.optional) continue;
         if (candidates.length !== 1) throw new Error(`Dipendenza non risolta o ambigua: ${dependency.name}. Registra il marketplace corretto.`);
         const candidate = candidates[0]!, prepared = await preparePluginSource(candidate.path, ctx.cwd, env, ctx.signal); cleanup.push(prepared.cleanup);
         descriptor = inspectPlugin(prepared.path);
         if (descriptor.name !== dependency.name) throw new Error("Identità della dipendenza diversa dal catalogo");
         provenance.set(descriptor.name, `${descriptor.name}@${candidate.marketplace}`);
       }
+      if (dependency.optional && (!dependencyVersionMatches(descriptor.version, dependency.version) || pluginEngineError(descriptor.engines, TALOS_VERSION))) continue;
       if (!dependencyVersionMatches(descriptor.version, dependency.version)) throw new Error(`Versione della dipendenza non compatibile: ${dependency.name}`);
       await visit(descriptor, depth + 1);
     }

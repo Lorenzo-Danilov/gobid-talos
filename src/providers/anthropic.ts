@@ -171,7 +171,7 @@ export function normalizeToolPairing(messages: ApiMessage[]): ApiMessage[] {
           const synth: ApiBlock[] = missing.map((id) => ({
             type: "tool_result",
             tool_use_id: id,
-            content: "(nessun risultato: esecuzione interrotta)",
+            content: INTERRUPTED_TOOL_RESULT,
             is_error: true,
           }));
           if (next && next.role === "user" && next.content.some((c) => c.type === "tool_result")) {
@@ -368,6 +368,7 @@ export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m", keepL
 import { anthropicEffort } from "./effort.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 import { ANTHROPIC_MODELS } from "./catalog.js";
+import { INTERRUPTED_TOOL_RESULT } from "../core/interrupted-tools.js";
 
 export const CONTEXT_1M_BETA = "context-1m-2025-08-07";
 

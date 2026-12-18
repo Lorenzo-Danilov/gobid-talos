@@ -332,7 +332,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["task list", "lista de tareas", "Aufgabenliste"],
   ["interface", "interfaz", "Oberfläche"],
   ["system", "sistema", "System"],
-  ["Browse commands with arrow keys or the mouse", "Explora los comandos con las flechas o el ratón", "Befehle mit Pfeiltasten oder Maus durchsuchen"],
+  ["Browse and search commands with arrow keys, the mouse or text", "Explora y busca los comandos con las flechas, el ratón o texto", "Befehle mit Pfeiltasten, Maus oder Text durchsuchen"],
   ["Copy the last response or the specified text", "Copia la última respuesta o el texto indicado", "Letzte Antwort oder angegebenen Text kopieren"],
   ["Manage queued messages; Alt+Q; Alt+T sends 3 or more requests to a team", "Gestiona la cola; Alt+Q; Alt+T envía 3 o más solicitudes a un equipo", "Warteschlange verwalten; Alt+Q; Alt+T sendet mindestens 3 Anfragen an ein Team"],
   ["Name the current chat", "Pon un nombre al chat actual", "Aktuellen Chat benennen"],

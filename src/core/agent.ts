@@ -13,7 +13,7 @@ import { describeModelTools } from "../extensions/tool-descriptions.js";
 import { inspectModPrompt } from "../plugins/mod-prompt-submit.js";
 import { inspectPromptExpansion } from "../hooks/prompt-expansion.js";
 import { ModTurn } from "./mod-turn.js";
-import { interceptEngineSuggestion } from "./prompt-suggestion.js";
+import { interceptEngineSuggestion, promptSuggestionOffered } from "./prompt-suggestion.js";
 import { promptMessage, appendPluginContext, appendPluginOutput, type PromptOrigin } from "./prompt-origin.js";
 import type { SessionExecution } from "./session-execution.js";
 import { readPlainSettings } from "./settings-view.js";
@@ -457,7 +457,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
       sink(event);
     }, signal);
     if (completed && !failed && !refused && !signal.aborted && suggestion && !deps.kingdom) {
-      const prompt = await interceptEngineSuggestion(deps.tools.middleware, suggestion, signal);
+      const prompt = await promptSuggestionOffered(deps.tools.middleware, signal) ? await interceptEngineSuggestion(deps.tools.middleware, suggestion, signal) : null;
       if (prompt) sink({ type: "prompt_suggestion", sessionId: deps.session.id, prompt });
     }
     if (completed && !failed && !refused && !signal.aborted && !deps.kingdom) {
@@ -556,6 +556,8 @@ async function runAgentLoop(
     .join("\n");
   const roomStartHead = session.head;
   const sessionWasEmpty = session.history().length === 0;
+  const interrupted = interruptedToolResults(session.history());
+  if (interrupted) await append(interrupted);
   let turnMessage:Message|undefined;
   const modPrompt = deps.runtimeEventOnly ? { context: [] } : await inspectModPrompt(tools.middleware, rawUserParts, deps.promptOrigin, signal,
     deps.createExtensionToolContext?.(signal), async (text,blocks,changes)=>{
@@ -597,7 +599,8 @@ async function runAgentLoop(
   ];
   const turnBlockRecords: ContextBlockInput[] = [];
   if (host) {
-    const outcomes = await host.emit("before_agent_start", { input: userText, signal, ...(deps.promptOrigin ? { origin: deps.promptOrigin } : {}), ...(deps.runtimeEventOnly ? { runtimeEvent: true } : {}), ...(deps.promptAlreadyChecked ? { promptAlreadyChecked: true } : {}) });
+    const promptAttachments = hookPromptAttachments(rawUserParts, scratchpad);
+    const outcomes = await host.emit("before_agent_start", { input: userText, signal, ...(promptAttachments.length ? { attachments: promptAttachments } : {}), ...(deps.promptOrigin ? { origin: deps.promptOrigin } : {}), ...(deps.runtimeEventOnly ? { runtimeEvent: true } : {}), ...(deps.promptAlreadyChecked ? { promptAlreadyChecked: true } : {}) });
     for (const o of outcomes) {
       if (o.block) {
         sink({ type: "error", message: o.reason ?? "Richiesta bloccata da un hook." });
@@ -1617,6 +1620,7 @@ async function runAgentLoop(
       return;
     }
 
+    const afterQuestion = callsAfterQuestion(toolCalls, call => effectiveToolName(call.name, call.input));
     for await (const { call, result } of scheduleToolCalls(toolCalls, {
       concurrency: toolConcurrency(env),
       parallel: (call) => !host?.hasHandlers("tool_call") && !host?.hasHandlers("tool_result")
@@ -1628,7 +1632,7 @@ async function runAgentLoop(
         if (!path || (name !== "read_file" && tools.get(name)?.execution !== "per-file")) return undefined;
         return { key: resolvePath(config.cwd, path), write: name !== "read_file" };
       },
-      run: async call => progressive.result(call) ?? executeCall(call),
+      run: async call => progressive.result(call) ?? (afterQuestion.has(call.id) ? skippedAfterQuestion(call) : executeCall(call)),
     })) {
       const part = result;
       results.push(part);
@@ -2095,17 +2099,16 @@ async function maybeCompact(
     speculativeFraction: autoCompactThreshold(policy, limits) / Math.max(1, limits.active),
   });
 
-  if (move === "none") return;
+  if (move === "none" || move !== "await" && autoCompactionGaveUp(deps.session)) return;
   if (move === "await") {
     await inFlight;
     return;
   }
-  if (move === "now") {
-    await compactNow(deps, signal, sink, undefined, anchors);
-    return;
-  }
-
-  void compactNow(deps, signal, sink, undefined, anchors).catch(() => false);
+  const attempt = compactNow(deps, signal, sink, undefined, anchors).then(done => { recordAutoCompactionSuccess(deps.session); return done; }, error => {
+    if (!signal.aborted) sink({ type: "status", category: "context", label: recordAutoCompactionFailure(deps.session, error) });
+    return false;
+  });
+  if (move === "now") await attempt;
 }
 
 export async function compactNow(
@@ -2150,7 +2153,7 @@ export async function compactNow(
     }
     return done;
   };
-  void perform().then(resolveTask, rejectTask);
+  void perform().then(result => { if (reason === "manual" && result) resetAutoCompaction(deps.session); resolveTask(result); }, rejectTask);
   try { return await task; }
   finally { if (pendingCompaction.get(deps.session) === task) pendingCompaction.delete(deps.session); }
 }
@@ -2260,3 +2263,7 @@ import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
 import { ADVISOR_PROVIDERS, advisorDisabled, advisorFor, type AdvisorEvent } from "../providers/advisor.js";
 import { classifyBrokenToolArgs } from "./tool-args-integrity.js";
 import { estimateTokens } from "./token-estimate.js";
+import { hookPromptAttachments } from "../hooks/prompt-attachments.js";
+import { interruptedToolResults } from "./interrupted-tools.js";
+import { callsAfterQuestion, skippedAfterQuestion } from "./question-batch.js";
+import { autoCompactionGaveUp, recordAutoCompactionFailure, recordAutoCompactionSuccess, resetAutoCompaction } from "./compaction-giveup.js";

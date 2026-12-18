@@ -48,6 +48,8 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "review", category: "interfaccia", output: "navigable", mechanism: "live-viewer", argDependent: true, longOutput: true, note: "schermata dedicata con sezioni, ricerca e dettaglio per operazione; Ctrl+R anche durante il run" },
   { name: "chat", category: "sessione", output: "navigable", mechanism: "live-viewer", argDependent: true, longOutput: false, note: "vista Chat della colonna laterale; new apre una chat parallela, 1-9 cambia chat" },
   { name: "agents", category: "interfaccia", output: "navigable", mechanism: "live-viewer", argDependent: false, longOutput: true, note: "selettore delle sessioni degli agenti; stessa vista accessibile con Alt+A" },
+  { name: "code-review", category: "sistema", output: "none", mechanism: "action", argDependent: true, longOutput: false, note: "invia all'agente la review delle modifiche con le regole dei REVIEW.md" },
+  { name: "changelog", category: "sistema", output: "static", mechanism: "inline-text", argDependent: true, longOutput: false, note: "note di rilascio dall'ultima versione vista; con testo cerca" },
   { name: "help", category: "sistema", output: "navigable", mechanism: "picker", argDependent: false, longOutput: false, note: "palette comandi temporanea, Esc chiude senza lasciare testo" },
   { name: "copy", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "copia testo negli appunti locali; conferma solo se il helper riesce" },
   { name: "rename", category: "sessione", output: "navigable", mechanism: "panel", argDependent: true, longOutput: false, note: "Rinomina e rigenera il titolo mantenendo le scelte e l’input nel pannello" },

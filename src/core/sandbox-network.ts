@@ -7,6 +7,7 @@ import { sandboxNetworkSeccomp } from "./sandbox-network-seccomp.js";
 import { startSandboxNetworkProxy } from "./sandbox-network-proxy.js";
 import { startSandboxNetworkBridge } from "./sandbox-network-bridge.js";
 import { helperRuntimeEnv } from "../distribution/native-runtime.js";
+import { recordDeniedSandboxHost, sessionSandboxHosts } from "./sandbox-network-requests.js";
 
 export async function prepareSandboxProcess(command: string, args: readonly string[], ctx: Pick<ToolContext, "cwd" | "env" | "fsRoots" | "isolatedEnvironment" | "readOnlyFsRoots"> & { signal?: AbortSignal },
   options: { escape?: boolean; force?: boolean; readOnlyPaths?: readonly string[]; readWriteFiles?: readonly string[] } = {}): Promise<ReturnType<typeof sandboxProcess> & { extraFds: readonly number[] }> {
@@ -24,7 +25,7 @@ export async function prepareSandboxProcess(command: string, args: readonly stri
     void (proxy?.close() ?? Promise.resolve()).finally(() => rmSync(directory, { recursive: true, force: true })).catch(() => {});
   };
   try {
-    proxy = await startSandboxNetworkProxy(join(directory, "proxy.sock"), { allowedDomains: policy.network ? policy.allowedDomains : [], allowedPorts: policy.allowedPorts, allowPrivateNetwork: policy.allowPrivateNetwork });
+    proxy = await startSandboxNetworkProxy(join(directory, "proxy.sock"), { allowedDomains: policy.network ? [...new Set([...policy.allowedDomains, ...sessionSandboxHosts()])].slice(0, 100) : [], allowedPorts: policy.allowedPorts, allowPrivateNetwork: policy.allowPrivateNetwork }, policy.network ? { onDenied: recordDeniedSandboxHost } : {});
     ctx.signal?.throwIfAborted(); bridge = startSandboxNetworkBridge(proxy.socketPath, directory);
     const filterFile = join(directory, "network.bpf"); writeFileSync(filterFile, filter, { mode: 0o600 }); fd = openSync(filterFile, "r");
     wrapper = sandboxProcess(process.execPath, [bridge.script, command, ...args], { ...ctx, env: helperRuntimeEnv(ctx.env ?? process.env) }, { ...options, networkBridge: true, readOnlyPaths: [...options.readOnlyPaths ?? [], ...bridge.paths] });

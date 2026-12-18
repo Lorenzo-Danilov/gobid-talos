@@ -45,7 +45,8 @@ function shellText(command: string): { text: string; opaque: boolean } {
   }
   if (token) tokens.push(token); if (escape || quote) opaque = true;
   while (tokens.length && /^[A-Za-z_][\w]*=/.test(tokens[0]!)) tokens.shift();
-  if (["env", "sudo", "command", "exec", "sh", "bash", "zsh", "powershell", "pwsh", "cmd"].includes(tokens[0] ?? "")) opaque = true;
+  if (["env", "sudo", "doas", "command", "exec", "sh", "bash", "zsh", "dash", "powershell", "pwsh", "cmd", "xargs", "timeout", "nice", "nohup", "time", "stdbuf", "ionice", "watch", "parallel"].includes(tokens[0] ?? "")) opaque = true;
+  if (tokens[0] === "find" && tokens.some(part => ["-exec", "-execdir", "-ok", "-okdir", "-delete"].includes(part))) opaque = true;
   return { text: tokens.join(" "), opaque };
 }
 export function normalizePermissionRules(value: unknown): PermissionRules {
