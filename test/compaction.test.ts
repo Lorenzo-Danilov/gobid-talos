@@ -96,6 +96,17 @@ test("estimateMessagesTokens: somma con overhead per messaggio", () => {
   assert.equal(total, (1 + 4) * 2);
 });
 
+test("estimateMessagesTokens: una cronologia allungata rilegge solo i messaggi nuovi", () => {
+  let reads = 0;
+  const counted: Message = { role: "user", content: [{ type: "text", get text() { reads += 1; return "abcdefgh"; } }] };
+  const before = estimateMessagesTokens([counted]);
+  const after = estimateMessagesTokens([counted, asstMsg("abcd")]);
+  assert.equal(reads, 1);
+  assert.equal(after, before + 1 + 4);
+  const replaced: Message = { ...counted, content: [{ type: "text", text: "abcdefghabcdefgh" }] };
+  assert.equal(estimateMessagesTokens([replaced]), 4 + 4);
+});
+
 test("estimateToolDefinitionTokens: include gli schemi tool nella stima locale", () => {
   const tokens = estimateToolDefinitionTokens([{ name: "read_file", description: "legge un file", schema: { type: "object" } }]);
   assert.ok(tokens > 0);

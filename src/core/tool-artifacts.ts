@@ -34,16 +34,43 @@ export function projectToolResult(
   };
 }
 
+interface HistoricalProjection {
+  readonly store: ToolOutputStore;
+  readonly compression: ToolCompressOptions;
+  readonly producer: string;
+  readonly projected: ToolResultPart;
+}
+
+const historicalProjections = new WeakMap<ToolResultPart, HistoricalProjection>();
+
+function projectHistoricalResult(
+  part: ToolResultPart, producer: string, store: ToolOutputStore | null, compression: ToolCompressOptions,
+): ToolResultPart {
+  if (!store) return projectToolResult(part, producer, store, 1000, compression);
+  const cached = historicalProjections.get(part);
+  if (cached && cached.store === store && cached.compression === compression && cached.producer === producer) return cached.projected;
+  const projected = projectToolResult(part, producer, store, 1000, compression);
+  if (projected !== part) historicalProjections.set(part, { store, compression, producer, projected });
+  return projected;
+}
+
 export function boundHistoricalToolResults(
   messages: readonly Message[], store: ToolOutputStore | null, compression: ToolCompressOptions,
 ): readonly Message[] {
   const names = new Map<string, string>();
-  return messages.map(message => ({ ...message, content: message.content.map(part => {
-    if (part.type === "tool_call") names.set(part.id, effectiveToolName(part.name, part.input));
-    if (part.type !== "tool_result" || part.output.length <= 12_300) return part;
-    const producer = names.get(part.callId) ?? "tool";
-    return producer === "output_page" ? part : projectToolResult(part, producer, store, 1000, compression);
-  }) }));
+  return messages.map(message => {
+    let changed = false;
+    const content = message.content.map(part => {
+      if (part.type === "tool_call") names.set(part.id, effectiveToolName(part.name, part.input));
+      if (part.type !== "tool_result" || part.output.length <= 12_300) return part;
+      const producer = names.get(part.callId) ?? "tool";
+      if (producer === "output_page") return part;
+      const projected = projectHistoricalResult(part, producer, store, compression);
+      if (projected !== part) changed = true;
+      return projected;
+    });
+    return changed ? { ...message, content } : message;
+  });
 }
 
 export function visibleOutputPages(messages: readonly Message[]): ReadonlySet<string> {

@@ -66,7 +66,8 @@ export function persistSessionModelFrame(session:Session,frame:SessionModelFrame
  try{
   const payload={version:1,sessionId:session.id,runtime:frame.runtime,owner:frame.owner,model:frame.context.model,
    request:compiled.request,history:{count:compiled.history.length,digest:digest(compiled.history)},...(frame.context.sources?{sources:frame.context.sources}:{})};
-  const data=JSON.stringify({checksum:digest(payload),payload});
+  const serialized=JSON.stringify(payload),checksum=createHash('sha256').update(serialized).digest('hex');
+  const data='{"checksum":'+JSON.stringify(checksum)+',"payload":'+serialized+'}';
   if(Buffer.byteLength(data)>MODEL_FRAME_MAX_BYTES)throw fail('EFBIG');
   storageHealth.write(target(session),()=>{
    const file=snapshotPath(session,true),temporary=file+'.'+randomUUID()+'.tmp';let fd:number|undefined;

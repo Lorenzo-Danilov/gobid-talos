@@ -101,3 +101,13 @@ test('a restored fork retains captured tools and does not append its question to
  const after=readFileSync(join(f.session.directory,f.session.id+'.jsonl'),'utf8');assert.ok(after.startsWith(before));
  assert.doesNotMatch(after,/Auxiliary resumed question|PRIVATE_COMPOSED_SYSTEM|PRIVATE_TRANSIENT_CONTEXT/);
 });
+test('a capture serializes the request once and keeps the frozen session history without copying it',t=>{
+ const f=fixture(t),stringify=JSON.stringify;let requestSerializations=0;
+ JSON.stringify=((value:unknown,...rest:unknown[])=>{if(value&&typeof value==='object'&&'request' in value)requestSerializations+=1;return (stringify as (...args:unknown[])=>string)(value,...rest);}) as typeof JSON.stringify;
+ try{f.save();}finally{JSON.stringify=stringify;}
+ assert.equal(requestSerializations,1);
+ assert.equal(sessionModelContext(f.session,f.config).compiled?.history,f.session.history());
+ const value=JSON.parse(readFileSync(f.file,'utf8'));
+ assert.equal(readFileSync(f.file,'utf8'),JSON.stringify({checksum:createHash('sha256').update(JSON.stringify(value.payload)).digest('hex'),payload:value.payload}));
+ assert.deepEqual(restoreSessionModelFrame(Session.load(f.session.directory,f.session.id))?.context.compiled?.request,captureModelRequest(f.req));
+});
