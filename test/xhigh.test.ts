@@ -10,5 +10,5 @@ test('xhigh persists from env through fixed routing and Responses', () => {
  assert.equal(routeEffort(config.effort, 4, true, true), 'low');
  assert.equal(responsesReasoningEffort('gpt-6-astra', config.effort, {}), 'xhigh');
  assert.equal(geminiReasoningEffort('xhigh'), 'high');
- assert.deepEqual(anthropicEffort('xhigh'), { output_config: { effort: 'high' }, thinking: { type: 'adaptive' } });
+ assert.deepEqual(anthropicEffort('xhigh'), { output_config: { effort: 'high' }, thinking: { type: 'adaptive', display: 'summarized' } });
 });

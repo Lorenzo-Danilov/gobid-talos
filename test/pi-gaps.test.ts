@@ -127,7 +127,7 @@ test("effort: gemini non ha max (->high); openrouter usa oggetto reasoning", () 
 
 test("effort: anthropic invia output_config.effort + thinking adaptive (mai budget_tokens)", () => {
   const e = anthropicEffort("high");
-  assert.deepEqual(e, { output_config: { effort: "high" }, thinking: { type: "adaptive" } });
+  assert.deepEqual(e, { output_config: { effort: "high" }, thinking: { type: "adaptive", display: "summarized" } });
   assert.equal(anthropicEffort(""), null);
 });
 
