@@ -25,10 +25,18 @@ interface CacheEntry {
 const QUERY_TIMEOUT_MS = 20_000;
 export const CLI_MODELS_TTL_MS = 5 * 60_000;
 const flights=new Map<string,Promise<readonly CliModel[]>>();
+function accountIdentity(name:CliName,path:string,size:number):string|undefined{
+  if(size>4*1024*1024)return undefined;
+  try{
+    const raw=JSON.parse(readFileSync(path,"utf8")) as Record<string,Record<string,unknown>|undefined>;
+    const ids=name==='claude'?[raw?.["claudeAiOauth"]?.["accountUuid"],raw?.["claudeAiOauth"]?.["organizationUuid"]]:[raw?.["tokens"]?.["account_id"]];
+    return typeof ids[0]==="string"&&ids[0]?'id:'+ids.map(id=>typeof id==="string"?id:"").join('/'):undefined;
+  }catch{return undefined;}
+}
 export function cliModelAccountStamp(name:CliName,env:NodeJS.ProcessEnv):string{
   const home=env.HOME??env.USERPROFILE??homedir();
   const path=name==='claude'?join(env.CLAUDE_CONFIG_DIR??join(home,'.claude'),'.credentials.json'):join(env.CODEX_HOME??join(home,'.codex'),'auth.json');
-  let stamp=path;try{const stat=statSync(path);stamp+=':'+stat.mtimeMs+':'+stat.size;}catch{}
+  let stamp=path;try{const stat=statSync(path);stamp+=':'+(accountIdentity(name,path,stat.size)??stat.mtimeMs+':'+stat.size);}catch{}
   return createHash('sha256').update(stamp+'|'+(name==='claude'?env.CLAUDE_CODE_OAUTH_TOKEN??'':env.CODEX_API_KEY??'')).digest('hex');
 }
 

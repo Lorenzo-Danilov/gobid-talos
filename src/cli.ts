@@ -210,7 +210,7 @@ async function main(): Promise<void> {
     }
   }
 
-  if (args.mode === "tui") {
+  if (args.mode === "tui" || args.mode === "rpc") {
     void harness.refreshModels().catch(()=>{});
   }
 

@@ -5,7 +5,7 @@ export const ADVISOR_TOOL_NAME = "advisor";
 export const ADVISOR_PROVIDERS: readonly string[] = ["anthropic", "claude-code"];
 
 export const ADVISOR_ALIASES: Readonly<Record<string, string>> = {
-  fable: "claude-fable-5-1",
+  fable: "claude-fable-5-2",
   opus: "claude-opus-5-5",
   sonnet: "claude-sonnet-5-5",
   haiku: "claude-haiku-5-5",
