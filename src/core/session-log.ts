@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, statSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { prepareSessionFile, sessionFilePath, validateSessionId } from "./session.js";
+import { prepareSessionFile, sessionFilePath, tornLinePrefix, validateSessionId } from "./session.js";
 
 
 export const SESSION_RECORD_TYPES = [
@@ -39,7 +39,9 @@ export function appendSessionRecords(sessionDir: string, id: string, records: re
     if (!RECORD_TYPES.has(record.type)) throw new Error(`tipo di riga sessione sconosciuto: ${record.type}`);
     return JSON.stringify(record.legacy ? { type: record.type, data: record.data, legacy: true } : { type: record.type, data: record.data }) + "\n";
   }).join("");
-  appendFileSync(file, text, { encoding: "utf8", mode: 0o600 });
+  let size = 0;
+  try { size = statSync(file).size; } catch { }
+  appendFileSync(file, tornLinePrefix(file, size) + text, { encoding: "utf8", mode: 0o600 });
   return file;
 }
 

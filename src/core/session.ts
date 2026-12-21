@@ -254,6 +254,13 @@ export interface MetaEntry {
 export type SessionEntry = SessionNode | CompactionEntry | MetaEntry;
 
 const TYPED_ROW = /^\{"type":"(usage|timing|memory|room|rooms|context_frame|migration)"/;
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+const TORN_LINE_MARKER = '{"type":"torn_line"}';
+
+export function tornLinePrefix(file: string, size: number): string {
+  return size > 0 && !endsWithNewlineAt(file, size) ? `\n${TORN_LINE_MARKER}\n` : "";
+}
+
 const NODE_ID_HEAD = /^\{"id":("(?:[^"\\]|\\.)*"),/;
 
 function isSessionNode(value: unknown): value is SessionNode {
@@ -295,6 +302,7 @@ export class Session {
   private readonly locations = new Map<string, NodeLocation>();
   private lastWrite: NodeLocation | null = null;
   private knownEnd = -1;
+  private brokenLine: { readonly error: unknown } | null = null;
   private readonly reader = (id: string): Message => this.readMessage(id);
   private headId: string | null = null;
   private compaction: CompactionEntry | null = null;
@@ -322,6 +330,7 @@ export class Session {
       const raw = readFileSync(s.file);
       let position = 0;
       while (position <= raw.length) position = s.absorbLine(raw, position);
+      s.settleBrokenLine(raw);
     }
     if (options.cold) s.cool();
     return s;
@@ -340,24 +349,34 @@ export class Session {
         while (position <= raw.length && performance.now() < sliceEnd) position = s.absorbLine(raw, position);
         if (position <= raw.length) await new Promise<void>(resolve => setImmediate(resolve));
       }
+      s.settleBrokenLine(raw);
     }
     if (options.cold) s.cool();
     return s;
   }
 
+  private settleBrokenLine(raw: Buffer): void {
+    if (this.brokenLine && raw[raw.length - 1] === 10) throw this.brokenLine.error;
+    this.brokenLine = null;
+  }
+
   private absorbLine(raw: Buffer, lineOffset: number): number {
+    if (lineOffset === 0 && raw.subarray(0, UTF8_BOM.length).equals(UTF8_BOM)) return this.absorbLine(raw, UTF8_BOM.length);
     let end = raw.indexOf(10, lineOffset);
     if (end < 0) end = raw.length;
     const lineLength = end - lineOffset;
     const next = end + 1;
     const line = raw.toString("utf8", lineOffset, end);
     if (!line.trim()) return next;
+    if (this.brokenLine && line !== TORN_LINE_MARKER) throw this.brokenLine.error;
+    this.brokenLine = null;
     let parsed: SessionEntry;
     try { parsed = JSON.parse(line) as SessionEntry; }
     catch (error) {
-      if (TYPED_ROW.test(line)) return next;
-      throw error;
+      if (!TYPED_ROW.test(line)) this.brokenLine = { error };
+      return next;
     }
+    if (!parsed || typeof parsed !== "object") return next;
     if ((parsed as CompactionEntry).type === "compaction") {
       this.compaction = parsed as CompactionEntry;
       return next;
@@ -457,7 +476,7 @@ export class Session {
       const line = JSON.stringify(entry) + "\n";
       let offset = -1;
       try { offset = statSync(this.file).size; } catch { if (!existsSync(this.file)) offset = 0; }
-      const prefix = offset > 0 && offset !== this.knownEnd && !endsWithNewlineAt(this.file, offset) ? "\n" : "";
+      const prefix = offset > 0 && offset !== this.knownEnd ? tornLinePrefix(this.file, offset) : "";
       appendFileSync(this.file, prefix + line, "utf8");
       this.knownEnd = offset >= 0 ? offset + Buffer.byteLength(prefix + line) : -1;
       if (offset >= 0) offset += prefix.length;
