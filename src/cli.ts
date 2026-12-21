@@ -258,6 +258,15 @@ async function main(): Promise<void> {
     const deps = harness.deps(async () => args.yolo);
     const { runTurn } = await import("./core/agent.js");
     await runTurn(deps, prompt, sink, controller.signal);
+    if (!failed) {
+      const { finishPrintedWork } = await import("./gobidgroup/print-end-of-work.js");
+      await finishPrintedWork({ harness, prompt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
+        resume: async (steer) => {
+          if (finalText) finalText += "\n\n";
+          await runTurn({ ...harness.deps(async () => args.yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
+          return !failed;
+        } });
+    }
     if (!args.json && finalText.trim()) process.stdout.write(finalText.trim() + "\n");
     if (failed) process.exitCode = 1;
     await finishOneShot(harness);

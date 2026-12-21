@@ -44,8 +44,7 @@ test("REPL guards every main turn before reviewer or automatic continuation", ()
   const source = readFileSync(new URL("../src/tui/repl.ts", import.meta.url), "utf8");
   const drive = source.slice(source.indexOf("async function drive("), source.indexOf("async function runTeamReviewer("));
   assert.match(drive, /event.type === "error" \|\| \(event.type === "turn_end" && event.stopReason === "error"\)/);
-  const withoutComments = drive.replace(/\/\/[^\n]*/g, "");
-  const turns = [...withoutComments.matchAll(/await runTurn\([^\n]+wrappedSink, signal\);\s*if \(turnFailed \|\| signal.aborted\) (?:return;|\{[^]*?\n {4}\}\n)/g)];
-  assert.equal(turns.length, 3, "initial, validation and completeness turns must all stop after error");
-  assert.ok(drive.indexOf("if (turnFailed || signal.aborted) {") < drive.indexOf("await runTeamReviewer("));
+  assert.match(drive, /await runTurn\([^\n]+wrappedSink, signal\);\s*if \(turnFailed \|\| signal.aborted\) \{[^]*?return;\n {4}\}/, "the initial turn must stop after an error");
+  assert.match(drive, /await runTurn\([^\n]+ prompt, wrappedSink, signal\);\s*return !turnFailed && !signal.aborted;/, "a resumed turn must report its failure");
+  assert.ok(drive.indexOf("if (turnFailed || signal.aborted) {") < drive.indexOf("await finishOpenWork("));
 });

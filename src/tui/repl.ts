@@ -190,12 +190,12 @@ import { bindDesktopNotifications } from "./desktop-notifications-binding.js";
 import { DesktopNotifier } from "../notifications/desktop.js";
 import { advisorTranscriptLine, runAdvisorCommand } from "./advisor-command.js";
 import { ADVISOR_PROVIDERS, advisorDisabled } from "../providers/advisor.js";
-import { runKingdomWarm, warmConcurrency, decomposeKingdom, looksBigGoal, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../gobidgroup/kingdom.js";
+import { runKingdomWarm, warmConcurrency, decomposeKingdom, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../gobidgroup/kingdom.js";
 import { worktreeMode } from "../gobidgroup/worktree.js";
 import { watchWorkspaceInbox } from "../core/workspace-sessions.js";
 import { kingdomLive } from "../gobidgroup/kingdom-live.js";
 import { kingdomBus } from "../gobidgroup/kingdom-bus.js";
-import { completenessEnabled, completenessRounds, judgeCompleteness, buildCompletenessSteer } from "../gobidgroup/completeness.js";
+import { endOfWorkNotices } from "./end-of-work-notices.js";
 import { selfImproveEnabled } from "../gobidgroup/self-improve.js";
 import { RoomMemory } from "../gobidgroup/room-memory.js";
 import { renderArchitectureMap, scanArchitectureMap } from "../gobidgroup/architecture-map.js";
@@ -218,7 +218,7 @@ import {
 } from "../prompts/templates.js";
 import { findSkill, renderSkillInvocation } from "../skills/skills.js";
 import { loginRows, loginStatusLabel, type LoginRow } from "./login-menu.js";
-import { GobidGroupRuntime, validateKingdom, buildValidationSteer, type GobidGroupState } from "../gobidgroup/runtime.js";
+import { GobidGroupRuntime, validateKingdom, type GobidGroupState } from "../gobidgroup/runtime.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
 import { failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS } from "./mcp-startup-notice.js";
 import { pendingUpdateNotice } from "./talos-update.js";
@@ -1861,27 +1861,6 @@ async function drive(
     chatRender.push(event);
   };
   const inbox = ctl.userInbox ?? beginActiveTurnInbox();
-  const mayContinue = async (trigger: string): Promise<boolean> => {
-    const resolved = deps.harness.providers.resolve(deps.harness.config.model);
-    if (!resolved) return false;
-    const tasks = gobidgroup?.state().kingdom.castles.flatMap(c => c.tasks.map(t => ({ ref: t.id, title: t.title, status: t.status }))) ?? [];
-    const decision = await (await loadContinuationReview()).reviewContinuation({ provider: resolved.provider, model: resolved.modelId,
-      sessionId: sid, userRequest: rawGoal ?? input, history: deps.harness.session.history(), openTasks: tasks,
-      trigger, signal, inbox });
-    if (decision?.decision === "continue") return true;
-    if (decision) notifyStatus(ctl, decision.reason, decision.decision === "unavailable");
-    return false;
-  };
-  const completionEvidence = (): string => {
-    const rows = deps.harness.session.history().slice(-24).flatMap((message) =>
-      message.content.flatMap((part) => {
-        if (part.type === "tool_call") return [`TOOL ${part.name} input=${JSON.stringify(part.input).slice(0, 1_500)}`];
-        if (part.type === "tool_result") return [`TOOL_RESULT ${part.callId} ${part.isError ? "ERROR" : "OK"}: ${part.output.slice(0, 2_500)}`];
-        if (part.type === "text" && message.role === "assistant") return [`ASSISTANT: ${part.text.slice(0, 2_000)}`];
-        return [];
-      }));
-    return rows.join("\n").slice(-16_000);
-  };
   try {
     const turnInput = submittedParts ?? (imageParts && imageParts.length
       ? [{ type: "text" as const, text: input }, ...imageParts]
@@ -1902,49 +1881,14 @@ async function drive(
     if (!signal.aborted) await (await import("./sandbox-network-card.js")).offerDeniedSandboxHosts((question, options) => ask(question, options), env);
 
     if (gobidgroup && !signal.aborted) {
-      const ro = (await loadReviewer()).reviewOptions(env);
-      gobidgroup.loadPlan(sdir, sid);
-      if (ro.enabled && (await loadReviewer()).shouldReview(gobidgroup.state(), ro.minRooms)) {
-        if (!await mayContinue("Review and reorganize unfinished tasks after the assistant finished.")) return;
-        await runTeamReviewer(deps, gobidgroup, sdir, sid, ctl, theme, terminalColumns, signal);
-      }
-    }
-
-    if (gobidgroup) {
-      const MAX_WAKE = 2;
-      for (let wake = 0; wake < MAX_WAKE && !signal.aborted; wake += 1) {
-        gobidgroup.loadPlan(sdir, sid);
-        const v = validateKingdom(gobidgroup.state());
-        if (v.ok || v.pending.length === 0) break;
-        if (!await mayContinue("The TUI found unfinished plan tasks after the assistant finished.")) return;
-        notifyStatus(ctl, theme.yellow(`\n  ⚠ validazione: ${v.done}/${v.total} attivita · da completare: ${v.pending.join(", ")} → riprendo il lavoro\n`));
-        ctl.setStatus(tr("verifica", "checking"));
-        await runTurn({ ...deps.harness.deps(confirm), promptOrigin: { kind: "system" }, interactiveDisplay: true, ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), ask, spawnKingdom, inbox }, buildValidationSteer(v), wrappedSink, signal);
-        if (turnFailed || signal.aborted) return;
-      }
-    }
-
-    if (gobidgroup && rawGoal && completenessEnabled(env) && looksBigGoal(rawGoal)) {
-      const rounds = completenessRounds(env);
-      for (let r = 0; r < rounds && !signal.aborted; r += 1) {
-        gobidgroup.loadPlan(sdir, sid);
-        const castles = gobidgroup.state().kingdom.castles;
-        const planDigest = castles.map((c) => `${c.title}: ${c.tasks.map((t) => `${t.id} [${t.status}] ${t.title}${t.evidence?.length ? ` evidence=${t.evidence.join(" | ")}` : ""}`).join("; ")}`).join("\n");
-        const evidence = `${completionEvidence()}\n\nSTATO PIANO:\n${planDigest}`;
-        ctl.setStatus(tr("verifico la completezza del goal", "checking goal completion"));
-        const verdict = await judgeCompleteness({ harness: deps.harness, goal: rawGoal, evidence, signal });
-        ctl.setStatus(null);
-        if (verdict.uncertain) {
-          notifyStatus(ctl, theme.red(`\n  ⚠ completezza non verificabile: ${verdict.reason || "evidenze insufficienti"}\n`));
-          break;
-        }
-        if (verdict.complete) break;
-        if (!await mayContinue(`A completeness check suggests: ${verdict.missing.join("; ")}`)) return;
-        notifyStatus(ctl, theme.yellow(`\n  ⚠ completezza: il goal non e' completo, mancano ${verdict.missing.length} pezzi → continuo\n`));
-        for (const m of verdict.missing) notifyStatus(ctl, theme.dim(`     · ${m}\n`));
-        await runTurn({ ...deps.harness.deps(confirm), promptOrigin: { kind: "system" }, interactiveDisplay: true, ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), ask, spawnKingdom, inbox }, buildCompletenessSteer(rawGoal, verdict.missing), wrappedSink, signal);
-        if (turnFailed || signal.aborted) return;
-      }
+      const { finishOpenWork } = await import("../gobidgroup/end-of-work.js");
+      await finishOpenWork({ harness: deps.harness, plan: gobidgroup, sessionId: sid, request: rawGoal ?? input, ...(rawGoal ? { goal: rawGoal } : {}), env, signal, inbox,
+        reorganize: () => runTeamReviewer(deps, gobidgroup, sdir, sid, ctl, theme, terminalColumns, signal),
+        notify: endOfWorkNotices(ctl, theme),
+        resume: async (prompt) => {
+          await runTurn({ ...deps.harness.deps(confirm), promptOrigin: { kind: "system" }, interactiveDisplay: true, ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), ask, spawnKingdom, inbox }, prompt, wrappedSink, signal);
+          return !turnFailed && !signal.aborted;
+        } });
     }
   } catch (err) {
     if (signal.aborted) {
@@ -5493,7 +5437,6 @@ const loadClaudeLogin = () => import("./claude-login.js");
 const loadClipboardImage = () => import("./clipboard-image.js");
 const loadCollabMenu = () => import("./collab-menu.js");
 const loadContextSettingsMenu = () => import("./context-settings-menu.js");
-const loadContinuationReview = () => import("../core/continuation-review.js");
 const loadCustomProviderMenu = () => import("./custom-provider-menu.js");
 const loadFeedbackMenu = () => import("./feedback-menu.js");
 const loadFusionMenu = () => import("./fusion-menu.js");
