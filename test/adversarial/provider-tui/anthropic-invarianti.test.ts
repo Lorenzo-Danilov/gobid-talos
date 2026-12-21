@@ -279,10 +279,10 @@ test("BUG: assistant con testo solo whitespace ('\\n\\n') prima di un tool_use (
   assert.deepEqual(check(req([u("a"), a(at("\n\n"), call("t1")), res("t1"), u("b")])), []);
 });
 
-test("fork con modello inline: prefisso uguale alla richiesta (suffisso vuoto) non deve finire con system", () => {
-  const prefix = [u("a"), a(at("x")), u("b")];
-  const r = req([...prefix], { model: OPUS_INLINE, turnContext: "CTX", forkPrefix: { model: OPUS_INLINE, system: "sys", turnContext: "CTX", messages: prefix, tools: [], maxTokens: 10 } as any, toolChoice: "none" });
-  const p = claudePrompt(r);
-  const roles = (p.messages as Msg[]).map((m) => m.role);
-  assert.notEqual(roles[roles.length - 1], "system", roles.join(","));
+test("fork con modello inline e suffisso vuoto: identico alla richiesta normale", () => {
+  const messages = [u("a"), a(at("x")), u("b")];
+  const base = { model: OPUS_INLINE, turnContext: "CTX" };
+  const fork = claudePrompt(req(messages, { ...base, forkPrefix: { model: OPUS_INLINE, system: "sys", turnContext: "CTX", messages, tools: [], maxTokens: 10 } as any, toolChoice: "none" }));
+  assert.deepEqual(fork.messages.map(m => (m as Msg).role), claudePrompt(req(messages, base)).messages.map(m => (m as Msg).role));
+  assert.deepEqual(violations(fork.system, fork.messages, { allowTrailingSystem: true }), []);
 });
