@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { runTurn } from "../src/core/agent.js";
 import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
-import { scheduleToolCalls, toolConcurrency } from "../src/core/tool-scheduler.js";
+import { runsConcurrently, toolResource } from "../src/core/tool-plan.js";
+import { WHOLE_WORKSPACE, scheduleToolCalls, toolConcurrency } from "../src/core/tool-scheduler.js";
 import type { AgentEvent, Provider, Tool, ToolCallPart, ToolResultPart } from "../src/core/types.js";
 import { ExtensionHost } from "../src/extensions/loader.js";
+import { bashTool, editTool, grepTool, readTool, webFetchTool } from "../src/tools/builtin.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 
 const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 2));
@@ -20,22 +22,77 @@ const tool = (name: string, handler: Tool["handler"], execution?: Tool["executio
 test("scheduler: scritture su file diversi in parallelo, sullo stesso file in ordine", async () => {
   const at = (name: string, id: string, path: string): ToolCallPart => ({ type: "tool_call", name, id, input: { path } });
   const calls = [at("edit", "a", "x.ts"), at("edit", "b", "y.ts"), at("edit", "c", "x.ts"), at("read", "d", "y.ts"), at("read", "e", "z.ts")];
-  const windows: string[][] = [];
-  let current: string[] = [];
-  let active = 0;
+  const running = new Set<string>(), finished: string[] = [], overlaps: string[] = [];
   for await (const row of scheduleToolCalls(calls, {
     concurrency: 4,
     parallel: () => true,
     resource: (c) => ({ key: String(c.input["path"]), write: c.name === "edit" }),
     run: async (c) => {
-      if (active++ === 0) windows.push(current = []);
-      current.push(c.id);
+      if (c.id === "c") assert.ok(finished.includes("a"));
+      if (c.id === "d") assert.ok(finished.includes("b"));
+      for (const other of running) overlaps.push(`${other}${c.id}`);
+      running.add(c.id);
       await pause();
-      active--;
+      running.delete(c.id);
+      finished.push(c.id);
       return c.id;
     },
   })) void row;
-  assert.deepEqual(windows, [["a", "b"], ["c", "d", "e"]]);
+  assert.ok(overlaps.includes("ab"), "file diversi insieme");
+  assert.ok(!overlaps.includes("ac") && !overlaps.includes("bd"), "stesso file mai insieme");
+});
+
+test("scheduler: una chiamata lenta non ferma le altre, i risultati restano in ordine", async () => {
+  const gates = new Map<string, () => void>(), started: string[] = [], yielded: string[] = [];
+  const consume = (async () => {
+    for await (const row of scheduleToolCalls(["a", "b", "c", "d", "e"].map((id) => call("read", id)), {
+      concurrency: 2, parallel: () => true,
+      run: (c) => { started.push(c.id); return new Promise<string>((resolve) => gates.set(c.id, () => resolve(c.id))); },
+    })) yielded.push(row.result);
+  })();
+  await pause();
+  assert.deepEqual(started, ["a", "b"]);
+  for (const id of ["b", "c", "d"]) { gates.get(id)!(); await pause(); }
+  assert.deepEqual(started, ["a", "b", "c", "d", "e"], "a e' ancora in corso ma le altre sono partite");
+  assert.deepEqual(yielded, []);
+  gates.get("a")!(); gates.get("e")!();
+  await consume;
+  assert.deepEqual(yielded, ["a", "b", "c", "d", "e"]);
+});
+
+test("scheduler: una lettura larga aspetta le scritture in corso e viceversa", async () => {
+  const running = new Set<string>();
+  for await (const row of scheduleToolCalls([call("edit", "a"), call("grep", "b"), call("edit", "c"), call("grep", "d"), call("grep", "e")], {
+    concurrency: 4, parallel: () => true,
+    resource: (c) => c.name === "edit" ? { key: `/x/${c.id}`, write: true } : { key: WHOLE_WORKSPACE, write: false },
+    run: async (c) => {
+      assert.ok(c.name === "edit" ? running.size === 0 : [...running].every((id) => id === "d" || id === "e"), `${c.id} con ${[...running]}`);
+      running.add(c.id); await pause(); running.delete(c.id);
+    },
+  })) void row;
+});
+
+test("scheduler: dopo un errore o un'uscita anticipata non parte altro e quello in corso finisce", async () => {
+  for (const early of [false, true]) {
+    const started: string[] = [], finished: string[] = [];
+    const consume = async () => {
+      for await (const row of scheduleToolCalls(["a", "b", "c", "d"].map((id) => call("read", id)), {
+        concurrency: 2, parallel: () => true,
+        run: async (c) => {
+          started.push(c.id);
+          if (c.id === "a" && !early) throw new Error("guasto");
+          await new Promise((resolve) => setTimeout(resolve, c.id === "a" ? 1 : 15));
+          finished.push(c.id);
+        },
+      })) { void row; if (early) break; }
+    };
+    if (early) await consume(); else await assert.rejects(consume, /guasto/);
+    const seen = [...started];
+    assert.deepEqual([...finished].sort(), started.filter((id) => early || id !== "a"));
+    assert.ok(!started.includes("d"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(started, seen);
+  }
 });
 
 test("scheduler: concorrenza limitata, risultati ordinati e scritture come barriere", async () => {
@@ -163,4 +220,39 @@ test("agent: annotation MCP readOnlyHint non abilita il parallelismo", async () 
   }), annotations: { readOnlyHint: true } });
   await runBatch(registry, [call("remote", "a"), call("remote", "b")]);
   assert.equal(peak, 1);
+});
+
+test("agent: il piano di esecuzione vede il file e il comando anche dentro execute", () => {
+  const registry = new ToolRegistry();
+  for (const item of [bashTool, editTool, grepTool, readTool, webFetchTool]) registry.register(item);
+  const lookup = (name: string) => registry.get(name);
+  const execute = (name: string, args: unknown): ToolCallPart => ({ type: "tool_call", id: name, name: "execute", input: { mode: "call", tool: name, args } });
+  const resource = (c: ToolCallPart) => toolResource(c, lookup, "/lavoro");
+  assert.deepEqual(resource(execute("edit_file", { path: "a.ts" })), { key: "/lavoro/a.ts", write: true });
+  assert.deepEqual(resource(execute("edit_file", { path: "./x/../a.ts" })), resource(execute("edit_file", { path: "a.ts" })));
+  assert.deepEqual(resource(execute("read_file", { path: "a.ts" })), { key: "/lavoro/a.ts", write: false });
+  assert.deepEqual(resource(execute("edit_file", {})), { key: WHOLE_WORKSPACE, write: true });
+  assert.deepEqual(resource(execute("grep", { path: "src" })), { key: WHOLE_WORKSPACE, write: false });
+  assert.equal(runsConcurrently(execute("bash", { command: "rg pippo src | head" }), lookup), true);
+  assert.equal(runsConcurrently(execute("bash", { command: "npm test" }), lookup), false);
+  assert.equal(runsConcurrently(execute("bash", "rg pippo"), lookup), false);
+  assert.equal(runsConcurrently(execute("web_fetch", { url: "https://e.it" }), lookup), true);
+  assert.equal(runsConcurrently(execute("web_fetch", { url: "https://e.it", structured: true, method: "POST" }), lookup), false);
+  assert.equal(runsConcurrently(call("ignoto"), lookup), false);
+});
+
+test("agent: quattro ricerche da shell girano insieme, un comando che scrive resta solo", async () => {
+  const registry = new ToolRegistry();
+  let active = 0, peak = 0;
+  registry.register({ ...bashTool, handler: async (input) => {
+    const writes = String(input["command"]).startsWith("npm");
+    if (writes) assert.equal(active, 0);
+    peak = Math.max(peak, ++active); await pause(); active--;
+    return "ok";
+  } });
+  const shell = (id: string, command: string): ToolCallPart => ({ type: "tool_call", id, name: "bash", input: { command } });
+  const h = await runBatch(registry, [shell("a", "rg uno src"), shell("b", "rg due src"), shell("c", "git status --short"), shell("d", "ls -la"), shell("e", "npm run build"), shell("f", "cat x")]);
+  assert.equal(peak, 4);
+  assert.deepEqual(h.results.map((r) => r.callId), ["a", "b", "c", "d", "e", "f"]);
+  assert.ok(h.results.every((r) => !r.isError));
 });

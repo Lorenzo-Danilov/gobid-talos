@@ -4,6 +4,7 @@ import { vaultEnvImportTool } from "./vault-env-import.js";
 import {hookToolContext} from "../hooks/tool-context.js";
 import { pageText } from "./html-text.js";
 import {readBoundedBinary} from './bounded-binary.js';
+import { isReadOnlyShellCall } from './read-only-command.js';
 import { changedFilesEnabled, changedFilesNote, diffChangedFiles, snapshotChangedFiles } from './changed-files.js';
 import { binaryReadError } from './binary-read-hint.js';
 import { commitSecretCheckEnabled, commitSecretNote, gitStagingCommand, stagedSecretFiles } from './commit-secrets.js';
@@ -224,6 +225,7 @@ export function resolveShell(command: string, requested?: string): { shell: stri
 
 export const bashTool: Tool = {
   name: "bash",
+  concurrent: isReadOnlyShellCall,
   description:
     "Esegue comandi nel workspace (rg, rg --files, git diff, build). Richiede conferma dell'utente. " +
     `Shell predefinita: ${BASH_SHELL ? "bash" : process.platform === "win32" ? "cmd" : "sh"}; shell ne sceglie un'altra. ` +
@@ -1110,6 +1112,7 @@ export const lsTool: Tool = {
 
 export const recallTool: Tool = {
   name: "recall",
+  execution: "parallel",
   description:
     "Cerca nella memoria precedente: attivita archiviate, piano, note, skill, vision e decisioni. " +
     "Usa `query` per cercare per argomento, `rooms` per id specifici (es. [\"R1\",\"R3\"]), " +
@@ -1420,6 +1423,8 @@ async function summarizePage(url: string, text: string, prompt: string, ctx: Too
 
 export const webFetchTool: Tool = {
   name: "web_fetch",
+  concurrent: input => input["structured"] !== true
+    || input["auth"] === undefined && input["socketPath"] === undefined && ["GET", "HEAD", "OPTIONS"].includes(String(input["method"] ?? "GET")),
   pinnedInputKeys: ["auth", "socketPath"],
   description:
     "Scarica una pagina web (URL http/https) e ne restituisce il contenuto principale come testo, senza menu, barre laterali e footer " +
@@ -2286,6 +2291,7 @@ function resolveInvokeArgs(input: Record<string, unknown>): Record<string, unkno
 
 export const skillSearchTool: Tool = {
   name: "skill_search",
+  execution: "parallel",
   description:
     "Cerca tra le skill disponibili (capacita' on-demand documentate). Ritorna nome e descrizione; " +
     "carica il contenuto con skill_load quando serve.",
@@ -2376,6 +2382,7 @@ export function resetOutputPageCounters(): void {
 
 export const outputPageTool: Tool = {
   name: "output_page",
+  execution: "parallel",
   description:
     "Recupera una pagina di un output lungo (paginato invece che troncato) oppure " +
     "il testo integrale di un risultato archiviato. Usa l'`id` indicato nel marker " +

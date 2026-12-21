@@ -219,6 +219,7 @@ export const sendMessageTool: Tool = {
 
 export const listAgentsTool: Tool = {
   name: "list_agents",
+  execution: "parallel",
   description: "Elenca i tuoi sub agent (stato, tipo, compito) e le altre sessioni Talos attive nella stessa cartella, con i nomi da usare in send_message.",
   schema: { type: "object", properties: {} },
   handler: async (_input, ctx) => {

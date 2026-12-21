@@ -48,7 +48,6 @@ import { replaceSkillCatalog } from "../skills/worker-catalog.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
-import { resolve as resolvePath } from "node:path";
 import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
 import { trackSessionUsage } from "./session-usage.js";
 import { nameSession } from "./session-naming.js";
@@ -90,6 +89,7 @@ import { routeEffort, isRoutineBatch, effectiveToolName, effortRoutingEnabled, t
 import { buildContextFabric, type ContextFabricResult } from "../gobidgroup/context-fabric.js";
 import { FileCoordinationHub, fileActor, type FileCoordinationContext } from "./file-coordination.js";
 import type { ExecutionTarget } from "./execution-target.js";
+import { runsConcurrently, toolResource } from "./tool-plan.js";
 import { scheduleToolCalls, toolConcurrency } from "./tool-scheduler.js";
 import { ExecutionGuidance, smallChangeGuidance } from "./execution-guidance.js";
 import { COMPACT_TOOL_GUIDANCE } from "../tools/capabilities.js";
@@ -1507,14 +1507,8 @@ async function runAgentLoop(
     for await (const { call, result } of scheduleToolCalls(toolCalls, {
       concurrency: toolConcurrency(env),
       parallel: (call) => !host?.hasHandlers("tool_call") && !host?.hasHandlers("tool_result")
-        && ["parallel", "per-file"].includes(tools.get(effectiveToolName(call.name, call.input))?.execution ?? "serial"),
-      resource: (call) => {
-        const name = effectiveToolName(call.name, call.input);
-        const input = call.input as Record<string, unknown> | undefined;
-        const path = typeof input?.["path"] === "string" ? input["path"].trim() : "";
-        if (!path || (name !== "read_file" && tools.get(name)?.execution !== "per-file")) return undefined;
-        return { key: resolvePath(config.cwd, path), write: name !== "read_file" };
-      },
+        && runsConcurrently(call, name => tools.get(name)),
+      resource: (call) => toolResource(call, name => tools.get(name), config.cwd),
       run: async call => progressive.result(call) ?? (afterQuestion.has(call.id) ? skippedAfterQuestion(call) : executeCall(call)),
     })) {
       const part = result;

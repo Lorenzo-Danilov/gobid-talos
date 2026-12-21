@@ -15,6 +15,12 @@ export function effectiveToolName(name: string, input?: Record<string, unknown>)
   return typeof target === "string" && target.trim() ? target.trim() : name;
 }
 
+export function effectiveToolInput(name: string, input?: Record<string, unknown>): Readonly<Record<string, unknown>> | undefined {
+  if (effectiveToolName(name, input) === name) return input ?? {};
+  const args = input?.["args"];
+  return typeof args === "object" && args !== null && !Array.isArray(args) ? args as Record<string, unknown> : undefined;
+}
+
 export function effortRoutingEnabled(env: NodeJS.ProcessEnv, providerId = ""): boolean {
   if (providerId === "anthropic" || providerId === "claude-code") return false;
   const v = (env["TALOS_EFFORT_ROUTING"] ?? "").trim().toLowerCase();
