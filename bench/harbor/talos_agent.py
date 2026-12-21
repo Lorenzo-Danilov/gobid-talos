@@ -11,7 +11,7 @@ from harbor.models.agent.context import AgentContext
 REPO = Path(__file__).resolve().parents[2]
 REMOTE_BINARY = "/tmp/talos-harbor/talos"
 LOG = "/logs/agent/talos.txt"
-FORWARDED = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
+FORWARDED = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "TALOS_EFFORT")
 
 
 def local_binary() -> Path:

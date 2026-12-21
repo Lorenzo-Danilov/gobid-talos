@@ -366,6 +366,7 @@ export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m", keepL
 }
 
 import { anthropicEffort } from "./effort.js";
+import { thinkingBindingBeta, withHistoryBinding } from "./thinking-binding.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 import { ANTHROPIC_MODELS } from "./catalog.js";
 import { INTERRUPTED_TOOL_RESULT } from "../core/interrupted-tools.js";
@@ -437,10 +438,11 @@ export class AnthropicProvider implements Provider {
       wants1m(req.model, process.env, req.contextWindow) && CONTEXT_1M_BETA,
       wantsFineToolStreaming(process.env) && FINE_TOOL_STREAMING_BETA,
       advisorBeta(req),
+      thinkingBindingBeta(req.model),
     );
     if (beta) headers["anthropic-beta"] = beta;
 
-    const json = JSON.stringify(body);
+    const json = JSON.stringify(withHistoryBinding(body, req.model));
     const res = await sendAnthropicJson(json, process.env, gzip => {
       const encoded = encodeRequestBody(json, gzip);
       req.onTransport?.({ phase: "request", bytes: encoded.sent, rawBytes: encoded.raw });

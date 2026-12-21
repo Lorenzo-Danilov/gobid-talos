@@ -388,6 +388,7 @@ export async function runSelfImprove(input: SelfImproveInput): Promise<SelfImpro
       tools: [],
       model: resolved.modelId,
       maxTokens: harness.config.maxTokens,
+      ...(harness.config.effort ? { effort: harness.config.effort } : {}),
       signal,
       sessionId: `self-improve-${harness.session.id}`,
     });

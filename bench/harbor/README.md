@@ -9,5 +9,8 @@ L'adattatore copia nel container il binario nativo (`npm run build:native`, oppu
 
 ```sh
 PYTHONPATH=bench/harbor harbor run -d terminal-bench@2.0 -a talos_agent:Talos -m anthropic/claude-opus-5-5 -l 10
+TALOS_EFFORT=high PYTHONPATH=bench/harbor harbor run -d terminal-bench@2.0 -a talos_agent:Talos -m anthropic/claude-opus-5-6 -l 10
 harbor run -d terminal-bench@2.0 -a claude-code -m anthropic/claude-opus-5-5 -l 10 --ae CLAUDE_FORCE_OAUTH=1
 ```
+
+`TALOS_EFFORT` (`low`, `medium`, `high`, `xhigh`, `max`) imposta quanto ragiona il modello; senza, vale il valore predefinito del modello.
