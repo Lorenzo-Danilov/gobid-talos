@@ -11,7 +11,7 @@ import {
   formatKingdomGate,
   type KingdomGateVerdict,
 } from "../src/gobidgroup/kingdom-kpi.js";
-import { aggregateProposals } from "../src/gobidgroup/self-improve.js";
+import { aggregateProposals, unverifiedReport } from "../src/gobidgroup/self-improve.js";
 import type { VassalReport } from "../src/gobidgroup/kingdom.js";
 
 const ok = (slug: string, rooms = 2, summary = "fatto"): VassalReport => ({ slug, ok: true, summary, rooms });
@@ -145,4 +145,13 @@ test("formatKingdomGate: delivered vs da rinforzare", () => {
   });
   const badV = decideKingdomGate({ kpi: kpiBad, alignment: badAlign, executionThreshold: 80 });
   assert.match(formatKingdomGate(badV), /rinforzare/);
+});
+
+test("formatKingdomGate: una verifica fallita si dichiara e non mostra un punteggio di allineamento", () => {
+  const verdict = decideKingdomGate({ kpi: computeKingdomKpi([ok("a")]), alignment: unverifiedReport("errore del provider: 529"), executionThreshold: 80 });
+  assert.equal(verdict.delivered, false);
+  const text = formatKingdomGate(verdict);
+  assert.match(text, /Verifica incompleta.*allineamento non verificato: errore del provider: 529/);
+  assert.doesNotMatch(text, /allineamento \d|consegnabile/);
+  assert.match(buildKingdomImproveSteer("X", verdict), /@vision\[allineamento\]: non verificato/);
 });

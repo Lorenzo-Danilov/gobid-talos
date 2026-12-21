@@ -62,6 +62,7 @@ export interface SelfImproveReport {
   readonly proposals: readonly ImprovementProposal[];
   readonly summary: string;
   readonly fallback: boolean;
+  readonly reason?: string;
 }
 
 
@@ -173,7 +174,6 @@ export function aggregateProposals(opts: {
   readonly alignment?: number;
   readonly threshold?: number;
   readonly maxProposals?: number;
-  readonly fallback?: boolean;
 }): SelfImproveReport {
   const threshold = clamp100(opts.threshold ?? 85);
   const maxProposals = opts.maxProposals && opts.maxProposals > 0 ? opts.maxProposals : 8;
@@ -196,8 +196,12 @@ export function aggregateProposals(opts: {
     atVision,
     proposals: ordered,
     summary,
-    fallback: opts.fallback === true,
+    fallback: false,
   };
+}
+
+export function unverifiedReport(reason: string): SelfImproveReport {
+  return { alignment: 0, atVision: false, proposals: [], summary: `auto-miglioramento: allineamento NON VERIFICATO (${reason})`, fallback: true, reason };
 }
 
 function deriveAlignment(proposals: readonly ImprovementProposal[]): number {
@@ -329,19 +333,18 @@ export function parseReport(
   opts?: { readonly threshold?: number; readonly maxProposals?: number },
 ): SelfImproveReport {
   const m = /\{[\s\S]*\}/.exec(text);
-  if (!m) {
-    return aggregateProposals({ proposals: [], alignment: 100, fallback: true, ...opts });
-  }
+  if (!m) return unverifiedReport("risposta del modello non strutturata");
   try {
     const raw = JSON.parse(m[0]) as { alignment?: unknown; proposals?: unknown };
     const list = Array.isArray(raw.proposals) ? raw.proposals : [];
     const proposals = list
       .map((p) => normalizeProposal((p ?? {}) as RawProposal))
       .filter((x): x is ImprovementProposal => x !== null);
-    const alignment = Number.isFinite(Number(raw.alignment)) ? clamp100(Number(raw.alignment)) : undefined;
+    const alignment = raw.alignment !== null && raw.alignment !== "" && Number.isFinite(Number(raw.alignment)) ? clamp100(Number(raw.alignment)) : undefined;
+    if (alignment === undefined && !proposals.length) return unverifiedReport("il modello non ha dato una valutazione");
     return aggregateProposals({ proposals, ...(alignment !== undefined ? { alignment } : {}), ...opts });
   } catch {
-    return aggregateProposals({ proposals: [], alignment: 100, fallback: true, ...opts });
+    return unverifiedReport("JSON del modello non valido");
   }
 }
 
@@ -363,14 +366,10 @@ export async function runSelfImprove(input: SelfImproveInput): Promise<SelfImpro
   const opts = { threshold, maxProposals };
 
   const visionText = visionToText(input.vision);
-  if (!visionText.trim()) {
-    return aggregateProposals({ proposals: [], alignment: 100, fallback: true, ...opts });
-  }
+  if (!visionText.trim()) return unverifiedReport("nessuna Vision con cui confrontare il lavoro");
 
   const resolved = harness.providers.resolve(harness.config.model);
-  if (!resolved) {
-    return aggregateProposals({ proposals: [], alignment: 100, fallback: true, ...opts });
-  }
+  if (!resolved) return unverifiedReport("provider non disponibile");
 
   const goalBlock = input.goal ? `GOAL IMMEDIATO DEL TASK:\n${input.goal}\n\n` : "";
   const user =
@@ -392,9 +391,12 @@ export async function runSelfImprove(input: SelfImproveInput): Promise<SelfImpro
       signal,
       sessionId: `self-improve-${harness.session.id}`,
     });
+    if (res.refusal) return unverifiedReport("il provider ha rifiutato la richiesta");
+    if (res.stopReason === "error") return unverifiedReport(`errore del provider: ${collapseSpaces(res.text).slice(0, 160) || "senza dettagli"}`);
+    if (res.stopReason === "max_tokens") return unverifiedReport("risposta del modello troncata");
     return parseReport(res.text, opts);
-  } catch {
-    return aggregateProposals({ proposals: [], alignment: 100, fallback: true, ...opts });
+  } catch (error) {
+    return unverifiedReport(error instanceof Error ? error.message.slice(0, 160) : String(error).slice(0, 160));
   }
 }
 
@@ -417,7 +419,7 @@ INDICE
 
 DEFINIZIONI
 @goal[reale]: "${g}"
-@vision[allineamento]: stato_corrente=${report.alignment}/100 verso la Vision finale (must residui=${mustCount})
+@vision[allineamento]: ${report.fallback ? "non verificato" : `stato_corrente=${report.alignment}/100 verso la Vision finale (must residui=${mustCount})`}
 @proposta[miglioramenti]: ${rows || "nessuna proposta esplicita: rifinisci verso la Vision"}
 @azione[migliora]: NON ti fermi allo stato attuale; avvicina il lavoro alla VISION finale realizzando le proposte (must prima)
 
@@ -434,6 +436,7 @@ export function selfImproveSummary(report: SelfImproveReport): string {
 }
 
 export function formatSelfImproveReport(report: SelfImproveReport): string {
+  if (report.fallback) return `Allineamento non verificato: ${report.reason ?? "motivo sconosciuto"}`;
   const head = report.atVision
     ? `Allineato alla Vision (${report.alignment}/100)`
     : `Allineamento ${report.alignment}/100 — ${report.proposals.length} proposte`;
