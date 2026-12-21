@@ -1,12 +1,23 @@
+import { promoteRoomDecisions, promoteRoomContracts, MAX_COMPACTION_ANCHORS, PLAN_COMPLETION_TOOLS, isStrictPlanContinuationRequest, unresolvedPlanTasks, openContractSymbols, archivedIdOf, recordGroundedTaskEvidence, maxCompletionRepairs, plannedCollaboratorSpecs } from "./plan-grounding.js";
+import { contextTokens, projectedContextTokens, pendingCompaction, takeCompactSessionContext, sessionContextFrames, autoCompactAt, maybeCompact, compactNow, withKeepRecentTokens } from "./session-compaction.js";
+import { runtimeEvents, runtimeEventContext } from "./runtime-events.js";
+import { GoalStore } from "./goals.js";
+import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { ADVISOR_PROVIDERS, advisorDisabled, advisorFor, type AdvisorEvent } from "../providers/advisor.js";
+import { classifyBrokenToolArgs } from "./tool-args-integrity.js";
+import { estimateTokens } from "./token-estimate.js";
+import { hookPromptAttachments } from "../hooks/prompt-attachments.js";
+import { interruptedToolResults } from "./interrupted-tools.js";
+import { callsAfterQuestion, skippedAfterQuestion } from "./question-batch.js";
 import { anchoredTurnContext, turnContextAnchorsFor } from "./turn-context-anchors.js";
 import { sessionScratchpad, withSessionTempRoot } from "./session-temp.js";
 import { ProgressiveTools } from "./progressive-tools.js";
-import {resolveFsPath} from "./fs-path.js";
-import {fileMutationInput} from "../tools/file-mutation-input.js";
-import {WorkspaceWriteConsent, blockReadsOutsideWorkspace, blockWritesOutsideWorkspace} from "./workspace-write-consent.js";
-import {TeamMailbox} from "./team-mailbox.js";
-import {nextStepEventSink} from "./next-step.js";
-import { saveSessionModelContext,sessionModelContext } from "./session-model-context.js";
+import { resolveFsPath } from "./fs-path.js";
+import { fileMutationInput } from "../tools/file-mutation-input.js";
+import { WorkspaceWriteConsent, blockReadsOutsideWorkspace, blockWritesOutsideWorkspace } from "./workspace-write-consent.js";
+import { TeamMailbox } from "./team-mailbox.js";
+import { nextStepEventSink } from "./next-step.js";
+import { saveSessionModelContext, sessionModelContext } from "./session-model-context.js";
 import { appendSessionObserved, compactSessionObserved } from "./session-append.js";
 import { composeModPrompt } from "../plugins/mod-prompt-lifecycle.js";
 import { describeModelTools } from "../extensions/tool-descriptions.js";
@@ -30,11 +41,10 @@ import { InstructionRuntime, personalRuleDirectories } from "./instructions.js";
 import { RewindStore } from "./rewind.js";
 import { skillHookBindings } from "../skills/skill-hooks.js";
 import { matchesSkillGrant } from "../skills/skill-permissions.js";
-import { dirname as skillDirectory, join as skillJoin } from "node:path";
+import { join as skillJoin } from "node:path";
 import { scopedHookHost, type ScopedHook, type HookHost } from "../hooks/scoped.js";
 import { prepareSkill } from "../skills/skill-runtime.js";
 import { replaceSkillCatalog } from "../skills/worker-catalog.js";
-import { normalizeHookSpec } from "../hooks/spec.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
@@ -47,64 +57,36 @@ import { quotaResetAt } from "../providers/quota-limits.js";
 import { RequestBudget } from "./request-plan.js";
 import { maxInputFor, resolveMaxTokens } from "./model-limits.js";
 import { projectToolResult, visibleOutputPages, boundHistoricalToolResults } from "./tool-artifacts.js";
-import type {
-  AgentEvent,
-  EventSink,
-  Message,
-  Provider,
-  ToolContext,
-  ContentPart,
-  ToolCallPart,
-  ToolResultPart,
-  SpawnAgentSpec,
-  HostFilePolicy,
-  CompactionReason,
-} from "./types.js";
+import type { AgentEvent, EventSink, Message, Provider, ToolContext, ContentPart, ToolCallPart, ToolResultPart, SpawnAgentSpec, HostFilePolicy } from "./types.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { Session } from "./session.js";
 import { compactToolSystem, type PiConfig } from "./config.js";
-import type { ExtensionHost } from "../extensions/loader.js";
-import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens, IMAGE_TOKEN_ESTIMATE, planCompaction, planCompactionMove, protectedExcerpts, repairInstructions, summarizeMessages, verifySummary, withProtectedExcerpts } from "./compaction.js";
+import { contextWindowFor, IMAGE_TOKEN_ESTIMATE } from "./compaction.js";
 import { RoomMemory, formatRoomRecord } from "../gobidgroup/room-memory.js";
-import { buildContextLedger, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
-import {
-  applyMediaEviction,
-  applyToolResultDemotion,
-  mediaBudgetPolicy,
-  planMediaEviction,
-  planToolResultDemotion,
-  slimMessageForSession,
-  toolIndexPolicy,
-  EMPTY_PLAN,
-} from "./tool-result-index.js";
+import { type ContextPackStats, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
+import { applyMediaEviction, applyToolResultDemotion, mediaBudgetPolicy, planMediaEviction, planToolResultDemotion, slimMessageForSession, toolIndexPolicy, EMPTY_PLAN } from "./tool-result-index.js";
 import { createToolExecutor, invokeToolCall } from "./tool-executor.js";
 import { ToolOutputStore } from "./tool-result-store.js";
-import { compileContext, type CompileInput, type CompiledContext } from "../gobidgroup/context-window-compiler.js";
-import { runLearningFeedbackLoop, formatLoopResult } from "../gobidgroup/context-feedback-loop.js";
+import type { CompileInput } from "../gobidgroup/context-window-compiler.js";
+import { buildContextPack, contextPackInline } from "./context-pack.js";
+import { runLearningFeedbackLoop } from "../gobidgroup/context-feedback-loop.js";
 import { loadContextStoreSnapshot } from "../gobidgroup/context-snapshot.js";
-import { MemoryStore } from "../gobidgroup/memory-store.js";
 import { formatUserProfile, persistNudge, persistenceActivity, readUserProfile } from "../gobidgroup/user-profile.js";
-import { autoCompactThreshold, contextPolicy, workingContextLimits, type ContextPolicy } from "./context-policy.js";
+import { contextPolicy, workingContextLimits, type ContextPolicy } from "./context-policy.js";
 import { isContextOverflowError } from "./context-overflow.js";
-import { checkpointTasks, completedWaypoints, compactionCheckpoint } from "./compaction-checkpoint.js";
+import { checkpointTasks, completedWaypoints } from "./compaction-checkpoint.js";
 import { pendingText, type UserInbox } from "./user-inbox.js";
 import { completeWithSteering } from "./interruptible-completion.js";
 import { reviewContinuation } from "./continuation-review.js";
 import { parseTextToolCalls } from "./text-tool-calls.js";
 import { PlanWakeTracker, planWakeContext } from "./plan-wake.js";
-import { gateCompaction, offerTools, receiveWithMods, runTurnStep } from "./mod-native-events.js";
+import { offerTools, receiveWithMods, runTurnStep } from "./mod-native-events.js";
 import { maintainSessionStorage, protectSessionStorage } from "./storage-retention.js";
-import type { ScoreWeights, TierThresholds } from "../gobidgroup/context-scorer.js";
-import { TunerBaselineStore } from "../gobidgroup/tuner-baseline-store.js";
-import { DecisionStore, promoteDecisions, decisionToRoomRecord } from "../gobidgroup/decision-promotion.js";
-import { ContractStore, promoteContractChanges, contractToRoomRecord } from "../gobidgroup/contract-memory.js";
-import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
 import { pendingMembers, teamForSession, waitForTeamChange } from "../gobidgroup/team-session.js";
 import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
 import { getKingdomScribe } from "../gobidgroup/kingdom-scribe.js";
 import { toolCompressOptions } from "./tool-compress.js";
 import { routeEffort, isRoutineBatch, effectiveToolName, effortRoutingEnabled, type Effort } from "./effort.js";
-import { formatMarketResult } from "../gobidgroup/token-market.js";
 import { buildContextFabric, type ContextFabricResult } from "../gobidgroup/context-fabric.js";
 import { FileCoordinationHub, fileActor, type FileCoordinationContext } from "./file-coordination.js";
 import type { ExecutionTarget } from "./execution-target.js";
@@ -187,30 +169,13 @@ function maxAutoContinue(env: NodeJS.ProcessEnv): number {
   return Number.isFinite(n) && n >= 0 ? n : 4;
 }
 
-function learnedContextEnabled(env: NodeJS.ProcessEnv): boolean {
-  const raw = (env["TALOS_CTX_LEARN"] ?? "").trim().toLowerCase();
-  return !(raw === "0" || raw === "off" || raw === "false" || raw === "no");
-}
-
-function learnedContextDebug(env: NodeJS.ProcessEnv): boolean {
-  const raw = (env["TALOS_CTX_LEARN_DEBUG"] ?? "").trim().toLowerCase();
-  return raw === "1" || raw === "on" || raw === "true" || raw === "yes";
-}
-
 export function capsuleMarketEnabled(env: NodeJS.ProcessEnv): boolean {
   const raw = (env["TALOS_CTX_MARKET"] ?? "").trim().toLowerCase();
   return !(raw === "0" || raw === "off" || raw === "false" || raw === "no");
 }
 
-export function shouldIncludeContextPack(input: {
-  readonly sessionWasEmpty: boolean;
-  readonly inheritedFrame: boolean;
-  readonly hasCompiledEvidence: boolean;
-  readonly hasMemoryPacket: boolean;
-}): boolean {
-  return !input.sessionWasEmpty || input.inheritedFrame || input.hasCompiledEvidence || input.hasMemoryPacket;
-}
-
+export { MEMORY_RECALL_POINTER, shouldIncludeContextPack } from "./context-pack.js";
+export { compactNow, contextTokens, projectedContextTokens, takeCompactSessionContext } from "./session-compaction.js";
 export { parseTextToolCalls } from "./text-tool-calls.js";
 
 export async function runTurn(
@@ -634,8 +599,7 @@ async function runAgentLoop(
   const baseRuntimeSystem = runtimeSystem;
   const stableBlockCount = systemBlocks.length;
   let fabric = null as ContextFabricResult | null;
-  let compiledContext = null as CompiledContext | null;
-  let contextBlock = "";
+  let packStats: ContextPackStats | undefined;
   let turnContext = "";
   const contextAnchors = turnContextAnchorsFor(session);
   let latestUserText = userText;
@@ -643,7 +607,6 @@ async function runAgentLoop(
   let steeringPending = false;
   let contextDirty = false;
   let firstView = true;
-  let packIncluded = false;
   let enforceExistingPlan = false;
   let initiallyUnresolved = unresolvedPlanTasks(deps);
   let compileBase: CompileInput;
@@ -703,9 +666,7 @@ async function runAgentLoop(
     } catch {
       fabric = null;
     }
-    contextBlock = "";
-    compiledContext = null;
-    let loopDebug = "";
+    packStats = undefined;
     initiallyUnresolved = unresolvedPlanTasks(deps);
     enforceExistingPlan = Boolean(config.planStoreId)
       || (initiallyUnresolved.length > 0 && isStrictPlanContinuationRequest(fabric?.rawUserText ?? latestUserText));
@@ -743,60 +704,19 @@ async function runAgentLoop(
         { key: "context-pending", label: "Stato della memoria" });
       turnContext = turnBlocks.join("\n\n");
       contextDirty = true;
-      packIncluded = false;
       return;
     }
-    const compileInput = { ...compileBase, snapshot };
     learnedTuning = policy.learning !== "off" && (!fabric || fabric.mode.id === "classic");
-    try {
-      if (firstView && learnedTuning && policy.learning === "online") {
-        const { loop, compiled } = runLearningFeedbackLoop(compileInput, {
-          dir: config.sessionDir,
-          storeId: learningStoreId,
-          scope: learningScope,
-        });
-        compiledContext = compiled;
-        contextBlock = compiled.pack;
-        if (learnedContextDebug(env)) loopDebug = formatLoopResult(loop);
-      } else if (learnedTuning) {
-        const learned = learnedStartConfig(config.sessionDir, learningStoreId, learningScope);
-        compiledContext = compileContext(learned ? { ...compileInput, ...learned } : compileInput);
-        contextBlock = compiledContext.pack;
-      } else {
-        compiledContext = compileContext(compileInput);
-        contextBlock = compiledContext.pack;
-      }
-      if (learnedContextDebug(env) && compiledContext?.market) {
-        loopDebug = [loopDebug, formatMarketResult(compiledContext.market)].filter(Boolean).join("\n\n");
-      }
-    } catch {
-      try {
-        compiledContext = compileContext(compileInput);
-        contextBlock = compiledContext.pack;
-      } catch {
-        contextBlock = "";
-      }
-    }
-    let memoryPacket = "";
-    if (!contextBlock || sessionWasEmpty) {
-      memoryPacket = compileInput.snapshot.packet(12_000);
-    }
-    if (!contextBlock) contextBlock = memoryPacket;
-    if (!shouldIncludeContextPack({
-      sessionWasEmpty,
+    const pack = buildContextPack({ compile: { ...compileBase, snapshot }, env, sessionWasEmpty,
       inheritedFrame: fabric?.frame.receipt?.inherited === true,
-      hasCompiledEvidence: Boolean(compiledContext?.report.cleaned.length),
-      hasMemoryPacket: Boolean(memoryPacket),
-    })) {
-      contextBlock = "";
-    }
-    packIncluded = Boolean(contextBlock);
-    if (contextBlock && !/^(1|true|on|yes)$/i.test(env["TALOS_CONTEXT_PACK_INLINE"] ?? "")) contextBlock = MEMORY_RECALL_POINTER;
-    addTurnBlock(contextBlock, { key: "pack", label: "Contesto compilato (memoria + prove)" });
-    addTurnBlock(loopDebug, { key: "ctx-debug", label: "Diagnostica del contesto" });
+      learning: !learnedTuning ? "off" : firstView && policy.learning === "online" ? "online" : "tuned",
+      store: { dir: config.sessionDir, storeId: learningStoreId, scope: learningScope } });
+    packStats = pack.stats;
+    addTurnBlock(pack.block, { key: "pack", label: "Contesto compilato (memoria + prove)" });
+    addTurnBlock(pack.debug, { key: "ctx-debug", label: "Diagnostica del contesto" });
 
     turnContext = turnBlocks.join("\n\n");
-    contextSignature = compileInput.snapshot.signature;
+    contextSignature = snapshot.signature;
     tools.enterPhase(session.id + ":" + (fabric?.frame.epoch ?? "default"));
     contextDirty = false;
     steeringPending = false;
@@ -805,7 +725,7 @@ async function runAgentLoop(
   refreshWorkingContext();
   let deferredLearningDone = false;
   const runDeferredLearning = (): void => {
-    if (deferredLearningDone || policy.learning !== "deferred" || !learnedTuning) return;
+    if (deferredLearningDone || policy.learning !== "deferred" || !learnedTuning || !contextPackInline(env)) return;
     deferredLearningDone = true;
     const timer = setTimeout(() => {
       try {
@@ -1101,17 +1021,7 @@ async function runAgentLoop(
               },
             }
           : {}),
-        ...(compiledContext && packIncluded
-          ? {
-              pack: {
-                tokens: compiledContext.tokensUsed,
-                selected: compiledContext.report.cleaned.length,
-                dropped: Math.max(0, compiledContext.selected.length - compiledContext.report.cleaned.length),
-                utility: compiledContext.metrics.contextUtility,
-                staleRate: compiledContext.metrics.staleMemoryRate,
-              },
-            }
-          : {}),
+        ...(packStats ? { pack: packStats } : {}),
     };
 
     const ctx: ToolContext = {
@@ -1815,431 +1725,3 @@ export function projectHistoricalPromptImages(
   });
   return changed ? projected : messages;
 }
-
-function learnedStartConfig(
-  dir: string,
-  storeId: string,
-  scope: string,
-): { readonly weights: ScoreWeights; readonly thresholds: TierThresholds } | null {
-  try {
-    const config = TunerBaselineStore.open(dir, storeId).startConfig(scope);
-    return { weights: config.weights, thresholds: config.thresholds };
-  } catch {
-    return null;
-  }
-}
-
-function promoteRoomDecisions(
-  deps: AgentDeps,
-  storeId: string,
-  messages: readonly Message[],
-  mem: RoomMemory | null,
-  now: number,
-): void {
-  const { config } = deps;
-  try {
-    const store = DecisionStore.open(config.sessionDir, storeId);
-    const ns = config.roomNamespace;
-    const task = runningTaskRef(deps);
-    const events = promoteDecisions(messages, { task, ns, now, startNum: store.nextNum(ns) });
-    if (!events.length) return;
-    const written = store.appendAll(events);
-    if (mem) for (const ev of written) mem.append(decisionToRoomRecord(ev));
-  } catch {
-  }
-}
-
-function promoteRoomContracts(
-  deps: AgentDeps,
-  storeId: string,
-  messages: readonly Message[],
-  mem: RoomMemory | null,
-  now: number,
-): void {
-  const { config } = deps;
-  try {
-    const store = ContractStore.open(config.sessionDir, storeId);
-    const ns = config.roomNamespace;
-    const task = runningTaskRef(deps);
-    const events = promoteContractChanges(messages, { task, ns, now, startNum: store.nextNum(ns) });
-    if (!events.length) return;
-    const written = store.appendAll(events);
-    if (mem) for (const ev of written) mem.append(contractToRoomRecord(ev));
-  } catch {
-  }
-}
-
-const MAX_COMPACTION_ANCHORS = 8;
-const PLAN_COMPLETION_TOOLS = new Set(["gobidgroup_plan", "gobidgroup_addtasks", "gobidgroup_mark"]);
-const STRICT_PLAN_CONTINUATION_RE = /\b(continu\w*|riprend\w*|prosegu\w*|vai\s+avanti)\b/i;
-
-function isStrictPlanContinuationRequest(userText: string): boolean {
-  return STRICT_PLAN_CONTINUATION_RE.test(userText ?? "");
-}
-
-interface UnresolvedPlanTask {
-  readonly ref: string;
-  readonly title: string;
-  readonly status: "pending" | "running" | "failed";
-}
-
-function unresolvedPlanTasks(deps: AgentDeps): readonly UnresolvedPlanTask[] {
-  try {
-    const scope = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    const castles = GobidGroupPlanStore.open(deps.config.sessionDir, scope).castles();
-    const ownedCastle = deps.config.planCastle ?? deps.kingdom?.self?.trim() ?? "";
-    const visible = ownedCastle ? castles.filter((castle) => castle.slug === ownedCastle) : castles;
-    return visible.flatMap((castle) => castle.tasks
-      .filter((task) => task.status !== "completed" && task.status !== "suspended" && (!deps.config.planTasks?.length || deps.config.planTasks.includes(task.id)))
-      .map((task) => ({
-        ref: `${castle.slug}/${task.id}`,
-        title: task.title,
-        status: task.status as UnresolvedPlanTask["status"],
-      })));
-  } catch {
-    return [];
-  }
-}
-
-function openContractSymbols(deps: AgentDeps, limit = 4): readonly string[] {
-  try {
-    const store = ContractStore.open(deps.config.sessionDir, deps.config.roomStoreId ?? deps.session.id);
-    return store
-      .all()
-      .slice(-limit)
-      .map((event) => event.symbol)
-      .filter(Boolean);
-  } catch {
-    return [];
-  }
-}
-
-function runningTaskRef(deps: AgentDeps): string | null {
-  try {
-    const id = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    const plan = GobidGroupPlanStore.open(deps.config.sessionDir, id, { strict: true });
-    const owned = deps.config.planCastle ?? deps.kingdom?.self?.trim();
-    const active = plan.castles().filter((castle) => !owned || castle.slug === owned)
-      .flatMap((castle) => castle.tasks.filter((task) => task.status === "running"
-        && (!deps.config.planTasks?.length || deps.config.planTasks.includes(task.id)))
-        .map((task) => `${castle.slug}/${task.id}`));
-    return active.length === 1 ? active[0]! : null;
-  } catch {
-    return null;
-  }
-}
-
-function archivedIdOf(input: Record<string, unknown>): string {
-  const raw = String(input["id"] ?? "").trim();
-  return /^tr\d+$/.test(raw) ? raw : "";
-}
-
-const EVIDENCE_TOOLS = new Set(["write_file", "edit_file", "bash", "bash_output"]);
-
-function recordGroundedTaskEvidence(
-  deps: AgentDeps,
-  calledName: string,
-  calledInput: Record<string, unknown>,
-  output: string,
-): void {
-  if (calledName === "execute") return;
-  const producer = effectiveToolName(calledName, calledInput);
-  if (!EVIDENCE_TOOLS.has(producer)) return;
-  if (/\b(?:errore|error|rifiutat|bloccato|interrotto|timeout|uscita\s+[1-9]\d*)\b/i.test(output)) return;
-  if (producer === "bash" && /\bcomando in background\b/i.test(output)) return;
-  const rawArgs = calledName === "tool_invoke" ? invokedToolArgs(calledInput) : calledInput;
-  if (producer === "bash_output") {
-    const id = String(rawArgs["id"] ?? "").trim();
-    const header = output.split("\n", 1)[0] ?? "";
-    if (!id || rawArgs["kill"] === true || !header.startsWith(`${id} [done `) || !/\buscita 0\]/.test(header)) return;
-  }
-  const ref = runningTaskRef(deps);
-  if (!ref) return;
-  const split = ref.lastIndexOf("/");
-  if (split <= 0 || split >= ref.length - 1) return;
-  const subject = producer === "bash" || producer === "bash_output"
-    ? String(rawArgs[producer === "bash" ? "command" : "id"] ?? "comando")
-    : String(rawArgs["path"] ?? rawArgs["file"] ?? "file");
-  const observed = output.replace(/\s+/g, " ").trim().slice(0, 280) || "ok (nessun output)";
-  const proof = `tool=${producer}; target=${subject.slice(0, 240)}; result=${observed}`;
-  try {
-    const id = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    GobidGroupPlanStore.open(deps.config.sessionDir, id, { strict: true }).addEvidence(ref.slice(0, split), ref.slice(split + 1), proof);
-  } catch {
-  }
-}
-
-function invokedToolArgs(input: Record<string, unknown>): Record<string, unknown> {
-  const raw = input["args"] ?? input["arguments"] ?? input["parameters"] ?? input["params"] ?? input["input"];
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
-  if (typeof raw === "string") {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
-    } catch { }
-  }
-  const { name: _name, ...flat } = input;
-  return flat;
-}
-
-function maxCompletionRepairs(env: NodeJS.ProcessEnv): number {
-  const raw = env["TALOS_MAX_COMPLETION_REPAIRS"];
-  if (raw === undefined || raw === "") return 2;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.min(8, Math.trunc(n)) : 2;
-}
-
-function plannedCollaboratorSpecs(deps: AgentDeps): readonly SpawnAgentSpec[] {
-  try {
-    const scope = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    const castles = GobidGroupPlanStore.open(deps.config.sessionDir, scope).castles();
-    if (castles.length < 2) return [];
-    const parent = deps.kingdom?.self || "orchestratore";
-    return castles.map((castle) => ({
-      slug: castle.slug,
-      goal: castle.title || `Esegui le attivita pianificate del workstream ${castle.slug}`,
-      castle: castle.slug,
-      ...(castle.after ? { after: [castle.after] } : {}),
-      role: "collaboratore",
-      parent,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-export function contextTokens(deps: AgentDeps, system = deps.config.system): number {
-  return estimateTokens(system)
-    + estimateMessagesTokens(deps.session.history())
-    + estimateToolDefinitionTokens(deps.tools.defs());
-}
-
-export function projectedContextTokens(deps: AgentDeps): number {
-  return estimateTokens(deps.config.system) + estimateToolDefinitionTokens(deps.tools.defs())
-    + estimateMessagesTokens(projectCompactionMessages(deps, deps.session.history()));
-}
-
-function projectCompactionMessages(deps: AgentDeps, messages: readonly Message[]): readonly Message[] {
-  const { config, session } = deps;
-  const env = deps.env ?? process.env;
-  const policy = toolIndexPolicy(env, contextWindowFor(config.model, config.contextWindow));
-  const store = policy.enabled && config.sessionDir
-    ? ToolOutputStore.open(config.sessionDir, config.roomStoreId ?? session.id) : null;
-  const demotion = store ? planToolResultDemotion({ messages, policy, archivedId: id => store.byCallId(id)?.id ?? null }) : EMPTY_PLAN;
-  const media = planMediaEviction({ messages, policy: mediaBudgetPolicy(env) });
-  return applyToolResultDemotion(applyMediaEviction(messages, media), demotion);
-}
-
-const pendingCompaction = new WeakMap<Session, Promise<boolean>>();
-
-export const MEMORY_RECALL_POINTER = "[MEMORIA]\nMemoria del progetto fuori contesto, si apre con recall: senza argomenti l'indice, "
-  + "domains:[\"plan\"] attivita' aperte, files:[...] chi ha toccato un file, domains:[\"sessions\"] conversazioni passate. "
-  + "Non dare per completate attivita' aperte senza verificarle.";
-const pendingCompactContext = new WeakMap<Session, string>();
-export function takeCompactSessionContext(session: Session): string {
-  const context = pendingCompactContext.get(session) ?? "";
-  pendingCompactContext.delete(session);
-  return context;
-}
-const sessionContextFrames = new WeakMap<Session, ContextLedgerInput>();
-
-function autoCompactAt(config: AgentDeps["config"], policy: ContextPolicy): number | null {
-  if (!config.compaction.enabled) return null;
-  return autoCompactThreshold(policy, workingContextLimits(policy,
-    contextWindowFor(config.model, config.contextWindow), config.compaction.reserveTokens,
-    resolveMaxTokens(config.maxTokens, config.model), maxInputFor(config.model), config.compaction.autoCompactTokens));
-}
-
-async function maybeCompact(
-  deps: AgentDeps,
-  signal: AbortSignal,
-  sink: EventSink,
-  anchors: readonly string[] = [],
-  dynamicContext = "",
-  savedTokens = 0,
-  system = deps.config.system,
-  calibration = 1,
-): Promise<void> {
-  const { compaction } = deps.config;
-  const inFlight = pendingCompaction.get(deps.session);
-  const policy = contextPolicy(deps.env ?? process.env);
-  const limits = workingContextLimits(policy,
-    contextWindowFor(deps.config.model, deps.config.contextWindow), compaction.reserveTokens,
-    resolveMaxTokens(deps.config.maxTokens, deps.config.model), maxInputFor(deps.config.model), compaction.autoCompactTokens);
-  const move = planCompactionMove({
-    enabled: compaction.enabled,
-    tokens: Math.max(0, contextTokens(deps, system) + estimateTokens(dynamicContext) - Math.max(0, savedTokens)) * calibration,
-    contextWindow: limits.active,
-    reserveTokens: 0,
-    inFlight: Boolean(inFlight),
-    speculativeFraction: autoCompactThreshold(policy, limits) / Math.max(1, limits.active),
-  });
-
-  if (move === "none" || move !== "await" && autoCompactionGaveUp(deps.session)) return;
-  if (move === "await") {
-    await inFlight;
-    return;
-  }
-  const attempt = compactNow(deps, signal, sink, undefined, anchors).then(done => { recordAutoCompactionSuccess(deps.session); return done; }, error => {
-    if (!signal.aborted) sink({ type: "status", category: "context", label: recordAutoCompactionFailure(deps.session, error) });
-    return false;
-  });
-  if (move === "now") await attempt;
-}
-
-export async function compactNow(
-  deps: AgentDeps,
-  signal: AbortSignal,
-  sink: EventSink,
-  instructions?: string,
-  anchors: readonly string[] = [],
-  reason: CompactionReason = instructions ? "manual" : "auto",
-): Promise<boolean> {
-  let pending = pendingCompaction.get(deps.session);
-  while (pending) {
-    const done = await pending;
-    if (!instructions || signal.aborted) return done;
-    pending = pendingCompaction.get(deps.session);
-  }
-  if (signal.aborted) return false;
-  let resolveTask!: (result: boolean) => void, rejectTask!: (error: unknown) => void;
-  const task = new Promise<boolean>((resolve, reject) => { resolveTask = resolve; rejectTask = reject; });
-  pendingCompaction.set(deps.session, task);
-  const perform = async () => {
-    let hookInstructions = "";
-    const agentType = deps.config.contextSources?.agents?.[0]?.agentType;
-    const agentFields = deps.config.roomNamespace
-      ? { agent_id: deps.config.roomNamespace, ...(agentType !== undefined ? { agent_type: agentType } : {}) }
-      : {};
-    if (deps.host?.hasHandlers("lifecycle")) {
-      const before = await deps.host.emit("lifecycle", { event: "PreCompact", data: { source: instructions ? "manual" : "auto", matcher: instructions ? "manual" : "auto", ...agentFields }, signal });
-      if (before.some(output => output.block) || signal.aborted) return false;
-      hookInstructions = before.map(output => output.systemAppend).filter(Boolean).join("\n");
-    }
-    const gate = deps.tools.middleware?.has("session.compact") ? await gateCompaction(deps.tools.middleware, { trigger: instructions ? "manual" : "auto",
-      ...(instructions ? { instructions } : {}), ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}), messages: deps.session.history() }, signal)
-      : { instructions };
-    if (gate.skip !== undefined || signal.aborted) return false;
-    const done = await performCompaction(deps, signal, sink, [gate.instructions, hookInstructions].filter(Boolean).join("\n") || undefined, anchors, reason);
-    if (done) {
-      await deps.host?.emit("lifecycle", { event: "PostCompact", data: { source: instructions ? "manual" : "auto", ...agentFields }, signal });
-      const started = await deps.host?.emit("lifecycle", { event: "SessionStart", data: { source: "compact", matcher: "compact", ...agentFields }, signal }) ?? [];
-      const context = started.map(output => output?.systemAppend).filter(Boolean).join("\n");
-      if (context) pendingCompactContext.set(deps.session, [pendingCompactContext.get(deps.session), context].filter(Boolean).join("\n"));
-    }
-    return done;
-  };
-  void perform().then(result => { if (reason === "manual" && result) resetAutoCompaction(deps.session); resolveTask(result); }, rejectTask);
-  try { return await task; }
-  finally { if (pendingCompaction.get(deps.session) === task) pendingCompaction.delete(deps.session); }
-}
-
-async function performCompaction(
-  deps: AgentDeps, signal: AbortSignal, sink: EventSink,
-  instructions?: string, anchors: readonly string[] = [], reason?: CompactionReason,
-): Promise<boolean> {
-  const { session, config } = deps;
-  const provider = trackSessionUsage(deps.provider, config.sessionDir, session.id, sink);
-  const previousCompaction = session.lastCompaction;
-  const fullChain = session.nodeChain(previousCompaction?.firstKeptId);
-  const liveStart = previousCompaction
-    ? fullChain.findIndex((node) => node.id === previousCompaction.firstKeptId)
-    : 0;
-  const chain = previousCompaction && liveStart >= 0 ? fullChain.slice(liveStart) : fullChain;
-  const messages = projectCompactionMessages(deps, chain.map((n) => n.message));
-  const plan = planCompaction(messages, config.compaction.keepRecentTokens)
-    ?? (instructions && previousCompaction?.summary && liveStart >= 0
-      ? { cutIndex: 0, toSummarize: [], toKeep: messages } : null);
-  if (!plan) return false;
-  const firstKept = chain[plan.cutIndex];
-  if (!firstKept) return false;
-  const snapshotHead = session.head;
-
-  const tokensBefore = projectedContextTokens(deps);
-  const model = compactionModel(deps);
-  const checkpointBefore = compactionCheckpoint(checkpointTasks(config, session.id, deps.kingdom?.self), messages, plan.cutIndex);
-  const summaryInstructions = [instructions, checkpointBefore].filter(Boolean).join("\n\n");
-  const base = {
-    model,
-    maxTokens: Math.min(resolveMaxTokens(config.maxTokens, model), 8_192),
-    signal,
-    ...(previousCompaction?.summary && liveStart >= 0 ? { previousSummary: previousCompaction.summary } : {}),
-  };
-  sink(reason ? { type: "compacting", reason } : { type: "compacting" });
-  try {
-    let summary = await summarizeMessages(provider, plan.toSummarize, {
-      ...base,
-      ...(summaryInstructions ? { instructions: summaryInstructions } : {}),
-    });
-    if (!summary) return false;
-
-    let missing = verifySummary(summary, anchors, plan.toKeep);
-    const excerptSources: Message[] = [
-      ...(previousCompaction?.summary && liveStart >= 0
-        ? [{ role: "user" as const, content: [{ type: "text" as const, text: previousCompaction.summary }] }]
-        : []),
-      ...plan.toSummarize,
-    ];
-    if (missing.length) {
-      const repairEvidence: Message[] = [{ role: "user", content: [{
-        type: "text", text: protectedExcerpts(excerptSources, missing).join("\n"),
-      }] }];
-      const repaired = await summarizeMessages(provider, repairEvidence, {
-        ...base,
-        previousSummary: summary,
-        instructions: repairInstructions(missing, summaryInstructions),
-      });
-      if (repaired) {
-        const stillMissing = verifySummary(repaired, anchors, plan.toKeep);
-        if (stillMissing.length <= missing.length) {
-          summary = repaired;
-          missing = stillMissing;
-        }
-      }
-    }
-    if (missing.length) {
-      summary = withProtectedExcerpts(summary, protectedExcerpts(excerptSources, missing));
-    }
-
-    if (signal.aborted || session.lastCompaction !== previousCompaction
-      || !session.nodeChain(snapshotHead ?? undefined).some(node => node.id === snapshotHead)) return false;
-    const checkpoint = compactionCheckpoint(checkpointTasks(config, session.id, deps.kingdom?.self), messages, plan.cutIndex);
-    if (checkpoint) summary += `\n\n${checkpoint}`;
-
-    await compactSessionObserved(session,summary,firstKept.id,tokensBefore,deps.createExtensionToolContext?.(signal)??{cwd:config.cwd,tools:deps.tools,signal,sessionId:session.id,confirm:deps.confirm});
-    const tokensAfter = projectedContextTokens(deps);
-    sink({ type: "compacted", tokensBefore, tokensAfter, reason: "summary", summary,
-      ...(anchors.length ? { anchors: [...anchors] } : {}) });
-    const frame = sessionContextFrames.get(session);
-    sink({ type: "context_window", ledger: buildContextLedger({
-      model: config.model, contextWindow: config.contextWindow, reserveTokens: config.compaction.reserveTokens,
-      workingContextTokens: contextPolicy(deps.env ?? process.env).workingContextTokens,
-      autoCompactAt: autoCompactAt(config, contextPolicy(deps.env ?? process.env)),
-      system: config.system, ...frame, tools: deps.tools.defs(),
-      messages: projectCompactionMessages(deps, session.history()), demoted: null,
-      compaction: { ts: session.lastCompaction!.ts, tokensBefore, summary },
-    }) });
-    return true;
-  } finally {
-    sink({ type: "compaction_end" });
-  }
-}
-
-function withKeepRecentTokens(deps: AgentDeps, keepRecentTokens: number): AgentDeps {
-  return { ...deps, config: { ...deps.config, compaction: { ...deps.config.compaction, keepRecentTokens } } };
-}
-
-function compactionModel(deps: AgentDeps): string {
-  const raw = ((deps.env ?? process.env)["TALOS_COMPACT_MODEL"] ?? "").trim();
-  return raw || deps.config.model;
-}
-import { runtimeEvents, runtimeEventContext } from "./runtime-events.js";
-import { GoalStore } from "./goals.js";
-import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
-import { ADVISOR_PROVIDERS, advisorDisabled, advisorFor, type AdvisorEvent } from "../providers/advisor.js";
-import { classifyBrokenToolArgs } from "./tool-args-integrity.js";
-import { estimateTokens } from "./token-estimate.js";
-import { hookPromptAttachments } from "../hooks/prompt-attachments.js";
-import { interruptedToolResults } from "./interrupted-tools.js";
-import { callsAfterQuestion, skippedAfterQuestion } from "./question-batch.js";
-import { autoCompactionGaveUp, recordAutoCompactionFailure, recordAutoCompactionSuccess, resetAutoCompaction } from "./compaction-giveup.js";
