@@ -76,7 +76,7 @@ export class AgentSessions {
     for (const [sessionId, tracker] of this.generations) tracker.setParseArguments(this.parsesArguments(sessionId));
   }
   private parsesArguments(id: string): boolean { return id === MAIN || this.viewed === undefined || id === this.viewed; }
-  private changed(): void { for (const listener of this.listeners) listener(); }
+  private changed(): void { for (const listener of this.listeners) try { listener(); } catch { } }
 
   reset(): void {
     this.generations.clear();
@@ -209,8 +209,10 @@ export class AgentSessions {
     if (!id) return;
     let s = this.sessions.get(id);
     if (!s) return;
-    let tracker=this.generations.get(id);if(!tracker){tracker=new GenerationProgressTracker({parseArguments:this.parsesArguments(id)});this.generations.set(id,tracker);}
-    const progress=tracker.observe(event);if(progress!==undefined)s={...s,generation:progress};
+    const ended = id !== MAIN && !s.live ? s : undefined;
+    if (ended && event.type === "turn_start") return;
+    let tracker=ended?undefined:this.generations.get(id);if(!tracker&&!ended){tracker=new GenerationProgressTracker({parseArguments:this.parsesArguments(id)});this.generations.set(id,tracker);}
+    const progress=tracker?.observe(event);if(progress!==undefined)s={...s,generation:progress};
     if (event.type === "usage") {
       if (this.seenUsage.has(event.record.id)) return;
       this.seenUsage.add(event.record.id);
@@ -257,6 +259,7 @@ export class AgentSessions {
         for (const listener of this.messageListeners) listener(id, event.id);
       }
     }
+    if (ended) s = { ...s, activity: ended.activity };
     if(s.generation?.active&&s.generation.activity)s={...s,activity:s.generation.activity};
     this.sessions.set(id, s);
     this.changed();

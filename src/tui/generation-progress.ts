@@ -32,7 +32,7 @@ export class GenerationProgressTracker {
       this.phase='tool';this.characters+=event.delta.length;this.active=true;
       if(!this.tools.has(event.index)&&this.tools.size>=32)this.tools.delete(this.tools.keys().next().value!);
       const entry=this.tools.get(event.index)??{name:event.name,probe:''};
-      entry.name=event.name||entry.name;
+      entry.name=event.name||entry.name||'';
       if(this.options.parseArguments===false){
         if(entry.path===undefined&&entry.probe.length<4096){
           entry.probe+=event.delta.slice(0,4096-entry.probe.length);
@@ -62,7 +62,7 @@ export class GenerationProgressTracker {
       return {...snapshot,activity:this.activity};
     }
     if(event.type==='turn_end'){
-      if(event.usage)this.completed+=event.usage.outputTokens;
+      if(event.usage&&Number.isFinite(event.usage.outputTokens))this.completed+=event.usage.outputTokens;
       else{this.completed+=Math.ceil(this.characters/4);this.approximate ||= this.characters>0;}
       this.characters=0;this.active=false;this.phase=undefined;this.activity=undefined;this.tools.clear();return this.snapshot();
     }

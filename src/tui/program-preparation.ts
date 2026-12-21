@@ -58,23 +58,24 @@ export class ProgramPreparation {
       if(char===this.quote){
         if(this.action&&!this.dynamic&&!this.literalLarge&&this.literal.trim()&&this.prepared.length<64&&!this.prepared.some(file=>file.path===this.literal))
           this.prepare(this.literal,this.action);
-        this.context=(this.context+(this.literalLarge?'__string__':JSON.stringify(this.literal))).slice(-512);
+        this.remember((this.literalLarge?'__string__':JSON.stringify(this.literal)));
         this.quote='';this.literal='';this.action=undefined;return;
       }
       if(this.quote==='`'&&char==='{'&&this.literal.endsWith('$'))this.dynamic=true;
       this.addLiteral(char);return;
     }
-    if(this.slash){this.slash=false;if(char==='/'||char==='*'){this.comment=char==='/'?'line':'block';return;}this.context=(this.context+'/').slice(-512);}
+    if(this.slash){this.slash=false;if(char==='/'||char==='*'){this.comment=char==='/'?'line':'block';return;}this.remember('/');}
     if(char==='/'){this.slash=true;return;}
     if(char==='"'||char==="'"||char==='`'){
-      const match=/\b(?:tools|functions)\s*(?:\.\s*(write_file|edit_file)|\[\s*"(write_file|edit_file)"\s*\])\s*\(\s*\{[^{}]{0,256}(?:\bpath|\bfile_path|"path"|"file_path")\s*:\s*$/.exec(this.context)
-        ?? /\btools\.\$result\s*\(\s*"(write_file|edit_file)"\s*,\s*\{[^{}]{0,256}(?:\bpath|"path")\s*:\s*$/.exec(this.context);
+      const match=/\b(?:tools|functions)\s*(?:\.\s*(write_file|edit_file)|\[\s*"(write_file|edit_file)"\s*\])\s*\(\s*\{[^{}]{0,256}(?:\bpath|\bfile_path|"path"|"file_path")\s*:\s*$/.exec(this.context.slice(-512))
+        ?? /\btools\.\$result\s*\(\s*"(write_file|edit_file)"\s*,\s*\{[^{}]{0,256}(?:\bpath|"path")\s*:\s*$/.exec(this.context.slice(-512));
       const tool=match?.[1]??match?.[2];this.action=tool?(tool==='edit_file'?'edit':'write'):undefined;
       this.quote=char;this.literal='';this.literalLarge=false;this.dynamic=false;return;
     }
-    this.context=(this.context+char).slice(-512);
+    this.remember(char);
     if(char===')'||char===';')this.dataBindings();
   }
+  private remember(text:string):void {this.context+=text;if(this.context.length>4096)this.context=this.context.slice(-512);}
   private prepare(path:string,operation:'write'|'edit'):void {
     if(path.trim()&&this.prepared.length<64&&!this.prepared.some(file=>file.path===path))this.prepared=Object.freeze([...this.prepared,Object.freeze({path,operation})]);
   }
@@ -90,11 +91,11 @@ export class ProgramPreparation {
   }
   private dataBindings():void {
     const source='(?:tools\\.\\$data|[A-Za-z_$][\\w$]*)(?:\\s*\\.\\s*[A-Za-z_$][\\w$]*|\\s*\\[\\s*(?:\\d+|"[^"\\r\\n]*")\\s*\\])*';
-    const alias=new RegExp('\\bconst\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*('+source+')\\s*;$').exec(this.context);
+    const alias=new RegExp('\\bconst\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*('+source+')\\s*;$').exec(this.context.slice(-512));
     if(alias&&this.aliases.size<32){const trail=this.dataTrail(alias[2]!);if(trail)this.aliases.set(alias[1]!,trail);}
-    const loop=new RegExp('\\bfor\\s*\\(\\s*const\\s+([A-Za-z_$][\\w$]*)\\s+of\\s+('+source+')\\s*\\)$').exec(this.context);
+    const loop=new RegExp('\\bfor\\s*\\(\\s*const\\s+([A-Za-z_$][\\w$]*)\\s+of\\s+('+source+')\\s*\\)$').exec(this.context.slice(-512));
     if(loop&&this.aliases.size<32){const trail=this.dataTrail(loop[2]!);if(trail)this.aliases.set(loop[1]!,[...trail,'*']);}
-    const call=new RegExp('\\btools\\.\\s*(write_file|edit_file)\\s*\\(\\s*('+source+')\\s*\\)$').exec(this.context);
+    const call=new RegExp('\\btools\\.\\s*(write_file|edit_file)\\s*\\(\\s*('+source+')\\s*\\)$').exec(this.context.slice(-512));
     if(call&&this.bindings.length<64){const trail=this.dataTrail(call[2]!);if(trail){this.bindings.push({trail,operation:call[1]==='edit_file'?'edit':'write'});this.refreshTargets();}}
   }
   private refreshTargets():void {
