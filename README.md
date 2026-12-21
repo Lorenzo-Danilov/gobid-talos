@@ -310,7 +310,7 @@ The footer shows two numbers. **Active** is what the model reads on every turn a
 
 ### Inside `.talosmem`
 
-Recall and code map search do not scan text files: they query a graph saved in `.talosmem` files, one per session scope and one per code map. The file is append-only and survives crashes; related items are grouped into topics, so a question first picks the right topics and then ranks only their items.
+Recall and code map search do not scan text files: they query a graph saved in `.talosmem` files, one per session scope and one per code map. The file is append-only and survives crashes; a question ranks every item with its words, then passes score along the links to items that do not share a single word with it. Items that touched the same file are linked too, and the code map also learns from git history: the words of past commits lead to the files they changed.
 
 <p align="center">
   <img src="assets/memory/talosmem.en.svg" alt="Inside a .talosmem file" width="100%">

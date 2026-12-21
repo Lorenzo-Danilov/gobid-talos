@@ -1,4 +1,5 @@
 import { normalizeCandidate, type ContextCandidate } from "./context-candidate.js";
+import { historyCandidates } from "./code-wiki-history.js";
 import type { CodeMapEdge, CodeMapNode, CodeWikiState, WikiNote } from "./code-wiki-model.js";
 
 export interface Adjacency {
@@ -57,7 +58,8 @@ export function stateCandidates(state: CodeWikiState): readonly ContextCandidate
       createdAt: note.updatedAt, trust: "high", dependency: true,
     }));
   }
-  return out;
+  const files = new Set(state.nodes.filter((node) => node.kind === "file").map((node) => node.id));
+  return [...out, ...historyCandidates(state.history, state.base, files)];
 }
 
 

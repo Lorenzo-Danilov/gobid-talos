@@ -8,6 +8,7 @@ import { openTalosMem, type TalosMem } from "./talosmem-store.js";
 import { talosRecall } from "./talosmem-recall.js";
 import { slugify, underRoot, type CodeWikiState, type FileStamp, type SourceFile } from "./code-wiki-model.js";
 import { stateCandidates } from "./code-wiki-graph.js";
+import { isCommitId } from "./code-wiki-history.js";
 
 const SCAN_IGNORE: ReadonlySet<string> = new Set([
   "node_modules", ".git", "dist", "build", ".next", ".turbo", ".cache", "coverage", ".venv", "venv", "env",
@@ -282,12 +283,12 @@ export function searchGraph(capsulePath: string, state: CodeWikiState, query: st
   if (capsule) {
     try {
       capsule.sync(pool, `code-wiki:${state.base}:${state.revision}:${state.builtAt}:${pool.length}`);
-      const results = talosRecall(capsule.model, query, { limit }).results;
+      const results = talosRecall(capsule.model, query, { limit, evidence: isCommitId, groupOf: (id) => id.split("#")[0]! }).results;
       capsule.touch(results.map((item) => item.candidate.id));
       return { results, engine: "talosmem" };
     } catch { }
   }
-  return { results: retrieve(pool, { query, limit }), engine: "memoria" };
+  return { results: retrieve(pool.filter((candidate) => !isCommitId(candidate.id)), { query, limit }), engine: "memoria" };
 }
 
 export function closeCodeWikiCapsules(): void {

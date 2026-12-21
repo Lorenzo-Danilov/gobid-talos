@@ -310,7 +310,7 @@ In der Fußzeile siehst du zwei Zahlen. **Aktiv** ist, was das Modell in jeder R
 
 ### Im Inneren von `.talosmem`
 
-Recall und die Code-Map-Suche durchsuchen keine Textdateien: sie fragen einen Graphen ab, der in `.talosmem`-Dateien liegt, eine pro Sitzungsbereich und eine pro Code-Map. Die Datei wird nur angehängt und übersteht Abstürze; verwandte Einträge sind zu Themen gruppiert, daher wählt eine Frage zuerst die passenden Themen und ordnet dann nur deren Einträge.
+Recall und die Code-Map-Suche durchsuchen keine Textdateien: sie fragen einen Graphen ab, der in `.talosmem`-Dateien liegt, eine pro Sitzungsbereich und eine pro Code-Map. Die Datei wird nur angehängt und übersteht Abstürze; eine Frage ordnet alle Einträge mit ihren Wörtern und gibt die Punkte dann über die Verbindungen weiter, auch an Einträge ohne ein gemeinsames Wort. Verbunden sind auch Einträge, die dieselbe Datei berührt haben, und die Code-Map lernt aus der Git-Historie: die Wörter früherer Commits führen zu den Dateien, die sie geändert haben.
 
 <p align="center">
   <img src="assets/memory/talosmem.de.svg" alt="Im Inneren einer .talosmem-Datei" width="100%">

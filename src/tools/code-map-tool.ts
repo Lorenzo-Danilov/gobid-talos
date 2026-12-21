@@ -6,7 +6,7 @@ import { paginate } from "./pagination.js";
 import {
   applyBuild, buildCodeMap, CodeWikiError, emptyState, orphanNotes, rebaseState, removeNote, removeRoot, stampsOf, upsertNote, type CodeWikiState,
 } from "../gobidgroup/code-wiki-model.js";
-import { refreshLine, refreshState } from "../gobidgroup/code-wiki-refresh.js";
+import { refreshLine, refreshState, withHistory } from "../gobidgroup/code-wiki-refresh.js";
 import { renderNeighborhood, renderNote, renderWikiStatus } from "../gobidgroup/code-wiki-graph.js";
 import { CodeWikiCatalog, commonAncestor, mapName, relativeInside, scanSources, searchGraph } from "../gobidgroup/code-wiki-store.js";
 import { patchReadConfig, planFor, READ_CONFIG_HELP, rebaseReadConfig, renderReadConfig } from "../gobidgroup/code-wiki-read.js";
@@ -53,7 +53,7 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
     "(es. prima frontend, poi path=backend: stessa mappa, anche fuori dalla base); rileggere una cartella la aggiorna. Con `query` " +
     "legge solo i file pertinenti e i vicini; merge=true tiene anche gli altri file gia' letti di quella cartella. " +
     "action=note ancora una nota di wiki (spiegazione, invariante, flusso, dubbio) a uno o piu' nodi (`anchors`: id come " +
-    "src/a.ts, src/a.ts#fn, mod:src, wiki:slug). action=search interroga mappa e note insieme; action=node mostra il vicinato " +
+    "src/a.ts, src/a.ts#fn, mod:src, wiki:slug). action=search interroga mappa e note insieme, e usa anche le parole dei commit git passati per trovare i file; action=node mostra il vicinato " +
     "di un nodo con le note; notes/unnote/status gestiscono la wiki; remove toglie una cartella (`path`) o la mappa intera.",
   schema: {
     type: "object",
@@ -114,7 +114,7 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
           const result = current && refreshState(current, { now, ...(ctx.filePolicy?.visible ? { fileVisible: ctx.filePolicy.visible } : {}) });
           return result ? { state: result.state, value: result } : undefined;
         });
-        return done ? { state: done.state, line: [refreshLine(done.summary)] } : { state, line: [] };
+        return done ? { state: done.state, line: [refreshLine(done.summary)].filter((line): line is string => !!line) } : { state, line: [] };
       } catch {
         return { state, line: [] };
       }
@@ -174,7 +174,7 @@ export function createCodeMapTool(safeToolPath: ToolPathGate): Tool {
             const build = buildCodeMap(files, { query, knownFiles, plan: planFor(state.read), symbols });
             if (query && !build.matched) return undefined;
             const before = state.nodes.filter((node) => node.kind === "file").length;
-            const next = applyBuild(state, build, { root, merge: input["merge"] === true, query, truncated: scan.truncated, now, stamps: stampsOf(files), symbols });
+            const next = withHistory(applyBuild(state, build, { root, merge: input["merge"] === true, query, truncated: scan.truncated, now, stamps: stampsOf(files), symbols }), ctx.filePolicy?.visible);
             const after = next.nodes.filter((node) => node.kind === "file").length;
             return { state: next, value: { state: next, build, root, added: after - before, rebased: current ? current.base !== next.base : false } };
           });

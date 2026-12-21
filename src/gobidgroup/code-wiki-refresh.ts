@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   applyBuild, buildCodeMap, removeFiles, stampsOf, underRoot, type CodeWikiState, type FileStamp, type SourceFile,
 } from "./code-wiki-model.js";
+import { readHistory } from "./code-wiki-history.js";
 import { planFor } from "./code-wiki-read.js";
 import { listSources, type ListedSource } from "./code-wiki-store.js";
 
@@ -37,6 +38,13 @@ function readSources(paths: readonly string[], listed: ReadonlyMap<string, Liste
   });
 }
 
+export function withHistory(state: CodeWikiState, fileVisible?: (path: string) => boolean): CodeWikiState {
+  const history = readHistory(state.base, state.history, fileVisible);
+  if (history === state.history) return state;
+  const { history: _old, ...rest } = state;
+  return { ...rest, ...(history ? { history } : {}), revision: state.revision + 1 };
+}
+
 export function refreshState(state: CodeWikiState, options: RefreshOptions): RefreshResult | undefined {
   const plan = planFor(state.read);
   const changed: string[] = [];
@@ -66,16 +74,18 @@ export function refreshState(state: CodeWikiState, options: RefreshOptions): Ref
     added.push(...fresh);
     removed.push(...gone);
   }
-  if (!changed.length && !added.length && !removed.length) return undefined;
+  next = withHistory(next, options.fileVisible);
+  if (next === state) return undefined;
   return { state: next, summary: { changed, added, removed } };
 }
 
-export function refreshLine(summary: RefreshSummary): string {
+export function refreshLine(summary: RefreshSummary): string | undefined {
   const parts = [
     summary.changed.length ? `${summary.changed.length} cambiati` : "",
     summary.added.length ? `${summary.added.length} nuovi` : "",
     summary.removed.length ? `${summary.removed.length} tolti` : "",
   ].filter(Boolean);
+  if (!parts.length) return undefined;
   const sample = [...summary.changed, ...summary.added, ...summary.removed].slice(0, 5);
   return `mappa aggiornata da sola: file ${parts.join(", ")} (${sample.join(", ")}${sample.length < summary.changed.length + summary.added.length + summary.removed.length ? ", ..." : ""})`;
 }

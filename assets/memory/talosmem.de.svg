@@ -144,23 +144,23 @@ path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyfr
 <rect x="252.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="274" cy="724" r="11" class="accent pulse" style="animation-delay:1.25s"/>
 <text x="274" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
-<text x="294" y="729" font-size="14" font-weight="600" class="fg">Themen</text>
-<text x="266" y="756" font-size="12" class="muted">beste Themen und seltene</text>
-<text x="266" y="773" font-size="12" class="muted">Wörter</text>
+<text x="294" y="729" font-size="14" font-weight="600" class="fg">Einträge</text>
+<text x="266" y="756" font-size="12" class="muted">alle mit diesen Wörtern ordnen</text>
 <path d="M465 742 H485" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="488.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="510" cy="724" r="11" class="accent pulse" style="animation-delay:2.5s"/>
 <text x="510" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
-<text x="530" y="729" font-size="14" font-weight="600" class="fg">Einträge</text>
-<text x="502" y="756" font-size="12" class="muted">Einträge dieser Themen ordnen</text>
+<text x="530" y="729" font-size="14" font-weight="600" class="fg">Verbindungen</text>
+<text x="502" y="756" font-size="12" class="muted">Punkte an Nachbarn weitergeben</text>
 <path d="M701 742 H721" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="724.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="746" cy="724" r="11" class="accent pulse" style="animation-delay:3.75s"/>
 <text x="746" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
-<text x="766" y="729" font-size="14" font-weight="600" class="fg">Verbindungen</text>
-<text x="738" y="756" font-size="12" class="muted">Kanten zu Nachbarn folgen</text>
+<text x="766" y="729" font-size="14" font-weight="600" class="fg">Brücken</text>
+<text x="738" y="756" font-size="12" class="muted">verbinden, was dieselbe Datei</text>
+<text x="738" y="773" font-size="12" class="muted">berührt</text>
 <path d="M829 787 V804" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
-<rect x="702" y="808" width="254" height="20" rx="10" class="canvas"/>
-<rect x="702" y="808" width="254" height="20" rx="10" class="label-accent"/>
-<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">Ergebnisse, erweitert wenn zu wenige</text>
+<rect x="738.5" y="808" width="181" height="20" rx="10" class="canvas"/>
+<rect x="738.5" y="808" width="181" height="20" rx="10" class="label-accent"/>
+<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">Ergebnisse, exakte zuerst</text>
 </svg>

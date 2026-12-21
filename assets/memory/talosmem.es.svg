@@ -145,25 +145,25 @@ path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyfr
 <rect x="252.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="274" cy="724" r="11" class="accent pulse" style="animation-delay:1.25s"/>
 <text x="274" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
-<text x="294" y="729" font-size="14" font-weight="600" class="fg">Temas</text>
-<text x="266" y="756" font-size="12" class="muted">elige los mejores y las</text>
-<text x="266" y="773" font-size="12" class="muted">palabras raras</text>
+<text x="294" y="729" font-size="14" font-weight="600" class="fg">Elementos</text>
+<text x="266" y="756" font-size="12" class="muted">ordena todos los que tienen</text>
+<text x="266" y="773" font-size="12" class="muted">esas palabras</text>
 <path d="M465 742 H485" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="488.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="510" cy="724" r="11" class="accent pulse" style="animation-delay:2.5s"/>
 <text x="510" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
-<text x="530" y="729" font-size="14" font-weight="600" class="fg">Elementos</text>
-<text x="502" y="756" font-size="12" class="muted">ordena los elementos de esos</text>
-<text x="502" y="773" font-size="12" class="muted">temas</text>
+<text x="530" y="729" font-size="14" font-weight="600" class="fg">Enlaces</text>
+<text x="502" y="756" font-size="12" class="muted">pasa la puntuación a los</text>
+<text x="502" y="773" font-size="12" class="muted">vecinos</text>
 <path d="M701 742 H721" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="724.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="746" cy="724" r="11" class="accent pulse" style="animation-delay:3.75s"/>
 <text x="746" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
-<text x="766" y="729" font-size="14" font-weight="600" class="fg">Enlaces</text>
-<text x="738" y="756" font-size="12" class="muted">sigue los enlaces hacia</text>
-<text x="738" y="773" font-size="12" class="muted">vecinos</text>
+<text x="766" y="729" font-size="14" font-weight="600" class="fg">Puentes</text>
+<text x="738" y="756" font-size="12" class="muted">une lo que toca el mismo</text>
+<text x="738" y="773" font-size="12" class="muted">archivo</text>
 <path d="M829 787 V804" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
-<rect x="709" y="808" width="240" height="20" rx="10" class="canvas"/>
-<rect x="709" y="808" width="240" height="20" rx="10" class="label-accent"/>
-<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">resultados, ampliados si son pocos</text>
+<rect x="718.5" y="808" width="221" height="20" rx="10" class="canvas"/>
+<rect x="718.5" y="808" width="221" height="20" rx="10" class="label-accent"/>
+<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">resultados, primero los exactos</text>
 </svg>

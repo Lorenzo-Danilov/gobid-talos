@@ -310,7 +310,7 @@ En el pie ves dos números. **Activos** es lo que el modelo lee en cada turno y 
 
 ### Dentro de `.talosmem`
 
-Recall y la búsqueda en el code map no recorren archivos de texto: consultan un grafo guardado en archivos `.talosmem`, uno por ámbito de sesión y uno por code map. El archivo solo crece por el final y resiste caídas; los elementos relacionados se agrupan en temas, así que una pregunta elige primero los temas correctos y luego ordena solo sus elementos.
+Recall y la búsqueda en el code map no recorren archivos de texto: consultan un grafo guardado en archivos `.talosmem`, uno por ámbito de sesión y uno por code map. El archivo solo crece por el final y resiste caídas; una pregunta ordena todos los elementos con sus palabras y luego pasa la puntuación por los enlaces, incluso a elementos sin ninguna palabra en común. También se enlazan los elementos que tocaron el mismo archivo, y el code map aprende de la historia de git: las palabras de los commits pasados llevan a los archivos que cambiaron.
 
 <p align="center">
   <img src="assets/memory/talosmem.es.svg" alt="Dentro de un archivo .talosmem" width="100%">
