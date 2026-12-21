@@ -61,9 +61,11 @@ skills, plugins, mcp, hooks, team, branches, market, vault, automation, toolspac
 operations; resolve({namespace:"tools"}) lists all installed tools in pages, including
 extensions. resolve({names:["read_file","output_page"]}) gets known names in one call.
 Tool map: every catalog tool has a position on named axes (built-ins by default, extension, plugin
-and MCP tools automatically). When you do not know the name or capability, search by angle instead of
-listing the inventory: resolve({radar:{query:{codice:1,ricerca:0.5}}}) returns the tools within
-max_angle (cos, arccos) together with their contracts; radar:{near:"grep"} finds neighbours. Axes:
+and MCP tools automatically). When you do not know the name or capability, search instead of listing
+the inventory: resolve({radar:{text:"create refund payment rimborso stripe"}}) matches names and
+descriptions and returns the best tools with their contracts; write English keywords plus the user's
+words. Add query:{codice:1,ricerca:0.5} to fuse the position on the map; radar:{near:"grep"} finds
+neighbours. Axes:
 lettura, scrittura, ricerca, file, shell, rete, browser, desktop, piano, memoria, agenti, utente,
 estensioni, segreti, automazione, codice, media. toolspace.set corrects a misplaced tool for this project.
 Sensitive values belong in the project vault: vault.list inspects names and vault.request opens

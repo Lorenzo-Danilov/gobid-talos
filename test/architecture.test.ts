@@ -37,7 +37,7 @@ const CORE_USING_TEAM: readonly string[] = [
   "src/core/team-mailbox.ts",
   "src/core/tool-result-store.ts",
   "src/core/tool-space-defaults.ts",
-  "src/core/tool-space-text.ts",
+  "src/core/tool-search.ts",
   "src/core/vibe-modes.ts",
 ];
 

@@ -1,9 +1,9 @@
 import type { ToolContext } from "../core/types.js";
-import { DEFAULT_MAX_ANGLE, ToolSpaceError, loadToolSpace, parseCoords, radar, toolSpacePath } from "../core/tool-space.js";
+import { DEFAULT_MAX_ANGLE, ToolSpaceError, angleDeg, cosine, loadToolSpace, parseCoords, radar, toolSpacePath } from "../core/tool-space.js";
 import { composeToolSpace, type PointSource, type ToolFacts } from "../core/tool-space-defaults.js";
-import { rerankByText, rerankPool } from "../core/tool-space-text.js";
+import { SEARCH_POOL, buildToolSearch, type ToolSearchIndex } from "../core/tool-search.js";
 import { PROTOCOL_TOOLS } from "./capabilities.js";
-import { protocolCatalog } from "./protocol-catalog.js";
+import { protocolCatalog, type ProtocolCatalog } from "./protocol-catalog.js";
 
 export const DEFAULT_RADAR_LIMIT = 5;
 export const MAX_RADAR_LIMIT = 24;
@@ -19,10 +19,10 @@ export interface RadarRequest {
 
 export interface ToolRadarHit {
   readonly tool: string;
-  readonly cos: number;
-  readonly angle: number;
+  readonly cos?: number;
+  readonly angle?: number;
   readonly source: PointSource;
-  readonly text?: number;
+  readonly score?: number;
   readonly note?: string;
 }
 
@@ -48,7 +48,7 @@ export function catalogFacts(ctx: ToolContext): readonly ToolFacts[] | undefined
 }
 
 export function parseRadarRequest(input: unknown): RadarRequest | string {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return "radar is an object: {query} or {near}, optional max_angle and limit; {} summarizes the map.";
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return "radar is an object: {text}, {query} or {near}, optional max_angle and limit; {} summarizes the map.";
   const raw = input as Record<string, unknown>;
   const maxAngle = raw["max_angle"] ?? DEFAULT_MAX_ANGLE, limit = raw["limit"] ?? DEFAULT_RADAR_LIMIT;
   if (typeof maxAngle !== "number" || !(maxAngle >= 0 && maxAngle <= 180)) return "radar.max_angle is a number of degrees between 0 and 180.";
@@ -57,7 +57,6 @@ export function parseRadarRequest(input: unknown): RadarRequest | string {
   if (raw["query"] !== undefined && raw["near"] !== undefined) return "Use radar.query or radar.near, not both.";
   if (raw["text"] !== undefined && (typeof raw["text"] !== "string" || raw["text"].length > MAX_RADAR_TEXT)) return `radar.text is a short string, at most ${MAX_RADAR_TEXT} characters.`;
   const text = typeof raw["text"] === "string" ? raw["text"].replace(/\s+/g, " ").trim() : "";
-  if (text && raw["query"] === undefined && raw["near"] === undefined) return "radar.text reranks a radar.query or radar.near; it does not search alone.";
   return {
     ...(raw["query"] !== undefined ? { query: raw["query"] } : {}),
     ...(typeof raw["near"] === "string" ? { near: raw["near"].trim() } : {}),
@@ -66,32 +65,46 @@ export function parseRadarRequest(input: unknown): RadarRequest | string {
   };
 }
 
+const searchIndexes = new WeakMap<ProtocolCatalog, ToolSearchIndex>();
+
+function searchIndex(ctx: ToolContext): ToolSearchIndex {
+  if (!ctx.tools) return buildToolSearch([]);
+  const catalog = protocolCatalog(ctx.tools), known = searchIndexes.get(catalog);
+  if (known) return known;
+  const index = buildToolSearch(catalogFacts(ctx) ?? []);
+  searchIndexes.set(catalog, index);
+  return index;
+}
+
 function effectiveMap(ctx: ToolContext) {
   const facts = catalogFacts(ctx) ?? [];
   const known = new Set(facts.map((fact) => fact.name));
   const composed = composeToolSpace(loadToolSpace(toolSpaceFile(ctx)), facts);
   const points = Object.fromEntries(Object.entries(composed.space.points).filter(([tool]) => known.has(tool)));
-  const descriptions = new Map(facts.map((fact) => [fact.name, fact.description ?? ""]));
-  return { space: { ...composed.space, points }, sources: composed.sources, descriptions };
+  return { space: { ...composed.space, points }, sources: composed.sources };
 }
 
 export function radarHits(ctx: ToolContext, request: RadarRequest): readonly ToolRadarHit[] {
-  const { space, sources, descriptions } = effectiveMap(ctx);
+  const { space, sources } = effectiveMap(ctx);
   if (request.near !== undefined && !(request.near in space.points)) {
     throw new ToolSpaceError(`${request.near} is not in the tool map of this catalog.`);
   }
-  const query = request.near !== undefined ? space.points[request.near]!.coords : parseCoords(space.axes, request.query, "radar.query");
-  const exclude = request.near ? { exclude: request.near } : {};
-  const hits = request.text
-    ? rerankByText(radar(space, query, { maxAngle: request.maxAngle, limit: rerankPool(request.limit), ...exclude }),
-      (tool) => descriptions.get(tool) ?? "", request.text, request.limit)
-    : radar(space, query, { maxAngle: request.maxAngle, limit: request.limit, ...exclude });
-  return hits.map((hit) => ({
-    tool: hit.tool, cos: Number(hit.cos.toFixed(4)), angle: Number(hit.angle.toFixed(1)),
-    source: sources.get(hit.tool) ?? "project",
-    ...("text" in hit && typeof hit.text === "number" ? { text: hit.text } : {}),
-    ...(hit.note ? { note: hit.note } : {}),
-  }));
+  const query = request.near !== undefined ? space.points[request.near]!.coords
+    : request.query !== undefined ? parseCoords(space.axes, request.query, "radar.query") : undefined;
+  const angular = query ? radar(space, query, {
+    maxAngle: request.maxAngle, limit: request.text ? SEARCH_POOL : request.limit, ...(request.near ? { exclude: request.near } : {}),
+  }) : [];
+  const describe = (tool: string, score?: number): ToolRadarHit => {
+    const point = space.points[tool], cos = query && point ? cosine(query, point.coords) : undefined;
+    return {
+      tool, ...(cos !== undefined ? { cos: Number(cos.toFixed(4)), angle: Number(angleDeg(cos).toFixed(1)) } : {}),
+      source: sources.get(tool) ?? "project", ...(score !== undefined ? { score: Number(score.toFixed(4)) } : {}),
+      ...(point?.note ? { note: point.note } : {}),
+    };
+  };
+  if (!request.text) return angular.map((hit) => describe(hit.tool));
+  return searchIndex(ctx).rank(request.text, angular.map((hit) => hit.tool))
+    .filter((hit) => hit.tool !== request.near).slice(0, request.limit).map((hit) => describe(hit.tool, hit.score));
 }
 
 export function toolMapSummary(ctx: ToolContext): ToolMapSummary {

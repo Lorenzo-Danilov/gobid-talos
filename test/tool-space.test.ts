@@ -225,6 +225,21 @@ test("resolve radar: le correzioni del progetto vincono e si possono togliere", 
   assert.equal(shell.data.radar.hits[0].source, "default");
 });
 
+test("resolve radar: le sole parole bastano, anche per uno strumento lontano sulla mappa", async () => {
+  const f = fixture();
+  const alone = await f.resolve({ radar: { text: "grep cerca testo", limit: 2 } });
+  assert.equal(alone.result.isError, false);
+  assert.equal(alone.data.radar.hits[0].tool, "grep");
+  assert.equal(alone.data.radar.hits[0].score, 1);
+  assert.equal(alone.data.radar.hits[0].cos, undefined);
+  assert.deepEqual(contractNames(alone.data.contracts), names(alone.data.radar.hits));
+  const fused = await f.resolve({ radar: { text: "bash", query: { ricerca: 1, file: 0.6 }, max_angle: 20 } });
+  assert.ok(names(fused.data.radar.hits).includes("bash"), "l'apertura limita i candidati per angolo, non quelli per parole");
+  assert.equal(typeof fused.data.radar.hits[0].cos, "number");
+  const near = await f.resolve({ radar: { near: "grep", text: "grep cerca" } });
+  assert.ok(!names(near.data.radar.hits).includes("grep"));
+});
+
 test("resolve radar: gli errori sono espliciti e non avviano nulla", async () => {
   const f = fixture();
   for (const radar of [
