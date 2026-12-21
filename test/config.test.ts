@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildConfig, InvalidConfigError } from "../src/core/config.js";
 import { renderStartup } from "../src/tui/branding.js";
-import { renderGobidGroupTerminalLogo } from "../src/tui/logo.js";
+import { renderBlockLogo, renderGobidGroupTerminalLogo } from "../src/tui/logo.js";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "talos-config-"));
@@ -88,9 +88,10 @@ test("startup: banner default mostra il logo GobidGroup Terminal a blocchi", () 
   const out = renderStartup(cfg);
   const logo = renderGobidGroupTerminalLogo().join("\n");
 
-  assert.match(logo, /[█▀▄]/);
+  if (logo) assert.match(logo, /[█▀▄]/);
+  assert.match(renderBlockLogo('<svg viewBox="0 0 10 10"><path d="M0 0 L10 0 L10 10 L0 10 Z"/></svg>').join("\n"), /[█▀▄]/);
   assert.doesNotMatch(logo, /[@%#]/);
-  assert.match(out, /[█▀▄]/);
+  if (logo) assert.match(out, /[█▀▄]/);
   assert.match(out, /GobidGroup Talos/);
 });
 

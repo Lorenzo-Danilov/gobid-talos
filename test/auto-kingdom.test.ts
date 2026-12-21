@@ -46,10 +46,10 @@ test("host chat: un piano multi-workstream NON avvia i collaboratori da solo", a
   };
 
   const cwd = mkdtempSync(join(tmpdir(), "talos-auto-kingdom-"));
-  const config = buildConfig({
+  const config = { ...buildConfig({
     cwd,
     env: { TALOS_NO_GLOBAL_CONFIG: "1", TALOS_HOST_PROFILE: "chat" } as NodeJS.ProcessEnv,
-  });
+  }), autoDelegatePlans: true };
   const session = Session.create(config.sessionDir, "auto-kingdom");
   const tools = new ToolRegistry();
   for (const tool of builtinTools) tools.register(tool);
@@ -97,6 +97,7 @@ test("host chat: una richiesta esplicita di delega non puo concludere senza avvi
       cwd,
       env: { TALOS_NO_GLOBAL_CONFIG: "1", TALOS_HOST_PROFILE: "chat" } as NodeJS.ProcessEnv,
     }),
+    autoDelegatePlans: true,
     workerModelPool: ["other/specialist-model"],
   };
   const tools = new ToolRegistry();
@@ -120,7 +121,7 @@ test("host chat: una richiesta esplicita di delega non puo concludere senza avvi
   assert.equal(spawned[0]![0]!.slug, "delegated-verifier");
   assert.match(spawned[0]![0]!.goal, /migliora davvero la pagina/);
   assert.match(seen[1] || "", /TALOS_DELEGATION_GUARD/);
-  assert.match(seen[2] || "", /delega di recupero completata/);
+  assert.match(seen[2] || "", /Delega di recupero completata/);
   assert.equal(events.some((event) => event.type === "done"), true);
 });
 

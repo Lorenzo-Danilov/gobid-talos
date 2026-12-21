@@ -134,7 +134,7 @@ test("lo strumento code_search risponde a grep, find e outline", async () => {
 test("lo strumento mermaid_render restituisce testo o SVG", async () => {
   const tool = createMermaidRenderTool(gate);
   const text = await tool.handler({ source: "graph LR; A-->B" }, context(tmpdir()));
-  assert.match(String((text as { output: string }).output), /│ A │─+▶│ B │/);
+  assert.match(String((text as { output: string }).output), /│ A │─+[▶►]│ B │/);
   const svg = await tool.handler({ source: "graph LR; A-->B", format: "svg" }, context(tmpdir()));
   assert.match(String((svg as { output: string }).output), /^<svg/);
   const unsupported = await tool.handler({ source: "gantt\n title x", format: "svg" }, context(tmpdir()));

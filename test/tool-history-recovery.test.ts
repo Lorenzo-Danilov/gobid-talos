@@ -45,7 +45,7 @@ test("REPL guards every main turn before reviewer or automatic continuation", ()
   const drive = source.slice(source.indexOf("async function drive("), source.indexOf("async function runTeamReviewer("));
   assert.match(drive, /event.type === "error" \|\| \(event.type === "turn_end" && event.stopReason === "error"\)/);
   const withoutComments = drive.replace(/\/\/[^\n]*/g, "");
-  const turns = [...withoutComments.matchAll(/await runTurn\([^\n]+wrappedSink, signal\);\s*if \(turnFailed \|\| signal.aborted(?: \|\| fusionTurn)?\) return;/g)];
+  const turns = [...withoutComments.matchAll(/await runTurn\([^\n]+wrappedSink, signal\);\s*if \(turnFailed \|\| signal.aborted\) (?:return;|\{[^]*?\n {4}\}\n)/g)];
   assert.equal(turns.length, 3, "initial, validation and completeness turns must all stop after error");
-  assert.ok(drive.indexOf("if (turnFailed || signal.aborted) return;") < drive.indexOf("await runTeamReviewer("));
+  assert.ok(drive.indexOf("if (turnFailed || signal.aborted) {") < drive.indexOf("await runTeamReviewer("));
 });

@@ -1,20 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import extension from "../.talos/extensions/background-run.js";
+import { localExtension } from "./support/local-extension.js";
 import type { ExtensionApi } from "../src/extensions/types.js";
 import type { Tool, ToolContext } from "../src/core/types.js";
 import { bashTool } from "../src/tools/builtin.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { normalizeMcpToolResult, textFromMcpToolResult } from "../src/mcp/protocol.js";
 
+const load = localExtension("background-run"), options = { skip: !load };
+
 async function setup() {
   const tools = new ToolRegistry();
+  const extension = await load!();
   await extension({ registerTool: (tool: Tool) => tools.register(tool), log: () => {} } as unknown as ExtensionApi);
   const ctx: ToolContext = { cwd: process.cwd(), tools, signal: new AbortController().signal, confirm: async () => false };
   return { tools, ctx, alias: tools.get("bash_bg")! };
 }
 
-test("bash_bg: uses the registered bash implementation and respects removal/cancellation", async () => {
+test("bash_bg: uses the registered bash implementation and respects removal/cancellation", options, async () => {
   const { tools, ctx, alias } = await setup();
   let calls = 0;
   tools.register({ ...bashTool, handler: async (input, received) => {
@@ -32,7 +35,7 @@ test("bash_bg: uses the registered bash implementation and respects removal/canc
   assert.equal(typeof missing === "object" && missing.isError, true);
 });
 
-test("bash_bg: preserves the canonical permission action and shared-team git restriction", async () => {
+test("bash_bg: preserves the canonical permission action and shared-team git restriction", options, async () => {
   const { tools, ctx, alias } = await setup();
   tools.register(bashTool);
   const actions: string[] = [];

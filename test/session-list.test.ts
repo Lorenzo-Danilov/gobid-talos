@@ -38,6 +38,7 @@ test("listSessions: ordina dalla piu' recente e salta le vuote", () => {
   const old = Session.create(dir, "vecchia");
   old.append(userMsg("primo"));
   Session.create(dir, "vuota");
+  for (const written = Date.now(); Date.now() <= written;);
   const recent = Session.create(dir, "recente");
   recent.append(userMsg("ultimo"));
 

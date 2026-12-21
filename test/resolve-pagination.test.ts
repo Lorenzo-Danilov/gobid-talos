@@ -2,7 +2,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {ToolRegistry} from '../src/tools/registry.js';import {resolveTool} from '../src/tools/resolve.js';
 import {bootstrap} from '../src/core/bootstrap.js';
 import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {invokeToolCall} from '../src/core/tool-executor.js';
-import {estimateTokens} from '../src/core/compaction.js';
+import {estimateTokens} from '../src/core/token-estimate.js';
 import type {ToolContext} from '../src/core/types.js';
 function fixture(){
  const tools=new ToolRegistry();tools.register(resolveTool);let effects=0;

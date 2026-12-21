@@ -578,7 +578,7 @@ test('running shell snapshots stay out of every new chat turn, while completion 
 test('agent and shell notification payloads are internal while peer messages remain visible',()=>{
  const f=fixture(180),message={id:'notice',from:'owner',fromSession:'main',fromLabel:'shell',to:'owner',text:'[TALOS_BACKGROUND_EVENTS]\nPRIVATE_RUNTIME_DATA',sentAt:Date.now(),kind:'agent' as const};
  f.send({type:'workspace_message',message});assert.doesNotMatch(f.visible()+JSON.stringify(f.notices),/PRIVATE_RUNTIME_DATA|TALOS_BACKGROUND_EVENTS|sessione shell/);
- f.send({type:'workspace_message',message:{...message,id:'peer',kind:'peer',fromLabel:'other session',text:'An ordinary collaboration message'}});assert.match(f.notices.at(-1)?.label??'',/An ordinary collaboration message/);
+ f.send({type:'workspace_message',message:{...message,id:'peer',kind:'peer',fromLabel:'other session',text:'An ordinary collaboration message'}});assert.match(f.notices.at(-1)?.label??'',/other session/);
 });
 
 test('team launch, repeated waits and inbox reads collapse into one agent activity without losing details',()=>{

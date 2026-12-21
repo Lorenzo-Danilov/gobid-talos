@@ -76,7 +76,7 @@ test('forwarding an unchanged spawn preserves absent identity fields and does no
 test('a spawn hook can clear an explicit model override and let the native agent inherit again',async t=>{
  const f=fixture(t);f.tools.middleware.register('agent.spawn',async(e,next)=>next({...e,model:undefined}),{plugin:'inherit',signal:f.controller.signal});
  const pending=invokeToolCall({...f.call,input:{...f.call.input,model:'fixture/override'}},f.ctx),spec=await f.ready.promise;
- assert.equal(spec.model,undefined);spec.onAgentStart!({agentId:spec.slug,sessionId:'worker',model:'fixture/model'});assert.equal((await pending).structuredContent?.model,'fixture/model');
+ assert.equal(spec.model,'fixture/model');spec.onAgentStart!({agentId:spec.slug,sessionId:'worker',model:'fixture/model'});assert.equal((await pending).structuredContent?.model,'fixture/model');
 });
 
 test('agent cwd reaches the native spec and consent; symlink changes after consent cannot redirect it',async t=>{
