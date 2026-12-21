@@ -10,6 +10,9 @@ export interface AnchoredNote {
 }
 
 const anchorable = (message: Message | undefined): boolean => message?.role === "user" || message?.role === "tool";
+const closedReply = (message: Message | undefined): boolean => message?.role === "assistant" && message.content.length > 0
+  && message.content.every(part => part.type === "text");
+const CONTEXT_OPENING = "[TALOS_TURN_CONTEXT]";
 
 function messageFingerprint(message: Message | undefined): string {
   if (!message) return "";
@@ -96,31 +99,32 @@ export class TurnContextAnchors {
     this.length = 0;
   }
 
-  place(messages: readonly Message[], blocks: readonly string[]): readonly Message[] | null {
+  place(messages: readonly Message[], blocks: readonly string[], notice = ""): readonly Message[] | null {
     const last = messages.length - 1;
+    const tail = messages[last];
     const wanted = blocks.filter(Boolean);
     if (messages.length < this.length || this.notes.some((note) => messageFingerprint(messages[note.index]) !== note.mark)) this.reset();
-    if (!this.notes.length) {
-      if (!wanted.length) { this.length = messages.length; return messages; }
-      if (!anchorable(messages[last])) return null;
-      this.notes = [{ index: last, mark: messageFingerprint(messages[last]),
-        text: `[TALOS_TURN_CONTEXT]\n${wanted.join("\n\n")}\n[/TALOS_TURN_CONTEXT]` }];
-      this.sent = wanted;
-    } else {
-      const fresh = wanted.filter((block) => !this.sent.includes(block));
-      if (fresh.length) {
-        if (!anchorable(messages[last])) return null;
-        this.notes.push({ index: last, mark: messageFingerprint(messages[last]),
-          text: `[TALOS_CONTEXT_UPDATE]\n${this.notes.some(note => note.text.includes(DELTA_NOTE)) ? "" : `${DELTA_NOTE}\n\n`}`
-            + `${compactUpdate(this.sent, fresh).join("\n\n")}\n[/TALOS_CONTEXT_UPDATE]` });
-      }
-      this.sent = wanted;
+    const opened = this.notes.some(note => note.text.startsWith(CONTEXT_OPENING));
+    const fresh = opened ? wanted.filter((block) => !this.sent.includes(block)) : wanted;
+    const texts: string[] = [];
+    if (fresh.length) texts.push(opened
+      ? `[TALOS_CONTEXT_UPDATE]\n${this.notes.some(note => note.text.includes(DELTA_NOTE)) ? "" : `${DELTA_NOTE}\n\n`}`
+        + `${compactUpdate(this.sent, fresh).join("\n\n")}\n[/TALOS_CONTEXT_UPDATE]`
+      : `${CONTEXT_OPENING}\n${wanted.join("\n\n")}\n[/TALOS_TURN_CONTEXT]`);
+    if (notice.trim()) {
+      const text = `[TALOS_NOTICE]\n${notice.trim()}\n[/TALOS_NOTICE]`;
+      const previous = this.notes.at(-1);
+      if (previous?.text !== text || (previous.index !== last && !anchorable(tail))) texts.push(text);
     }
+    if (texts.length && !anchorable(tail) && !closedReply(tail)) return null;
+    this.notes.push(...texts.map(text => ({ index: last, mark: messageFingerprint(tail), text })));
+    this.sent = wanted;
     this.length = messages.length;
-    this.persist?.(this.state());
-    return messages.map((message, index) => {
-      const extra = this.notes.filter((note) => note.index === index);
-      return extra.length ? { ...message, content: [...message.content, ...extra.map((note) => ({ type: "text" as const, text: note.text }))] } : message;
+    if (this.notes.length) this.persist?.(this.state());
+    return messages.flatMap((message, index): readonly Message[] => {
+      const extra = this.notes.filter((note) => note.index === index).map((note) => ({ type: "text" as const, text: note.text }));
+      if (!extra.length) return [message];
+      return anchorable(message) ? [{ ...message, content: [...message.content, ...extra] }] : [message, { role: "user" as const, content: extra }];
     });
   }
 }

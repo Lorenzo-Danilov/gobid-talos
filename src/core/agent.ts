@@ -90,6 +90,7 @@ import { checkpointTasks, completedWaypoints, compactionCheckpoint } from "./com
 import { pendingText, type UserInbox } from "./user-inbox.js";
 import { completeWithSteering } from "./interruptible-completion.js";
 import { reviewContinuation } from "./continuation-review.js";
+import { parseTextToolCalls } from "./text-tool-calls.js";
 import { PlanWakeTracker, planWakeContext } from "./plan-wake.js";
 import { gateCompaction, offerTools, receiveWithMods, runTurnStep } from "./mod-native-events.js";
 import { maintainSessionStorage, protectSessionStorage } from "./storage-retention.js";
@@ -210,39 +211,7 @@ export function shouldIncludeContextPack(input: {
   return !input.sessionWasEmpty || input.inheritedFrame || input.hasCompiledEvidence || input.hasMemoryPacket;
 }
 
-export function parseTextToolCalls(text: string, turn: number): { calls: ToolCallPart[]; cleaned: string } {
-  const invokeRe = /<(?:antml:)?invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/(?:antml:)?invoke>/g;
-  const paramRe = /<(?:antml:)?parameter\s+name="([^"]+)"\s*>([\s\S]*?)<\/(?:antml:)?parameter>/g;
-  const calls: ToolCallPart[] = [];
-  let m: RegExpExecArray | null;
-  let i = 0;
-  while ((m = invokeRe.exec(text)) !== null) {
-    const name = m[1] ?? "";
-    const body = m[2] ?? "";
-    const input: Record<string, unknown> = {};
-    let p: RegExpExecArray | null;
-    paramRe.lastIndex = 0;
-    while ((p = paramRe.exec(body)) !== null) {
-      input[p[1] ?? ""] = coerceParam(p[2] ?? "");
-    }
-    if (name) calls.push({ type: "tool_call", id: `txt-${turn}-${i++}`, name, input });
-  }
-  if (!calls.length) return { calls, cleaned: text };
-  const cleaned = text
-    .replace(/<(?:antml:)?function_calls>[\s\S]*?<\/(?:antml:)?function_calls>/g, "")
-    .replace(invokeRe, "")
-    .replace(/^\s*call\s*$/gm, "")
-    .trim();
-  return { calls, cleaned };
-}
-
-function coerceParam(raw: string): unknown {
-  const v = raw.trim();
-  if (/^(\[|\{|-?\d|true$|false$|null$)/.test(v)) {
-    try { return JSON.parse(v); } catch { }
-  }
-  return raw.replace(/^\n/, "").replace(/\n$/, "");
-}
+export { parseTextToolCalls } from "./text-tool-calls.js";
 
 export async function runTurn(
   deps: AgentDeps,
@@ -942,6 +911,7 @@ async function runAgentLoop(
     return true;
   };
   let transientGuardContext = "";
+  const remind = (text: string): void => { transientGuardContext = [transientGuardContext, text].filter(Boolean).join("\n\n"); };
   let stepDirective: StepDirective | null = null;
   const planWake = new PlanWakeTracker(completionRepairCap);
   let planTouchedThisRun = false;
@@ -1046,7 +1016,7 @@ async function runAgentLoop(
     }
 
     await maybeCompact(
-      deps, signal, sink, compactionAnchors(), [turnContext, transientGuardContext, peerContext].filter(Boolean).join("\n\n"),
+      deps, signal, sink, compactionAnchors(), [turnContext, ...(fileInstructions?.active() ?? []), transientGuardContext, peerContext].filter(Boolean).join("\n\n"),
       projectionSavings(),
       runtimeSystem,
       requestBudget.calibration,
@@ -1104,6 +1074,7 @@ async function runAgentLoop(
       const owner = describedTools.find(tool => tool.name === name)?._meta?.["talos.modOwner"];
       return typeof owner === "string" ? owner : undefined;
     }, signal, deps.kingdom?.self);
+    const folderInstructions = fileInstructions?.active() ?? [];
     const ledgerInput: ContextLedgerInput = {
         model: config.model,
         turn,
@@ -1113,7 +1084,8 @@ async function runAgentLoop(
         autoCompactAt: autoCompactAt(config, policy),
         system: runtimeSystem,
         systemBlocks,
-        turnBlocks: [...turnBlockRecords, ...(scopeGuidance ? [{ key: "scope", label: "Ambito della modifica", text: scopeGuidance, cacheable: false }] : []), ...(transientGuardContext ? [{ key: "guard", label: "Vincoli operativi del turno", text: transientGuardContext, cacheable: false }] : []), ...(peerContext
+        turnBlocks: [...turnBlockRecords, ...(scopeGuidance ? [{ key: "scope", label: "Ambito della modifica", text: scopeGuidance, cacheable: false }] : []),
+          ...(folderInstructions.length ? [{ key: "file-instructions", label: "Istruzioni delle cartelle", text: folderInstructions.join("\n\n"), cacheable: false }] : []), ...(transientGuardContext ? [{ key: "guard", label: "Vincoli operativi del turno", text: transientGuardContext, cacheable: false }] : []), ...(peerContext
           ? [{ key: "workspace-sessions", label: "Sessioni parallele", text: peerContext, cacheable: false }] : [])],
         tools: requestTools,
         messages: historyMessages,
@@ -1229,14 +1201,14 @@ async function runAgentLoop(
       onOutput: (call, chunk) => sink({ type: "tool_output", callId: call.id, chunk }),
       before: async (call) => {
         const roots = deps.currentPermissionState?.().roots ?? deps.fsRoots ?? [];
-        if (fileInstructions && instructionRoots !== JSON.stringify(roots)) { fileInstructions = new InstructionRuntime(config.cwd, roots, [], personalRuleDirectories(env)); instructionRoots = JSON.stringify(roots); }
+        if (fileInstructions && instructionRoots !== JSON.stringify(roots)) { fileInstructions = fileInstructions.withRoots(roots); instructionRoots = JSON.stringify(roots); }
         if (stepDirective?.admit && !stepDirective.admit(call.name)) {
           return { block: true, reason: stepDirective.rejection ?? "tool non ammesso in questo passo" };
         }
         let blocked: { permissionHooks?: readonly import("./types.js").HookPermissionSource[]; block?: boolean; ask?: boolean; reason?: string; updatedInput?: Record<string, unknown>; replaceInput?: boolean } | undefined;
         if (fileInstructions && ["read_file", "write_file", "edit_file"].includes(call.name) && typeof call.input["path"] === "string") {
           const context = fileInstructions.forFile(call.input["path"]);
-          if (context) { transientGuardContext += "\n" + context; for (const output of await host?.emit("lifecycle", { event: "InstructionsLoaded", data: { path: call.input["path"], context }, signal }) ?? []) if (output.systemAppend) transientGuardContext += "\n" + output.systemAppend; }
+          if (context) { for (const output of await host?.emit("lifecycle", { event: "InstructionsLoaded", data: { path: call.input["path"], context }, signal }) ?? []) if (output.systemAppend) remind(output.systemAppend); }
         }
         for (const output of await host?.emit("tool_call", { toolName: call.name, input: { ...call.input }, signal }) ?? []) {
           if (output.block) blocked = { ...blocked, block: true, reason: output.reason };
@@ -1292,17 +1264,18 @@ async function runAgentLoop(
     const display = host?.hasHandlers("message_display") ? new MessageDisplay(host, session.id, displayTurnId, signal, deps.interactiveDisplay === true, delta => sink({ type: "text", delta })) : undefined;
     stepDirective = deps.stepPolicy
       ? await deps.stepPolicy.beforeStep({ step: turn, tools: tools.names(), signal }).catch(() => null) : null;
-    const requestTurnContext = [turnContext, scopeGuidance, transientGuardContext, peerContext, stepDirective?.guidance]
+    const requestTurnContext = [turnContext, scopeGuidance, ...folderInstructions, transientGuardContext, peerContext, stepDirective?.guidance]
       .filter(Boolean).join("\n\n");
     const requestGuardContext = transientGuardContext;
     transientGuardContext = "";
+    const restoreReminders = (): void => { transientGuardContext = [requestGuardContext, transientGuardContext].filter(Boolean).join("\n\n"); };
     const modComposition=await composeModPrompt(tools.middleware,{model:config.model,system:runtimeSystem,context:requestTurnContext,surfaces:deps.interactiveDisplay?["terminal"]:[],tools:requestTools},signal,deps.createExtensionToolContext?.(signal));
     const effectiveLedgerInput:ContextLedgerInput={...ledgerInput,system:modComposition.system,
       ...(modComposition.system!==runtimeSystem?{systemBlocks:[{key:"mod-composition",label:"Istruzioni composte dalle mod",text:modComposition.system,cacheable:false}]}:{}),
       ...(modComposition.context!==requestTurnContext?{turnBlocks:[{key:"mod-context",label:"Contesto composto dalle mod",text:modComposition.context,cacheable:false}]}:{})};
     const anchoredMessages = anchoredTurnContext(provider.id, env) && modComposition.context === requestTurnContext
-      ? contextAnchors.place(messages, [...turnBlocks, scopeGuidance, peerContext, stepDirective?.guidance ?? ""]) : null;
-    const requestContext = anchoredMessages ? requestGuardContext : modComposition.context;
+      ? contextAnchors.place(messages, [...turnBlocks, scopeGuidance, ...folderInstructions, peerContext, stepDirective?.guidance ?? ""], requestGuardContext) : null;
+    const requestContext = anchoredMessages ? "" : modComposition.context;
     const requestPlan = requestBudget.plan({
       system: modComposition.system,
       ...(requestContext ? { turnContext: requestContext } : {}),
@@ -1339,11 +1312,13 @@ async function runAgentLoop(
       if (compacted) {
         await host?.emit("turn_end", { stopReason: "compacted" });
         turn -= 1;
+        restoreReminders();
         continue;
       }
       if (requestPlan.calibration > 1 && !signal.aborted) {
         requestBudget.reset();
         turn -= 1;
+        restoreReminders();
         continue;
       }
       sink({ type: "error", message: "Il contesto supera la finestra del modello anche dopo la compattazione. La sessione resta recuperabile." });
@@ -1373,6 +1348,7 @@ async function runAgentLoop(
       await host?.emit("turn_end", { stopReason: "interrupted" });
       if (!signal.aborted) await consumeInbox();
       turn -= 1;
+      restoreReminders();
       continue;
     }
     requestBudget.observe(result.usage, requestPlan.ledger.tokens);
@@ -1380,7 +1356,7 @@ async function runAgentLoop(
     let toolCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
     let text = result.text || (result.refusal ? "Il provider ha rifiutato la richiesta." : "");
     if (!result.refusal && toolCalls.length === 0 && text && result.stopReason !== "error") {
-      const recovered = parseTextToolCalls(text, turn);
+      const recovered = parseTextToolCalls(text, turn, name => requestTools.some(tool => tool.name === name) || Boolean(tools.get(name)));
       if (recovered.calls.length) {
         toolCalls = recovered.calls;
         text = recovered.cleaned;
@@ -1406,6 +1382,7 @@ async function runAgentLoop(
       if (compacted) {
         await host?.emit("turn_end", { stopReason: "compacted" });
         turn -= 1;
+        restoreReminders();
         continue;
       }
     }
@@ -1470,12 +1447,11 @@ async function runAgentLoop(
       if (emptyResponseRepairs < Math.min(1, completionRepairCap)) {
         emptyResponseRepairs += 1;
         sink({ type: "status", label: "risposta finale assente: richiedo una conclusione" });
-        transientGuardContext =
-          "[TALOS_FINAL_GUARD]\nLa risposta precedente era vuota. "
+        remind("[TALOS_FINAL_GUARD]\nLa risposta precedente era vuota. "
           + "Concludi ora in modo conciso usando esclusivamente esiti e identificativi realmente presenti nei tool result. "
           + "Non inventare checkpoint, screenshot, scorciatoie, abilita' o verifiche. "
           + "Rispetta il tipo di richiesta: consiglio, istruzioni manuali o esecuzione. "
-          + "Puoi concludere con un blocco o un passaggio da fare dall'utente; una todo aperta non autorizza altre azioni.";
+          + "Puoi concludere con un blocco o un passaggio da fare dall'utente; una todo aperta non autorizza altre azioni.");
         continue;
       }
       sink({
@@ -1504,9 +1480,9 @@ async function runAgentLoop(
           for (const message of unread) notifiedTeamMessages.add(`${activeTeam.id}:${message.seq}`);
           return unread.length > 0;
         });
-        transientGuardContext = "[TALOS_TEAM_GUARD]\nIl team avviato deve ancora essere raccolto e verificato. "
+        remind("[TALOS_TEAM_GUARD]\nIl team avviato deve ancora essere raccolto e verificato. "
           + "Leggi team_report e team_inbox, rispondi ai blocchi e verifica i risultati prima della consegna. "
-          + "Non dichiarare concluso il lavoro solo perche' l'ingaggio e' partito.";
+          + "Non dichiarare concluso il lavoro solo perche' l'ingaggio e' partito.");
         continue;
       }
       if (activeTeam?.failed) {
@@ -1525,11 +1501,11 @@ async function runAgentLoop(
             await host?.emit("agent_end", {});
             return;
           }
-          transientGuardContext = "[TALOS_TEAM_RECOVERY]\nIl team ha riportato errori: "
+          remind("[TALOS_TEAM_RECOVERY]\nIl team ha riportato errori: "
             + activeTeam.members.filter((member) => member.status === "failed")
               .map((member) => `${member.slug}: ${member.error ?? "incarico fallito"}`).join("; ").slice(0, 3000)
             + `. La valutazione della richiesta consente questo prossimo passo: ${review.nextAction}. `
-            + "Conserva il lavoro riuscito. Se la causa richiede input esterno, segnala il blocco concreto senza dichiarare completamento.";
+            + "Conserva il lavoro riuscito. Se la causa richiede input esterno, segnala il blocco concreto senza dichiarare completamento.");
           continue;
         }
         sink({ type: "error", message: `Team terminato con errori: ${activeTeam.members.filter((member) => member.status === "failed")
@@ -1600,7 +1576,7 @@ async function runAgentLoop(
         const wake = planWake.decide(unresolved.length);
         if (wake.wake) {
           sink({ type: "status", label: `todo incompleta: riprendo il lavoro (${unresolved.length} aperte)` });
-          transientGuardContext = planWakeContext(unresolved);
+          remind(planWakeContext(unresolved));
           continue;
         }
         sink({
@@ -1688,9 +1664,9 @@ Il piano ha ${collaborators.length} filoni `
     const toolMsg: Message = { role: "tool", content: results };
     await append(slimMessageForSession(toolMsg));
     if (results.some(result => result.isError)) {
-      transientGuardContext = "[TALOS_ERROR_REVIEW]\nPrima di altri strumenti, valuta se proseguire e' necessario e autorizzato dalla richiesta. "
+      remind("[TALOS_ERROR_REVIEW]\nPrima di altri strumenti, valuta se proseguire e' necessario e autorizzato dalla richiesta. "
         + "Consigli e istruzioni da eseguire manualmente non autorizzano script o configurazioni automatiche. "
-        + "Una todo aperta o failed non e' un mandato. Se il prossimo passo richiede l'utente, fermati e spiega il blocco.";
+        + "Una todo aperta o failed non e' un mandato. Se il prossimo passo richiede l'utente, fermati e spiega il blocco.");
     }
 
     await consumeInbox();
@@ -1701,7 +1677,7 @@ Il piano ha ${collaborators.length} filoni `
     );
     if (tools.get("run_program")) {
       const hint = executionGuidance.observe(toolCalls, results);
-      if (hint) transientGuardContext = [transientGuardContext, hint].filter(Boolean).join("\n\n");
+      if (hint) remind(hint);
     }
   }
 

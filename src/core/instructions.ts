@@ -14,7 +14,7 @@ export class InstructionRuntime {
   readonly warnings = new Set<string>();
   private readonly sourceFiles = new Map<string,string>();
   sources(): readonly {path:string;text:string}[] { return [...this.sourceFiles].map(([path,text])=>({path,text})); }
-  private readonly loaded = new Map<string, string>();
+  private readonly loaded = new Map<string, { readonly digest: string; readonly block: string }>();
   private readonly roots: readonly string[];
   constructor(readonly cwd: string, additionalRoots: readonly string[] = [], private readonly explicitFiles: readonly string[] = [], private readonly personalRules: readonly string[] = []) {
     this.roots = [cwd, ...additionalRoots, ...personalRules].filter(existsSync).map(path => realpathSync(path));
@@ -43,8 +43,15 @@ export class InstructionRuntime {
   }
   private changed(path: string, text: string): string {
     const digest = createHash("sha256").update(text).digest("hex");
-    if (this.loaded.get(path) === digest) return "";
-    this.loaded.set(path, digest); return `\n[FILE_INSTRUCTIONS ${relative(this.cwd, path)}]\n${text}\n[/FILE_INSTRUCTIONS]`;
+    if (this.loaded.get(path)?.digest === digest) return "";
+    const block = `[FILE_INSTRUCTIONS ${relative(this.cwd, path)}]\n${text}\n[/FILE_INSTRUCTIONS]`;
+    this.loaded.set(path, { digest, block }); return `\n${block}`;
+  }
+  active(): readonly string[] { return [...this.loaded.values()].map(entry => entry.block.slice(0, 256000)); }
+  withRoots(additionalRoots: readonly string[]): InstructionRuntime {
+    const next = new InstructionRuntime(this.cwd, additionalRoots, this.explicitFiles, this.personalRules);
+    for (const [path, entry] of this.loaded) if (next.allowed(path)) next.loaded.set(path, entry);
+    return next;
   }
   forFile(path: string): string {
     const target = resolve(this.cwd, path); let ancestor = target;
