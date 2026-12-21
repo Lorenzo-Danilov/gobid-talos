@@ -1,4 +1,5 @@
 import { completeWithSteering } from "./interruptible-completion.js";
+import { judgeObject } from "./judge-reply.js";
 import type { Message, Provider } from "./types.js";
 import type { UserInbox } from "./user-inbox.js";
 
@@ -59,10 +60,7 @@ export async function reviewContinuation(input: {
       }) }] }],
     }, input.inbox);
     if (!result) return null;
-    if (result.stopReason !== "end" || result.toolCalls.length) throw new Error("invalid review response");
-    const value: unknown = JSON.parse(result.text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
-    if (!value || typeof value !== "object") throw new Error("invalid decision");
-    const row = value as Record<string, unknown>;
+    const row = judgeObject(result);
     if (!["continue", "stop", "wait_for_user"].includes(String(row.decision))
       || typeof row.reason !== "string" || !row.reason.trim()
       || (row.decision === "continue" && (typeof row.nextAction !== "string" || !row.nextAction.trim()))) {

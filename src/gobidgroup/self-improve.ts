@@ -1,3 +1,4 @@
+import { parseJudgeText, readJudgeReply, type JudgeReply } from "../core/judge-reply.js";
 import type { Harness } from "../core/bootstrap.js";
 import { collapseSpaces } from "../core/text.js";
 
@@ -315,37 +316,29 @@ export function normalizeProposal(raw: RawProposal): ImprovementProposal | null 
 }
 
 export function parseProposals(text: string): ImprovementProposal[] {
-  const m = /\{[\s\S]*\}/.exec(text);
-  if (!m) return [];
-  try {
-    const raw = JSON.parse(m[0]) as { proposals?: unknown };
-    const list = Array.isArray(raw.proposals) ? raw.proposals : [];
-    return list
-      .map((p) => normalizeProposal((p ?? {}) as RawProposal))
-      .filter((x): x is ImprovementProposal => x !== null);
-  } catch {
-    return [];
-  }
+  return proposalsOf(parseJudgeText(text, { embedded: true }).value);
+}
+
+function proposalsOf(value: Readonly<Record<string, unknown>> | undefined): ImprovementProposal[] {
+  const list: readonly unknown[] = Array.isArray(value?.proposals) ? value.proposals : [];
+  return list
+    .map((p) => normalizeProposal((p ?? {}) as RawProposal))
+    .filter((x): x is ImprovementProposal => x !== null);
 }
 
 export function parseReport(
   text: string,
   opts?: { readonly threshold?: number; readonly maxProposals?: number },
 ): SelfImproveReport {
-  const m = /\{[\s\S]*\}/.exec(text);
-  if (!m) return unverifiedReport("risposta del modello non strutturata");
-  try {
-    const raw = JSON.parse(m[0]) as { alignment?: unknown; proposals?: unknown };
-    const list = Array.isArray(raw.proposals) ? raw.proposals : [];
-    const proposals = list
-      .map((p) => normalizeProposal((p ?? {}) as RawProposal))
-      .filter((x): x is ImprovementProposal => x !== null);
-    const alignment = raw.alignment !== null && raw.alignment !== "" && Number.isFinite(Number(raw.alignment)) ? clamp100(Number(raw.alignment)) : undefined;
-    if (alignment === undefined && !proposals.length) return unverifiedReport("il modello non ha dato una valutazione");
-    return aggregateProposals({ proposals, ...(alignment !== undefined ? { alignment } : {}), ...opts });
-  } catch {
-    return unverifiedReport("JSON del modello non valido");
-  }
+  return reportFrom(parseJudgeText(text, { embedded: true }), opts);
+}
+
+function reportFrom(reply: JudgeReply, opts?: { readonly threshold?: number; readonly maxProposals?: number }): SelfImproveReport {
+  if (!reply.value) return unverifiedReport(reply.failure);
+  const { alignment: raw } = reply.value, proposals = proposalsOf(reply.value);
+  const alignment = raw !== null && raw !== "" && Number.isFinite(Number(raw)) ? clamp100(Number(raw)) : undefined;
+  if (alignment === undefined && !proposals.length) return unverifiedReport("il modello non ha dato una valutazione");
+  return aggregateProposals({ proposals, ...(alignment !== undefined ? { alignment } : {}), ...opts });
 }
 
 
@@ -391,10 +384,7 @@ export async function runSelfImprove(input: SelfImproveInput): Promise<SelfImpro
       signal,
       sessionId: `self-improve-${harness.session.id}`,
     });
-    if (res.refusal) return unverifiedReport("il provider ha rifiutato la richiesta");
-    if (res.stopReason === "error") return unverifiedReport(`errore del provider: ${collapseSpaces(res.text).slice(0, 160) || "senza dettagli"}`);
-    if (res.stopReason === "max_tokens") return unverifiedReport("risposta del modello troncata");
-    return parseReport(res.text, opts);
+    return reportFrom(readJudgeReply(res, { embedded: true }), opts);
   } catch (error) {
     return unverifiedReport(error instanceof Error ? error.message.slice(0, 160) : String(error).slice(0, 160));
   }

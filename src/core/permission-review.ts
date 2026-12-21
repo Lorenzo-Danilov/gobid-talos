@@ -1,3 +1,4 @@
+import { judgeObject } from "./judge-reply.js";
 import type { Message, Provider } from "./types.js";
 
 export interface PermissionDecision { readonly decision: "allow" | "deny" | "ask"; readonly reason: string }
@@ -21,8 +22,7 @@ Return only JSON: {"decision":"allow"|"deny"|"ask","reason":"brief explanation i
       messages: [{ role: "user", content: [{ type: "text", text: JSON.stringify({ cwd: input.cwd,
         instructions, goal: input.goal.slice(-8000), action: input.action, detail: input.detail }) }] }],
     });
-    if (result.stopReason !== "end" || result.toolCalls.length) throw new Error("invalid review");
-    const value = JSON.parse(result.text.trim().replace(/^```(?:json)?\s*|\s*```$/g, "")) as Record<string, unknown>;
+    const value = judgeObject(result);
     if (!["allow", "deny", "ask"].includes(String(value.decision)) || typeof value.reason !== "string" || !value.reason.trim()) throw new Error("invalid decision");
     return { decision: value.decision as PermissionDecision["decision"], reason: value.reason.slice(0, 1000) };
   } catch {
