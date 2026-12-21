@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots} from '../src/gobidgroup/agent-worktree-directory.js';
+import {worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots,isolatedFilePolicy} from '../src/gobidgroup/agent-worktree-directory.js';
 import {runKingdomWarm} from '../src/gobidgroup/kingdom.js';
 import {ProviderRegistry} from '../src/providers/registry.js';
 import {ToolRegistry} from '../src/tools/registry.js';
@@ -67,4 +67,19 @@ test('untracked working directories are refused before worktree consent or files
  const harness={config,env:{TALOS_NO_GLOBAL_CONFIG:'1'},fsRoots:[]} as unknown as Harness;
  await assert.rejects(runKingdomWarm({harness,kingdomId:'untracked-'+randomUUID(),castles:[{slug:'worker',goal:'Inspect',cwd:join(root,'untracked'),isolation:'worktree'}],signal:new AbortController().signal,confirm:async()=>{confirms++;return true;}}),/assente/);
  assert.equal(confirms,0);assert.equal((await runGit(root,['worktree','list','--porcelain'])).stdout.split('\n').filter(line=>line.startsWith('worktree ')).length,1);
+});
+
+test('an isolated worker writes only in its copy, wherever the copy lives, and may still read the source',t=>{
+ const root=repo(t),nested=join(root,'.copies','one');mkdirSync(nested,{recursive:true});
+ const outside=mkdtempSync(join(tmpdir(),'agent-worktree-copy-'));t.after(()=>rmSync(outside,{recursive:true,force:true}));
+ symlinkSync(root,join(outside,'back'));
+ for(const copy of [nested,outside]){
+  const access=isolatedFilePolicy(root,copy).access!;
+  assert.doesNotThrow(()=>access(join(copy,'new','file.txt'),'write'));
+  assert.doesNotThrow(()=>access(join(root,'root.txt'),'read'));
+  assert.throws(()=>access(join(root,'root.txt'),'write'),/Collaboratore isolato/);
+  assert.throws(()=>access(join(root,'new','file.txt'),'write'),/Collaboratore isolato/);
+ }
+ assert.throws(()=>isolatedFilePolicy(root,outside).access!(join(outside,'back','root.txt'),'write'),/Collaboratore isolato/);
+ assert.throws(()=>isolatedFilePolicy(root,outside,{access:()=>{throw new Error('host');}}).access!(join(outside,'a'),'read'),/host/);
 });

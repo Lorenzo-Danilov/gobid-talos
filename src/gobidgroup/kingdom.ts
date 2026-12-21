@@ -1,5 +1,5 @@
 import { reportAgent } from "../core/mod-native-events.js";
-import {customWorktreeDirectoryOffset,worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots} from "./agent-worktree-directory.js";
+import {customWorktreeDirectoryOffset,worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots,isolatedFilePolicy} from "./agent-worktree-directory.js";
 import {delegationContext,nestedAgentSpawner,type DelegationContext,type WorkerTurnReport} from "./agent-delegation.js";
 import {agentDirectory} from "../core/agent-directory.js";
 import {trackAgentStart} from "../core/agent-start.js";
@@ -849,11 +849,12 @@ async function runVassal(
   const inbox = binding.inbox;
   const workerTools = harness.tools.scoped(workerToolScope(castle.tools));
   let workerRoots = iso.worktreeRoot&&iso.sourceRoot?isolatedAgentRoots(iso.sourceRoot,iso.worktreeRoot,harness.config.cwd,harness.fsRoots??[]):castle.cwd !== undefined ? [...new Set([harness.config.cwd, ...(harness.fsRoots ?? [])])] : harness.fsRoots?.slice();
+  const workerFilePolicy = iso.worktreeRoot && iso.sourceRoot ? isolatedFilePolicy(iso.sourceRoot, iso.worktreeRoot, harness.filePolicy) : harness.filePolicy;
   const inheritedMcp = Object.fromEntries(Object.entries({ ...harness.mcp?.configurations(), ...harness.plugins?.mcp.configurations() })
     .map(([name, config]) => [name, { ...config, ...(config.command ? { cwd: config.cwd ?? harness.config.cwd } : {}) }]));
   const scopedRuntime = await prepareAgentRuntime(castle, castle.role ?? castle.slug, runConfig, workerTools, harness.skills ?? [], {
     cwd: runConfig.cwd, env: workerEnv, tools: workerTools, signal: runtimeSignal, sessionId: session.id,
-    sessionDir: runConfig.sessionDir, memoryDir: runConfig.memoryDir, confirm, ask: opts.ask, fsRoots: workerRoots, filePolicy: harness.filePolicy,
+    sessionDir: runConfig.sessionDir, memoryDir: runConfig.memoryDir, confirm, ask: opts.ask, fsRoots: workerRoots, filePolicy: workerFilePolicy,
     guardToolCall: call => { guardPermissionMode(harness.config.permMode, call); if (permissionDecision(loadPermissionRules(harness.env ?? process.env, runConfig.cwd, harness.projectTrusted, harness.session), call, runConfig.cwd, harness.env ?? process.env) === "deny") throw new Error("Azione negata da una regola dei permessi"); },
     permissionDecision: call => permissionDecision(loadPermissionRules(harness.env ?? process.env, runConfig.cwd, harness.projectTrusted, harness.session), call, runConfig.cwd, harness.env ?? process.env),
   }, { inheritedMcp, warn: message => onEvent?.(castle.slug, { type: "status", label: message }), parentMode: () => harness.config.permMode, review: (action, detail, signal) => reviewPermission({ provider: trackSessionUsage(provider, runConfig.sessionDir, session.id, event => onEvent?.(castle.slug, event), "auxiliary"), model: modelId, cwd: runConfig.cwd, action, detail, history: session.history(), goal: castle.goal, signal }) });
@@ -893,7 +894,7 @@ async function runVassal(
   const extensionFactory = workerExtensionFactory({spawnKingdom,kingdom:{id:kingdomId,self:castle.slug,isolated:iso.isolated,peers}, notice:text=>sink({type:"status",category:"context",label:text}), commandClient: () => commandClient, config: () => ({ ...runConfig, permMode: scopedRuntime.config.permMode }), roots: () => workerRoots,
     session, tools: workerTools, host: hookScope.host, signal: runtimeSignal, trusted: harness.projectTrusted, env: workerEnv,
     confirm: scopedRuntime.confirm, ask: opts.ask, guard: call => { scopedRuntime.guard(call); if (!workerTools.get(call.name)) throw new Error("Tool fuori dallo scope del sub agent"); },
-    commit: (next, signal) => deps.permissionState!.commit(next, signal), filePolicy: harness.filePolicy, executionTarget: harness.executionTarget });
+    commit: (next, signal) => deps.permissionState!.commit(next, signal), filePolicy: workerFilePolicy, executionTarget: harness.executionTarget });
   const deps: AgentDeps = {
     createExtensionToolContext: extensionFactory,
     provider,
@@ -903,7 +904,7 @@ async function runVassal(
     get config() { return { ...runConfig, permMode: scopedRuntime.config.permMode }; },
     env: workerEnv,
     get fsRoots() { return workerRoots; },
-    ...(harness.filePolicy ? { filePolicy: harness.filePolicy } : {}),
+    ...(workerFilePolicy ? { filePolicy: workerFilePolicy } : {}),
     executionTarget: harness.executionTarget,
     defaultShell: resolveShell("true").shell,
     confirm: scopedRuntime.confirm,
@@ -969,7 +970,7 @@ async function runVassal(
     skills: () => skillCatalog.current() ?? harness.skills ?? [],
     prompts: () => [...[...harness.mcp?.prompts() ?? [], ...harness.plugins?.mcp.prompts() ?? []].filter(prompt =>
       !castle.mcpServers || Object.hasOwn(castle.mcpServers, prompt.server) && castle.mcpServers[prompt.server] === null), ...scopedRuntime.prompts() ?? []],
-    signal: runtimeSignal, stopped: () => controller.signal.aborted, roots: () => workerRoots, filePolicy: harness.filePolicy, trusted: harness.projectTrusted,
+    signal: runtimeSignal, stopped: () => controller.signal.aborted, roots: () => workerRoots, filePolicy: workerFilePolicy, trusted: harness.projectTrusted,
     run: (text, origin, commandSignal, prepared, accepted) => {
       const config = { ...runConfig, permMode: scopedRuntime.config.permMode };
       return runTurn({ ...deps, config: { ...config, system: config.system + (prepared?.inspection.context ? "\n[HOOK_CONTEXT]\n" + prepared.inspection.context : "") },

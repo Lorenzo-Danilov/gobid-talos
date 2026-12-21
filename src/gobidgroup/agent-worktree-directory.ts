@@ -1,5 +1,6 @@
 import {realpathSync,existsSync} from 'node:fs';
-import {isAbsolute,relative,resolve,sep} from 'node:path';
+import {dirname,isAbsolute,relative,resolve,sep} from 'node:path';
+import type {HostFilePolicy} from '../core/types.js';
 import {agentDirectory} from '../core/agent-directory.js';
 import {runGit} from './worktree.js';
 const inside=(root:string,path:string)=>{const rel=relative(root,path);return !isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);};
@@ -21,6 +22,19 @@ export async function worktreeDirectoryOffset(root:string,cwd:string,base:string
 
 export function isolatedAgentDirectory(worktree:string,offset:string):string{
  return agentDirectory(resolve(worktree,offset),{cwd:worktree,fsRoots:[]});
+}
+
+export function isolatedFilePolicy(root:string,worktree:string,policy?:HostFilePolicy):HostFilePolicy{
+ const source=realpathSync.native(root),target=realpathSync.native(worktree);
+ return {...policy,access:(path,mode)=>{
+  policy?.access?.(path,mode);
+  if(mode!=='write')return;
+  const absolute=resolve(path);
+  let ancestor=absolute;
+  while(!existsSync(ancestor)&&dirname(ancestor)!==ancestor)ancestor=dirname(ancestor);
+  const canonical=resolve(realpathSync.native(ancestor),relative(ancestor,absolute));
+  if(inside(source,canonical)&&!inside(target,canonical))throw new Error('Collaboratore isolato: scrivi nella tua copia '+target+', non nel progetto originale '+source);
+ }};
 }
 
 export function isolatedAgentRoots(root:string,worktree:string,primary:string,extra:readonly string[]):readonly string[]{
