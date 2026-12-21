@@ -198,7 +198,7 @@ test("memory tools: salvano fuori dalle radici confinate, leggono e cancellano",
   }
 });
 
-test("agente: il modello salva con memory_save e il giro dopo vede MEMORY.md nel system", async () => {
+test("agente: il modello salva con memory_save e il giro dopo riceve la novita' senza cambiare il system", async () => {
   const { bootstrap } = await import("../src/core/bootstrap.js");
   const { runTurn } = await import("../src/core/agent.js");
   const root = tempDir();
@@ -212,12 +212,13 @@ test("agente: il modello salva con memory_save e il giro dopo vede MEMORY.md nel
   };
   const harness = await bootstrap({ cwd, env });
   try {
-    const systems: string[] = [];
+    const systems: string[] = [], contexts: string[] = [];
     let calls = 0;
     const provider: Provider = {
       id: "mem-test", models: ["model"],
       complete: async (req) => {
         systems.push(req.system);
+        contexts.push(req.turnContext ?? "");
         calls++;
         if (calls === 1) {
           return { text: "", stopReason: "tool_use", usage: { inputTokens: 5, outputTokens: 1 },
@@ -234,7 +235,8 @@ test("agente: il modello salva con memory_save e il giro dopo vede MEMORY.md nel
     assert.ok(existsSync(join(dir, "test-reali.md")), "memoria scritta senza conferma e fuori dal workspace");
     assert.match(systems[0] ?? "", /# Memoria persistente/);
     await runTurn(harness.deps(async () => false), "ciao", () => {}, new AbortController().signal);
-    assert.match(systems.at(-1) ?? "", /\(test-reali\.md\)/);
+    assert.equal(systems.at(-1), systems[0]);
+    assert.match(contexts.at(-1) ?? "", /\[TALOS_MEMORY_UPDATE\][\s\S]*\(test-reali\.md\)/);
   } finally {
     harness.dispose?.();
     rmSync(root, { recursive: true, force: true });

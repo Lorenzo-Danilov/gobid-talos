@@ -71,7 +71,7 @@ import type { CompileInput } from "../gobidgroup/context-window-compiler.js";
 import { buildContextPack, contextPackInline } from "./context-pack.js";
 import { runLearningFeedbackLoop } from "../gobidgroup/context-feedback-loop.js";
 import { loadContextStoreSnapshot } from "../gobidgroup/context-snapshot.js";
-import { formatUserProfile, persistNudge, persistenceActivity, readUserProfile } from "../gobidgroup/user-profile.js";
+import { persistNudge, persistenceActivity } from "../gobidgroup/user-profile.js";
 import { contextPolicy, workingContextLimits, type ContextPolicy } from "./context-policy.js";
 import { isContextOverflowError } from "./context-overflow.js";
 import { checkpointTasks, completedWaypoints } from "./compaction-checkpoint.js";
@@ -99,7 +99,7 @@ import { RunTiming } from "./run-timing.js";
 import { queuedConfirmation } from "./permission-queue.js";
 import type { StepDirective, StepPolicy } from "./step-policy.js";
 import { workspaceMessageText, workspacePeersContext, type WorkspaceSession } from "./workspace-sessions.js";
-import { memorySystemBlock } from "./memory-prompt.js";
+import { sessionPrefix, type PrefixUpdate } from "../gobidgroup/session-prefix.js";
 
 const CONTEXT_READ_TOOLS = new Set(["read_file", "glob", "grep", "list_dir", "recall", "output_page", "gobidgroup_status", "ram_status", "file_activity", "workspace_sessions", "tool_search", "tool_list", "tool_describe", "bash_output"]);
 
@@ -570,23 +570,19 @@ async function runAgentLoop(
     systemBlocks.push({ key: "delegation", label: "Delega", text: delegation, cacheable: true });
   }
   let persistenceReminder = "";
-  if (config.memoryDir) {
-    try {
-      const memoryBlock = memorySystemBlock(config.memoryDir, { cwd: config.cwd, env: deps.env ?? process.env });
-      if (memoryBlock) {
-        runtimeSystem = `${runtimeSystem}\n\n${memoryBlock}`;
-        systemBlocks.push({ key: "project-memory", label: "Memoria di progetto", text: memoryBlock, cacheable: true });
-      }
-    } catch {
+  let prefixUpdates: readonly PrefixUpdate[] = [];
+  try {
+    const prefix = sessionPrefix(session, { memoryDir: config.memoryDir ?? "", sessionDir: config.sessionDir, cwd: config.cwd, env, restart: sessionWasEmpty });
+    for (const block of [{ key: "project-memory", label: "Memoria di progetto", text: prefix.memory }, { key: "profile", label: "Profilo utente", text: prefix.profile }]) {
+      if (!block.text) continue;
+      runtimeSystem = `${runtimeSystem}\n\n${block.text}`;
+      systemBlocks.push({ ...block, cacheable: true });
     }
+    prefixUpdates = prefix.updates;
+  } catch {
   }
   if (config.sessionDir) {
     try {
-      const profileBlock = formatUserProfile(readUserProfile(config.sessionDir));
-      if (profileBlock) {
-        runtimeSystem = `${runtimeSystem}\n\n${profileBlock}`;
-        systemBlocks.push({ key: "profile", label: "Profilo utente", text: profileBlock, cacheable: true });
-      }
       const nudge = persistNudge(persistenceActivity(session.history()));
       if (nudge) {
         persistenceReminder = nudge;
@@ -638,6 +634,7 @@ async function runAgentLoop(
       turnBlocks.push(liveSystem);
       turnBlockRecords.push({ key: "host-live", label: "Stato corrente dell'host", text: liveSystem, cacheable: false });
     }
+    for (const update of prefixUpdates) addTurnBlock(update.text, update);
     if (persistenceReminder) addTurnBlock(persistenceReminder, { key: "nudge", label: "Promemoria di persistenza" });
     const hostEphemeralContext = renderEphemeralContext(hostText(deps.ephemeralContext));
     if (hostEphemeralContext) {

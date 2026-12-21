@@ -466,11 +466,18 @@ test("context fabric: il focus mostrato non cambia con i follow-up della stessa 
   const next = buildContextFabric({ ...base, userText: "continua, controlla anche la scadenza del refresh", now: 2_000 });
   assert.equal(next.frame.epoch, first.frame.epoch);
   assert.equal(fabricOf(next.systemBlock), fabricOf(first.systemBlock));
-  assert.match(fabricOf(first.systemBlock), /@lane\[working\]: focus="[^"]*oauth, pars/);
+  assert.match(fabricOf(first.systemBlock), /@lane\[working\]: focus="correggi, pars, oauth, /);
   assert.doesNotMatch(fabricOf(next.systemBlock), /scadenza/);
   assert.match(next.compile.retrievalQuery, /scadenza/);
   assert.match(fabricOf(first.systemBlock), /@epoch\[1\]: missione== @obiettivo\[corrente\], owner=/);
   assert.equal(first.systemBlock.match(/Correggi il parser OAuth/g)?.length, 1);
+});
+
+test("context fabric: il focus segue l'ordine del testo e scarta le parole di servizio", () => {
+  const { dir, sessions } = workspace();
+  const result = buildContextFabric({ sessionDir: sessions, frameId: "s1", memoryScopeId: "s1", cwd: dir, selection: "auto",
+    userText: "Because every change before was wrong, clean the scheduler and exactly keep retry; adesso anche questa cache", now: 1_000 });
+  assert.match(result.systemBlock, /@lane\[working\]: focus="wrong, clean, schedul, retry, cache/);
 });
 
 test("context fabric: un vincolo gia' scritto nell'obiettivo non viene ripetuto", () => {
