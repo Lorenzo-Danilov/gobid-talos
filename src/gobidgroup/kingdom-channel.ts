@@ -6,6 +6,7 @@ import { createStatCache } from "./stat-cache.js";
 
 
 const MAX_BOARD = 500;
+const UNREAD_BOARD_FACTOR = 10;
 
 export interface KingdomChannelOptions {
   readonly maxBoard?: number;
@@ -71,6 +72,12 @@ function readCursors(file: string): Record<string, InboxCursor> {
   }
 }
 
+function alreadyRead(message: KingdomMessage, cursors: Readonly<Record<string, InboxCursor>>): boolean {
+  const readBy = (cursor: InboxCursor | undefined): boolean => Boolean(cursor && (message.seq <= cursor.last || cursor.seen?.includes(message.seq)));
+  return message.to !== null ? readBy(cursors[message.to])
+    : Object.entries(cursors).every(([reader, cursor]) => reader === message.from || readBy(cursor));
+}
+
 function endsWithNewline(file: string): boolean {
   let fd: number | undefined;
   try {
@@ -115,13 +122,25 @@ export class PersistentKingdomChannel {
       text,
       ts,
     };
-    if (board.length + 1 > this.maxBoard) {
-      const kept = [...board, m].slice(-this.maxBoard);
+    const kept = this.pruned([...board, m], file);
+    if (kept.length <= board.length) {
       writeFileSync(file, kept.map((x) => JSON.stringify(x)).join("\n") + "\n", "utf8");
     } else {
       appendFileSync(file, (endsWithNewline(file) ? "" : "\n") + JSON.stringify(m) + "\n", "utf8");
     }
     return m;
+  }
+
+  private pruned(board: readonly KingdomMessage[], file: string): readonly KingdomMessage[] {
+    let excess = board.length - this.maxBoard;
+    if (excess <= 0) return board;
+    const cursors = readCursors(file.replace(/\.bus\.jsonl$/, ".cursors.json"));
+    const forced = board.length - this.maxBoard * UNREAD_BOARD_FACTOR;
+    return board.filter((message, index) => {
+      if (excess <= 0 || index === board.length - 1 || index >= forced && !alreadyRead(message, cursors)) return true;
+      excess -= 1;
+      return false;
+    });
   }
 
   inbox(kingdomId: string, me: string, filter?: (message: KingdomMessage) => boolean): KingdomMessage[] {

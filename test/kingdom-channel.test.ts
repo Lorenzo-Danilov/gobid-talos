@@ -132,3 +132,22 @@ test("kingdom-channel: facade sceglie il backend in base a env/sessionDir", () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("kingdom-channel: la potatura tiene i messaggi diretti non letti, entro un tetto", () => {
+  const dir = tmpSession();
+  try {
+    const ch = new PersistentKingdomChannel(dir, { maxBoard: 3 });
+    for (let i = 1; i <= 6; i += 1) ch.post("k1", "a", "b", `m${i}`, i);
+    assert.equal(ch.history("k1").length, 6);
+    assert.equal(ch.inbox("k1", "b").length, 6);
+    ch.post("k1", "a", "b", "m7", 7);
+    assert.deepEqual(ch.history("k1").map((m) => m.text), ["m5", "m6", "m7"]);
+    assert.deepEqual(ch.inbox("k1", "b").map((m) => m.text), ["m7"]);
+    for (let i = 1; i <= 50; i += 1) ch.post("k1", "a", "assente", `x${i}`, i);
+    assert.equal(ch.history("k1").length, 30);
+    ch.post("k1", "a", null, "per tutti", 1);
+    assert.equal(ch.history("k1").at(-1)?.text, "per tutti");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
