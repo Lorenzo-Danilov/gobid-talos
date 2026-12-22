@@ -5,7 +5,12 @@ import type { TuiTheme } from "./branding.js";
 
 export type WorkflowLiveStyle = Pick<TuiTheme, "dim" | "green" | "red" | "yellow" | "accent">;
 
-const MAX_STEPS = 8;
+const MAX_STEPS = 12;
+
+function stepTitle(name: string): string {
+  const text = plainText(name).replace(/[-_]+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 export function elapsedText(ms: number): string {
   const total = Math.max(0, ms) / 1000;
@@ -23,7 +28,7 @@ function visibleSteps(steps: readonly StepRecord[]): { readonly from: number; re
 }
 
 function liveStepRow(step: StepRecord, now: number, style: WorkflowLiveStyle): string {
-  const name = plainText(step.name);
+  const name = stepTitle(step.name);
   switch (step.state) {
     case "succeeded": return `${style.green("✓")} ${style.dim(name)}${step.duration_ms !== undefined ? style.dim("  " + elapsedText(step.duration_ms)) : ""}`;
     case "failed": return `${style.red("✗")} ${name}${style.dim("  " + [step.reason ?? "", step.duration_ms !== undefined ? elapsedText(step.duration_ms) : ""].filter(Boolean).join(" · "))}`;
@@ -38,22 +43,33 @@ function liveStepRow(step: StepRecord, now: number, style: WorkflowLiveStyle): s
   }
 }
 
+function endRow(run: CommandWorkflowRun, elapsed: string, style: WorkflowLiveStyle): string {
+  const done = run.steps.filter(step => step.state === "succeeded").length, total = run.steps.filter(step => step.state !== "skipped").length;
+  if (run.state === "succeeded") return style.green("✓") + " " + style.dim(tr("Completato", "Completed") + " · " + tr("{done}/{total} passi", "{done}/{total} steps", { done, total }) + elapsed);
+  const step = run.steps.find(item => item.state === (run.state === "failed" ? "failed" : "stopped"));
+  const where = step ? " · " + stepTitle(step.name) : "";
+  if (run.state === "failed") return style.red("✗ " + tr("Non riuscito", "Failed")) + where + style.dim((step?.reason ? " · " + plainText(step.reason) : "") + elapsed);
+  return style.yellow("■ " + tr("Fermato", "Stopped")) + style.dim(where + elapsed);
+}
+
 export function workflowLiveRows(run: CommandWorkflowRun, now: number, width: number, style: WorkflowLiveStyle): string[] {
+  const fit = (rows: readonly string[]): string[] => rows.map(row => fitLine(row, Math.max(8, width - 1)));
+  const started = Date.parse(run.started_at), ended = run.ended_at ? Date.parse(run.ended_at) : now;
+  const elapsed = Number.isFinite(started) ? " · " + elapsedText(ended - started) : "";
+  if (run.state !== "running") return fit(["   └ " + endRow(run, elapsed, style)]);
   const done = run.steps.filter(step => step.state !== "pending" && step.state !== "running").length;
-  const started = Date.parse(run.started_at);
-  const elapsed = Number.isFinite(started) ? " · " + elapsedText(now - started) : "";
-  const head = "   ⎿ " + style.dim(tr("{done}/{total} passi", "{done}/{total} steps", { done, total: run.steps.length }) + elapsed);
-  const { from, to } = visibleSteps(run.steps);
-  const rows = [head];
-  if (from > 0) rows.push("     " + style.dim(tr("… {count} passi prima", "… {count} earlier steps", { count: from })));
-  for (const step of run.steps.slice(from, to)) rows.push("     " + liveStepRow(step, now, style));
-  if (to < run.steps.length) rows.push("     " + style.dim(tr("… altri {count} passi", "… {count} more steps", { count: run.steps.length - to })));
-  return rows.map(row => fitLine(row, Math.max(8, width - 1)));
+  const { from, to } = visibleSteps(run.steps), after = run.steps.length - to;
+  return fit([
+    "   └ " + style.dim(tr("{done}/{total} passi", "{done}/{total} steps", { done, total: run.steps.length }) + elapsed),
+    ...(from ? ["     " + style.dim(from === 1 ? tr("… 1 passo prima", "… 1 earlier step") : tr("… {count} passi prima", "… {count} earlier steps", { count: from }))] : []),
+    ...run.steps.slice(from, to).map(step => "     " + liveStepRow(step, now, style)),
+    ...(after ? ["     " + style.dim(after === 1 ? tr("… un altro passo", "… 1 more step") : tr("… altri {count} passi", "… {count} more steps", { count: after }))] : []),
+  ]);
 }
 
 export interface WorkflowLiveTarget {
-  logLength(): number;
-  replaceTail?(lines: readonly string[], count: number): void;
+  setLiveRows?(key: string, index: number, rows: (columns: number) => readonly string[]): void;
+  clearLiveRows?(key: string): void;
 }
 
 export interface WorkflowLiveSource {
@@ -61,28 +77,27 @@ export interface WorkflowLiveSource {
 }
 
 export class WorkflowLiveCard {
-  private shown = 0;
-  private end: number;
   private run: CommandWorkflowRun | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly release: () => void;
   private finished = false;
+  private background = false;
 
   constructor(private readonly options: {
+    readonly key: string;
+    readonly index: number;
     readonly name: string;
     readonly target: WorkflowLiveTarget;
     readonly source: WorkflowLiveSource;
     readonly style: WorkflowLiveStyle;
-    readonly width: () => number;
     readonly now?: () => number;
     readonly tickMs?: number;
   }) {
-    this.end = options.target.logLength();
     this.release = options.source.subscribe(run => {
       if (this.finished || run.workflow !== options.name || this.run && this.run.id !== run.id) return;
       this.run = run;
-      if (run.state !== "running") { this.stop(); return; }
       this.paint();
+      if (run.state !== "running") { if (this.background) this.detach(); return; }
       if (!this.timer && options.tickMs !== 0) {
         this.timer = setInterval(() => this.paint(), options.tickMs ?? 1000);
         this.timer.unref?.();
@@ -90,18 +105,10 @@ export class WorkflowLiveCard {
     });
   }
 
-  get rows(): number { return this.shown; }
-
-  private owned(): boolean {
-    return Boolean(this.options.target.replaceTail) && this.options.target.logLength() === this.end + this.shown;
-  }
-
   private paint(): void {
     if (this.finished || !this.run) return;
-    if (!this.owned()) { this.detach(); return; }
-    const rows = workflowLiveRows(this.run, (this.options.now ?? Date.now)(), this.options.width(), this.options.style);
-    this.options.target.replaceTail!(rows, this.shown);
-    this.shown = rows.length;
+    const { key, index, target, style, now = Date.now } = this.options, run = this.run;
+    target.setLiveRows?.(key, index, columns => workflowLiveRows(run, now(), columns, style));
   }
 
   private detach(): void {
@@ -110,11 +117,20 @@ export class WorkflowLiveCard {
     this.release();
   }
 
+  result(output: string): void {
+    if (this.finished) return;
+    if (!this.run || !startedInBackground(output, this.run.id)) { this.stop(); return; }
+    this.background = true;
+    if (this.run.state !== "running") this.detach();
+  }
+
   stop(): void {
     if (this.finished) return;
-    const owned = this.owned();
     this.detach();
-    if (owned && this.shown) this.options.target.replaceTail!([], this.shown);
-    this.shown = 0;
+    this.options.target.clearLiveRows?.(this.options.key);
   }
+}
+
+function startedInBackground(output: string, id: string): boolean {
+  try { return (JSON.parse(output) as { run_id?: unknown }).run_id === id; } catch { return false; }
 }

@@ -50,6 +50,7 @@ import { AgentSessionsScreen } from "./agent-sessions-screen.js";
 import { AgentDirectoryScreen } from "./agent-directory-screen.js";
 import { SessionNamingNotice } from "./session-naming-notice.js";
 import { backgroundRows, backgroundTaskId } from "./command-transcript.js";
+import { isWorkflowCheck } from "./workflow-tool-presentation.js";
 import { renderCompactionStatus, shimmerText } from "./compaction-status.js";
 import { composeUnderlay } from "./underlay-composite.js";
 import { markSecretPlaceholders } from "./secret-mark.js";
@@ -782,6 +783,8 @@ export class BottomInput {
     this.logIds.length = 0;
     this.conversationColors.clear();
     this.logSeq = 0;
+    this.liveRows.clear();
+    this.liveRowsCache = undefined;
     this.toolRegions.length = 0;
     this.folds.length = 0;
     this.renderedEntries = [];
@@ -1106,6 +1109,35 @@ export class BottomInput {
       muted(" └  ") + last + button];
   }
 
+  private readonly liveRows = new Map<number, { readonly key: string; readonly rows: (columns: number) => readonly string[] }>();
+  private liveRowsVersion = 0;
+  private liveRowsCache: { readonly source: readonly ScrollbackLine[]; readonly version: number; readonly columns: number; readonly entries: readonly ScrollbackLine[] } | undefined;
+  setLiveRows(key: string, index: number, rows: (columns: number) => readonly string[]): void {
+    const anchor = [...this.liveRows].find(([, item]) => item.key === key)?.[0] ?? this.logIds[index];
+    if (anchor === undefined) return;
+    this.liveRows.set(anchor, { key, rows });
+    this.liveRowsVersion++;
+    if (this.active) this.queueScrollRender(BACKGROUND_FRAME_MS);
+  }
+  clearLiveRows(key: string): void {
+    for (const [anchor, item] of this.liveRows) if (item.key === key) this.liveRows.delete(anchor);
+    this.liveRowsVersion++;
+    if (this.active) this.queueScrollRender(BACKGROUND_FRAME_MS);
+  }
+  private entriesWithLiveRows(columns: number): readonly ScrollbackLine[] {
+    const source = this.renderedEntries, version = this.liveRowsVersion, cached = this.liveRowsCache;
+    if (!this.liveRows.size) return source;
+    if (cached && cached.source === source && cached.version === version && cached.columns === columns) return cached.entries;
+    let sequence = 0;
+    const entries = source.flatMap((entry, index) => {
+      const live = source[index + 1]?.id === entry.id ? undefined : this.liveRows.get(entry.id);
+      if (!live || this.nativeScroll && this.nativeOutput.isCommitted(entry.id)) return [entry];
+      return [entry, ...live.rows(columns).map(text => ({ id: -900000 - sequence++, text }))];
+    });
+    this.liveRowsCache = { source, version, columns, entries };
+    return entries;
+  }
+
   private readonly commandBackgrounds = new Map<string, { anchor: number; command: string; expanded: boolean; output: LiveCommandOutput }>();
   registerCommandBackground(callId: string, end: number, command: string): void {
     const anchor = this.logIds[end - 1];
@@ -1148,7 +1180,8 @@ export class BottomInput {
 
   private commandActionEntries(columns = this.displayCols()): readonly ScrollbackLine[] {
     const tasks = [...this.h.foregroundProcesses?.() ?? []];
-    if (!tasks.length || !this.commandBackgrounds.size) return this.renderedEntries;
+    const entries = this.entriesWithLiveRows(columns);
+    if (!tasks.length || !this.commandBackgrounds.size) return entries;
     const actions = new Map<number, readonly string[]>();
     const button = (target: string, label: string) => "\x1b]8;;" + target + "\x1b\\" + label + "\x1b]8;;\x1b\\";
     for (const [callId, entry] of this.commandBackgrounds) {
@@ -1169,8 +1202,8 @@ export class BottomInput {
       actions.set(entry.anchor, [...rows, ...live, ...wrapStyledLine(" " + muted("└  " + time) + details + muted(" · ") + background + muted(" · " + escape), Math.max(1, columns - 1))]);
     }
     let sequence = 0;
-    return this.renderedEntries.flatMap((entry, index) => {
-      const rows = this.renderedEntries[index + 1]?.id === entry.id ? undefined : actions.get(entry.id);
+    return entries.flatMap((entry, index) => {
+      const rows = entries[index + 1]?.id === entry.id ? undefined : actions.get(entry.id);
       return rows ? [entry, ...rows.map(text => ({ id: -200000 - sequence++, text }))] : [entry];
     });
   }
@@ -1377,7 +1410,7 @@ export class BottomInput {
       while (index <= end && !plainText(this.log[index] ?? "").trim()) index++;
       if (index <= end) { headers.set(index, region.callId); seen.add(region.callId); }
     }
-    const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && (isComputerTool(entry.tool ?? "") || [
+    const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && (isComputerTool(entry.tool ?? "") || isWorkflowCheck(entry.tool, entry.input) || [
       "resolve", "bash", "run_program", "execute", "read_file", "list_dir", "grep", "glob",
       "recall", "tool_search", "skill_search", "web_fetch", "model_complete",
     ].includes(entry.tool ?? "")));
