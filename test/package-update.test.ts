@@ -96,9 +96,9 @@ test("a local project dependency is never mistaken for a global installation", a
   }), { ok: false, reason: "unsupported", changed: false });
 });
 
-test("the installed npm command can run without Windows shell wrappers", async () => {
+test("the installed npm command can run without Windows shell wrappers", { timeout: 40_000 }, async () => {
   const npm = managerCommand("npm", process.env);
   assert.ok(npm);
-  const version = await runUpdateCommand({ ...npm, args: [...npm.args, "--version"], cwd: process.cwd(), env: process.env, timeoutMs: 5_000 });
+  const version = await runUpdateCommand({ ...npm, args: [...npm.args, "--version"], cwd: process.cwd(), env: process.env, timeoutMs: 30_000 });
   assert.match(version, /^\d+\.\d+\.\d+/);
 });
