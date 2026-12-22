@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { isWorkflowCheck, workflowToolArg } from "./workflow-tool-presentation.js";
 import { commandPurposes } from "./command-purpose.js";
 import { computerAction, isComputerTool } from "./computer-presentation.js";
 import { fitLine, oneLine, plainText, terminalWidth } from "./terminal-text.js";
@@ -67,6 +68,7 @@ function activitySubject(item: ActivityItem): string {
   if (kind === "command" && typeof purpose === "string" && purpose.trim()) return oneLine(plainText(purpose)).trim();
   if (kind === "computer") return plainText(fitLine(computerAction({ name: innerTool(item), input: args }), 40));
   if (kind === "command" && typeof command === "string") return plainText(fitLine(commandPurposes(command)[0] ?? "", 48));
+  if (isWorkflowCheck(innerTool(item), args)) return "Workflow: " + workflowToolArg(args);
   const name = (kind === "read" || kind === "edit") && typeof path === "string" ? baseName(path) : "";
   return oneLine(plainText(name)).slice(0, 32);
 }

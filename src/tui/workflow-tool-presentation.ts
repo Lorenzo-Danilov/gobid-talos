@@ -30,6 +30,10 @@ function secondsLabel(total: number): string {
   return total < 60 ? `${total.toFixed(1).replace(".", getLanguage() === "en" ? "." : ",")} s` : `${Math.floor(total / 60)} min ${Math.round(total % 60)} s`;
 }
 
+export function isWorkflowCheck(tool: string | undefined, input: Input | undefined): boolean {
+  return tool === "workflow" && ["runs", "list", "show"].includes(String(input?.["action"]));
+}
+
 export function workflowToolArg(input: Input): string {
   const name = nameOf(input), steps = stepCount(input);
   const count = steps ? tr("{count} passi", "{count} steps", { count: steps }) : "";
@@ -41,7 +45,7 @@ export function workflowToolArg(input: Input): string {
     case "delete": return tr("elimina {name}", "delete {name}", { name });
     case "run": return joinDotted([tr("avvia {name}", "start {name}", { name }), inputsText(input), input["background"] === false ? tr("attende la fine", "waits for the end") : ""]);
     case "resume": return tr("riprende {id}", "resume {id}", { id: clipWorkflowText(input["run_id"], 8) });
-    case "runs": return name ? tr("esiti di {name}", "results of {name}", { name }) : input["run_id"] ? tr("esecuzione {id}", "run {id}", { id: clipWorkflowText(input["run_id"], 8) }) : tr("esecuzioni recenti", "recent runs");
+    case "runs": return name ? tr("esiti di {name}", "results of {name}", { name }) : input["run_id"] ? tr("controlla l'avanzamento", "check progress") : tr("esecuzioni recenti", "recent runs");
     case "stop": return tr("ferma {id}", "stop {id}", { id: clipWorkflowText(input["run_id"], 8) });
     default: return name;
   }
@@ -72,7 +76,7 @@ export function workflowToolSummary(input: Input, output: string): string | null
   if (input["action"] === "run") {
     try {
       const started = JSON.parse(text) as Input;
-      if (typeof started["run_id"] === "string") return joinDotted([tr("Avviato in background", "Started in background"), typeof started["steps"] === "number" ? tr("{count} passi", "{count} steps", { count: started["steps"] }) : "", tr("esito in arrivo", "result on the way")]);
+      if (typeof started["run_id"] === "string") return joinDotted([tr("Avviato in background", "Started in background"), typeof started["steps"] === "number" ? tr("{count} passi", "{count} steps", { count: started["steps"] }) : ""]);
     } catch { }
   }
   if (input["action"] === "list") {

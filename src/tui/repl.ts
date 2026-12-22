@@ -318,6 +318,8 @@ export interface InputControl {
   clearBackgroundRead?(callId: string): void;
   registerCommandBackground?(callId: string, end: number, command: string): void;
   appendCommandOutput?(callId: string, chunk: string): void;
+  setLiveRows?(key: string, index: number, rows: (columns: number) => readonly string[]): void;
+  clearLiveRows?(key: string): void;
   clearCommandBackground?(callId: string): void;
   markResponseStarted?(): void;
   cyclePermissionMode?(): void;
@@ -2009,7 +2011,7 @@ async function runTeamReviewer(
 
 export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
-  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput">>;
+  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows">>;
 
 export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: string, env: NodeJS.ProcessEnv,
   ctl: TranscriptControl, plan?: { sdir: string; sid: string }, replay = false, extensionOwner?: (name: string) => string | undefined, memoryDir?: string) {
@@ -2306,7 +2308,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         toolCards.set(event.call.id, { index, end: ctl.logLength(), header, ...(painted ? { painted } : {}) });
         if (!replay && event.call.name === "workflow" && event.call.input["action"] === "run" && typeof event.call.input["name"] === "string") {
           workflowCards.get(event.call.id)?.stop();
-          workflowCards.set(event.call.id, new WorkflowLiveCard({ name: event.call.input["name"], target: ctl, source: commandWorkflowJobs, style: theme, width: terminalColumns }));
+          workflowCards.set(event.call.id, new WorkflowLiveCard({ key: event.call.id, index, name: event.call.input["name"], target: ctl, source: commandWorkflowJobs, style: theme }));
         }
         if (event.call.name === "ask_user") startDot(ctl.logLength() - 1, event.call.name, tail);
         break;
@@ -2327,7 +2329,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         rememberComputerTargets(event.result.output);
         calls.delete(event.result.callId);
         preContent.delete(event.result.callId);
-        workflowCards.get(event.result.callId)?.stop();
+        workflowCards.get(event.result.callId)?.result(event.result.isError ? "" : event.result.output);
         workflowCards.delete(event.result.callId);
         const toolCard = toolCards.get(event.result.callId);
         toolCards.delete(event.result.callId);
@@ -2710,7 +2712,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       }
     }
   };
-  return Object.assign(sink, { close: () => { clearPreview(); reasoning.finish(); for (const [id, call] of calls) if (call.name === "bash_output") ctl.clearBackgroundRead?.(id); for (const id of commandCards.keys()) ctl.clearCommandBackground?.(id); }, preview: (): string => {
+  return Object.assign(sink, { close: () => { clearPreview(); reasoning.finish(); for (const card of workflowCards.values()) card.stop(); workflowCards.clear(); for (const [id, call] of calls) if (call.name === "bash_output") ctl.clearBackgroundRead?.(id); for (const id of commandCards.keys()) ctl.clearCommandBackground?.(id); }, preview: (): string => {
     reasoning.flush();
     const text = stripToolMarkup(textBuffer).trimEnd();
     return text ? renderAssistantSegment(text, theme, terminalColumns(), { cwd, env },

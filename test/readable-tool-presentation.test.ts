@@ -98,7 +98,7 @@ test("le righe del workflow dicono cosa succede invece di mostrare il JSON", asy
   const ok = { ...failed, state: "succeeded" as const, result: "succeeded · PRONTO", steps: failed.steps.map(step => ({ ...step, state: "succeeded" as const })) };
   assert.equal(readableToolSummary(wrapped, formatRun(ok)), "✓ riuscito · 3/3 passi · 13,0 s · PRONTO");
   assert.doesNotMatch(readableToolSummary(wrapped, formatRun(ok))!, /b2c7224e/);
-  assert.equal(readableToolSummary(wrapped, JSON.stringify({ run_id: "r", name: "x", steps: 3 })), "Avviato in background · 3 passi · esito in arrivo");
+  assert.equal(readableToolSummary(wrapped, JSON.stringify({ run_id: "r", name: "x", steps: 3 })), "Avviato in background · 3 passi");
   setLanguage("en");
   assert.equal(readableToolSummary(wrapped, formatRun(failed)), "✗ failed at test · 2/3 steps · 13.0 s · DA SISTEMARE");
 });
