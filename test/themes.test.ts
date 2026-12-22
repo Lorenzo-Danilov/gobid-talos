@@ -64,12 +64,12 @@ test("ansiFor: stringa vuota -> default terminale (nessun codice)", () => {
   assert.equal(ansiFor(GOBIDGROUP_DARK, ""), "");
 });
 
-test("tokenAnsi: tema Dark nero puro con accento lime e prompt chiaro, inverso di White", () => {
+test("tokenAnsi: tema Dark grigio scuro neutro con accento lime e testo chiaro", () => {
   assert.equal(tokenAnsi(GOBIDGROUP_DARK, "accent"), ansiFor(GOBIDGROUP_DARK, "#d3e65d"));
   assert.equal(tokenAnsi(GOBIDGROUP_DARK, "borderAccent"), tokenAnsi(GOBIDGROUP_DARK, "accent"));
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "background", true), ansiFor(GOBIDGROUP_DARK, "#000000", true));
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "userMessageBg", true), ansiFor(GOBIDGROUP_DARK, "#131416", true));
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "userMessageText"), ansiFor(GOBIDGROUP_DARK, "#eeeff1"));
+  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "background", true), ansiFor(GOBIDGROUP_DARK, "#181818", true));
+  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "userMessageBg", true), ansiFor(GOBIDGROUP_DARK, "#2a2a2a", true));
+  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "userMessageText"), ansiFor(GOBIDGROUP_DARK, "#e8e8e8"));
 });
 
 test("gobidgroup-lime: accento lime del marchio, dei token GobidGroup", () => {

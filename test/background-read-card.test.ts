@@ -13,7 +13,7 @@ test("background read preview identifies the process, limits output to four rows
   for (const width of [24, 80]) {
     const rows = backgroundReadCard(task, width, 18000);
     const text = plainText(rows.join("\n"));
-    assert.match(text, /shl-test/);
+    assert.match(text, /python probe\.py/); assert.doesNotMatch(text, /shl-test/);
     assert.doesNotMatch(text, /discard-one|discard-two/);
     assert.doesNotMatch(text, new RegExp(secret));
     assert.equal(rows.filter(row => plainText(row).startsWith("   │ ")).length, 4);

@@ -8,6 +8,7 @@ import { listVibeModes, parseVibeMode, type VibeModeSelection } from "./vibe-mod
 import { defaultMemoryDir, defaultSessionDir, homeDirFromEnv, talosConfigDir } from "./env-paths.js";
 import { EXECUTION_GUIDANCE } from "./execution-guidance.js";
 import { fusionFromEnv, parseFusion, type FusionConfig } from "./fusion.js";
+import { parseUserGuide, userGuideFromEnv, type UserGuideConfig } from "./user-guide.js";
 import { mergePlainSettings, type SettingsSources, type SettingsSource } from "./settings-view.js";
 import { isRecord } from "./values.js";
 import { insideStrict } from "./path-inside.js";
@@ -182,6 +183,7 @@ export interface TalosUiConfig {
 export interface PiConfig {
   readonly settingsSources?: SettingsSources;
   readonly fusion?: FusionConfig | null;
+  readonly userGuide?: UserGuideConfig;
   readonly cwd: string;
   readonly model: string;
   readonly maxTokens: number;
@@ -228,6 +230,7 @@ export const DEFAULT_UI: TalosUiConfig = {
 
 interface ConfigPatch {
   readonly fusion?: FusionConfig | null;
+  readonly userGuide?: UserGuideConfig;
   readonly model?: string;
   readonly maxTokens?: number;
   readonly sessionDir?: string;
@@ -248,6 +251,7 @@ interface ConfigPatch {
 interface ConfigAccumulator {
   readonly settingsSources?: SettingsSources;
   readonly fusion?: FusionConfig | null;
+  readonly userGuide?: UserGuideConfig;
   readonly model: string;
   readonly maxTokens: number;
   readonly sessionDir: string;
@@ -402,6 +406,7 @@ function parseConfigFile(path: string): ConfigPatch {
   return {
     model: nonEmptyString(raw["model"]),
     fusion: parseFusion(raw["fusion"]),
+    userGuide: parseUserGuide(raw["user-guide"]),
     maxTokens: parsePositiveInt(raw["maxTokens"]),
     sessionDir: nonEmptyString(raw["sessionDir"]),
     contextFiles: csv(raw["contextFiles"]),
@@ -493,6 +498,7 @@ function mergeConfig(base: ConfigAccumulator, patch: ConfigPatch): ConfigAccumul
   return {
     ...base,
     fusion: patch.fusion !== undefined ? patch.fusion : base.fusion,
+    userGuide: patch.userGuide ?? base.userGuide,
     model: patch.model ?? base.model,
     maxTokens: patch.maxTokens ?? base.maxTokens,
     sessionDir: patch.sessionDir ?? base.sessionDir,
@@ -563,6 +569,7 @@ export function buildConfig(opts: {
   const withEnv = mergeConfig(withFiles, envPatch(opts.env));
   const finalConfig = mergeConfig(withEnv, { model: opts.model });
   const projectCtx = loadProjectContext(cwd, finalConfig.contextFiles, opts.env);
+  const userGuide = userGuideFromEnv(opts.env, finalConfig.userGuide);
   const system = [
     TALOS_SYSTEM,
     projectCtx.text ? `[PROJECT_INSTRUCTIONS]\n${projectCtx.text}\n[/PROJECT_INSTRUCTIONS]` : "",
@@ -573,6 +580,7 @@ export function buildConfig(opts: {
     settingsSources: { ...finalConfig.settingsSources, ...(opts.model ? { flag: mergePlainSettings(finalConfig.settingsSources?.flag ?? {}, { model: opts.model }) } : {}) },
     model: finalConfig.model,
     fusion: finalConfig.fusion,
+    ...(userGuide ? { userGuide } : {}),
     maxTokens: finalConfig.maxTokens,
     system,
     contextSources:{memoryFiles:projectCtx.files,agents:[]},

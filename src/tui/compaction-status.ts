@@ -11,14 +11,16 @@ function elapsedLabel(seconds: number): string {
   return `${Math.floor(safe / 60)}m ${safe % 60}s`;
 }
 
-export function shimmerText(text: string, frame: number): string {
+export type GlowPaint = (light: number, text: string) => string;
+
+export function shimmerText(text: string, frame: number, paint: GlowPaint = frostPaint): string {
   const chars = Array.from(plainText(text));
   const travel = chars.length + 10;
   const head = ((frame % travel) + travel) % travel - 5;
   return chars.map((char, index) => {
     const distance = Math.abs(index - head);
     const light = distance < 0.75 ? 1 : distance < 1.75 ? 0.82 : distance < 3.25 ? 0.55 : 0.24;
-    return frostPaint(light, char);
+    return paint(light, char);
   }).join("");
 }
 
@@ -45,12 +47,14 @@ export function renderCompactionStatus(input: {
   readonly columns: number;
   readonly style?: (text: string) => string;
   readonly reason?: CompactionReason;
+  readonly glow?: GlowPaint;
 }): readonly string[] {
   const width = Math.max(1, input.columns - 1);
   const style = input.style ?? identity;
   const copy = compactionCopy(input.reason);
-  const title = shimmerText(copy.title, input.frame);
-  const left = `  ${style("╭─")} ${frostPaint(0.72, "✦")} ${title}`;
+  const glow = input.glow ?? frostPaint;
+  const title = shimmerText(copy.title, input.frame, glow);
+  const left = `  ${style("╭─")} ${glow(0.72, "✦")} ${title}`;
   const elapsed = style(elapsedLabel(input.elapsedSeconds));
   const gap = Math.max(2, width - terminalWidth(left) - terminalWidth(elapsed));
   const headline = terminalWidth(left) + 2 + terminalWidth(elapsed) <= width
@@ -59,7 +63,7 @@ export function renderCompactionStatus(input: {
 
   return [
     fitLine(headline, width),
-    fitLine(`  ${style("│")}  ${frostPaint(0.58, copy.detail)}`, width),
+    fitLine(`  ${style("│")}  ${glow(0.58, copy.detail)}`, width),
     fitLine(`  ${style("╰─")} ${style(tr("Esc interrompe", "Esc to interrupt"))}`, width),
   ];
 }

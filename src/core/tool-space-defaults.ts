@@ -64,6 +64,8 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   computer_batch: { desktop: 1, scrittura: 0.5, automazione: 0.5 },
   computer_control: { desktop: 1, scrittura: 0.4, automazione: 0.6 },
   computer_wait: { desktop: 1, automazione: 0.5 },
+  computer_window_place: { desktop: 1, scrittura: 0.4, automazione: 0.5 },
+  computer_volume: { desktop: 1, media: 0.4, scrittura: 0.3 },
   gobidgroup_plan: { piano: 1, scrittura: 0.4, utente: 0.2 },
   gobidgroup_mark: { piano: 1, scrittura: 0.5 },
   gobidgroup_status: { piano: 1, lettura: 0.6 },

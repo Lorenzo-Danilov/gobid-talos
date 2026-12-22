@@ -61,6 +61,7 @@ import type { ToolRegistry } from "../tools/registry.js";
 import type { Session } from "./session.js";
 import { compactToolSystem, type PiConfig } from "./config.js";
 import { contextWindowFor, IMAGE_TOKEN_ESTIMATE } from "./compaction.js";
+import { withUserGuide } from "./user-guide.js";
 import { RoomMemory, formatRoomRecord } from "../gobidgroup/room-memory.js";
 import { type ContextPackStats, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
 import { applyMediaEviction, applyToolResultDemotion, mediaBudgetPolicy, planMediaEviction, planToolResultDemotion, slimMessageForSession, toolIndexPolicy, EMPTY_PLAN } from "./tool-result-index.js";
@@ -214,6 +215,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
     if (prepared && !checked) await beforeExpand(prepared.skill ? "skill" : "command");
     if (prepared) { userInput = prepared.input; if (prepared.skill) deps = { ...deps, skill: { ...prepared.skill, originalPrompt } }; if (prepared.mcpPrompt) deps = { ...deps, mcpPrompt: prepared.mcpPrompt }; }
   }
+  if (deps.config.userGuide?.enabled && !deps.kingdom) deps = { ...deps, config: withUserGuide(deps.config) };
   if (deps.config.fusion && !deps.kingdom && !deps.skill && !deps.runtimeEventOnly) {
     const { runFusionTurn } = await import("../fusion/run.js");
     return runFusionTurn(deps, userInput, sink, signal, runTurn);
@@ -1503,6 +1505,7 @@ async function runAgentLoop(
       return;
     }
 
+    deps.stepPolicy?.onToolCalls?.({ step: turn, tools: toolCalls.map(call => effectiveToolName(call.name, call.input)) });
     const afterQuestion = callsAfterQuestion(toolCalls, call => effectiveToolName(call.name, call.input));
     for await (const { call, result } of scheduleToolCalls(toolCalls, {
       concurrency: toolConcurrency(env),

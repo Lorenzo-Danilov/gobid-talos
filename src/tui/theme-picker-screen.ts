@@ -165,7 +165,7 @@ export class ThemePickerScreen implements TerminalScreen {
     const spec = entry?.spec;
     if (!spec || !entry) return Array.from({ length: H }, () => "");
     const tone = themeTone(spec), colors = themeColors(spec), { background, text, accent } = colors;
-    const muted = tone("muted"), panel = colors.panel, focusBg = mixRgb(background, accent, colors.light ? 0.16 : 0.2);
+    const muted = tone("muted"), panel = colors.panel, focusBg = mixRgb(background, colors.tint, colors.light ? 0.16 : 0.2);
     const line = (spans: readonly Span[], fill: Rgb = background, size = W): string => paintSpans(spans, size, fill, text);
     this.regions = [];
     const current = this.options.entries.find(item => item.key === this.options.current);

@@ -8,16 +8,19 @@ import type { Session } from "../core/session.js";
 import { parseShellMessage } from "../core/user-shell.js";
 import type { ImagePart, Message, ToolCallPart, ToolResultPart } from "../core/types.js";
 import { renderAssistantSegment, renderUserMessage, type TuiTheme } from "./branding.js";
-import { commandOutput, commandPreview, commandResultState, commandSource } from "./command-transcript.js";
+import { backgroundTaskId, commandOutput, commandPreview, commandResultState, commandSource } from "./command-transcript.js";
+import { processCallTitle, rememberProcess } from "./process-title.js";
+import { rememberComputerTargets } from "./computer-presentation.js";
+import { processRow } from "./process-row.js";
 import { tr } from "./i18n.js";
 import { discoveryNotice } from "./discovery-notice.js";
 import { discoveryCorrection } from "./tool-activity.js";
-import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput, backgroundOutputId } from "./live-output.js";
+import { userQuestionOutput, livePreview, liveResultSummary, isRunningBackgroundOutput, backgroundOutputId } from "./live-output.js";
 import { mcpName, mcpOutput, mcpPreview } from "./mcp-transcript.js";
 import { loadedSkill, skillPreview } from "./skill-transcript.js";
 import { fitLine, terminalWidth } from "./terminal-text.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
-import { readableToolSummary } from "./readable-tool-presentation.js";
+import { readableFailure, readableToolSummary } from "./readable-tool-presentation.js";
 import { userAnswerHref, userAnswerRows, userAnswerText } from "./user-answer-card.js";
 import { peerMessageCard, peerMessageFromText } from "./peer-message-card.js";
 
@@ -27,6 +30,7 @@ export function sessionConversation(session: Session): readonly Message[] {
 
 export function replaySession(session: Session, control: {
   write(text: string): void;
+  quietDiscovery?(): boolean;
   writeConversation?(text: string): void;
   isReplayConversation?(renderer: (columns: number) => string): boolean;
   refreshReplayConversation?(renderer: (columns: number) => string): void;
@@ -37,7 +41,7 @@ export function replaySession(session: Session, control: {
   if (control.replayConversation) control.replayConversation(modReplayRenderer(session, control, theme, (width, decorate) => {
     const regions: { start: number; end: number; callId: string }[] = [];
     const folds: {start:number;end:number;summary:string;key:string}[] = [];
-    const text = resumeReplay(session, theme, width, (start, end, callId) => regions.push({ start, end, callId }), decorate, control.setReplayFolds ? fold => folds.push(fold) : undefined);
+    const text = resumeReplay(session, theme, width, (start, end, callId) => regions.push({ start, end, callId }), decorate, control.setReplayFolds ? fold => folds.push(fold) : undefined, control.quietDiscovery?.());
     control.setReplayToolRegions?.(regions);
     control.setReplayFolds?.(folds);
     return text;
@@ -51,6 +55,7 @@ function attachmentLabel(part: ImagePart): string {
 }
 
 function genericToolHeader(call: ToolCallPart, theme: TuiTheme, columns: number): string {
+  processCallTitle(call, "replay");
   const label = toolLabel(call.name);
   const arg = livePreview(toolArg(call), columns - terminalWidth(label) - 9);
   return fitLine(" " + theme.accent("▸ ") + theme.bold(theme.silver(label)) + " " + theme.dim(arg), Math.max(1, columns - 1));
@@ -69,7 +74,7 @@ export function visibleUserText(text: string): string {
   return text.slice(marker.index + marker[0].length).trim();
 }
 
-export function resumeReplay(session: Session, theme: TuiTheme, columns: number, region?: (start: number, end: number, callId: string) => void, decorate?: ReplayDecorator, fold?: (region:{start:number;end:number;summary:string;key:string})=>void): string {
+export function resumeReplay(session: Session, theme: TuiTheme, columns: number, region?: (start: number, end: number, callId: string) => void, decorate?: ReplayDecorator, fold?: (region:{start:number;end:number;summary:string;key:string})=>void, quietDiscovery = false): string {
   const archives = activityArchives(session);
   const messages: readonly Message[] = session.nodeChain().flatMap(node => [node.message,
     ...archives.filter(archive => archive.afterNodeId === node.id).map(archive => ({ role: "assistant" as const,
@@ -97,7 +102,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
     const messageId = identities.get(message) ?? `archive-${synthetic++}`;
     const thinking = visibleReasoning(message);
     if(thinking.trim()){
-      const start=lineCount,rows=reasoningRows(thinking,theme,columns),summary=theme.dim(reasoningTitle(thinking,columns));
+      const start=lineCount,rows=reasoningRows(thinking,theme,columns),summary=reasoningTitle(theme,columns);
       out.push("\n"+(fold?rows.join("\n"):[summary,...rows.slice(0,2)].join("\n"))+"\n");
       fold?.({start,end:lineCount,summary,key:"reasoning:"+messageId});
     }
@@ -153,6 +158,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
         const result = results.get(part.id);
         if (part.name === "resolve") {
           const failed = Boolean(result?.isError) && !discoveryCorrection(result?.output ?? "");
+          if (quietDiscovery && !failed) continue;
           out.push(drawTool("ToolUse", part, result, "\n" + discoveryNotice(part, columns, failed ? theme.red : theme.dim, failed ? "failed" : "read") + "\n"));
           continue;
         }
@@ -169,20 +175,23 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
       if (part.type === "tool_result") {
         const resultStart = lineCount;
         const call = calls.get(part.callId);
+        const launched = backgroundTaskId(part.output);
+        if (call && launched) rememberProcess(launched, call, "replay");
+        rememberComputerTargets(part.output);
         const pollId=call?backgroundOutputId(call):undefined;
-        if (pollId!==undefined) {
+        if (call && pollId!==undefined) {
           if(!part.isError&&isRunningBackgroundOutput(part.output))continue;
           const id = pollId;
           const snapshot = JSON.stringify([part.isError ?? false, part.output, part.media]);
           if (backgroundPolls.get(id) === snapshot) continue;
           backgroundPolls.set(id, snapshot);
-          out.push("\n" + fitLine(" " + (part.isError ? theme.red("× ") : theme.muted("◇ "))
-            + theme.muted(toolLabel("bash_output")), Math.max(1, columns - 1)) + "\n");
         }
         if (call?.name === "gobidgroup_mark" || call?.name === "resolve") continue;
         const resultBlocks: string[] = [];
         const skill = call && loadedSkill(call);
-        if (skill) {
+        if (call && pollId !== undefined) {
+          resultBlocks.push("\n" + processRow(call, part, theme, columns, "replay") + "\n");
+        } else if (skill) {
           if (part.isError) resultBlocks.push(commandOutput(part.output, theme, columns, true).join("\n") + "\n");
         } else if (call && mcpName(call.name)) {
           resultBlocks.push(mcpOutput(part.output, part.isError, theme, columns).join("\n") + "\n");
@@ -192,7 +201,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
           const answer = userAnswerText(call, part)!;
           resultBlocks.push(userAnswerRows(answer, userAnswerHref(part.callId, call.input["question"], answer), columns, theme).join("\n") + "\n");
         } else {
-          const summary = pollId!==undefined ? backgroundResultSummary(part.output, columns) : liveResultSummary(userQuestionOutput(call, part), call?.name === "resolve" ? tr("Strumenti pronti", "Tools ready") : part.isError ? null : readableToolSummary(call, part.output), columns);
+          const summary = liveResultSummary(userQuestionOutput(call, part), call?.name === "resolve" ? tr("Strumenti pronti", "Tools ready") : part.isError ? readableFailure(call, part.output) : readableToolSummary(call, part.output), columns);
           resultBlocks.push(fitLine(theme.dark(" └ ") + (part.isError ? theme.red("× ") : "")
             + (part.isError ? theme.red(summary) : theme.dim(summary)), Math.max(1, columns - 1)) + "\n");
         }

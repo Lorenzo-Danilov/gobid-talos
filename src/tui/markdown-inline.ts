@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { TuiTheme } from "./branding.js";
 import { plainText, terminalWidth } from "./terminal-text.js";
+import { themeChat } from "./chat-accents.js";
 import { FILE_TOKEN, isFileReference } from "./file-references.js";
 
 interface Span { text: string; reading?: "term" | "percentage"; bold?: boolean; italic?: boolean; code?: boolean; strike?: boolean; href?: string; file?: string }
@@ -74,7 +75,7 @@ function readingSpans(parts: readonly Span[]): Span[] {
 function paintSpan(span: Span, text: string, theme: TuiTheme, textStyle: (s: string) => string): string {
   let out = span.href ? (theme.markdownLink ?? theme.accent)(text)
     : span.file ? (theme.fileReference ? theme.fileReference(text, span.file) : (theme.markdownCode ?? theme.accent)(text))
-    : span.code ? (theme.markdownCode ?? theme.accent)(text)
+    : span.code ? (themeChat(theme)?.inlineCode ?? theme.markdownCode ?? theme.accent)(text)
     : span.reading === "term" ? textStyle((theme.markdownTerm ?? theme.accent)(text))
     : span.reading === "percentage" ? textStyle((theme.markdownPercent ?? theme.accent)(text)) : textStyle(text);
   if (span.bold) out = theme.bold(out);

@@ -69,14 +69,14 @@ test("pending preview: indented text follows the actual delivery mode, with no t
   queue.add("prima dopo la risposta");
   const during = queue.add("seconda durante\ncon img #1\x1b[2J", "during-turn");
   const lines = queuePreview(queue, 100);
-  assert.match(lines[0]!, /• Messaggi da inviare alla prossima chiamata tool · 2/);
-  assert.match(plainText(lines[1]!), /^    ↳ seconda durante con img #1$/);
-  assert.equal(plainText(lines.at(-1)!), "    Shift+← modifica ultimo · Tab / Alt+Q coda", "shortcuts align with the queued text");
+  assert.match(plainText(lines[0]!), /•  Messaggi in coda · 2$/);
+  assert.match(plainText(lines[1]!), /^ │  1  seconda durante con img #1 +al prossimo passo$/);
+  assert.equal(plainText(lines.at(-1)!), " └  Shift+← modifica ultimo · Tab / Alt+Q gestisci", "shortcuts align with the queued text");
   queue.paused = true;
   assert.match(queuePreview(queue, 100, undefined, true).join(" "), /pausa.*Invio riprende/);
-  assert.equal(plainText(queuePreview(queue, 100, undefined, true).at(-1)!), "    Shift+← modifica ultimo · Tab / Alt+Q coda · Invio riprende");
+  assert.equal(plainText(queuePreview(queue, 100, undefined, true).at(-1)!), " └  Invio riprende · Shift+← modifica ultimo · Tab / Alt+Q gestisci");
   queue.sendNow(during.id);
-  assert.match(queuePreview(queue, 100)[0]!, /da inviare subito/);
+  assert.match(plainText(queuePreview(queue, 100)[1]!), /appena possibile$/);
   assert.doesNotMatch(queuePreview(queue, 100)[0]!, /pausa/);
   for (const width of [16, 24, 48, 80, 120]) {
     const rows = queuePreview(queue, width);

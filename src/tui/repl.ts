@@ -2,7 +2,7 @@ import { requestVaultSecret } from "./vault-request.js";
 import { plainAnswer, type AskRequest } from "../core/user-input.js";
 import { runtimeFailure } from "./runtime-failure-card.js";
 import { authenticationRecovery, authRecoveryOptions, authRecoveryNotice, type AuthRecovery, type AuthRecoveryAction } from "./auth-recovery.js";
-import {ReasoningTranscript} from "./reasoning-transcript.js";
+import {ReasoningTranscript,keepsReasoningOpen} from "./reasoning-transcript.js";
 import {GenerationProgressTracker,type GenerationProgress} from "./generation-progress.js";
 import {subscribeModUiInvalidation} from "../plugins/mod-above-prompt.js";
 import {configureModReplay} from "./mod-session-replay.js";
@@ -58,6 +58,10 @@ import { ActivityScreen, activityRows } from "./activity-screen.js";
 import { SessionSidebarSource } from "./session-sidebar-source.js";
 import { ProcessScreen } from "./process-screen.js";
 import { BackgroundCompletionCards, backgroundNoticeText } from "./background-notice.js";
+import { rememberProcess } from "./process-title.js";
+import { rememberComputerTargets } from "./computer-presentation.js";
+import { processRow } from "./process-row.js";
+import { followTheme } from "./theme-recolor.js";
 import { composeFeedbackDraft } from "./feedback-draft.js";
 import { expandFileMentions, expandFileMentionsWith } from "./file-mentions.js";
 import { loadModelPreferences, saveModelPreferences, withFavoriteToggled, withRecentModel, type ModelPreferences } from "../core/model-preferences.js";
@@ -85,6 +89,8 @@ import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromp
 import { writeCollapsibleOutput } from "./collapsible-command.js";
 import type { AgentEvent, CompactionReason, ContentPart, Provider, SpawnAgentSpec, SpawnKingdomOptions, ToolCallPart, Usage } from "../core/types.js";
 import { renderDiffParts, type RenderedDiff } from "./diff.js";
+import { codePieces, diffLanguage, paintCode } from "./diff-code.js";
+import { fileLabel } from "./file-label.js";
 import { renderMarkdown, wrapPlain } from "./markdown.js";
 import { IdleCacheCompaction } from "./idle-cache-compaction.js";
 import { idleCompactionPolicy } from "./idle-compaction-policy.js";
@@ -98,6 +104,11 @@ import { storageWarning } from "./storage-warning.js";
 import { ContextMeter } from "./context-meter.js";
 import { composerUsageHint, buildUsageFooter } from "./usage-footer.js";
 import { copyText, lastAssistantText } from "./clipboard-text.js";
+import { requestedCode } from "./code-copy.js";
+import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
+import { TurnSummary } from "./turn-summary.js";
+import { OpenActivities } from "./live-activity.js";
+import { isCommandPermission, permissionQuestion } from "./permission-question.js";
 import type { Harness } from "../core/bootstrap.js";
 import { sendWorker, stopWorker, deleteWorker, workerFooter, bindWorkerInbox, wakeWorker, bindChatControls } from "./session-controls.js";
 import { withCommandFeedback, notifyStatus } from "./command-feedback.js";
@@ -162,14 +173,16 @@ import { restoreQueuedInput } from "./restore-queued-input.js";
 import { ReviewStore } from "./review-store.js";
 import { ReviewScreen, reviewText } from "./review-screen.js";
 import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText, padRight } from "./terminal-text.js";
-import { userQuestionOutput, livePreview, liveResultSummary, backgroundResultSummary, isRunningBackgroundOutput } from "./live-output.js";
+import { userQuestionOutput, livePreview, liveResultSummary, isRunningBackgroundOutput } from "./live-output.js";
 import { userAnswerHref, userAnswerRows, userAnswerText } from "./user-answer-card.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
 import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
 import { PET_TICK_MS } from "./pet-landscape.js";
-import { themeLandscapePalette } from "./theme-landscape.js";
+import { themeLandscapePalette, welcomePalette } from "./theme-landscape.js";
+import { chatButtonPalette } from "./link-button.js";
+import { moreLinesLabel } from "./details-label.js";
 import { skyWelcome } from "./sky-welcome.js";
-import { skySidebarRows } from "./sky-sidebar.js";
+import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
 import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
@@ -244,7 +257,7 @@ import { TASK_STATUS_LABELS, taskActivityLabel } from "./task-labels.js";
 import { liveCommandAllowed } from "./live-command.js";
 import { paintToolName, pulseDot } from "./tool-style.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
-import { readableToolSummary } from "./readable-tool-presentation.js";
+import { readableFailure, readableToolSummary } from "./readable-tool-presentation.js";
 import { peerMessageCard } from "./peer-message-card.js";
 import { listVibeModes, parseVibeMode } from "../core/vibe-modes.js";
 import {
@@ -304,6 +317,7 @@ export interface InputControl {
   setBackgroundRead?(callId: string, id: string): void;
   clearBackgroundRead?(callId: string): void;
   registerCommandBackground?(callId: string, end: number, command: string): void;
+  appendCommandOutput?(callId: string, chunk: string): void;
   clearCommandBackground?(callId: string): void;
   markResponseStarted?(): void;
   cyclePermissionMode?(): void;
@@ -311,6 +325,7 @@ export interface InputControl {
   writeConversation?(text: string): void;
   clearConversation?(): void;
   setPromptSuggestion?(prompt: string | null): void;
+  fillPromptBox?(text: string, mode: "replace" | "append" | "insert"): unknown;
   replayConversation?(renderer: (columns: number) => string): void;
   readonly userInbox?: UserInbox;
   showQueue?(): void;
@@ -321,6 +336,7 @@ export interface InputControl {
   pauseQueuedMessages?(): void;
   readonly review?: ReviewStore;
   conversationWidth?(): number;
+  quietDiscovery?(): boolean;
   showReview?(section?: string): void;
   showScreen?(screen: TerminalScreen): void;
   dismissScreen?(screen: TerminalScreen): void;
@@ -337,6 +353,7 @@ export interface InputControl {
   setSessionNaming?(phase: "start" | "end", title: string): void;
   setStatusTool?(name: string | null): void;
   setRoomStatus?(label: string | null, state?: "running" | "done" | "failed"): void;
+  setVoiceCapture?(active: boolean, key?: string): void;
   setLogLine?(index: number, text: string): void;
   getLogLine?(index: number): string | undefined;
   registerToolRegion?(start: number, end: number, callId: string): void;
@@ -509,6 +526,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   let activeName = autoTheme ? autoThemeName() : harness.config.ui.theme;
   let activeSpec = findTheme(store.themes, activeName) ?? findTheme(store.themes, defaultThemeName(env));
   let theme = makeTheme(harness.config.ui, activeSpec);
+  const liveTheme = followTheme(() => theme);
   const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(harness.config.memoryDir ? { library: projectMemoryLibrary(harness.config.memoryDir)! } : {}) };
   const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
 
@@ -748,7 +766,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     if (!line) return;
     try {
       if (line === RUNTIME_EVENT_WAKE) {
-        if (runtimeEvents.has(harness.session.id)||harness.workspaceSession?.pending(1).length) await drive(deps, RUNTIME_EVENT_WAKE, ctl, theme, terminalColumns, stats, signal, getPermMode);
+        if (runtimeEvents.has(harness.session.id)||harness.workspaceSession?.pending(1).length) await drive(deps, RUNTIME_EVENT_WAKE, ctl, liveTheme, terminalColumns, stats, signal, getPermMode);
         return;
       }
       const shell = parseShellInput(raw);
@@ -757,7 +775,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const result = await runShellLine({ shell, ctl, theme, columns: terminalColumns, session: harness.session,
           config: harness.config, env: harness.env, signal });
         if (result && !result.aborted && !result.backgrounded && !signal.aborted) {
-          await drive(deps, formatShellMessage(result, { ...harness.config, sessionId: harness.session.id, env: harness.env }), ctl, theme,
+          await drive(deps, formatShellMessage(result, { ...harness.config, sessionId: harness.session.id, env: harness.env }), ctl, liveTheme,
             terminalColumns, stats, signal, getPermMode, undefined, line);
         }
         return;
@@ -772,7 +790,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const imageParts = queued ? queued.parts.filter(part => part.type === "image") : imageRegistry.imagePartsFor(line);
         const prepared = gobidgroup.prepareUserInput(queued ? pendingText(queued) : await expandFileMentionsWith(pasteRegistry.expand(imageRegistry.withPaths(line)),
           harness.config.cwd, harness.fsRoots, modMentionGate(harness.tools.middleware, signal)));
-        await drive(deps, prepared.input, ctl, theme, terminalColumns, stats, signal, getPermMode, prepared.active ? gobidgroup : undefined, line, imageParts);
+        await drive(deps, prepared.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, prepared.active ? gobidgroup : undefined, line, imageParts);
         return;
       }
       const reviewCommand = /^\/(?:review|revisione)(?:\s+(.*))?$/i.exec(line);
@@ -811,7 +829,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       );
       if (handled === "quit") return "quit";
       if (handled !== null) {
-        await drive(deps, handled.input, ctl, theme, terminalColumns, stats, signal, getPermMode, handled.gobidgroup ? gobidgroup : undefined, undefined, undefined, handled.skill, handled.inspection, handled.mcpPrompt);
+        await drive(deps, handled.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, handled.gobidgroup ? gobidgroup : undefined, undefined, undefined, handled.skill, handled.inspection, handled.mcpPrompt);
       }
     } catch (err) {
       ctl.pauseQueuedMessages?.();
@@ -989,7 +1007,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         : task.terminationReason === "timeout" ? tr("fermato per limite di tempo", "stopped at time limit")
         : task.status === "killed" ? tr("interrotto", "stopped") : tr("fallito", "failed") + (task.exitCode !== undefined ? " · " + tr("uscita", "exit") + " " + task.exitCode : "");
       const state = task.status === "done" && !task.exitCode ? "ok" : task.status === "killed" ? "stopped" : "error";
-      input.setLogLine(row.index, commandHeader(row.firstRow, state, theme, row.columns, `${task.id} · ${outcome} · ${tr("{count} righe", "{count} lines", { count: lines })}`));
+      input.setLogLine(row.index, commandHeader(row.firstRow, state, theme, row.columns, `${outcome} · ${tr("{count} righe", "{count} lines", { count: lines })}`));
       backgroundCompletions.markShown(task);
       return true;
     };
@@ -1023,13 +1041,20 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       taskSidebar: (width, height) => {
         if (!petsVisible()) return sessionSidebar.rows(width, height, theme, taskColumnFill());
         const palette = themeLandscapePalette(activeSpec);
-        const rows = sessionSidebar.rows(width, height, theme, undefined, "welcome");
-        return rows ? skySidebarRows(rows.map(row => " " + row), width + 2, palette) : rows;
+        const sidebarTheme = activeSpec?.mode === "light" ? { ...skySidebarTheme(theme, palette), accent: theme.accent } : theme;
+        const rows = sessionSidebar.rows(width, height, sidebarTheme, undefined, "welcome");
+        return rows ? skySidebarRows(rows.map(row => " " + row), width + 3, palette) : rows;
       },
       taskSidebarBleed: () => petsVisible(),
       onSidebarToggle: section => sessionSidebar.toggle(section),
       onChatLink: href => { void handleChatLink(chatNav, href); },
       onChatKey: key => handleChatKey(chatNav, key),
+      onVoiceKey: () => {
+        const target = activeInput;
+        if (!target) return false;
+        void loadDivePanel().then(dive => dive.toggleDiveTalk(harness, target)).catch(() => {});
+        return true;
+      },
       onChatCommand: (argument, sidebarVisible) => {
         const value = argument.toLowerCase();
         if (value === "new" || value === "nuova") { void newParallelChat(chatNav); return; }
@@ -1076,20 +1101,24 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       startupLines: () => buildTerminalStartup(statusData(), theme),
       welcomeLines: (width, height, frame) => {
         if (harness.session.head) return null;
-        const sky = petsVisible() ? skyWelcome(width, height, petTick()) : [];
+        const sky = petsVisible() ? skyWelcome(width, height, petTick(), welcomePalette(activeSpec)) : [];
         return sky.length ? sky : animatedWelcome(width, height, frame, theme);
       },
-      promptText: (buffer) => buffer && parseShellInput(buffer) ? shellPromptText(theme) : theme.bold(theme.silver(harness.config.ui.prompt)),
+      promptText: (buffer) => buffer && parseShellInput(buffer) ? shellPromptText(theme) : theme.bold((theme.chat ? theme.accent : theme.silver)(harness.config.ui.prompt)),
       placeholder: () => {
         const prompt = theme.muted(tr("Chiedi a Talos di fare qualcosa", "Ask Talos to do anything"));
         const providerId = harness.providers.resolve(harness.config.model)?.provider.id ?? "";
         const usage = composerUsageHint(stats, providerId, theme, Date.now(), Math.max(1, terminalColumns() - terminalWidth(prompt) - 9));
         return prompt + (usage ? theme.dim(" · ") + usage : "");
       },
+      buttonPalette: () => chatButtonPalette(activeSpec),
       composerPadding: () => true,
       composerStyle: (s) => theme.composerText?.(s) ?? theme.chatText(s),
+      composerEdge: (row, frame, working) => theme.chat?.edge(row, frame, working) ?? " ",
+      statusGlow: (light, text) => (theme.chat?.glow ?? frostPaint)(light, text),
       surfaceStyle: s => theme.surface?.(s) ?? s,
       appearanceKey: () => activeName + JSON.stringify(activeSpec?.colors),
+      appearanceSpec: () => activeSpec,
       attachmentStyle: (s, reference) => theme.attachmentRef?.(s, reference) ?? s,
       commandStyle: s => highlightCommand(s, theme),
       ...(theme.stripe ? { rowStripe: (s: string, index: number) => theme.stripe!(s, index) } : {}),
@@ -1099,6 +1128,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const card = memoryCard(memory, columns, theme, memoryDetails(callId, memory));
         return card ? memoryCardRows(card) : undefined;
       },
+      codeLine: (line, path) => paintCode(codePieces(line, diffLanguage(path)), { start: 0, end: line.length },
+        (kind, value) => kind === "text" || !theme.codeToken ? theme.silver(value) : theme.codeToken(kind, value)),
       operationRow: (state, label, width, old, trailing) => paintOperation(label, state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running", width, theme, old, trailing),
       statusMetric: (kind, s) => kind === "time" ? theme.accent(s) : kind === "tokens" ? theme.green(s) : theme.yellow(s),
       statusSpinner: (frame, columns) => scannerDots(frame, {
@@ -1128,7 +1159,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       hint: (buffer) => {
         const original = parseShellInput(buffer) ? shellModeHint(theme) : slashHint(buffer);
-        return modSites.promptHint(original, !!buffer.trim(), activeInput?.isWorking ?? false, activeInput?.conversationWidth() ?? terminalColumns());
+        const working = activeInput?.isWorking ?? false, width = activeInput?.conversationWidth() ?? terminalColumns();
+        const hint = modSites.promptHint(original, !!buffer.trim(), working, width);
+        return hint || buffer || working || (process.stdout.rows ?? 24) < HINT_MIN_ROWS ? hint : composerHints(theme, width - 1);
       },
       modSites: modSitesWithTip,
       composerBadge: () => {
@@ -1210,7 +1243,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
             return typeof value === "function" ? value.bind(target) : value;
           },
         });
-        const result = await handleSlash(line === "/" ? "/commands" : line, deps, ctl, theme,
+        const result = await handleSlash(line === "/" ? "/commands" : line, deps, ctl, liveTheme,
           terminalColumns, themeCtl, templates, gobidgroup, stats, signal, () => {});
         if (result === "quit") input.requestQuit();
       },
@@ -1226,7 +1259,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       onReady: () => {
 
-        if (harness.session.head) replaySession(harness.session, input, theme, terminalColumns());
+        if (harness.session.head) replaySession(harness.session, input, liveTheme, terminalColumns());
         if (needsSetup(harness.env, Boolean(stdin.isTTY && stdout.isTTY))) {
           void input.runStartup(async signal => {
             await processLine("/setup", input, signal);
@@ -1348,7 +1381,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       commandRunner: {
         submit: async (text, origin, signal, accepted) => {
           input.write(renderAssistantSegment(`Plugin ${origin.name}\n${typeof text === "string" ? text : text.flatMap(part=>part.type === "text" ? [part.text] : []).join("\n")}`, theme, input.conversationWidth()));
-          await drive(deps, typeof text === "string" ? text : text.flatMap(part=>part.type === "text" && !part.attachment ? [part.text] : []).join("\n"), input, theme, terminalColumns, stats, signal, getPermMode,
+          await drive(deps, typeof text === "string" ? text : text.flatMap(part=>part.type === "text" && !part.attachment ? [part.text] : []).join("\n"), input, liveTheme, terminalColumns, stats, signal, getPermMode,
             undefined, undefined, undefined, undefined, undefined, undefined, origin, undefined, accepted, typeof text === "string" ? undefined : text);
         },
         identity: name => commandInputIdentity(name, { host: harness.host, skills: harness.skills, templates, prompts: mcpPromptCommands(harness) })
@@ -1371,7 +1404,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
             if (prepared.input !== null) {
               revalidate?.();
               input.write(renderAssistantSegment(`Plugin ${request.origin.name}\n/${request.command}${request.args ? " " + request.args : ""}`, theme, input.conversationWidth()));
-              await drive(deps, prepared.input, input, theme, terminalColumns, stats, signal, getPermMode, undefined, undefined, undefined,
+              await drive(deps, prepared.input, input, liveTheme, terminalColumns, stats, signal, getPermMode, undefined, undefined, undefined,
                 prepared.skill, prepared.inspection, prepared.mcpPrompt, request.origin, revalidate);
             }
             return {};
@@ -1381,9 +1414,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
             if (key === "write") return (value: string) => { if (text.length + value.length > 300000) throw new Error("Output comando troppo grande"); text += value; };
             const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
           } });
-          const result = await handleSlash(`/${request.command}${request.args ? " " + request.args : ""}`, deps, commandCtl, theme,
+          const result = await handleSlash(`/${request.command}${request.args ? " " + request.args : ""}`, deps, commandCtl, liveTheme,
             terminalColumns, themeCtl, templates, gobidgroup, stats, signal, () => resetSessionUi(input), request.origin);
-          if (result && result !== "quit" && result.input) await drive(deps, result.input, input, theme, terminalColumns, stats, signal, getPermMode,
+          if (result && result !== "quit" && result.input) await drive(deps, result.input, input, liveTheme, terminalColumns, stats, signal, getPermMode,
             undefined, undefined, undefined, result.skill, result.inspection, result.mcpPrompt, request.origin, revalidate);
           if (result === "quit") input.requestQuit();
           return text ? { text } : {};
@@ -1663,7 +1696,8 @@ async function drive(
   const confirmInTui = async (action: string, detail: string, requestSignal: AbortSignal, origin?: import("../core/types.js").ConfirmOrigin): Promise<boolean> => {
     const choice = await selectOption<boolean | PermMode>({
       signal: requestSignal,
-      get title() { return tr("Consenti: {p0}", "Allow: {p0}", { p0: action }) + " · " + permModeLabel(getPermMode()); },
+      permissionText: !isCommandPermission(action),
+      get title() { return permissionQuestion(action) + " · " + tr("modalità {mode}", "{mode} mode", { mode: permModeLabel(getPermMode()) }); },
       permission: true,
       permissionPrompt: origin?.permission,
       hint: detail,
@@ -1676,14 +1710,14 @@ async function drive(
           : undefined;
       } : undefined,
       options: [
-        { key: "yes", label: tr("Sì, esegui", "Yes, run it"), detail: tr("consenti questa azione", "allow this action"), value: true },
+        { key: "yes", label: tr("Sì, esegui", "Yes, run it"), detail: tr("solo per questa volta", "just this once"), value: true },
         ...(!origin?.permission && action!=="hook_permission_request" && ctl.cyclePermissionMode ? [
           ...(autoApproves("acceptEdits", action) ? [{ key: "edits", label: tr("Accetta le modifiche ai file", "Accept edits for me"),
             detail: tr("approva le modifiche successive; chiedi per i comandi", "approve future edits; ask for commands"), value: "acceptEdits" as const }] : []),
           { key: "auto", label: tr("Auto — valuta e approva per me", "Auto — review and approve for me"),
-            detail: tr("un revisore valuta le azioni successive", "a reviewer checks subsequent actions"), value: "auto" as const },
+            detail: tr("un revisore controlla le prossime azioni al posto tuo", "a reviewer checks the next actions for you"), value: "auto" as const },
           { key: "bypass", label: tr("Bypass permessi — nessuna revisione", "Bypass permissions — no review"),
-            detail: tr("esegui senza conferme", "run without confirmations"), value: "bypassPermissions" as const },
+            detail: tr("non chiede piu' conferme: usalo solo se ti fidi del progetto", "never asks again: use it only in projects you trust"), value: "bypassPermissions" as const, enterOnly: true },
         ] : []),
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
       ],
@@ -1959,7 +1993,7 @@ async function runTeamReviewer(
       notifyStatus(ctl, theme.dim(`  ◦ [revisore] ${toolLabel(event.call.name)}(${toolArg(event.call)})`));
     } else if (event.type === "tool_result") {
       const rcall = revCalls.get(event.result.callId);
-      const rsum = event.result.isError ? firstLinePreview(event.result.output) : (resultSummary(rcall, event.result.output) ?? firstLinePreview(event.result.output));
+      const rsum = event.result.isError ? readableFailure(rcall, event.result.output) ?? firstLinePreview(event.result.output) : (resultSummary(rcall, event.result.output) ?? firstLinePreview(event.result.output));
       notifyStatus(ctl, theme.dim(` ⎿ ${rsum}`));
     } else if (event.type === "done") {
       if (buf.trim()) { notifyStatus(ctl, theme.dim("  " + buf.trim().split("\n").join("\n  ")) + "\n"); buf = ""; }
@@ -1975,7 +2009,7 @@ async function runTeamReviewer(
 
 export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
-  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth">>;
+  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput">>;
 
 export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: string, env: NodeJS.ProcessEnv,
   ctl: TranscriptControl, plan?: { sdir: string; sid: string }, replay = false, extensionOwner?: (name: string) => string | undefined, memoryDir?: string) {
@@ -1983,6 +2017,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(memoryDir ? { library: projectMemoryLibrary(memoryDir)! } : {}) };
   const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
   let extensionTree = false;
+  const turnSummary = new TurnSummary();
+  const activities = new OpenActivities();
   const reasoning = new ReasoningTranscript(ctl,theme,terminalColumns,replay);
   let textBuffer = "";
   let assistantSegments = 0;
@@ -1993,7 +2029,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   };
   const writeWarning = (text: string): void => {
     ctl.setRoomStatus?.(null);
-    const rows = wrapText(text, Math.max(8, terminalColumns() - 4));
+    const rows = wrapText(text, Math.max(8, terminalColumns() - 4), true);
     ctl.write("\n" + rows.map(row => theme.yellow(`  ${row}`)).join("\n") + "\n");
   };
   const calls = new Map<string, ToolCallPart>();
@@ -2036,6 +2072,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
     const text = stripToolMarkup(textBuffer).trimEnd();
     if (!text && !textBuffer) { if (previewTimer) clearPreview(); }
     if (text) {
+      turnSummary.answer(text);
       clearPreview();
       if (!replay) ctl.markResponseStarted?.();
       const sequence = assistantSegments + 1;
@@ -2097,7 +2134,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           assistantStarted = false;
           assistantClosed = false;
         }
-        ctl.setStatus(tr("elaboro", "working"));
+        turnSummary.start();
+        activities.reset();
+        ctl.setStatus(tr("Pensa al prossimo passo", "Planning the next step"));
         ctl.setStatusTool?.(null);
         stopDot();
         break;
@@ -2142,7 +2181,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         break;
       case "text":
         if(display!==undefined){flushText();ensureAssistantStarted();if(display){if(!replay)ctl.markResponseStarted?.();ctl.write(display+"\n");}break;}
-        ctl.setStatus(tr("risposta in corso", "responding"));
+        ctl.setStatus(tr("Scrive la risposta", "Writing response"));
         ctl.setStatusTool?.(null);
         stopDot();
         textBuffer += event.delta;
@@ -2163,12 +2202,12 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (event.call.name === "execute" || event.call.name === "tool_invoke" || event.call.name === "run_program") {
           if (textBuffer.trim()) { flushText(); }
           wrappers.set(event.call.id, { child: false });
-          ctl.setStatus(tr("avvio operazione", "starting operation"));
+          ctl.setStatus(activities.start(event.call));
           break;
         }
         if(display!==undefined){
           beginCommand();if(display)ctl.write(display+'\n');
-          ctl.setStatus(toolLabel(event.call.name));ctl.setStatusTool?.(event.call.name);
+          ctl.setStatus(activities.start(event.call));ctl.setStatusTool?.(event.call.name);
           if(!replay&&event.call.name==='write_file'&&event.call.input.vault_env===undefined&&typeof event.call.input.path==='string'){
             const path=isAbsolute(event.call.input.path)?event.call.input.path:resolve(cwd,event.call.input.path);preContent.set(event.call.id,existsSync(path)?safeRead(path):'');
           }
@@ -2178,9 +2217,10 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           flushText();
           ensureAssistantStarted();
           const header = discoveryNotice(event.call, ctl.conversationWidth?.() ?? terminalColumns(), theme.dim);
-          ctl.write("\n" + header + "\n");
-          discoveryCards.set(event.call.id, { index: ctl.logLength() - 1, header });
-          ctl.setStatus(toolLabel(event.call.name));
+          const quiet = ctl.quietDiscovery?.() ?? false;
+          if (!quiet) ctl.write("\n" + header + "\n");
+          discoveryCards.set(event.call.id, { index: quiet ? -1 : ctl.logLength() - 1, header });
+          ctl.setStatus(activities.start(event.call));
           ctl.setStatusTool?.(event.call.name);
           break;
         }
@@ -2219,7 +2259,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           commandCards.set(event.call.id, { index: ctl.logLength() - preview.lines.length,
             firstRow: preview.firstRow, columns, end: ctl.logLength(), header: preview.lines[0]! });
           if (!replay) ctl.registerCommandBackground?.(event.call.id, ctl.logLength(), source);
-          ctl.setStatus(tr("Esecuzione comando", "Running command"));
+          ctl.setStatus(activities.start(event.call));
           ctl.setStatusTool?.(event.call.name);
           break;
         }
@@ -2239,7 +2279,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ensureAssistantStarted();
         if (!extensionTree) ctl.write("\n");
         const gitSum = event.call.name === "bash" ? gitSummary(String(event.call.input["command"] ?? "")) : null;
-        ctl.setStatus(toolLabel(event.call.name));
+        ctl.setStatus(activities.start(event.call));
         ctl.setStatusTool?.(event.call.name);
         calls.set(event.call.id, event.call);
         if (!replay && event.call.name === "write_file" && event.call.input.vault_env === undefined) {
@@ -2271,13 +2311,20 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (event.call.name === "ask_user") startDot(ctl.logLength() - 1, event.call.name, tail);
         break;
       }
+      case "tool_output":
+        if (!replay) ctl.appendCommandOutput?.(event.callId, event.chunk);
+        break;
       case "tool_result": {
         ctl.clearCommandBackground?.(event.result.callId);
         ctl.clearBackgroundRead?.(event.result.callId);
-        ctl.setStatus(tr("elaboro", "working"));
+        ctl.setStatus(activities.finish(event.result.callId));
         stopDot();
         const call = calls.get(event.result.callId);
         const before = preContent.get(event.result.callId);
+        if (call?.name === "bash") turnSummary.command();
+        const launched = backgroundTaskId(event.result.output);
+        if (call && launched) rememberProcess(launched, call, replay ? "replay" : "live");
+        rememberComputerTargets(event.result.output);
         calls.delete(event.result.callId);
         preContent.delete(event.result.callId);
         workflowCards.get(event.result.callId)?.stop();
@@ -2298,10 +2345,12 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (discoveryCard) {
           discoveryCards.delete(event.result.callId);
           const missing = event.result.isError ? discoveryMissing(event.result.output) : null;
-          if (call && event.result.isError && !discoveryCorrection(event.result.output) && (!ctl.getLogLine || ctl.getLogLine(discoveryCard.index) === discoveryCard.header))
-            ctl.setLogLine?.(discoveryCard.index, missing
-              ? discoveryNotice(call, ctl.conversationWidth?.() ?? terminalColumns(), theme.yellow, "partial", missing)
-              : discoveryNotice(call, ctl.conversationWidth?.() ?? terminalColumns(), theme.red, "failed"));
+          if (call && event.result.isError && !discoveryCorrection(event.result.output)) {
+            const width = ctl.conversationWidth?.() ?? terminalColumns();
+            const notice = missing ? discoveryNotice(call, width, theme.yellow, "partial", missing) : discoveryNotice(call, width, theme.red, "failed");
+            if (discoveryCard.index < 0) ctl.write("\n" + notice + "\n");
+            else if (!ctl.getLogLine || ctl.getLogLine(discoveryCard.index) === discoveryCard.header) ctl.setLogLine?.(discoveryCard.index, notice);
+          }
           break;
         }
         if (call?.name === "bash_output") {
@@ -2314,9 +2363,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           if (terminal && (!event.result.isError || terminal[2] !== "done") && ctl.showBackgroundCompletion?.(terminal[1]!)) break;
           flushText();
           ensureAssistantStarted();
-          const summary = backgroundResultSummary(event.result.output, terminalColumns());
-          ctl.write("\n" + fitLine(" " + (event.result.isError ? theme.red("× ") : theme.muted("◇ "))
-            + theme.muted(toolLabel("bash_output")) + theme.dark("  ·  ") + (event.result.isError ? theme.red(oneLine(summary)) : theme.dim(oneLine(summary))), terminalColumns() - 1) + "\n");
+          ctl.write("\n" + processRow(call, event.result, theme, terminalColumns(), replay ? "replay" : "live") + "\n");
           break;
         }
         const skillCard = skillCards.get(event.result.callId);
@@ -2423,6 +2470,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ? diffForCall(call, before, event.result.output, theme, terminalColumns())
           : undefined;
         if (diff) {
+          turnSummary.change(String(call!.input["path"] ?? ""), diff.added, diff.deleted);
           const retained = Boolean(toolCard && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header));
           if (toolCard && retained && ctl.setLogLine && toolCard.end === ctl.logLength()) {
             ctl.setLogLine(toolCard.index, fitLine(diff.header, terminalColumns() - 1));
@@ -2434,7 +2482,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           const draw = (): void => {
             if (rows.length <= 4) { ctl.write(body); return; }
             ctl.write(rows.slice(0, 4).join("\n") + "\n");
-            const summary = theme.dim(fitLine("  " + tr("Mostra dettagli · +{count} righe", "Show details · +{count} lines", { count: Math.max(0, diff.body.trimEnd().split("\n").length - 4) + (diff.hiddenRows ?? 0) }), terminalColumns() - 1));
+            const summary = theme.dim(fitLine("  " + moreLinesLabel(Math.max(0, diff.body.trimEnd().split("\n").length - 4) + (diff.hiddenRows ?? 0)), terminalColumns() - 1));
             if (ctl.fold && ctl.logLength() >= 0) {
               const start = ctl.logLength();
               ctl.write(rows.slice(4).join("\n") + "\n");
@@ -2447,14 +2495,14 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         let finalHeader = toolCard?.header;
         const memoryInput = call && !event.result.isError ? savedMemoryInput(call.name, call.input) : undefined;
         const savedMemory = memoryInput ? memoryCard(memoryInput, terminalColumns(), theme, memoryDetails(event.result.callId, memoryInput)) : null;
-        const drawMemory = (): void => { if (savedMemory) writeMemoryCard({ write: text => ctl.write(text) }, savedMemory); };
+        const drawMemory = (): void => { if (savedMemory) { writeMemoryCard({ write: text => ctl.write(text) }, savedMemory); ctl.write("\n"); } };
         if (toolCard?.painted) {
           const publicOutput = userQuestionOutput(call, event.result);
-          const summary = oneLine(plainText(liveResultSummary(publicOutput, event.result.isError ? null : resultSummary(call, publicOutput), terminalColumns())));
+          const summary = oneLine(plainText(liveResultSummary(publicOutput, event.result.isError ? readableFailure(call, publicOutput) : resultSummary(call, publicOutput), terminalColumns())));
           const trailing = summary ? (event.result.isError ? theme.red(fitLine(summary, Math.floor(toolCard.painted.width / 2))) : theme.dim(fitLine(summary, Math.floor(toolCard.painted.width / 2)))) : "";
           finalHeader = toolCard.painted.prefix + paintOperation(toolCard.painted.label, event.result.isError ? "failure" : "success", toolCard.painted.width, theme, false, trailing);
-          if (toolCard.end === ctl.logLength() && ctl.setLogLine && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header)) ctl.setLogLine(toolCard.index, finalHeader);
-          else ctl.write("\n" + finalHeader + "\n");
+          if (toolCard.end === ctl.logLength() && ctl.setLogLine && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header)) ctl.setLogLine(toolCard.index, savedMemory ? "" : finalHeader);
+          else if (!savedMemory) ctl.write("\n" + finalHeader + "\n");
           drawMemory();
           break;
         }
@@ -2465,7 +2513,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         } else {
           const publicOutput = userQuestionOutput(call, event.result);
           const summary = liveResultSummary(publicOutput,
-            event.result.isError ? null : resultSummary(call, publicOutput), terminalColumns() - (extensionTree ? 3 : 0));
+            event.result.isError ? readableFailure(call, publicOutput) : resultSummary(call, publicOutput), terminalColumns() - (extensionTree ? 3 : 0));
           ctl.write(
             theme.dark(extensionTree ? " │  └ " : " └ ") + (event.result.isError ? theme.red("× ") : "") +
               (event.result.isError ? theme.red(summary) : theme.dim(summary)) + "\n",
@@ -2528,6 +2576,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ctl.pauseQueuedMessages?.();
         stopDot();
         flushText("final");
+        turnSummary.reset();
         closeAssistant(isUserInterruption(event.message) || incompletePlanTasks(event.message).length || ctl.setRoomStatus && runtimeFailure(event.message).resumable ? "completed" : "error");
         for (const card of commandCards.values()) {
           if (!ctl.getLogLine || ctl.getLogLine(card.index) === card.header) ctl.setLogLine?.(card.index, commandHeader(card.firstRow, "stopped", theme, card.columns));
@@ -2557,6 +2606,11 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         stopDot();
         flushText("final");
         closeAssistant();
+        if (!replay) {
+          const summary = turnSummary.render(theme, terminalColumns() - 1);
+          if (summary) ctl.write("\n" + summary + "\n");
+        }
+        turnSummary.reset();
         for (const card of commandCards.values()) {
           if (!ctl.getLogLine || ctl.getLogLine(card.index) === card.header) ctl.setLogLine?.(card.index, commandHeader(card.firstRow, "stopped", theme, card.columns));
         }
@@ -2573,16 +2627,17 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   const compactNames = COMPACT_ACTIVITY_TOOLS;
   let group: { start: number; completed: number; pending: Set<string>; fold?: number; labels: string[]; exploration: boolean; header?: number;memory:boolean;memoryCounts:MemoryActivityCounts;code:boolean;codeCounts:CodeActivityCounts;team:boolean;discovery:boolean;corrections:number;title?:string;extension?:string } | undefined;
   const activityTitle=(count:number,running=false)=>group?.title??(group?.extension?extensionActivityTitle(group.extension,count,running):group?.memory?memoryActivityTitle(count,group.memoryCounts,running):group?.code?codeActivityTitle(count,group.codeCounts,running):group?.discovery?discoveryActivityTitle(count,group.corrections,running):group?.team?teamActivityTitle(count,running):toolActivityTitle(group?.exploration??false,count,running));
+  const savedOnly = (): boolean => !!group?.memory && group.completed === 1 && group.memoryCounts.created + group.memoryCounts.updated === 1;
   const finishActivityGroup = (failed = false): void => {
     failed ||= Boolean(group?.memory && group.memoryCounts.failed || group?.code && group.codeCounts.failed);
     if (group?.fold !== undefined) ctl.updateFoldSummary?.(group.fold, activityTitle(group.completed));
-    if (group?.header !== undefined && group.fold === undefined) ctl.setLogLine?.(group.header,
+    if (group?.header !== undefined && group.fold === undefined) ctl.setLogLine?.(group.header, !failed && savedOnly() ? "" :
       " " + (failed ? theme.red("× ") : theme.accent("• ")) + theme.bold(failed
         ? group.memory||group.code?activityTitle(Math.max(1,group.completed)):group.team?tr("Attività collaboratori interrotta","Agent activity stopped"):group.extension?activityTitle(Math.max(1,group.completed)):tr("Esplorazione interrotta", "Exploration stopped") : activityTitle(Math.max(1, group.completed))));
     group = undefined;
   };
   const sink = (event: AgentEvent,display?:string,groupTitle?:string): void => {
-    if(event.type!=="reasoning"&&(!["status","context_window","usage"].includes(event.type)||event.type==="status"&&(display!==undefined||event.label.startsWith("Limite sessione"))))reasoning.finish();
+    if(!keepsReasoningOpen(event.type)||event.type==="status"&&(display!==undefined||event.label.startsWith("Limite sessione")))reasoning.finish();
     const resultTool = event.type === "tool_result" ? calls.get(event.result.callId)?.name : undefined;
     const correction=event.type==="tool_result"&&resultTool==="resolve"&&discoveryCorrection(event.result.output);
     if (event.type === "done") finishActivityGroup(Boolean(group?.pending.size));
@@ -2641,7 +2696,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (group.memory) group.memoryCounts = recordMemoryActivity(group.memoryCounts, resultTool ?? "", event.result);
         if (group.code) group.codeCounts = recordCodeActivity(group.codeCounts, resultTool ?? "", calls.get(event.result.callId)?.input, event.result.isError);
         if(correction)group.corrections++;
-        if (group.header !== undefined && group.fold === undefined && !group.pending.size) ctl.setLogLine?.(group.header,
+        if (group.header !== undefined && group.fold === undefined && !group.pending.size) ctl.setLogLine?.(group.header, savedOnly() ? "" :
           " " + theme.accent("• ") + theme.bold(activityTitle(group.completed)));
         if (!group.pending.size && group.completed >= (group.extension ? 1 : 2) && ctl.fold) {
           const summary = " " + theme.accent("▸ ") + theme.silver(activityTitle(group.completed))
@@ -2859,12 +2914,12 @@ function diffForCall(call: ToolCallPart, pre: string | undefined, output: string
     const next = String(call.input["content"] ?? "");
     const existed = (pre ?? "") !== "";
     const verb = append ? tr("aggiunto", "appended") : existed ? tr("modificato", "modified") : tr("creato", "created");
-    return renderDiffParts(append ? "" : (pre ?? ""), next, theme, { path, verb, columns: columns - 1, wrapLines: true, maxRows: 100 }) ?? undefined;
+    return renderDiffParts(append ? "" : (pre ?? ""), next, theme, { path: path && fileLabel(path), verb, columns: columns - 1, wrapLines: true, maxRows: 100 }) ?? undefined;
   }
   if (call.name === "edit_file" && output.startsWith("modificato:")) {
     const path = typeof call.input["path"] === "string" ? (call.input["path"] as string) : undefined;
     const { before: oldS, after: newS } = editFragments(call.input);
-    return renderDiffParts(oldS, newS, theme, { path, verb: tr("modificato", "modified"), context: 2, columns: columns - 1, wrapLines: true, maxRows: 100 }) ?? undefined;
+    return renderDiffParts(oldS, newS, theme, { path: path && fileLabel(path), verb: tr("modificato", "modified"), context: 2, columns: columns - 1, wrapLines: true, maxRows: 100 }) ?? undefined;
   }
   return undefined;
 }
@@ -2982,7 +3037,7 @@ function createKingdomLive(
       refreshStatus(slug, e.call.name); refreshBoard();
     } else if (e.type === "tool_result") {
       const vcall = vassalCalls.get(e.result.callId);
-      const vsum = e.result.isError ? firstLinePreview(e.result.output) : (resultSummary(vcall, e.result.output) ?? firstLinePreview(e.result.output));
+      const vsum = e.result.isError ? readableFailure(vcall, e.result.output) ?? firstLinePreview(e.result.output) : (resultSummary(vcall, e.result.output) ?? firstLinePreview(e.result.output));
       pushLine(slug, (e.result.isError ? theme.red("  ⎿ ") : theme.dim("  ⎿ ")) + theme.dim(vsum));
     } else if (e.type === "turn_start") {
       const v = vstate.get(slug); if (v && v.st === "active") vstate.set(slug, { st: "active", act: "ragiona" });
@@ -3172,9 +3227,10 @@ async function handleSlashCommand(
       return null;
     }
     case "setup": case "onboarding": {
-      await (await loadSetupMenu()).showSetupMenu({ harness, ctl, theme: () => makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns, signal,
-        themeName: themeCtl.activeName,
-        connect: () => loginMenu(harness, ctl, makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns),
+      const { themePickerEntries } = await loadThemeMenu();
+      const setup = await (await loadSetupMenu()).showSetupMenu({ harness, ctl, theme: () => makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns, signal,
+        themes: { entries: () => themePickerEntries(themeCtl.available, themeCtl.autoSpec()), current: themeCtl.activeName, spec: () => themeCtl.spec() ?? GOBIDGROUP_DARK, apply: name => themeCtl.apply(name) },
+        connect: id => connectAccess(id, harness, quietControl(ctl), makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns),
         chooseModel: async () => { await pickModel(harness, ctl, makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns); },
         chooseTheme: async () => {
           const name = await (await loadThemeMenu()).showThemeMenu({ available: themeCtl.available, current: themeCtl.activeName(), auto: themeCtl.autoSpec(), ui: harness.config.ui, ctl, terminalColumns, signal });
@@ -3182,6 +3238,7 @@ async function handleSlashCommand(
           const applied = themeCtl.apply(name); ctl.refresh?.(); return applied;
         },
       });
+      if (setup.prompt && !signal.aborted) ctl.fillPromptBox?.(setup.prompt, "replace");
       return null;
     }
     case "workflow": case "workflows": { const input = await (await loadCommandWorkflowsMenu()).showCommandWorkflowsMenu(harness, { ctl, theme, terminalColumns, signal }); return input ? { input } : null; }
@@ -3313,12 +3370,20 @@ async function handleSlashCommand(
       return null;
     }
     case "copy": {
-      const text = line.replace(/^\/copy(?:\s+|$)/, "") || lastAssistantText(harness.session.history());
-      if (!text) { ctl.write(theme.dim("\n  Nessuna risposta da copiare. Usa /copy una frase.\n")); return null; }
+      const typed = line.replace(/^\/copy(?:\s+|$)/, "");
+      const answer = lastAssistantText(harness.session.history());
+      const code = requestedCode(typed, answer);
+      if (code && !code.found) {
+        ctl.write(theme.dim(`\n  ${code.count ? tr("L'ultima risposta ha {count} blocchi di codice: usa /copy code 1-{count}.", "The last response has {count} code blocks: use /copy code 1-{count}.", { count: code.count })
+          : tr("L'ultima risposta non ha blocchi di codice.", "The last response has no code blocks.")}\n`));
+        return null;
+      }
+      const text = code ? code.code : typed || answer;
+      if (!text) { ctl.write(theme.dim(`\n  ${tr("Nessuna risposta da copiare. Usa /copy una frase.", "No response to copy. Use /copy some text.")}\n`)); return null; }
       const copied = await copyText(text);
       ctl.write(copied
-        ? theme.green("\n  Testo copiato negli appunti.\n")
-        : theme.yellow("\n  Appunti non disponibili. Seleziona con Shift+trascina e copia dal terminale (Ctrl+Shift+C o Cmd+C).\n"));
+        ? theme.green(`\n  ${code ? tr("Codice copiato negli appunti.", "Code copied to the clipboard.") : tr("Testo copiato negli appunti.", "Text copied to the clipboard.")}\n`)
+        : theme.yellow(`\n  ${tr("Appunti non disponibili. Seleziona con Shift+trascina e copia dal terminale (Ctrl+Shift+C o Cmd+C).", "Clipboard unavailable. Select with Shift+drag and copy from the terminal (Ctrl+Shift+C or Cmd+C).")}\n`));
       return null;
     }
     case "rename": {
@@ -3510,6 +3575,13 @@ async function handleSlashCommand(
       );
       return null;
     }
+    case "dive": {
+      const dive = await loadDivePanel();
+      const result = args ? await dive.applyDiveArgs(harness, ctl, args) : undefined;
+      if (result) notifyStatus(ctl, result, true);
+      else if (result === undefined) await dive.showDivePanel({ harness, ctl, theme, signal, terminalColumns });
+      return null;
+    }
     case "model": case "models": {
       if (!args) {
         await pickModel(harness, ctl, theme, terminalColumns, signal);
@@ -3604,6 +3676,8 @@ async function handleSlashCommand(
           { key: "vibe", label: tr("Profilo operativo", "Work profile"), detail: tr("Scegli il modo di lavorare", "Choose how Talos works"), value: "vibe" },
           { key: "theme", label: tr("Tema", "Theme"), detail: tr("Aspetto del terminale", "Terminal appearance"), value: "theme" },
           { key: "language", label: tr("Lingua", "Language"), detail: tr("Lingua dell’interfaccia", "Interface language"), value: "language" },
+          { key: "dive", label: tr("Voce", "Voice"), detail: tr("Gobid Dive · guida il computer a voce, trascrizione e decision model", "Gobid Dive · guide the computer by voice, transcription and decision model")
+            + ` · ${cfg.userGuide?.enabled ? tr("attiva", "on") : tr("spenta", "off")}`, value: "dive" },
           { key: "cwd", label: "Workspace", detail: tr("Cartella del progetto", "Project directory") + ` · ${cfg.cwd}`, value: "cwd" },
           { key: "sessions", label: tr("Sessioni", "Sessions"), detail: tr("Riprendi e gestisci le conversazioni salvate", "Resume and manage saved conversations"), value: "sessions" },
           { key: "extensions", label: tr("Estensioni", "Extensions"), detail: tr("Gestisci le estensioni · {p0} caricate", "Manage extensions · {p0} loaded", { p0: harness.host.inventory().filter((item) => item.loaded).length }), value: "extensions" },
@@ -4726,6 +4800,27 @@ async function loginMenu(
   }
 }
 
+function quietControl(control: InputControl): InputControl {
+  return new Proxy(control, { get(target, key) {
+    if (key === "write") return () => {};
+    const value = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+}
+
+async function connectAccess(id: LoginRow["id"], harness: Harness, ctl: InputControl, theme: TuiTheme, terminalColumns: () => number): Promise<void> {
+  if (id === "custom") await (await loadCustomProviderMenu()).showCustomProviderMenu({ harness, ctl, theme, terminalColumns });
+  else if (id === "api-keys") await providerMenu(harness, ctl, theme, terminalColumns);
+  else if (id === "openrouter") {
+    const provider = providerRows(harness.env, harness.providers, harness.config.model).find(item => item.id === id);
+    if (provider) await providerActions(provider, harness, ctl, theme, terminalColumns);
+  } else {
+    const command = loginRows(harness.env, harness.providers).find(item => item.id === id)?.command;
+    if (command) await runInteractiveLogin(command, harness, ctl, theme);
+  }
+  harness.reloadProviders();
+}
+
 async function runInteractiveLogin(
   command: readonly string[],
   harness: Harness,
@@ -4755,6 +4850,9 @@ async function runInteractiveLogin(
   const wasRaw = stdin.isRaw;
   if (typeof stdin.setRawMode === "function") stdin.setRawMode(false);
   stdin.resume();
+  stdout.write(theme.dim(tr("Completa l'accesso qui o nel browser. Ctrl+C per tornare a Talos.", "Complete sign-in here or in the browser. Ctrl+C to return to Talos.")) + "\n\n");
+  const keepTalosOpen = (): void => {};
+  process.on("SIGINT", keepTalosOpen);
   try {
     const code = await new Promise<number>((resolve) => {
       const child = spawn(executable, args, {
@@ -4771,6 +4869,7 @@ async function runInteractiveLogin(
     }
     return true;
   } finally {
+    process.off("SIGINT", keepTalosOpen);
     if (typeof stdin.setRawMode === "function") stdin.setRawMode(Boolean(wasRaw));
     ctl.resume();
     ctl.refresh?.();
@@ -5440,6 +5539,7 @@ const loadContextSettingsMenu = () => import("./context-settings-menu.js");
 const loadCustomProviderMenu = () => import("./custom-provider-menu.js");
 const loadFeedbackMenu = () => import("./feedback-menu.js");
 const loadFusionMenu = () => import("./fusion-menu.js");
+const loadDivePanel = () => import("./dive-panel.js");
 const loadHooksMenu = () => import("./hooks-menu.js");
 const loadImportMenu = () => import("./import-menu.js");
 const loadKingdomChannel = () => import("../gobidgroup/kingdom-channel.js");

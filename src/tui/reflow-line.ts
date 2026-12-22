@@ -5,7 +5,7 @@ interface Token { readonly text: string; readonly width: number; readonly escape
 
 const ESCAPE = /(\x1b\[[0-9;:]*m|\x1b\][\s\S]*?(?:\x07|\x1b\\))/g;
 const CLOSE = "\x1b[0m\x1b]8;;\x1b\\";
-const HANGING = /^(\s*(?:[│┃|▌]\s+)*(?:[•◦▪‣·*+-]\s+|\d{1,3}[.)]\s+)?)/;
+const HANGING = /^(\s*(?:[│┃┊|▌]\s+)*(?:[•◦▪‣·*+-]\s+|\d{1,3}[.)]\s+)?)/;
 const TABLE_COLUMN = /^(\s*\S.*\S {3,})\S/;
 const RULE = /^[\s─━═]*[─━═][\s─━═]*$/;
 

@@ -1,5 +1,8 @@
+import { fitPath } from "./file-label.js";
 import type { TuiTheme } from "./branding.js";
 import { buttonFace } from "./link-button.js";
+import { themeChat } from "./chat-accents.js";
+import { codePieces, diffLanguage, paintCode, pairedChanges } from "./diff-code.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText, wrappedLineCount } from "./terminal-text.js";
 
 
@@ -74,7 +77,8 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
   if (added === 0 && deleted === 0) return null;
 
   let oldNo = 0, newNo = 0;
-  const rows = ops.map(op => {
+  const rows = ops.map(source => {
+    const op = { ...source, line: source.line.replace(/\t/g, "  ") };
     if (op.kind !== "add") oldNo++;
     if (op.kind !== "del") newNo++;
     return { ...op, no: op.kind === "del" ? oldNo : newNo };
@@ -96,11 +100,15 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
   const chip = theme.bold("x") !== "x";
   const fixedHeader = ` ● ${chip ? "[ " + displayVerb + " ]" : displayVerb}    ${counts}`;
   const pathWidth = Math.max(0, cols - terminalWidth(fixedHeader));
-  const displayPath = pathWidth ? plainText(fitLine(path, pathWidth, false)) : "";
+  const displayPath = fitPath(path, pathWidth);
   const header = fitLine(" " + (chip ? theme.green("● ") + (theme.diffVerb ?? theme.button ?? buttonFace)(displayVerb) : theme.green("● " + displayVerb))
     + (displayPath ? " " + theme.bold(theme.silver(displayPath)) : "") + theme.dim(`   ${counts}`), cols);
   const out: string[] = [];
+  const chat = themeChat(theme);
+  const language = chat ? diffLanguage(path) : undefined;
+  const changes = chat ? pairedChanges(rows) : undefined;
   const maxRows = opts.maxRows === undefined ? Infinity : Math.max(0, Math.floor(opts.maxRows));
+  const markChange = (value: string, kind: "add" | "del"): string => chat!.diffMark(kind, value);
   let hiddenRows = 0;
   let gap = 0;
   rows.forEach((r, i) => {
@@ -111,14 +119,24 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
       gap = 0;
     }
     const numStr = String(r.no).padStart(numW);
-    const text = r.line.replace(/\t/g, "  ");
+    const text = r.line;
     const remaining = Math.max(0, maxRows - out.length);
     const lines = remaining === 0 ? [] : opts.wrapLines ? wrapText(text, bodyWidth, false, remaining) : [fitLine(text, bodyWidth)];
     if (Number.isFinite(maxRows) && (remaining === 0 || lines.length === remaining)) {
       hiddenRows += (opts.wrapLines ? wrappedLineCount(text, bodyWidth) : 1) - lines.length;
     }
-    lines.forEach((line, part) => {
+    const pieces = chat && r.kind !== "eq" && lines.length ? codePieces(text, language) : undefined;
+    let offset = 0;
+    lines.forEach((shown, part) => {
       const number = part ? " ".repeat(numW) : numStr;
+      const plain = plainText(shown);
+      const cut = !text.startsWith(plain, offset);
+      const end = offset + plain.length - (cut ? 1 : 0);
+      const line = pieces && r.kind !== "eq"
+        ? paintCode(pieces, { start: offset, end }, (kind, value) => kind === "text" || !theme.codeToken ? theme.silver(value) : theme.codeToken(kind, value),
+          changes?.get(i), value => markChange(value, r.kind === "add" ? "add" : "del")) + (cut ? "…" : "")
+        : shown;
+      offset = end;
       if (r.kind === "add") out.push(theme.diffAdded(pad(` │ ${number} + ${line}`)));
       else if (r.kind === "del") out.push(theme.diffRemoved(pad(` │ ${number} - ${line}`)));
       else out.push(theme.diffContext(pad(` │ ${number}   ${line}`)));

@@ -1,3 +1,4 @@
+import { fileLabel } from "./file-label.js";
 import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
 import { oneLine, truncateCells } from "./terminal-text.js";
@@ -129,7 +130,7 @@ export function toolArg(call: ToolCallPart): string {
   }
   const danilov = gobidgroupArg(call);
   if (danilov !== null) return danilov;
-  if (typeof path === "string" && path) return path;
+  if (typeof path === "string" && path) return fileLabel(path);
   if (call.name === "bash") return truncateCells(oneLine(String(call.input["command"] ?? "")), 60);
   return compactArgs(call.input);
 }

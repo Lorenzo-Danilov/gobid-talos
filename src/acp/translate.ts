@@ -45,6 +45,8 @@ export const ACP_TOOL_OUTPUT_MAX = 8000;
 const TITLE_DETAIL_MAX = 120;
 
 const KIND_PATTERNS: readonly (readonly [RegExp, AcpToolKind])[] = [
+  // A web search is the web's, not a file search: clients show its sources and answer.
+  [/^web_search$/i, "fetch"],
   [/^(bash|shell|exec|execute|run_command|terminal|powershell)$/i, "execute"],
   [/(^|_)(read|view|cat|open)(_|$)/i, "read"],
   [/(^|_)(write|edit|patch|apply_patch|replace|create_file|skill_create)(_|$)/i, "edit"],
@@ -194,7 +196,7 @@ export function sessionModes(): readonly AcpSessionMode[] {
 export interface AcpSelectOption {
   readonly id: string;
   readonly name: string;
-  readonly category: "model" | "mode" | "thought_level";
+  readonly category: "model" | "mode" | "thought_level" | "_profile";
   readonly type: "select";
   readonly currentValue: string;
   readonly options: readonly { readonly value: string; readonly name: string; readonly description?: string }[];
@@ -207,9 +209,15 @@ export interface AcpModelState {
   readonly models: readonly string[];
 }
 
-export const ACP_CONFIG_IDS = Object.freeze({ model: "model", mode: "mode", effort: "effort" });
+export const ACP_CONFIG_IDS = Object.freeze({ model: "model", mode: "mode", effort: "effort", profile: "profile" });
+export const ACP_PROFILES = Object.freeze(["talos", "dive"] as const);
+export type AcpProfile = (typeof ACP_PROFILES)[number];
 
-export function configOptions(state: AcpModelState | null, permMode: TalosPermMode): readonly AcpSelectOption[] {
+export function isAcpProfile(value: unknown): value is AcpProfile {
+  return typeof value === "string" && (ACP_PROFILES as readonly string[]).includes(value);
+}
+
+export function configOptions(state: AcpModelState | null, permMode: TalosPermMode, profile: AcpProfile = "talos"): readonly AcpSelectOption[] {
   const options: AcpSelectOption[] = [];
   if (state) {
     const models = state.models.includes(state.model) ? state.models : [state.model, ...state.models];
@@ -229,6 +237,18 @@ export function configOptions(state: AcpModelState | null, permMode: TalosPermMo
     type: "select",
     currentValue: permMode,
     options: sessionModes().map((mode) => ({ value: mode.id, name: mode.name })),
+  });
+  // A client chooses it by id (Zeron's model options): Gobid Dive guides the user around the PC with Computer Use allowed.
+  options.push({
+    id: ACP_CONFIG_IDS.profile,
+    name: tr("Profilo", "Profile"),
+    category: "_profile",
+    type: "select",
+    currentValue: profile,
+    options: [
+      { value: "talos", name: "Talos" },
+      { value: "dive", name: "Gobid Dive", description: tr("Guida a usare il PC, Computer Use gia' permesso", "PC guide, Computer Use already allowed") },
+    ],
   });
   if (state && state.efforts.length > 1) {
     const descriptions = effortDescriptions();

@@ -21,7 +21,7 @@ export type JevFailure =
 export type JevOutcome = { readonly ok: true; readonly result: JevResult } | { readonly ok: false; readonly reason: JevFailure; readonly status?: number };
 
 export interface JevTransport {
-  readonly kind: "openrouter";
+  readonly kind: "openrouter" | "openai-decisions";
   readonly url: string;
   readonly model: string;
   readonly authorization: string;
@@ -36,14 +36,74 @@ type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/systemone";
 const OPENROUTER_MODEL = "typesafe/jev-1.13";
+const OPENAI_DECISIONS_URL = "https://api.openai.com/v1/decisions";
+const OPENAI_DECISIONS_PREFIX = "openai/";
+export const OPENAI_DECISIONS_MODEL = "openai/gpt-6-luna";
 const MAX_REQUEST_BYTES = 90_000;
 const MAX_RESPONSE_BYTES = 64_000;
 
+function envText(env: NodeJS.ProcessEnv, name: string): string {
+  return String(env[name] ?? "").trim();
+}
+
+export function isOpenAiDecisionModel(model: string | undefined): boolean {
+  return String(model ?? "").trim().toLowerCase().startsWith(OPENAI_DECISIONS_PREFIX);
+}
+
 export function resolveJevTransport(env: NodeJS.ProcessEnv): JevTransport | null {
-  const key = readOpenRouterCreds(env)?.apiKey ?? "";
+  const model = envText(env, "TALOS_JEV_MODEL");
+  const dedicated = envText(env, "TALOS_JEV_API_KEY");
+  if (isOpenAiDecisionModel(model)) {
+    const key = dedicated || envText(env, "OPENAI_API_KEY") || envText(env, "TALOS_OPENAI_API_KEY");
+    if (!key) return null;
+    return { kind: "openai-decisions", url: envText(env, "TALOS_JEV_URL") || OPENAI_DECISIONS_URL,
+      model: model.slice(OPENAI_DECISIONS_PREFIX.length), authorization: `Bearer ${key}` };
+  }
+  const key = dedicated || readOpenRouterCreds(env)?.apiKey || "";
   if (!key) return null;
-  return { kind: "openrouter", url: String(env["TALOS_JEV_URL"] ?? "").trim() || OPENROUTER_URL,
-    model: String(env["TALOS_JEV_MODEL"] ?? "").trim() || OPENROUTER_MODEL, authorization: `Bearer ${key}` };
+  return { kind: "openrouter", url: envText(env, "TALOS_JEV_URL") || OPENROUTER_URL,
+    model: model || OPENROUTER_MODEL, authorization: `Bearer ${key}` };
+}
+
+function instructionText(value: string | object): string {
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+export function openAiDecisionsBody(model: string, state: unknown, questions: Readonly<Record<string, JevQuestion>>): Record<string, unknown> {
+  const evidence = state !== null && typeof state === "object"
+    ? { type: "input_json", data: state }
+    : { type: "input_text", text: typeof state === "string" ? state : JSON.stringify(state ?? null) };
+  return {
+    model,
+    input: [{ role: "user", content: [evidence] }],
+    questions: Object.entries(questions).map(([name, question]) => question.type === "noul"
+      ? { type: "predicate", name, instructions: instructionText(question.instructions) }
+      : { type: "choice", name, instructions: instructionText(question.instructions),
+        choices: Object.entries(question.criteria).map(([value, description]) => ({ value, description: instructionText(description) })) }),
+  };
+}
+
+export function fromOpenAiDecisions(body: unknown): unknown {
+  if (!body || typeof body !== "object") return null;
+  const raw = body as Record<string, unknown>;
+  if (!Array.isArray(raw["answers"])) return null;
+  const answers: Record<string, unknown> = {};
+  for (const item of raw["answers"] as unknown[]) {
+    if (!item || typeof item !== "object") continue;
+    const answer = item as Record<string, unknown>;
+    const name = answer["name"];
+    if (typeof name !== "string") continue;
+    if (answer["type"] === "predicate") answers[name] = { type: "noul", noul: answer["probability"] };
+    else if (answer["type"] === "choice" && Array.isArray(answer["probabilities"])) {
+      const probabilities: Record<string, unknown> = {};
+      for (const entry of answer["probabilities"] as unknown[]) {
+        const row = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+        if (typeof row["value"] === "string") probabilities[row["value"]] = row["probability"];
+      }
+      answers[name] = { type: "choice", choice: answer["choice"], probabilities, confidence: answer["confidence"] };
+    }
+  }
+  return { model: raw["model"], answers, usage: raw["usage"] };
 }
 
 function probability(value: unknown): number | null {
@@ -110,7 +170,8 @@ export function createJevClient(env: NodeJS.ProcessEnv, opts: {
     async ask(state, questions, signal) {
       if (!transport) return { ok: false, reason: "unavailable" };
       if (remaining <= 0) return { ok: false, reason: "budget" };
-      const body = JSON.stringify({ model: transport.model, state, questions });
+      const decisions = transport.kind === "openai-decisions";
+      const body = JSON.stringify(decisions ? openAiDecisionsBody(transport.model, state, questions) : { model: transport.model, state, questions });
       if (Buffer.byteLength(body) > MAX_REQUEST_BYTES) return { ok: false, reason: "invalid" };
       remaining -= 1;
       const controller = new AbortController();
@@ -128,7 +189,7 @@ export function createJevClient(env: NodeJS.ProcessEnv, opts: {
         if (text.length > MAX_RESPONSE_BYTES) return { ok: false, reason: "invalid" };
         let json: unknown;
         try { json = JSON.parse(text); } catch { return { ok: false, reason: "invalid" }; }
-        const parsed = parseJevResponse(json, questions);
+        const parsed = parseJevResponse(decisions ? fromOpenAiDecisions(json) : json, questions);
         if (!parsed) return { ok: false, reason: "invalid" };
         return { ok: true, result: { ...parsed, latencyMs: Date.now() - started } };
       } catch {

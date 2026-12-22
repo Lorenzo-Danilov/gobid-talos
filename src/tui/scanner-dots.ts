@@ -4,7 +4,7 @@ const TRAIL = 4;
 const HOLD_END = 2;
 const HOLD_START = 5;
 const ACTIVE = "■";
-const IDLE = "⬝";
+const IDLE = "·";
 
 export interface ScannerPalette {
   readonly trail: readonly ((cell: string) => string)[];

@@ -1,5 +1,6 @@
 import { tr } from "./i18n.js";
 import type { ProviderRegistry } from "../providers/registry.js";
+import { LOCAL_PROVIDER_IDS } from "../providers/catalog.js";
 import { isExpired, readClaudeCreds, readCodexCreds } from "../providers/oauth-store.js";
 import { readGeminiCreds } from "../providers/gemini-oauth.js";
 
@@ -68,7 +69,7 @@ export function loginRows(
       id: "api-keys",
       label: tr("Altri provider", "Other providers"),
       configured: registry.list().some((provider) =>
-        provider.id !== "ollama" &&
+        !LOCAL_PROVIDER_IDS.has(provider.id) &&
         provider.id !== "claude-code" &&
         provider.id !== "chatgpt" &&
         provider.id !== "gemini-cli" &&

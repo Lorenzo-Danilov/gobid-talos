@@ -158,3 +158,42 @@ test("act focus admits browser, desktop and web tools only", () => {
   assert.equal(isAbstention({ focus: null, offered: [], fallback: "selector_abstained" }), true);
   assert.equal(isAbstention({ focus: null, offered: [], fallback: "transport" }), false);
 });
+
+test("openai/gpt-6-luna uses the OpenAI Decisions API with predicate and choice questions", async () => {
+  const transport = resolveJevTransport({ TALOS_JEV_MODEL: "openai/gpt-6-luna", OPENAI_API_KEY: "sk-openai", OPENROUTER_API_KEY: "sk-or" });
+  assert.deepEqual(transport, { kind: "openai-decisions", url: "https://api.openai.com/v1/decisions", model: "gpt-6-luna", authorization: "Bearer sk-openai" });
+  assert.equal(resolveJevTransport({ TALOS_JEV_MODEL: "openai/gpt-6-luna", OPENAI_API_KEY: "sk-openai", TALOS_JEV_API_KEY: "sk-dive" })?.authorization, "Bearer sk-dive");
+  assert.equal(resolveJevTransport({ TALOS_JEV_MODEL: "openai/gpt-6-luna", OPENROUTER_API_KEY: "sk-or", TALOS_CONFIG_DIR: "/nonexistent" }), null);
+  let sent: Record<string, unknown> | undefined;
+  let url = "";
+  const fetchImpl = async (target: string, init?: RequestInit) => {
+    url = target;
+    sent = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ model: "gpt-6-luna", usage: { input_tokens: 12 }, answers: [
+      { type: "predicate", name: "risky", probability: 0.15 },
+      { type: "choice", name: "pick", choice: "a", confidence: 0.8,
+        probabilities: [{ value: "a", probability: 0.8 }, { value: "b", probability: 0.2 }] },
+    ] }), { status: 200 });
+  };
+  const client = createJevClient({}, { transport, fetchImpl });
+  const outcome = await client.ask({ goal: "apri Claude" }, {
+    risky: { type: "noul", instructions: "Is the action irreversible?" },
+    pick: { type: "choice", instructions: { goal: "next" }, criteria: { a: "Open the app", b: { rule: "Ask the user" } } },
+  });
+  assert.equal(url, "https://api.openai.com/v1/decisions");
+  assert.deepEqual(sent, { model: "gpt-6-luna",
+    input: [{ role: "user", content: [{ type: "input_json", data: { goal: "apri Claude" } }] }],
+    questions: [
+      { type: "predicate", name: "risky", instructions: "Is the action irreversible?" },
+      { type: "choice", name: "pick", instructions: "{\"goal\":\"next\"}",
+        choices: [{ value: "a", description: "Open the app" }, { value: "b", description: "{\"rule\":\"Ask the user\"}" }] },
+    ] });
+  assert.equal(outcome.ok, true);
+  if (!outcome.ok) return;
+  assert.deepEqual(outcome.result.answers, { risky: { type: "noul", noul: 0.15 },
+    pick: { type: "choice", choice: "a", probabilities: { a: 0.8, b: 0.2 }, confidence: 0.8 } });
+  assert.equal(outcome.result.inputTokens, 12);
+  const refused = createJevClient({}, { transport, fetchImpl: async () => new Response(JSON.stringify({ model: "gpt-6-luna",
+    answers: [{ type: "refusal", name: "risky" }] }), { status: 200 }) });
+  assert.deepEqual(await refused.ask("stato", { risky: { type: "noul", instructions: "x" } }), { ok: false, reason: "invalid" });
+});

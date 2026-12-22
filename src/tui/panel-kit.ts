@@ -1,9 +1,11 @@
 import { GOBIDGROUP_DARK, colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
 import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
 import { fitLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { themeColors } from "./theme-landscape.js";
 
 export interface PanelPalette {
   readonly light: boolean;
+  readonly neutral: boolean;
   readonly base: Rgb;
   readonly card: Rgb;
   readonly header: Rgb;
@@ -42,13 +44,15 @@ export function panelPalette(spec: ThemeSpec = GOBIDGROUP_DARK): PanelPalette {
   const base = color("background", light ? [245, 244, 238] : [19, 27, 36]);
   const text = color("text", light ? [28, 32, 36] : [232, 235, 239]);
   const primary = color("selectedBg", text);
-  const accent = monochrome(base) && monochrome(text) && monochrome(primary) ? text : color("accent", text);
+  const onPrimary = color("selectedText", base);
+  const accent = [base, text, primary, onPrimary].every(monochrome) ? text : color("accent", text);
+  const neutral = Boolean(themeColors(spec).neutral);
   const step = (amount: number): Rgb => mixRgb(base, text, amount);
   return {
-    light, base, text, accent, primary, onPrimary: color("selectedText", base),
+    light, neutral, base, text, accent, primary, onPrimary,
     card: step(light ? 0.035 : 0.05), header: step(light ? 0.07 : 0.1), chip: step(light ? 0.11 : 0.16), line: step(light ? 0.18 : 0.22),
     muted: color("muted", step(0.6)), faint: step(0.42),
-    focus: mixRgb(base, accent, light ? 0.14 : 0.2),
+    focus: mixRgb(base, neutral ? text : accent, light ? 0.14 : 0.2),
     success: color("success", [120, 190, 130]), warning: color("warning", [220, 190, 110]), error: color("error", [230, 130, 130]),
   };
 }

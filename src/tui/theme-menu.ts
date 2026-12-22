@@ -16,7 +16,7 @@ export function themeLabel(spec: ThemeSpec): string {
 }
 
 export function themeDescription(spec: ThemeSpec): string {
-  if (spec.name === "gobidgroup-dark") return tr("Nero puro · l'opposto di White", "Pure black · the inverse of White");
+  if (spec.name === "gobidgroup-dark") return tr("Grigio scuro classico · evidenziazioni gialle", "Classic dark gray · yellow highlights");
   if (spec.name === "gobidgroup-light") return tr("Carta chiara · testo scuro e accento oliva", "Warm paper · dark text and olive accent");
   if (spec.name === "gobidgroup-white") return tr("Bianco puro · si fonde con gli IDE chiari", "Pure white · blends with light IDEs");
   if (spec.name === "gobidgroup-lime") return tr("Scuro salvia · selezioni e accenti lime", "Dark sage · lime selections and accents");

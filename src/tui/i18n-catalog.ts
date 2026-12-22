@@ -15,6 +15,10 @@ import { PANEL_KIT_TRANSLATIONS } from "./i18n-panel-kit-catalog.js";
 import { SKILL_IMPORT_TRANSLATIONS } from "./i18n-skill-import-catalog.js";
 import { PARALLEL_CHATS_TRANSLATIONS } from "./i18n-parallel-chats-catalog.js";
 import { LIVE_TRANSLATIONS } from "./i18n-live-catalog.js";
+import { COMMAND_TRANSLATIONS } from "./i18n-command-catalog.js";
+import { COMPUTER_TRANSLATIONS } from "./i18n-computer-catalog.js";
+import { CHAT_TRANSLATIONS } from "./i18n-chat-catalog.js";
+import { DIVE_TRANSLATIONS } from "./i18n-dive-catalog.js";
 import { ACP_TRANSLATIONS } from "./i18n-acp-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...SETUP_TRANSLATIONS,
@@ -35,6 +39,10 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...SKILL_IMPORT_TRANSLATIONS,
   ...PARALLEL_CHATS_TRANSLATIONS,
   ...LIVE_TRANSLATIONS,
+  ...DIVE_TRANSLATIONS,
+  ...CHAT_TRANSLATIONS,
+  ...COMPUTER_TRANSLATIONS,
+  ...COMMAND_TRANSLATIONS,
   ["Browse MCP servers, tools and parameters", "Explora servidores MCP, herramientas y parámetros", "MCP-Server, Werkzeuge und Parameter durchsuchen"],
   ["Registered tools; connection not verified", "Herramientas registradas; conexión no verificada", "Registrierte Werkzeuge; Verbindung nicht geprüft"],
   ["Available on demand", "Disponible bajo demanda", "Bei Bedarf verfügbar"],
@@ -333,7 +341,6 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["interface", "interfaz", "Oberfläche"],
   ["system", "sistema", "System"],
   ["Browse and search commands with arrow keys, the mouse or text", "Explora y busca los comandos con las flechas, el ratón o texto", "Befehle mit Pfeiltasten, Maus oder Text durchsuchen"],
-  ["Copy the last response or the specified text", "Copia la última respuesta o el texto indicado", "Letzte Antwort oder angegebenen Text kopieren"],
   ["Manage queued messages; Alt+Q; Alt+T sends 3 or more requests to a team", "Gestiona la cola; Alt+Q; Alt+T envía 3 o más solicitudes a un equipo", "Warteschlange verwalten; Alt+Q; Alt+T sendet mindestens 3 Anfragen an ein Team"],
   ["Name the current chat", "Pon un nombre al chat actual", "Aktuellen Chat benennen"],
   ["Search and open all commands", "Busca y abre todos los comandos", "Alle Befehle suchen und öffnen"],
@@ -614,7 +621,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ["{p0}\nShift+Tab: change permissions during confirmation","{p0}\nMayús+Tab: cambia los permisos durante la confirmación","{p0}\nUmschalt+Tab: Berechtigungen während der Bestätigung ändern"],
   ["Allowed by the current mode","Permitido por el modo actual","Im aktuellen Modus erlaubt"],
   ["Yes, run it","Sí, ejecutar","Ja, ausführen"],
-  ["allow this action","permitir esta acción","diese Aktion erlauben"],
+  ["just this once","solo por esta vez","nur dieses Mal"],
   ["No, cancel","No, cancelar","Nein, abbrechen"],
   ["block the action","bloquear la acción","Aktion blockieren"],
   ["Reply here (Enter confirm · Esc cancel)","Responde aquí (Intro confirmar · Esc cancelar)","Hier antworten (Enter bestätigen · Esc abbrechen)"],

@@ -40,8 +40,9 @@ test("gobidgroup_mark completed: rifiuta chiusure senza prova concreta", async (
   const store = GobidGroupPlanStore.open(dir, "sx");
   store.setCastle("master", "Piano", ["Implementa il parser"]);
   const ctx = { cwd: dir, signal: new AbortController().signal, confirm: async () => true, sessionId: "sx", sessionDir: dir };
-  const denied = await gobidgroupMarkTool.handler({ task: "T01", status: "completed" }, ctx);
-  assert.match(denied, /NON completata/);
+  const denied = await gobidgroupMarkTool.handler({ task: "T01", status: "completed" }, ctx) as { output?: string; isError?: boolean };
+  assert.equal(denied.isError, true);
+  assert.match(String(denied.output), /NON completata/);
   assert.equal(GobidGroupPlanStore.open(dir, "sx").castle("master")?.tasks[0]?.status, "pending");
   const accepted = await gobidgroupMarkTool.handler({
     task: "T01", status: "completed", evidence: "src/parser.ts aggiornato; bun test: passed",

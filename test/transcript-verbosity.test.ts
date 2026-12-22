@@ -43,25 +43,25 @@ test("low verbosity folds a run of tools into one summary row that a click opens
     for (const id of ["a", "b", "c"]) f.call(id, "bash", { command: `echo RUN-${id}` });
     f.call("r", "read_file", { path: "src/x.ts" });
     let view = f.view();
-    assert.match(view, /\+ 3 (comandi|commands), 1 (lettura|read)/);
+    assert.match(view, /▸ 3 (comandi|commands), 1 (lettura|read)/);
     assert.doesNotMatch(view, /RUN-a|RUN-b/);
-    f.click(/\+ 3 (comandi|commands)/);
+    f.click(/▸ 3 (comandi|commands)/);
     view = f.view();
-    assert.match(view, /− 3 (comandi|commands), 1 (lettura|read)/);
+    assert.match(view, /▾ 3 (comandi|commands), 1 (lettura|read)/);
     assert.match(view, /RUN-a/);
     assert.match(view, /RUN-c/);
-    f.click(/− 3 (comandi|commands)/);
+    f.click(/▾ 3 (comandi|commands)/);
     assert.doesNotMatch(f.view(), /RUN-a/);
     level.value = "medium";
     view = f.view();
     assert.match(view, /RUN-a/);
-    assert.doesNotMatch(view, /\+ 3 (comandi|commands)/);
+    assert.doesNotMatch(view, /▸ 3 (comandi|commands)/);
     assert.match(view, /4 (operazioni|operations)/);
-    assert.doesNotMatch(view, /RUN-a[\s\S]*Show details[\s\S]*RUN-b/);
+    assert.doesNotMatch(view, /RUN-a[\s\S]*▸ (?:dettagli|altre \d+ righe)[\s\S]*RUN-b/);
     level.value = "high";
     view = f.view();
     assert.doesNotMatch(view, /4 (operazioni|operations)/);
-    assert.match(view, /RUN-a[\s\S]*Show details[\s\S]*RUN-b[\s\S]*Show details/);
+    assert.match(view, /RUN-a[\s\S]*▸ (?:dettagli|altre \d+ righe)[\s\S]*RUN-b[\s\S]*▸ (?:dettagli|altre \d+ righe)/);
   } finally { f.input.setStatus(null); f.p.active = false; }
 });
 
@@ -71,9 +71,9 @@ test("with operation rows, as in the real terminal, low folds the run and medium
   try {
     for (const id of ["a", "b"]) f.call(id, "bash", { command: `echo OP-${id}` });
     let view = f.view();
-    assert.match(view, /\+ 2 (comandi|commands)/);
+    assert.match(view, /▸ 2 (comandi|commands)/);
     assert.doesNotMatch(view, /OP-a/);
-    f.click(/\+ 2 (comandi|commands)/);
+    f.click(/▸ 2 (comandi|commands)/);
     assert.match(f.view(), /OP-a[\s\S]*OP-b/);
     level.value = "medium";
     view = f.view();

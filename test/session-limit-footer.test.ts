@@ -16,7 +16,7 @@ test("quota wait suppresses renaming and no longer renders the warning under inp
     input.setStatus(notice);
     input.setSessionNaming("end", "fallback");
     const lines = probe.layout().lines.join("\n");
-    assert.ok(!lines.includes("Renaming"));
+    assert.ok(!lines.includes("Do un titolo alla chat"));
     assert.ok(!lines.includes("19:10"));
     assert.ok(lines.includes("usage footer"));
   } finally { input.setStatus(null); }

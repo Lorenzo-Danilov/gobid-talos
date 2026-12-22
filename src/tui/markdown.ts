@@ -7,15 +7,20 @@ import { isAbsolute, resolve } from "node:path";
 import { wrapInline } from "./markdown-inline.js";
 import { isFileReference } from "./file-references.js";
 import { isTableSeparator, renderTable, tableCells } from "./markdown-table.js";
-import { plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, hyperlink, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { highlightCode } from "./code-highlight.js";
+import { themeChat, type ChatAccents } from "./chat-accents.js";
+import { copyCodeHref } from "./code-copy.js";
 import { renderMermaidTerminal, renderMermaidTree } from "../mermaid/index.js";
 import { tr } from "./i18n.js";
+
+const HEADING_RULE_TAIL = 8;
 
 export interface MarkdownRenderOptions {
   readonly width: number;
   readonly theme: TuiTheme;
   readonly imageCtx?: { readonly cwd: string; readonly env: NodeJS.ProcessEnv };
+  readonly copyButtons?: boolean;
 }
 
 export function renderMarkdown(text: string, opts: MarkdownRenderOptions): readonly string[] {
@@ -24,9 +29,9 @@ export function renderMarkdown(text: string, opts: MarkdownRenderOptions): reado
   let codeLang: string | null = null;
   let codeLines: string[] = [];
 
-  const flushCode = (): void => {
+  const flushCode = (closed = false): void => {
     if (codeLang === null) return;
-    out.push(...renderCodeBlock(codeLines, codeLang, opts));
+    out.push(...renderCodeBlock(codeLines, codeLang, closed ? opts : { ...opts, copyButtons: false }));
     codeLang = null;
     codeLines = [];
   };
@@ -36,7 +41,7 @@ export function renderMarkdown(text: string, opts: MarkdownRenderOptions): reado
     const fence = /^```\s*([\w-]+)?\s*$/.exec(raw);
     if (fence) {
       if (codeLang !== null) {
-        flushCode();
+        flushCode(true);
       } else {
         codeLang = fence[1] ?? "text";
         codeLines = [];
@@ -102,19 +107,25 @@ function renderMarkdownLine(raw: string, opts: MarkdownRenderOptions): readonly 
   const heading = /^(#{1,6})\s+(.+)$/.exec(line);
   if (heading) {
     const text = heading[2] ?? "";
-    return wrapInline(text, opts.width, opts.theme, 0, s => opts.theme.bold((opts.theme.markdownHeading ?? opts.theme.silver)(s)));
+    const rows = wrapInline(text, opts.width, opts.theme, 0, s => opts.theme.bold((opts.theme.markdownHeading ?? opts.theme.silver)(s)));
+    const chat = themeChat(opts.theme);
+    if (!chat || heading[1]!.length > 2) return rows;
+    return [...rows, chat.rule(Math.min(opts.width, Math.max(...rows.map(terminalWidth)) + HEADING_RULE_TAIL))];
   }
 
   const quote = /^>\s?(.*)$/.exec(line);
   if (quote) {
+    const bar = themeChat(opts.theme)?.quoteBar().concat(" ") ?? opts.theme.dark("│ ");
     return wrapInline(quote[1] ?? "", Math.max(2, opts.width - 2), opts.theme, 0, opts.theme.dark)
-      .map(row => opts.theme.dark("│ ") + row);
+      .map(row => bar + row);
   }
 
   const task = /^\s*[-*+] \[([ xX])]\s+(.*)$/.exec(line);
   if (task) {
-    const mark = task[1]?.toLowerCase() === "x" ? "[x] " : "[ ] ";
-    return wrapInline(`${mark}${task[2] ?? ""}`, opts.width, opts.theme, 4);
+    const done = task[1]?.toLowerCase() === "x";
+    const mark = done ? opts.theme.green("✓ ") : opts.theme.muted("○ ");
+    return wrapInline(task[2] ?? "", Math.max(2, opts.width - 2), opts.theme, 0, done ? opts.theme.muted : opts.theme.silver)
+      .map((row, index) => (index ? "  " : mark) + row);
   }
 
   const list = /^(\s*)([-*+] |\d+[.)] )(.*)$/.exec(line);
@@ -129,7 +140,7 @@ function renderMarkdownLine(raw: string, opts: MarkdownRenderOptions): readonly 
   }
 
   const hr = /^\s*(-{3,}|_{3,}|\*{3,})\s*$/.exec(line);
-  if (hr) return [opts.theme.dark("─".repeat(Math.min(opts.width, 60)))];
+  if (hr) return [themeChat(opts.theme)?.rule(Math.min(opts.width, 60), "─") ?? opts.theme.dark("─".repeat(Math.min(opts.width, 60)))];
 
   if (isDanilovLine(line)) {
     const parts = wrapPlain(line, opts.width);
@@ -158,15 +169,29 @@ function renderCodeBlock(lines: readonly string[], lang: string, opts: MarkdownR
   const body = lines.length ? lines : [""];
   const panel = opts.theme.codeBlock;
   const paint = opts.theme.codeToken;
+  const header = lang && lang !== "text" ? lang : "";
+  const chat = panel ? themeChat(opts.theme) : undefined;
   const rows = [
-    ...(lang && lang !== "text" ? [opts.theme.dark(lang)] : []),
+    ...(header && !chat ? [opts.theme.dark(header)] : []),
     ...body.flatMap(line => shell
       ? wrapStyledLine(highlightCommand(line || " ",opts.theme),Math.max(1,width))
       : paint ? wrapStyledLine(highlightCode(line || " ", lang, paint), Math.max(8, width))
         : wrapPlain(line || " ", Math.max(8, width)).map(part=>opts.theme.silver(part))),
   ];
   if (!panel) return rows;
-  return rows.map(row => panel(row + " ".repeat(Math.max(0, width - terminalWidth(plainText(row))))));
+  return [
+    ...(chat ? codeHeaderRow(header, body, width, chat, opts.copyButtons === true) : []),
+    ...rows.map(row => panel(row + " ".repeat(Math.max(0, width - terminalWidth(plainText(row)))))),
+  ];
+}
+
+function codeHeaderRow(label: string, body: readonly string[], width: number, chat: ChatAccents, copyButton: boolean): readonly string[] {
+  const button = "[ " + tr("copia", "copy") + " ]";
+  const lead = label ? label + "  " : "";
+  const room = width - terminalWidth(lead) - terminalWidth(button);
+  if (copyButton && room >= 0 && body.some(line => line.trim()))
+    return [chat.codeHeader(lead) + hyperlink(copyCodeHref(body.join("\n")), chat.codeHeader(button)) + chat.codeHeader(" ".repeat(room))];
+  return label ? [chat.codeHeader(padLine(fitLine(label, width), width))] : [];
 }
 
 function mermaidPending(lines: readonly string[], opts: MarkdownRenderOptions): readonly string[] {

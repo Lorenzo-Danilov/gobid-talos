@@ -60,6 +60,11 @@ describe("listRpcCommands", () => {
     const list = listRpcCommands(sources().value);
     expect(list.map((entry) => `${entry.source}:${entry.name}`)).toEqual([
       "builtin:compact",
+      "builtin:goal",
+      "builtin:workflow",
+      "builtin:model",
+      "builtin:effort",
+      "builtin:permissions",
       "skill:review",
       "template:spiega",
       "plugin:deploy",
@@ -107,5 +112,43 @@ describe("prepareRpcCommand", () => {
   test("comandi sconosciuti e skill nascoste danno errore", async () => {
     await expect(prepareRpcCommand(sources().value, parseSlashInput("/inesistente")!, signal)).rejects.toBeInstanceOf(RpcCommandError);
     await expect(prepareRpcCommand(sources().value, parseSlashInput("/skill:nascosta")!, signal)).rejects.toThrow("skill sconosciuta");
+  });
+});
+
+describe("modalita' workflow", () => {
+  const deploy = { name: "deploy", description: "Pubblica su dev", inputs: [{ name: "ramo" }], steps: [{ name: "build", run: "make" }, { name: "push", run: "make push" }], created_by: "user" as const, updated_at: "2026-12-21T08:00:00.000Z" };
+  const pulizia = { name: "pulizia", description: "Svuota la cache", inputs: [{ name: "a" }, { name: "b", default: "x" }], steps: [{ name: "rm", run: "rm -rf cache" }], created_by: "model" as const, updated_at: "2026-12-21T08:00:00.000Z" };
+  const run = { id: "r1", workflow: "deploy", session_id: "s-1", origin: "user" as const, pid: 1, started_at: "2026-12-21T09:00:00.000Z", state: "failed" as const,
+    steps: [{ name: "build", command: "make", state: "succeeded" as const, output: "" }, { name: "push", command: "make push", state: "failed" as const, output: "denied" }] };
+  const withWorkflows = () => sources({ workflows: () => ({ commands: [deploy, pulizia], scripts: [{ name: "revisione", description: "Rivede il diff" }], runs: (name?: string) => (!name || name === "deploy" ? [run] : []) }) }).value;
+
+  test("annuncia /goal, /workflow e un comando per ogni workflow", () => {
+    const names = listRpcCommands(withWorkflows()).map((entry) => entry.name);
+    expect(names.slice(0, 9)).toEqual(["compact", "goal", "workflow", "model", "effort", "permissions", "workflow:deploy", "workflow:pulizia", "workflow:revisione"]);
+    expect(listRpcCommands(withWorkflows()).find((entry) => entry.name === "workflow:pulizia")?.hint).toBe("a=… [b=…]");
+    expect(isRpcCommand(withWorkflows(), "workflow:deploy")).toBe(true);
+  });
+
+  test("/workflow senza nome elenca i workflow con l'ultimo esito", async () => {
+    const prepared = await prepareRpcCommand(withWorkflows(), parseSlashInput("/workflow")!, signal);
+    expect(prepared.input).toBeNull();
+    expect(prepared.output).toContain("/workflow:deploy ramo=…");
+    expect(prepared.output).toContain("fallito: push");
+    expect(prepared.output).toContain("/workflow:revisione [argomenti]");
+  });
+
+  test("/workflow:<nome> avvia il workflow con gli input e aspetta l'esito", async () => {
+    const single = await prepareRpcCommand(withWorkflows(), parseSlashInput("/workflow:deploy dev")!, signal);
+    expect(single.input).toContain("action=run name=\"deploy\" inputs={\"ramo\":\"dev\"} background=false");
+    const pairs = await prepareRpcCommand(withWorkflows(), parseSlashInput("/workflow pulizia a=\"due parole\" b=y")!, signal);
+    expect(pairs.input).toContain("inputs={\"a\":\"due parole\",\"b\":\"y\"}");
+    const script = await prepareRpcCommand(withWorkflows(), parseSlashInput("/workflow:revisione src")!, signal);
+    expect(script.input).toContain("name=\"revisione\" args=\"src\"");
+  });
+
+  test("/workflow runs mostra gli esiti passo per passo; errori chiari", async () => {
+    expect((await prepareRpcCommand(withWorkflows(), parseSlashInput("/workflow runs deploy")!, signal)).output).toContain("push");
+    await expect(prepareRpcCommand(withWorkflows(), parseSlashInput("/workflow:pulizia testo libero")!, signal)).rejects.toThrow("usa nome=valore");
+    await expect(prepareRpcCommand(withWorkflows(), parseSlashInput("/workflow:boh")!, signal)).rejects.toThrow("workflow sconosciuto");
   });
 });

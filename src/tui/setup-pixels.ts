@@ -1,7 +1,7 @@
 export interface PixelScene { readonly width: number; readonly height: number; readonly pixels: readonly string[] }
 const W = 40, H = 24;
 const palettes: Readonly<Record<string, readonly string[]>> = {
-  dark: ["141b29", "27334a", "465470", "8398b4", "e8d7a4", "b9cce0"],
+  dark: ["1e1e1e", "2e2e2e", "484848", "8c8c8c", "d3e65d", "cfcfcf"],
   light: ["e8dcca", "c8b9a2", "859b91", "476e69", "fff1c4", "b2c9bc"],
   white: ["ffffff", "e3e6ea", "aab3bd", "5c6873", "fff4cc", "d3e65d"],
   lime: ["172b2a", "29443a", "3f6350", "86a765", "d9eaa0", "b2c979"],

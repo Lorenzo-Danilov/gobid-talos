@@ -29,7 +29,7 @@ for(const noticeFirst of [true,false])for(const state of ["done","failed","kille
   }
   if(!noticeFirst)present();
   assert.equal((output.match(/talos-process:/g)??[]).length,1);
-  assert.match(plainText(output),/Prepare brand assets/);assert.match(plainText(output),/3 (righe|lines)/);assert.match(plainText(output),new RegExp(task.id));
+  assert.match(plainText(output),/Prepare brand assets/);assert.match(plainText(output),/3 (righe|lines)/);assert.doesNotMatch(plainText(output),new RegExp(task.id));
   assert.equal(input.logLength(),before,"the sink never adds a second generic process card");
   assert.equal(review.entries().length,2);assert.match(review.entries()[1]!.output!,/third/);
   for(const row of output.split("\n"))assert.ok(terminalWidth(row)<120);

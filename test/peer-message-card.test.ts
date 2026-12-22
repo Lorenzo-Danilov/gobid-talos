@@ -72,10 +72,10 @@ test("collapsed, the preview and the details button share one row; expanded, the
   const closed = probe.paintedRows.map(plainText);
   const header = closed.findIndex(row => /◦ Session Benchmark {2}· {2}message queued/.test(row));
   assert.ok(header >= 0, closed.join("\n"));
-  assert.match(closed[header + 1]!, /^ {3}└ Sto per fare.*\[ ?\+ Show details ?\]/);
+  assert.match(closed[header + 1]!, /^ {3}└ Sto per fare.*▸ (?:details|dettagli)$/);
   assert.doesNotMatch(closed.join("\n"), /Non tocco i grafici/);
   ui.toggleFold(fold); probe.render();
   const open = probe.paintedRows.map(plainText).join("\n");
-  assert.match(open, /Hide details/);
+  assert.match(open, /▾ (?:collapse|chiudi)/);
   assert.match(open, /Non tocco i grafici/);
 });

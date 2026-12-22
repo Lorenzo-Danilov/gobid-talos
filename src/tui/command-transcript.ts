@@ -59,7 +59,7 @@ export function commandPreview(source: string, t: TuiTheme, columns: number, sta
   const prefix = " │ ";
   const bodyWidth = Math.max(2, width - terminalWidth(prefix));
   const sourceRows = plainText(source).trimEnd() || tr("(comando vuoto)", "(empty command)");
-  const rows = wrapText(sourceRows, bodyWidth);
+  const rows = sourceRows.includes("\n") ? wrapText(sourceRows, bodyWidth) : [sourceRows];
   const firstRow = rows[0] ?? "";
   const lines = [commandHeader(firstRow, state, t, columns),
     ...rows.slice(1, PREVIEW_ROWS).map(row => t.dim(prefix) + highlightCommand(row, t))];
@@ -77,7 +77,7 @@ export function commandDisplayOutput(output:string,isError:boolean):string{
   const seconds=Number(receipt[2]!.slice(0,-1));
   const duration=seconds>=3600&&seconds%3600===0?`${seconds/3600} h`:seconds>=60&&seconds%60===0?`${seconds/60} min`:`${Math.round(seconds)} s`;
   const limit=receipt[2]==='nessuno'?tr('senza limite di tempo','no time limit'):tr('limite {duration}','limit {duration}',{duration});
-  return `${receipt[1]} · ${tr('In esecuzione','Running')} · ${limit}`;
+  return `${tr('In esecuzione','Running')} · ${limit}`;
 }
 
 export function commandOutput(output: string, t: TuiTheme, columns: number, isError = false): string[] {

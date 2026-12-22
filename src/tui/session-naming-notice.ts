@@ -1,4 +1,7 @@
 import { shimmerText } from "./compaction-status.js";
+import { tr } from "./i18n.js";
+
+const namingLabel = (): string => tr("Do un titolo alla chat", "Naming this chat");
 
 export class SessionNamingNotice {
   private title = "";
@@ -25,7 +28,7 @@ export class SessionNamingNotice {
   }
 
   start(): void {
-    this.show("Renaming");
+    this.show(namingLabel());
     this.pending = true;
   }
 
@@ -41,7 +44,7 @@ export class SessionNamingNotice {
     if (!this.pending && elapsed >= 5900) return [];
     if (!this.pending && elapsed >= 900) return [this.title];
     const frame = Math.floor(elapsed / 100);
-    return [shimmerText("Renaming", frame)];
+    return [shimmerText(namingLabel(), frame)];
   }
 
   line(now = Date.now()): string { return this.lines(now).join("\n"); }

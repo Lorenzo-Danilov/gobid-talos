@@ -1,4 +1,5 @@
-export interface PreparedFile {readonly path:string;readonly operation:'write'|'edit'}
+import type {LiveFileText} from './file-content-stream.js';
+export interface PreparedFile {readonly path:string;readonly operation:'write'|'edit';readonly live?:LiveFileText}
 interface JsonFrame {kind:'object'|'array';state:'key'|'colon'|'value'|'comma';key?:string;eligible:boolean;trail?:(string|number)[];index?:number}
 export class ProgramPreparation {
   private readonly frames:JsonFrame[]=[];

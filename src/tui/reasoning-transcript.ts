@@ -1,14 +1,28 @@
 import type {Message} from '../core/types.js';
 import type {TuiTheme} from './branding.js';
 import {tr} from './i18n.js';
-import {fitLine,oneLine,plainText,wrapText} from './terminal-text.js';
+import {themeChat} from './chat-accents.js';
+import {fitLine,plainText,wrapText} from './terminal-text.js';
+import {duration} from './turn-summary.js';
 
-export function reasoningTitle(text:string,columns:number,running=false):string {
-  const preview=oneLine(plainText(text)).trim().slice(0,120);
-  return fitLine(' > '+tr('Ragionamento','Thinking')+(running?' · '+tr('in corso','streaming'):'')+(preview?' · '+preview:''),Math.max(1,columns-1));
+const LIVE_MARK='✽',DONE_MARK='✻',BAR='┊';
+const PREVIEW_ROWS=3;
+const SILENT_EVENTS:ReadonlySet<string>=new Set(['status','context_window','usage','file_coordination','session_naming']);
+export const keepsReasoningOpen=(type:string):boolean=>type==='reasoning'||SILENT_EVENTS.has(type);
+
+export function reasoningTitle(theme:TuiTheme,columns:number,running=false,elapsed=0):string {
+  const chat=themeChat(theme),note=running?tr('in corso','streaming'):elapsed>=1000?duration(elapsed):'';
+  return fitLine(' '+(chat?.thoughtTitle??theme.dim)((running?LIVE_MARK:DONE_MARK)+' '+tr('Ragionamento','Thinking'))+(note?theme.dim(' · '+note):''),Math.max(1,columns-1));
 }
 export function reasoningRows(text:string,theme:TuiTheme,columns:number):string[]{
-  return wrapText(plainText(text),Math.max(1,columns-6)).map(line=>'   '+theme.dim(line));
+  const chat=themeChat(theme),bar=' '+(chat?.thoughtBar??theme.dim)(BAR)+' ';
+  return wrapText(plainText(text).trim().replace(/\n{3,}/g,'\n\n'),Math.max(1,columns-6),true).map(line=>bar+(line?(chat?.thought??theme.dim)(line):''));
+}
+export const isReasoningSummary=(summary:string):boolean=>/^\s*[✻✽] /.test(plainText(summary));
+export function reasoningPreview(summary:string,rows:readonly string[]):{readonly rows:readonly string[];readonly hidden:number}{
+  const filled=rows.filter(row=>plainText(row).replace(BAR,'').trim());
+  if(filled.length<=PREVIEW_ROWS+1)return{rows:filled,hidden:0};
+  return plainText(summary).includes(LIVE_MARK)?{rows:filled.slice(-PREVIEW_ROWS),hidden:0}:{rows:filled.slice(0,PREVIEW_ROWS),hidden:filled.length-PREVIEW_ROWS};
 }
 export function visibleReasoning(message:Message):string {
   if(message.role!=='assistant')return '';
@@ -31,10 +45,11 @@ interface Control {
 }
 export class ReasoningTranscript {
   private text='';private start=-1;private rows=0;private fold:number|undefined;
-  private paintedCharacters=0;
+  private paintedCharacters=0;private startedAt=0;
   private timer:ReturnType<typeof setTimeout>|undefined;private paintedAt=0;private dirty=false;
   constructor(private readonly control:Control,private readonly theme:TuiTheme,private readonly columns:()=>number,private readonly deferred=false){}
   append(delta:string):void {
+    this.startedAt||=Date.now();
     for(let offset=0;offset<delta.length;){
       const next=Math.min(delta.length-offset,64000-this.text.length);
       this.text+=delta.slice(offset,offset+next);offset+=next;this.dirty=true;
@@ -54,7 +69,7 @@ export class ReasoningTranscript {
     }
     this.dirty=false;this.paintedAt=Date.now();
     const update=()=>{
-      const title=this.theme.dim(reasoningTitle(this.text,this.columns(),true));
+      const title=reasoningTitle(this.theme,this.columns(),true);
       if(this.start<0){c.write('\n');this.start=c.logLength();}
       const all=reasoningRows(this.text,this.theme,this.columns()),folded=!!c.fold||!!c.openFold;
       const rows=folded?all:[title,...all.slice(0,2)];
@@ -70,7 +85,7 @@ export class ReasoningTranscript {
     if(c.batchTranscript)c.batchTranscript(update);else update();
   }
   private freeze():void {
-    const c=this.control,title=this.theme.dim(reasoningTitle(this.text.slice(0,this.paintedCharacters),this.columns()));
+    const c=this.control,title=reasoningTitle(this.theme,this.columns(),false,this.deferred||!this.startedAt?0:Date.now()-this.startedAt);
     if(this.fold!==undefined){
       if(c.updateFold)c.updateFold(this.fold,this.start+this.rows,title);
       else if(c.logLength()===this.start+this.rows)c.closeFold?.(this.fold,title);
@@ -81,6 +96,6 @@ export class ReasoningTranscript {
     if(this.timer){clearTimeout(this.timer);this.timer=undefined;}
     this.flush();
     this.freeze();
-    this.text='';this.start=-1;this.rows=0;this.fold=undefined;this.paintedCharacters=0;this.dirty=false;
+    this.startedAt=0;this.text='';this.start=-1;this.rows=0;this.fold=undefined;this.paintedCharacters=0;this.dirty=false;
   }
 }

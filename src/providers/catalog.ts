@@ -169,3 +169,5 @@ export const PROVIDER_CATALOG: readonly ProviderSpec[] = [
     models: ["llama3.1", "qwen2.5-coder"],
   },
 ];
+
+export const LOCAL_PROVIDER_IDS: ReadonlySet<string> = new Set(["ollama", "lmstudio"]);

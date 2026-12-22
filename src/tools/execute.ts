@@ -6,6 +6,10 @@ import { contractStillValid, knownRevision, recordRevision } from "./contract-le
 
 const RECURSIVE = new Set(["execute", "run_program", "tool_invoke"]);
 
+function plainStepsCall(name: string, args: Record<string, unknown> | undefined): boolean {
+  return name === "computer_batch" && !!args && Array.isArray(args["steps"]) && args["reactive_stream"] === undefined;
+}
+
 export const executeTool: Tool = {
   name: "execute",
   description: "Execute a known contract using the revision returned by resolve. mode=call invokes tool(args) "
@@ -39,16 +43,16 @@ export const executeTool: Tool = {
         ? "Tool arguments belong inside args; call accepts only mode, revision, tool and args. No operation started."
         : "program accepts only mode, revision, code, data, timeout_s, reset and background. No operation started.");
     }
-    const check = (name: string): string | undefined => {
+    const check = (name: string, args?: Record<string, unknown>): string | undefined => {
       if (!contractStillValid(registry, revision, name, sessionDir)) return `stale_contract: the ${name} contract changed; resolve it again; earlier operations may already have completed`;
       const tool = registry.get(name);
       if (!tool || !protocolCatalog(registry).tools.has(name)) return `unavailable: ${name}`;
-      if (nativeCall(tool)) return `native_required: call ${name} directly`;
+      if (nativeCall(tool) && !plainStepsCall(name, args)) return `native_required: call ${name} directly`;
       return undefined;
     };
     const guarded: ToolContext = { ...ctx, guardToolCall: call => {
       ctx.guardToolCall?.(call);
-      const problem = check(call.name);
+      const problem = check(call.name, call.input as Record<string, unknown> | undefined);
       if (problem) throw new Error(problem);
     } };
     if (mode === "call") {
@@ -58,7 +62,7 @@ export const executeTool: Tool = {
       }
       const name = input["tool"].trim();
       if (RECURSIVE.has(name)) return protocolError("invalid_input", "Use program mode for code; do not nest execution wrappers.");
-      const error = check(name);
+      const error = check(name, (input["args"] ?? {}) as Record<string, unknown>);
       if (error) return protocolError("unavailable", error);
       return invokeToolCall({ type: "tool_call", id: "exec-" + randomUUID(), name,
         input: (input["args"] ?? {}) as Record<string, unknown> }, guarded);

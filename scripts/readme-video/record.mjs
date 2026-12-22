@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync, brotliDecompressSync, inflateSync } from "node:zlib";
+import { standaloneRows } from "./render.mjs";
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const LOCALES = { en: "en_US.UTF-8", it: "it_IT.UTF-8", es: "es_ES.UTF-8", de: "de_DE.UTF-8" };
@@ -79,6 +80,16 @@ async function stream(res, body, step) {
     usage: { input_tokens: 2400, cache_read_input_tokens: 18500, cache_creation_input_tokens: 0, output_tokens: 1 } } }));
   await sleep(step.think ?? 700);
   let index = 0;
+  if (step.reasoning) {
+    res.write(event("content_block_start", { index, content_block: { type: "thinking", thinking: "" } }));
+    for (const piece of step.reasoning.match(/\S+\s*|\s+/g) ?? []) {
+      res.write(event("content_block_delta", { index, delta: { type: "thinking_delta", thinking: piece } }));
+      await sleep(step.pace ?? 45);
+    }
+    res.write(event("content_block_delta", { index, delta: { type: "signature_delta", signature: "readme" } }));
+    res.write(event("content_block_stop", { index }));
+    index++;
+  }
   if (step.text) {
     res.write(event("content_block_start", { index, content_block: { type: "text", text: "" } }));
     for (const piece of step.text.match(/\S+\s*|\s+/g) ?? []) {
@@ -171,7 +182,7 @@ export async function record(scenario, lang, { root, talos }) {
           const [lines, cursor] = await Promise.all([tmux("capture-pane", "-p", "-e", "-N", "-t", "rec"),
             tmux("display", "-p", "-t", "rec", "#{cursor_x} #{cursor_y} #{cursor_flag}")]);
           const [x, y, visible] = cursor.trim().split(" ").map(Number);
-          const rows = lines.replace(/\n$/, "").split("\n").slice(0, scenario.rows);
+          const rows = standaloneRows(lines.replace(/\n$/, "").split("\n").slice(0, scenario.rows));
           screen = rows.map(row => row.replace(/\x1b\[[0-9;:]*m|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")).join("\n");
           const previous = frames.at(-1);
           const frame = { t: at, lines: rows, cursor: { x, y, visible: visible === 1 } };

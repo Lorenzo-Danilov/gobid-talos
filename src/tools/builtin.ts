@@ -452,7 +452,7 @@ async function runBashSpawn(
     });
 
     const detach = (backgroundTimeoutMs = options.backgroundTimeoutMs): void => {
-        if (settled) return;
+        if (settled || task.status !== "running") return;
         mgr.markDetached(task.id, backgroundTimeoutMs);
         cleanup();
         finish(
@@ -525,7 +525,7 @@ export const bashOutputTool: Tool = {
     if (input["background_timeout_seconds"] !== undefined) {
       const value = input["background_timeout_seconds"];
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolFailure("Limite background non valido");
-      if (!await ctx.confirm("bash_output", `Imposta il limite di ${id} a ${value ? `${value}s totali dal passaggio in background` : "nessun limite"}`, ctx.signal) || ctx.signal.aborted) return toolFailure("Modifica del limite non autorizzata");
+      if (!await ctx.confirm("bash_output", `Imposta il limite di "${t.description ?? t.command}" a ${value ? `${value}s totali dal passaggio in background` : "nessun limite"}`, ctx.signal) || ctx.signal.aborted) return toolFailure("Modifica del limite non autorizzata");
       if (!mgr.setBackgroundTimeout(id, value * 1000)) return toolFailure("Il limite si modifica solo su task in background ancora attivi");
     }
     if (input["kill"] === true) return processStopTool.handler({ id }, ctx);
@@ -2064,7 +2064,7 @@ export const gobidgroupMarkTool: Tool = {
     const sid = planScope(ctx);
     if (!ctx.sessionDir || !sid) return "piano non disponibile in questo contesto";
     const store = GobidGroupPlanStore.open(ctx.sessionDir, sid, { strict: true });
-    if (!store.hasAny()) return "nessun gruppo pianificato: usa prima gobidgroup_plan";
+    if (!store.hasAny()) return { output: "nessun gruppo pianificato: usa prima gobidgroup_plan", isError: true };
     const st = String(input["status"] ?? "completed") as PlanTaskStatus;
     const valid: PlanTaskStatus[] = ["pending", "running", "completed", "failed", "suspended"];
     if (!valid.includes(st)) return { output: "errore: status deve essere pending, running, completed, failed o suspended", isError: true };
@@ -2087,13 +2087,13 @@ export const gobidgroupMarkTool: Tool = {
       if (running) return { output: `attivita ${running.id} gia' running: completala oppure rimettila pending prima di avviare ${existing.id}`, isError: true };
     }
     if (st === "completed" && !isConcreteTaskEvidence(evidence) && !hasTaskEvidence(existing)) {
-      return "attivita NON completata: `evidence` obbligatoria e concreta (indica file/path, test/comando e risultato osservato)";
+      return { output: "attivita NON completata: `evidence` obbligatoria e concreta (indica file/path, test/comando e risultato osservato)", isError: true };
     }
     if (st === "suspended" && evidence.length < 12) {
       return { output: "attivita NON sospesa: `evidence` obbligatoria con il motivo tecnico concreto e cio' che serve per riprenderla", isError: true };
     }
     const hit = store.mark(slug, taskRef, st, evidence || undefined);
-    if (!hit) return `attivita non trovata: ${slug}/${taskRef}`;
+    if (!hit) return { output: `attivita non trovata: ${slug}/${taskRef}`, isError: true };
     let out = `[${slug}] ${hit.id} ${hit.mask} -> ${hit.status} (${hit.title})`;
     if (st === "running") {
       const castle = store.castle(slug);

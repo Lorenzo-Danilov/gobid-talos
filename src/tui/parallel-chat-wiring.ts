@@ -1,3 +1,4 @@
+import { isCommandPermission, permissionQuestion } from "./permission-question.js";
 import type { ConfirmOrigin } from "../core/types.js";
 import type { TalosBypassLevel } from "../core/config.js";
 import { bypassAccepts } from "../core/permission-policy.js";
@@ -31,10 +32,11 @@ export function chatPermissionGate(o: ChatPermissionOptions) {
     const name = oneLine(chat.title) || tr("Nuova chat", "New chat");
     const choice = await selectOption<boolean>({
       signal, permission: true, ...(origin?.permission ? { permissionPrompt: origin.permission } : {}),
-      title: tr("Chat «{name}» · Consenti: {action}", "Chat «{name}» · Allow: {action}", { name, action }),
+      permissionText: !isCommandPermission(action),
+      title: `Chat «${name}» · ${permissionQuestion(action)}`,
       hint: detail,
       options: [
-        { key: "yes", label: tr("Sì, esegui", "Yes, run it"), detail: tr("consenti questa azione", "allow this action"), value: true },
+        { key: "yes", label: tr("Sì, esegui", "Yes, run it"), detail: tr("solo per questa volta", "just this once"), value: true },
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
       ],
       currentKey: "yes", ctl, theme: o.theme(), terminalColumns: o.terminalColumns,

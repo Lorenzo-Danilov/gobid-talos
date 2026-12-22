@@ -1,7 +1,8 @@
 import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import { tr } from "./i18n.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
-import { fitLine, padLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { QUEUE_LINK } from "./link-button.js";
+import { fitLine, hyperlink, padLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
 import { bandRow, filledRow, focusRow, hintRow, ruleRow, type PanelPalette } from "./panel-kit.js";
 import { fgRgb } from "./rgb.js";
 
@@ -16,33 +17,45 @@ export interface QueueStyle {
 }
 export const PLAIN_QUEUE_STYLE: QueueStyle = { heading: s => s, muted: s => s, selected: s => s };
 export const deliveryLabel = (entry: QueuedPrompt): string => (entry.teamBatchId ? tr("al team · ", "to team · ") : "")
-  + (entry.delivery === "immediate" ? tr("invio immediato · attendo operazione", "send now · waiting for operation")
-  : entry.delivery === "during-turn" ? tr("durante il lavoro", "during work") : tr("dopo la risposta", "after response"));
+  + (entry.delivery === "immediate" ? tr("appena possibile", "as soon as possible")
+  : entry.delivery === "during-turn" ? tr("al prossimo passo", "at the next step") : tr("dopo la risposta", "after response"));
+
+const PREVIEW_MESSAGES = 3;
+const TIMING_MIN_WIDTH = 60;
+
+function departureOrder(queue: PromptQueue, idle: boolean): readonly QueuedPrompt[] {
+  const rank = (entry: QueuedPrompt): number => entry.delivery === "immediate" ? 0 : entry.delivery === "during-turn" && !idle && !queue.paused ? 1 : 2;
+  return [...queue.items()].sort((a, b) => rank(a) - rank(b));
+}
 
 export function queuePreview(queue: PromptQueue, width: number, style: QueueStyle = PLAIN_QUEUE_STYLE, idle = false, maxRows = 8): readonly string[] {
   if (!queue.length) return queue.storageError ? [fitLine(`  ${queue.storageError}`, width - 1)] : [];
-  const next = queue.items().find(entry => entry.delivery === "immediate")
-    ?? (!idle && !queue.paused ? queue.items().find(entry => entry.delivery === "during-turn") : undefined)
-    ?? queue.items()[0]!;
-  const immediate = next.delivery === "immediate";
-  const paused = queue.paused && !immediate;
-  const title = immediate ? tr("Messaggi da inviare subito", "Messages to send immediately")
-    : paused ? tr("Messaggi in coda · pausa", "Queued follow-up inputs · paused")
-    : next.delivery === "during-turn" ? tr("Messaggi da inviare alla prossima chiamata tool", "Messages to be submitted after next tool call")
-    : tr("Messaggi in coda", "Queued follow-up inputs");
-  const rows = [(style.text ?? style.heading)(fitLine(`  • ${title} · ${queue.length}`, width - 1))];
-  for (const entry of [next, ...queue.items().filter(entry => entry.id !== next.id)].slice(0, 3)) {
-    if (rows.length >= Math.max(2, maxRows - 1)) break;
-    const preview = wrapText(oneLine(entry.text), Math.max(1, width - 7), true);
-    for (const [index, text] of preview.slice(0, Math.min(2, Math.max(1, maxRows - rows.length - 1))).entries()) rows.push(style.muted((index ? "      " : "    ↳ ")
-      + "\x1b[3m" + text + (index === 1 && preview.length > 2 ? "…" : "") + "\x1b[23m"));
-  }
-  if (queue.length > 3 && rows.length < maxRows - 1) rows.push(style.muted(`      … +${queue.length - 3}`));
   const strong = style.text ?? style.heading;
+  const entries = departureOrder(queue, idle), next = entries[0]!;
+  const paused = queue.paused && next.delivery !== "immediate";
+  const wide = width >= TIMING_MIN_WIDTH;
+  const rows = [style.heading(" •  ") + strong(`${tr("Messaggi in coda", "Queued messages")} · ${queue.length}`)
+    + style.muted(paused ? tr(" · in pausa", " · on hold") : wide ? "" : " · " + deliveryLabel(next))];
+  let shown = 0;
+  for (const entry of entries.slice(0, PREVIEW_MESSAGES)) {
+    const free = Math.max(2, maxRows - 1) - rows.length;
+    if (free < 1) break;
+    const timing = wide && !paused ? deliveryLabel(entry) : "";
+    const room = Math.max(1, width - 9 - (timing ? terminalWidth(timing) + 3 : 0));
+    const text = wrapText(oneLine(entry.text), room, true), kept = text.slice(0, Math.min(2, free));
+    for (const [index, line] of kept.entries()) {
+      const cut = index === kept.length - 1 && text.length > kept.length;
+      const body = cut ? fitLine(line, Math.max(1, room - 1)) + "…" : line;
+      rows.push(style.muted(" │  " + (index ? " " : String(shown + 1)) + "  ") + hyperlink(QUEUE_LINK + entry.id, strong(body))
+        + (timing && !index ? " ".repeat(Math.max(1, room - terminalWidth(body) + 2)) + style.muted(timing) : ""));
+    }
+    shown++;
+  }
+  const more = queue.length - shown;
   const shortcut = (key: string, label: string) => strong(key) + style.muted(" " + label);
-  const shortcuts = [shortcut("Shift+←", tr("modifica ultimo", "edit last")), shortcut("Tab / Alt+Q", tr("coda", "queue")),
-    ...(paused && idle ? [style.muted(tr("Invio riprende", "Enter resume"))] : [])];
-  rows.push("    " + shortcuts.join(style.muted(" · ")));
+  rows.push(style.muted(" └  ") + [...(more > 0 ? [style.muted(tr("altri {count}", "{count} more", { count: more }))] : []),
+    ...(paused && idle ? [shortcut(tr("Invio", "Enter"), tr("riprende", "resumes"))] : []),
+    shortcut("Shift+←", tr("modifica ultimo", "edit last")), hyperlink(QUEUE_LINK + "open", shortcut("Tab / Alt+Q", tr("gestisci", "manage")))].join(style.muted(" · ")));
   if (queue.storageError) rows.push(`  ${queue.storageError}`);
   return rows.map(row => fitLine(row, width - 1));
 }
@@ -71,13 +84,12 @@ export class QueueScreen implements TerminalScreen {
     const divider = p ? ruleRow(p, w) : t.muted("─".repeat(w));
     const title = `${tr("Messaggi in coda", "Queued messages")} · ${items.length}${this.queue.paused ? tr(" · pausa", " · paused") : ""}`;
     const head = [p ? bandRow(p, w, title) : t.heading(title),
-      divider,
-      t.muted(tr("La consegna resta sospesa finché questa schermata è aperta.", "Delivery is paused while this screen is open.")), divider];
-    const help = [tr("↑↓ scegli · Invio modifica · Canc elimina · Shift+↑↓ riordina", "↑↓ select · Enter edit · Del remove · Shift+↑↓ reorder"),
+      ...(selected ? [t.muted(tr("Finché resti qui i messaggi non partono.", "Messages do not leave while you are here."))] : []), divider];
+    const help = !selected ? [tr("Tab / Esc chat", "Tab / Esc chat")] : [tr("↑↓ scegli · Invio modifica · Canc elimina · Shift+↑↓ riordina", "↑↓ select · Enter edit · Del remove · Shift+↑↓ reorder"),
       tr("Ctrl+Enter / s invia subito · t cambia momento · p pausa/riprendi · Tab / Esc chat", "Ctrl+Enter / s send now · t timing · p pause/resume · Tab / Esc chat")];
     if (this.queue.teamRequestCount >= 3) help.push(tr("g / Alt+T · Invia al team le {count} richieste", "g / Alt+T · Send {count} requests to team", { count: this.queue.teamRequestCount }));
     const body: string[] = [];
-    if (!selected) body.push(tr("Nessun messaggio in attesa.", "No queued messages."));
+    if (!selected) body.push("", t.heading(tr("La coda è vuota.", "The queue is empty.")), t.muted(tr("Mentre Talos lavora scrivi e premi Tab: il messaggio parte da solo dopo la risposta.", "While Talos works, type and press Tab: the message leaves by itself after the response.")));
     else {
       const index = items.indexOf(selected);
       const cap = Math.max(1, Math.min(6, Math.floor((h - 9) / 2)));
@@ -107,9 +119,9 @@ export class QueueScreen implements TerminalScreen {
     const note = this.notice || this.queue.storageError || (selected?.delivery === "immediate"
       ? tr("Invia subito interrompe la risposta; un'operazione già avviata termina prima.", "Send now interrupts the response; a running operation finishes first.")
       : selected?.delivery === "during-turn"
-      ? tr("Durante il lavoro: dopo la risposta o l'operazione corrente.", "During work: after the current response or operation.")
+      ? tr("Al prossimo passo: appena finisce la risposta o l'operazione in corso.", "At the next step: as soon as the current response or operation ends.")
       : tr("Dopo la risposta: un nuovo turno, in ordine di coda.", "After response: a new turn, in queue order."));
-    const footer = [divider, t.muted(note), ...help.map(line => p ? hintRow(p, w, line) : t.muted(line))];
+    const footer = [divider, ...(selected || this.notice || this.queue.storageError ? [t.muted(note)] : []), ...help.map(line => p ? hintRow(p, w, line) : t.muted(line))];
     const room = Math.max(0, h - head.length - footer.length);
     const rows = [...head, ...body.slice(0, room)];
     while (rows.length < h - footer.length) rows.push("");

@@ -19,6 +19,8 @@ export interface DecisionReceipt {
   readonly fallback?: string;
   readonly observedOutcome?: string;
   readonly latencyMs?: number;
+  readonly waitMs?: number;
+  readonly prefetched?: boolean;
   readonly createdAt: number;
 }
 

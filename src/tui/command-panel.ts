@@ -60,7 +60,7 @@ function optionRow<T>(opts: SelectorRenderOptions<T>, option: SelectOption<T>, i
   p: PanelPalette, row: number, hits: CommandHit[]): string {
   const active = index === opts.index, current = isCurrent(option, opts.current, opts.currentKey);
   const fill = active ? p.focus : p.base;
-  const labelInk = toneColor(option.tone, p) ?? (opts.accentRows ? p.accent : active ? p.text : p.text);
+  const labelInk = toneColor(option.tone, p) ?? (opts.accentRows && (active || !p.neutral) ? p.accent : p.text);
   const head: Span[] = [{ text: active ? "›" : " ", fg: p.accent, bold: true }, { text: current ? "● " : "  ", fg: p.accent }];
   const label = clipSpans([{ text: oneLine(option.label), fg: labelInk, bold: active },
     ...(option.hint ? [{ text: " " + oneLine(option.hint), fg: p.faint }] : [])], labelWidth);
@@ -89,6 +89,7 @@ function paneRows<T>(opts: SelectorRenderOptions<T>, option: SelectOption<T> | u
     ...(option.group ? [{ text: option.group, tone: "accent" as const }] : []),
     { text: "" },
     { text: option.detail },
+    ...(option.note ? [{ text: "" }, { text: option.note, tone: "muted" as const }] : []),
     ...(values.length ? [{ text: "" }, ...values.map(value => ({ text: (value === current ? "● " : "○ ") + (opts.rowControls!.label?.(value) ?? value), tone: value === current ? "accent" as const : "muted" as const }))] : []),
   ], width, p);
   const title = paintSpans(spread([{ text: "  " }, { text: oneLine(option.label), bold: true, fg: toneColor(option.tone, p) ?? p.text }],

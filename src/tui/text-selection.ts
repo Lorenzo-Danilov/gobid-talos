@@ -65,10 +65,12 @@ export class TextSelection {
     });
   }
   text(): string {
-    return this.snapshot.flatMap((line, i) => {
+    const rows = this.snapshot.flatMap((line, i) => {
       const range = this.range(i + 1);
-      return range ? [this.pieces(line, range).filter(piece => piece.selected).map(piece => piece.text).join("").trimEnd()] : [];
-    }).join("\n");
+      return range ? [{ whole: range[0] === 0, text: this.pieces(line, range).filter(piece => piece.selected).map(piece => piece.text).join("").trimEnd() }] : [];
+    });
+    const margin = rows.every(row => !row.whole || !row.text || row.text.startsWith(" "));
+    return rows.map(row => margin && row.whole ? row.text.slice(1) : row.text).join("\n");
   }
   render(lines: readonly string[] = this.snapshot): readonly string[] {
     return lines.map((line, i) => {

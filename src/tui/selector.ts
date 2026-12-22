@@ -17,6 +17,8 @@ import { renderModelPicker, type ModelPickerHit } from "./model-picker.js";
 import { renderCommandPanel, type CommandHit } from "./command-panel.js";
 import { renderCompactPanel } from "./compact-panel.js";
 
+const TYPE_AHEAD_MS = 400;
+
 export interface SelectOption<T> {
   readonly key?: string;
   readonly label: string;
@@ -24,9 +26,11 @@ export interface SelectOption<T> {
   readonly group?: string;
   readonly section?: string;
   readonly hint?: string;
+  readonly note?: string;
   readonly value: T;
   readonly age?: string;
   readonly alwaysVisible?: boolean;
+  readonly enterOnly?: boolean;
   readonly tone?: "action" | "success" | "error";
   readonly modelInfo?: {
     readonly context?: number;
@@ -62,6 +66,7 @@ interface SelectorOptions<T> {
   readonly question?: boolean;
   readonly permission?: boolean;
   readonly permissionPrompt?: HookPermissionPrompt;
+  readonly permissionText?: boolean;
   readonly selectedDetailsOnly?: boolean;
   readonly striped?: boolean;
   readonly coloredRows?: boolean;
@@ -155,6 +160,7 @@ export function optionDetailLines<T>(opts: SelectorOptions<T>, option: SelectOpt
     ...(option.hint ? wrapText(option.hint, width) : []),
     ...(option.group ? wrapText(option.group, width) : []),
     ...wrapText(option.detail, width, true),
+    ...(option.note ? ["", ...wrapText(option.note, width, true)] : []),
   ];
   if (opts.sessionList && opts.sessionControls?.preview)
     return opts.sessionControls.preview(option).flatMap(line => wrapText(line, width, true));
@@ -171,7 +177,7 @@ export function renderSelector<T>(opts: SelectorRenderOptions<T>, hits?: Command
   if (opts.projectTrust) return renderProjectTrustPanel({...opts.projectTrust, index: opts.index, options: opts.options, columns: opts.columns, rows: opts.rows ?? 24, theme: opts.theme});
   if (opts.commandList) return renderCommandPanel(opts, hits);
   if (opts.settingsList) return renderSettingsPicker(opts);
-  if (opts.permission) return renderPermissionPanel({ title: opts.title, command: opts.hint ?? "", options: opts.options,
+  if (opts.permission) return renderPermissionPanel({ title: opts.title, command: opts.hint ?? "", plainText: opts.permissionText, options: opts.options,
     index: opts.index, columns: opts.columns, rows: opts.rows ?? 24, theme: opts.theme, details: opts.details, offset: opts.detailOffset }).lines;
   if (opts.modelList && !opts.details) return renderModelPicker(opts);
   if (opts.sessionList && !opts.details) return renderSessionPicker(opts);
@@ -224,6 +230,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   let sessionFocus = -1, sessionComfy = false;
   const modelLayout = { headerRows: 3 };
   let permissionView: ReturnType<typeof renderPermissionPanel> | undefined;
+  const openedAt = Date.now();
   let renderedRows = 0;
   let controlError = "";
   const wasRaw = stdin.isRaw;
@@ -259,7 +266,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       return;
     }
     if (opts.permission) {
-      permissionView = renderPermissionPanel({ title: opts.title, command: opts.hint ?? "", prompt: opts.permissionPrompt, options: filtered,
+      permissionView = renderPermissionPanel({ title: opts.title, command: opts.hint ?? "", plainText: opts.permissionText, prompt: opts.permissionPrompt, options: filtered,
         index, columns: opts.terminalColumns(), rows: stdout.rows || 24, theme: opts.theme, details, offset: detailOffset });
       detailOffset = Math.min(detailOffset, permissionView.maxOffset);
       renderedRows = permissionView.lines.length;
@@ -481,6 +488,13 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         const next = Math.max(0, Math.min(values.length - 1, current + (key.name === "left" ? -1 : 1)));
         if (values[next] !== undefined && next !== current) applyRow(option, values[next]!);
         draw(); return;
+      }
+      if (opts.permission && !opts.permissionPrompt && !key.ctrl && !key.meta && /^[1-9]$/.test(chunk ?? "")) {
+        const option = filtered[Number(chunk) - 1];
+        if (!option || Date.now() - openedAt < TYPE_AHEAD_MS) return;
+        if (option.enterOnly) { index = Number(chunk) - 1; details = false; draw(); }
+        else cleanup(option);
+        return;
       }
       if (opts.permission && !details && (key.name === "left" || key.name === "right") && filtered.length) {
         index = Math.max(0, Math.min(filtered.length - 1, index + (key.name === "left" ? -1 : 1)));

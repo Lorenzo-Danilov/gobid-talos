@@ -3,6 +3,10 @@ import * as readline from "node:readline";
 import { stdin, stdout } from "node:process";
 import type { AgentDeps } from "../core/agent.js";
 import { compactNow, runTurn } from "../core/agent.js";
+import { GoalStore, type SessionGoal } from "../core/goals.js";
+import { runtimeEvents } from "../core/runtime-events.js";
+import type { CommandWorkflow } from "../core/command-workflows.js";
+import { goalPanel, missingInputs, RPC_PANEL_COMMANDS, runSettingPanel, runsOutput, runWorkflowLive, workflowPanel, type RpcPanelHost } from "./panels.js";
 import { createUserInbox, type UserInbox } from "../core/user-inbox.js";
 import { executeUserShell, parseShellInput } from "../core/user-shell.js";
 import type { AgentEvent, ContentPart, ImagePart, ToolContext } from "../core/types.js";
@@ -18,13 +22,22 @@ import { RpcExtensionUi, type RpcUiEvent } from "./extension-ui.js";
 import { usageReport, type RpcUsageReport } from "./usage.js";
 import { modeAwareConfirm, parsePermMode, type RpcPermModeHost } from "./perm-modes.js";
 import { createRpcAsk, parseComputerUse, type RpcComputerUse } from "./user-ask.js";
+import { withDiveChat } from "../core/user-guide.js";
+import { setDiveOverlay } from "../tools/computer-overlay.js";
+
+/** Session profile: plain Talos, or the Gobid Dive chat (PC guide, Computer Use already allowed). */
+export type RpcProfile = "talos" | "dive";
+export const RPC_PROFILES: readonly RpcProfile[] = ["talos", "dive"];
+export function parseRpcProfile(value: unknown): RpcProfile | null {
+  return typeof value === "string" && (RPC_PROFILES as readonly string[]).includes(value) ? value as RpcProfile : null;
+}
 import { libraryOf, type RpcLibrary } from "./library.js";
 import { sessionScratchpad } from "../core/session-temp.js";
 import type { TalosPermMode } from "../core/config.js";
 import type { ExtensionUi, RunMode } from "../extensions/types.js";
 import { expandFileMentionsWith } from "../tui/file-mentions.js";
 import { modMentionGate } from "../core/mod-native-events.js";
-import { listRpcCommands, parseSlashInput, prepareRpcCommand, RpcCommandError, type RpcCommandEntry, type RpcCommandSources, type RpcPreparedCommand } from "./slash-commands.js";
+import { isWorkflowCommand, listRpcCommands, parseSlashInput, prepareRpcCommand, resolveWorkflowCommand, RpcCommandError, scriptWorkflowPrompt, type RpcCommandEntry, type RpcCommandSources, type RpcPreparedCommand, type RpcWorkflowChoice } from "./slash-commands.js";
 
 
 type RpcRequest =
@@ -48,7 +61,7 @@ type RpcRequest =
   | { readonly id: string; readonly type: "ui_response"; readonly requestId?: unknown; readonly value?: unknown }
   | { readonly id: string; readonly type: "ui_pane_event"; readonly paneId?: unknown; readonly kind?: unknown; readonly key?: unknown; readonly value?: unknown }
   | { readonly id: string; readonly type: "rename"; readonly name?: unknown }
-  | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown; readonly computerUse?: unknown }
+  | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown; readonly computerUse?: unknown; readonly profile?: unknown }
   | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown }
   | { readonly id: string; readonly type: "model"; readonly model?: unknown; readonly effort?: unknown; readonly refresh?: unknown };
 
@@ -60,7 +73,7 @@ type RpcEvent =
   | { readonly type: "accepted"; readonly messageId: string; readonly target: string }
   | { readonly type: "capabilities"; readonly capabilities: unknown; readonly protocol: RpcProtocolInfo }
   | { readonly type: "sessions"; readonly sessions: unknown }
-  | { readonly type: "configured"; readonly permissions: RpcPermissionMode; readonly toolDeltas: boolean; readonly permMode?: TalosPermMode; readonly computerUse: RpcComputerUse }
+  | { readonly type: "configured"; readonly permissions: RpcPermissionMode; readonly toolDeltas: boolean; readonly permMode?: TalosPermMode; readonly computerUse: RpcComputerUse; readonly profile: RpcProfile }
   | ({ readonly type: "library" } & RpcLibrary)
   | { readonly type: "perm_mode"; readonly mode: TalosPermMode }
   | ({ readonly type: "progress" } & RpcProgress)
@@ -200,6 +213,7 @@ export function startRpc(
     : permissions.confirm;
   let rawToolDeltas = false;
   let computerUse: RpcComputerUse = opts.computerUse ?? "ask";
+  let profile: RpcProfile = "talos";
   const extensionUi = new RpcExtensionUi((event) => emit(queue.runningId, event));
   const ask = createRpcAsk({
     computerUse: () => computerUse,
@@ -348,10 +362,18 @@ export function startRpc(
         const permMode = hasPermMode ? parsePermMode(req.permMode) : null;
         const hasComputerUse = req.computerUse !== undefined;
         const chosenComputerUse = hasComputerUse ? parseComputerUse(req.computerUse) : null;
-        if ((hasPermissions && !mode) || (hasPermMode && (!permMode || !permModes)) || (hasComputerUse && !chosenComputerUse)
-          || (!hasPermissions && !hasPermMode && !hasComputerUse && req.toolDeltas === undefined)) {
-          emit(id, { type: "error", message: "permissions deve essere auto, interactive o allow; permMode una modalita' Talos; computerUse ask o always", code: "RPC_BAD_REQUEST" });
+        const hasProfile = req.profile !== undefined;
+        const chosenProfile = hasProfile ? parseRpcProfile(req.profile) : null;
+        if ((hasPermissions && !mode) || (hasPermMode && (!permMode || !permModes)) || (hasComputerUse && !chosenComputerUse) || (hasProfile && !chosenProfile)
+          || (!hasPermissions && !hasPermMode && !hasComputerUse && !hasProfile && req.toolDeltas === undefined)) {
+          emit(id, { type: "error", message: "permissions deve essere auto, interactive o allow; permMode una modalita' Talos; computerUse ask o always; profile talos o dive", code: "RPC_BAD_REQUEST" });
           return;
+        }
+        if (chosenProfile) {
+          // The Dive chat comes with Computer Use already allowed and the overlay (cursor, keys) on; leaving it asks again.
+          if (chosenProfile !== profile) computerUse = chosenProfile === "dive" ? "always" : opts.computerUse ?? "ask";
+          profile = chosenProfile;
+          setDiveOverlay(profile === "dive");
         }
         if (chosenComputerUse) computerUse = chosenComputerUse;
         if (mode) permissions.setMode(mode);
@@ -360,7 +382,7 @@ export function startRpc(
           permModes.set(permMode);
         }
         if (req.toolDeltas !== undefined) rawToolDeltas = req.toolDeltas === true;
-        emit(id, { type: "configured", permissions: permissions.mode, toolDeltas: rawToolDeltas, ...(permModes ? { permMode: permModes.get() } : {}), computerUse });
+        emit(id, { type: "configured", permissions: permissions.mode, toolDeltas: rawToolDeltas, ...(permModes ? { permMode: permModes.get() } : {}), computerUse, profile });
         emit(id, { type: "done" });
         return;
       }
@@ -439,6 +461,7 @@ export function startRpc(
           let turnAgent: AgentDeps;
           try {
             turnAgent = opts.models ? opts.models.deps(confirm) : agent;
+            if (profile === "dive") turnAgent = { ...turnAgent, config: withDiveChat(turnAgent.config) };
           } catch (err) {
             emit(id, { type: "error", message: (err as Error).message, code: "RPC_MODEL" });
             return;
@@ -461,6 +484,7 @@ export function startRpc(
             input = ran.message;
           }
           let prepared: RpcPreparedCommand | null = null;
+          let wakeFirst = false;
           if (slash && opts.commands) {
             if (slash.command === "compact") {
               const compacted = await compactNow({ ...turnAgent, confirm }, signal, (event) => emit(id, event), slash.args || undefined, [], "manual");
@@ -468,6 +492,71 @@ export function startRpc(
               emit(id, { type: "done" });
               return;
             }
+            const panel: RpcPanelHost = { ask, emit: (event) => emit(id, event as RpcEvent), signal, ...(opts.models ? { models: opts.models } : {}), ...(permModes ? { permModes } : {}) };
+            if (RPC_PANEL_COMMANDS.has(slash.command)) {
+              try { await runSettingPanel(slash.command, slash.args, panel); }
+              catch (err) { emit(id, { type: "error", message: (err as Error).message, code: "RPC_COMMAND" }); return; }
+              emit(id, { type: "done" });
+              return;
+            }
+            if (isWorkflowCommand(slash.command) && !opts.commands.host.commands.has(slash.command)) {
+              let choice: RpcWorkflowChoice;
+              try { choice = resolveWorkflowCommand(opts.commands, slash); }
+              catch (err) { emit(id, { type: "error", message: (err as Error).message, code: "RPC_UNKNOWN_COMMAND" }); return; }
+              let run: { readonly workflow: CommandWorkflow; readonly inputs: Record<string, string> } | null = null;
+              let script: string | null = null;
+              if (choice.kind === "list") {
+                const picked = await workflowPanel(choice.catalog, panel);
+                if (picked?.kind === "runs") emit(id, { type: "command_output", command: "workflow", text: runsOutput(choice.catalog) });
+                else if (picked?.kind === "script") script = picked.name;
+                else if (picked?.kind === "command") run = picked;
+              } else if (choice.kind === "runs") emit(id, { type: "command_output", command: "workflow", text: runsOutput(choice.catalog, choice.name) });
+              else if (choice.kind === "script") script = choice.name;
+              else {
+                const inputs = await missingInputs(choice.workflow, choice.inputs, panel);
+                if (inputs) run = { workflow: choice.workflow, inputs };
+              }
+              if (run) {
+                const complete = opts.commands.workflowCompleter?.();
+                await runWorkflowLive(run.workflow, run.inputs, { agent: turnAgent, confirm, emit: panel.emit, signal, ...(complete ? { complete } : {}) });
+              }
+              if (script === null) { emit(id, { type: "done" }); return; }
+              prepared = { input: scriptWorkflowPrompt(script, choice.kind === "script" ? choice.args : "") };
+              input = prepared.input!;
+            }
+            if (slash.command === "goal") {
+              const store = new GoalStore(turnAgent.config.sessionDir, turnAgent.session.id);
+              let arg = slash.args.trim();
+              if (!arg) {
+                arg = await goalPanel(turnAgent, panel) ?? "";
+                if (!arg) { emit(id, { type: "done" }); return; }
+              }
+              const action = arg.toLowerCase();
+              try {
+                if (action === "status" || action === "pause" || action === "clear") {
+                  if (action === "pause") store.pause();
+                  else if (action === "clear") store.clear();
+                  emit(id, { type: "command_output", command: "goal", text: goalText(store.read(), action) });
+                  emit(id, { type: "done" });
+                  return;
+                }
+                if (action === "resume") {
+                  store.resume();
+                  wakeFirst = true;
+                } else {
+                  const goal = store.set(arg);
+                  runtimeEvents.publish(turnAgent.session.id, "goal", { goalId: goal.id, condition: goal.condition });
+                  lastGoal = arg;
+                  input = arg;
+                }
+              } catch (err) {
+                emit(id, { type: "error", message: (err as Error).message, code: "RPC_COMMAND" });
+                return;
+              }
+              emit(id, { type: "command_output", command: "goal", text: goalText(store.read(), action === "resume" ? "resume" : "set") + "\n\n" });
+            }
+          }
+          if (slash && opts.commands && slash.command !== "goal" && !prepared) {
             try {
               prepared = await prepareRpcCommand(opts.commands, slash, signal);
             } catch (err) {
@@ -486,25 +575,41 @@ export function startRpc(
           const progress = new RpcProgressRelay((state) => emit(id, { type: "progress", ...state }));
           const inbox = createUserInbox();
           activeInbox = inbox;
+          // Goal mode: while the session's goal stays active and its verdict asks to go on, the same prompt keeps
+          // running turns on the runtime events (like the terminal's wake), and only the last `done` closes it.
+          const goalStore = new GoalStore(turnAgent.config.sessionDir, turnAgent.session.id);
+          const goalGoesOn = (): boolean => !signal.aborted && goalStore.read()?.state === "active" && runtimeEvents.has(turnAgent.session.id);
+          let wake = wakeFirst, continuations = 0;
           try {
-            await runTurn(
-              { ...turnAgent, ...commandDeps, confirm, ask, inbox },
-              images.length || attached.length ? [{ type: "text", text: input }, ...images, ...attached] : input,
-              (event) => {
-                if (event.type === "done" || event.type === "error") {
-                  finished = true;
-                  emitPlanIfChanged(id);
-                  emitUsage(id);
-                }
-                if (progress.observe(event) && !rawToolDeltas) return;
-                emit(id, event);
-                if (event.type === "tool_result") emitPlanIfChanged(id);
-              },
-              signal,
-            ).finally(() => {
-              progress.reset();
-              if (activeInbox === inbox) activeInbox = null;
-            });
+            for (;;) {
+              let held: AgentEvent | null = null, failed = false;
+              finished = false;
+              await runTurn(
+                wake ? { ...turnAgent, confirm, ask, inbox, runtimeEventOnly: true } : { ...turnAgent, ...commandDeps, confirm, ask, inbox },
+                wake ? "" : images.length || attached.length ? [{ type: "text", text: input }, ...images, ...attached] : input,
+                (event) => {
+                  if (event.type === "done" || event.type === "error") {
+                    finished = true;
+                    emitPlanIfChanged(id);
+                    emitUsage(id);
+                  }
+                  if (event.type === "error") failed = true;
+                  if (event.type === "done") { held = event; return; }
+                  if (progress.observe(event) && !rawToolDeltas) return;
+                  emit(id, event);
+                  if (event.type === "tool_result") emitPlanIfChanged(id);
+                },
+                signal,
+              ).finally(() => progress.reset());
+              if (!failed && goalGoesOn() && continuations++ < GOAL_CONTINUATIONS) {
+                const goal = goalStore.read();
+                emit(id, { type: "command_output", command: "goal", text: `\n\n_Obiettivo non ancora raggiunto (verifica ${goal?.rounds ?? continuations}): Talos continua._${goal?.reason ? `\n_${goal.reason}_` : ""}\n\n` });
+                wake = true;
+                continue;
+              }
+              if (held) emit(id, held);
+              break;
+            }
           } catch (err) {
             if (finished) return;
             finished = true;
@@ -514,6 +619,8 @@ export function startRpc(
               ? { type: "error", message: "interrotto", code: "RPC_ABORTED" }
               : { type: "error", message: err instanceof Error ? err.message : String(err), code: "RPC_TURN" });
             return;
+          } finally {
+            if (activeInbox === inbox) activeInbox = null;
           }
           if (!finished) {
             emitPlanIfChanged(id);
@@ -532,6 +639,22 @@ export function startRpc(
     extensionUi.cancelAll();
     opts.onClose?.();
   });
+}
+
+/** Safety net over the goal's own round budget: one prompt never chains more turns than this. */
+const GOAL_CONTINUATIONS = 50;
+
+const GOAL_STATES: Readonly<Record<SessionGoal["state"], string>> = {
+  active: "attivo", completed: "raggiunto", impossible: "impossibile", failed: "interrotto per errore", paused: "in pausa",
+};
+
+export function goalText(goal: SessionGoal | undefined, action: string): string {
+  if (!goal) return action === "clear" ? "Obiettivo rimosso." : "Nessun obiettivo. Imposta con `/goal <condizione verificabile>`: Talos continua da solo finche' e' raggiunta.";
+  const head = action === "set" ? "🎯 Modalita' obiettivo attiva" : action === "resume" ? "🎯 Obiettivo ripreso" : `🎯 Obiettivo ${GOAL_STATES[goal.state] ?? goal.state}`;
+  const lines = [`**${head}**: ${goal.condition}`];
+  if (action !== "set") lines.push(`Verifiche: ${goal.rounds}${goal.maxRounds ? ` su ${goal.maxRounds}` : ""}${goal.reason ? ` · ${goal.reason}` : ""}`);
+  if (action === "set" || action === "resume") lines.push("Talos continua da solo finche' la condizione e' verificata; `/goal pause` o Stop lo fermano.");
+  return lines.join("\n");
 }
 
 function commandTurnDeps(agent: AgentDeps, prepared: RpcPreparedCommand): Partial<AgentDeps> {

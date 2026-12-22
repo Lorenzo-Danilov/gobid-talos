@@ -9,17 +9,6 @@ export function livePreview(value: string, cells: number): string {
   return fitLine(oneLine(value), Math.max(0, cells));
 }
 
-export function backgroundResultSummary(output: string, columns: number): string {
-  const head = /^(?:shell|bg)\d+ \[(running|done|failed|killed)(?: · uscita (-?\d+))?\](.*)/.exec(plainText(output));
-  if (!head) return liveResultSummary(output, null, columns);
-  const labels: Record<string, string> = {
-    running: tr("In esecuzione", "Running"), done: tr("Concluso", "Finished"),
-    failed: tr("Errore", "Error"), killed: tr("Interrotto", "Stopped"),
-  };
-  const exit = head[2] !== undefined ? " · " + tr("uscita {code}", "exit {code}", { code: head[2] }) : "";
-  return liveResultSummary(output, `${labels[head[1]!]}${exit}${head[3]}`, columns);
-}
-
 export function liveResultSummary(output: string, summary: string | null, columns: number): string {
   const rows = plainText(output).trim().split("\n");
   const first = summary ?? rows.find(row => row.trim()) ?? tr("nessun output", "no output");

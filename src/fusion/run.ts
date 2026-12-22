@@ -1,12 +1,12 @@
 import type { AgentDeps, runTurn } from "../core/agent.js";
 import type { ContentPart, EventSink, Provider } from "../core/types.js";
 import type { StepPolicy } from "../core/step-policy.js";
-import { fusionUnavailableMessage } from "../core/fusion.js";
+import { fusionDecisionEnv, fusionUnavailableMessage } from "../core/fusion.js";
 import { modelEfforts } from "../providers/model-effort.js";
 import { cachedModelCatalog } from "../providers/models-dev.js";
 import { createJevClient, type JevClient, type JevOutcome } from "./jev.js";
 import { decideRoute, prepareRoutes } from "./route.js";
-import { admits, decideFocus, FOCUS_ABSTAIN_LIMIT, focusGuidance, isAbstention, type FocusId, type FocusStepRecord } from "./focus.js";
+import { focusPolicy } from "./focus-prefetch.js";
 import { COMPUTER_USE_CONSENT } from "../tools/capabilities.js";
 import { decideGate, gatedConfirm, type GateDecision } from "./gate.js";
 import { createReceiptLog } from "./receipts.js";
@@ -46,7 +46,7 @@ export async function runFusionTurn(
   signal: AbortSignal, run: typeof runTurn,
 ): Promise<void> {
   const fusion = deps.config.fusion!;
-  const env = { ...(deps.fusionHarness?.env ?? {}), ...(deps.env ?? process.env) };
+  const env = fusionDecisionEnv(fusion, { ...(deps.fusionHarness?.env ?? {}), ...(deps.env ?? process.env) });
   const status = (label: string): void => sink({ type: "status", label: `Fusion · ${label}` });
   const plain = (): Promise<void> => run({ ...deps, config: { ...deps.config, fusion: null } }, input, sink, signal);
   const base = createJevClient(env);
@@ -97,35 +97,18 @@ export async function runFusionTurn(
   }
 
   if (fusion.focus) {
-    const history: FocusStepRecord[] = [];
-    let current: FocusId | null = null;
-    let calls = 0;
-    let abstained = 0;
-    const policy: StepPolicy = {
-      async beforeStep({ step, tools, signal: stepSignal }) {
-        current = null;
-        if (calls >= FOCUS_BUDGET || abstained >= FOCUS_ABSTAIN_LIMIT) return null;
-        calls += 1;
-        const decision = await decideFocus({ jev, task, step, tools, history, signal: stepSignal });
-        abstained = isAbstention(decision) ? abstained + 1 : 0;
-        const stale = decision.focus !== null && !decision.offered.includes(decision.focus);
-        current = stale ? null : decision.focus;
+    const policy = focusPolicy({ jev, task, rejection: REJECTION, budget: FOCUS_BUDGET, signal,
+      onDecision: ({ step, decision, focus, stale, waitMs, prefetched }) => {
         receipt({ id: `focus-${sessionId}-${step}-${Date.now().toString(36)}`, sessionId, stage: "focus", transport,
           candidates: decision.offered,
-          result: current ? { kind: "selected", candidate: current } : { kind: "abstained" },
-          validation: current ? "accepted" : stale ? "rejected" : "fallback",
+          result: focus ? { kind: "selected", candidate: focus } : { kind: "abstained" },
+          validation: focus ? "accepted" : stale ? "rejected" : "fallback",
           ...(decision.confidence !== undefined ? { confidence: decision.confidence } : {}),
           ...(decision.fallback || stale ? { fallback: stale ? "stale_tool_bundle" : decision.fallback } : {}),
-          ...(decision.latencyMs !== undefined ? { latencyMs: decision.latencyMs } : {}) });
-        if (!current) return null;
-        status(`focus ${current}`);
-        const focus = current;
-        return { guidance: focusGuidance(focus), admit: tool => admits(focus, tool), rejection: REJECTION };
-      },
-      afterStep({ tools, errors }) {
-        history.push({ focus: current ?? "all", tools, errors });
-      },
-    };
+          ...(decision.latencyMs !== undefined ? { latencyMs: decision.latencyMs } : {}),
+          waitMs, prefetched });
+        if (focus) status(`focus ${focus}`);
+      } });
     turnDeps = { ...turnDeps, stepPolicy: policy };
   }
 

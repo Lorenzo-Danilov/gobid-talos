@@ -12,61 +12,7 @@ const path = require('path');
 const MAX_TEXT = 12000;
 const PASTE_THRESHOLD = 400;
 
-const VK = Object.freeze({
-  BACKSPACE: 0x08, TAB: 0x09, CLEAR: 0x0C, ENTER: 0x0D, RETURN: 0x0D,
-  SHIFT: 0x10, CTRL: 0x11, CONTROL: 0x11, ALT: 0x12, MENU: 0x12,
-  PAUSE: 0x13, CAPSLOCK: 0x14, ESC: 0x1B, ESCAPE: 0x1B, SPACE: 0x20,
-  PAGEUP: 0x21, PGUP: 0x21, PAGEDOWN: 0x22, PGDN: 0x22,
-  END: 0x23, HOME: 0x24, LEFT: 0x25, UP: 0x26, RIGHT: 0x27, DOWN: 0x28,
-  PRINTSCREEN: 0x2C, INSERT: 0x2D, DELETE: 0x2E, DEL: 0x2E,
-  META: 0x5B, WIN: 0x5B, WINDOWS: 0x5B, SUPER: 0x5B, LWIN: 0x5B, RWIN: 0x5C, APPS: 0x5D,
-  NUMPAD0: 0x60, NUMPAD1: 0x61, NUMPAD2: 0x62, NUMPAD3: 0x63, NUMPAD4: 0x64,
-  NUMPAD5: 0x65, NUMPAD6: 0x66, NUMPAD7: 0x67, NUMPAD8: 0x68, NUMPAD9: 0x69,
-  MULTIPLY: 0x6A, ADD: 0x6B, SUBTRACT: 0x6D, DECIMAL: 0x6E, DIVIDE: 0x6F,
-  F1: 0x70, F2: 0x71, F3: 0x72, F4: 0x73, F5: 0x74, F6: 0x75,
-  F7: 0x76, F8: 0x77, F9: 0x78, F10: 0x79, F11: 0x7A, F12: 0x7B,
-  NUMLOCK: 0x90, SCROLLLOCK: 0x91,
-  MUTE: 0xAD, VOLUMEDOWN: 0xAE, VOLUMEUP: 0xAF,
-  MEDIANEXT: 0xB0, MEDIAPREV: 0xB1, MEDIASTOP: 0xB2, MEDIAPLAY: 0xB3,
-  SEMICOLON: 0xBA, EQUAL: 0xBB, COMMA: 0xBC, MINUS: 0xBD, PERIOD: 0xBE,
-  SLASH: 0xBF, BACKTICK: 0xC0, LBRACKET: 0xDB, BACKSLASH: 0xDC,
-  RBRACKET: 0xDD, QUOTE: 0xDE,
-});
-
-const EXTENDED_VK = new Set([
-  0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E,
-  0x5B, 0x5C, 0x5D, 0x90, 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3, 0x6F,
-]);
-
-const ALIAS = Object.freeze({ PLUS: 'ADD', SPACEBAR: 'SPACE', ESCAPE_KEY: 'ESC', CMD: 'WIN' });
-
-function keyCodes(value) {
-  const raw = Array.isArray(value) ? value : String(value || '').split(/[+\s]+/);
-  const out = [];
-  for (const item of raw.slice(0, 8)) {
-    const key = String(item || '').trim().toUpperCase().replace(/[\s_-]+/g, '');
-    if (!key) continue;
-    let code = VK[ALIAS[key] || key];
-    if (code == null && /^[A-Z0-9]$/.test(key)) code = key.charCodeAt(0);
-    if (code == null) return [];
-    if (!out.includes(code)) out.push(code);
-  }
-  return out;
-}
-
-function keyChords(value) {
-  const list = Array.isArray(value) ? value : [value];
-  const flatChord = list.every((item) => typeof item === 'string' && !/[+\s]/.test(String(item).trim()))
-    && list.length > 1 && keyCodes(list).length === list.length;
-  const chords = flatChord ? [list] : list;
-  const out = [];
-  for (const chord of chords.slice(0, 12)) {
-    const codes = keyCodes(chord);
-    if (!codes.length) return [];
-    out.push(codes);
-  }
-  return out;
-}
+const { VK, EXTENDED_VK, keyCodes, keyChords } = require('./computer-keys');
 
 function keyFlags(code, up) {
   return (EXTENDED_VK.has(code) ? 0x0001 : 0) | (up ? 0x0002 : 0);
@@ -254,6 +200,10 @@ public static class GobidGroupTopLevelWindows {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
   // Un titolo di finestra puo contenere caratteri di controllo (Spotify usa BEL
   // fra brano e artista): non escaparli produceva un JSON illeggibile e la
   // lista finestre tornava VUOTA per colpa di una sola app.
@@ -267,24 +217,46 @@ public static class GobidGroupTopLevelWindows {
     }
     return text.ToString();
   }
+  static bool Cloaked(IntPtr h) {
+    int value = 0;
+    try { return DwmGetWindowAttribute(h, 14, out value, 4) == 0 && value != 0; } catch { return false; }
+  }
+  static string Row(IntPtr h, bool foreground, bool force) {
+    var title = new StringBuilder(1024); GetWindowText(h, title, title.Capacity);
+    var className = new StringBuilder(256); GetClassName(h, className, className.Capacity);
+    bool cloaked = Cloaked(h);
+    bool visible = IsWindowVisible(h) && !cloaked;
+    if (title.Length == 0 && !visible && !force) return null;
+    RECT r; if (!GetWindowRect(h, out r) || r.Right-r.Left < 20 || r.Bottom-r.Top < 20) return null;
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    string process = "";
+    try { process = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch {}
+    return "{\"windowId\":\"" + h.ToInt64().ToString() + "\",\"processId\":" + pid
+      + ",\"process\":\"" + Esc(process) + "\",\"title\":\"" + Esc(title.ToString())
+      + "\",\"className\":\"" + Esc(className.ToString())
+      + "\",\"visible\":" + (visible ? "true" : "false")
+      + ",\"cloaked\":" + (cloaked ? "true" : "false")
+      + ",\"foreground\":" + (foreground ? "true" : "false")
+      + ",\"minimized\":" + (IsIconic(h) ? "true" : "false")
+      + ",\"bounds\":{\"x\":" + r.Left + ",\"y\":" + r.Top + ",\"width\":" + (r.Right-r.Left)
+      + ",\"height\":" + (r.Bottom-r.Top) + "}}";
+  }
   public static string Json() {
     var rows = new List<string>();
+    var seen = new HashSet<long>();
+    IntPtr foreground = GetForegroundWindow();
+    if (foreground != IntPtr.Zero) { IntPtr root = GetAncestor(foreground, 2); if (root != IntPtr.Zero) foreground = root; }
     EnumWindows((h, p) => {
-      var title = new StringBuilder(1024); GetWindowText(h, title, title.Capacity);
-      if (title.Length == 0) return true;
-      RECT r; if (!GetWindowRect(h, out r) || r.Right-r.Left < 20 || r.Bottom-r.Top < 20) return true;
-      uint pid; GetWindowThreadProcessId(h, out pid);
-      string process = "";
-      try { process = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch {}
-      Func<string,string> esc = Esc;
-      rows.Add("{\"windowId\":\"" + h.ToInt64().ToString() + "\",\"processId\":" + pid
-        + ",\"process\":\"" + esc(process) + "\",\"title\":\"" + esc(title.ToString())
-        + "\",\"visible\":" + (IsWindowVisible(h) ? "true" : "false")
-        + ",\"minimized\":" + (IsIconic(h) ? "true" : "false")
-        + ",\"bounds\":{\"x\":" + r.Left + ",\"y\":" + r.Top + ",\"width\":" + (r.Right-r.Left)
-        + ",\"height\":" + (r.Bottom-r.Top) + "}}" );
+      string row = Row(h, h == foreground, false);
+      if (row == null) return true;
+      seen.Add(h.ToInt64());
+      rows.Add(row);
       return rows.Count < 240;
     }, IntPtr.Zero);
+    if (foreground != IntPtr.Zero && !seen.Contains(foreground.ToInt64())) {
+      string row = Row(foreground, true, true);
+      if (row != null) rows.Insert(0, row);
+    }
     return "[" + string.Join(",", rows) + "]";
   }
 }
@@ -817,6 +789,76 @@ function spawnPowerShell(args, options = {}, cleanup = null) {
 
 const OUTPUT_ENCODING_PREFIX = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n';
 
+const SCROLL_PROBE = String.raw`
+Add-Type -AssemblyName UIAutomationClient
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class GobidGroupScrollProbe {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+}
+'@
+function Get-GobidScrollPattern([int]$px, [int]$py) {
+  try {
+    $node = [System.Windows.Automation.AutomationElement]::FromPoint([System.Windows.Point]::new($px, $py))
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    for ($depth = 0; $node -and $depth -lt 25; $depth++) {
+      $pattern = $null
+      if ($node.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$pattern)) {
+        $info = $pattern.Current
+        if ($info.VerticallyScrollable -or $info.HorizontallyScrollable) { return $pattern }
+      }
+      $node = $walker.GetParent($node)
+    }
+  } catch {}
+  return $null
+}
+function Get-GobidScrollPosition($pattern) {
+  if (-not $pattern) { return $null }
+  try { $info = $pattern.Current; return @{ v = [Math]::Round($info.VerticalScrollPercent, 2); h = [Math]::Round($info.HorizontalScrollPercent, 2) } } catch { return $null }
+}
+`;
+
+function scrollScript(input) {
+  const amount = integer(input.amount, -12000, 12000, -600);
+  const horizontal = String(input.axis || '').toLowerCase() === 'horizontal';
+  const wheel = horizontal ? 0x01000 : 0x0800;
+  const id = /^\d+$/.test(String(input.windowId || '')) ? String(input.windowId) : '';
+  const hasPoint = Number.isFinite(Number(input.x)) && Number.isFinite(Number(input.y)) && input.x !== null && input.y !== null;
+  const x = hasPoint ? integer(input.x, -32768, 32767) : 0;
+  const y = hasPoint ? integer(input.y, -32768, 32767) : 0;
+  const notches = Math.max(1, Math.min(100, Math.round(Math.abs(amount) / 120)));
+  const step = amount < 0 ? -120 : 120;
+  return USER32_HEAD + SCROLL_PROBE + focusGuard(id) + String.raw`
+$px = ${x}; $py = ${y}; $hasPoint = ${hasPoint ? '$true' : '$false'}
+$rect = New-Object GobidGroupScrollProbe+RECT
+if ('${id}' -ne '' -and [GobidGroupScrollProbe]::GetWindowRect([IntPtr]([Int64]'${id || 0}'), [ref]$rect)) {
+  $inset = 24
+  $left = $rect.Left + $inset; $right = $rect.Right - $inset; $top = $rect.Top + $inset; $bottom = $rect.Bottom - $inset
+  if (-not $hasPoint) { $px = [int](($rect.Left + $rect.Right) / 2); $py = [int]($rect.Top + ($rect.Bottom - $rect.Top) * 0.6) }
+  if ($right -gt $left) { $px = [Math]::Max($left, [Math]::Min($right, $px)) }
+  if ($bottom -gt $top) { $py = [Math]::Max($top, [Math]::Min($bottom, $py)) }
+} elseif (-not $hasPoint) { [Console]::Error.Write('Serve una finestra collegata o un punto per scorrere.'); exit 2 }
+[GobidGroupComputerInput]::SetCursorPos($px, $py) | Out-Null
+Start-Sleep -Milliseconds 30
+$pattern = Get-GobidScrollPattern $px $py
+$before = Get-GobidScrollPosition $pattern
+for ($i = 0; $i -lt ${notches}; $i++) {
+  [GobidGroupComputerInput]::mouse_event(${wheel},0,0,${step},[UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 12
+}
+$after = $null
+for ($poll = 0; $poll -lt 8; $poll++) {
+  Start-Sleep -Milliseconds 90
+  $reading = Get-GobidScrollPosition $pattern
+  if ($null -ne $after -and $null -ne $reading -and $reading.v -eq $after.v -and $reading.h -eq $after.h -and ($poll -ge 2)) { break }
+  $after = $reading
+}
+[Console]::Out.Write((@{ x = $px; y = $py; notches = ${notches}; before = $before; after = $after } | ConvertTo-Json -Compress -Depth 3))
+`;
+}
+
 async function runPowerShell(script, options = {}) {
   const runner = powerShellTransport.getStore();
   if (runner) return runner(script, options);
@@ -1020,14 +1062,7 @@ async function defaultAction(action, input) {
       timeoutMs: Math.min(60000, 15000 + chords.length * repeat * 200),
     });
   }
-  if (action === 'scroll') {
-    const x = integer(input.x, -32768, 32767);
-    const y = integer(input.y, -32768, 32767);
-    const amount = integer(input.amount, -12000, 12000, -600);
-    const wheel = String(input.axis || '').toLowerCase() === 'horizontal' ? 0x01000 : 0x0800;
-    const script = USER32_HEAD + focusGuard(input.windowId) + `[GobidGroupComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\n[GobidGroupComputerInput]::mouse_event(${wheel},0,0,${amount},[UIntPtr]::Zero)`;
-    return runPowerShell(script);
-  }
+  if (action === 'scroll') return runPowerShell(scrollScript(input));
   if (action === 'fill') {
     const x = integer(input.x, -32768, 32767);
     const y = integer(input.y, -32768, 32767);
@@ -1110,6 +1145,7 @@ async function defaultStartMenuApps() {
 }
 
 module.exports = {
+  scrollScript,
   VK,
   EXTENDED_VK,
   MAX_TEXT,

@@ -1,29 +1,55 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { terminalWidth } from "./terminal-text.js";
+import { COPY_CODE_HREF } from "./code-copy.js";
+import { fgRgb, mixRgb } from "./rgb.js";
+import { themeColors } from "./theme-landscape.js";
+import { REVIEW_CHANGES_HREF } from "./turn-summary.js";
 import { tokenAnsi, type ThemeSpec } from "./theme.js";
 
 export interface LinkButton { readonly row: number; readonly start: number; readonly end: number; readonly href: string }
-export interface ButtonPalette { readonly face: string; readonly hover: string; readonly error: string; readonly details?: string; readonly detailsHover?: string }
-const DETAILS_FACE = "\x1b[24m\x1b[48;2;77;85;97m\x1b[38;2;214;219;226m";
-const DETAILS_HOVER = "\x1b[24m\x1b[48;2;165;175;187m\x1b[38;2;19;27;36m\x1b[1m";
+export interface ButtonPalette { readonly face: string; readonly hover: string; readonly error: string; readonly details?: string; readonly detailsHover?: string; readonly context?: string }
+const DETAILS_FACE = "\x1b[24m\x1b[38;2;165;175;187m";
+const DETAILS_HOVER = "\x1b[4m\x1b[1m\x1b[38;2;235;237;242m";
 export const DETAILS_LINK = "talos-details:toggle";
 const DEFAULT_PALETTE: ButtonPalette = {
   face: "\x1b[24m\x1b[48;2;40;42;54m\x1b[38;2;235;237;242m",
   hover: "\x1b[24m\x1b[48;2;255;255;255m\x1b[38;2;0;0;0m\x1b[1m",
-  error: "\x1b[24m\x1b[48;2;24;26;31m\x1b[38;2;255;118;118m",
+  error: "\x1b[24m\x1b[38;2;255;118;118m",
   details: DETAILS_FACE,
   detailsHover: DETAILS_HOVER,
 };
 
+function quietInks(spec: ThemeSpec): Pick<ButtonPalette, "details" | "detailsHover" | "error"> {
+  const { background, text, accent, neutral, light } = themeColors(spec);
+  return {
+    details: "\x1b[24m" + fgRgb(light ? accent : neutral ? mixRgb(background, text, 0.7) : mixRgb(background, accent, 0.82)),
+    detailsHover: "\x1b[4m\x1b[1m" + tokenAnsi(spec, "text"),
+    error: "\x1b[24m" + tokenAnsi(spec, "error"),
+  };
+}
+
+export function chatButtonPalette(spec: ThemeSpec | undefined): ButtonPalette | undefined {
+  return !spec ? undefined : spec.mode === "light" || themeColors(spec).neutral ? buttonPalette(spec) : { ...DEFAULT_PALETTE, ...quietInks(spec) };
+}
+
+function lightButtonPalette(spec: ThemeSpec): ButtonPalette {
+  const text = tokenAnsi(spec, "text"), selected = tokenAnsi(spec, "selectedBg", true);
+  return {
+    face: "\x1b[24m" + selected + tokenAnsi(spec, "accent"),
+    hover: "\x1b[24m" + tokenAnsi(spec, "accent", true) + tokenAnsi(spec, "background") + "\x1b[1m",
+    ...quietInks(spec),
+    context: "\x1b[24m" + tokenAnsi(spec, "background", true) + text,
+  };
+}
+
 export function buttonPalette(spec: ThemeSpec | undefined): ButtonPalette {
   if (!spec) return DEFAULT_PALETTE;
+  if (spec.mode === "light") return lightButtonPalette(spec);
   return {
     face: "\x1b[24m" + tokenAnsi(spec, "selectedBg", true) + tokenAnsi(spec, "accent"),
     hover: "\x1b[24m" + tokenAnsi(spec, "accent", true) + tokenAnsi(spec, "background") + "\x1b[1m",
-    error: "\x1b[24m" + tokenAnsi(spec, "toolErrorBg", true) + tokenAnsi(spec, "error"),
-    details: "\x1b[24m" + tokenAnsi(spec, "toolDiffBorder", true) + tokenAnsi(spec, "text"),
-    detailsHover: "\x1b[24m" + tokenAnsi(spec, "muted", true) + tokenAnsi(spec, "background") + "\x1b[1m",
+    ...quietInks(spec),
   };
 }
 
@@ -32,7 +58,7 @@ export function buttonFace(text: string, palette: ButtonPalette = DEFAULT_PALETT
 }
 
 export function detailsFace(text: string, palette: ButtonPalette = DEFAULT_PALETTE): string {
-  return buttonFace(text, { ...palette, face: palette.details ?? DETAILS_FACE });
+  return (palette.details ?? DETAILS_FACE) + text.replace(/\x1b\[[0-9;:]*m/g, "").trim() + "\x1b[0m";
 }
 
 export function linkDetailsButtons(line: string, palette: ButtonPalette = DEFAULT_PALETTE): string {
@@ -41,7 +67,7 @@ export function linkDetailsButtons(line: string, palette: ButtonPalette = DEFAUL
   return line.split(face).map((part, index) => {
     if (!index) return part;
     const end = part.indexOf("\x1b[0m");
-    if (end < 0 || !part.startsWith("[ ")) return face + part;
+    if (end < 0 || !/^[▸▾] /.test(part)) return face + part;
     return "\x1b]8;;" + DETAILS_LINK + "\x1b\\" + face + part.slice(0, end) + "\x1b]8;;\x1b\\" + part.slice(end);
   }).join("");
 }
@@ -52,6 +78,11 @@ export function errorFace(text: string, width: number, palette: ButtonPalette = 
 }
 
 const PANEL_LINK = "talos-tasks:";
+export const QUEUE_LINK = "talos-queue:";
+const CONTEXT_LINK = "talos-context:";
+const SELF_STYLED_LINKS = [PANEL_LINK, QUEUE_LINK, "talos-prompt:", COPY_CODE_HREF, REVIEW_CHANGES_HREF] as const;
+export const TIP_LINK = "https://gobidgroup.com";
+const QUIET_LINKS = [DETAILS_LINK, TIP_LINK, "talos-detail:", "talos-command-", "talos-process:", "talos-live-file:"] as const;
 const SIDEBAR_LINKS = ["talos-sidebar:", "talos-chat:", "talos-session:"] as const;
 export const isSidebarLink = (href: string): boolean => SIDEBAR_LINKS.some(prefix => href.startsWith(prefix));
 
@@ -78,11 +109,11 @@ export function renderLinkButtons(rows: readonly string[], pointer?: { x: number
       links.push({ row: index + 1, start, end, href });
       const active = pointer?.y === index + 1 && pointer.x >= start && pointer.x <= end;
       const context = styleBefore(row.slice(0, offset));
-      if (href.startsWith(PANEL_LINK) && !active) return label + "\x1b[0m" + context;
+      if (!active && SELF_STYLED_LINKS.some(prefix => href.startsWith(prefix))) return label + "\x1b[0m" + context;
       if (isSidebarLink(href)) return (active ? "\x1b[4m" + label.replace(/\x1b\[0?m/g, "$&\x1b[4m") : label) + "\x1b[0m" + context;
       if (href.startsWith("talos-detail:") && !active && /\x1b\[48;/.test(label)) return label + "\x1b[0m" + context;
-      const code = href === DETAILS_LINK || href.startsWith("talos-detail:") ? (active ? palette.detailsHover ?? DETAILS_HOVER : palette.details ?? DETAILS_FACE)
-        : active ? palette.hover : palette.face;
+      const code = QUIET_LINKS.some(prefix => href.startsWith(prefix)) ? (active ? palette.detailsHover ?? DETAILS_HOVER : palette.details ?? DETAILS_FACE)
+        : active ? palette.hover : href.startsWith(CONTEXT_LINK) ? palette.context ?? palette.face : palette.face;
       return code + label.replace(/\x1b\[[0-9;:]*m/g, "") + "\x1b[0m" + context;
     });
   });

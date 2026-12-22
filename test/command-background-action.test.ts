@@ -44,12 +44,12 @@ test("running commands expose complete expandable source and explicit Escape hin
   try {
     sink({ type: "tool_call", call: { type: "tool_call", id: "running", name: "bash", input: { command } } });
     probe.renderedLog();
-    assert.match(text(), /Show details|Mostra dettagli/);
-    assert.match(text(), /Esc · (?:interrupt|interrompi)/);
+    assert.match(text(), /▸ (?:details|dettagli)/);
+    assert.match(text(), /Esc (?:to stop|interrompe)/);
     assert.doesNotMatch(text(), /hidden-source-20/);
     probe.toggleCommandDetails("running");
     assert.match(text(), /hidden-source-20/);
-    assert.match(text(), /Hide details|Nascondi dettagli/);
+    assert.match(text(), /▾ (?:collapse|chiudi)/);
     probe.toggleCommandDetails("running");
     assert.doesNotMatch(text(), /hidden-source-20/);
   } finally { sink.close(); input.setStatus(null); probe.active = false; }

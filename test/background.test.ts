@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BackgroundManager } from "../src/core/background.js";
-import { backgroundResultSummary } from "../src/tui/live-output.js";
+import { processOutcome } from "../src/tui/process-row.js";
 
 test("shell output and old saved bg output use the same status summary", () => {
-  assert.equal(backgroundResultSummary("shell12 [done · uscita 0] echo ok\nok", 100),
-    backgroundResultSummary("bg12 [done · uscita 0] echo ok\nok", 100));
+  assert.deepEqual(processOutcome("shell12 [done · uscita 0] echo ok\nok", false),
+    processOutcome("bg12 [done · uscita 0] echo ok\nok", false));
 });
 
 test("shell IDs remain controllable through legacy bg references", async () => {

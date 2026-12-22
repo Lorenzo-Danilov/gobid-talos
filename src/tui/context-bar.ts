@@ -33,7 +33,7 @@ export function buildContextBar(tokens: number, window: number, archive: readonl
   const fmt = (n: number): string => compactContextTokens(n, short);
   let label = t.muted(`${width >= 72 ? tr("Contesto~", "Context~") : "Ctx~"} `);
   const active = pressure(`${short ? tr("att ", "act ") : tr("attivo ", "active ")}${fmt(tokens)} (${Math.round(activeRatio * 100)}%)`);
-  const archiveText = t.muted(`${short ? "arc " : tr("archivio ", "archive ")}${fmt(archived)}`);
+  const archiveText = archived <= 0 ? "" : t.muted(`${short ? "arc " : tr("archivio ", "archive ")}${fmt(archived)}`);
   const model = t.muted(`${tr("modello", "model")} ${fmt(window)}`);
   const compact = autoCompactAt && autoCompactAt > 0
     ? t.muted(`${tr("compatta a", "compact at")} ${fmt(autoCompactAt)}`) : "";
@@ -43,7 +43,7 @@ export function buildContextBar(tokens: number, window: number, archive: readonl
   }
   if (terminalWidth(label + values + warning) > width) {
     label = t.muted("~ ");
-    values = [active, archiveText].join(t.dark(" · "));
+    values = [active, archiveText].filter(Boolean).join(t.dark(" · "));
   }
   return fitLine(label + values + warning, width);
 }

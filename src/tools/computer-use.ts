@@ -1,4 +1,4 @@
-import {windowsPathFromWsl, isWsl, captureWslDesktop, runWslPowerShell, wslComputerStatus, type WindowsScriptRunner} from "./computer-wsl.js";
+import {windowsPathFromWsl, isWsl, captureWslDesktop, prewarmWslHost, runWslPowerShell, wslComputerStatus, type WindowsScriptRunner} from "./computer-wsl.js";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { isAbsolute } from "node:path";
@@ -11,6 +11,7 @@ import { posixComputerTools, type DesktopRunner } from "./computer-posix.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
 import { ProjectVault, maskVault } from "../core/project-vault.js";
 import { expandVaultFill, fillVaultTemplate, vaultFieldSpec, withVaultSchema, type VaultFieldSpec } from "./computer-vault.js";
+import { sharedComputerOverlay, type ComputerOverlay, type OverlayCall } from "./computer-overlay.js";
 
 export interface ComputerUseModule {
   withPowerShellRunner?: (runner: WindowsScriptRunner, work: () => Promise<unknown>) => Promise<unknown>;
@@ -60,7 +61,7 @@ export function registerComputerUse(
   registry: ToolRegistry,
   env: NodeJS.ProcessEnv,
   options: { platform?: string; load?: (path: string) => ComputerUseModule;
-    capture?: typeof captureComputerDesktop; runDesktop?: DesktopRunner; runWindows?: typeof runWslPowerShell } = {},
+    capture?: typeof captureComputerDesktop; runDesktop?: DesktopRunner; runWindows?: typeof runWslPowerShell; overlay?: ComputerOverlay } = {},
 ): readonly string[] {
   if (env["TALOS_COMPUTER_USE"] === "0") return [];
   const override = env["TALOS_COMPUTER_USE_MODULE"]?.trim();
@@ -76,15 +77,20 @@ export function registerComputerUse(
     : { computerUseTools: () => posixComputerTools(platform as "darwin" | "linux", env, options.runDesktop) };
   if (typeof module.computerUseTools !== "function") throw new Error("Modulo Computer Use incompatibile: manca computerUseTools.");
   if (wsl && typeof module.withPowerShellRunner !== "function") throw new Error("Modulo Computer Use senza trasporto Windows/WSL");
+  if (wsl && !options.runWindows && env["TALOS_COMPUTER_USE_CONSENT"] === "session") prewarmWslHost(env);
   const capture = options.capture ?? (wsl ? (input: Record<string, unknown>, signal?: AbortSignal) => captureWslDesktop(input, signal, env) : captureComputerDesktop);
   const excluded = new Set((env["TALOS_EXCLUDE_TOOLS"] ?? "").split(",").map((name) => name.trim()));
-  const sessions = new Map<string, { tools: readonly Tool[]; approved: boolean; signal?: AbortSignal }>();
+  type SessionState = { tools: readonly Tool[]; approved: boolean; signal?: AbortSignal; call?: OverlayCall };
+  const sessions = new Map<string, SessionState>();
   let tail: Promise<unknown> = Promise.resolve();
+  // The cursor and keys overlay (Gobid Dive): fed by the module's state events, read against the call being run.
+  const overlay = options.overlay ?? (windows ? sharedComputerOverlay(env, platform) : undefined);
   const createSession = () => {
-    const state: { tools: readonly Tool[]; approved: boolean; signal?: AbortSignal } = { tools: [], approved: false };
+    const state: SessionState = { tools: [], approved: false };
     state.tools = module.computerUseTools({
       captureDesktop: (input: Record<string, unknown>) => capture(input, state.signal),
       racStrictMode: false,
+      ...(overlay ? { onStateEvent: (event: Record<string, unknown>) => overlay.show(event, state.call) } : {}),
     });
     return state;
   };
@@ -129,6 +135,7 @@ export function registerComputerUse(
         try {
           let nativeFailure: string | undefined;
           const callInput = secrets.input;
+          state.call = { name: tool.name, input: callInput };
           const invoke = async () => actual.handler(wsl && tool.name === "computer_open_path" && typeof callInput["path"] === "string"
             ? {...callInput, path: windowsPathFromWsl(callInput["path"], env)} : callInput, context);
           const result = normalizeMcpToolResult(await (wsl
@@ -152,7 +159,7 @@ export function registerComputerUse(
             try { payload = JSON.parse(text.text) as Record<string, unknown>; } catch { }
           }
           return payload?.["ok"] === false ? { ...safe, isError: true } : safe;
-        } finally { state.signal = undefined; }
+        } finally { state.signal = undefined; state.call = undefined; }
       };
       const pending = tail.then(run, run);
       tail = pending.catch(() => {});

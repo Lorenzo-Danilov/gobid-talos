@@ -21,7 +21,7 @@ export function backgroundReadParts(task: BackgroundReadTask, waitingMs: number)
   const lines = output ? output.split("\n").filter(line => line.trim()) : [];
   const status = task.status === "running" ? tr("in esecuzione", "running")
     : task.status === "done" ? tr("completato", "completed") : task.status === "failed" ? tr("fallito", "failed") : tr("interrotto", "stopped");
-  return { command: oneLine(redactSecrets(task.description || task.command)), meta: `${task.id} · ${status} · ${seconds}s`,
+  return { command: oneLine(redactSecrets(task.description || task.command)), meta: `${status} · ${seconds}s`,
     last: lines.at(-1) ?? "", hidden: Math.max(0, lines.length - 1), target: "talos-process:" + encodeURIComponent(task.id) };
 }
 
@@ -38,7 +38,7 @@ export function backgroundReadCard(task: BackgroundReadTask, columns: number, wa
     ? columns < 50 ? tr("In esecuzione", "Running") : tr("Comando in esecuzione", "Command running")
     : columns < 50 ? tr("Risultato", "Result") : tr("Risultato del comando", "Command result");
   const target = "talos-process:" + encodeURIComponent(task.id);
-  return ["", fitLine(`  ${task.id} · ` + title + `${task.status === "running" ? "" : " · " + status} · ${seconds}s`, width),
+  return ["", fitLine("  " + title + `${task.status === "running" ? "" : " · " + status} · ${seconds}s`, width),
     fitLine("  " + oneLine(redactSecrets(task.description || task.command)), width),
     ...rows.map(row => fitLine("   │ " + oneLine(row), width)),
     fitLine("  \x1b]8;;" + target + "\x1b\\[ " + tr("Mostra output completo", "Show full output") + " ]\x1b]8;;\x1b\\", width)];

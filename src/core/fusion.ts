@@ -6,6 +6,8 @@ export interface FusionConfig {
   readonly routes: readonly string[];
   readonly gate: FusionGateMode;
   readonly focus: boolean;
+  readonly decisionModel?: string;
+  readonly decisionKeyEnv?: string;
 }
 
 export const DEFAULT_FUSION: FusionConfig = Object.freeze({ routes: Object.freeze([]), gate: "guard", focus: true });
@@ -25,6 +27,20 @@ function parseRoutes(value: unknown): string[] {
   return out;
 }
 
+function parseDecisionModel(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const model = typeof value === "string" ? value.trim() : "";
+  if (!QUALIFIED.test(model)) throw new Error(`Fusion decision model must be a qualified provider/model: ${String(value)}`);
+  return model;
+}
+
+export function fusionDecisionEnv(fusion: FusionConfig, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const model = fusion.decisionModel && !String(env["TALOS_JEV_MODEL"] ?? "").trim() ? fusion.decisionModel : "";
+  const key = fusion.decisionKeyEnv && !String(env["TALOS_JEV_API_KEY"] ?? "").trim() ? String(env[fusion.decisionKeyEnv] ?? "").trim() : "";
+  if (!model && !key) return env;
+  return { ...env, ...(model ? { TALOS_JEV_MODEL: model } : {}), ...(key ? { TALOS_JEV_API_KEY: key } : {}) };
+}
+
 export function parseFusion(value: unknown): FusionConfig | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === false) return null;
@@ -34,10 +50,12 @@ export function parseFusion(value: unknown): FusionConfig | null | undefined {
   const legacy = [raw["mainModel"], raw["workerModel"]].filter(item => typeof item === "string");
   const gate = raw["gate"] === undefined ? "guard" : raw["gate"];
   if (gate !== "guard" && gate !== "auto") throw new Error("Fusion gate must be guard or auto");
+  const decisionModel = parseDecisionModel(raw["decisionModel"]);
   return {
     routes: parseRoutes(raw["routes"] ?? legacy),
     gate,
     focus: raw["focus"] !== false,
+    ...(decisionModel ? { decisionModel } : {}),
   };
 }
 
@@ -46,8 +64,9 @@ export function fusionFromEnv(env: NodeJS.ProcessEnv): FusionConfig | null | und
   if (flag === "0" || flag === "false") return null;
   const routes = env["TALOS_FUSION_ROUTES"];
   const gate = env["TALOS_FUSION_GATE"];
-  if (flag !== "1" && flag !== "true" && routes === undefined && gate === undefined) return undefined;
-  return parseFusion({ routes: routes ?? [], ...(gate ? { gate } : {}) });
+  const decisionModel = env["TALOS_FUSION_DECISION_MODEL"];
+  if (flag !== "1" && flag !== "true" && routes === undefined && gate === undefined && decisionModel === undefined) return undefined;
+  return parseFusion({ routes: routes ?? [], ...(gate ? { gate } : {}), ...(decisionModel ? { decisionModel } : {}) });
 }
 
 export type FusionAvailability =

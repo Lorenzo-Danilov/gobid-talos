@@ -3,7 +3,15 @@ import { TALOS_VERSION } from "../core/version.js";
 import { liveMessages } from "../live/live-conversation.js";
 import { newLiveInstance, registerLiveInstance } from "../live/live-registry.js";
 import { LiveControlServer } from "../live/live-server.js";
-import type { LiveCommand, LiveHost, LiveResult, LiveTab } from "../live/live-protocol.js";
+import type { LiveCommand, LiveHost, LivePlanGroup, LiveResult, LiveTab, LiveWorkflow, LiveWorkflowRun } from "../live/live-protocol.js";
+import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
+import { planGroups } from "../rpc/plan-watch.js";
+import { commandWorkflowJobs } from "../core/command-workflows.js";
+import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import type { ToolContext } from "../core/types.js";
+import { modelCompleter, startCommandWorkflow } from "../tools/command-workflow-tool.js";
+import { workflowRunText } from "../rpc/panels.js";
+import { commandSourcesFrom, parseSlashInput, resolveWorkflowCommand, scriptWorkflowPrompt, workflowRunLine } from "../rpc/slash-commands.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import { BUILTIN_COMMANDS } from "./commands.js";
 import { listMemories, readMemory, readMemoryIndex } from "../core/project-memory.js";
@@ -52,6 +60,8 @@ export function liveHost(w: LiveWiring): LiveHost {
       .sort((a, b) => (a.id === "main" ? -1 : b.id === "main" ? 1 : (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99)));
   };
   const busy = (): LiveResult => ({ ok: false, error: "the terminal is not ready" });
+  const harnessOf = (tab: string): Harness | undefined => tab === "main" ? w.harness() : w.nav.host().harnessFor(tab) ?? undefined;
+  const liveRuns = new Map<string, string[]>();
   return {
     state: () => ({ cwd: w.harness().config.cwd, title: w.harness().session.name || "", model: w.model(), permissions: w.permissions(),
       viewed: viewed(), waitingForUser: w.input()?.waitingForUser ?? false, panelOpen: w.input()?.panelOpen ?? false, tabs: tabs() }),
@@ -73,7 +83,10 @@ export function liveHost(w: LiveWiring): LiveHost {
     resume: async sessionId => { await handleChatLink(w.nav, `talos-chat:resume:${encodeURIComponent(sessionId)}`); return viewed(); },
     close: tab => closeChat(w.nav, tab),
     stop: tab => {
-      if (tab === "main") return w.input()?.requestStop() ?? false;
+      const runs = liveRuns.get(tab) ?? [];
+      for (const id of runs) commandWorkflowJobs.stop(id);
+      liveRuns.delete(tab);
+      if (tab === "main") return (w.input()?.requestStop() ?? false) || runs.length > 0;
       return isChatId(tab) ? w.nav.host().chats.stop(tab).ok : false;
     },
     saved: () => w.nav.host().sidebar().saved.map(session => ({ id: session.id, title: session.title })),
@@ -84,6 +97,66 @@ export function liveHost(w: LiveWiring): LiveHost {
         seen.add(command.name); out.push(command);
       }
       return out;
+    },
+    workflows: tab => {
+      const harness = harnessOf(tab);
+      const catalog = harness ? commandSourcesFrom(harness).workflows?.() : undefined;
+      if (!harness) return { workflows: [], runs: [] };
+      let plan: LivePlanGroup[] = [];
+      try { plan = planGroups(GobidGroupPlanStore.open(harness.config.sessionDir, harness.session.id).castles()).map(group => ({ title: group.title, tasks: group.tasks.map(task => ({ id: task.id, title: task.title, status: task.status })) })); } catch { plan = []; }
+      if (!catalog) return { workflows: [], runs: [], plan };
+      const workflows: LiveWorkflow[] = [
+        ...catalog.commands.map(workflow => {
+          const last = catalog.runs(workflow.name)[0];
+          return { name: workflow.name, description: workflow.description, kind: "commands" as const, steps: workflow.steps.length,
+            inputs: (workflow.inputs ?? []).map(input => input.name + (input.default !== undefined || input.required === false ? "?" : "")), ...(last ? { last: workflowRunLine(last) } : {}) };
+        }),
+        ...catalog.scripts.map(script => ({ name: script.name, description: script.description ?? "", kind: "script" as const, steps: 0, inputs: [] })),
+      ];
+      const runs: LiveWorkflowRun[] = catalog.runs().filter(run => run.session_id === harness.session.id)
+        .sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, 12)
+        .map(run => ({ id: run.id, workflow: run.workflow, state: run.state, origin: run.origin, started_at: run.started_at, ...(run.ended_at ? { ended_at: run.ended_at } : {}), text: workflowRunText(run),
+          steps: run.steps.map(step => ({ name: step.name, command: step.command, state: step.state, output: step.output,
+            ...(step.duration_ms !== undefined ? { duration_ms: step.duration_ms } : {}), ...(step.exit_code !== undefined ? { exit_code: step.exit_code } : {}), ...(step.reason ? { reason: step.reason } : {}) })) }));
+      return { workflows, runs, plan };
+    },
+    runWorkflow: async (tab, line) => {
+      const harness = harnessOf(tab);
+      if (!harness) throw new Error("tab unavailable");
+      const sources = commandSourcesFrom(harness);
+      const body = line.replace(/^\/+/, "");
+      const slash = parseSlashInput("/" + (/^workflows?[:\s]/.test(body) || body === "workflow" ? body : `workflow ${body}`));
+      if (!slash) throw new Error("usa /workflow:<nome> [input=valore…]");
+      const choice = resolveWorkflowCommand(sources, slash);
+      if (choice.kind === "list" || choice.kind === "runs") throw new Error("indica il workflow: /workflow:<nome> [input=valore…]");
+      if (choice.kind === "script") {
+        const sent = w.input()?.externalInput(scriptWorkflowPrompt(choice.name, choice.args), tab);
+        if (!sent?.ok) throw new Error(sent?.error ?? "the terminal is not ready");
+        return { workflow: choice.name, sent: true };
+      }
+      const workflow = choice.workflow;
+      const env = harness.env, cwd = harness.config.cwd;
+      let approved = false;
+      // Started explicitly from Zeron, like the terminal's panel after its "Esegui": that one start is approved; anything
+      // else a step asks needs the terminal, so it is refused instead of waiting on a question nobody sees.
+      const ctx = {
+        cwd, env, signal: new AbortController().signal, sessionId: harness.session.id, sessionDir: harness.config.sessionDir, tools: harness.tools,
+        ...(harness.fsRoots ? { fsRoots: harness.fsRoots } : {}),
+        permissionDecision: (call: Parameters<typeof permissionDecision>[1]) => permissionDecision(loadPermissionRules(env, cwd, harness.projectTrusted, harness.session), call, cwd, env),
+        confirm: async (action: string) => {
+          if (action === "workflow" && !approved) { approved = true; return true; }
+          return false;
+        },
+      } as unknown as ToolContext;
+      const started = await startCommandWorkflow(workflow, ctx, { registry: harness.tools, trusted: harness.projectTrusted, origin: "user", notify: false,
+        inputs: choice.inputs, complete: modelCompleter(harness.providers, () => harness.config) });
+      liveRuns.set(tab, [...(liveRuns.get(tab) ?? []), started.run.id]);
+      w.input()?.setRoomStatus(tr("Workflow {name} da Zeron", "Workflow {name} from Zeron", { name: workflow.name }), "running", 4000);
+      started.done.then(run => {
+        liveRuns.set(tab, (liveRuns.get(tab) ?? []).filter(id => id !== run.id));
+        w.input()?.setRoomStatus(`${workflow.name}: ${run.state}`, run.state === "succeeded" ? "done" : "failed", 6000);
+      }, () => undefined);
+      return { run: started.run.id, workflow: workflow.name };
     },
     memories: (name, query) => {
       const dir = w.harness().config.memoryDir;
