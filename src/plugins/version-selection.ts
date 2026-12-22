@@ -16,6 +16,7 @@ export function selectPluginVersion(env: NodeJS.ProcessEnv, source: string, scop
     if (visiting.size >= 20 || entries.length >= 100) throw new Error("Grafo plugin troppo grande"); visiting.add(plugin.name);
     if (enabled) for (const dependency of plugin.dependencies ?? []) {
       const installed = records.find(record => record.name === dependency.name), target = dependency.name === next.name ? next : installed?.enabled ? inspectPlugin(installedPluginRoot(env, dependency.name)) : undefined;
+      if (dependency.optional && (!target || !dependencyVersionMatches(target.version, dependency.version))) continue;
       if (!target || !dependencyVersionMatches(target.version, dependency.version)) throw new Error(`Versione ${plugin.name}: dipendenza ${dependency.name} mancante o incompatibile nello scope. Installa il grafo richiesto.`);
       const targetSource = dependency.name === next.name ? provenance ?? installed?.source ?? "" : installed?.source ?? "";
       if (dependency.marketplace && targetSource !== `${dependency.name}@${dependency.marketplace}`) throw new Error("Provenienza della dipendenza non corrispondente");

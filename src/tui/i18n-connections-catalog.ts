@@ -15,7 +15,7 @@ export const CONNECTION_TRANSLATIONS: readonly (readonly [string, string, string
   ["Tip: visit {link}.", "Consejo: visita {link}.", "Tipp: Besuche {link}."],
   ["Tip: join the {link}.", "Consejo: únete a {link}.", "Tipp: Tritt {link} bei."],
   ["Discord community", "comunidad de Discord", "Discord-Community"],
-  ["Tip: click Show details for command details.", "Consejo: pulsa Mostrar detalles para ver los detalles del comando.", "Tipp: Klicke auf Details anzeigen, um Befehlsdetails zu sehen."],
+  ["Tip: click ▸ to open commands and reasoning.", "Consejo: pulsa ▸ para abrir comandos y razonamientos.", "Tipp: Klicke auf ▸, um Befehle und Überlegungen zu öffnen."],
   ["Tip: /model lets you change models.", "Consejo: /model permite cambiar de modelo.", "Tipp: Mit /model wechselst du das Modell."],
   ["Tip: /resume reopens recent conversations.", "Consejo: /resume abre conversaciones recientes.", "Tipp: /resume öffnet letzte Unterhaltungen."],
   ["Tip: /help shows available commands.", "Consejo: /help muestra los comandos disponibles.", "Tipp: /help zeigt verfügbare Befehle."],

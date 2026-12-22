@@ -26,7 +26,7 @@ test("team queue: requires three requests, ignores commands and never sends auto
     const preview = queuePreview(queue, width);
     assert.ok(preview.length > 2 && preview.length <= 8);
     assert.ok(preview.every(line => terminalWidth(line) < width));
-    assert.match(plainText(preview[1]!), /^    ↳ prima/);
+    assert.match(plainText(preview[1]!), /^ │  1  prima/);
     if (width >= 80) assert.match(plainText(preview.join("\n")), /Shift\+←.*Alt\+Q/);
   }
   assert.equal(queue.sendToTeam(), true);

@@ -32,14 +32,26 @@ function messageImages(message: Message): number {
   }, 0);
 }
 
+interface MessageTokens {
+  readonly content: Message["content"];
+  readonly parts: number;
+  readonly tokens: number;
+}
+
+const messageTokens = new WeakMap<Message, MessageTokens>();
+function estimateMessageTokens(message: Message): number {
+  const cached = messageTokens.get(message);
+  if (cached && cached.content === message.content && cached.parts === message.content.length) return cached.tokens;
+  const tokens = estimateTokens(flattenMessage(message, "")) + messageImages(message) * IMAGE_TOKEN_ESTIMATE + 4;
+  messageTokens.set(message, { content: message.content, parts: message.content.length, tokens });
+  return tokens;
+}
+
 const messagesTokens = new WeakMap<readonly Message[], number>();
 export function estimateMessagesTokens(messages: readonly Message[]): number {
   const cached = messagesTokens.get(messages);
   if (cached !== undefined) return cached;
-  const tokens = messages.reduce(
-    (acc, m) => acc + estimateTokens(flattenMessage(m, "")) + messageImages(m) * IMAGE_TOKEN_ESTIMATE + 4,
-    0,
-  );
+  const tokens = messages.reduce((acc, m) => acc + estimateMessageTokens(m), 0);
   if (Object.isFrozen(messages)) messagesTokens.set(messages, tokens);
   return tokens;
 }

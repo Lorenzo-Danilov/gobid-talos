@@ -57,3 +57,39 @@ test("resuming old history bounds large results once and preserves the saved ori
     assert.deepEqual(boundHistoricalToolResults(projected, store, toolCompressOptions({})), projected);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("historical tool results are projected once per store and reused on later turns", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-history-reuse-"));
+  try {
+    const store = ToolOutputStore.open(dir, "reuse-session");
+    const compression = toolCompressOptions({});
+    const history: Message[] = [
+      { role: "assistant", content: [{ type: "tool_call", id: "big", name: "smart_fetch_many", input: {} }] },
+      { role: "tool", content: [{ type: "tool_result", callId: "big", output: "y".repeat(40000), isError: false }] },
+    ];
+    const first = boundHistoricalToolResults(history, store, compression);
+    const calls = { put: 0, alias: 0 };
+    const tracked = store as unknown as { put: (...args: unknown[]) => unknown; alias: (...args: unknown[]) => unknown };
+    const put = tracked.put.bind(store), alias = tracked.alias.bind(store);
+    tracked.put = (...args) => { calls.put += 1; return put(...args); };
+    tracked.alias = (...args) => { calls.alias += 1; return alias(...args); };
+    const second = boundHistoricalToolResults(history, store, compression);
+    assert.deepEqual(calls, { put: 0, alias: 0 });
+    assert.equal(second[1]!.content[0], first[1]!.content[0]);
+    assert.deepEqual(second, first);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("historical projection keeps unchanged messages by identity", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-history-identity-"));
+  try {
+    const store = ToolOutputStore.open(dir, "identity-session");
+    const history: Message[] = [
+      { role: "user", content: [{ type: "text", text: "ciao" }] },
+      { role: "assistant", content: [{ type: "tool_call", id: "small", name: "bash", input: {} }] },
+      { role: "tool", content: [{ type: "tool_result", callId: "small", output: "ok", isError: false }] },
+    ];
+    const projected = boundHistoricalToolResults(history, store, toolCompressOptions({}));
+    projected.forEach((message, index) => assert.equal(message, history[index]));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -8,6 +8,7 @@ import { pluginFiles, pluginJson, pluginName, pluginPath } from "./paths.js";
 import { parseTemplateFile, type PromptTemplate } from "../prompts/templates.js";
 import { normalizeMcpConfig, type McpConnectionConfig } from "../mcp/config.js";
 import { recordOrEmpty } from "../core/values.js";
+import { optionalPluginDependencies, pluginEngines } from "./plugin-engines.js";
 
 export interface PluginHook extends HookSpec {}
 export interface PluginDescriptor {
@@ -15,6 +16,7 @@ export interface PluginDescriptor {
   skills: readonly string[]; commands: readonly PromptTemplate[]; agents: readonly string[];
   hooks: readonly PluginHook[]; mcp: Readonly<Record<string, McpConnectionConfig>>;
   dependencies?: readonly import("./dependencies.js").PluginDependency[];
+  engines?: Readonly<Record<string, string>>;
   settings?: Readonly<Record<string, unknown>>;
   outputStyles?: readonly string[];
   channels?: readonly { server: string; displayName: string; userConfig: Record<string, unknown> }[];
@@ -120,6 +122,8 @@ export function inspectPlugin(directory: string): PluginDescriptor {
     dependencies.push({ name: dependencyName!, ...(marketplace || data["marketplace"] ? { marketplace: String(marketplace ?? data["marketplace"]) } : {}),
       ...(data["version"] ? { version: String(data["version"]) } : {}) });
   }
+  for (const optional of optionalPluginDependencies(manifest["optionalDependencies"])) if (!dependencies.some(dependency => dependency.name === optional.name)) dependencies.push(optional);
+  const engines = pluginEngines(manifest["engines"], warnings);
   const userConfig = { ...recordOrEmpty(manifest["userConfig"]) };
   const channels = (manifest["channels"] === undefined ? [] : Array.isArray(manifest["channels"]) ? manifest["channels"] : (() => { throw new Error("channels deve essere una lista"); })()).map(raw => {
     const channel = recordOrEmpty(raw), server = String(channel["server"] ?? "");
@@ -152,5 +156,5 @@ export function inspectPlugin(directory: string): PluginDescriptor {
   if (entry && !existsSync(entry)) throw new Error("Entry point Talos mancante.");
 
   return { root, name, version: String(manifest["version"] ?? "0.0.0"), description: String(manifest["description"] ?? "").slice(0, 2000), format, skills, commands,
-    agents: bounded(markdown("agents", "./agents")), channels, monitors, modules: [...modules], ...(modules.size ? { environment: inspectEnvironmentDeclarations(root), promptRead: inspectPromptRead(root) } : {}), workflows, hooks, mcp, dependencies, outputStyles, lsp, ...(existsSync(pluginPath(root, "bin")) ? { bin: pluginPath(root, "bin") } : {}), settings: existsSync(pluginPath(root, "settings.json")) ? pluginJson(pluginPath(root, "settings.json")) : recordOrEmpty(manifest["settings"]), entry, userConfig, warnings: [...new Set(warnings)] };
+    agents: bounded(markdown("agents", "./agents")), channels, monitors, modules: [...modules], ...(modules.size ? { environment: inspectEnvironmentDeclarations(root), promptRead: inspectPromptRead(root) } : {}), workflows, hooks, mcp, dependencies, ...(Object.keys(engines).length ? { engines } : {}), outputStyles, lsp, ...(existsSync(pluginPath(root, "bin")) ? { bin: pluginPath(root, "bin") } : {}), settings: existsSync(pluginPath(root, "settings.json")) ? pluginJson(pluginPath(root, "settings.json")) : recordOrEmpty(manifest["settings"]), entry, userConfig, warnings: [...new Set(warnings)] };
 }

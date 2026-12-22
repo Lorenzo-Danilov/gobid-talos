@@ -34,6 +34,8 @@ import { pluginPath } from "./paths.js";
 import { expandPluginValue, promptPluginOptions } from "./hooks.js";
 import { bindCommandHook, type HookRun } from "../hooks/bind.js";
 import { recordOrEmpty } from "../core/values.js";
+import { pluginEngineError } from "./plugin-engines.js";
+import { TALOS_VERSION } from "../core/version.js";
 
 export class PluginRuntime {
   toolNames(name: string): readonly string[] { return this.host.inventory().find(extension => extension.id === `plugin:${name}`)?.tools ?? []; }
@@ -161,7 +163,9 @@ export class PluginRuntime {
       try {
         const tier = modTiers.get(plugin.name) ?? "user";
         if (policy.safeMode && tier === "user") { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
-        const unavailable = (plugin.dependencies ?? []).find(dependency => !this.loaded.some(entry => entry.record.name === dependency.name));
+        const engineError = pluginEngineError(plugin.engines, TALOS_VERSION);
+        if (engineError) throw new Error(engineError);
+        const unavailable = (plugin.dependencies ?? []).find(dependency => !dependency.optional && !this.loaded.some(entry => entry.record.name === dependency.name));
         if (unavailable) throw new Error(`Dipendenza non attiva: ${unavailable.name}`);
         if (!plugin.skills.length && !plugin.commands.length && !plugin.agents.length && !plugin.hooks.length && !Object.keys(plugin.mcp).length && !plugin.entry && !Object.keys(plugin.lsp ?? {}).length && !plugin.outputStyles?.length && !plugin.modules?.length && !plugin.workflows?.length && !plugin.monitors?.length) throw new Error("Il pacchetto non contiene componenti attivabili in Talos. Consulta l’anteprima compatibilità.");
         const defaultAgent = record.options["agent"] ?? plugin.settings?.["agent"];

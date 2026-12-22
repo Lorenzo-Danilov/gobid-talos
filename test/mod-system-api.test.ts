@@ -11,6 +11,7 @@ import { registerModServices } from "../src/tools/mod-services.js";
 import { inspectPlugin } from "../src/plugins/manifest.js";
 import { loadPluginMods } from "../src/plugins/mods.js";
 import { hookToolContext } from "../src/hooks/tool-context.js";
+import { maxConcurrentSubagents } from "../src/core/subagent-limit.js";
 
 const fixtureResolved = { provider: { id: "fixture", models: ["model"], complete: async () => ({ text: "streamed reply", toolCalls: [], stopReason: "end" }) }, modelId: "model" };
 const fixtureProviders = { resolve: () => fixtureResolved, refreshModels: async () => {} } as never;
@@ -78,7 +79,7 @@ test("wasm.compile accepts bytes and a project path, agent.limits and agent.call
     return {a:a instanceof WebAssembly.Module,sum,limits,read:call.text.includes('hello')}`, cwd => {
     writeFileSync(join(cwd, "add.wasm"), Buffer.from(WASM_ADD, "base64")); writeFileSync(join(cwd, "note.txt"), "hello");
   });
-  assert.deepEqual(run.shown, { ok: { a: true, sum: 5, limits: { concurrent: 8, depth: 3, isBackgroundEnabled: true }, read: true } });
+  assert.deepEqual(run.shown, { ok: { a: true, sum: 5, limits: { concurrent: maxConcurrentSubagents(process.env), depth: 3, isBackgroundEnabled: true }, read: true } });
 });
 
 test("vcs.isolate makes a real worktree that vcs.release removes, and a mod can answer vcs.detect itself", async t => {

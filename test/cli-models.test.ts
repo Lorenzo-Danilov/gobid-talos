@@ -93,3 +93,31 @@ printf '{"type":"control_response","response":{"subtype":"success","request_id":
 test('a model exposed only by the CLI default alias is still discoverable',()=>{
  assert.deepEqual(claudeModelsFromInitialize([{value:'default',resolvedModel:'claude-fable-5-2',displayName:'Default'}]),[{id:'claude-fable-5-2',label:'claude-fable-5-2'}]);
 });
+
+test("a renewed token keeps the cached inventory, a different account drops it", { skip: process.platform === "win32" }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "talos-cli-account-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, "bin"), config = join(root, "config"), auth = join(root, "claude");
+  mkdirSync(bin); mkdirSync(auth);
+  const executable = join(bin, "claude");
+  writeFileSync(executable, `#!/bin/sh
+read request
+printf '{"type":"control_response","response":{"subtype":"success","request_id":"talos-models","response":{"models":[{"value":"fable","resolvedModel":"claude-fable-5-2","displayName":"Fable 5.2"}]}}}\\n'
+`);
+  chmodSync(executable, 0o755);
+  const credentials = join(auth, ".credentials.json");
+  const write = (accessToken: string, accountUuid: string) => writeFileSync(credentials, JSON.stringify({ claudeAiOauth: { accessToken, accountUuid, organizationUuid: "org" } }));
+  write("first", "account-a");
+  const env = { PATH: bin, TALOS_CONFIG_DIR: config, CLAUDE_CONFIG_DIR: auth };
+  await refreshCliModels(env, { names: ["claude"], timeoutMs: 2000 });
+  write("renewed-and-longer", "account-a");
+  utimesSync(credentials, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+  assert.equal(cachedCliModels("claude", env, { allowStale: true })?.[0]?.id, "claude-fable-5-2");
+  write("renewed-and-longer", "account-b");
+  assert.equal(cachedCliModels("claude", env, { allowStale: true }), undefined);
+});
+
+test("the static catalog offers the current Claude models when the CLI is silent", () => {
+  assert.ok(ANTHROPIC_MODELS.includes("claude-fable-5-2"));
+  assert.ok(ANTHROPIC_MODELS.includes("claude-haiku-5-5"));
+});

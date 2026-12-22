@@ -34,7 +34,7 @@ test("plan retries and explicit replacement preserve the intended scope", async 
   const before = readFileSync(join(h.dir, "owner.castle.json"), "utf8");
   await h.call("gobidgroup_plan", args);
   assert.equal(readFileSync(join(h.dir, "owner.castle.json"), "utf8"), before);
-  const replaced = await h.call("gobidgroup_plan", { tasks: ["Un altro task"] });
+  const replaced = await h.call("gobidgroup_plan", { group: "master", tasks: ["Un altro task"] });
   assert.equal(replaced.isError, true);
   assert.equal(readFileSync(join(h.dir, "owner.castle.json"), "utf8"), before);
   await h.call("gobidgroup_plan", { tasks: ["Un altro task"], replace: true });

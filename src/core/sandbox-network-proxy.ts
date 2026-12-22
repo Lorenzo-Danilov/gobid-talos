@@ -7,16 +7,20 @@ import { normalizeSandboxNetworkRules, resolveSandboxNetworkAddress, type Sandbo
 export async function startSandboxNetworkProxy(socketPath: string, input: SandboxNetworkRules, options: {
   signal?: AbortSignal;
   lookup?: (host: string) => Promise<readonly { address: string; family: number }[]>;
+  onDenied?: (host: string) => void;
 } = {}): Promise<{ socketPath: string; close(): Promise<void> }> {
   const rules = normalizeSandboxNetworkRules(input), sockets = new Set<Socket>();
   let closed = false, closing: Promise<void> | undefined;
   const track = (socket: Socket) => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); socket.setTimeout(15000, () => socket.destroy()); return socket; };
   const resolve = async (host: string, port: number) => {
-    const address = await resolveSandboxNetworkAddress(rules, host, port, options.lookup, options.signal);
+    const address = await resolveSandboxNetworkAddress(rules, host, port, options.lookup, options.signal).catch((error: unknown) => {
+      if (!closed && !options.signal?.aborted) options.onDenied?.(host);
+      throw error;
+    });
     if (closed) throw new Error("Sandbox network proxy closed");
     return address;
   };
-  const reject = (response: ServerResponse) => { if (!response.headersSent) response.writeHead(403, { Connection: "close" }); response.end("Sandbox network destination denied"); };
+  const reject = (response: ServerResponse) => { if (!response.headersSent) response.writeHead(403, { Connection: "close" }); response.end("Sandbox network destination denied: Talos asks the user whether to allow it after the turn"); };
   const forward = async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (!request.url || !/^https?:\/\//.test(request.url)) throw new Error("Richiesta proxy assoluta richiesta");

@@ -144,11 +144,11 @@ export const TALOSMEM_TEXT = {
     recallTitle: "Recall: from a question to the right items",
     steps: [
       ["Words", "split the question and add synonyms"],
-      ["Topics", "pick the best topics and rare words"],
-      ["Items", "rank the items inside those topics"],
-      ["Links", "follow graph links to neighbours"],
+      ["Items", "rank every item with those words"],
+      ["Links", "pass score along links to neighbours"],
+      ["Bridges", "join items that touch the same file"],
     ],
-    result: "results, widened if too few",
+    result: "results, exact matches first",
   },
   it: {
     title: "Dentro un file .talosmem",
@@ -170,11 +170,11 @@ export const TALOSMEM_TEXT = {
     recallTitle: "Recall: da una domanda agli elementi giusti",
     steps: [
       ["Parole", "divide la domanda e aggiunge sinonimi"],
-      ["Argomenti", "sceglie i migliori e le parole rare"],
-      ["Elementi", "ordina gli elementi di quegli argomenti"],
-      ["Collegamenti", "segue gli archi verso i vicini"],
+      ["Elementi", "ordina tutti quelli con quelle parole"],
+      ["Collegamenti", "passa il punteggio ai vicini"],
+      ["Ponti", "unisce chi tocca lo stesso file"],
     ],
-    result: "risultati, allargati se pochi",
+    result: "risultati, prima gli esatti",
   },
   es: {
     title: "Dentro de un archivo .talosmem",
@@ -196,11 +196,11 @@ export const TALOSMEM_TEXT = {
     recallTitle: "Recall: de una pregunta a los elementos correctos",
     steps: [
       ["Palabras", "divide la pregunta y a\u00f1ade sin\u00f3nimos"],
-      ["Temas", "elige los mejores y las palabras raras"],
-      ["Elementos", "ordena los elementos de esos temas"],
-      ["Enlaces", "sigue los enlaces hacia vecinos"],
+      ["Elementos", "ordena todos los que tienen esas palabras"],
+      ["Enlaces", "pasa la puntuaci\u00f3n a los vecinos"],
+      ["Puentes", "une lo que toca el mismo archivo"],
     ],
-    result: "resultados, ampliados si son pocos",
+    result: "resultados, primero los exactos",
   },
   de: {
     title: "Im Inneren einer .talosmem-Datei",
@@ -222,11 +222,11 @@ export const TALOSMEM_TEXT = {
     recallTitle: "Recall: von der Frage zu den richtigen Eintr\u00e4gen",
     steps: [
       ["W\u00f6rter", "Frage zerlegen, Synonyme dazu"],
-      ["Themen", "beste Themen und seltene W\u00f6rter"],
-      ["Eintr\u00e4ge", "Eintr\u00e4ge dieser Themen ordnen"],
-      ["Verbindungen", "Kanten zu Nachbarn folgen"],
+      ["Eintr\u00e4ge", "alle mit diesen W\u00f6rtern ordnen"],
+      ["Verbindungen", "Punkte an Nachbarn weitergeben"],
+      ["Br\u00fccken", "verbinden, was dieselbe Datei ber\u00fchrt"],
     ],
-    result: "Ergebnisse, erweitert wenn zu wenige",
+    result: "Ergebnisse, exakte zuerst",
   },
 };
 

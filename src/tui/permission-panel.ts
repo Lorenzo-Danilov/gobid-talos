@@ -9,6 +9,7 @@ import { themePanel, chipFace, filledRow, ink } from "./panel-kit.js";
 export interface PermissionOptionRange { start: number; end: number; index: number; x0?: number; x1?: number }
 
 export function renderPermissionPanel(opts: {
+  readonly plainText?: boolean;
   prompt?: HookPermissionPrompt;
   title: string; command: string; options: readonly { label: string; detail: string }[];
   index: number; columns: number; rows: number; theme: TuiTheme; details?: boolean; offset?: number;
@@ -23,14 +24,14 @@ export function renderPermissionPanel(opts: {
   const strip = (text: string) => " " + bar + filledRow(text, width - 1, p.header, p.text);
   const hint = fitLine(t.muted(opts.details
     ? tr("↑↓ scorri · Tab scelte · Invio conferma · Esc rifiuta", "↑↓ scroll · Tab choices · Enter confirm · Esc reject")
-    : tr("⇆ scegli · Invio conferma · Shift+Tab modalità · Esc rifiuta", "⇆ select · Enter confirm · Shift+Tab mode · Esc reject")), inner);
+    : tr("1-{count} risponde subito · ⇆ scegli · Invio conferma · Esc rifiuta", "1-{count} answers right away · ⇆ select · Enter confirm · Esc reject", { count: opts.options.length })), inner);
   const labels = opts.options.map((option, index) => ` ${index + 1}. ${plainText(option.label)} `);
   const horizontal = labels.reduce((sum, label) => sum + terminalWidth(label) + 1, 1) <= width - 2;
   const spaced = opts.rows >= 18;
   const lines = [
     ...(spaced ? [body("")] : []),
     body(" " + ink(p.warning, "△") + " " + t.bold(tr("Permesso richiesto", "Permission required"))),
-    body("   " + t.muted(opts.title)),
+    body("   " + opts.title),
     ...(spaced ? [body("")] : []),
   ];
   const choiceRows = horizontal ? 1 : labels.length;
@@ -43,8 +44,7 @@ export function renderPermissionPanel(opts: {
   const shown = source.slice(offset, offset + capacity);
   if (!opts.details && maxOffset && capacity === 1) shown[0] = fitLine(shown[0]!, Math.max(1, inner - 10)) + " · Tab";
   else if (!opts.details && maxOffset) shown[shown.length - 1] = fitLine(tr("… {count} altre righe · Tab dettagli", "… {count} more lines · Tab details", { count: maxOffset + 1 }), inner);
-  lines.push(...shown.map((text, row) => body("   " + (row === 0 ? "$ " : "  ") + highlightCommand(text, t))));
-  if (selectedDetail) lines.push(body("   " + t.muted(plainText(opts.options[opts.index]!.detail))));
+  lines.push(...shown.map((text, row) => body("   " + (opts.plainText ? text : (row === 0 ? "$ " : "  ") + highlightCommand(text, t)))));
   lines.push(body(""));
   const face = (label: string, index: number) => chipFace(label, index === opts.index, p);
   const optionRanges: PermissionOptionRange[] = [];
@@ -62,7 +62,7 @@ export function renderPermissionPanel(opts: {
     lines.push(strip(text));
   } else {
     const focus = Math.max(0, opts.index);
-    const page = Math.max(1, limit - lines.length - 1);
+    const page = Math.max(1, limit - lines.length - 1 - selectedDetail);
     const first = Math.max(0, Math.min(focus, labels.length - page));
     labels.slice(first, first + page).forEach((label, offsetIndex) => {
       const index = first + offsetIndex, row = lines.length;
@@ -71,6 +71,7 @@ export function renderPermissionPanel(opts: {
       lines.push(strip(" " + face(fitLine(label, width - 4), index)));
     });
   }
+  if (selectedDetail) lines.push(strip("  " + ink(p.text, plainText(opts.options[opts.index]!.detail))));
   lines.push(strip(" " + hint));
   if (spaced) lines.push(strip(""));
   return { lines: lines.slice(0, limit), optionRows, optionRanges, maxOffset };

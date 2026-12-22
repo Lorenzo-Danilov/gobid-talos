@@ -4,7 +4,7 @@ import type { PluginDescriptor } from "./manifest.js";
 import { recordOrEmpty } from "../core/values.js";
 
 
-export interface PluginDependency { readonly name: string; readonly marketplace?: string; readonly version?: string }
+export interface PluginDependency { readonly name: string; readonly marketplace?: string; readonly version?: string; readonly optional?: boolean }
 export function dependencyVersionMatches(actual: string, range?: string): boolean {
   if (!range || range === "*" || range === "latest") return true;
   const parsed = /^(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?(?:\+[\w.-]+)?$/.exec(actual);
@@ -47,6 +47,10 @@ export function resolvePluginDependencies(records: readonly InstalledPlugin[], i
     visiting.add(name);
     for (const dependency of entry.plugin.dependencies ?? []) {
       const target = entries.get(dependency.name);
+      if (dependency.optional) {
+        if (target && dependencyVersionMatches(target.plugin.version, dependency.version) && !visiting.has(dependency.name)) visit(dependency.name);
+        continue;
+      }
       if (!target || dependency.marketplace && target.record.source !== `${dependency.name}@${dependency.marketplace}` || !dependencyVersionMatches(target.plugin.version, dependency.version) || !visit(dependency.name)) {
         errors.set(name, `Dipendenza non disponibile o incompatibile: ${dependency.name}${dependency.version ? " " + dependency.version : ""}`);
         visiting.delete(name); return false;

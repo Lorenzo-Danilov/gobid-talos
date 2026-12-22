@@ -13,7 +13,7 @@ function fixture(t:{after(fn:()=>void):void}) {
  const root=mkdtempSync(join(tmpdir(),'talos-wsl-')),executable=join(root,'powershell.exe');
  writeFileSync(executable,`#!/usr/bin/env node\nlet input='';process.stdin.setEncoding('utf8');process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end',()=>{const p=JSON.parse(input);if(p.script==='wait'){setInterval(()=>{},1000);return;}if(p.script==='overflow'){process.stdout.write('x'.repeat(30000));return;}if(p.script==='error'){process.stderr.write('native error');process.exitCode=1;return;}process.stdout.write(JSON.stringify({script:p.script,input:p.input,args:process.argv.slice(2)}));});`,{mode:0o700});
  t.after(()=>rmSync(root,{recursive:true,force:true}));
- return{env:{...process.env,WSL_DISTRO_NAME:'Fixture',TALOS_WINDOWS_POWERSHELL:executable},root};
+ return{env:{...process.env,WSL_DISTRO_NAME:'Fixture',TALOS_WINDOWS_POWERSHELL:executable,TALOS_COMPUTER_HOST:'0'},root};
 }
 test('WSL runner transports long trusted programs and Unicode payload independently of command-line encoding',async t=>{
  const f=fixture(t),script='# '+ 'a'.repeat(40000)+'\ntrusted program',input='città € $(do not execute); \' "';

@@ -280,6 +280,11 @@ describe("server ACP", () => {
 
     const mode = await h.call("session/set_config_option", { sessionId: "sess-1", configId: "mode", value: "plan" });
     expect(byId(mode.result.configOptions).mode.currentValue).toBe("plan");
+    expect(initial.profile).toMatchObject({ category: "_profile", currentValue: "talos" });
+    const dive = await h.call("session/set_config_option", { sessionId: "sess-1", configId: "profile", value: "dive" });
+    expect(h.log.at(-1)).toMatchObject({ type: "configure", profile: "dive" });
+    expect(byId(dive.result.configOptions).profile.currentValue).toBe("dive");
+    expect((await h.call("session/set_config_option", { sessionId: "sess-1", configId: "profile", value: "boh" })).error).toBeDefined();
     expect((await h.call("session/set_config_option", { sessionId: "sess-1", configId: "boh", value: "x" })).error.code).toBe(-32602);
   });
 
@@ -384,7 +389,7 @@ describe("ACP v2 e autenticazione", () => {
     const reply = await h.call("session/new", { cwd: "/repo", mcpServers: [{ type: "stdio", name: "t3-code", command: "/t3", args: [], env: [] }] });
     expect(reply.result.modes).toBeUndefined();
     expect(reply.result.models).toBeUndefined();
-    expect(reply.result.configOptions.map((o: Json) => o.configId)).toEqual(["model", "mode", "effort"]);
+    expect(reply.result.configOptions.map((o: Json) => o.configId)).toEqual(["model", "mode", "profile", "effort"]);
     expect(h.opened[0].mcpServers).toEqual({ "t3-code": { command: "/t3", args: [] } });
   });
 

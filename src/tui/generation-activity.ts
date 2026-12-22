@@ -1,4 +1,5 @@
 import {tr} from './i18n.js';
+import {fileLabel} from './file-label.js';
 import {oneLine,plainText} from './terminal-text.js';
 
 export function generationActivity(tool:string,path?:string):string {
@@ -22,6 +23,6 @@ export function generationActivity(tool:string,path?:string):string {
   else if(name==='architecture_map')label=tr('Prepara analisi progetto','Preparing project analysis');
   else if(['execute','resolve','tool_invoke'].includes(name))label=tr('Prepara strumenti','Preparing tools');
   else label=tr('Prepara {tool}','Preparing {tool}',{tool:oneLine(plainText(name)).slice(0,60)||tr('operazione','operation')});
-  const target=showPath&&path?oneLine(plainText(path)).replace(/\\/g,'/').split('/').slice(-2).join('/').slice(-160):'';
+  const target=showPath&&path?oneLine(plainText(fileLabel(path))).replace(/\\/g,'/').split('/').slice(-2).join('/').slice(-160):'';
   return label+(target?' · '+target:'');
 }

@@ -5,7 +5,7 @@ import type {TerminalImage} from './terminal-graphics.js';
 import {ModPaneScreen} from './mod-pane-screen.js';
 import {fitLine} from './terminal-text.js';
 
-export interface AbovePromptArrangement{readonly isCollapsed:boolean;readonly isWorking:boolean;readonly maxRows:number;readonly bodyColumns:number;readonly view:{agentId?:string}}
+export interface AbovePromptArrangement{readonly isCollapsed:boolean;readonly isFocused:boolean;readonly isWorking:boolean;readonly maxRows:number;readonly bodyColumns:number;readonly view:{agentId?:string}}
 type Entry={pane:ExtensionPane;screen:ModPaneScreen};
 const pluginOf=(id:string):string=>id.endsWith(':AbovePrompt')?id.slice(0,-':AbovePrompt'.length):id;
 
@@ -37,7 +37,7 @@ export class ModAbovePromptHost{
  graphics():readonly TerminalImage[]{return this.collapsed||!this.shown?[]:this.images;}
  get visible():boolean{return this.shown&&this.live().length>0;}
  frame(columns:number,rows:number,focused:boolean,isWorking:boolean,view:{agentId?:string}={}):readonly string[]{
-  const entries=rows>0?this.ordered({isCollapsed:this.collapsed,isWorking,maxRows:rows,bodyColumns:columns,view}):[];
+  const entries=rows>0?this.ordered({isCollapsed:this.collapsed,isFocused:focused,isWorking,maxRows:rows,bodyColumns:columns,view}):[];
   if(!entries.length){this.shown=false;this.wasFocused=false;this.ranges=[];this.images=[];return[];}
   if(focused&&!this.wasFocused)this.focusOwner=entries[0]!.pane.id;this.wasFocused=focused;
   const lines:string[]=[],ranges:{id:string;start:number;end:number}[]=[],images:TerminalImage[]=[];

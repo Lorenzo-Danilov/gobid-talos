@@ -94,3 +94,14 @@ test("host file policy, missing references and command refusal preserve the exis
  const denied=normalizeMcpToolResult(await bashTool.handler({command:"echo never",vault_env:{TOKEN:"TOKEN"}},{...ctx,confirm:async()=>false}));
  assert.equal(denied.isError,true);assert.ok(!textFromMcpToolResult(denied).includes(secret));
 });
+
+test("encoded copies of a secret are masked and ordinary text ending like a secret is not",()=>{
+ const run=(value:string,text:string)=>new VaultOutputFilter([value]).push(text,true);
+ for(const prefix of ["","u","us","user:"])for(const suffix of ["","\n","tail"])for(const format of ["base64","base64url","hex"] as const){
+  const encoded=Buffer.from(prefix+secret+suffix).toString(format),output=run(secret,"out "+encoded);
+  assert.match(output,/vault:redacted/,format+prefix+suffix);assert.ok(!output.includes(encoded));
+ }
+ assert.equal(run("/private/token","path/"),"path/");
+ assert.equal(run("abcd","61626364 is short"),"<vault:redacted> is short");
+ assert.equal(run("abc","616263 is too short to tell apart"),"616263 is too short to tell apart");
+});

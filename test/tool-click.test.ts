@@ -7,7 +7,9 @@ import { replaySession } from "../src/tui/session-replay.js";
 import type { Session } from "../src/core/session.js";
 import type { Message } from "../src/core/types.js";
 import type { AgentEvent } from "../src/core/types.js";
-import type { TuiTheme } from "../src/tui/branding.js";
+import { makeTheme, renderAssistantSegment, type TuiTheme } from "../src/tui/branding.js";
+import { DEFAULT_UI } from "../src/core/config.js";
+import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
@@ -48,7 +50,7 @@ test("a tool click toggles full input/output inline and leaves the draft intact"
     assert.equal(f.p.buffer, "bozza intatta"); assert.equal(f.p.cursor, 4);
     f.p.cols = () => 50; f.p.render();
     assert.match(f.p.paintedRows.map(plainText).join("\n"), /HIDDEN-LAST/);
-    f.click(/Dettagli|Details/);
+    f.click(/▾ chiudi/);
     assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /HIDDEN-LAST/);
   } finally { f.input.setStatus(null); f.p.active = false; }
 });
@@ -60,11 +62,11 @@ test("show details lights up on hover and toggles the tool on click", () => {
     f.command("one"); f.p.render();
     const button = probe.linkButtons.find(link => link.href === "talos-details:toggle");
     assert.ok(button, "show details is a hoverable button");
-    assert.doesNotMatch(f.p.paintedRows[button!.row - 1]!, /48;2;165;175;187/);
+    assert.doesNotMatch(f.p.paintedRows[button!.row - 1]!, /\x1b\[4m\x1b\[1m\x1b\[38;2;235;237;242m/);
     f.p.feed(`\x1b[<35;${button!.start + 1};${button!.row}M`);
-    assert.match(f.p.paintedRows[button!.row - 1]!, /48;2;165;175;187/);
+    assert.match(f.p.paintedRows[button!.row - 1]!, /\x1b\[4m\x1b\[1m\x1b\[38;2;235;237;242m/);
     f.p.feed(`\x1b[<35;1;1M`);
-    assert.doesNotMatch(f.p.paintedRows[button!.row - 1]!, /48;2;165;175;187/);
+    assert.doesNotMatch(f.p.paintedRows[button!.row - 1]!, /\x1b\[4m\x1b\[1m\x1b\[38;2;235;237;242m/);
     f.p.feed(`\x1b[<0;${button!.start + 1};${button!.row}M\x1b[<0;${button!.start + 1};${button!.row}m`);
     assert.match(f.p.paintedRows.map(plainText).join("\n"), /HIDDEN-LAST/);
     assert.equal(f.p.buffer, "bozza intatta");
@@ -114,7 +116,7 @@ test("restored tool blocks retain clickable details after a terminal resize", ()
     assert.match(f.p.paintedRows.map(plainText).join("\n"), /RESTORED-DETAIL/);
     f.p.cols = () => 50; f.p.render();
     assert.match(f.p.paintedRows.map(plainText).join("\n"), /RESTORED-DETAIL/);
-    f.click(/Dettagli|Details/);
+    f.click(/▾ chiudi/);
     assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /RESTORED-DETAIL/);
   } finally { f.input.setStatus(null); f.p.active = false; }
 });
@@ -138,14 +140,14 @@ test("compact activity has one quiet details footer and no repeated lime buttons
     f.command("one"); f.command("two"); f.p.render();
     let view = f.p.paintedRows.map(plainText).join("\n");
     assert.match(view, /2 operazioni/);
-    assert.equal((view.match(/Show details/g) ?? []).length, 1);
+    assert.equal((view.match(/▸ (?:dettagli|altre \d+ righe)/g) ?? []).length, 1);
     assert.doesNotMatch(view, /\[ Show (?:more|less) \]/);
-    f.click(/Show details/);
+    f.click(/▸ (?:dettagli|altre \d+ righe)/);
     view = f.p.paintedRows.map(plainText).join("\n");
     assert.match(view, /Bash.*echo one/);
     f.click(/Bash.*echo one/);
     view = f.p.paintedRows.map(plainText).join("\n");
-    assert.match(view, /Hide details/);
+    assert.match(view, /▾ chiudi/);
     assert.doesNotMatch(view, /│.*(?:Input|Output)/); assert.match(view, /│.*first/);
     f.click(/2 operazioni/);
     assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /HIDDEN-LAST|│ Bash echo/);
@@ -218,7 +220,7 @@ test("discovery is a centered notice without contracts and fetch summaries omit 
     assert.ok(notice, "discovery notice is shown");
     assert.match(notice!, /process\.run/);
     assert.ok(notice!.length - notice!.trimStart().length > 10, "notice is centered");
-    assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /PRIVATE-SCHEMA|Show details/);
+    assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /PRIVATE-SCHEMA|▸ dettagli/);
     for (const id of ["google", "bing"]) f.send({ type: "tool_call", call: { type: "tool_call", id, name: "web_fetch", input: { url: `https://${id}.com/search?q=test`, max_chars: 18000 } } });
     for (const id of ["bing", "google"]) f.send({ type: "tool_result", result: { type: "tool_result", callId: id, output: `result-${id}` } });
     f.input.setStatus(null); f.p.render();
@@ -241,7 +243,7 @@ test("model completions group with fetches and show the model and site instead o
     f.input.setStatus(null); f.p.render();
     const view = f.p.paintedRows.map(plainText).join("\n");
     assert.equal((view.match(/claude-code\/claude-haiku-5-5 · example\.org\/docs\/update/g) ?? []).length, 2);
-    assert.match(view, /Show details · 3 (?:comandi|commands)/);
+    assert.match(view, /▸ 3 comandi/);
     assert.doesNotMatch(view, /model_complete|isAnswered|\{"prompt"|PRIVATE-PAGE/);
   } finally { f.input.setStatus(null); f.p.active = false; }
 });
@@ -328,5 +330,40 @@ test("chat and tool results remain live while the terminal has no keyboard focus
     f.command("background-tool");
     assert.match(f.p.paintedRows.map(plainText).join("\n"), /first/);
     assert.equal(f.p.buffer, "bozza intatta");
+  } finally { f.input.setStatus(null); f.p.active = false; }
+});
+
+test("clicking copy sends the original code to the clipboard and keeps the draft", async () => {
+  const f = fixture();
+  const probe = f.p as unknown as { linkButtons: readonly { row: number; start: number; href: string }[]; h: { copySelection?: (text: string) => Promise<boolean> } };
+  const copied: string[] = [];
+  probe.h.copySelection = async text => { copied.push(text); return true; };
+  try {
+    f.input.write(renderAssistantSegment("```sh\nnpm test &&\n  npm run build\n```", makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), 80));
+    f.p.render();
+    const button = probe.linkButtons.find(link => link.href.startsWith("talos-copy:"))!;
+    assert.ok(button, "the code block has a copy button");
+    f.p.feed(`\x1b[<0;${button.start + 1};${button.row}M\x1b[<0;${button.start + 1};${button.row}m`);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(copied, ["npm test &&\n  npm run build"]);
+    assert.equal(f.p.buffer, "bozza intatta");
+  } finally { f.input.setStatus(null); f.p.active = false; }
+});
+
+test("a turn that changes files ends with one summary, a turn without changes does not", () => {
+  const f = fixture();
+  const view = () => f.p.paintedRows.map(plainText).join("\n");
+  try {
+    f.send({ type: "turn_start" } as AgentEvent);
+    f.command("one");
+    f.send({ type: "done" } as AgentEvent);
+    f.input.setStatus(null); f.p.render();
+    assert.doesNotMatch(view(), /file modificat/);
+    f.send({ type: "turn_start" } as AgentEvent);
+    f.send({ type: "tool_call", call: { type: "tool_call", id: "edit", name: "edit_file", input: { path: "a.ts", old_string: "uno", new_string: "due" } } });
+    f.send({ type: "tool_result", result: { type: "tool_result", callId: "edit", output: "modificato: a.ts" } });
+    f.send({ type: "done" } as AgentEvent);
+    f.input.setStatus(null); f.p.render();
+    assert.match(view(), /✓ 1 file modificato {2}\+1 −1 · \d+s {2}\[ Rivedi \]/);
   } finally { f.input.setStatus(null); f.p.active = false; }
 });

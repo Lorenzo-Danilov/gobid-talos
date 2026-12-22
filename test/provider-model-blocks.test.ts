@@ -77,7 +77,7 @@ test('Anthropic explicit blocks retain transient context after the cached prefix
   const req={...request(model),turnContext:'Only this turn'},before=JSON.stringify(req),body=claudePrompt(req) as any;
   const cached=JSON.stringify(body.system.filter((block:any)=>block.cache_control));assert.doesNotMatch(cached,/Only this turn/);
   assert.match(JSON.stringify(body),/Only this turn/);
-  assert.equal(body.messages[1].content[1].text,'Changing question');assert.equal(JSON.stringify(req),before);
+  assert.equal(body.messages.findLast((message:any)=>message.role==='user').content[1].text,'Changing question');assert.equal(JSON.stringify(req),before);
   if(model==='claude-fable-5-2')assert.equal(body.messages.at(-1).role,'system');
   else assert.match(body.system.at(-1).text,/Only this turn/);
  }

@@ -8,7 +8,8 @@ export const MEMORY_GUIDANCE = `# Memoria persistente
 
 Hai una memoria a file che resta fra le sessioni di questo progetto. Ogni memoria e' un
 file .md con frontmatter (name slug kebab-case, description di una riga usata per capire
-se e' rilevante, metadata.type) e un indice MEMORY.md che vedi qui sotto a ogni sessione.
+se e' rilevante, metadata.type) e un indice MEMORY.md: qui sotto c'e' quello di inizio
+sessione, le variazioni successive arrivano nelle note [TALOS_MEMORY_UPDATE].
 Si gestisce SOLO con gli strumenti memory_save, memory_read e memory_delete: non scrivere
 nella cartella della memoria con write_file o bash.
 
@@ -50,12 +51,14 @@ export function externalMemoryNote(cwd: string, env: NodeJS.ProcessEnv): string 
   return `> Per questa cartella esiste anche una memoria di Claude Code (${dir}), separata da questa: memory_save, memory_read e recall non la leggono e non la scrivono. Se compare nel contesto e' di sola lettura; per unirla a questa l'utente usa /memory, Importa memorie.`;
 }
 
-export function memorySystemBlock(dir: string, external?: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): string {
-  if (!dir) return "";
-  const index = reconcileIndex(dir, readMemoryIndex(dir)).trim();
+export function memoryBlock(index: string, note: string): string {
   const body = index
     ? `## MEMORY.md\n\n${untrustedPromptText(truncatedIndex(index))}`
     : "## MEMORY.md\n\n(vuoto: nessuna memoria salvata per questo progetto)";
-  const note = external ? externalMemoryNote(external.cwd, external.env) : "";
   return `${MEMORY_GUIDANCE}\n\n${body}${note ? `\n\n${note}` : ""}`;
+}
+
+export function memorySystemBlock(dir: string, external?: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): string {
+  if (!dir) return "";
+  return memoryBlock(reconcileIndex(dir, readMemoryIndex(dir)).trim(), external ? externalMemoryNote(external.cwd, external.env) : "");
 }

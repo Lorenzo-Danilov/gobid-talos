@@ -33,6 +33,8 @@ export interface LandscapePalette {
   readonly ink?: Rgb;
   readonly sprite?: Rgb;
   readonly star?: Rgb;
+  readonly ground?: Rgb;
+  readonly pet?: Rgb;
 }
 
 export const DEFAULT_PALETTE: LandscapePalette = {
@@ -114,7 +116,7 @@ function sky(y: number, height: number, p: LandscapePalette): Rgb {
 
 function landscape(x: number, y: number, height: number, p: LandscapePalette = DEFAULT_PALETTE): Rgb {
   const ground = height - 1;
-  if (y >= ground) return INK;
+  if (y >= ground) return p.ground ?? INK;
   if (y >= ground - hill(x)) return p.hill;
   const peak = mountain(x), top = ground - peak;
   if (y >= top) return peak >= 7 && y < top + 1 ? p.snow : p.mountain;
@@ -155,33 +157,33 @@ function drawStars(canvas: Rgb[][], width: number, height: number, tick: number,
   }
 }
 
-function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false): void {
+function decorate(canvas: Rgb[][], width: number, height: number, tick: number, free?: FreeCell, whole = false, p: LandscapePalette = DEFAULT_PALETTE): void {
   const skyBottom = height - 14;
-  drawStars(canvas, width, height, tick, free, whole);
+  drawStars(canvas, width, height, tick, free, whole, p);
   const clouds = Math.max(1, Math.floor(width / 70));
   for (let i = 0; i < clouds; i++) {
     const span = width + CLOUD_SHAPE[0]!.length;
     const x = wrapIndex(noise(i, 3) * span + tick / 5, span) - CLOUD_SHAPE[0]!.length;
-    drawSprite(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free, 1, whole);
+    drawSprite(canvas, CLOUD_SHAPE, x, Math.floor(noise(i, 4) * Math.max(1, skyBottom - CLOUD_SHAPE.length)), free, 1, whole, p);
   }
   const bird = BIRD[Math.floor(tick / 2) % 2]!;
   const span = width + spriteWidth(BIRD) * 2;
-  drawSprite(canvas, bird, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free, 1, whole);
+  drawSprite(canvas, bird, wrapIndex(tick * 0.7, span) - spriteWidth(BIRD), Math.floor(skyBottom * 0.22) + (Math.floor(tick / 6) % 2), free, 1, whole, p, p.pet ?? INK);
 }
 
-export function petPixels(width: number, tick: number, height = STRIP_PIXELS, free?: FreeCell, wholeSky = false): readonly (readonly Rgb[])[] {
+export function petPixels(width: number, tick: number, height = STRIP_PIXELS, free?: FreeCell, wholeSky = false, p: LandscapePalette = DEFAULT_PALETTE): readonly (readonly Rgb[])[] {
   const w = Math.max(1, Math.floor(width)), h = Math.max(STRIP_PIXELS, Math.floor(height));
   const ground = h - 1;
-  const canvas = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => landscape(x, y, h)));
-  if (h >= DECORATED_PIXELS) decorate(canvas, w, h, tick, free, wholeSky);
+  const canvas = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => landscape(x, y, h, p)));
+  if (h >= DECORATED_PIXELS) decorate(canvas, w, h, tick, free, wholeSky, p);
   for (let base = 0; base < w; base += PINE_SPAN) for (const at of PINES) {
     const x = base + at;
-    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free);
+    if (x + 2 < w) drawSprite(canvas, PINE, x, ground - hill(x + 1) - PINE.length + 1, free, 1, false, p, p.sprite ?? INK);
   }
   const { wolf, robot, pose } = petPositions(w, tick);
   const wolfSprite = LUPETTO[pose]!, robotSprite = ROBOT[pose]!;
-  drawSprite(canvas, robotSprite, robot, ground - robotSprite.length, free);
-  drawSprite(canvas, wolfSprite, wolf, ground - wolfSprite.length, free);
+  drawSprite(canvas, robotSprite, robot, ground - robotSprite.length, free, 1, false, p, p.pet ?? INK);
+  drawSprite(canvas, wolfSprite, wolf, ground - wolfSprite.length, free, 1, false, p, p.pet ?? INK);
   return canvas;
 }
 
@@ -221,7 +223,7 @@ export const OPAQUE_SPACE = "\u00a0";
 
 const sameRgb = (a: Rgb, b: Rgb): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
-export function renderPixels(pixels: readonly (readonly Rgb[])[], overlay: readonly string[] = []): readonly string[] {
+export function renderPixels(pixels: readonly (readonly Rgb[])[], overlay: readonly string[] = [], ink: Rgb = INK): readonly string[] {
   return Array.from({ length: Math.floor(pixels.length / 2) }, (_, row) => {
     const top = pixels[row * 2]!, bottom = pixels[row * 2 + 1]!, text = [...(overlay[row] ?? "")];
     let out = "", fg: Rgb | undefined, bg: Rgb | undefined;
@@ -230,7 +232,7 @@ export function renderPixels(pixels: readonly (readonly Rgb[])[], overlay: reado
       const back = char && char !== " " ? mixRgb(upper, lower, 0.5) : lower;
       if (!bg || !sameRgb(bg, back)) { out += `\x1b[48;2;${back.join(";")}m`; bg = back; }
       if (char && char !== " ") {
-        if (!fg || !sameRgb(fg, INK)) { out += `\x1b[38;2;${INK.join(";")}m`; fg = INK; }
+        if (!fg || !sameRgb(fg, ink)) { out += `\x1b[38;2;${ink.join(";")}m`; fg = ink; }
         out += char === OPAQUE_SPACE ? " " : char;
         continue;
       }
@@ -260,7 +262,7 @@ export function textBands(rows: readonly string[], width: number): FreeCell {
   };
 }
 
-export function renderSkyScene(width: number, rows: number, tick: number, overlay: readonly string[] = []): readonly string[] {
+export function renderSkyScene(width: number, rows: number, tick: number, overlay: readonly string[] = [], palette: LandscapePalette = DEFAULT_PALETTE): readonly string[] {
   const free = textBands(overlay.map(row => row.replace(/\u00a0/g, "x")), width);
-  return renderPixels(petPixels(width, tick, Math.max(PET_STRIP_ROWS, Math.floor(rows)) * 2, free), overlay);
+  return renderPixels(petPixels(width, tick, Math.max(PET_STRIP_ROWS, Math.floor(rows)) * 2, free, false, palette), overlay, palette.ink ?? INK);
 }

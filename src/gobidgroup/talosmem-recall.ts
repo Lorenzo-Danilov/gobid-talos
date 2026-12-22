@@ -1,6 +1,4 @@
-import type { ContextCandidate } from "./context-candidate.js";
-import type { CandidateNeighbor } from "./context-links.js";
-import { retrieve, type RetrievalIndex, type RetrievedCandidate } from "./context-retriever.js";
+import type { RetrievedCandidate } from "./context-retriever.js";
 import { buildSynonyms, expandQuery, tokenize, type SynonymIndex } from "./lexical-search.js";
 import type { GraphMemory } from "./talosmem-model.js";
 
@@ -15,32 +13,28 @@ export interface TalosTopic {
 
 export interface TalosRecall {
   readonly results: readonly RetrievedCandidate[];
-  readonly topics: readonly TalosTopic[];
-  readonly scanned: number;
-  readonly fallback: boolean;
 }
 
 export interface TalosRecallOptions {
   readonly limit?: number;
-  readonly maxClusters?: number;
-  readonly clusterRatio?: number;
-  readonly rareMax?: number;
-  readonly seeds?: number;
   readonly synonyms?: SynonymIndex;
+  readonly evidence?: (id: string) => boolean;
+  readonly groupOf?: (id: string) => string;
 }
 
 interface QueryTerm { readonly id: number; readonly weight: number }
 interface Ranked { readonly cluster: number; readonly score: number }
+type Scored = readonly [number, number];
 
 const DEFAULT_SYNONYM_INDEX = buildSynonyms();
-const WIDEN_STEP = 8;
-const MIN_TRANSITIVE_WEIGHT = 0.5;
-const CASTLE_WEIGHT = 0.18;
 const CLUSTER_K1 = 1.2, CLUSTER_B = 0.3;
 const DOC_K1 = 1.2, DOC_B = 0.75;
-const SEEDS = 6;
-const LEXICAL_KEEP = 1, LEXICAL_FLOOR = 5;
-const SEED_DF_SHARE = 0.005, SEED_DF_MIN = 64;
+const SEEDS = 24;
+const EXACT_KEEP = 8;
+const LEXICAL_FLOOR = 5;
+const LINK_WEIGHT = 0.68;
+const BRIDGE_GAIN = 2;
+const BRIDGE_MAX = 512;
 
 export function talosTopics(model: GraphMemory, query: string, limit = 5, synonyms?: SynonymIndex): readonly TalosTopic[] {
   const terms = queryTerms(model, query, synonyms ?? DEFAULT_SYNONYM_INDEX);
@@ -49,44 +43,93 @@ export function talosTopics(model: GraphMemory, query: string, limit = 5, synony
 
 export function talosRecall(model: GraphMemory, query: string, opts: TalosRecallOptions = {}): TalosRecall {
   const limit = opts.limit && opts.limit > 0 ? opts.limit : 24;
-  const synonyms = opts.synonyms ?? DEFAULT_SYNONYM_INDEX;
-  const terms = queryTerms(model, query, synonyms);
-  if (!terms.length) return { results: [], topics: [], scanned: 0, fallback: false };
-  const maxClusters = opts.maxClusters ?? 4;
-  const ranked = rankClusters(model, terms);
-  const best = ranked[0]?.score ?? 0;
-  const chosen = ranked.filter((row, i) => i < maxClusters && row.score >= best * (opts.clusterRatio ?? 0.5));
-  const selected = new Set(chosen.map((row) => row.cluster));
-  for (const cluster of rareClusters(model, query, opts.rareMax ?? 8)) selected.add(cluster);
-  for (const cluster of seedClusters(model, terms, opts.seeds ?? SEEDS)) selected.add(cluster);
-  const topics = ranked.slice(0, Math.max(maxClusters, 8)).map((row) => topic(model, row, terms, false));
-  let next = chosen.length;
-  let scanned = 0;
-  for (;;) {
-    if (selected.size) {
-      const fine = finePass(model, query, terms, limit, synonyms, selected);
-      scanned += fine.scanned;
-      if (fine.results.length >= limit) return { results: fine.results, topics, scanned, fallback: false };
-      if (next >= ranked.length) {
-        const tail = finePass(model, query, terms, limit * 2, synonyms, undefined, new Set(fine.results.map((item) => item.candidate.id)));
-        scanned += tail.scanned;
-        const floor = fine.results.reduce((min, item) => Math.min(min, item.retrievalScore), Infinity);
-        const extra = tail.results.slice(0, limit - fine.results.length)
-          .map((item) => Number.isFinite(floor) ? { ...item, retrievalScore: Math.min(item.retrievalScore, floor * 0.99) } : item);
-        return { results: [...fine.results, ...extra], topics, scanned, fallback: extra.length > 0 };
-      }
-    } else if (next >= ranked.length) {
-      const flat = finePass(model, query, terms, limit, synonyms, undefined);
-      return { results: flat.results, topics, scanned: flat.scanned, fallback: true };
-    }
-    for (const row of ranked.slice(next, next + WIDEN_STEP)) selected.add(row.cluster);
-    next += WIDEN_STEP;
-  }
+  const terms = queryTerms(model, query, opts.synonyms ?? DEFAULT_SYNONYM_INDEX);
+  const lexical = flatScores(model, terms);
+  if (!lexical.size) return { results: [] };
+  const isEvidence = (n: number) => opts.evidence?.(model.id(n)) ?? false;
+  const ranked = byScore(lexical);
+  const direct = ranked.filter(([n]) => !isEvidence(n));
+  const seeds = [...direct.slice(0, SEEDS), ...(opts.evidence ? ranked.filter(([n]) => isEvidence(n)).slice(0, SEEDS) : [])];
+  const spread = propagate(model, seeds);
+  const total = new Map(lexical);
+  for (const [n, gain] of spread) total.set(n, (total.get(n) ?? 0) + gain);
+  const order = byScore(total).filter(([n]) => !isEvidence(n)).map(([n]) => n);
+  const chosen = select(model, order, exactMatches(model, query, direct), direct[0]?.[0], limit, opts.groupOf);
+  return { results: withScores(model, chosen, lexical, spread) };
 }
 
-export function talosSearchFlat(model: GraphMemory, query: string, limit: number, synonyms?: SynonymIndex): readonly ContextCandidate[] {
-  const terms = queryTerms(model, query, synonyms ?? DEFAULT_SYNONYM_INDEX);
-  return [...flatScores(model, terms)].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit).map(([n]) => model.candidate(n));
+function propagate(model: GraphMemory, seeds: readonly Scored[]): Map<number, number> {
+  const gains = new Map<number, number>();
+  const add = (n: number, gain: number) => gains.set(n, (gains.get(n) ?? 0) + gain);
+  for (const [n, score] of seeds) {
+    const neighbors = model.neighbors(n);
+    for (const [m, weight] of neighbors) add(m, score * weight / Math.sqrt(neighbors.length));
+    const bridges = bridgesOf(model, n);
+    for (const sources of bridges) {
+      const gain = BRIDGE_GAIN * score * LINK_WEIGHT * LINK_WEIGHT / Math.sqrt(bridges.length * sources.length);
+      for (const m of sources) if (m !== n) add(m, gain);
+    }
+  }
+  return gains;
+}
+
+function bridgesOf(model: GraphMemory, n: number): number[][] {
+  if (!model.pending.size) return [];
+  const bridges: number[][] = [];
+  for (const target of new Set(model.candidate(n).links)) {
+    const waiting = model.pending.get(target);
+    if (!waiting || waiting.size < 2 || waiting.size > BRIDGE_MAX) continue;
+    const sources = [...waiting].map((id) => model.nodeOf(id)).filter((m): m is number => m !== undefined);
+    if (sources.length > 1) bridges.push(sources);
+  }
+  return bridges;
+}
+
+function exactMatches(model: GraphMemory, query: string, direct: readonly Scored[]): number[] {
+  const words = [...new Set(tokenize(query))].map((word) => model.termId(word));
+  if (!words.length || words.some((word) => word === undefined)) return [];
+  const out: number[] = [];
+  for (const [n] of direct) {
+    if (words.every((word) => model.tf(n, word!) > 0)) out.push(n);
+    if (out.length >= EXACT_KEEP) break;
+  }
+  return out;
+}
+
+function select(
+  model: GraphMemory, order: readonly number[], exact: readonly number[], best: number | undefined, limit: number, groupOf?: (id: string) => string,
+): number[] {
+  const chosen = exact.slice(0, limit);
+  const taken = new Set(chosen);
+  const groups = new Set(groupOf ? chosen.map((n) => groupOf(model.id(n))) : []);
+  const repeated: number[] = [];
+  for (const n of order) {
+    if (chosen.length >= limit) break;
+    if (taken.has(n)) continue;
+    const group = groupOf?.(model.id(n));
+    if (group !== undefined && groups.has(group)) { repeated.push(n); continue; }
+    if (group !== undefined) groups.add(group);
+    chosen.push(n);
+  }
+  const out = [...chosen, ...repeated].slice(0, limit);
+  if (best === undefined || out.slice(0, LEXICAL_FLOOR).includes(best)) return out;
+  const rest = out.filter((n) => n !== best);
+  return [...rest.slice(0, LEXICAL_FLOOR - 1), best, ...rest.slice(LEXICAL_FLOOR - 1)].slice(0, limit);
+}
+
+function withScores(model: GraphMemory, chosen: readonly number[], lexical: ReadonlyMap<number, number>, spread: ReadonlyMap<number, number>): RetrievedCandidate[] {
+  const results: RetrievedCandidate[] = [];
+  let floor = 0;
+  for (const n of [...chosen].reverse()) {
+    const lexScore = lexical.get(n) ?? 0, graphScore = spread.get(n) ?? 0;
+    floor = Math.max(lexScore + graphScore, floor * 1.0001);
+    results.push({ candidate: model.candidate(n), lexScore, graphScore, retrievalScore: floor, viaLink: !lexScore });
+  }
+  return results.reverse();
+}
+
+function byScore(scores: ReadonlyMap<number, number>): Scored[] {
+  return [...scores].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
 }
 
 function queryTerms(model: GraphMemory, query: string, synonyms: SynonymIndex): QueryTerm[] {
@@ -116,27 +159,6 @@ function rankClusters(model: GraphMemory, terms: readonly QueryTerm[]): Ranked[]
     .sort((a, b) => b.score - a.score || model.clusters[b.cluster]!.lastAt - model.clusters[a.cluster]!.lastAt || a.cluster - b.cluster);
 }
 
-function rareClusters(model: GraphMemory, query: string, rareMax: number): Set<number> {
-  const out = new Set<number>();
-  if (rareMax <= 0) return out;
-  for (const word of new Set(tokenize(query))) {
-    const id = model.termId(word);
-    if (id === undefined) continue;
-    const df = model.df(id);
-    if (df > 0 && df <= rareMax) model.forEachPosting(id, (n) => out.add(model.cluster(n)));
-  }
-  return out;
-}
-
-function seedClusters(model: GraphMemory, terms: readonly QueryTerm[], seeds: number): Set<number> {
-  const out = new Set<number>();
-  if (seeds <= 0) return out;
-  const cap = Math.max(SEED_DF_MIN, Math.floor(model.size * SEED_DF_SHARE));
-  const scores = flatScores(model, terms.filter((term) => model.df(term.id) <= cap));
-  for (const [n] of [...scores].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, seeds)) out.add(model.cluster(n));
-  return out;
-}
-
 function bm25(model: GraphMemory, term: QueryTerm, tf: number, n: number, idf: number, avg: number): number {
   return term.weight * idf * (tf * (DOC_K1 + 1)) / (tf + DOC_K1 * (1 - DOC_B + DOC_B * model.docLength(n) / avg));
 }
@@ -156,108 +178,9 @@ function flatScores(model: GraphMemory, terms: readonly QueryTerm[]): Map<number
   return scores;
 }
 
-function clusterScores(model: GraphMemory, terms: readonly QueryTerm[], clusters: ReadonlySet<number>): { scores: Map<number, number>; scanned: number } {
-  const avg = model.avgDocLength();
-  const idf = terms.map((term) => idfOf(model, term.id));
-  const scores = new Map<number, number>();
-  let scanned = 0;
-  for (const c of clusters) for (const n of model.members(c)) {
-    scanned++;
-    let score = 0;
-    for (const [i, term] of terms.entries()) {
-      if (!idf[i]) continue;
-      const tf = model.tf(n, term.id);
-      if (tf) score += bm25(model, term, tf, n, idf[i]!, avg);
-    }
-    if (score > 0) scores.set(n, score);
-  }
-  return { scores, scanned };
-}
-
-function finePass(
-  model: GraphMemory, query: string, terms: readonly QueryTerm[], limit: number, synonyms: SynonymIndex,
-  clusters: ReadonlySet<number> | undefined, exclude?: ReadonlySet<string>,
-): { readonly results: readonly RetrievedCandidate[]; readonly scanned: number } {
-  const { scores, scanned } = clusters ? clusterScores(model, terms, clusters) : { scores: flatScores(model, terms), scanned: 0 };
-  const direct = [...scores].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, Math.max(limit * 4, 64));
-  if (!direct.length) return { results: [], scanned };
-  const inside = (n: number) => !clusters || clusters.has(model.cluster(n));
-  const edges = new Map<number, [number, number][]>();
-  let frontier = direct.map(([n]) => n);
-  const nodes = new Set(frontier);
-  for (let hop = 1; hop <= 2 && frontier.length; hop++) {
-    const nextFrontier: number[] = [];
-    for (const n of frontier) {
-      const list = model.neighbors(n).filter(([m]) => inside(m));
-      edges.set(n, list);
-      for (const [m, weight] of list) if (!nodes.has(m)) { nodes.add(m); if (weight >= MIN_TRANSITIVE_WEIGHT) nextFrontier.push(m); }
-    }
-    frontier = nextFrontier;
-  }
-  const byNode = new Map<number, ContextCandidate>();
-  const docs: { ref: ContextCandidate; tokens: string[] }[] = [];
-  for (const n of nodes) {
-    const candidate = model.candidate(n);
-    if (exclude?.has(candidate.id)) continue;
-    byNode.set(n, candidate);
-    docs.push({ ref: candidate, tokens: model.tokens(n) });
-  }
-  const candidates = docs.map((doc) => doc.ref);
-  const view: RetrievalIndex = { candidates, docs, links: neighborSource(candidates, byNode, edges) };
-  const lexicalScores = new Map<string, number>();
-  for (const [n, score] of direct) { const candidate = byNode.get(n); if (candidate) lexicalScores.set(candidate.id, score); }
-  const fused = retrieve(candidates, { query, limit, index: view, lexicalScores, synonyms });
-  return { results: keepLexicalTop(fused, direct.map(([n]) => byNode.get(n)).filter((c) => c !== undefined), lexicalScores), scanned: scanned + nodes.size };
-}
-
-function keepLexicalTop(
-  fused: readonly RetrievedCandidate[], direct: readonly ContextCandidate[], lexicalScores: ReadonlyMap<string, number>,
-): readonly RetrievedCandidate[] {
-  const out = [...fused];
-  for (const [i, candidate] of direct.slice(0, LEXICAL_KEEP).entries()) {
-    const at = out.findIndex((item) => item.candidate.id === candidate.id);
-    if (at >= 0 && at < LEXICAL_FLOOR - LEXICAL_KEEP + i + 1) continue;
-    const item = at >= 0 ? out.splice(at, 1)[0]! : { candidate, lexScore: lexicalScores.get(candidate.id) ?? 0, graphScore: 0, retrievalScore: 0, viaLink: false };
-    const slot = Math.min(LEXICAL_FLOOR - LEXICAL_KEEP + i, out.length);
-    const below = out[slot]?.retrievalScore;
-    out.splice(slot, 0, { ...item, retrievalScore: below === undefined ? item.retrievalScore : Math.max(item.retrievalScore, below) });
-  }
-  return out.slice(0, Math.max(fused.length, 1));
-}
-
-function neighborSource(
-  candidates: readonly ContextCandidate[], byNode: ReadonlyMap<number, ContextCandidate>, edges: ReadonlyMap<number, readonly [number, number][]>,
-): RetrievalIndex["links"] {
-  const nodeOf = new Map([...byNode].map(([n, candidate]) => [candidate.id, n]));
-  const castles = new Map<string, ContextCandidate[]>();
-  for (const candidate of candidates) {
-    const castle = castleOf(candidate.id);
-    if (castle) castles.set(castle, [...(castles.get(castle) ?? []), candidate]);
-  }
-  return {
-    neighbors(id: string): readonly CandidateNeighbor[] {
-      const out = new Map<string, CandidateNeighbor>();
-      for (const [m, weight] of edges.get(nodeOf.get(id) ?? -1) ?? []) {
-        const candidate = byNode.get(m);
-        if (candidate) out.set(candidate.id, { candidate, weight });
-      }
-      const castle = castleOf(id);
-      for (const sibling of castle ? castles.get(castle) ?? [] : []) {
-        if (sibling.id !== id && !out.has(sibling.id)) out.set(sibling.id, { candidate: sibling, weight: CASTLE_WEIGHT });
-      }
-      return [...out.values()];
-    },
-  };
-}
-
-function castleOf(id: string): string {
-  const slash = id.indexOf("/");
-  return slash > 0 ? id.slice(0, slash) : "";
-}
-
-function topic(model: GraphMemory, row: Ranked, terms: readonly QueryTerm[], count = true): TalosTopic {
+function topic(model: GraphMemory, row: Ranked, terms: readonly QueryTerm[]): TalosTopic {
   const cluster = model.clusters[row.cluster]!;
   const members = model.members(row.cluster);
-  const matches = count ? members.filter((n) => terms.some((term) => model.tf(n, term.id) > 0)).length : 0;
+  const matches = members.filter((n) => terms.some((term) => model.tf(n, term.id) > 0)).length;
   return { id: `K${row.cluster}`, label: cluster.label, size: members.length, scopes: cluster.scopes, score: row.score, matches };
 }

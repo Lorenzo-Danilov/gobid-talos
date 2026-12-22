@@ -13,14 +13,25 @@ function normalizeUnitPath(raw) {
   return withPrefix;
 }
 
+function selectShard(all, shard) {
+  if (!shard) return all;
+  const [index, total] = shard.split("/").map(Number);
+  if (!/^\d+\/\d+$/.test(shard) || index < 1 || index > total) throw new Error(`gruppo di test non valido: ${shard}`);
+  return all.filter((_, position) => position % total === index - 1);
+}
+
 let files;
 try {
-  const requested = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const shard = args.find((arg) => arg.startsWith("--shard="))?.slice("--shard=".length);
+  const requested = args.filter((arg) => !arg.startsWith("--shard="));
   files = requested.length
     ? requested.map(normalizeUnitPath)
     : readdirSync("test")
         .filter((f) => f.endsWith(".test.ts"))
+        .sort()
         .map((f) => normalizeUnitPath(`./test/${f}`));
+  files = selectShard(files, shard);
 } catch (err) {
   console.error(`[test:unit] ${(err instanceof Error ? err.message : String(err))}`);
   process.exit(1);

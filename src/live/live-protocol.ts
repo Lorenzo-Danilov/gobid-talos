@@ -11,9 +11,17 @@ export interface LiveTab {
   readonly viewed: boolean;
 }
 
+export interface LiveImage {
+  readonly name: string;
+  /** A file on this machine. */
+  readonly path: string;
+}
+
 export interface LiveMessage {
   readonly role: "user" | "assistant" | "tool";
   readonly text: string;
+  /** Images the user pasted with the message. */
+  readonly images?: readonly LiveImage[];
 }
 
 export interface LiveState {
@@ -35,6 +43,44 @@ export interface LiveSavedSession {
 export interface LiveCommand {
   readonly name: string;
   readonly description: string;
+}
+
+export interface LiveWorkflow {
+  readonly name: string;
+  readonly description: string;
+  readonly kind: "commands" | "script";
+  readonly steps: number;
+  readonly inputs: readonly string[];
+  readonly last?: string;
+}
+
+export interface LiveWorkflowRun {
+  readonly id: string;
+  readonly workflow: string;
+  readonly state: string;
+  readonly origin: string;
+  readonly started_at: string;
+  readonly ended_at?: string;
+  /** The run as the terminal shows it: header, one line per step, the outcome. */
+  readonly text: string;
+  /** Its steps, the running one with what it printed so far. */
+  readonly steps: readonly LiveWorkflowStep[];
+}
+
+export interface LiveWorkflowStep {
+  readonly name: string;
+  readonly command: string;
+  readonly state: string;
+  readonly output: string;
+  readonly duration_ms?: number;
+  readonly exit_code?: number | null;
+  readonly reason?: string;
+}
+
+/** The tab's to-do list (its plan), so a client shows it next to the workflow. */
+export interface LivePlanGroup {
+  readonly title: string;
+  readonly tasks: readonly { readonly id: string; readonly title: string; readonly status: string }[];
 }
 
 export interface LiveMemory {
@@ -64,6 +110,10 @@ export interface LiveHost {
   stop(tab: string): boolean;
   saved(): readonly LiveSavedSession[];
   commands(): readonly LiveCommand[];
+  /** The project's workflows and the tab's recent runs with their steps. */
+  workflows?(tab: string): { readonly workflows: readonly LiveWorkflow[]; readonly runs: readonly LiveWorkflowRun[]; readonly plan?: readonly LivePlanGroup[] };
+  /** `/workflow:<nome> input=valore…` started in the tab like the terminal's panel, without a model turn. */
+  runWorkflow?(tab: string, line: string): Promise<{ readonly run?: string; readonly workflow: string; readonly sent?: boolean }>;
   memories(name?: string, query?: string): { readonly index: string; readonly memories: readonly LiveMemory[] };
   models(refresh: boolean): Promise<LiveModels>;
   vault(): readonly string[];

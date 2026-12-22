@@ -216,6 +216,7 @@ export type Tool = ToolRegistrationDef & {
   readonly supportsPermissionInputRewrite?: boolean;
   readonly handler: ToolHandler;
   readonly execution?: ToolExecution;
+  readonly concurrent?: (input: Readonly<Record<string, unknown>>) => boolean;
   readonly capabilities?: readonly string[];
   readonly continuations?: readonly string[];
   readonly requiresNativeCall?: boolean;
@@ -228,6 +229,7 @@ export interface RegisteredTool extends ToolDef {
   readonly schema: JsonSchema;
   readonly handler: ToolHandler;
   readonly execution?: ToolExecution;
+  readonly concurrent?: (input: Readonly<Record<string, unknown>>) => boolean;
   readonly capabilities?: readonly string[];
   readonly continuations?: readonly string[];
   readonly requiresNativeCall?: boolean;

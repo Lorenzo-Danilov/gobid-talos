@@ -5,12 +5,25 @@ const crypto = require('crypto');
 const Native = require('./computer-scripts');
 const Observe = require('./computer-observe');
 const Desktop = require('./computer-desktop');
+const Macros = require('./computer-macros');
 const { EXTENSION_ID, SERVER_CAPABILITIES } = require('./rac/protocol.js');
 const { normalizeAtomicOperations } = require('./rac/atomic-input.js');
 const { creaParser: creaRacPreviewParser } = require('./rac/parser.js');
 const { LIMITI: RAC_LIMITI } = require('./rac/grammatica.js');
 
 const { MAX_TEXT, PASTE_THRESHOLD, keyCodes, keyChords } = Native;
+const { unknownKeys, keySuggestions, keyCatalog } = require('./computer-keys');
+const { scrollRequest, scrollMotion, scrollSummary } = require('./computer-scroll.js');
+
+function unknownKeyFailure(keys, message) {
+  const unknown = unknownKeys(keys);
+  const suggestions = Object.fromEntries(unknown.map((name) => [name, keySuggestions(name)]));
+  const hints = unknown.filter((name) => suggestions[name].length)
+    .map((name) => `${name}: prova ${suggestions[name].join(', ')}`);
+  return fail('BAD_INPUT', unknown.length ? `${message} Tasti non riconosciuti: ${unknown.join(', ')}.` : message,
+    [...hints, 'computer_key senza keys per il catalogo completo dei tasti, oppure un codice virtual-key come 0xAD'],
+    { unknownKeys: unknown, suggestions });
+}
 const { integer, cleanBounds, cleanElement, compactElement, selectorFor, pointerFor,
   filterElements, similarity, diffElements, describeChanges, searchedTargets,
   startMenuMatches, ok, warn, fail } = Observe;
@@ -348,6 +361,7 @@ function computerUseTools(options = {}) {
   const baselineFor = (verify) => verify === 'delta' && treeCache ? treeCache.rows : null;
 
   const actionOutcome = async (name, result, { pointer, baseline, verify, extra = {}, freshTree = false } = {}) => {
+    desktop.invalidate();
     stateEvent({
       type: 'action', phase: result && result.ok === true ? 'complete' : 'error', action: name,
       ...(pointer ? { pointer } : {}), attached: attachedTarget,
@@ -836,7 +850,7 @@ function computerUseTools(options = {}) {
         const matchedProcesses = searchedTargets(processes, query, query ? limit : Math.min(48, limit * 2),
           (row) => [row.process, row.title]);
         const matchedWindows = searchedTargets(windows, query, query ? limit : Math.min(48, limit * 2),
-          (row) => [row.process, row.title]);
+          (row) => [row.process, row.title, row.className]);
         await desktop.hydrateApplicationIcons(matchedApplications
           .filter((application) => application.controllable).slice(0, query ? 8 : 6));
         stateEvent({
@@ -1370,17 +1384,21 @@ function computerUseTools(options = {}) {
     },
     {
       name: 'computer_key',
-      description: 'Invia scorciatoie alla finestra collegata o attiva. Accetta una SEQUENZA in una sola chiamata (["CTRL+A","DELETE"]) e repeat per ripeterla: usalo per non ripetere la stessa tool call. Conosce anche i tasti multimediali (MEDIAPLAY, MEDIANEXT, VOLUMEUP) e invia i tasti estesi con il flag corretto.',
+      description: 'Invia scorciatoie alla finestra collegata o attiva. Accetta una SEQUENZA in una sola chiamata (["CTRL+A","DELETE"]) e repeat per ripeterla: usalo per non ripetere la stessa tool call. I nomi dei tasti si risolvono in modo tollerante: maiuscole, spazi e trattini non contano, valgono sinonimi comuni (VOLUMEMUTE, PLAYPAUSE, PRTSC), i nomi VK_ di Windows (VK_VOLUME_MUTE) e i codici virtual-key (0xAD). Senza keys restituisce il catalogo dei tasti senza premere nulla; un nome sconosciuto restituisce i suggerimenti piu vicini.',
       inputSchema: { type: 'object', properties: {
-        keys: { type: 'array', items: { type: 'string' }, description: 'Esempio: ["CTRL+L"], ["CTRL+A","DELETE"], ["ALT","TAB"].' },
+        keys: { type: 'array', items: { type: 'string' }, description: 'Esempio: ["CTRL+L"], ["CTRL+A","DELETE"], ["VOLUMEMUTE"], ["0xAD"]. Ometti per il catalogo.' },
         repeat: { type: 'number', description: 'Ripetizioni della sequenza (1-40, default 1).' },
         verify: { type: 'string', enum: ['delta', 'none'] },
-      }, required: ['keys'] },
+      } },
       handler: async (input, ctx) => {
-        const chords = keyChords(input && input.keys);
+        const requested = input && input.keys;
+        if (requested == null || (Array.isArray(requested) && !requested.some((item) => String(item || '').trim()))) {
+          return JSON.stringify(ok('Catalogo dei tasti: nessun tasto premuto.', { catalog: keyCatalog() },
+            ['computer_key con keys scelti dal catalogo']));
+        }
+        const chords = keyChords(requested);
         if (!chords.length) {
-          return JSON.stringify(fail('BAD_INPUT', 'Scorciatoia non valida.',
-            ['Usa nomi di tasti riconosciuti, ad esempio ["CTRL+S"] o ["ENTER"]']));
+          return JSON.stringify(unknownKeyFailure(requested, 'Scorciatoia non valida.'));
         }
         const repeat = integer(input && input.repeat, 1, 40, 1);
         const allowed = await authorized(ctx, `Invia ${chords.length > 1 ? `una sequenza di ${chords.length} scorciatoie` : 'una scorciatoia'}${repeat > 1 ? ` x${repeat}` : ''}`);
@@ -1400,47 +1418,64 @@ function computerUseTools(options = {}) {
     },
     {
       name: 'computer_scroll',
-      description: 'Scorre la finestra collegata. Con target_id scorre sopra un controllo di computer_inspect e non serve nessuno screenshot; in alternativa passa snapshot_id con le coordinate. Importo positivo sale, negativo scende; axis horizontal per lo scorrimento laterale.',
+      description: 'Scorre la finestra collegata con la rotella, misura la posizione prima e dopo (UI Automation) e dice se la pagina si e mossa o e gia alla fine. Senza target scorre il contenuto al centro della finestra: e il modo giusto per scorrere una pagina, non PAGEDOWN. direction down/up/left/right e amount in scatti di rotella (default 5); target_id o snapshot_id con x,y solo per scorrere un riquadro preciso.',
       inputSchema: { type: 'object', properties: {
-        target_id: { type: 'string', description: 'Controllo sopra cui posizionare il puntatore, da computer_inspect.' },
-        snapshot_id: { type: 'string', description: 'snapshotId di computer_snapshot, se usi le coordinate.' },
+        direction: { type: 'string', enum: ['down', 'up', 'left', 'right'], description: 'Verso dello scorrimento (default down).' },
+        amount: { type: 'number', description: 'Scatti di rotella, 1-100 (default 5, circa mezza pagina). Da 120 in su vale come unita rotella grezze (120 per scatto).' },
+        target_id: { type: 'string', description: 'Facoltativo: riquadro da scorrere, da computer_inspect.' },
+        snapshot_id: { type: 'string', description: 'Facoltativo: snapshotId di computer_snapshot, se usi le coordinate.' },
         x: { type: 'number' }, y: { type: 'number' },
-        amount: { type: 'number', description: 'Positivo sale, negativo scende (default -600).' },
         axis: { type: 'string', enum: ['vertical', 'horizontal'] },
         verify: { type: 'string', enum: ['delta', 'none'] },
       } },
       handler: async (input, ctx) => {
-        const amount = integer(input && input.amount, -12000, 12000, -600);
-        const axis = String(input && input.axis || '').toLowerCase() === 'horizontal' ? 'horizontal' : 'vertical';
+        const request = scrollRequest(input);
+        const { amount, axis } = request;
         const targetId = String(input && input.target_id || '');
         let pointer = null;
         if (targetId) {
           const target = await resolveTarget(targetId);
           if (!target) return JSON.stringify(missingTarget());
           pointer = pointerFor(target);
-        } else {
+        } else if (input && (input.snapshot_id || Number.isFinite(Number(input.x)))) {
           const coordinates = snapshotPointer(input);
           if (coordinates.error) return JSON.stringify(coordinates.error);
           pointer = coordinates.pointer;
         }
-        if (!pointer) {
-          return JSON.stringify(fail('BAD_INPUT', 'Serve un target_id oppure snapshot_id con coordinate.',
-            ['computer_inspect per un target stabile']));
+        const windowId = attachedTarget && attachedTarget.windowId || '';
+        if (!pointer && !windowId) {
+          return JSON.stringify(fail('NO_TARGET', 'Collega prima una finestra con computer_attach per scorrerla.',
+            ['computer_attach, poi computer_scroll con direction']));
         }
-        const allowed = await authorized(ctx, `Scorri di ${amount} a ${pointer.x},${pointer.y}`);
+        const where = pointer ? `${pointer.x},${pointer.y}` : 'centro della finestra';
+        const allowed = await authorized(ctx, `Scorri ${request.notches} scatti (${amount < 0 ? 'avanti' : 'indietro'}) a ${where}`);
         if (!allowed) return JSON.stringify(denied('Azione sul computer'));
         const verify = wantsVerification(input);
         const baseline = baselineFor(verify);
-        stateEvent({ type: 'action', phase: 'start', action: 'computer_scroll', attached: attachedTarget, pointer,
+        stateEvent({ type: 'action', phase: 'start', action: 'computer_scroll', attached: attachedTarget,
+          ...(pointer ? { pointer } : {}),
           input: { mouse: { scroll: amount, dx: axis === 'horizontal' ? amount : 0,
             dy: axis === 'vertical' ? amount : 0 } } });
         const result = await performAction('scroll', {
-          x: pointer.x, y: pointer.y, amount, ...(axis === 'horizontal' ? { axis } : {}),
-          ...(attachedTarget && attachedTarget.windowId ? { windowId: attachedTarget.windowId } : {}),
+          ...(pointer ? { x: pointer.x, y: pointer.y } : {}), amount, ...(axis === 'horizontal' ? { axis } : {}),
+          ...(windowId ? { windowId } : {}),
         });
-        return JSON.stringify(await actionOutcome('computer_scroll', result, {
-          pointer, baseline, verify, extra: { amount, axis },
-        }));
+        const motion = scrollMotion(result, request);
+        const spot = motion.point || pointer;
+        if (!result || result.ok !== true || !motion.measured) {
+          return JSON.stringify(await actionOutcome('computer_scroll', result, {
+            pointer: spot, baseline, verify, extra: { amount, axis, notches: request.notches },
+          }));
+        }
+        desktop.invalidate();
+        dropSnapshot('computer_scroll');
+        currentObservation = null;
+        stateEvent({ type: 'action', phase: 'complete', action: 'computer_scroll', ...(spot ? { pointer: spot } : {}), attached: attachedTarget });
+        const fields = { action: 'computer_scroll', amount, axis, notches: request.notches, moved: motion.moved,
+          atEdge: motion.atEdge, positionBefore: motion.before, positionAfter: motion.after, verified: motion.moved || motion.atEdge };
+        if (motion.moved || motion.atEdge) return JSON.stringify(ok(scrollSummary(motion, request), fields, ['computer_inspect per leggere il contenuto ora visibile']));
+        return JSON.stringify(warn(scrollSummary(motion, request), fields,
+          ['computer_inspect per trovare il riquadro scorrevole, poi computer_scroll con target_id']));
       },
     },
     {
@@ -1786,7 +1821,8 @@ function computerUseTools(options = {}) {
               type: 'object',
               properties: {
                 action: { type: 'string', enum: ['activate', 'fill', 'click', 'type', 'key', 'scroll', 'wait'] },
-                target_id: { type: 'string', description: 'Target UIA corrente, necessario per activate, fill e scroll.' },
+                target_id: { type: 'string', description: 'Target UIA corrente, necessario per activate e fill; facoltativo per scroll (senza target scorre il centro della finestra).' },
+                direction: { type: 'string', enum: ['down', 'up', 'left', 'right'], description: 'Per scroll: verso (default down).' },
                 mode: { type: 'string', enum: ['invoke', 'toggle', 'select', 'expand', 'collapse', 'focus', 'click'],
                   description: 'Per activate: come agire sul controllo. Default invoke, che su un campo di testo diventa click.' },
                 snapshot_id: { type: 'string', description: 'Snapshot corrente, necessario per click visuale senza target UIA.' },
@@ -1799,7 +1835,7 @@ function computerUseTools(options = {}) {
                 submit: { type: 'boolean' },
                 clear: { type: 'boolean', description: 'Svuota il campo prima di scrivere.' },
                 keys: { type: 'array', items: { type: 'string' } },
-                amount: { type: 'number', description: 'Scorrimento: positivo sale, negativo scende.' },
+                amount: { type: 'number', description: 'Per scroll: scatti di rotella (default 5); senza direction il segno decide: negativo scende, positivo sale.' },
                 delay_ms: { type: 'number', description: 'Attesa prima del passaggio, 0-5000 ms.' },
               },
               required: ['action'],
@@ -1820,7 +1856,7 @@ function computerUseTools(options = {}) {
             ['Spezza il piano in piu chiamate computer_batch']));
         }
         const supported = new Set(['activate', 'fill', 'click', 'type', 'key', 'scroll', 'wait']);
-        const needsTarget = new Set(['activate', 'fill', 'scroll']);
+        const needsTarget = new Set(['activate', 'fill']);
         const steps = rawSteps.map((raw) => ({
           action: String(raw && raw.action || '').trim().toLocaleLowerCase(),
           targetId: String(raw && raw.target_id || '').trim(),
@@ -1835,7 +1871,8 @@ function computerUseTools(options = {}) {
           clear: raw && raw.clear === true,
           mode: String(raw && raw.mode || '').toLocaleLowerCase(),
           keys: Array.isArray(raw && raw.keys) ? raw.keys.map((key) => String(key)).slice(0, 6) : [],
-          amount: integer(raw && raw.amount, -12000, 12000, -600),
+          scroll: scrollRequest(raw),
+          amount: scrollRequest(raw).amount,
           delayMs: integer(raw && raw.delay_ms, 0, 5000, 0),
         }));
         if (steps.some((step) => !supported.has(step.action))) {
@@ -1843,7 +1880,7 @@ function computerUseTools(options = {}) {
             ['Usa solo activate, fill, click, type, key, scroll o wait']));
         }
         if (steps.some((step) => needsTarget.has(step.action) && !step.targetId)) {
-          return JSON.stringify(fail('BAD_INPUT', 'Ogni passaggio activate/fill/scroll richiede un target_id da computer_inspect.',
+          return JSON.stringify(fail('BAD_INPUT', 'Ogni passaggio activate/fill richiede un target_id da computer_inspect.',
             ['computer_inspect per ottenere i target, poi riprova la sequenza']));
         }
         if (steps.some((step) => step.secret && step.action !== 'fill' && step.action !== 'type')) {
@@ -1856,14 +1893,14 @@ function computerUseTools(options = {}) {
         const visualPointers = new Map();
         for (let index = 0; index < steps.length; index += 1) {
           const step = steps[index];
-          if (step.action !== 'click') continue;
+          if (step.action !== 'click' && !(step.action === 'scroll' && step.snapshotId)) continue;
           const coordinates = snapshotPointer({ snapshot_id: step.snapshotId, x: step.x, y: step.y });
           if (coordinates.error) return JSON.stringify(coordinates.error);
           visualPointers.set(index, coordinates.pointer);
         }
-        if (steps.some((step) => step.action === 'key' && !keyChords(step.keys).length)) {
-          return JSON.stringify(fail('BAD_INPUT', 'La sequenza contiene una scorciatoia non valida.',
-            ['Usa nomi di tasti riconosciuti']));
+        const invalidKeyStep = steps.find((step) => step.action === 'key' && !keyChords(step.keys).length);
+        if (invalidKeyStep) {
+          return JSON.stringify(unknownKeyFailure(invalidKeyStep.keys, 'La sequenza contiene una scorciatoia non valida.'));
         }
         const totalDelayMs = steps.reduce((sum, step) => sum + step.delayMs, 0);
         if (totalDelayMs > MAX_BATCH_DELAY_MS) {
@@ -1910,13 +1947,13 @@ function computerUseTools(options = {}) {
           }
 
           let result = { ok: false, error: 'Passaggio non eseguito.' };
-          const target = needsTarget.has(step.action) ? batchTargets.get(step.targetId) || null : null;
+          const target = needsTarget.has(step.action) || (step.action === 'scroll' && step.targetId) ? batchTargets.get(step.targetId) || null : null;
           const pointer = target ? pointerFor(target) : visualPointers.get(index) || null;
           stateEvent({ type: 'batch_step', phase: 'start', batchId, stepIndex: index + 1,
             stepCount: steps.length, action: 'computer_' + step.action,
             ...(pointer ? { pointer } : {}), attached: attachedTarget });
 
-          if (needsTarget.has(step.action) && (!target || !target.enabled)) {
+          if ((needsTarget.has(step.action) || (step.action === 'scroll' && step.targetId)) && (!target || !target.enabled)) {
             result = { ok: false, error: 'Il controllo non e piu disponibile o abilitato.' };
           } else if (step.action === 'fill' && step.secret) {
             result = await typeSecret(target, step.secret, { clear: step.clear, submit: step.submit });
@@ -1956,10 +1993,19 @@ function computerUseTools(options = {}) {
               ...(attachedTarget && attachedTarget.windowId ? { windowId: attachedTarget.windowId } : {}),
             });
           } else if (step.action === 'scroll') {
-            result = await performAction('scroll', {
-              x: pointer.x, y: pointer.y, amount: step.amount,
-              ...(attachedTarget && attachedTarget.windowId ? { windowId: attachedTarget.windowId } : {}),
-            });
+            if (!pointer && !(attachedTarget && attachedTarget.windowId)) {
+              result = { ok: false, error: 'Collega prima una finestra con computer_attach per scorrerla.' };
+            } else {
+              const sent = await performAction('scroll', {
+                ...(pointer ? { x: pointer.x, y: pointer.y } : {}), amount: step.scroll.amount,
+                ...(step.scroll.axis === 'horizontal' ? { axis: 'horizontal' } : {}),
+                ...(attachedTarget && attachedTarget.windowId ? { windowId: attachedTarget.windowId } : {}),
+              });
+              const motion = sent && sent.ok === true ? scrollMotion(sent, step.scroll) : null;
+              result = motion && motion.measured
+                ? { ...sent, moved: motion.moved, atEdge: motion.atEdge, position: `${motion.before}% -> ${motion.after}%` }
+                : sent;
+            }
           } else if (step.action === 'key') {
             result = await performAction('key', {
               keys: step.keys,
@@ -1972,6 +2018,7 @@ function computerUseTools(options = {}) {
           const stepOk = !!(result && result.ok === true);
           const receipt = { index: index + 1, action: 'computer_' + step.action, ok: stepOk,
             ...(stepOk && result.method ? { method: result.method } : {}),
+            ...(stepOk && typeof result.moved === 'boolean' ? { moved: result.moved, atEdge: result.atEdge, position: result.position } : {}),
             ...(stepOk ? {} : { error: String(result && result.error || 'Passaggio non riuscito.') }) };
           results.push(receipt);
           stateEvent({ type: 'batch_step', phase: stepOk ? 'complete' : 'error', batchId,
@@ -2010,6 +2057,8 @@ function computerUseTools(options = {}) {
       },
     },
   ];
+
+  tools.push(...Macros.macroTools({ desktop, authorized, denied, stateEvent }));
 
   const snapshotTool = tools.find((tool) => tool.name === 'computer_snapshot');
   if (snapshotTool) tools.push({

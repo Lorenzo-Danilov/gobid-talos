@@ -14,8 +14,11 @@ export class TeamMailbox {
     this.refreshReceipts();
   }
   private readonly scanned = new Set<string>();
+  private lastSeen: string | undefined;
   private refreshReceipts(): void {
     const chain = this.session.nodeChain();
+    if (this.lastSeen && !chain.some(node => node.id === this.lastSeen)) { this.scanned.clear(); this.receipts.clear(); }
+    this.lastSeen = chain.at(-1)?.id;
     const fresh: typeof chain[number][] = [];
     for (let i = chain.length - 1; i >= 0 && !this.scanned.has(chain[i]!.id); i--) fresh.push(chain[i]!);
     for (const node of fresh.reverse()) {
@@ -44,7 +47,7 @@ export class TeamMailbox {
       const receipt = receiptFor(id, message.seq);
       if (!this.receipts.has(receipt)) {
         await append(promptMessage([{type: "text", text: `${receipt}\nHai un messaggio non letto in team_inbox da ${message.from}, squadra ${id}. Questa è solo una notifica: usa team_inbox con team_id="${id}" per leggerne il contenuto al prossimo passo utile. Non è una nuova richiesta dell'utente e non rinnova incarichi interrotti.`}], {kind: "system"}, true));
-        this.receipts.add(receipt); this.received++; count++;
+        this.refreshReceipts(); this.receipts.add(receipt); this.received++; count++;
         sink({type: "team_message", teamId: id, from: message.from, seq: message.seq});
       }
 

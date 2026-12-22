@@ -305,6 +305,10 @@ export function deleteMemory(dir: string, name: string): boolean {
   });
 }
 
+export function clipLine(line: string): string {
+  return clipEnd(line, MAX_INDEX_LINE_CHARS);
+}
+
 export function truncatedIndex(index: string, maxLines = MAX_INDEX_LINES): string {
   const lines = index.replace(/\s+$/, "").split(/\r?\n/);
   const shown = Math.min(lines.length, maxLines);

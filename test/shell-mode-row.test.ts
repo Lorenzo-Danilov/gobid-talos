@@ -58,8 +58,8 @@ test("a command moved to background is one row: command and receipt side by side
   const { backgroundNote } = await import("../src/tui/command-transcript.js");
   const receipt = 'comando in background [shell12]: sleep 30\nContinua a girare. Limite background: 1800s. Quando termina, leggi l\'output con bash_output id="shell12"; interrompilo con process_stop id="shell12".';
   const note = backgroundNote(receipt, false)!;
-  assert.match(note, /shell12/); assert.doesNotMatch(note, /\n/);
+  assert.match(note, /limit/); assert.doesNotMatch(note, /shell12|\n/);
   const row = plainText(commandHeader("sleep 30", "background", theme, 120, note));
-  assert.match(row, /shell12.*sleep 30/);
+  assert.match(row, /limit.*sleep 30/);
   assert.equal(backgroundNote("done", false), undefined); assert.equal(backgroundNote(receipt, true), undefined);
 });

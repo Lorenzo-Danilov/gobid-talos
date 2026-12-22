@@ -12,7 +12,10 @@ export interface ProviderSpec {
 
 export const ANTHROPIC_MODELS = [
   "claude-opus-5-5",
+  "claude-opus-5-6",
+  "claude-fable-5-2",
   "claude-sonnet-5-5",
+  "claude-haiku-5-5",
   "claude-fable-5-1",
   "claude-fable-5",
   "claude-opus-5",
@@ -166,3 +169,5 @@ export const PROVIDER_CATALOG: readonly ProviderSpec[] = [
     models: ["llama3.1", "qwen2.5-coder"],
   },
 ];
+
+export const LOCAL_PROVIDER_IDS: ReadonlySet<string> = new Set(["ollama", "lmstudio"]);

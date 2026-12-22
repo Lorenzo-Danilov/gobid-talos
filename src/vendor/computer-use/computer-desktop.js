@@ -60,7 +60,8 @@ function mergeProcessWindows(windows, processes) {
     });
     if (row) byId.set(row.windowId, row);
   }
-  return [...byId.values()].sort((a, b) => Number(b.visible) - Number(a.visible)
+  return [...byId.values()].sort((a, b) => Number(!!b.foreground) - Number(!!a.foreground)
+    || Number(b.visible) - Number(a.visible)
     || Number(a.minimized) - Number(b.minimized)
     || a.process.localeCompare(b.process) || a.title.localeCompare(b.title)).slice(0, 240);
 }

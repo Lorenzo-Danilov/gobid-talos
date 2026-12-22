@@ -1,3 +1,4 @@
+import { parseResponsesStream, toResponsesInput } from "./openai-oauth.js";
 import {countOpenAITokens} from "./count-openai-tokens.js";
 import {fetchProviderModels} from "./provider-models.js";
 import {compatModelBlocks} from './model-blocks.js';
@@ -19,6 +20,9 @@ import type {
 import { compatReasoningField } from "./effort.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 
+
+/** OpenAI models that refuse tools with reasoning on Chat Completions: learned from their first 400, then sent to Responses. */
+const RESPONSES_ONLY_MODELS = new Set<string>();
 
 export class OpenAICompatProvider implements Provider {
   private keyCursor = 0;
@@ -47,11 +51,40 @@ export class OpenAICompatProvider implements Provider {
     return fetchProviderModels(this.baseUrl,key?{authorization:'Bearer '+key}:{},signal);
   }
 
+  private async completeResponses(req: CompletionRequest, key: string): Promise<ModelTurn> {
+    const reasoning = compatReasoningField(this.baseUrl, req.effort, process.env, req.model);
+    const res = await fetch(`${this.baseUrl}/responses`, {
+      method: "POST",
+      signal: req.signal,
+      headers: { "content-type": "application/json", accept: "text/event-stream", ...(key ? { authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify({
+        model: req.model,
+        ...(req.serviceTier ? { service_tier: req.serviceTier } : {}),
+        ...(reasoning?.key === "reasoning_effort" ? { reasoning: { effort: reasoning.value } } : {}),
+        max_output_tokens: resolveMaxTokens(req.maxTokens, `${this.id}/${req.model}`),
+        instructions: req.system,
+        ...(req.sessionId ? { prompt_cache_key: req.sessionId } : {}),
+        input: toResponsesInput(req),
+        stream: true,
+        store: false,
+        tools: req.tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.inputSchema, strict: false })),
+        ...(req.tools.length ? { tool_choice: req.toolChoice ?? "auto" } : {}),
+      }),
+    });
+    const limits = planLimitsFromHeaders(this.id, res.headers);
+    const turn: ModelTurn = res.ok && res.body
+      ? await parseResponsesStream(res.body, req.onDelta, req.onToolDelta, req)
+      : { text: messaggioErroreTurno(`provider ${this.id}`, res.status, await res.text().catch(() => res.statusText)), toolCalls: [], stopReason: "error" };
+    return limits ? { ...turn, limits } : turn;
+  }
+
   async complete(req: CompletionRequest): Promise<ModelTurn> {
+    const responsesKey = (Array.isArray(this.apiKey) ? this.apiKey : [this.apiKey]).find((value) => value.trim())?.trim() ?? "";
+    if (this.supportsFastMode && RESPONSES_ONLY_MODELS.has(req.model)) return this.completeResponses(req, responsesKey);
     const body: Record<string, unknown> = {
       model: req.model,
       ...(this.supportsFastMode && req.serviceTier ? { service_tier: req.serviceTier } : {}),
-      max_tokens: resolveMaxTokens(req.maxTokens, `${this.id}/${req.model}`),
+      [this.supportsFastMode ? "max_completion_tokens" : "max_tokens"]: resolveMaxTokens(req.maxTokens, `${this.id}/${req.model}`),
       stream: true,
       stream_options: { include_usage: true },
       messages: this.messages(req,{gemini:this.id==='google'}),
@@ -121,6 +154,10 @@ export class OpenAICompatProvider implements Provider {
           return limits ? { ...turn, limits } : turn;
         }
         const detail = await res.text().catch(() => res.statusText);
+        if (this.supportsFastMode && res.status === 400 && detail.includes("/v1/responses")) {
+          RESPONSES_ONLY_MODELS.add(req.model);
+          return this.completeResponses(req, responsesKey);
+        }
         if (!omitImages && requestHasImages(req) && rejectsImageInput(res.status, detail)) {
           omitImages = true;
           req.onActivity?.("Il modello non supporta immagini: continuo con controlli e stato testuale");

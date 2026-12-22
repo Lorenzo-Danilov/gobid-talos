@@ -51,7 +51,7 @@ test("auto, white and dark are proposed first and the other themes are optional"
   assert.ok(order.slice(0, 2).every(entry => entry.recommended) && order.slice(2).every(entry => !entry.recommended));
   assert.equal(order.length, BUILTIN_THEMES.length);
   const dark = BUILTIN_THEMES.find(spec => spec.name === "gobidgroup-dark")!, white = BUILTIN_THEMES.find(spec => spec.name === "gobidgroup-white")!;
-  assert.equal(dark.colors.background, "#000000", "dark is pure black, the inverse of white");
+  assert.equal(dark.colors.background, "#181818", "dark is a classic neutral gray");
   assert.equal(white.colors.background, "#ffffff");
   assert.equal(themeLabel(dark), "Dark");
   assert.ok(BUILTIN_THEMES.every(spec => themeLabel(spec) !== "Graphite"));

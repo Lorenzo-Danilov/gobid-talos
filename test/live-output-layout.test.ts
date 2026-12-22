@@ -56,7 +56,7 @@ test("footer combined: pending message sits directly above input with status and
       assert.match(text, /Messaggi in coda · 3/);
       assert.match(text, /secondo messaggio completo/);
       assert.match(text, /terzo messaggio completo/);
-      assert.match(text, /^    Shift\+← modifica ultimo/m);
+      assert.match(text, /^ └  Shift\+← modifica ultimo/m);
       assert.match(text, /gpt-6-astra · fast · medium/);
       assert.doesNotMatch(text, /166 risultati|895|7368|99.999|Invio accoda|\[GPT\]/);
       for (const line of view.lines) assert.ok(terminalWidth(line) < width);
@@ -556,7 +556,7 @@ test('native background launch receipts hide model-only monitor instructions in 
  const receipt='comando in background [shell134]: python -u benchmark.py\nContinua a girare. Limite background: 3600s. Leggi l\'output con bash_output id="shell134"; interrompilo con process_stop id="shell134".';
  for(const width of [30,80,180]){
   const f=fixture(width);f.call('native-bg','bash',{command:'python -u benchmark.py',background:true});f.result('native-bg',receipt);
-  const visible=f.visible();assert.match(visible,/shell134/);assert.doesNotMatch(visible,/bash_output|process_stop|interrompilo|Continua a girare/);
+  const visible=f.visible();assert.match(visible,/In esecuzione/);assert.doesNotMatch(visible,/shell134|bash_output|process_stop|interrompilo|Continua a girare/);
   assert.ok(commandOutput(receipt,theme,width).every(line=>terminalWidth(line)<width));
  }
  assert.match(plainText(commandOutput(receipt,theme,180).join('\n')),/limite 1 h/);
@@ -578,7 +578,7 @@ test('running shell snapshots stay out of every new chat turn, while completion 
 test('agent and shell notification payloads are internal while peer messages remain visible',()=>{
  const f=fixture(180),message={id:'notice',from:'owner',fromSession:'main',fromLabel:'shell',to:'owner',text:'[TALOS_BACKGROUND_EVENTS]\nPRIVATE_RUNTIME_DATA',sentAt:Date.now(),kind:'agent' as const};
  f.send({type:'workspace_message',message});assert.doesNotMatch(f.visible()+JSON.stringify(f.notices),/PRIVATE_RUNTIME_DATA|TALOS_BACKGROUND_EVENTS|sessione shell/);
- f.send({type:'workspace_message',message:{...message,id:'peer',kind:'peer',fromLabel:'other session',text:'An ordinary collaboration message'}});assert.match(f.notices.at(-1)?.label??'',/An ordinary collaboration message/);
+ f.send({type:'workspace_message',message:{...message,id:'peer',kind:'peer',fromLabel:'other session',text:'An ordinary collaboration message'}});assert.match(f.notices.at(-1)?.label??'',/other session/);
 });
 
 test('team launch, repeated waits and inbox reads collapse into one agent activity without losing details',()=>{
@@ -725,7 +725,7 @@ test("created and edited files show four physical diff rows with expandable rema
     f.result("file-preview", name === "write_file" ? "scritto: file" : "modificato: file");
     assert.match(f.collapsed(), /preview-line-4\b/);
     assert.doesNotMatch(f.collapsed(), /preview-line-5\b/);
-    assert.match(f.collapsed(), /(?:Mostra dettagli|Show details).*16/);
+    assert.match(f.collapsed(), /▸ (?:altre 16 righe|16 more lines)/);
     assert.match(f.visible(), /preview-line-20\b/);
     assert.ok(f.folds.some(fold => fold.end - fold.start === 16));
   }
@@ -776,8 +776,8 @@ test("expanded shell cards hide native background instructions while review reta
     for (const event of events) { review.record(event); sink(event); }
     probe.expandedTools.add("bg-receipt"); probe.touchLog();
     const text = plainText(probe.renderedLog().join("\n"));
-    assert.match(text, /shell12/); assert.match(text, /1700 s/);
-    assert.doesNotMatch(text, /Continua a girare|Quando termina|bash_output|process_stop|interrompilo/);
+    assert.match(text, /1700 s/);
+    assert.doesNotMatch(text, /shell12|Continua a girare|Quando termina|bash_output|process_stop|interrompilo/);
     assert.equal(review.toolEntry("bg-receipt")?.output, receipt);
     const wrapped = { type: "tool_call" as const, id: "wrapped-bg", name: "execute", input: { mode: "call", tool: "bash", args: { command } } };
     assert.doesNotMatch(userQuestionOutput(wrapped, { output: receipt }), /bash_output|process_stop/);

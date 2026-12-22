@@ -132,7 +132,7 @@ export function toAnthropicMessages(req: CompletionRequest, keepLatest = true): 
                   { type: "text", text: part.output || "Risultato visivo del tool." },
                   ...part.media.map((image) => anthropicImageBlock(image)),
                 ]
-                : part.output,
+                : part.output || (part.isError ? EMPTY_ERROR_RESULT : part.output),
               is_error: part.isError,
             };
           case "attachment":
@@ -144,9 +144,48 @@ export function toAnthropicMessages(req: CompletionRequest, keepLatest = true): 
         }
       });
       const role = m.role === "tool" ? "user" : m.role;
-      return { role, content };
+      return { role, content: native ? content : content.filter(block => block.type !== "text" || String(block.text).trim()) };
+    })
+    .filter(message => message.content.length);
+  return normalizeToolPairing(uniqueToolUseIds(mapped));
+}
+
+function uniqueToolUseIds(messages: ApiMessage[]): ApiMessage[] {
+  const used = new Set<string>();
+  let renamed = new Map<string, string>();
+  return messages.map(message => {
+    if (message.role === "assistant") renamed = new Map();
+    let changed = false;
+    const content = message.content.map(block => {
+      if (block.type === "tool_use") {
+        const id = String(block.id);
+        let unique = id;
+        for (let copy = 2; used.has(unique); copy += 1) unique = `${id}_${copy}`;
+        used.add(unique);
+        if (unique === id) return block;
+        renamed.set(id, unique);
+        changed = true;
+        return { ...block, id: unique };
+      }
+      const replacement = block.type === "tool_result" ? renamed.get(String(block.tool_use_id)) : undefined;
+      if (!replacement) return block;
+      changed = true;
+      return { ...block, tool_use_id: replacement };
     });
-  return normalizeToolPairing(mapped);
+    return changed ? { ...message, content } : message;
+  });
+}
+
+function orderedToolResults(content: ApiBlock[], openIds: ReadonlySet<string>): ApiBlock[] {
+  const answered = new Set<string>(), results: ApiBlock[] = [], others: ApiBlock[] = [];
+  for (const block of content) {
+    if (block.type !== "tool_result") { others.push(block); continue; }
+    const id = String(block.tool_use_id);
+    if (!openIds.has(id) || answered.has(id)) continue;
+    answered.add(id);
+    results.push(block);
+  }
+  return [...results, ...others];
 }
 
 export function normalizeToolPairing(messages: ApiMessage[]): ApiMessage[] {
@@ -171,7 +210,7 @@ export function normalizeToolPairing(messages: ApiMessage[]): ApiMessage[] {
           const synth: ApiBlock[] = missing.map((id) => ({
             type: "tool_result",
             tool_use_id: id,
-            content: "(nessun risultato: esecuzione interrotta)",
+            content: INTERRUPTED_TOOL_RESULT,
             is_error: true,
           }));
           if (next && next.role === "user" && next.content.some((c) => c.type === "tool_result")) {
@@ -191,7 +230,7 @@ export function normalizeToolPairing(messages: ApiMessage[]): ApiMessage[] {
           ? prev.content.filter((c) => c.type === "tool_use").map((c) => String(c.id))
           : [],
       );
-      const filtered = m.content.filter((c) => c.type !== "tool_result" || openIds.has(String(c.tool_use_id)));
+      const filtered = orderedToolResults(m.content, openIds);
       if (filtered.length) out.push({ role: "user", content: filtered });
       continue;
     }
@@ -257,6 +296,14 @@ function markCacheBreakpoint(message: unknown, ttl: CacheTtl): void {
 }
 
 export const INTERRUPTED_REPLY_CONTINUATION = "[La risposta precedente si e' interrotta. Continua da dove eri rimasto, senza ripetere cio' che hai gia' scritto.]";
+const EMPTY_ERROR_RESULT = "Errore senza dettagli.";
+const RESUMED_CONVERSATION = "[Conversazione ripresa da un punto intermedio.]";
+
+function startWithUserTurn(messages: unknown[]): unknown[] {
+  return (messages[0] as { role?: string } | undefined)?.role === "assistant"
+    ? [{ role: "user", content: [{ type: "text", text: RESUMED_CONVERSATION }] }, ...messages] : messages;
+}
+
 export function endWithUserTurn(messages: unknown[]): unknown[] {
   const last = messages[messages.length - 1] as { role?: string; content?: unknown } | undefined;
   if (last?.role === "assistant" && hasPendingServerTool(last.content)) return messages;
@@ -340,13 +387,14 @@ export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m", keepL
   const fork=forkRequestParts(req);
   if(fork){const prefix=claudePrompt(fork.prefix,ttl,false);return {system:prefix.system,messages:endWithUserTurn([...prefix.messages,...toAnthropicMessages(fork.suffix)])};}
   const inline = supportsConversationSystem(req.model);
-  const messages = endWithUserTurn(toAnthropicMessages(req, keepLatest));
+  const messages = endWithUserTurn(startWithUserTurn(toAnthropicMessages(req, keepLatest)));
   if (req.cacheBlocks) {
     const explicit=explicitModelBlocks(req)!;
     const project = (blocks: readonly import("../core/model-text-blocks.js").ModelTextBlock[]) => blocks.map(block => ({ type: "text", text: block.text, ...(block.cache ? { cache_control: cacheControl(ttl) } : {}) }));
     const last = messages[messages.length - 1] as { role?: string; content?: unknown[] } | undefined;
     if (!last || last.role !== "user") throw new Error("Blocchi cache senza prompt utente finale");
-    last.content = project(explicit.prompt);
+    const prompt = project(explicit.prompt.filter(block => block.text.trim()));
+    if (prompt.length) last.content = prompt;
     const system=project(explicit.system);
     if(req.turnContext){
       const context={type:'text',text:`[TALOS_LIVE_TURN_CONTEXT]\n${req.turnContext}\n[/TALOS_LIVE_TURN_CONTEXT]`};
@@ -366,8 +414,10 @@ export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m", keepL
 }
 
 import { anthropicEffort } from "./effort.js";
+import { thinkingBindingBeta, withHistoryBinding } from "./thinking-binding.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 import { ANTHROPIC_MODELS } from "./catalog.js";
+import { INTERRUPTED_TOOL_RESULT } from "../core/interrupted-tools.js";
 
 export const CONTEXT_1M_BETA = "context-1m-2025-08-07";
 
@@ -436,10 +486,11 @@ export class AnthropicProvider implements Provider {
       wants1m(req.model, process.env, req.contextWindow) && CONTEXT_1M_BETA,
       wantsFineToolStreaming(process.env) && FINE_TOOL_STREAMING_BETA,
       advisorBeta(req),
+      thinkingBindingBeta(req.model),
     );
     if (beta) headers["anthropic-beta"] = beta;
 
-    const json = JSON.stringify(body);
+    const json = JSON.stringify(withHistoryBinding(body, req.model));
     const res = await sendAnthropicJson(json, process.env, gzip => {
       const encoded = encodeRequestBody(json, gzip);
       req.onTransport?.({ phase: "request", bytes: encoded.sent, rawBytes: encoded.raw });

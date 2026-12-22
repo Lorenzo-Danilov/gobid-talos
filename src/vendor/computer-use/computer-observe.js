@@ -20,18 +20,40 @@ function cleanBounds(value) {
   return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
 }
 
+const SHELL_SURFACE_TITLES = Object.freeze({
+  Shell_TrayWnd: 'Barra delle applicazioni',
+  Shell_SecondaryTrayWnd: 'Barra delle applicazioni secondaria',
+  Progman: 'Desktop',
+  WorkerW: 'Desktop',
+  NotifyIconOverflowWindow: 'Icone nascoste dell area di notifica',
+  TopLevelWindowForOverflowXamlIsland: 'Icone nascoste dell area di notifica',
+  ControlCenterWindow: 'Impostazioni rapide',
+  'Windows.UI.Core.CoreWindow': 'Pannello di sistema',
+});
+
+function surfaceTitle(title, className) {
+  const named = String(title || '').trim();
+  if (named) return named;
+  const surface = String(className || '');
+  if (Object.hasOwn(SHELL_SURFACE_TITLES, surface)) return SHELL_SURFACE_TITLES[surface];
+  return surface;
+}
+
 function cleanWindow(value) {
   const bounds = cleanBounds(value && value.bounds);
   const windowId = String(value && value.windowId || '');
   if (!bounds || !/^\d+$/.test(windowId)) return null;
+  const className = String(value.className || '').slice(0, 120);
   return {
     windowId,
     processId: integer(value.processId, 0, 2147483647),
     process: String(value.process || '').slice(0, 120),
-    title: String(value.title || '').slice(0, 300),
+    title: surfaceTitle(value.title, className).slice(0, 300),
+    ...(className ? { className } : {}),
     bounds,
     visible: !(value && value.visible === false),
     minimized: !!(value && value.minimized === true),
+    ...(value.foreground === true ? { foreground: true } : {}),
   };
 }
 

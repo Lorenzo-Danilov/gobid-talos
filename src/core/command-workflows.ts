@@ -75,7 +75,8 @@ export interface CommandWorkflowRun {
 }
 
 export interface StepOutcome { readonly ok: boolean; readonly output: string; readonly exitCode?: number | null }
-export type StepRunner = (step: WorkflowStep, signal: AbortSignal, text: string) => Promise<StepOutcome>;
+/** `onOutput` receives what a step prints while it runs, so the run shows it live. */
+export type StepRunner = (step: WorkflowStep, signal: AbortSignal, text: string, onOutput?: (chunk: string) => void) => Promise<StepOutcome>;
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const BLOCKED_STEP_TOOLS = new Set(["workflow", "resolve", "execute"]);
@@ -84,6 +85,7 @@ export function toolStepText(tool: string, args: unknown): string {
   return `${tool} ${JSON.stringify(args ?? {})}`;
 }
 const OUTPUT_TAIL = 8000;
+const LIVE_OUTPUT_MS = 300;
 const LOG_LIMIT = 2_000_000;
 const SCOPE_OUTPUT_LIMIT = 64000;
 const RUNS_PER_WORKFLOW = 20;
@@ -405,8 +407,17 @@ export async function executeCommandWorkflow(workflow: CommandWorkflow, run: Com
     const started = Date.now();
     setStep(index, { ...base, command: step.tool !== undefined ? `${step.tool} ${resolved}` : resolved, state: "running", started_at: new Date(started).toISOString() });
     let outcome: StepOutcome;
-    try { outcome = await options.runStep(step, options.signal, resolved); }
+    // What the step prints goes into the running step at most every LIVE_OUTPUT_MS, as the terminal shows it.
+    let live = "", pushed = 0, timer: ReturnType<typeof setTimeout> | undefined;
+    const push = (): void => { timer = undefined; pushed = Date.now(); if (current.steps[index]?.state === "running") setStep(index, { ...current.steps[index]!, output: tail(live) }); };
+    const onOutput = (chunk: string): void => {
+      live += chunk;
+      if (live.length > 4 * OUTPUT_TAIL) live = live.slice(-2 * OUTPUT_TAIL);
+      timer ??= setTimeout(push, Math.max(0, LIVE_OUTPUT_MS - (Date.now() - pushed)));
+    };
+    try { outcome = await options.runStep(step, options.signal, resolved, onOutput); }
     catch (error) { outcome = { ok: false, output: (error as Error).message ?? String(error) }; }
+    finally { if (timer) clearTimeout(timer); }
     const stopped = options.signal.aborted, verdict = stopped ? { ok: false, reason: "fermato" } : judgeStep(step, outcome);
     if (!stopped && step.capture) vars = { ...vars, ...capture(outcome.output, step.capture) };
     const log = outcome.output.length > OUTPUT_TAIL ? options.store.writeLog(current.id, index, outcome.output) : undefined;

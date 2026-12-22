@@ -1,51 +1,138 @@
+import { homedir } from "node:os";
 import type { Harness } from "../core/bootstrap.js";
+import type { TalosPermMode } from "../core/config.js";
+import { saveGlobalSettings } from "../core/settings.js";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
-import { selectOption, type SelectOption } from "./selector.js";
-import { completeSetup } from "./setup-state.js";
 import { tr } from "./i18n.js";
-import { permModeLabel } from "./perm-mode.js";
-import { saveGlobalSettings } from "../core/settings.js";
-import { scenePanel } from "./scene-panel.js";
+import { selectOption } from "./selector.js";
+import { commandAvailable, findLocalModels, modelReady, setupAccess, type LocalModels, type SetupAccessId } from "./setup-access.js";
+import { SetupScreen, type SetupChoice, type SetupLine, type SetupView } from "./setup-screen.js";
+import { completeSetup } from "./setup-state.js";
+import { modelStep, permissionStep, projectFacts, readyStep, setupStarters, themeStep, type SetupStepId } from "./setup-steps.js";
+import type { ThemePickerEntry } from "./theme-picker-screen.js";
+import type { ThemeSpec } from "./theme.js";
 
-export async function showSetupMenu(opts: { harness: Harness; ctl: InputControl; theme(): TuiTheme; terminalColumns(): number;
-  signal: AbortSignal; themeName(): string; connect(): Promise<void>; chooseModel(): Promise<void>; chooseTheme(): Promise<boolean>;
-}): Promise<boolean> {
-  const scene = scenePanel(opts.ctl, { columns: opts.terminalColumns, theme: opts.theme, name: opts.themeName });
-  const common = () => ({ ...scene, theme: opts.theme(), signal: opts.signal,
-    commandList: true, fullHeight: true, wide: true, striped: true, accentRows: true });
-  const message = async (detail: string) => { await selectOption({ ...common(), title: "/setup", messageView: true, initialDetails: true,
-    options: [{ label: "", detail, value: "back" }] }); };
-  const { harness } = opts;
-  let current = "theme", themeChosen = false;
-  while (!opts.signal.aborted) {
-    const ready = Boolean(harness.providers.resolve(harness.config.model));
-    const selected: SelectOption<string> | null = await selectOption<string>({ ...common(), currentKey: current, title: tr("Benvenuto in GobidGroup Talos", "Welcome to GobidGroup Talos"),
-      hint: tr("Configura il tuo ambiente · puoi riaprire questa guida con /setup", "Set up your environment · reopen this guide with /setup"),
-      options: [
-        { label: tr("1 · Scegli il tema", "1 · Choose your theme"), detail: opts.themeName(), value: "theme" },
-        { label: tr("2 · Collega provider", "2 · Connect provider"), detail: tr("Account, API key o endpoint aziendale", "Account, API key or company endpoint"), value: "provider" },
-        { label: tr("3 · Scegli modello", "3 · Choose model"), detail: ready ? `${harness.config.model} · ${harness.config.effort || "default"}` : tr("Scegli un modello prima di iniziare", "Choose a model before starting"), value: "model" },
-        { label: tr("4 · Progetto e permessi", "4 · Project and permissions"), detail: `${harness.config.cwd} · ${permModeLabel(harness.config.permMode)}`, value: "project" },
-        { label: tr("Inizia a lavorare", "Start working"), detail: ready ? tr("Salva la configurazione iniziale", "Save initial setup") : tr("Serve un provider configurato e un modello selezionato", "A configured provider and selected model are required"), value: "done" },
-        { label: tr("Configura più tardi", "Set up later"), detail: "/setup", value: "later" },
-      ] });
-    if (!selected || selected.value === "later") return false;
-    if (selected.value === "provider") { await opts.connect(); current = "model"; }
-    if (selected.value === "model") { await opts.chooseModel(); current = harness.providers.resolve(harness.config.model) ? "project" : "model"; }
-    if (selected.value === "theme") { themeChosen = await opts.chooseTheme() || themeChosen; current = themeChosen ? "provider" : "theme"; }
-    if (selected.value === "project") { await message(tr(
-      "Talos lavora nella cartella mostrata e segue AGENTS.md, CLAUDE.md e le istruzioni di progetto disponibili. Prima di modificare il codice legge i file vicini e ne rispetta stile, nomi e componenti. I comandi e le modifiche seguono i permessi correnti, regolabili da /config.",
-      "Talos works in the displayed folder and follows available AGENTS.md, CLAUDE.md and project instructions. Before editing code it reads nearby files and follows their style, names and components. Commands and edits follow current permissions, adjustable in /config.")); current = "done"; }
-    if (selected.value === "done") {
-      if (!themeChosen) { themeChosen = await opts.chooseTheme(); current = themeChosen ? "done" : "theme"; continue; }
-      if (!ready) { await opts.chooseModel(); current = harness.providers.resolve(harness.config.model) ? "done" : "model"; continue; }
-      if (!saveGlobalSettings(harness.env, { model: harness.config.model, effort: harness.config.effort }) || !completeSetup(harness.env, harness.config.model)) {
-        await message(tr("Non riesco a salvare il completamento del setup. Le scelte già salvate restano valide; puoi riprovare o uscire.", "Could not save setup completion. Previously saved choices remain valid; retry or exit."));
-        continue;
+export interface SetupMenuOptions {
+  readonly harness: Harness;
+  readonly ctl: InputControl;
+  readonly signal: AbortSignal;
+  readonly themes: { entries(): readonly ThemePickerEntry[]; current(): string; spec(): ThemeSpec; apply(name: string): boolean };
+  theme(): TuiTheme;
+  terminalColumns(): number;
+  connect(id: Exclude<SetupAccessId, "local">): Promise<void>;
+  chooseModel(): Promise<void>;
+  chooseTheme(): Promise<boolean>;
+  readonly commandAvailable?: (name: string) => boolean;
+}
+
+export interface SetupResult {
+  readonly completed: boolean;
+  readonly prompt?: string;
+}
+
+const settled = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
+async function ask(opts: SetupMenuOptions, view: SetupView, focus: string | undefined): Promise<SetupChoice> {
+  const { ctl, signal } = opts;
+  await settled();
+  if (signal.aborted) return { kind: "close" };
+  if (ctl.showScreen && ctl.dismissScreen) return new Promise(resolve => {
+    const abort = (): void => ctl.dismissScreen!(screen);
+    const screen: SetupScreen = new SetupScreen({ view: () => view, ...(focus ? { focus } : {}), close: () => ctl.dismissScreen!(screen),
+      done: choice => { signal.removeEventListener("abort", abort); resolve(choice); } });
+    signal.addEventListener("abort", abort, { once: true });
+    ctl.showScreen!(screen);
+  });
+  const picked = await selectOption<string>({ ctl, signal, theme: opts.theme(), terminalColumns: opts.terminalColumns, commandList: true, fullHeight: true, wide: true,
+    title: view.title, hint: view.notice?.text ?? view.text[0]?.text ?? "", ...(focus ? { currentKey: focus } : {}),
+    options: view.options.map(option => ({ key: option.key, label: option.label, detail: [option.badge?.text, option.detail].filter(Boolean).join(" · "), value: option.key })) });
+  return picked ? { kind: "choose", key: picked.value } : { kind: view.canGoBack ? "back" : "close" };
+}
+
+function displayFolder(cwd: string): string {
+  const home = homedir();
+  return cwd === home || cwd.startsWith(home + "/") ? "~" + cwd.slice(home.length) : cwd;
+}
+
+export async function showSetupMenu(opts: SetupMenuOptions): Promise<SetupResult> {
+  const { harness, signal, themes } = opts;
+  const available = opts.commandAvailable ?? ((name: string) => commandAvailable(name, harness.env));
+  const probe = (): Promise<LocalModels> => findLocalModels(harness.providers, signal);
+  let localPending = probe(), step: SetupStepId = "theme", focus: string | undefined = themes.current();
+  let expanded = false, saved = false, notice: SetupLine | undefined;
+
+  const go = (next: SetupStepId, key?: string): void => { step = next; focus = key; notice = undefined; expanded = false; };
+  const ready = (local: LocalModels): boolean => modelReady(harness.config.model, harness.env, harness.providers, local);
+  const access = (local: LocalModels) => setupAccess(harness.env, harness.providers, local, available);
+
+  const openAccess = async (id: SetupAccessId): Promise<void> => {
+    const local = await localPending, item = access(local).find(entry => entry.id === id);
+    if (!item) return;
+    focus = "access:" + id;
+    if (item.install) {
+      notice = { tone: "warning", text: tr("Per accedere serve il programma ufficiale. In un altro terminale esegui:\n{command}\nPoi premi di nuovo Invio.",
+        "Signing in needs the official program. In another terminal run:\n{command}\nThen press Enter again.", { command: item.install }) };
+      return;
+    }
+    if (id === "local") {
+      localPending = probe();
+      if ((await localPending).size) await opts.chooseModel();
+      else notice = { tone: "warning", text: tr("Non trovo Ollama né LM Studio con un modello installato. Avviane uno, poi premi di nuovo Invio.",
+        "I can't find Ollama or LM Studio with an installed model. Start one of them, then press Enter again.") };
+    } else if (item.connected) await opts.chooseModel();
+    else {
+      await opts.connect(id);
+      if (signal.aborted) return;
+      if (!access(local).find(entry => entry.id === id)?.connected && !ready(local)) notice = { tone: "warning",
+        text: tr("{name}: collegamento non completato. Riprova o scegli un altro accesso.", "{name}: connection not completed. Try again or pick another option.", { name: item.label }) };
+    }
+    if (ready(await localPending)) { focus = "continue"; expanded = false; }
+  };
+
+  while (!signal.aborted) {
+    if (step === "theme") {
+      const choice = await ask(opts, themeStep({ spec: themes.spec(), entries: themes.entries(), current: themes.current() }), focus);
+      if (choice.kind !== "choose") return { completed: saved };
+      if (choice.key === "more" ? await opts.chooseTheme() : themes.apply(choice.key)) go("model");
+      else focus = choice.key;
+    } else if (step === "model") {
+      const local = await localPending, isReady = ready(local);
+      const choice = await ask(opts, modelStep({ spec: themes.spec(), model: harness.config.model, ready: isReady, expanded, access: access(local), ...(notice ? { notice } : {}) }), focus);
+      notice = undefined;
+      if (choice.kind === "close") return { completed: saved };
+      if (choice.kind === "back") go("theme", themes.current());
+      else if (choice.key === "continue" || choice.key === "skip") go("permissions", harness.config.permMode);
+      else if (choice.key === "more") { expanded = true; focus = "access:claude-code"; }
+      else if (choice.key === "change") { await opts.chooseModel(); focus = "continue"; }
+      else await openAccess(choice.key.slice("access:".length) as SetupAccessId);
+    } else if (step === "permissions") {
+      const choice = await ask(opts, permissionStep({ spec: themes.spec(), cwd: displayFolder(harness.config.cwd), mode: harness.config.permMode }), focus);
+      if (choice.kind === "close") return { completed: saved };
+      if (choice.kind === "back") { go("model"); continue; }
+      const permMode = choice.key as TalosPermMode;
+      if (permMode !== harness.config.permMode) {
+        harness.config = { ...harness.config, permMode };
+        saveGlobalSettings(harness.env, { permMode });
       }
-      return true;
+      go("ready");
+    } else {
+      const isReady = ready(await localPending), project = projectFacts(harness.config.cwd);
+      if (isReady) {
+        saved = saveGlobalSettings(harness.env, { model: harness.config.model, effort: harness.config.effort }) && completeSetup(harness.env, harness.config.model);
+        if (!saved) notice = { tone: "warning", text: tr("Non riesco a salvare queste scelte: valgono per adesso, ma la guida tornerà al prossimo avvio.",
+          "I can't save these choices: they apply now, but this guide will return at the next start.") };
+      }
+      const themeEntry = themes.entries().find(entry => entry.key === themes.current());
+      const modeOption = permissionStep({ spec: themes.spec(), cwd: "", mode: harness.config.permMode }).options.find(option => option.key === harness.config.permMode);
+      const choice = await ask(opts, readyStep({ spec: themes.spec(), theme: themeEntry?.label ?? themes.current(), model: harness.config.model, ready: isReady,
+        mode: modeOption?.label ?? "", project, ...(notice ? { notice } : {}) }), focus);
+      if (choice.kind === "close") return { completed: saved };
+      if (choice.kind === "back") { go("permissions", harness.config.permMode); continue; }
+      if (choice.key === "model") { go("model"); continue; }
+      const starter = setupStarters(project).find(item => "start:" + item.key === choice.key);
+      return { completed: saved, ...(starter ? { prompt: starter.prompt } : {}) };
     }
   }
-  return false;
+  return { completed: saved };
 }

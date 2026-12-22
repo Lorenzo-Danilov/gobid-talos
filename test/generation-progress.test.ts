@@ -82,7 +82,7 @@ test('a nested argument named name does not replace the tool being prepared',()=
  assert.ok(progress);assert.match(progress.activity!,/memoria|memory/);assert.doesNotMatch(progress.activity!,/private-slug/);
 });
 
-test('compact status keeps tokens and Esc readable without leaking truncated ANSI or hyperlink controls',()=>{
+test('compact status keeps tokens readable without leaking truncated ANSI or hyperlink controls',()=>{
  const input=new BottomInput({promptText:()=>'>',footerLines:()=>[],completion:()=>null,hint:()=>'',onSubmit:async()=>{},onQuit(){}});
  const probe=input as unknown as {statusLine():string;displayCols():number;frame:number;startedAt:number};
  probe.startedAt=Date.now()-273000;
@@ -92,7 +92,7 @@ test('compact status keeps tokens and Esc readable without leaking truncated ANS
   const row=plainText(probe.statusLine());assert.ok(terminalWidth(row)<=width-1,`${width}: ${row}`);
   assert.doesNotMatch(row,/\[0m|\]8;;|\x1b|undefined/);
   if(width<100){assert.match(row,/~19\.5k/);assert.doesNotMatch(row,/19,487|token output/);}
-  if(width>=26&&width<100)assert.match(row,/Esc$/);
+  if(width>=100)assert.match(row,/esc (?:per interrompere|to interrupt)/);
  }
  input.setGenerationProgress(null);input.setStatus('Attesa token');
 

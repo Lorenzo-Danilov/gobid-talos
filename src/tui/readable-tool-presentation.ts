@@ -3,6 +3,8 @@ import { tr } from "./i18n.js";
 import { oneLine } from "./terminal-text.js";
 import { workflowToolArg, workflowToolSummary } from "./workflow-tool-presentation.js";
 import { joinDotted } from "../core/text.js";
+import { processCallTitle } from "./process-title.js";
+import { computerArg, computerLabel, computerSummary, isComputerTool } from "./computer-presentation.js";
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -54,23 +56,22 @@ function planSummary(value: Input | null): string | null {
 
 function shellState(status: string): string {
   switch (status) {
-    case "done": return tr("conclusa", "finished");
-    case "failed": return tr("fallita", "failed");
-    case "killed": return tr("interrotta", "stopped");
+    case "done": return tr("concluso", "finished");
+    case "failed": return tr("fallito", "failed");
+    case "killed": return tr("interrotto", "stopped");
     default: return clipReadable(status, 16);
   }
 }
 
 function stopSummary(output: string): string | null {
-  const stopped = /^terminato (\S+)$/.exec(output);
-  if (stopped) return tr("Shell {id} interrotta", "Shell {id} stopped", { id: clipReadable(stopped[1], 24) });
-  const already = /^(\S+) is already (\w+)\.$/.exec(output);
+  if (/^terminato \S+$/.test(output)) return tr("Comando interrotto", "Command stopped");
+  const already = /^\S+ is already (\w+)\.$/.exec(output);
   if (!already) return null;
-  const status = shellState(already[2]!);
-  return tr("Shell {id} gia' {status}, nulla da fare", "Shell {id} already {status}, nothing to do", { id: clipReadable(already[1], 24), status });
+  return tr("Comando gia' {status}, nulla da fare", "Command already {status}, nothing to do", { status: shellState(already[1]!) });
 }
 
 export function readableToolLabel(name: string): string | null {
+  if (isComputerTool(name)) return computerLabel(name);
   switch (name) {
     case "browser_open": return "Browser";
     case "browser_read": return tr("Leggi pagina", "Read page");
@@ -84,7 +85,8 @@ export function readableToolLabel(name: string): string | null {
   }
 }
 
-export function readableToolArg(call: Pick<ToolCallPart, "name" | "input">): string | null {
+export function readableToolArg(call: Pick<ToolCallPart, "name" | "input"> & { readonly id?: string }): string | null {
+  if (isComputerTool(call.name)) return computerArg(call);
   const input = call.input;
   const page = clipReadable(input["pageId"], 24);
   switch (call.name) {
@@ -99,7 +101,8 @@ export function readableToolArg(call: Pick<ToolCallPart, "name" | "input">): str
       const width = input["width"], height = input["height"];
       return joinDotted([page, typeof width === "number" && typeof height === "number" ? `${width}×${height}` : ""]);
     }
-    case "process_stop": return clipReadable(input["id"], 24);
+    case "process_stop": case "bash_output": return clipReadable(processCallTitle(call), 70);
+    case "process_monitor": return input["id"] ? clipReadable(processCallTitle(call), 70) : tr("tutti i comandi", "all commands");
     case "workflow": return workflowToolArg(input);
     case "gobidgroup_status": {
       const group = clipReadable(input["group"] ?? input["castle"], 40), task = clipReadable(input["task"], 12);
@@ -127,9 +130,14 @@ function innerCall(call: Pick<ToolCallPart, "name" | "input">): Pick<ToolCallPar
   return { name: call.input["tool"], input: args && typeof args === "object" && !Array.isArray(args) ? args as Input : {} };
 }
 
+export function readableFailure(wrapped: Pick<ToolCallPart, "name" | "input"> | undefined, output: string): string | null {
+  return computerSummary(wrapped && innerCall(wrapped), output, true);
+}
+
 export function readableToolSummary(wrapped: Pick<ToolCallPart, "name" | "input"> | undefined, output: string): string | null {
   const call = wrapped && innerCall(wrapped);
   if (call?.name === "workflow") return workflowToolSummary(call.input, output);
+  if (call && isComputerTool(call.name)) return computerSummary(call, output);
   if (call?.name === "memory_save") {
     const saved = /^memoria (creata|aggiornata): (.+)$/m.exec(output);
     if (saved) return (saved[1] === "creata" ? tr("creata", "created") : tr("aggiornata", "updated")) + " · " + saved[2]!.trim().replace(/^.*[\\/]/, "");

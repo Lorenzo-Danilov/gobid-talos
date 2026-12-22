@@ -31,6 +31,7 @@ import { HookRuntime } from "../hooks/runtime.js";
 import { SessionStartEffects } from "../hooks/session-start.js";
 import { registerHookTools } from "../tools/hook-tools.js";
 import { registerMcpTools } from "../tools/mcp-tools.js";
+import { registerMcpEventsTool } from "../tools/mcp-events-tool.js";
 import { registerSkillManagementTools } from "../tools/skill-management-tools.js";
 import { authoringSystemBlock } from "../tools/family-guides.js";
 import { PluginRuntime } from "../plugins/runtime.js";
@@ -214,9 +215,10 @@ export async function bootstrap(opts: {
     const dir = sessionTempDir(env, config.sessionDir, session.id);
     return dir ? { scratchpad_dir: pathJoin(dir, "scratchpad") } : {};
   };
-  const plugins = new PluginRuntime(host, tools, env, config.cwd, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookScratchpad() }), hookEvaluator, onSessionStart);
+  const hookModel = (): { model: string; context_window: { context_window_size: number } } => ({ model: config.model, context_window: { context_window_size: contextWindowFor(config.model, config.contextWindow) } });
+  const plugins = new PluginRuntime(host, tools, env, config.cwd, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookModel(), ...hookScratchpad() }), hookEvaluator, onSessionStart);
   if (fsRoots.length) await plugins.mcp.setRoots(fsRoots);
-  const hooks = new HookRuntime(host, env, config.cwd, projectTrusted, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookScratchpad() }), hookEvaluator, onSessionStart);
+  const hooks = new HookRuntime(host, env, config.cwd, projectTrusted, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookModel(), ...hookScratchpad() }), hookEvaluator, onSessionStart);
   await host.loadDir(false, projectTrusted);
   for (const ext of packages.extensions) {
     try {
@@ -272,6 +274,7 @@ export async function bootstrap(opts: {
   registerPluginTools(tools, env, { runtime: plugins, refreshSkills });
   tools.register(monitorTool, true);
   registerMcpTools(tools, env, mcp, plugins.mcp);
+  registerMcpEventsTool(tools, [mcp, plugins.mcp]);
   registerModServices(tools, () => providers, () => config);
   registerWebSearch(tools, () => providers, () => config);
   registerAutomationTools(tools, env);

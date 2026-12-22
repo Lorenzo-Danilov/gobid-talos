@@ -40,7 +40,7 @@ export function renderCompactPanel<T>(opts: SelectorRenderOptions<T>, width: num
     for (const [offset, option] of visible.entries()) {
       const active = start + offset === index, current = isCurrent(option, opts.current, opts.currentKey);
       const fill = active ? p.focus : p.base;
-      const label = clipSpans([{ text: oneLine(option.label), fg: toneColor(option.tone, p) ?? (opts.accentRows ? p.accent : p.text), bold: active }], labelWidth);
+      const label = clipSpans([{ text: oneLine(option.label), fg: toneColor(option.tone, p) ?? (opts.accentRows && (active || !p.neutral) ? p.accent : p.text), bold: active }], labelWidth);
       const prefix: Span[] = [{ text: active ? "›" : " ", fg: p.accent, bold: true }, { text: current ? "●" : " ", fg: p.accent }, { text: " " },
         ...label, { text: " ".repeat(Math.max(0, labelWidth - spanWidth(label))) + "  " }];
       const values = opts.rowControls?.values(option) ?? [];

@@ -146,7 +146,7 @@ test("catalog survives restart and limits and effort reach the actual adapters w
     assert.equal(plan.ledger.window, 999000);
     assert.equal(plan.ledger.compactAt, 900000);
     assert.equal(plan.fits, false, "free combined context does not bypass the provider input ceiling");
-    assert.deepEqual(anthropicEffort("xhigh", "claude-fable-5-1"), { output_config: { effort: "xhigh" }, thinking: { type: "adaptive" } });
+    assert.deepEqual(anthropicEffort("xhigh", "claude-fable-5-1"), { output_config: { effort: "xhigh" }, thinking: { type: "adaptive", display: "summarized" } });
     assert.equal(anthropicEffort("medium", "claude-fable-5-1"), null);
     assert.equal(anthropicEffort("high", "no-reasoning"), null);
     assert.equal(responsesReasoningEffort("gpt-fixture", "max", process.env), "max");

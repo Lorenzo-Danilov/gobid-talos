@@ -28,6 +28,7 @@ import {
 import type { BudgetPolicy } from "./budget-allocator.js";
 import type { ScoreWeights, TierThresholds } from "./context-scorer.js";
 import { tokenize } from "./lexical-search.js";
+import { focusTerms } from "./focus-terms.js";
 import { withLockSync } from "./file-lock.js";
 import { collapseSpaces, quoteSafe } from "../core/text.js";
 
@@ -228,8 +229,8 @@ export function buildContextFabric(input: ContextFabricInput): ContextFabricResu
     userText: rawUserText,
     mode,
   });
-  const focusTerms = leases.slice(0, MAX_FOCUS_TERMS).map((lease) => lease.term);
-  const retrievalQuery = buildRetrievalQuery(rawUserText, mission, focusTerms);
+  const activeTerms = leases.slice(0, MAX_FOCUS_TERMS).map((lease) => lease.term);
+  const retrievalQuery = buildRetrievalQuery(rawUserText, mission, activeTerms);
   const receipt: ContextReceipt = {
     generatedAt: now,
     epoch,
@@ -239,7 +240,7 @@ export function buildContextFabric(input: ContextFabricInput): ContextFabricResu
     memoryScopeId: input.memoryScopeId,
     mission,
     retrievalQuery,
-    focusTerms,
+    focusTerms: activeTerms,
     contextBudget: mode.context.totalTokens,
     proofChains: mode.context.proofChains,
     inherited,
@@ -489,10 +490,10 @@ function reconcileLeases(input: {
     if (input.startsNewEpoch) return false;
     return lease.expiresAfterTurn === null || lease.expiresAfterTurn >= input.turn;
   });
-  const mission = meaningfulTerms(input.mission).map((term) => makeLease(
+  const mission = focusTerms(meaningfulTerms(input.mission)).map((term) => makeLease(
     input.epoch, term, "mission", 80, input.turn, null,
   ));
-  const turn = meaningfulTerms(input.userText).map((term) => makeLease(
+  const turn = focusTerms(meaningfulTerms(input.userText)).map((term) => makeLease(
     input.epoch, term, "turn", 60, input.turn, input.turn + 2,
   ));
   const mode = input.mode.context.focusTerms.flatMap((value) => meaningfulTerms(value)).map((term) => makeLease(
@@ -509,7 +510,7 @@ function dedupeAndSortLeases(leases: readonly ContextLease[]): readonly ContextL
       lease.weight === current.weight && (lease.expiresAfterTurn ?? Number.MAX_SAFE_INTEGER) > (current.expiresAfterTurn ?? Number.MAX_SAFE_INTEGER)
     )) byTerm.set(lease.term, lease);
   }
-  return [...byTerm.values()].sort((a, b) => b.weight - a.weight || a.term.localeCompare(b.term));
+  return [...byTerm.values()].sort((a, b) => b.weight - a.weight);
 }
 
 function makeLease(

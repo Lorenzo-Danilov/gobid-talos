@@ -16,6 +16,8 @@ export function promptAttachmentRows(entries: readonly ScrollbackLine[]): number
 const toggleRow = (id: number, label: string): ScrollbackLine =>
   ({ id: -300000 - id, text: "   \x1b]8;;" + PROMPT_TOGGLE_HREF + id + "\x1b\\ " + label + " \x1b]8;;\x1b\\" });
 
+const isPromptStart = (text: string): boolean => text.includes("›") && text.includes("\x1b[48;") && /^ (?:▌ )?› /.test(plainText(text));
+
 export class PromptViewport {
   private previous?: readonly ScrollbackLine[];
   private range?: { start: number; end: number };
@@ -25,13 +27,20 @@ export class PromptViewport {
     this.previous = entries; this.range = undefined;
     for (let index = entries.length - 1; index >= 0; index--) {
       const text = entries[index]!.text;
-      if (!text.includes("›") || !text.includes("\x1b[48;") || !/^ (?:▌ )?› /.test(plainText(text))) continue;
+      if (!isPromptStart(text)) continue;
       let start = index, end = index + 1;
       while (start > 0 && /^ ▌ /.test(plainText(entries[start - 1]!.text))) start--;
       while (end < entries.length && entries[end]!.text.includes("\x1b[48;")
         && /^(?:   | ▌ )/.test(plainText(entries[end]!.text)) && !PROMPT_ATTACHMENT_ROW.test(plainText(entries[end]!.text))) end++;
       this.range = { start, end }; break;
     }
+  }
+
+  neighbour(direction: -1 | 1, offset: number, maxOffset: number): { readonly entry: ScrollbackLine; readonly offset: number } | undefined {
+    const top = maxOffset - offset;
+    const starts = (this.previous ?? []).flatMap((entry, index) => isPromptStart(entry.text) ? [index] : []);
+    const target = direction < 0 ? starts.findLast(index => index < top) : starts.find(index => index > top);
+    return target === undefined ? undefined : { entry: this.previous![target]!, offset: Math.max(0, maxOffset - target) };
   }
 
   view(entries: readonly ScrollbackLine[], height: number, requestedOffset: number, anchor?: ScrollbackLine, expanded = false) {

@@ -1,3 +1,4 @@
+import { filesOf } from "./room-graph.js";
 import {
   candidateFromEvent,
   withoutCodeIndexNoise,
@@ -96,6 +97,7 @@ export function candidateFromRoom(r: RoomRecord, scopeId: string): ContextCandid
     summary: r.title,
     body: r.body,
     terms: r.terms,
+    links: filesOf(r),
     createdAt: r.createdAt,
     trust: r.level > 0 ? "high" : "medium",
     dependency: r.level > 0,
@@ -121,6 +123,7 @@ export function candidatesFromCastle(castle: CastlePlan, scopeId: string): reado
       summary: `[${t.status}] ${t.title}`,
       body: [t.title, ...(t.evidence ?? [])].join(" | "),
       terms: tokensOf(`${castle.title} ${t.title} ${t.status} ${(t.evidence ?? []).join(" ")}`),
+      links: [castle.slug],
       trust: "high",
       dependency: t.status !== "completed",
       scopeId,

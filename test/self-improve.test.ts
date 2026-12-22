@@ -11,6 +11,7 @@ import {
   normalizeProposal,
   parseProposals,
   parseReport,
+  runSelfImprove,
   buildSelfImproveSteer,
   selfImproveSummary,
   formatSelfImproveReport,
@@ -131,11 +132,37 @@ test("parseReport: alignment + proposte ordinate e gating", () => {
   assert.equal(r.fallback, false);
 });
 
-test("parseReport: JSON rotto -> fallback non bloccante", () => {
-  const r = parseReport("garbage");
-  assert.equal(r.fallback, true);
-  assert.equal(r.atVision, true);
-  assert.equal(r.proposals.length, 0);
+test("parseReport: una risposta illeggibile o senza valutazione non passa mai per allineata", () => {
+  for (const text of ["garbage", "{rotto}", "{}", '{"error":"overloaded"}', '{"alignment":null,"proposals":[]}']) {
+    const r = parseReport(text);
+    assert.equal(r.fallback, true, text);
+    assert.equal(r.atVision, false, text);
+    assert.equal(r.proposals.length, 0, text);
+    assert.match(formatSelfImproveReport(r), /non verificato/, text);
+    assert.doesNotMatch(selfImproveSummary(r), /\d+\/100/, text);
+  }
+  assert.equal(parseReport('{"alignment":0,"proposals":[]}').fallback, false);
+});
+
+test("runSelfImprove: errore, rifiuto, troncamento ed eccezione del provider restano non verificati con il motivo", async () => {
+  const run = (complete: () => Promise<unknown>) => runSelfImprove({
+    harness: { config: { model: "fixture/m", maxTokens: 100 }, session: { id: "s" },
+      providers: { resolve: () => ({ modelId: "m", provider: { complete } }) } } as never,
+    vision: "Una Vision", evidence: "lavoro", signal: new AbortController().signal,
+  });
+  const turn = (extra: object) => async () => ({ text: '{"alignment":99,"proposals":[]}', toolCalls: [], stopReason: "end", ...extra });
+  assert.equal((await run(turn({}))).alignment, 99);
+  for (const [complete, reason] of [
+    [turn({ stopReason: "error", text: "HTTP 529 overloaded" }), /529/],
+    [turn({ refusal: { category: "x" } }), /rifiutato/],
+    [turn({ stopReason: "max_tokens" }), /troncata/],
+    [async () => { throw new Error("rete assente"); }, /rete assente/],
+  ] as const) {
+    const report = await run(complete);
+    assert.equal(report.fallback, true);
+    assert.equal(report.atVision, false);
+    assert.match(report.reason ?? "", reason);
+  }
 });
 
 

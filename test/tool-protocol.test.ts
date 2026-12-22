@@ -368,3 +368,16 @@ test("execute rejects misplaced file arguments before invoking mutation hooks",a
  const valid=await f.operation('write_file',{path:join(f.cwd,'file.txt'),content:'hello'});
  assert.equal(valid.isError,false,valid.output);assert.equal(readFileSync(join(f.cwd,'file.txt'),'utf8'),'hello');
 });
+
+test("execute runs computer_batch with plain steps and keeps native calls for reactive streams", async () => {
+  const f = fixture();
+  f.tools.register(fake("computer_batch", { handler: async () => "batch ok" }));
+  f.tools.register(fake("computer_control"));
+  const plain = await f.operation("computer_batch", { steps: [{ action: "wait", delay_ms: 10 }] });
+  assert.notEqual(plain.isError, true);
+  assert.match(plain.output, /batch ok/);
+  const reactive = await f.operation("computer_batch", { reactive_stream: "ACTION 1 ttl=250\n0 0 0 ; _ ;\nEND" });
+  assert.match(reactive.output, /native_required: call computer_batch directly/);
+  const control = await f.operation("computer_control", {});
+  assert.match(control.output, /native_required: call computer_control directly/);
+});

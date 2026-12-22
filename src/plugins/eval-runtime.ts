@@ -3,7 +3,9 @@ import { prepareEvalContext } from "./eval-context.js";
 import { loadEvalMocks } from "./eval-mocks.js";
 import { dirname } from "node:path";
 import { evalRegex } from "./eval-regex.js";
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isInside } from "../core/path-inside.js";
+import { canonicalWriteTarget } from "../core/workspace-write-consent.js";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -52,7 +54,12 @@ export async function executePluginEval(pluginDirectory: string, test: EvalCase,
   try { prepared = await prepareEvalContext(test, root, workspace, turnSignal, options.scaffold === true); }
   catch (error) { return { last_message: "", trace: "", tools: [], files: [], mock_calls: [], workspace, error: String(error) }; }
   for (const message of prepared.history) session.append(message);
-  for (const tool of builtinTools) if (allowed.includes(tool.name) || ["skill_load", "skill_search"].includes(tool.name) && allowed.includes("skill_invoke")) registry.register({ ...tool, handler: (input, ctx) => tool.handler(input, { ...ctx, isolatedEnvironment: true, readOnlyFsRoots: prepared.roots, ...(readOnly.has(tool.name) ? { fsRoots: prepared.roots } : { fsRoots: [] }) }) });
+  for (const tool of builtinTools) if (allowed.includes(tool.name) || ["skill_load", "skill_search"].includes(tool.name) && allowed.includes("skill_invoke")) registry.register({ ...tool, handler: (input, ctx) => tool.handler(input, { ...ctx, isolatedEnvironment: true, readOnlyFsRoots: prepared.roots,
+    ensureFsAccess: async (path, mode, accessSignal, revalidate, outsideRoots) => {
+      if (mode === "read" && prepared.roots.some(root => isInside(realpathSync(root), existsSync(path) ? realpathSync(path) : path))) return;
+      if (mode === "write" && !isInside(realpathSync(workspace), canonicalWriteTarget(path))) throw new Error("Le cartelle di prova sono in sola lettura: " + path);
+      await ctx.ensureFsAccess?.(path, mode, accessSignal, revalidate, outsideRoots);
+    }, fsRoots: readOnly.has(tool.name) ? prepared.roots : [], currentFsRoots: () => readOnly.has(tool.name) ? prepared.roots : [] }) });
   const calls: { name: string; input: Record<string, unknown> }[] = [], mockCalls: unknown[] = [];
   const skills = active.flatMap(plugin => plugin.skills.flatMap(file => discoverSkills(workspace, { disabled: true, extraPaths: [file] })).map(skill => ({ ...skill, name: `${plugin.name}:${skill.name}` })));
   if (allowed.includes("skill_invoke")) registerSkillManagementTools(registry, env, () => skills, () => {});

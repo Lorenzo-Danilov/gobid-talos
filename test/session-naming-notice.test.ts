@@ -9,7 +9,7 @@ test("session naming animates, reveals the title, then disappears", () => {
   const start = Date.now();
   try {
     notice.show("Repair Git icons");
-    assert.equal(plainText(notice.line()), "Renaming");
+    assert.equal(plainText(notice.line()), "Do un titolo alla chat");
     assert.equal(notice.lines().length, 1);
     assert.doesNotMatch(plainText(notice.line()), /[\u25cf\u00b7◆■]/);
     assert.notEqual(notice.line(start + 200), notice.line(start + 400));
@@ -34,7 +34,7 @@ test("naming stays animated until the model completes, then reveals its title", 
   const notice = new SessionNamingNotice(() => {});
   try {
     notice.start();
-    assert.equal(plainText(notice.line(Date.now() + 15000)), "Renaming");
+    assert.equal(plainText(notice.line(Date.now() + 15000)), "Do un titolo alla chat");
     notice.finish("Model chosen title");
     assert.equal(notice.line(), "Model chosen title");
     assert.equal(notice.line(Date.now() + 6000), "");

@@ -53,6 +53,24 @@ export function applySgr(style, codes) {
   return next;
 }
 
+const FLAGS = [["bold", 1], ["dim", 2], ["italic", 3], ["underline", 4], ["reverse", 7], ["strike", 9]];
+const channels = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(";");
+
+function styleCodes(style) {
+  const codes = [...FLAGS.flatMap(([name, code]) => style[name] ? [code] : []),
+    ...(style.fg ? ["38;2;" + channels(style.fg)] : []), ...(style.bg ? ["48;2;" + channels(style.bg)] : [])];
+  return codes.length ? `\x1b[${codes.join(";")}m` : "";
+}
+
+export function standaloneRows(rows) {
+  let style = {};
+  return rows.map(row => {
+    const lead = styleCodes(style);
+    for (const [, codes] of row.matchAll(/\x1b\[([0-9;:]*)m/g)) style = applySgr(style, codes);
+    return lead + row;
+  });
+}
+
 export function parseRow(line, cols) {
   const cells = [];
   let style = {};
@@ -83,7 +101,7 @@ function faces(style) {
   return { fg, bg };
 }
 
-const BLOCKS = { "█": [0, 1], "▀": [0, .5], "▄": [.5, 1], "▌": null, "▐": null };
+const BLOCKS = { "█": [0, 1], "▀": [0, .5], "▄": [.5, 1], "▌": [0, 1, 0, .5], "▐": [0, 1, .5, 1], "▎": [0, 1, 0, .25] };
 const VERTICAL = { "│": 1, "┃": 2, "║": 1 };
 const HORIZONTAL = { "─": 1, "━": 2 };
 
@@ -101,9 +119,9 @@ export function renderRow(cells) {
   while (x < cells.length) {
     const cell = cells[x];
     const { fg } = faces(cell.style);
-    if (cell.ch in BLOCKS && BLOCKS[cell.ch]) {
-      const [top, bottom] = BLOCKS[cell.ch];
-      out.push(`<rect x="${r(x * CELL)}" y="${r(top * LINE)}" width="${r(CELL + .4)}" height="${r((bottom - top) * LINE + .4)}" fill="${fg}"/>`);
+    if (cell.ch in BLOCKS) {
+      const [top, bottom, left = 0, right = 1] = BLOCKS[cell.ch];
+      out.push(`<rect x="${r((x + left) * CELL)}" y="${r(top * LINE)}" width="${r((right - left) * CELL + (right === 1 ? .4 : 0))}" height="${r((bottom - top) * LINE + .4)}" fill="${fg}"/>`);
       x++; continue;
     }
     if (cell.ch in VERTICAL) {

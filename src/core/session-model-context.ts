@@ -6,7 +6,7 @@ type Context=NonNullable<ToolContext['modelContext']>;
 type ConfigKey=Pick<PiConfig,'system'|'model'>;
 const frames=new WeakMap<Session,SessionModelFrame>(),restored=new WeakSet<Session>();
 export function saveSessionModelContext(session:Session,config:PiConfig,context:Context,request?:CompletionRequest,owner:ConfigKey=config):void{
- const compiled=request?{request:captureModelRequest(request),history:structuredClone(session.history())}:undefined;
+ const compiled=request?{request:captureModelRequest(request),history:session.history()}:undefined;
  const frame={runtime:{system:config.system,model:config.model},owner:{system:owner.system,model:owner.model},context:{...context,...(compiled?{compiled}:{})}};
  frames.set(session,frame);restored.add(session);if(compiled)persistSessionModelFrame(session,frame);
 }

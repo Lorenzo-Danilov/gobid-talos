@@ -102,16 +102,16 @@ test("pinned request has a hover button that jumps locally to the original messa
 
 test("image and reference rows share the attachment symbol and stay attached to the pinned request", () => {
   const viewport = new PromptViewport();
-  const references = promptAttachmentRow(theme, "8 references") + " [ + Show details ]";
+  const references = promptAttachmentRow(theme, "8 references") + " ▸ details";
   const data = entries(renderUserMessage("see [Image #1]", theme, 80) + references + "\n\n • Explored · 2 operations");
   const view = viewport.view(data, 20, 0);
   assert.match(plainText(view.entries[0]!.text), /› see/);
   assert.match(plainText(view.entries[1]!.text), /^ {3}└ \[Image #1\]/);
-  assert.match(plainText(view.entries[2]!.text), /^ {3}└ 8 references \[ \+ Show details \]/);
+  assert.match(plainText(view.entries[2]!.text), /^ {3}└ 8 references ▸ details/);
   assert.equal(view.entries[3], undefined);
   assert.match(plainText(view.entries[4]!.text), /Explored/);
   assert.ok(viewport.view(data, 2, 0).entries.length <= 2);
-  const styled = entries(renderUserMessage("pusha", theme, 80) + promptAttachmentRow(theme, "8 references") + " " + detailsFace("+ Show details") + "\n\nanswer");
+  const styled = entries(renderUserMessage("pusha", theme, 80) + promptAttachmentRow(theme, "8 references") + " " + detailsFace("▸ details") + "\n\nanswer");
   const sticky = new PromptViewport().view(styled, 20, 0);
   assert.equal(sticky.pinnedRows, 1, "the references row is not part of the highlighted sticky request");
   assert.match(plainText(sticky.entries[1]!.text), /└ 8 references/);
@@ -135,10 +135,10 @@ test("folded references render their details button on the same row and expand o
   const rows = probe.paintedRows.map(plainText);
   const image = rows.findIndex(row => /└ \[Image #1\]/.test(row));
   assert.ok(image >= 0, rows.join("\n"));
-  assert.match(rows[image + 1]!, /^ {3}└ 2 references \[ ?\+ Show details ?\]/);
+  assert.match(rows[image + 1]!, /^ {3}└ 2 references ▸ (?:details|dettagli)/);
   assert.doesNotMatch(rows.join("\n"), /first memory/);
   ui.toggleFold(fold); probe.render();
   const open = probe.paintedRows.map(plainText);
-  assert.ok(open.some(row => /^ {3}└ 2 references \[ ?− Hide details ?\]/.test(row)), open.join("\n"));
+  assert.ok(open.some(row => /^ {3}└ 2 references ▾ (?:collapse|chiudi)/.test(row)), open.join("\n"));
   assert.match(open.join("\n"), /first memory/);
 });

@@ -71,7 +71,7 @@ export function runtimeFailureCard(message: string, columns: number, options: {
   const button = (id: string, label: string) => `\x1b]8;;talos-error:${id}\x1b\\[ ${label} ]\x1b]8;;\x1b\\`;
   const actions = [failure.resumable && options.allowResume ? button("resume", tr("Continua", "Continue")) : "",
     button("details", tr("Dettagli", "Details"))].filter(Boolean).join(" ");
-  const detail = wrapText(failure.detail, inner).slice(0, options.compact ? 1 : 2);
+  const detail = wrapText(failure.detail, inner, true).slice(0, options.compact ? 1 : 2);
   return [fitLine("  " + heading("! " + failure.title), width),
     ...detail.map(row => fitLine("  " + muted(row), width)),
     ...(!options.compact && failure.hint ? [fitLine("  " + muted(failure.hint), width)] : []),

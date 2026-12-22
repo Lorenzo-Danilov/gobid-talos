@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.25-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.26-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -310,7 +310,7 @@ The footer shows two numbers. **Active** is what the model reads on every turn a
 
 ### Inside `.talosmem`
 
-Recall and code map search do not scan text files: they query a graph saved in `.talosmem` files, one per session scope and one per code map. The file is append-only and survives crashes; related items are grouped into topics, so a question first picks the right topics and then ranks only their items.
+Recall and code map search do not scan text files: they query a graph saved in `.talosmem` files, one per session scope and one per code map. The file is append-only and survives crashes; a question ranks every item with its words, then passes score along the links to items that do not share a single word with it. Items that touched the same file are linked too, and the code map also learns from git history: the words of past commits lead to the files they changed.
 
 <p align="center">
   <img src="assets/memory/talosmem.en.svg" alt="Inside a .talosmem file" width="100%">

@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.25-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.26-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -310,7 +310,7 @@ In der Fußzeile siehst du zwei Zahlen. **Aktiv** ist, was das Modell in jeder R
 
 ### Im Inneren von `.talosmem`
 
-Recall und die Code-Map-Suche durchsuchen keine Textdateien: sie fragen einen Graphen ab, der in `.talosmem`-Dateien liegt, eine pro Sitzungsbereich und eine pro Code-Map. Die Datei wird nur angehängt und übersteht Abstürze; verwandte Einträge sind zu Themen gruppiert, daher wählt eine Frage zuerst die passenden Themen und ordnet dann nur deren Einträge.
+Recall und die Code-Map-Suche durchsuchen keine Textdateien: sie fragen einen Graphen ab, der in `.talosmem`-Dateien liegt, eine pro Sitzungsbereich und eine pro Code-Map. Die Datei wird nur angehängt und übersteht Abstürze; eine Frage ordnet alle Einträge mit ihren Wörtern und gibt die Punkte dann über die Verbindungen weiter, auch an Einträge ohne ein gemeinsames Wort. Verbunden sind auch Einträge, die dieselbe Datei berührt haben, und die Code-Map lernt aus der Git-Historie: die Wörter früherer Commits führen zu den Dateien, die sie geändert haben.
 
 <p align="center">
   <img src="assets/memory/talosmem.de.svg" alt="Im Inneren einer .talosmem-Datei" width="100%">

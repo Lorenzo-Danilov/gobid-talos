@@ -66,11 +66,12 @@ export function modelCompleter(providers: { resolve(model: string): { readonly p
 
 export function bashStepRunner(workflow: CommandWorkflow, run: CommandWorkflowRun, ctx: ToolContext, registry: NonNullable<ToolContext["tools"]>, complete?: WorkflowCompleter): StepRunner {
   const env = { ...(ctx.env ?? process.env), TALOS_BASH_AUTO_BACKGROUND_MS: "0" };
-  return async (step, signal, text) => {
+  return async (step, signal, text, onOutput) => {
+    const streamed = onOutput ? { onToolOutput: onOutput } : {};
     if (step.tool !== undefined) {
       if (!registry.get(step.tool)) return { ok: false, output: `Strumento ${step.tool} non disponibile in questa sessione` };
       const timed = step.timeout_seconds ? AbortSignal.any([signal, AbortSignal.timeout(step.timeout_seconds * 1000)]) : signal;
-      const result = await invokeToolCall({ type: "tool_call", id: "workflow-tool-" + randomUUID(), name: step.tool, input: JSON.parse(text) as Record<string, unknown> }, { ...ctx, signal: timed, tools: registry });
+      const result = await invokeToolCall({ type: "tool_call", id: "workflow-tool-" + randomUUID(), name: step.tool, input: JSON.parse(text) as Record<string, unknown> }, { ...ctx, ...streamed, signal: timed, tools: registry });
       return { ok: !result.isError, output: result.output };
     }
     if (step.prompt !== undefined) {
@@ -78,7 +79,7 @@ export function bashStepRunner(workflow: CommandWorkflow, run: CommandWorkflowRu
       return { ok: true, output: await complete({ prompt: text, signal, ...(step.model ? { model: step.model } : {}) }) };
     }
     const result = await invokeToolCall(stepCall(workflow, step, text), {
-      ...ctx, env, signal, tools: registry, sessionId: `workflow-${run.id}`,
+      ...ctx, ...streamed, env, signal, tools: registry, sessionId: `workflow-${run.id}`,
       invokeTool: undefined, waitInterrupted: undefined, emitToolEvent: undefined,
       confirm: (action, detail, confirmSignal, origin) => action === "bash" && approvedBash(text, detail) ? Promise.resolve(true) : ctx.confirm(action, detail, confirmSignal, origin),
     });

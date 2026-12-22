@@ -32,10 +32,10 @@ test("every row fills the width and the whole screen takes the colours of the hi
   const rows = screen.render(150, 40);
   assert.equal(rows.length, 40);
   assert.ok(rows.every(row => terminalWidth(row) === 149), "rows never overflow the frame");
-  assert.ok(rows[0]!.includes("48;2;0;0;0m"), "Dark paints its pure black background");
+  assert.ok(rows[0]!.includes("48;2;24;24;24m"), "Dark paints its gray background");
   screen.key("", { name: "down" });
   assert.equal(screen.highlighted?.key, "gobidgroup-lime");
-  assert.ok(!screen.render(150, 40)[0]!.includes("48;2;0;0;0m"), "moving changes the skin of the screen");
+  assert.ok(!screen.render(150, 40)[0]!.includes("48;2;24;24;24m"), "moving changes the skin of the screen");
 });
 
 test("the preview shows chat, diff, code, states, composer and the themed sidebar", () => {

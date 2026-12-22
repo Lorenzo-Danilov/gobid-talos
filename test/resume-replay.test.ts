@@ -125,7 +125,7 @@ test('resume displays the shell launch status while preserving model monitor ins
  const output='comando in background [shell134]: python benchmark.py\nContinua a girare. Limite background: 1800s. Leggi l\'output con bash_output id="shell134"; interrompilo con process_stop id="shell134".';
  const saved=session([{role:'assistant',content:[{type:'tool_call',id:'launch',name:'bash',input:{command:'python benchmark.py',background:true}}]},
  {role:'tool',content:[{type:'tool_result',callId:'launch',output,isError:false}]}]);
- const visible=plainText(resumeReplay(saved,theme,180));assert.match(visible,/shell134.*limite 30 min/);assert.doesNotMatch(visible,/bash_output|process_stop|interrompilo/);
+ const visible=plainText(resumeReplay(saved,theme,180));assert.match(visible,/In esecuzione.*limite 30 min/);assert.doesNotMatch(visible,/shell134|bash_output|process_stop|interrompilo/);
  assert.match(JSON.stringify(saved.history()),/interrompilo con process_stop/);
 });
 

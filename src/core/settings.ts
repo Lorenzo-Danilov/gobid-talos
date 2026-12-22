@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { updateConfigObject } from "./config-storage.js";
 import { talosConfigDir } from "./env-paths.js";
 import type { FusionConfig } from "./fusion.js";
+import { userGuideSettings, type UserGuideConfig } from "./user-guide.js";
 import { isRecord } from "./values.js";
 
 
@@ -12,6 +13,7 @@ export interface PersistableProvider {
 
 export interface PersistableSettings {
   readonly fusion?: FusionConfig | null;
+  readonly userGuide?: UserGuideConfig;
   readonly model?: string;
   readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high" };
   readonly effort?: string;
@@ -66,6 +68,7 @@ function mergeProviders(
 function mergeSettings(current: Record<string, unknown>, patch: PersistableSettings): Record<string, unknown> {
   const next: Record<string, unknown> = { ...current };
   if (patch.fusion !== undefined) next["fusion"] = patch.fusion;
+  if (patch.userGuide !== undefined) next["user-guide"] = userGuideSettings(patch.userGuide);
   if (patch.model !== undefined) next["model"] = patch.model;
   if (patch.effort !== undefined) next["effort"] = patch.effort;
   if (patch.fast !== undefined) next["fast"] = patch.fast;

@@ -145,24 +145,24 @@ path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyfr
 <rect x="252.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="274" cy="724" r="11" class="accent pulse" style="animation-delay:1.25s"/>
 <text x="274" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
-<text x="294" y="729" font-size="14" font-weight="600" class="fg">Argomenti</text>
-<text x="266" y="756" font-size="12" class="muted">sceglie i migliori e le parole</text>
-<text x="266" y="773" font-size="12" class="muted">rare</text>
+<text x="294" y="729" font-size="14" font-weight="600" class="fg">Elementi</text>
+<text x="266" y="756" font-size="12" class="muted">ordina tutti quelli con quelle</text>
+<text x="266" y="773" font-size="12" class="muted">parole</text>
 <path d="M465 742 H485" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="488.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="510" cy="724" r="11" class="accent pulse" style="animation-delay:2.5s"/>
 <text x="510" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
-<text x="530" y="729" font-size="14" font-weight="600" class="fg">Elementi</text>
-<text x="502" y="756" font-size="12" class="muted">ordina gli elementi di quegli</text>
-<text x="502" y="773" font-size="12" class="muted">argomenti</text>
+<text x="530" y="729" font-size="14" font-weight="600" class="fg">Collegamenti</text>
+<text x="502" y="756" font-size="12" class="muted">passa il punteggio ai vicini</text>
 <path d="M701 742 H721" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="724.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="746" cy="724" r="11" class="accent pulse" style="animation-delay:3.75s"/>
 <text x="746" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
-<text x="766" y="729" font-size="14" font-weight="600" class="fg">Collegamenti</text>
-<text x="738" y="756" font-size="12" class="muted">segue gli archi verso i vicini</text>
+<text x="766" y="729" font-size="14" font-weight="600" class="fg">Ponti</text>
+<text x="738" y="756" font-size="12" class="muted">unisce chi tocca lo stesso</text>
+<text x="738" y="773" font-size="12" class="muted">file</text>
 <path d="M829 787 V804" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
-<rect x="725.5" y="808" width="207" height="20" rx="10" class="canvas"/>
-<rect x="725.5" y="808" width="207" height="20" rx="10" class="label-accent"/>
-<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">risultati, allargati se pochi</text>
+<rect x="732" y="808" width="194" height="20" rx="10" class="canvas"/>
+<rect x="732" y="808" width="194" height="20" rx="10" class="label-accent"/>
+<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">risultati, prima gli esatti</text>
 </svg>

@@ -65,7 +65,7 @@ export class ExitScreen implements TerminalScreen {
     if (h > 3) lines[3] = row(t.bold(tr("Lavoro ancora aperto", "Work still running")) + t.muted(` · ${shellCount} shell · ${agentCount} ${tr("agenti", "agents")}${otherCount ? ` · ${otherCount} monitor/MCP/workflow` : ""}`));
     const cap = Math.max(0, h - 14);
     resources.slice(0, cap).forEach((item, index) => {
-      const text = `${item.kind === "shell" ? "●" : "◆"} ${item.id}  ${oneLine(item.label)}`;
+      const text = item.kind === "shell" ? `● ${oneLine(item.label)}` : `◆ ${item.id}  ${oneLine(item.label)}`;
       const fitted = fitLine(text, w), padded = fitted + " ".repeat(Math.max(0, w - terminalWidth(fitted)));
       lines[5 + index] = " " + filledRow(ink(item.kind === "shell" ? p.success : p.accent, text.slice(0, 1)) + ink(p.text, fitted.slice(1)), w, index % 2 ? p.card : p.base, p.text);
     });

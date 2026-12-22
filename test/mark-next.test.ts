@@ -28,8 +28,9 @@ test("gobidgroup_mark completed con next chiude un passo e avvia il successivo i
 
 test("senza prova il passo non si chiude e il successivo non parte", async t => {
   const { ctx, tasks } = plan(t);
-  const out = text(await gobidgroupMarkTool.handler({ task: "T01", status: "completed", next: "T02" }, ctx));
-  assert.match(out, /NON completata/);
+  const result = await gobidgroupMarkTool.handler({ task: "T01", status: "completed", next: "T02" }, ctx);
+  assert.equal((result as { isError?: boolean }).isError, true);
+  assert.match(text(result), /NON completata/);
   assert.deepEqual(tasks(), ["running", "pending", "pending"]);
 });
 

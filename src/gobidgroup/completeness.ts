@@ -1,5 +1,6 @@
 import type { Harness } from "../core/bootstrap.js";
-
+import { readJudgeReply } from "../core/judge-reply.js";
+import type { ModelTurn } from "../core/types.js";
 
 export interface CompletenessVerdict {
   readonly complete: boolean;
@@ -58,26 +59,21 @@ export async function judgeCompleteness(opts: {
       signal,
       sessionId: `completeness-${harness.session.id}`,
     });
-    return parseVerdict(res.text);
+    return parseVerdict(res);
   } catch (error) {
     return unknownVerdict(`verifica non riuscita: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-function parseVerdict(text: string): CompletenessVerdict {
-  const m = /\{[\s\S]*\}/.exec(text);
-  if (!m) return unknownVerdict("risposta del critico non strutturata");
-  try {
-    const raw = JSON.parse(m[0]) as { complete?: unknown; missing?: unknown };
-    const missing = Array.isArray(raw.missing) ? raw.missing.map(String).map((s) => s.trim()).filter(Boolean).slice(0, 12) : [];
-    if (raw.complete === true && missing.length === 0) return { complete: true, missing: [] };
-    if (raw.complete === false) {
-      return { complete: false, missing: missing.length ? missing : ["criteri di consegna non dimostrati"] };
-    }
-    return unknownVerdict("il critico non ha espresso un verdetto booleano");
-  } catch {
-    return unknownVerdict("JSON del critico non valido");
+function parseVerdict(turn: ModelTurn): CompletenessVerdict {
+  const { value, failure } = readJudgeReply(turn, { embedded: true });
+  if (!value) return unknownVerdict(failure);
+  const missing = Array.isArray(value.missing) ? value.missing.map(String).map((s) => s.trim()).filter(Boolean).slice(0, 12) : [];
+  if (value.complete === true && missing.length === 0) return { complete: true, missing: [] };
+  if (value.complete === false) {
+    return { complete: false, missing: missing.length ? missing : ["criteri di consegna non dimostrati"] };
   }
+  return unknownVerdict("il critico non ha espresso un verdetto booleano");
 }
 
 function unknownVerdict(reason: string): CompletenessVerdict {

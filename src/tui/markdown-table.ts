@@ -1,6 +1,7 @@
 import type { TuiTheme } from "./branding.js";
 import { inlineText, wrapInline } from "./markdown-inline.js";
 import { terminalWidth } from "./terminal-text.js";
+import { themeChat } from "./chat-accents.js";
 
 export function tableCells(line: string): string[] {
   const source = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
@@ -44,6 +45,8 @@ export function renderTable(header: readonly string[], separator: readonly strin
     widths[largest]!--;
   }
   const rule = widths.map(size => theme.dark("─".repeat(size))).join(" ".repeat(gap));
+  const chat = themeChat(theme);
+  const headRule = chat ? widths.map(size => chat.rule(size)).join(" ".repeat(gap)) : rule;
   const renderRow = (row: readonly string[], heading = false): string[] => {
     const cells = widths.map((size, col) => wrapInline(row[col] ?? "", size, theme, 0,
       heading ? s => theme.bold((theme.markdownHeading ?? theme.silver)(s)) : theme.silver));
@@ -55,7 +58,6 @@ export function renderTable(header: readonly string[], separator: readonly strin
       return " ".repeat(left) + value + " ".repeat(padding - left);
     }).join(" ".repeat(gap)));
   };
-  return [...renderRow(header, true), rule, ...rows.flatMap((row, index) => [
-    ...(index ? [rule] : []), ...renderRow(row),
-  ])];
+  const body = rows.map(row => renderRow(row)), wrapped = body.some(lines => lines.length > 1);
+  return [...renderRow(header, true), headRule, ...body.flatMap((lines, index) => index && wrapped ? [rule, ...lines] : lines)];
 }

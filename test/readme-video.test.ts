@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySgr, parseRow, renderRow, renderVideo, timeline } from "../scripts/readme-video/render.mjs";
+import { applySgr, parseRow, renderRow, renderVideo, standaloneRows, timeline } from "../scripts/readme-video/render.mjs";
 import { createDirector, substitute } from "../scripts/readme-video/record.mjs";
 import { SCENARIOS } from "../scripts/readme-video/scenarios.mjs";
 
@@ -23,6 +23,20 @@ test("blocchi e linee verticali sono rettangoli, il testo resta allineato alla g
   assert.equal((markup.match(/<rect/g) ?? []).length, 2);
   assert.match(markup, /<text x="33\.6"[^>]*textLength="92\.4"[^>]*>hello world<\/text>/);
   assert.doesNotMatch(renderRow(parseRow("a < b & c", 10)), /< b|& c/);
+});
+
+test("le mezze celle laterali avanzano e occupano solo la loro parte", () => {
+  const markup = renderRow(parseRow("▌▐▎ok", 5));
+  assert.deepEqual([...markup.matchAll(/<rect x="([\d.]+)"[^>]*width="([\d.]+)"/g)].map(match => [match[1], match[2]]),
+    [["0", "4.2"], ["12.6", "4.6"], ["16.8", "2.1"]]);
+  assert.match(markup, />ok<\/text>/);
+});
+
+test("ogni riga registrata porta con se' lo stile lasciato aperto dalla precedente", () => {
+  const rows = standaloneRows(["\x1b[1;38;2;4;5;6;48;2;1;2;3maa", "bb", "\x1b[0mcc", "dd"]);
+  assert.deepEqual(parseRow(rows[1]!, 2)[0]!.style, parseRow(rows[0]!, 2)[0]!.style);
+  assert.equal(rows[2], "\x1b[1;38;2;4;5;6;48;2;1;2;3m\x1b[0mcc");
+  assert.equal(rows[3], "dd");
 });
 
 test("le pause lunghe si accorciano e l'ultimo fotogramma resta fermo prima di ricominciare", () => {

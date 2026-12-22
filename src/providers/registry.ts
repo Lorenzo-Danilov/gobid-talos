@@ -9,7 +9,7 @@ import { readClaudeCreds, readCodexCreds } from "./oauth-store.js";
 import { GeminiOAuthProvider, readGeminiCreds } from "./gemini-oauth.js";
 import { cachedCliModels } from "./cli-models.js";
 import { readOpenRouterCreds } from "./openrouter-auth.js";
-import { PROVIDER_CATALOG } from "./catalog.js";
+import { LOCAL_PROVIDER_IDS, PROVIDER_CATALOG } from "./catalog.js";
 import { retryConfigFromEnv, withRetry } from "./retry.js";
 import { withLoopGuard,LoopGuardProvider } from "./degeneration.js";
 
@@ -93,11 +93,8 @@ export class ProviderRegistry {
 
   firstAvailableModel(): string | null {
     const priority = ["claude-code", "anthropic", "openai", "openrouter"];
-    const ordered = [...this.providers.values()].sort((a, b) => {
-      const ia = priority.indexOf(a.id);
-      const ib = priority.indexOf(b.id);
-      return (ia < 0 ? priority.length : ia) - (ib < 0 ? priority.length : ib);
-    });
+    const rank = (id: string): number => LOCAL_PROVIDER_IDS.has(id) ? priority.length + 1 : priority.includes(id) ? priority.indexOf(id) : priority.length;
+    const ordered = [...this.providers.values()].sort((a, b) => rank(a.id) - rank(b.id));
     for (const p of ordered) {
       const first = p.models[0];
       if (first) return `${p.id}/${first}`;

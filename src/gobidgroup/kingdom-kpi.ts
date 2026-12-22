@@ -110,6 +110,10 @@ export function decideKingdomGate(opts: {
 }): KingdomGateVerdict {
   const { kpi, alignment, executionThreshold } = opts;
   const execOk = kpi.executionScore >= executionThreshold;
+  if (alignment.fallback) return { kpi, alignment, executionThreshold, delivered: false,
+    reason: `esecuzione ${kpi.executionScore}/100 (soglia ${executionThreshold})`
+      + (execOk ? "" : `, ${kpi.failed} falliti/${kpi.mergeConflicts} conflitti`)
+      + `, allineamento non verificato: ${alignment.reason ?? "motivo sconosciuto"}` };
   const mustCount = alignment.proposals.filter((p) => p.priority === "must").length;
   const delivered = execOk && alignment.atVision;
   const reason = delivered
@@ -181,7 +185,7 @@ INDICE
 DEFINIZIONI
 @goal[reale]: "${g}"
 @kpi[esecuzione]: ${kpi.executionScore}/100 (soglia ${verdict.executionThreshold}) · ${execGap}
-@vision[allineamento]: ${alignment.alignment}/100 verso l'obiettivo finale (must residui=${must.length})
+@vision[allineamento]: ${alignment.fallback ? "non verificato" : `${alignment.alignment}/100 verso l'obiettivo finale (must residui=${must.length})`}
 @proposta[gap]: ${rows || "nessuna proposta esplicita: rifinisci verso l'obiettivo finale"}
 @azione[colma]: NON consegni un piano parziale; PRIMA risolvi i gap di esecuzione (rilavora i gruppi falliti, integra i conflitti), POI realizza le proposte must verso la Vision
 
@@ -196,6 +200,7 @@ OUTPUT: colma i gap del piano col lavoro reale (esecuzione prima, poi proposte m
 
 export function formatKingdomGate(verdict: KingdomGateVerdict): string {
   const { kpi, alignment } = verdict;
+  if (alignment.fallback) return `Verifica incompleta · ${verdict.reason}`;
   const head = verdict.delivered
     ? `Piano consegnabile · esecuzione ${kpi.executionScore}/100 · allineamento ${alignment.alignment}/100`
     : `Piano da rinforzare · ${verdict.reason}`;

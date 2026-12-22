@@ -31,9 +31,9 @@ test("exit panel lists live work, fits narrow viewports and cancellation never s
     const lines = f.screen.render(width, height);
     assert.equal(lines.length, height);
     assert.ok(lines.every(line => terminalWidth(line) < width));
-    if (width > 48) assert.match(plainText(lines.join("\n")), /shell1/);
+    if (width > 48) { assert.match(plainText(lines.join("\n")), /● Download pesi/); assert.doesNotMatch(plainText(lines.join("\n")), /shell1/); }
   }
-  f.finish(); assert.doesNotMatch(plainText(f.screen.render(100, 24).join("\n")), /shell1|reviewer/);
+  f.finish(); assert.doesNotMatch(plainText(f.screen.render(100, 24).join("\n")), /Download pesi|reviewer/);
   assert.equal(f.screen.key("", { name: "escape" }), "close");
   assert.deepEqual(f.counts(), { cancelled: 1, stopped: 0, managed: 0 });
 });

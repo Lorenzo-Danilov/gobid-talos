@@ -40,14 +40,14 @@ test("workspace_sessions shows the action, the short peer id and the peer labels
   assert.equal(readableToolSummary(call("workspace_sessions", {}), JSON.stringify({ self: "a", peers: [] })), "Nessun'altra sessione attiva");
 });
 
-test("process_stop names the shell and explains the outcome", () => {
+test("process_stop explains the outcome without internal codes", () => {
   setLanguage("it");
   assert.equal(toolLabel("process_stop"), "Interrompi shell");
-  assert.equal(toolArg(call("process_stop", { id: "shell11" })), "shell11");
-  assert.equal(readableToolSummary(call("process_stop", { id: "shell11" }), "terminato shell11"), "Shell shell11 interrotta");
-  assert.equal(readableToolSummary(call("process_stop", { id: "shell11" }), "shell11 is already done."), "Shell shell11 gia' conclusa, nulla da fare");
+  assert.equal(toolArg(call("process_stop", { id: "shell11" })), "");
+  assert.equal(readableToolSummary(call("process_stop", { id: "shell11" }), "terminato shell11"), "Comando interrotto");
+  assert.equal(readableToolSummary(call("process_stop", { id: "shell11" }), "shell11 is already done."), "Comando gia' concluso, nulla da fare");
   setLanguage("en");
-  assert.equal(readableToolSummary(call("process_stop", {}), "shell3 is already killed."), "Shell shell3 already stopped, nothing to do");
+  assert.equal(readableToolSummary(call("process_stop", {}), "shell3 is already killed."), "Command already stopped, nothing to do");
   setLanguage("it");
   assert.equal(readableToolSummary(call("process_stop", {}), "Shell not found in this conversation."), null);
 });

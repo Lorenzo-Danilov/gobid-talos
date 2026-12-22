@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.25-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.26-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -310,7 +310,7 @@ En el pie ves dos números. **Activos** es lo que el modelo lee en cada turno y 
 
 ### Dentro de `.talosmem`
 
-Recall y la búsqueda en el code map no recorren archivos de texto: consultan un grafo guardado en archivos `.talosmem`, uno por ámbito de sesión y uno por code map. El archivo solo crece por el final y resiste caídas; los elementos relacionados se agrupan en temas, así que una pregunta elige primero los temas correctos y luego ordena solo sus elementos.
+Recall y la búsqueda en el code map no recorren archivos de texto: consultan un grafo guardado en archivos `.talosmem`, uno por ámbito de sesión y uno por code map. El archivo solo crece por el final y resiste caídas; una pregunta ordena todos los elementos con sus palabras y luego pasa la puntuación por los enlaces, incluso a elementos sin ninguna palabra en común. También se enlazan los elementos que tocaron el mismo archivo, y el code map aprende de la historia de git: las palabras de los commits pasados llevan a los archivos que cambiaron.
 
 <p align="center">
   <img src="assets/memory/talosmem.es.svg" alt="Dentro de un archivo .talosmem" width="100%">

@@ -21,7 +21,7 @@ test("chat: una riga vuota separa risposta, nuovo messaggio utente e risposta su
     + renderUserMessage("Seconda domanda", plain, 80)
     + renderAssistantSegment("Seconda risposta.", plain, 80);
   assert.match(transcript, /Prima risposta\.\n\n › Seconda domanda/);
-  assert.match(transcript, /Seconda domanda[^\n]*\n\nSeconda risposta/);
+  assert.match(transcript, /Seconda domanda[^\n]*\n\n Seconda risposta/);
   assert.doesNotMatch(transcript, /\n\n\n/);
 });
 

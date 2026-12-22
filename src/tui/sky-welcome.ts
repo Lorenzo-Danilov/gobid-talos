@@ -1,11 +1,11 @@
-import { OPAQUE_SPACE, renderSkyScene, PET_STRIP_ROWS } from "./pet-landscape.js";
+import { DEFAULT_PALETTE, OPAQUE_SPACE, renderSkyScene, PET_STRIP_ROWS, type LandscapePalette } from "./pet-landscape.js";
 import { TALOS_WORDMARK, TALOS_WORDMARK_WIDTH } from "./talos-wordmark.js";
 import { terminalWidth } from "./terminal-text.js";
 
 export const SKY_WELCOME_MIN_WIDTH = 34;
 export const SKY_WELCOME_MIN_HEIGHT = 14;
 
-export function skyWelcome(columns: number, rows: number, tick: number): readonly string[] {
+export function skyWelcome(columns: number, rows: number, tick: number, palette: LandscapePalette = DEFAULT_PALETTE): readonly string[] {
   const width = Math.max(0, Math.floor(columns) - 1), height = Math.max(0, Math.floor(rows));
   if (width < SKY_WELCOME_MIN_WIDTH || height < SKY_WELCOME_MIN_HEIGHT) return [];
   const text = [...TALOS_WORDMARK, "", "GOBIDGROUP TALOS", "", "/model  ·  /resume  ·  /help"];
@@ -19,5 +19,5 @@ export function skyWelcome(columns: number, rows: number, tick: number): readonl
     const solid = row - top < TALOS_WORDMARK.length ? line : line.replace(/ /g, OPAQUE_SPACE);
     return " ".repeat(inset) + solid;
   });
-  return renderSkyScene(width, height, tick, overlay);
+  return renderSkyScene(width, height, tick, overlay, palette);
 }

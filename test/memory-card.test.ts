@@ -16,24 +16,23 @@ const input = { name: "waf-esenzione-nome-procedura", title: "WAF: esenzione nom
   body: "Il WAF blocca il campo nome.\n\n**Why:** regola 1703.\n**How to apply:** aggiungere l'esenzione.\nRiga cinque.\nRiga sei." };
 const body = Array.from({ length: 40 }, (_, i) => `riga ${i + 1}`).join("\n");
 
-test("a saved memory becomes a card styled like the memory window: header band, type chip, link chips, three preview lines and the button inside", () => {
+test("a saved memory becomes a card styled like the memory window: colored edge, header band, type chip, link chips, three preview lines and the opener inside", () => {
   const original = getLanguage();
   try {
     setLanguage("en");
     const tagged = { ...input, type: "project", body: "Vedi [[waf-eccezione-crm]].\n" + input.body };
     const card = memoryCard(tagged, 80, theme, { href: "talos-detail:7", linkHref: name => "talos-detail:link-" + name })!;
-    const plain = card.preview.map(row => plainText(row).trim());
-    assert.match(plain[1]!, /^WAF: esenzione nome procedura\s+#project$/);
-    assert.equal(plain[2], "WAF 1703-1705: il nome della procedura va escluso");
-    assert.ok(plain.some(row => row === "Links  ↗ waf-eccezione-crm"));
-    assert.deepEqual(plain.filter(row => /Vedi|blocca|^$/.test(row)).filter(Boolean), ["Vedi [[waf-eccezione-crm]].", "Il WAF blocca il campo nome."]);
-    assert.ok(plain.includes("…"));
-    assert.notEqual(card.preview[1]!.match(/\x1b\[48;2;[0-9;]+m/)![0], card.preview.at(-1)!.match(/\x1b\[48;2;[0-9;]+m/)![0], "the header band has its own background");
-    for (const row of [...card.preview, card.button!, card.end]) { assert.match(row, /\x1b\[48;2;/); assert.equal(terminalWidth(row), 79); }
-    assert.equal(card.hidden, 4);
+    const plain = card.preview.map(row => plainText(row).replace(/^ ▎/, "").trim());
+    assert.match(plain[0]!, /^◆ Memory saved · WAF: esenzione nome procedura\s+project$/);
+    assert.equal(plain[1], "WAF 1703-1705: il nome della procedura va escluso");
+    assert.ok(plain.some(row => row === "↗ waf-eccezione-crm"));
+    assert.deepEqual(plain.slice(-3), ["Vedi [[waf-eccezione-crm]].", "Il WAF blocca il campo nome.", "**Why:** regola 1703."]);
+    assert.notEqual(card.preview[0]!.match(/\x1b\[48;2;[0-9;]+m/)![0], card.preview.at(-1)!.match(/\x1b\[48;2;[0-9;]+m/)![0], "the header band has its own background");
+    for (const row of [...card.preview, card.button!]) { assert.match(row, /\x1b\[48;2;/); assert.equal(terminalWidth(row), 79); }
+    assert.equal(card.hidden, 3);
     assert.deepEqual(renderLinkButtons(card.preview).links.map(link => link.href), ["talos-detail:link-waf-eccezione-crm"]);
     assert.deepEqual(renderLinkButtons([card.button!]).links.map(link => link.href), ["talos-detail:7"]);
-    assert.match(plainText(card.button!), /\[ Show saved memory · \+4 lines \]  click a link to open it/);
+    assert.match(plainText(card.button!), /▸ 3 more lines/);
     const log: string[] = [];
     writeMemoryCard({ write: text => log.push(...text.replace(/\n$/, "").split("\n")) }, card);
     assert.deepEqual(memoryCardRows(card), log);
@@ -41,8 +40,8 @@ test("a saved memory becomes a card styled like the memory window: header band, 
     assert.equal(log[0], ""); assert.equal(log.at(-1), "");
   } finally { setLanguage(original); }
   const short = memoryCard({ name: "x", body: "una riga" }, 60, theme, { href: "talos-detail:8" })!;
-  assert.match(plainText(short.button!).trim(), /^\[ (Mostra memoria salvata|Show saved memory) \]$/);
-  assert.equal(short.preview.some(row => plainText(row).trim() === "…"), false);
+  assert.match(plainText(short.button!).trim(), /▸ (apri memoria|open memory)$/);
+  assert.equal(short.hidden, 0);
   assert.deepEqual(savedMemoryInput("execute", { mode: "call", tool: "memory_save", args: input }), input);
   assert.equal(savedMemoryInput("execute", { mode: "call", tool: "memory_read", args: input }), undefined);
   assert.equal(memoryCard({}, 60, theme), null);
@@ -108,8 +107,9 @@ test("memory_save through execute renders the separate memory card instead of th
   const chat = p.paintedRows.map(plainText).join("\n");
   assert.match(chat, /WAF 1703-1705: il nome della procedura va escluso/);
   assert.match(chat, /Il WAF blocca il campo nome\./);
-  assert.match(chat, /Mostra memoria salvata|Show saved memory/);
-  assert.doesNotMatch(chat, /\/home\/u\/\.talos|\+ Show details/);
+  assert.match(chat, /▸ \S+/);
+  assert.doesNotMatch(chat, /● /, "the card replaces the operation row");
+  assert.doesNotMatch(chat, /\/home\/u\/\.talos|▸ (?:details|dettagli)/);
 });
 
 test("the card and the modal show the memory tags: type, [[links]], replaced memories and source", () => {
@@ -119,8 +119,8 @@ test("the card and the modal show the memory tags: type, [[links]], replaced mem
     const tagged = { ...input, type: "project", source: "utente", supersedes: ["waf-vecchia"], body: "Vedi [[waf-regole]] e [[deploy-ae]].\nAltro [[waf-regole]]." };
     assert.equal(memoryCardTags(tagged), "#project · links: waf-regole, deploy-ae · replaces: waf-vecchia · source: utente");
     const rows = memoryCard(tagged, 120, theme)!.preview.map(row => plainText(row).trim());
-    assert.ok(rows.some(row => /#project$/.test(row)));
-    assert.ok(rows.includes("Links  ↗ waf-regole   ↗ deploy-ae   ↺ waf-vecchia   · source: utente"));
+    assert.ok(rows.some(row => /project$/.test(row)));
+    assert.ok(rows.includes("▎   ↗ waf-regole   ↗ deploy-ae   ↺ waf-vecchia   · source: utente"));
     assert.equal(memoryCardTags({ name: "x", body: "y" }), "");
     const href = registerDetail({ title: "T", meta: memoryCardTags(tagged), body: plainDetailBody("b") });
     assert.ok(new DetailModalScreen(detailEntry(href)!).render(100, 20).map(plainText).some(row => row.includes("#project · links: waf-regole")));

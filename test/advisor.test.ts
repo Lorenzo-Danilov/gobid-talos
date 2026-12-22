@@ -27,6 +27,9 @@ const advisorResult = (index: number, content: Record<string, unknown> = { type:
 
 test("abbinamenti come la tabella di Claude Code", () => {
   assert.equal(resolveAdvisorModel("opus"), "claude-opus-5-5");
+  assert.equal(resolveAdvisorModel("fable"), "claude-fable-5-2");
+  assert.ok(advisorAccepted("claude-fable-5-2", "claude-fable-5-2"));
+  assert.ok(advisorAccepted("claude-opus-5-5", "claude-fable-5-2"));
   assert.equal(resolveAdvisorModel("claude-code/claude-sonnet-5-5"), "claude-sonnet-5-5");
   for (const off of ["", "off", "none"]) assert.equal(resolveAdvisorModel(off), null);
   assert.equal(resolveAdvisorModel("gpt-5"), null);

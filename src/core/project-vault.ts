@@ -150,13 +150,25 @@ export function vaultReferences(bindings: unknown): Record<string,string> {
 
 export const VAULT_ENV_SCHEMA = {type:"object",additionalProperties:{type:"string"},description:"VARIABILE_AMBIENTE: NOME_NEL_VAULT, solo riferimenti e mai valori; vault_list per i nomi, vault_request per un valore nuovo."} as const;
 
+const ENCODED_SECRET_MIN = 8;
+
+function encodedForms(value: string): string[] {
+  const bytes = Buffer.from(value), hex = bytes.toString("hex");
+  const embedded = [0, 1, 2].map(shift => Buffer.concat([Buffer.alloc(shift), bytes]).toString("base64")
+    .slice(Math.ceil(shift * 8 / 6), Math.floor((shift + bytes.length) * 8 / 6)));
+  const forms = [...embedded, hex, hex.toUpperCase()].filter(form => form.length >= ENCODED_SECRET_MIN);
+  return [bytes.toString("base64"), ...forms, ...forms.map(form => form.replaceAll("+", "-").replaceAll("/", "_"))];
+}
+
 export function vaultRedactions(values: readonly string[]): string[] {
-  return [...new Set(values.flatMap(value => [value, JSON.stringify(value).slice(1,-1), encodeURIComponent(value), Buffer.from(value).toString("base64")]))].filter(Boolean).sort((a,b)=>b.length-a.length);
+  return [...new Set(values.flatMap(value => [value, JSON.stringify(value).slice(1,-1), encodeURIComponent(value), ...encodedForms(value)]))].filter(Boolean).sort((a,b)=>b.length-a.length);
 }
 export function maskVault(text: string, values: readonly string[]): string {
   for (const value of vaultRedactions(values)) text = text.split(value).join("<vault:redacted>");
   return text;
 }
+
+const PARTIAL_SECRET_MIN = 3;
 
 export class VaultOutputFilter {
   private pending = "";
@@ -176,7 +188,7 @@ export class VaultOutputFilter {
       const remaining = this.pending.slice(index);
       const candidates=this.candidates.get(remaining[0]!) ?? [];
       if (candidates.some(value=>value.length>remaining.length && value.startsWith(remaining))) {
-        if (final) { output += this.cover(remaining); index = this.pending.length; }
+        if (final) { output += remaining.length < PARTIAL_SECRET_MIN ? remaining : this.cover(remaining); index = this.pending.length; }
         break;
       }
       const full = candidates.find(value=>remaining.startsWith(value));

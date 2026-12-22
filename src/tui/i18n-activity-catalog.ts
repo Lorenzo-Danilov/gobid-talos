@@ -149,7 +149,6 @@ export const ACTIVITY_TRANSLATIONS: readonly (readonly [string, string, string])
   ["{count} suspended", "{count} suspendidas", "{count} ausgesetzt"],
   ["whole plan", "plan completo", "gesamter Plan"],
   ["whole plan, including completed", "plan completo, también completadas", "gesamter Plan, inklusive abgeschlossener"],
-  ["Shell {id} stopped", "Shell {id} detenida", "Shell {id} gestoppt"],
-  ["Shell {id} already {status}, nothing to do", "Shell {id} ya {status}, nada que hacer", "Shell {id} bereits {status}, nichts zu tun"],
+  ["Command already {status}, nothing to do", "Comando ya {status}, nada que hacer", "Befehl bereits {status}, nichts zu tun"],
   ["Model changed: the previous cache may not be reused. The next request may cost more or use more quota.", "Modelo cambiado: es posible que la caché anterior no se reutilice. La próxima solicitud puede costar más o consumir más cuota.", "Modell gewechselt: Der bisherige Cache wird möglicherweise nicht wiederverwendet. Die nächste Anfrage kann mehr kosten oder mehr Kontingent verbrauchen."],
 ];

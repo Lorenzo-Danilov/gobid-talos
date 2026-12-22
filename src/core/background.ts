@@ -358,7 +358,7 @@ export class BackgroundManager {
   onChange(cb: (reason: BackgroundChange) => void): () => void { this.changeCbs.add(cb); return () => this.changeCbs.delete(cb); }
   onFinish(cb: (task: BgTask) => void): () => void { this.finishCbs.add(cb); return () => this.finishCbs.delete(cb); }
 
-  private emitChange(reason: BackgroundChange = "state"): void { for (const cb of this.changeCbs) cb(reason); }
+  private emitChange(reason: BackgroundChange = "state"): void { for (const cb of this.changeCbs) try { cb(reason); } catch { } }
 
   private pruneHistory(latestId: string): void {
     const completedDetached = this.completedOrder.filter((id) => {

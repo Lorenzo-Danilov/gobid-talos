@@ -83,7 +83,7 @@ test("foreground and background buttons have hover, click actions and never beco
   };
   assert.doesNotMatch(plainText(p.paintedRows.join("\n")), /1 shell/);
   p.feed("\x02"); assert.equal(moved, 1);
-  click(/1 shell/, true); assert.match(p.paintedRows.join(""), /48;2;255;255;255/);
+  click(/1 shell/, true); assert.match(p.paintedRows.join(""), /\x1b\[4m\x1b\[1m\x1b\[[\d;]+m\[ 1 shell \]/);
   click(/1 shell/); assert.equal(opened, 1); assert.match(p.paintedRows.join(""), /PROCESS-DETAILS/);
   p.feed("q"); assert.equal(p.buffer, "draft"); assert.equal(p.log.length, 0);
   p.active = false;

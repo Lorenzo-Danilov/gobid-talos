@@ -10,9 +10,9 @@ test("the head sweeps right, pauses, sweeps back and pauses, with a fading trail
   assert.deepEqual(heads.slice(10, 17), [6, 5, 4, 3, 2, 1, 0]);
   assert.deepEqual(scannerLevels(5), [-1, -1, 3, 2, 1, 0, -1, -1]);
   assert.deepEqual(scannerLevels(12), [-1, -1, -1, -1, 0, 1, 2, 3]);
-  assert.equal(scannerDots(5), "⬝⬝■■■■⬝⬝");
+  assert.equal(scannerDots(5), "··■■■■··");
   assert.equal(scannerDots(scannerCycle(SCANNER_WIDTH) + 5), scannerDots(5), "the cycle repeats");
-  assert.equal(scannerDots(scannerCycle(SCANNER_WIDTH) - 1), "⬝".repeat(8), "the trail fades out during the pause");
+  assert.equal(scannerDots(scannerCycle(SCANNER_WIDTH) - 1), "·".repeat(8), "the trail fades out during the pause");
   for (let frame = 0; frame < 60; frame++) {
     assert.equal(terminalWidth(scannerDots(frame)), SCANNER_WIDTH);
     assert.equal(terminalWidth(scannerDots(frame, undefined, COMPACT_SCANNER_WIDTH)), COMPACT_SCANNER_WIDTH);

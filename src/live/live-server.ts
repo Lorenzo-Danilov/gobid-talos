@@ -240,6 +240,17 @@ export class LiveControlServer {
       }
       case "saved": return { sessions: this.host.saved() };
       case "commands": return { commands: this.host.commands() };
+      case "workflows": {
+        const tab = this.tab(params["tab"]);
+        if (!this.host.workflows) throw new Error("workflows not supported by this terminal");
+        return { tab, ...this.host.workflows(tab) };
+      }
+      case "workflow_run": {
+        const tab = this.tab(params["tab"]), line = text(params["text"])?.trim();
+        if (!line) throw new Error("text required: /workflow:<nome> [input=valore…]");
+        if (!this.host.runWorkflow) throw new Error("workflows not supported by this terminal");
+        return { tab, ...(await this.host.runWorkflow(tab, line)) };
+      }
       case "memories": return this.host.memories(text(params["name"])?.trim() || undefined, text(params["query"])?.trim() || undefined);
       case "models": return this.host.models(params["refresh"] === true);
       case "vault": return { names: this.host.vault(), note: "values are never exposed; /voult opens the panel where the user types them" };

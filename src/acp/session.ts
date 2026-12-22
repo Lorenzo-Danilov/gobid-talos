@@ -20,6 +20,8 @@ import {
   type AcpPromptAttachment,
   type AcpModelState,
   type AcpSelectOption,
+  type AcpProfile,
+  isAcpProfile,
   isPermMode,
   permissionOptions,
   permissionTitle,
@@ -86,6 +88,7 @@ export class AcpTalosSession {
   private currentTool: string | null = null;
   private cancelled = false;
   private permMode: TalosPermMode = "normal";
+  private profile: AcpProfile = "talos";
   private closed = false;
   private planShown = false;
   private modelState: AcpModelState | null = null;
@@ -138,13 +141,14 @@ export class AcpTalosSession {
   }
 
   configOptions(): readonly AcpSelectOption[] {
-    return configOptions(this.modelState, this.permMode);
+    return configOptions(this.modelState, this.permMode, this.profile);
   }
 
   async setConfigOption(configId: unknown, value: unknown): Promise<readonly AcpSelectOption[]> {
     if (configId === ACP_CONFIG_IDS.mode) await this.setMode(value);
     else if (configId === ACP_CONFIG_IDS.model) await this.setModel(value);
     else if (configId === ACP_CONFIG_IDS.effort) await this.applyModel({ effort: typeof value === "string" ? value : String(value) });
+    else if (configId === ACP_CONFIG_IDS.profile) await this.setProfile(value);
     else throw new AcpPromptError(`opzione sconosciuta: ${String(configId)}`);
     return this.configOptions();
   }
@@ -158,6 +162,12 @@ export class AcpTalosSession {
     } catch {
       return;
     }
+  }
+
+  async setProfile(value: unknown): Promise<void> {
+    if (!isAcpProfile(value)) throw new AcpPromptError(`profilo sconosciuto: ${String(value)}`);
+    const reply = await this.request({ type: "configure", profile: value }, "configured");
+    this.profile = isAcpProfile(reply["profile"]) ? reply["profile"] : value;
   }
 
   async setMode(modeId: unknown): Promise<void> {
@@ -342,6 +352,14 @@ export class AcpTalosSession {
           this.client.update(sessionId, { sessionUpdate: "config_option_update", configOptions: this.configOptions() });
         }
         return;
+      case "model_state": {
+        // `/model` and `/effort` changed them from the chat: the client's pickers follow.
+        const state = modelStateOf(event["state"]);
+        if (!state) return;
+        this.modelState = state;
+        if (this.ready) this.client.update(sessionId, { sessionUpdate: "config_option_update", configOptions: this.configOptions() });
+        return;
+      }
       case "permission_request":
         void this.askPermission(String(event["requestId"] ?? ""), String(event["action"] ?? ""), String(event["detail"] ?? ""));
         return;

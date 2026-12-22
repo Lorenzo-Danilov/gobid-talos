@@ -21,6 +21,7 @@ export class McpClient {
   private notificationCursor = "";
   private readonly notificationIds = new Set<string>();
   readonly tasks: McpTasks;
+  readonly events: McpEvents;
   private child?: ChildProcessWithoutNullStreams;
   private id = 0;
   private version = "2025-06-18";
@@ -87,7 +88,9 @@ export class McpClient {
     private readonly name = config.url ?? "server", private readonly interaction?: McpInteraction, private readonly disconnected?: () => void, private readonly roots?: () => readonly McpRoot[]) {
     this.oauth = new McpOAuth(name, mcpOAuthConfig(config, env), env);
     this.tasks = new McpTasks(name, (method, params, signal) => this.request(method, params, signal), this.lifetime.signal, cwd, env, JSON.stringify(config), () => this.roots?.() ?? mcpRoots(this.cwd));
+    this.events = new McpEvents(name, (method, params, signal) => this.request(method, params, signal, 60_000), this.lifetime.signal);
   }
+  offersEvents(): boolean { return mcpServerOffersEvents(this.capabilities); }
   async notifyRootsChanged(signal?: AbortSignal): Promise<void> {
     if (!this.roots) return;
     await this.send({ jsonrpc: "2.0", method: "notifications/roots/list_changed" }, AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(5000), ...(signal ? [signal] : [])]));
@@ -316,3 +319,4 @@ export class McpClient {
 }
 import { boundedResponseText } from "../core/bounded-response.js";
 import { recordOrEmpty } from "../core/values.js";
+import { McpEvents, mcpServerOffersEvents } from "./events.js";

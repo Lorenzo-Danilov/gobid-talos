@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { bootstrap } from "../src/core/bootstrap.js";
 import { DEFAULT_COORDS, composeToolSpace } from "../src/core/tool-space-defaults.js";
 import { EMPTY_TOOL_SPACE, radar } from "../src/core/tool-space.js";
-import { rerankByText, rerankPool } from "../src/core/tool-space-text.js";
+import { TOOL_KEYWORDS } from "../src/core/tool-keywords.js";
+import { SEARCH_POOL, buildToolSearch } from "../src/core/tool-search.js";
+import { DISCOVERY_TOOL_NAMES } from "../src/tools/discovery.js";
 import { catalogFacts } from "../src/tools/tool-space-query.js";
+import { BLIND_CASES, CONNECTOR_TOOLS, TUNING_CASES, type ToolSearchCase } from "./fixtures/connector-catalog.js";
 import { TOOL_SPACE_CASES } from "./fixtures/tool-space-cases.js";
 
 const LIMIT = 10;
@@ -21,8 +24,8 @@ const harness = await bootstrap({ cwd, env: {
 after(() => { harness.dispose(); rmSync(cwd, { recursive: true, force: true }); });
 
 const facts = catalogFacts({ cwd, tools: harness.tools, signal: new AbortController().signal, confirm: async () => true }) ?? [];
-const descriptions = new Map(facts.map((fact) => [fact.name, fact.description ?? ""]));
-const describe = (tool: string) => descriptions.get(tool) ?? tool.replace(/_/g, " ");
+const described = new Set(facts.map((fact) => fact.name));
+const search = buildToolSearch([...facts, ...Object.keys(DEFAULT_COORDS).filter((name) => !described.has(name)).map((name) => ({ name }))]);
 const { space } = composeToolSpace(EMPTY_TOOL_SPACE, Object.keys(DEFAULT_COORDS).map((name) => ({ name })));
 
 interface Score { readonly top1: number; readonly top3: number; readonly misses: readonly string[] }
@@ -31,8 +34,8 @@ function measure(withText: boolean): Score {
   let top1 = 0, top3 = 0;
   const misses: string[] = [];
   for (const item of TOOL_SPACE_CASES) {
-    const pool = radar(space, item.query, { maxAngle: MAX_ANGLE, limit: withText ? rerankPool(LIMIT) : LIMIT });
-    const ranked = (withText ? rerankByText(pool, describe, item.text, LIMIT) : pool).map((hit) => hit.tool);
+    const angular = radar(space, item.query, { maxAngle: MAX_ANGLE, limit: withText ? SEARCH_POOL : LIMIT }).map((hit) => hit.tool);
+    const ranked = withText ? search.rank(item.text, angular).slice(0, LIMIT).map((hit) => hit.tool) : angular;
     const rank = ranked.indexOf(item.expect) + 1;
     if (rank === 1) top1++;
     if (rank >= 1 && rank <= 3) top3++;
@@ -70,4 +73,41 @@ test("tool-space quality: con il testo lo strumento giusto sale e resta sempre f
   assert.ok(text.top1 >= 27, `primo posto ${text.top1}/${TOOL_SPACE_CASES.length}`);
   assert.equal(text.top3, TOOL_SPACE_CASES.length, text.misses.join(" | "));
   assert.ok(text.top1 > angle.top1, "il testo deve migliorare il primo posto");
+});
+
+const crowded = [...facts, ...CONNECTOR_TOOLS];
+const crowdedSpace = composeToolSpace(EMPTY_TOOL_SPACE, crowded).space;
+const crowdedSearch = buildToolSearch(crowded);
+
+function topFive(cases: readonly ToolSearchCase[], textOf: (item: ToolSearchCase) => string, withAngle = false): { readonly share: number; readonly misses: string } {
+  const misses = cases.filter((item) => {
+    const angular = withAngle && item.query ? radar(crowdedSpace, item.query, { limit: SEARCH_POOL }).map((hit) => hit.tool) : [];
+    const right = new Set([item.expect, ...(item.also ?? [])]);
+    return !crowdedSearch.rank(textOf(item), angular).slice(0, 5).some((hit) => right.has(hit.tool));
+  }).map((item) => item.expect);
+  return { share: 1 - misses.length / cases.length, misses: misses.join(", ") };
+}
+
+const bothLanguages = (item: ToolSearchCase): string => `${item.it} ${item.en}`;
+
+test("ricerca strumenti: con oltre 300 strumenti e i connettori il giusto e' fra i primi 5 in almeno il 95% dei casi", () => {
+  assert.ok(crowded.length > 300, `catalogo ${crowded.length}`);
+  for (const [label, found] of [
+    ["parole", topFive(TUNING_CASES, bothLanguages)],
+    ["parole e angolo", topFive(TUNING_CASES, bothLanguages, true)],
+    ["richieste scritte alla cieca", topFive(BLIND_CASES, bothLanguages)],
+    ["richieste scritte alla cieca, solo inglese", topFive(BLIND_CASES, (item) => item.en)],
+  ] as const) assert.ok(found.share >= 0.95, `${label}: ${(100 * found.share).toFixed(1)}%, mancano ${found.misses}`);
+});
+
+test("ricerca strumenti: ogni strumento integrato ha parole chiave e nessuna voce e' rimasta orfana", () => {
+  const names = new Set(facts.map((fact) => fact.name).filter((name) => !DISCOVERY_TOOL_NAMES.has(name)));
+  assert.deepEqual([...names].filter((name) => !Object.hasOwn(TOOL_KEYWORDS, name)), []);
+  assert.deepEqual(Object.keys(TOOL_KEYWORDS).filter((name) => !names.has(name) && !(name in DEFAULT_COORDS)), []);
+});
+
+test("ricerca strumenti: parole senza riscontro e testo vuoto non inventano risultati", () => {
+  assert.deepEqual(crowdedSearch.rank("", []), []);
+  assert.deepEqual(crowdedSearch.rank("....", []), []);
+  assert.deepEqual(crowdedSearch.rank("", ["grep"]).map((hit) => hit.tool), ["grep"]);
 });

@@ -1,3 +1,4 @@
+import type { CodeHistory } from "./code-wiki-history.js";
 import { parseSource, isTestFile } from "./code-parser.js";
 import { resolveRelativeImport } from "./architecture-map.js";
 import { maskStringsAndComments } from "./code-wiki-mask.js";
@@ -61,6 +62,7 @@ export interface CodeWikiState {
   readonly stamps?: Readonly<Record<string, FileStamp>>;
   readonly symbols?: SymbolMode;
   readonly refreshedAt?: number;
+  readonly history?: CodeHistory;
 }
 
 export interface SourceFile { readonly path: string; readonly source: string; readonly stamp?: FileStamp }

@@ -174,7 +174,7 @@ export interface ExtensionEvents {
   readonly lifecycle: { readonly event: string; readonly data: Record<string, unknown>; readonly signal?: AbortSignal };
   readonly session_start: { readonly reason: "startup" | "new" | "resume" | "fork" };
   readonly session_shutdown: { readonly reason?: "prompt_input_exit" | "workspace_switch" | "client_shutdown" | "clear" | "resume" | "other" };
-  readonly before_agent_start: { readonly promptAlreadyChecked?: boolean; readonly runtimeEvent?: boolean; readonly input: string; readonly signal?: AbortSignal; readonly origin?: import("../core/prompt-origin.js").PromptOrigin };
+  readonly before_agent_start: { readonly promptAlreadyChecked?: boolean; readonly runtimeEvent?: boolean; readonly input: string; readonly signal?: AbortSignal; readonly origin?: import("../core/prompt-origin.js").PromptOrigin; readonly attachments?: readonly import("../hooks/prompt-attachments.js").HookPromptAttachment[] };
   readonly agent_start: { readonly input: string };
   readonly agent_end: Record<string, never>;
   readonly turn_start: { readonly turn: number };

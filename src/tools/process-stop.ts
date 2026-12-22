@@ -15,7 +15,7 @@ export function createProcessStop(manager: BackgroundManager = backgroundManager
       if (!task || task.sessionId !== ctx.sessionId)
         return { isError: true, output: "Shell not found in this conversation." };
       if (task.status !== "running") return { output: `${task.id} is already ${task.status}.` };
-      if (!await ctx.confirm("process_stop", `Stop ${task.id}: ${task.description ?? task.command}`, ctx.signal))
+      if (!await ctx.confirm("process_stop", `Stop: ${task.description ?? task.command}`, ctx.signal))
         return { isError: true, output: "Shell stop was not authorized." };
       ctx.signal.throwIfAborted();
       if (task.status !== "running") return { output: `${task.id} is already ${task.status}.` };

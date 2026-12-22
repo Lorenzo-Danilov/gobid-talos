@@ -14,8 +14,7 @@ import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
 import { contextLearningIdentity } from "../src/gobidgroup/context-learning-identity.js";
 import { projectMemoryScopes, clearContextScopeIndexes } from "../src/gobidgroup/context-scope-index.js";
 import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/gobidgroup/context-snapshot.js";
-import deepExtension from "../.talos/extensions/self-improve-deep.js";
-import visionExtension from "../.talos/extensions/vision/index.js";
+import { localExtension } from "./support/local-extension.js";
 import type { ExtensionAPI } from "../src/extensions/types.js";
 
 test("the next provider request sees new memory and steering while its system prefix stays stable", async () => {
@@ -75,7 +74,8 @@ test("worker packet and retrieval use the parent's canonical task ids and revisi
   assert.equal(task.id.startsWith("api/"), true);
 });
 
-test("deep tuning uses the runtime project and real clock; Vision never guesses without a question channel", async () => {
+test("deep tuning uses the runtime project and real clock; Vision never guesses without a question channel", { skip: !localExtension("self-improve-deep") || !localExtension("vision/index") }, async () => {
+  const deepExtension = await localExtension("self-improve-deep")!(), visionExtension = await localExtension("vision/index")!();
   const dir = mkdtempSync(join(tmpdir(), "talos-learning-tool-"));
   const registered = new Map<string, Tool>();
   const api = { registerTool: (tool: Tool) => registered.set(tool.name, tool), registerCommand: () => {}, log: () => {} } as unknown as ExtensionAPI;

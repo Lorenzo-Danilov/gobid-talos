@@ -28,7 +28,7 @@ import { createModSessionExtra } from "./mod-session-extra.js";
 import { createModProcessChildren } from "./mod-process-children.js";
 import { createVcsCore } from "./mod-vcs.js";
 import { createModThemeAudio } from "./mod-theme-audio.js";
-import { warmConcurrency } from "../gobidgroup/kingdom.js";
+import { maxConcurrentSubagents } from "../core/subagent-limit.js";
 import { configuredTeamDepth } from "../gobidgroup/granular-kingdom.js";
 import { takeChild } from "../tools/mod-process-children.js";
 import { CC_TOOL_NAMES } from "../core/mod-native-events.js";
@@ -359,7 +359,7 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
       const name = Object.entries(CC_TOOL_NAMES).find(([, alias]) => alias === value.tool)?.[0] ?? value.tool;
       const result = await perform(name, value.input as Data, ctx);
       return { result: result.structuredContent ?? result.output, text: result.output, ...(result.isError ? { isError: true } : {}) };
-    }, limits: async () => ({ concurrent: warmConcurrency(contextFor(ctx)?.env ?? process.env), depth: configuredTeamDepth(contextFor(ctx)?.env ?? process.env), isBackgroundEnabled: true }),
+    }, limits: async () => ({ concurrent: maxConcurrentSubagents(contextFor(ctx)?.env ?? process.env), depth: configuredTeamDepth(contextFor(ctx)?.env ?? process.env), isBackgroundEnabled: true }),
       register:async(spec:Data)=>{const result=JSON.parse(await invoke("agent_register",{spec}));if(result.deny)throw new Error(result.deny);return result;}, spawn:async(value:Data)=>JSON.parse(await invoke("mod_agent_spawn",value)), list:async()=>JSON.parse(await invoke("mod_agent_list",{})) }),
     command: strict("command", { ...modUi.command, run: async (input: Data) => {
       const invocation = invocationSignal.getStore();

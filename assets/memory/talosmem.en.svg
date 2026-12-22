@@ -145,25 +145,25 @@ path[marker-end]{stroke-dasharray:7 5;animation:flow 1.2s linear infinite}@keyfr
 <rect x="252.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="274" cy="724" r="11" class="accent pulse" style="animation-delay:1.25s"/>
 <text x="274" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">2</text>
-<text x="294" y="729" font-size="14" font-weight="600" class="fg">Topics</text>
-<text x="266" y="756" font-size="12" class="muted">pick the best topics and rare</text>
+<text x="294" y="729" font-size="14" font-weight="600" class="fg">Items</text>
+<text x="266" y="756" font-size="12" class="muted">rank every item with those</text>
 <text x="266" y="773" font-size="12" class="muted">words</text>
 <path d="M465 742 H485" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="488.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="510" cy="724" r="11" class="accent pulse" style="animation-delay:2.5s"/>
 <text x="510" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">3</text>
-<text x="530" y="729" font-size="14" font-weight="600" class="fg">Items</text>
-<text x="502" y="756" font-size="12" class="muted">rank the items inside those</text>
-<text x="502" y="773" font-size="12" class="muted">topics</text>
+<text x="530" y="729" font-size="14" font-weight="600" class="fg">Links</text>
+<text x="502" y="756" font-size="12" class="muted">pass score along links to</text>
+<text x="502" y="773" font-size="12" class="muted">neighbours</text>
 <path d="M701 742 H721" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
 <rect x="724.5" y="700.5" width="209" height="83" rx="6" class="box"/>
 <circle cx="746" cy="724" r="11" class="accent pulse" style="animation-delay:3.75s"/>
 <text x="746" y="728" font-size="12" font-weight="600" text-anchor="middle" style="fill:var(--canvas)">4</text>
-<text x="766" y="729" font-size="14" font-weight="600" class="fg">Links</text>
-<text x="738" y="756" font-size="12" class="muted">follow graph links to</text>
-<text x="738" y="773" font-size="12" class="muted">neighbours</text>
+<text x="766" y="729" font-size="14" font-weight="600" class="fg">Bridges</text>
+<text x="738" y="756" font-size="12" class="muted">join items that touch the same</text>
+<text x="738" y="773" font-size="12" class="muted">file</text>
 <path d="M829 787 V804" class="line-accent" stroke-width="1.5" fill="none" marker-end="url(#arrow-accent)"/>
-<rect x="732" y="808" width="194" height="20" rx="10" class="canvas"/>
-<rect x="732" y="808" width="194" height="20" rx="10" class="label-accent"/>
-<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">results, widened if too few</text>
+<rect x="728.5" y="808" width="201" height="20" rx="10" class="canvas"/>
+<rect x="728.5" y="808" width="201" height="20" rx="10" class="label-accent"/>
+<text x="829" y="822" font-size="12" font-weight="500" class="accent" text-anchor="middle">results, exact matches first</text>
 </svg>

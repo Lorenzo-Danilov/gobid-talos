@@ -17,6 +17,7 @@ import { fileReferenceColor } from "./file-references.js";
 import { buttonFace, buttonPalette } from "./link-button.js";
 import { clamp01 } from "../core/values.js";
 import { fgRgb } from "./rgb.js";
+import { bgRgb, chatAccents, type ChatAccents } from "./chat-accents.js";
 
 const RESET = "\x1b[0m";
 const QUESTION_PANEL_DARK = "\x1b[48;5;236m";
@@ -92,6 +93,7 @@ export interface TuiTheme {
   readonly memory?: MemoryPalette;
   readonly panel?: PanelPalette;
   readonly contextInks?: ContextInks;
+  readonly chat?: ChatAccents;
   readonly codeToken?: CodePainter;
 }
 
@@ -182,9 +184,11 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
     const bg = (t: Parameters<typeof tokenAnsi>[1]): string => tokenAnsi(spec, t, true);
     const chatBg = tokenAnsi(spec, "userMessageBg", true);
     const composerBg = bg("composerBg");
+    const chat = chatAccents(spec);
+    const cardBg = bgRgb(chat.card);
     const filled = (code: string, text: string) => wrap(code, text.replace(/\x1b\[0m/g, RESET + code));
     return {
-      surface: text => filled(bg("background") + fg("text"), text),
+      surface: text => filled(bg("background") + fg("text"), text.replace(/\x1b\[39m/g, fg("text")).replace(/\x1b\[49m/g, bg("background"))),
       stripe: (text, index) => filled(bg(index % 2 ? "rowBg" : "background") + fg("muted"), text),
       effortSegment: effortSegmentPainter(spec),
       command: (s) => wrap(spec.mode === "light" ? "\x1b[38;2;0;95;185m" : "\x1b[38;2;85;170;255m", s),
@@ -204,7 +208,7 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
         return wrap(code, s.replace(/\x1b\[0m/g, RESET + code));
       },
       composerText: (s) => {
-        const code = `${composerBg}${fg("userMessageText")}`;
+        const code = `${cardBg}${fg("userMessageText")}`;
         return wrap(code, s.replace(/\x1b\[0m/g, RESET + code));
       },
       questionPanel: (s) => filled(spec.mode === "light" ? composerBg + fg("text") : QUESTION_PANEL_DARK, s),
@@ -215,11 +219,11 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
         return wrap(code, s.replace(/\x1b\[0m/g, RESET + code));
       },
       dark: (s) => wrap(fg("muted"), s),
-      diffAdded: (s) => wrap(`${bg("toolDiffAddedBg")}${fg("toolDiffAdded")}`, s),
+      diffAdded: (s) => filled(`${bg("toolDiffAddedBg")}${fg("toolDiffAdded")}`, s),
       diffBorder: (s) => wrap(fg("toolDiffBorder"), s),
       diffContext: (s) => wrap(`${bg("toolDiffContextBg")}${fg("toolDiffContext")}`, s),
       diffHeader: (s) => wrap(`${bg("toolDiffHeaderBg")}${fg("toolTitle")}`, s),
-      diffRemoved: (s) => wrap(`${bg("toolDiffRemovedBg")}${fg("toolDiffRemoved")}`, s),
+      diffRemoved: (s) => filled(`${bg("toolDiffRemovedBg")}${fg("toolDiffRemoved")}`, s),
       dim: (s) => wrap(fg("dim"), s),
       frame: (s) => wrap(fg("border"), s),
       green: (s) => wrap(fg("success"), s),
@@ -238,6 +242,7 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       memory: memoryPalette(spec),
       panel: panelPalette(spec),
       contextInks: contextInks(spec),
+      chat,
       codeToken: (kind, s) => kind === "text" ? s : wrap((kind === "keyword" ? "\x1b[1m" : "") + fg(CODE_TOKEN_COLORS[kind]), s),
     };
   }
@@ -332,6 +337,8 @@ export function renderStartupLines(
   return ["", ...body, ""];
 }
 
+const CHAT_MARGIN = " ";
+
 export type AssistantSegmentKind = "start" | "progress" | "final" | "only";
 
 export function renderAssistantTurnStart(_theme: TuiTheme, _columns: number): string {
@@ -346,12 +353,13 @@ export function renderAssistantSegment(
   _kind: AssistantSegmentKind = "start",
   _sequence = 1,
 ): string {
-  const contentWidth = Math.max(2, columns - 1);
-  const lines = renderMarkdown(projectNextStepsMarkdown(text.trimEnd()), { width: contentWidth, theme, imageCtx });
+  const contentWidth = Math.max(2, columns - 1 - CHAT_MARGIN.length);
+  const copyButtons = (imageCtx?.env ?? process.env)["TALOS_NATIVE_SCROLL"] !== "1";
+  const lines = renderMarkdown(projectNextStepsMarkdown(text.trimEnd()), { width: contentWidth, theme, imageCtx, copyButtons });
   const rows = lines.length ? lines : [""];
   return [
     "",
-    ...rows.map(line => highlightDanilov(line, theme)),
+    ...rows.map(line => line ? CHAT_MARGIN + highlightDanilov(line, theme) : line),
   ].join("\n") + "\n";
 }
 

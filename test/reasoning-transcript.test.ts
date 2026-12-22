@@ -45,7 +45,7 @@ test('resume restores a collapsed reasoning block separately from the final answ
  const input=new BottomInput({promptText:()=>'>',footerLines:()=>[],hint:()=>'',completion:()=>null,onSubmit:async()=>{},onQuit(){}});
  const probe=input as unknown as {log:string[];folds:{start:number;end:number;summary:string;expanded:boolean}[]};const before=JSON.stringify(session.history());
  (probe as unknown as {active:boolean;render():void}).active=true;(probe as unknown as {render():void}).render=()=>{};
- replaySession(session,input,theme,80);assert.equal(probe.folds.length,1);assert.equal(probe.folds[0]!.expanded,false);assert.match(probe.folds[0]!.summary,/VISIBLE_SUMMARY/);
+ replaySession(session,input,theme,80);assert.equal(probe.folds.length,1);assert.equal(probe.folds[0]!.expanded,false);assert.match(probe.folds[0]!.summary,/✻ (?:Ragionamento|Thinking)/);assert.match(probe.log.join('\n'),/VISIBLE_SUMMARY/);
  assert.match(probe.log.join('\n'),/SECOND_LINE/);assert.match(probe.log.slice(probe.folds[0]!.end).join('\n'),/FINAL_ANSWER/);
  assert.doesNotMatch(probe.log.join('\n'),/PRIVATE_SIGNATURE|PRIVATE_ENCRYPTED/);assert.equal(JSON.stringify(session.history()),before);
  t.after(()=>{(probe as unknown as {active:boolean}).active=false;});

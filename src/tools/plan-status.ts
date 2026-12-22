@@ -5,6 +5,7 @@ import { clipDots } from "../core/text.js";
 
 export const gobidgroupStatusTool: Tool = {
   name: "gobidgroup_status",
+  execution: "parallel",
   description: "Legge il piano persistito: task aperti, dipendenze, prossimi passi, note e prove. "
     + "Usalo per riprendere il lavoro dopo resume/compattazione e prima della consegna. "
     + "Non modifica il piano e non certifica la correttezza delle prove. Per dettagli usa group e task.",

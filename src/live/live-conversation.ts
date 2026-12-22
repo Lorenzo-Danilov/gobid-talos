@@ -1,7 +1,11 @@
 import { hiddenConversationMessage } from "../core/message-visibility.js";
 import { visiblePromptText } from "../core/prompt-origin.js";
-import type { Message } from "../core/types.js";
-import type { LiveMessage } from "./live-protocol.js";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, isAbsolute, join } from "node:path";
+import type { ImagePart, Message } from "../core/types.js";
+import type { LiveImage, LiveMessage } from "./live-protocol.js";
 
 const MAX_TEXT = 8000;
 const MAX_TOOL = 300;
@@ -16,6 +20,38 @@ function toolText(name: string, input: Readonly<Record<string, unknown>>): strin
   return clip(`${name} ${args}`.trim(), MAX_TOOL);
 }
 
+const IMAGE_EXT: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+const imageDir = (): string => join(tmpdir(), `talos-live-images-${process.getuid?.() ?? "u"}`);
+
+/**
+ * A pasted image as a file a client on this machine can show: its own source when that file is still there,
+ * else written once (by content hash) under the temp dir. Clients get the path, never the bytes.
+ */
+export function liveImagePath(part: ImagePart): string | undefined {
+  if (part.source && isAbsolute(part.source) && existsSync(part.source)) return part.source;
+  const ext = IMAGE_EXT[part.mime.toLowerCase()];
+  if (!ext || !part.data) return undefined;
+  const file = join(imageDir(), `${createHash("sha1").update(part.data).digest("hex").slice(0, 20)}.${ext}`);
+  if (existsSync(file)) return file;
+  try {
+    mkdirSync(imageDir(), { recursive: true, mode: 0o700 });
+    writeFileSync(file, Buffer.from(part.data, "base64"), { mode: 0o600 });
+    return file;
+  } catch {
+    return undefined;
+  }
+}
+
+function imagesOf(message: Message): LiveImage[] {
+  const out: LiveImage[] = [];
+  for (const part of message.content) {
+    if (part.type !== "image") continue;
+    const path = liveImagePath(part);
+    if (path) out.push({ name: part.filename ?? basename(path), path });
+  }
+  return out;
+}
+
 export function liveMessage(message: Message): LiveMessage[] {
   if (hiddenConversationMessage(message) || message.role === "system") return [];
   if (message.role === "user") {
@@ -23,8 +59,8 @@ export function liveMessage(message: Message): LiveMessage[] {
     if (results.length && results.length === message.content.length) {
       return results.map(part => ({ role: "tool" as const, text: clip(`${part.isError ? "error: " : ""}${part.output}`, MAX_TOOL) }));
     }
-    const text = visiblePromptText(message).trim();
-    return text ? [{ role: "user", text: clip(text, MAX_TEXT) }] : [];
+    const text = visiblePromptText(message).trim(), images = imagesOf(message);
+    return text || images.length ? [{ role: "user", text: clip(text, MAX_TEXT), ...(images.length ? { images } : {}) }] : [];
   }
   const out: LiveMessage[] = [];
   const text = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").trim();

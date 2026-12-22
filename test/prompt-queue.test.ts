@@ -193,7 +193,7 @@ test("TUI: queue opens during a run; editing outlives the response and restores 
   assert.deepEqual(sent, ["prima"]);
   assert.equal(p.queue.length, 1);
   assert.equal(p.queue.items()[0]?.delivery, "after-turn");
-  assert.match(plainText(p.layout().lines.join("\n")), /• Messaggi in coda.*\n    ↳ seconda/);
+  assert.match(plainText(p.layout().lines.join("\n")), /•  Messaggi in coda.*\n │  1  seconda/);
   assert.equal(p.log.join(""), "", "pending messages do not become chat history");
   p.feed("\x1b[1;2D");
   assert.equal(p.buffer, "seconda");

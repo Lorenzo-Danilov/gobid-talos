@@ -8,6 +8,7 @@ import { planLimitsFromHeaders } from "./plan-limits.js";
 import type { CompletionRequest, ModelTurn, Provider } from "../core/types.js";
 import { encodeRequestBody, sendAnthropicJson, claudePrompt, claudeCacheTtl, parseAnthropicStream, wants1m, CONTEXT_1M_BETA, FINE_TOOL_STREAMING_BETA, wantsFineToolStreaming, anthropicBetaHeader, anthropicTools, advisorBeta, advisorSink, AdvisorRefusals, resumePausedTurns, withoutAdvisor } from "./anthropic.js";
 import { anthropicEffort } from "./effort.js";
+import { thinkingBindingBeta, withHistoryBinding } from "./thinking-binding.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 import { ANTHROPIC_MODELS } from "./catalog.js";
 import {
@@ -129,7 +130,7 @@ export class AnthropicOAuthProvider implements Provider {
     const effort = anthropicEffort(req.effort, req.model);
     if (effort) Object.assign(body, effort);
 
-    const json = JSON.stringify(body);
+    const json = JSON.stringify(withHistoryBinding(body, req.model));
     const send = (long: boolean) => sendAnthropicJson(json, this.env, gzip => {
       const encoded = encodeRequestBody(json, gzip);
       req.onTransport?.({ phase: "request", bytes: encoded.sent, rawBytes: encoded.raw });
@@ -146,6 +147,7 @@ export class AnthropicOAuthProvider implements Provider {
           long && CONTEXT_1M_BETA,
           wantsFineToolStreaming(this.env) && FINE_TOOL_STREAMING_BETA,
           advisorBeta(req),
+          thinkingBindingBeta(req.model),
         ),
       },
       body: encoded.body,

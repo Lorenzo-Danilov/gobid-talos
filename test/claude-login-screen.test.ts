@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { ClaudeLoginScreen, claudeAuthorizationUrl } from "../src/tui/claude-login-screen.js";
 import { runClaudeLogin, claudeLoginLaunch } from "../src/tui/claude-login.js";
 import type { TuiTheme } from "../src/tui/branding.js";
@@ -70,7 +71,12 @@ test("cancelling the panel terminates only its login process and settles once",a
  panel!.key("",{name:"escape"});const result=await pending;
  assert.equal(result.cancelled,true);assert.equal(dismissed,1);
  await Promise.race([closed,new Promise((_,reject)=>{const timer=setTimeout(()=>reject(new Error("Login process survived cancellation")),3000);timer.unref();})]);
- assert.throws(()=>process.kill(pid,0),{code:"ESRCH"});
+ const alive=()=>{
+  if(process.platform==="linux")try{return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`,"utf8"));}catch{return false;}
+  try{process.kill(pid,0);return true;}catch{return false;}
+ };
+ for(let tries=0;tries<60&&alive();tries++)await new Promise(done=>setTimeout(done,50));
+ assert.equal(alive(),false);
 });
 
 

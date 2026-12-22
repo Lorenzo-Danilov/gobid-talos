@@ -38,10 +38,11 @@ test("BUG: directory non scrivibile (EACCES) scambiata per lock occupato: errore
   const root = dir(t);
   mkdirSync(join(root, "ro"));
   chmodSync(join(root, "ro"), 0o555);
-  t.after(() => chmodSync(join(root, "ro"), 0o755));
   let message = "";
   const started = Date.now();
   try { acquireLockSync(join(root, "ro", "x.json"), { timeoutMs: 600 }); } catch (e) { message = (e as Error).message; }
+  finally { chmodSync(join(root, "ro"), 0o755); }
+  assert.ok(message, "una cartella non scrivibile deve dare errore");
   assert.ok(!/timeout/.test(message), `errore reale mascherato da timeout dopo ${Date.now() - started} ms: ${message}`);
 });
 

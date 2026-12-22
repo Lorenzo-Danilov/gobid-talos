@@ -94,7 +94,7 @@ export const HOOK_TRANSLATIONS: readonly (readonly [string, string, string])[] =
   ["  Edit queued message · Enter save · Ctrl+Enter send now · Esc cancel", "  Editar mensaje en cola · Enter guardar · Ctrl+Enter enviar ahora · Esc cancelar", "  Warteschlangennachricht bearbeiten · Enter speichern · Ctrl+Enter jetzt senden · Esc abbrechen"],
   ["{count} new messages · Ctrl+End ↓", "{count} mensajes nuevos · Ctrl+End ↓", "{count} neue Nachrichten · Ctrl+End ↓"],
   ["↓ Back to bottom · Esc", "↓ Volver al final · Esc", "↓ Zum Ende zurück · Esc"],
-  ["Ctrl+B · move to background", "Ctrl+B · mover a segundo plano", "Ctrl+B · in den Hintergrund verschieben"],
+  ["Ctrl+B move to background", "Ctrl+B mueve a segundo plano", "Ctrl+B in den Hintergrund verschieben"],
   ["1 shell", "1 shell", "1 Shell"],
   ["{count} shells", "{count} shells", "{count} Shells"],
   ["← agents", "← agentes", "← Agenten"],
