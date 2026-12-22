@@ -5705,9 +5705,16 @@ fn render_parts_with_policy(
                         zeron_proto::ToolCall::Mcp { server, tool, .. }
                             if server == "zeron" && matches!(tool.as_str(), "show_visual" | "show_image")
                     );
+                // A web search or fetch keeps what it found (answer and sources): the chat shows it when the row opens.
+                let keeps_output = matches!(
+                    sanitized,
+                    zeron_proto::ToolCall::Exec { .. }
+                        | zeron_proto::ToolCall::WebSearch { .. }
+                        | zeron_proto::ToolCall::WebFetch { .. }
+                );
                 let suppress_exec_tail = suppress
                     || zeron_proto::delegation::is_delegating_command(call)
-                    || (!matches!(sanitized, zeron_proto::ToolCall::Exec { .. }) && !is_display_error);
+                    || (!keeps_output && !is_display_error);
                 MessagePart::Tool {
                     id: id.clone(),
                     call: sanitized,

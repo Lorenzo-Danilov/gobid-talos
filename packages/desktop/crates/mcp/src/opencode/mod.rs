@@ -9,6 +9,9 @@ mod api;
 mod auth;
 mod convert;
 mod events;
+mod remote;
+
+pub use remote::{PROVIDERS, Remote, RemoteSettings, load_settings, save_settings};
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -40,6 +43,8 @@ pub struct OpencodeServerConfig {
     pub web_dir: Option<PathBuf>,
     /// Addresses to put in pairing links and `/api/info` besides the listener's own.
     pub public_urls: Vec<String>,
+    /// Browser origins allowed to call the API; empty allows any.
+    pub cors: Vec<String>,
 }
 
 /// A fresh server password: 16 random bytes, base64url.
@@ -57,11 +62,24 @@ pub(crate) struct State {
     pub models: Arc<tokio::sync::Mutex<Option<(std::time::Instant, (Vec<serde_json::Value>, Vec<serde_json::Value>))>>>,
     pub password: String,
     pub web_dir: Option<PathBuf>,
-    pub urls: Vec<String>,
+    urls: std::sync::RwLock<Vec<String>>,
+    cors: Vec<String>,
     pairing: Mutex<HashMap<String, Instant>>,
 }
 
 impl State {
+    /// Where this server can be reached, the most useful to another device first.
+    pub(crate) fn urls(&self) -> Vec<String> {
+        self.urls.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// An address that came up after start (a tunnel, Tailscale serve): it goes first.
+    pub(crate) fn add_url(&self, url: String) {
+        let mut urls = self.urls.write().unwrap_or_else(|e| e.into_inner());
+        urls.retain(|u| *u != url);
+        urls.insert(0, url);
+    }
+
     pub(crate) fn issue_pairing(&self) -> (String, u64) {
         let code = auth::random_token();
         let mut codes = self.pairing.lock().unwrap_or_else(|e| e.into_inner());
@@ -107,6 +125,13 @@ async fn reachable_ips() -> Vec<std::net::IpAddr> {
 
 /// Serves until the listener fails. Each connection runs on its own task.
 pub async fn serve(config: OpencodeServerConfig, zeron: Arc<Zeron>) -> anyhow::Result<()> {
+    let (listener, state) = bind(config, zeron).await?;
+    accept(listener, state).await;
+    Ok(())
+}
+
+/// Listens on the configured address and builds the server's state; [`accept`] then serves it.
+pub(crate) async fn bind(config: OpencodeServerConfig, zeron: Arc<Zeron>) -> anyhow::Result<(tokio::net::TcpListener, Arc<State>)> {
     let listener = tokio::net::TcpListener::bind(config.addr).await?;
     let local = listener.local_addr()?;
     let mut urls = config.public_urls.clone();
@@ -129,12 +154,17 @@ pub async fn serve(config: OpencodeServerConfig, zeron: Arc<Zeron>) -> anyhow::R
         zeron,
         password: config.password,
         web_dir: config.web_dir,
-        urls,
+        urls: std::sync::RwLock::new(urls),
+        cors: config.cors,
         pairing: Mutex::new(HashMap::new()),
     });
     api::warm(state.clone());
     tracing::info!(%local, "OpenCode-compatible server listening");
     eprintln!("server listening on http://{local}");
+    Ok((listener, state))
+}
+
+pub(crate) async fn accept(listener: tokio::net::TcpListener, state: Arc<State>) {
     loop {
         let (stream, _) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -161,6 +191,8 @@ pub async fn serve(config: OpencodeServerConfig, zeron: Arc<Zeron>) -> anyhow::R
 async fn handle(state: Arc<State>, request: Request<Incoming>) -> Response<Body> {
     let path = request.uri().path().to_owned();
     let method = request.method().clone();
+    let origin = request.headers().get(hyper::header::ORIGIN).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    let cors = |response| cors(response, &state.cors, origin.as_deref());
     if method == Method::OPTIONS {
         return cors(Response::builder().status(StatusCode::NO_CONTENT).body(empty()).unwrap());
     }
@@ -259,9 +291,18 @@ fn percent_encode(text: &str) -> String {
         .collect()
 }
 
-fn cors(mut response: Response<Body>) -> Response<Body> {
+/// Any origin when none are configured; otherwise only the listed ones (the page's own needs no header).
+fn cors(mut response: Response<Body>, allowed: &[String], origin: Option<&str>) -> Response<Body> {
+    let allow = if allowed.is_empty() {
+        Some("*".to_owned())
+    } else {
+        origin.filter(|o| allowed.iter().any(|a| a.trim_end_matches('/') == *o)).map(str::to_owned)
+    };
     let headers = response.headers_mut();
-    headers.insert("access-control-allow-origin", "*".parse().unwrap());
+    let Some(allow) = allow.and_then(|a| a.parse().ok()) else {
+        return response;
+    };
+    headers.insert("access-control-allow-origin", allow);
     headers.insert("access-control-allow-headers", "authorization, content-type, accept".parse().unwrap());
     headers.insert("access-control-allow-methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS".parse().unwrap());
     response
@@ -293,7 +334,7 @@ pub(crate) fn info(state: &State) -> Value {
         "version": VERSION,
         "pid": std::process::id(),
         "hostname": std::env::var("HOSTNAME").ok().or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|h| h.trim().to_owned())),
-        "urls": state.urls,
+        "urls": state.urls(),
         "paths": { "tmp": std::env::temp_dir() },
         "capabilities": { "persistentPty": false },
     })

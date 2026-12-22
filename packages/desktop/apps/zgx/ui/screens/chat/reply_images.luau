@@ -90,7 +90,8 @@ local function provider(session: () -> Session?, read: Read, path_of: (src: stri
 	end
 	local function local_to(s: Session): boolean
 		local here = (s :: any).here
-		return here_ok and (s.device == nil or s.device == "" or s.device == here)
+		-- A Talos terminal's chat (`live`) runs on this machine and isn't the engine's: its files are read here.
+		return (here_ok or (s :: any).live == true) and (s.device == nil or s.device == "" or s.device == here)
 	end
 	local function on_this_mac(s: Session): boolean
 		local here = (s :: any).here

@@ -134,6 +134,7 @@ export type Props = {
 	on_queue_save: ((id: string) -> ())?,
 	on_queue_cancel: ((id: string) -> ())?,
 	todos: State<{ dock.Todo }>?,
+	workflow: State<dock.Workflow?>?,
 	on_dismiss_todos: (() -> ())?,
 	tasks: State<{ dock.Task }>?,
 	on_stop_task: ((id: string) -> ())?,
@@ -2345,7 +2346,7 @@ return ui.component(function(props: Props): Node
 			return out
 		end)
 	end
-	if props.queue or props.todos or props.tasks or alerts then
+	if props.queue or props.todos or props.workflow or props.tasks or alerts then
 		trays, tray_pill = dock.parts {
 			queue = props.queue,
 			can_steer = props.can_steer,
@@ -2357,6 +2358,7 @@ return ui.component(function(props: Props): Node
 			on_queue_save = props.on_queue_save,
 			on_queue_cancel = props.on_queue_cancel,
 			todos = props.todos,
+			workflow = props.workflow,
 			live = function()
 				return running ~= nil and running:get()
 			end,

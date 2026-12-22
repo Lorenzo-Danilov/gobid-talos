@@ -11,6 +11,8 @@ M.CATALOG = {
 	{ name = "new", detail = "Zeron: start a new conversation", chat = false },
 	{ name = "resume", detail = "Zeron: search and open conversations", chat = false },
 	{ name = "settings", detail = "Zeron: open settings", chat = false },
+	{ name = "remote", detail = "Zeron: use Zeron from your phone", chat = false },
+	{ name = "talos", detail = "Zeron: follow the Talos terminals open on this computer", chat = false },
 	{ name = "files", detail = "Zeron: open project files", chat = true },
 	{ name = "terminal", detail = "Zeron: open a terminal", chat = true },
 	{ name = "rename", detail = "Zeron: rename this conversation", chat = true },
@@ -62,6 +64,10 @@ function M.run(name: string, session: string?)
 		req("@app/screens/shell/view").palette:set(true)
 	elseif name == "settings" then
 		req("@app/screens/shell/route").settings()
+	elseif name == "remote" then
+		req("@app/screens/settings/remote").start()
+	elseif name == "talos" then
+		req("@app/screens/chat/talos_live").show()
 	elseif name == "files" then
 		req("@app/screens/panel").show_files()
 	elseif name == "terminal" then

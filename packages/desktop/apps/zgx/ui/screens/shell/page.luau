@@ -12,6 +12,7 @@ local appearance = require("@app/screens/shell/appearance")
 local art = require("@app/screens/shell/art")
 local boundary = require("@app/screens/shell/boundary")
 local updates = require("@app/screens/shell/updates")
+local remote = require("@app/screens/settings/remote")
 local splits = require("@app/screens/shell/split")
 local session_tabs = require("@app/screens/shell/session_tabs")
 local lanes = require("@app/screens/chat/lanes")
@@ -1566,6 +1567,7 @@ return function(props: Props): Node
 			pointer_events = "auto",
 			updates.Button {},
 		}),
+		remote.Dialog(),
 		ui.show(function(): boolean
 			return shown:get()
 		end, ui.div {

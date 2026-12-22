@@ -7,6 +7,7 @@ local RollText = require("@self/roll_text")
 local glass = require("@self/glass")
 local motion = require("@self/motion")
 local status = require("@self/status")
+local WorkflowSteps = require("@self/workflow_steps")
 local material = require("@self/material")
 local control = require("@self/control")
 local cargo = require("@self/composer_cargo")
@@ -44,7 +45,9 @@ export type Task = {
 }
 export type Answer = { id: string, label: string, primary: boolean? }
 export type Ask = { id: string?, words: string?, code: string?, options: boolean?, answers: { Answer } }
-export type Tray = "alerts" | "todos" | "agents" | "tasks" | "queue"
+export type Tray = "alerts" | "todos" | "workflow" | "agents" | "tasks" | "queue"
+-- The workflow that runs (or ran last) in the chat, its steps as WorkflowSteps draws them.
+export type Workflow = { name: string, live: boolean, steps: { any } }
 export type AlertTone = "info" | "warning" | "danger"
 export type GridColumn = Grid.Column
 export type Alert = {
@@ -76,6 +79,7 @@ export type Props = {
 	on_queue_save: ((id: string) -> ())?,
 	on_queue_cancel: ((id: string) -> ())?,
 	todos: State<{ Todo }>?,
+	workflow: State<Workflow?>?,
 	live: (() -> boolean)?,
 	on_dismiss_todos: (() -> ())?,
 	tasks: State<{ Task }>?,
@@ -1511,6 +1515,8 @@ local function build(props: Props): ({ Tab }, State<Tray?>, { [string]: number }
 			open:set(nil)
 		elseif now == "todos" and (not has_todos() or (all_done() and not live())) then
 			open:set(nil)
+		elseif now == "workflow" and (props.workflow == nil or props.workflow:get() == nil) then
+			open:set(nil)
 		elseif (now == "tasks" or now == "agents") and not has(now) then
 			open:set(nil)
 		elseif now == "alerts" and (props.alerts == nil or not loud_in(props.alerts:get())) then
@@ -1729,6 +1735,71 @@ local function build(props: Props): ({ Tab }, State<Tray?>, { [string]: number }
 			trail = trail,
 			body = body,
 			present = has_todos,
+		})
+	end
+
+	if props.workflow then
+		local wf = props.workflow
+		local function wf_steps(): { any }
+			local w = wf:get()
+			return if w then w.steps else {}
+		end
+		local function wf_live(): boolean
+			local w = wf:get()
+			return w ~= nil and w.live == true
+		end
+		local steps = ui.computed(wf_steps)
+		local function wf_counts(): (number, number, boolean)
+			local done, total, bad = 0, 0, false
+			for _, s in steps:get() do
+				total += 1
+				if s.state == "done" then
+					done += 1
+				elseif s.state == "failed" or s.state == "stopped" then
+					bad = true
+				end
+			end
+			return done, total, bad
+		end
+		local function wf_summary(): string
+			for _, s in steps:get() do
+				if s.state == "doing" then
+					return if s.last and s.last ~= "" then `{s.name} — {s.last}` else s.name
+				end
+			end
+			for _, s in steps:get() do
+				if s.state == "failed" or s.state == "stopped" then
+					return if s.note then `{s.name} — {s.note}` else s.name
+				end
+			end
+			local w = wf:get()
+			return if w then w.name else ""
+		end
+		local function wf_glyph(size: number): Node
+			return ui.div {
+				ui.show(wf_live, status.StatusIcon { kind = "working", size = size }, ui.show(function()
+					local done, total, bad = wf_counts()
+					return not bad and total > 0 and done == total
+				end, ui.div { color = "$success", Icon { name = "check-circle", size = size } }, ui.show(function()
+					local _, _, bad = wf_counts()
+					return bad
+				end, ui.div { color = "$danger", Icon { name = "close-circle", size = size } }, Icon { name = "checklist", size = size }))),
+			}
+		end
+		table.insert(tabs, {
+			id = "workflow",
+			glyph = wf_glyph(16),
+			pill_glyph = wf_glyph(14),
+			title = "ds.composer_dock.workflow",
+			count = function()
+				local done, total = wf_counts()
+				return `{done}/{total}`
+			end,
+			summary = wf_summary,
+			body = WorkflowSteps.Rows(steps, wf_live),
+			present = function(): boolean
+				return #steps:get() > 0
+			end,
 		})
 	end
 

@@ -5,6 +5,7 @@ local UserMessage = require("@self/user_message")
 local Lightbox = require("@self/lightbox")
 local ReplyPicture = require("@self/reply_picture")
 local Visual = require("@self/visual")
+local WorkflowSteps = require("@self/workflow_steps")
 local Activity = require("@self/activity")
 local Delegation = require("@self/delegation")
 local tree_line = require("@self/tree_line")
@@ -85,7 +86,7 @@ export type TranscriptFind = {
 export type Draft = { id: string, text: string, part: string?, part_text: string?, thought: string?, thought_text: string? }
 export type Block = {
 	id: string,
-	kind: "text" | "tools" | "work" | "visual" | "display_failed" | "images" | "delegated",
+	kind: "text" | "tools" | "work" | "workflow" | "visual" | "display_failed" | "images" | "delegated",
 	text: string?,
 	images: { { id: string, path: string, name: string? } }?,
 	path: string?,
@@ -712,6 +713,20 @@ local function blocks_of(list: () -> { Block }, m: Message, now: () -> Message, 
 			return delegated_row(function(): Block
 				return brow:get()
 			end, if view then view.chat_of else nil, if view then view.open_chat else nil)
+		end
+		if b.kind == "workflow" then
+			return WorkflowSteps.Block {
+				key = `{m.id}:{b.id}`,
+				title = function(): string
+					return brow:get().title or ""
+				end,
+				steps = function(): { any }
+					return (brow:get() :: any).steps or {}
+				end,
+				live = function(): boolean
+					return brow:get().live == true
+				end,
+			}
 		end
 		if b.kind == "visual" then
 			return Visual { id = b.id, path = b.path, source = b.source, title = b.title, device = b.device }

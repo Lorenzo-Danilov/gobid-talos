@@ -31,6 +31,8 @@ mod links;
 mod pasted;
 mod math;
 mod mcp;
+mod remote;
+mod talos_live;
 mod menu_bar;
 mod mermaid;
 mod plugins;
@@ -676,6 +678,8 @@ fn script_host_at(cx: &mut WindowContext, path: PathBuf, entry: &str) -> ScriptH
         auth::install(cx, &host);
         agents::install(&host);
         mcp::install(&host);
+        remote::install(&host);
+        talos_live::install(&host);
         acp_registry::install(cx, &host);
         github::install(cx, &host);
         cloud::install(cx, &host);

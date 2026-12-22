@@ -62,6 +62,22 @@ pub fn summarize_tool_output(text: &str) -> Option<String> {
     Some(out)
 }
 
+/// What a web search or fetch answered (answer, sources, queries), kept so the chat can show it.
+pub const WEB_OUTPUT_MAX_BYTES: usize = 8 * 1024;
+
+pub fn web_output(text: &str) -> Option<CommandTail> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    let kept = cap_utf8_bytes(text, WEB_OUTPUT_MAX_BYTES);
+    Some(CommandTail {
+        bytes: text.len() as u64,
+        lines: text.lines().count() as u64,
+        truncated: false,
+        text: kept,
+    })
+}
+
 pub const COMMAND_TAIL_MAX_LINES: usize = 10;
 pub const COMMAND_TAIL_MAX_BYTES: usize = 1024;
 
@@ -548,6 +564,11 @@ pub fn fold_event_into_parts(out: &mut Vec<MessagePart>, event: &AgentEvent) {
                     let tail = match (&*call, output.as_deref()) {
                         (ToolCall::Exec { command }, Some(output)) if !suppress => {
                             command_output_tail(command, output)
+                        }
+                        (ToolCall::WebSearch { .. } | ToolCall::WebFetch { .. }, Some(output))
+                            if !suppress =>
+                        {
+                            web_output(output)
                         }
                         _ => None,
                     };
@@ -1216,6 +1237,44 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_web_search_keeps_what_it_found() {
+        let mut parts = Vec::new();
+        fold_event_into_parts(
+            &mut parts,
+            &AgentEvent::ToolCall {
+                id: "w".into(),
+                call: ToolCall::WebSearch {
+                    query: "noca".into(),
+                },
+            },
+        );
+        let found = "NOCA è un agente.\n\nFonti:\n1. NVIDIA/NOCA - https://github.com/NVIDIA/NOCA";
+        fold_event_into_parts(
+            &mut parts,
+            &AgentEvent::ToolResult {
+                id: "w".into(),
+                is_error: false,
+                output: Some(found.into()),
+                diff: None,
+                preview_paths: Vec::new(),
+                image_payloads: Vec::new(),
+                exit_code: None,
+            },
+        );
+        match &parts[0] {
+            MessagePart::Tool {
+                output, exit_code, ..
+            } => {
+                assert_eq!(output.as_deref(), Some(found));
+                assert_eq!(*exit_code, None);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        let long = "x".repeat(WEB_OUTPUT_MAX_BYTES * 2);
+        assert!(web_output(&long).unwrap().text.len() <= WEB_OUTPUT_MAX_BYTES);
     }
 
     #[test]

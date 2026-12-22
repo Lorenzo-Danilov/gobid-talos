@@ -5,6 +5,7 @@ local FadeText = require("@self/fade_text")
 local status = require("@self/status")
 local ToolDetail = require("@self/tool_detail")
 local Markdown = require("@self/markdown")
+local WebResults = require("@self/web_results")
 local locale = require("@self/locale")
 local ReplyPicture = require("@self/reply_picture")
 local FoldButton = require("@self/fold_button")
@@ -169,7 +170,15 @@ local Opened = ui.component(function(props: { now: () -> Tool, pictures: ReplyPi
 			else nil,
 		ui.show(
 			function(): boolean
-				return ToolDetail.has(now() :: any)
+				return WebResults.of(now() :: any) ~= nil
+			end,
+			function(): Node
+				return WebResults.View { tool = now :: any }
+			end
+		),
+		ui.show(
+			function(): boolean
+				return WebResults.of(now() :: any) == nil and ToolDetail.has(now() :: any)
 			end,
 			function(): Node
 				return ToolDetail.ToolDetail { tool = now :: any, embedded = true }

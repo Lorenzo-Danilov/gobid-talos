@@ -5,6 +5,7 @@ local ds = require("@ds")
 local shared = require("@app/screens/chat/shared")
 local prefs = require("@app/screens/settings/prefs")
 local route = require("@app/screens/shell/route")
+local talos_live = require("@app/screens/chat/talos_live")
 
 local M = {}
 
@@ -93,6 +94,13 @@ function M.open(id: string?)
 		return
 	end
 	watching:set(key)
+	-- A Talos terminal's chat comes from the terminal, not the engine.
+	if talos_live.is_live(id) then
+		ui.invoke("chat.open", nil)
+		talos_live.open(id)
+		return
+	end
+	talos_live.open(nil)
 	ui.invoke("chat.open", id)
 end
 route.opening = function(id: string)
@@ -126,6 +134,9 @@ function M.new_id(): string
 end
 
 function M.send(req: Request): any
+	if talos_live.is_live(req.session) then
+		return talos_live.send(req)
+	end
 	return ui.call("chat.send", req)
 end
 
@@ -163,6 +174,10 @@ function M.retry(id: string, message: string)
 end
 
 function M.interrupt(id: string)
+	if talos_live.is_live(id) then
+		talos_live.stop(id)
+		return
+	end
 	quietly(ui.call("chat.interrupt", id))
 end
 

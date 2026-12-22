@@ -2,6 +2,8 @@
 
 local ds = require("@ds")
 local sessions = require("@account/sessions")
+local talos_live = require("@app/screens/chat/talos_live")
+local dive_chat = require("@app/screens/chat/dive_chat")
 local project_calls = require("@account/projects")
 local project_editor_used = ui.state("shell_project_editor_used", false)
 local function project_editor(): any
@@ -1533,7 +1535,7 @@ M.Sidebar = ui.component(function(props: Props): Node
 		end,
 		notice = if props.island
 			then nil
-			else ui.column { w_full = true, gap = "$zeron.list.gap", project_filter(), filter_notice() },
+			else ui.column { w_full = true, gap = "$zeron.list.gap", project_filter(), filter_notice(), dive_chat.SidebarButton(), talos_live.SidebarList() },
 		tip = if props.island then nil else foot_notes(),
 		offset = if props.island then nil else shared.offset,
 		folded = if props.island then nil else shared.folded,

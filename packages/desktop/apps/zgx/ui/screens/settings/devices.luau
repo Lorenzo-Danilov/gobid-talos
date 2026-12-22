@@ -8,6 +8,7 @@ local status = require("@ds/status")
 local sessions = require("@account/sessions")
 local search = require("@app/screens/settings/search")
 local rename = require("@app/screens/settings/rename_row")
+local remote = require("@app/screens/settings/remote")
 
 local M = {}
 
@@ -18,6 +19,7 @@ search.index(M.ID, ui.t("settings.devices.title"), ui.t("settings.devices.terms"
 	{ key = "devices", title = ui.t("settings.devices.yours.label"), terms = ui.t("settings.devices.yours.terms") },
 	{ key = "devices", title = ui.t("settings.devices.rename_one.label"), terms = ui.t("settings.devices.rename_one.terms") },
 	{ key = "devices", title = ui.t("settings.devices.remove_one.label"), terms = ui.t("settings.devices.remove_one.terms") },
+	{ key = "remote", title = ui.t("settings.devices.remote.title"), terms = ui.t("settings.devices.remote.terms") },
 })
 
 local PLATFORMS: { [string]: string } = {
@@ -359,6 +361,7 @@ function M.view(): Node
 					end, { w_full = true, enter = { opacity = { 0, 1 }, duration = 120 }, exit = { opacity = 0, duration = 60 }, mode = "wait" }),
 				}
 			),
+			search.anchor("remote", remote.Section()),
 		},
 		ds.Dialog {
 			open = removing_open,

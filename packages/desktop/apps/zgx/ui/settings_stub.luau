@@ -390,6 +390,13 @@ local function detail(arg: any): string
 	return ""
 end
 
+-- No Talos terminal open in the fixtures: the sidebar's live list stays empty.
+ui.actions {
+	["talos_live.list"] = function(_arg: any): any
+		return {}
+	end,
+}
+
 local stub = host :: any
 stub.call = function(name: string, arg: any?): any
 	log(if detail(arg) ~= "" then `{name}:{detail(arg)}` else name)

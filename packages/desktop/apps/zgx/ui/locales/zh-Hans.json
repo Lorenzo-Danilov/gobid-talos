@@ -889,7 +889,8 @@
       "show_finished": "显示 {n} 个已完成",
       "hide_finished": "隐藏 {n} 个已完成",
       "queued_messages": "队列中的消息",
-      "queued": "已加入队列"
+      "queued": "已加入队列",
+      "workflow": "工作流"
     },
     "composer_mentions": {
       "files": "文件",
@@ -1746,7 +1747,86 @@
       "remove_confirm": "移除设备",
       "couldnt_remove": "无法移除",
       "online_now": "它当前在线。请在该设备上退出 Zeron 后重试。",
-      "offline_title": "无法显示你的设备"
+      "offline_title": "无法显示你的设备",
+      "remote": {
+        "title": "Remote access",
+        "description": "Use Zeron from your phone or another computer with OpenCode's apps.",
+        "terms": "remote phone mobile opencode qr pair link tunnel tailscale server port password cors",
+        "couldnt": "Couldn't change remote access",
+        "couldnt_pair": "Couldn't make a pairing link",
+        "error_title": "Remote access didn't start",
+        "local_only": "This link only works on this computer. Listen on the network, or turn on a public address or Tailscale.",
+        "web_missing": "The OpenCode web app isn't installed, so a phone's browser can't open the link. OpenCode's own apps still can.",
+        "enabled": {
+          "label": "Remote access",
+          "description": "Runs an OpenCode-compatible server on this computer."
+        },
+        "provider": {
+          "label": "App",
+          "description": "The app you'll connect with."
+        },
+        "link": {
+          "label": "Pairing link",
+          "description": "Scan the QR code with your phone, or open the link. It works once, for 5 minutes.",
+          "qr": "Pairing QR code",
+          "copy": "Copy link",
+          "copied": "Link copied",
+          "new": "New code",
+          "show": "Show QR code",
+          "hide": "Hide QR code",
+          "reveal": "Show pairing link"
+        },
+        "hostname": {
+          "label": "Listen on",
+          "description": "On the network, devices on your Wi-Fi or VPN can reach the server.",
+          "local": "This computer only",
+          "network": "Network and VPN"
+        },
+        "port": {
+          "label": "Port",
+          "description": "The port the server listens on."
+        },
+        "tunnel": {
+          "label": "Public HTTPS address",
+          "description": "OpenTunnel, like OpenCode's remote access: works from anywhere, no account. The relay never sees your data."
+        },
+        "tailscale": {
+          "label": "Tailscale",
+          "description": "HTTPS on your tailnet with tailscale serve. Needs Tailscale."
+        },
+        "tailscale_port": {
+          "label": "Tailscale HTTPS port",
+          "description": "The port tailscale serve answers on."
+        },
+        "public_url": {
+          "label": "Your own address",
+          "description": "A URL that already reaches this port, like a reverse proxy.",
+          "placeholder": "https://zeron.example.com"
+        },
+        "cors": {
+          "label": "Allowed origins",
+          "description": "Browser origins that may call the server, separated by commas. Empty allows any.",
+          "placeholder": "https://app.example.com"
+        },
+        "password": {
+          "label": "Password",
+          "description": "Paired devices sign in with it. A new one signs them all out.",
+          "new": "New password"
+        },
+        "state": {
+          "starting": "Starting…",
+          "connected": "Connected · {url}",
+          "reconnecting": "Reconnecting…",
+          "failed": "Didn't connect: {error}"
+        },
+        "dialog": {
+          "title": "Remote access",
+          "pick": "Which app will you connect with?",
+          "more": "More settings",
+          "done": "Done",
+          "waiting": "Starting the server…"
+        }
+      }
     },
     "projects": {
       "title": "项目",
@@ -3170,7 +3250,9 @@
       "files": "Zeron：打开项目文件",
       "terminal": "Zeron：打开终端",
       "rename": "Zeron：重命名此对话",
-      "stop": "Zeron：停止当前运行"
+      "stop": "Zeron：停止当前运行",
+      "remote": "Zeron: use Zeron from your phone",
+      "talos": "Zeron:跟随这台电脑上打开的 Talos 终端"
     },
     "find": {
       "no_results": "无结果",
@@ -3373,6 +3455,42 @@
       "other": "其他",
       "failed": "无法回复该子代理",
       "stop_failed": "无法停止该子代理"
+    },
+    "dive_chat": {
+      "button": "Gobid Dive",
+      "hint": "电脑向导",
+      "description": "新的 Talos 对话,帮助你使用电脑:已允许 Computer Use,使用 Haiku 5.5。",
+      "no_model": "这里的 Talos 没有 Haiku 5.5:请为 Gobid Dive 对话选择另一个模型。",
+      "loading": "正在为 Gobid Dive 对话加载 Talos 的模型…"
+    },
+    "talos_live": {
+      "title": "Talos 终端",
+      "description": "这台电脑上打开的 Talos 终端,实时显示:选择一个对话来跟随并发送消息。",
+      "empty": {
+        "title": "没有打开的 Talos 终端",
+        "body": "在这台电脑的终端中启动 talos:运行时它的对话会显示在这里。"
+      },
+      "agent": "代理",
+      "no_messages": "这个对话还没有消息。",
+      "working": "工作中",
+      "idle": "等待消息",
+      "stop": "停止",
+      "message": "发给终端的消息",
+      "placeholder": "写给这个 Talos 对话,按 Enter 发送",
+      "send": "发送",
+      "couldnt_send": "消息未能送达终端",
+      "couldnt_stop": "未能停止这一轮",
+      "unreachable": "终端没有响应",
+      "badge_open": "{open}",
+      "badge_working": "{working}/{open} 工作中",
+      "workflow_list": "这个终端项目的工作流",
+      "workflow_title": "这个项目的工作流:用 /workflow:<名称> 选择(输入写成 名称=值)。",
+      "workflow_none": "这个项目还没有工作流:请让 Talos 保存一个。",
+      "workflow_no_runs": "这个对话还没有工作流运行。",
+      "workflow_unsupported": "这个终端的 Talos 版本较旧:重启它即可在 Zeron 中使用工作流。",
+      "workflow_not_started": "工作流未启动:{error}",
+      "workflow_running": "工作流 {name} · 运行中 · 已完成 {done}/{total} 步",
+      "workflow_done": "工作流 {name} · {state} · {done}/{total} 步"
     }
   },
   "panel": {

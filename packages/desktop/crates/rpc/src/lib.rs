@@ -93,6 +93,10 @@ pub mod methods {
     pub const LOCAL_DEVICE: &str = "LocalDevice";
     pub const ENGINE_INFO: &str = "EngineInfo";
     pub const DEVICE_STATS: &str = "DeviceStats";
+    /// Remote access for OpenCode's apps: status, settings change, and a pairing link with its QR code.
+    pub const GET_REMOTE_ACCESS: &str = "GetRemoteAccess";
+    pub const SET_REMOTE_ACCESS: &str = "SetRemoteAccess";
+    pub const PAIR_REMOTE_ACCESS: &str = "PairRemoteAccess";
     pub const ENGINE_READY: &str = "EngineReady";
     pub const STOP_ENGINE: &str = "StopEngine";
     pub const GET_BACKGROUND_SETTINGS: &str = "GetBackgroundSettings";

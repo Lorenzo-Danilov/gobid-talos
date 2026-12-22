@@ -694,6 +694,7 @@ return {
 	["ds.composer_dock.dismiss_todos"] = "Dismiss todo list",
 	["ds.composer_dock.dismiss"] = "Dismiss",
 	["ds.composer_dock.todo"] = "Todo",
+	["ds.composer_dock.workflow"] = "Workflow",
 	["ds.composer_dock.nothing_running"] = "Nothing running",
 	["ds.composer_dock.more_running"] = "{n} more",
 	["ds.composer_dock.stop_all"] = "Stop all",

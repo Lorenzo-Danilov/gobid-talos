@@ -35,6 +35,8 @@ struct ManagedRpc {
     data_dir: PathBuf,
     runtime: Arc<tokio::sync::Mutex<Option<crate::EngineRuntime>>>,
     quit: crate::keep_running::QuitWhenIdle,
+    /// Remote access for OpenCode's apps (Settings → Devices → Remote, `/remote`).
+    remote: Arc<zeron_mcp::opencode::Remote>,
 }
 
 impl ManagedRpc {
@@ -64,6 +66,9 @@ impl RpcService for ManagedRpc {
             && self.quit.disarm()
         {
             tracing::info!(method, "the app is back: the engine keeps running");
+        }
+        if let Some(reply) = crate::remote_access(&self.remote, method, &params).await {
+            return reply;
         }
         match method {
             methods::STOP_ENGINE => {
@@ -1292,12 +1297,14 @@ impl Engine {
         let mut engine = deferred::DeferredEngine::prepare(&config).await?;
         let (stop_tx, mut stop_rx) = tokio::sync::mpsc::unbounded_channel();
         let quit = crate::keep_running::QuitWhenIdle::default();
+        let remote = zeron_mcp::opencode::Remote::new(config.ipc_port, config.data_dir.clone());
         let service: Arc<dyn RpcService> = Arc::new(ManagedRpc {
             inner: engine.service.clone(),
             stop_tx: stop_tx.clone(),
             data_dir: config.data_dir.clone(),
             runtime: engine.runtime.clone(),
             quit: quit.clone(),
+            remote: remote.clone(),
         });
         let server = {
             let deadline = std::time::Instant::now() + HANDOFF;
@@ -1309,6 +1316,8 @@ impl Engine {
                 }
             }
         };
+        // Left on last time: serve again now that the engine answers its own clients.
+        tokio::spawn(async move { remote.resume().await });
 
         let restart_stop = stop_tx.clone();
         let stopped_for_update = Arc::new(std::sync::atomic::AtomicBool::new(false));

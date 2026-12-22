@@ -889,7 +889,8 @@
       "show_finished": "Show {n} finished",
       "hide_finished": "Hide {n} finished",
       "queued_messages": "Queued messages",
-      "queued": "Queued"
+      "queued": "Queued",
+      "workflow": "Workflow"
     },
     "composer_mentions": {
       "files": "Files",
@@ -1746,7 +1747,86 @@
       "remove_confirm": "Remove device",
       "couldnt_remove": "Couldn't remove it",
       "online_now": "It's online now. Quit Zeron on it, then try again.",
-      "offline_title": "Can't show your devices"
+      "offline_title": "Can't show your devices",
+      "remote": {
+        "title": "Remote access",
+        "description": "Use Zeron from your phone or another computer with OpenCode's apps.",
+        "terms": "remote phone mobile opencode qr pair link tunnel tailscale server port password cors",
+        "couldnt": "Couldn't change remote access",
+        "couldnt_pair": "Couldn't make a pairing link",
+        "error_title": "Remote access didn't start",
+        "local_only": "This link only works on this computer. Listen on the network, or turn on a public address or Tailscale.",
+        "web_missing": "The OpenCode web app isn't installed, so a phone's browser can't open the link. OpenCode's own apps still can.",
+        "enabled": {
+          "label": "Remote access",
+          "description": "Runs an OpenCode-compatible server on this computer."
+        },
+        "provider": {
+          "label": "App",
+          "description": "The app you'll connect with."
+        },
+        "link": {
+          "label": "Pairing link",
+          "description": "Scan the QR code with your phone, or open the link. It works once, for 5 minutes.",
+          "qr": "Pairing QR code",
+          "copy": "Copy link",
+          "copied": "Link copied",
+          "new": "New code",
+          "show": "Show QR code",
+          "hide": "Hide QR code",
+          "reveal": "Show pairing link"
+        },
+        "hostname": {
+          "label": "Listen on",
+          "description": "On the network, devices on your Wi-Fi or VPN can reach the server.",
+          "local": "This computer only",
+          "network": "Network and VPN"
+        },
+        "port": {
+          "label": "Port",
+          "description": "The port the server listens on."
+        },
+        "tunnel": {
+          "label": "Public HTTPS address",
+          "description": "OpenTunnel, like OpenCode's remote access: works from anywhere, no account. The relay never sees your data."
+        },
+        "tailscale": {
+          "label": "Tailscale",
+          "description": "HTTPS on your tailnet with tailscale serve. Needs Tailscale."
+        },
+        "tailscale_port": {
+          "label": "Tailscale HTTPS port",
+          "description": "The port tailscale serve answers on."
+        },
+        "public_url": {
+          "label": "Your own address",
+          "description": "A URL that already reaches this port, like a reverse proxy.",
+          "placeholder": "https://zeron.example.com"
+        },
+        "cors": {
+          "label": "Allowed origins",
+          "description": "Browser origins that may call the server, separated by commas. Empty allows any.",
+          "placeholder": "https://app.example.com"
+        },
+        "password": {
+          "label": "Password",
+          "description": "Paired devices sign in with it. A new one signs them all out.",
+          "new": "New password"
+        },
+        "state": {
+          "starting": "Starting…",
+          "connected": "Connected · {url}",
+          "reconnecting": "Reconnecting…",
+          "failed": "Didn't connect: {error}"
+        },
+        "dialog": {
+          "title": "Remote access",
+          "pick": "Which app will you connect with?",
+          "more": "More settings",
+          "done": "Done",
+          "waiting": "Starting the server…"
+        }
+      }
     },
     "projects": {
       "title": "Projects",
@@ -3170,7 +3250,9 @@
       "files": "Zeron: open project files",
       "terminal": "Zeron: open a terminal",
       "rename": "Zeron: rename this conversation",
-      "stop": "Zeron: stop the active run"
+      "stop": "Zeron: stop the active run",
+      "remote": "Zeron: use Zeron from your phone",
+      "talos": "Zeron: follow the Talos terminals open on this computer"
     },
     "find": {
       "no_results": "No results",
@@ -3373,6 +3455,42 @@
       "other": "Something else",
       "failed": "Couldn't answer that subagent",
       "stop_failed": "Couldn't stop that subagent"
+    },
+    "dive_chat": {
+      "button": "Gobid Dive",
+      "hint": "PC guide",
+      "description": "A new Talos chat that helps you get around your computer: Computer Use already allowed, Haiku 5.5.",
+      "no_model": "Haiku 5.5 isn't available for Talos here: pick another model for the Gobid Dive chat.",
+      "loading": "Loading Talos's models for the Gobid Dive chat…"
+    },
+    "talos_live": {
+      "title": "Talos terminals",
+      "description": "The Talos terminals open on this computer, live: pick a chat to follow it and write to it.",
+      "empty": {
+        "title": "No Talos terminal open",
+        "body": "Start talos in a terminal on this computer: its chats show here while it runs."
+      },
+      "agent": "agent",
+      "no_messages": "No messages in this chat yet.",
+      "working": "Working",
+      "idle": "Waiting for a message",
+      "stop": "Stop",
+      "message": "Message for the terminal",
+      "placeholder": "Write to this Talos chat, Enter sends",
+      "send": "Send",
+      "couldnt_send": "The message didn't reach the terminal",
+      "couldnt_stop": "The turn didn't stop",
+      "unreachable": "The terminal doesn't answer",
+      "badge_open": "{open}",
+      "badge_working": "{working}/{open} working",
+      "workflow_list": "The workflows of this terminal's project",
+      "workflow_title": "Workflows of this project: pick one with /workflow:<name> (inputs as name=value).",
+      "workflow_none": "This project has no workflows yet: ask Talos to save one.",
+      "workflow_no_runs": "No workflow runs in this chat yet.",
+      "workflow_unsupported": "This terminal runs an older Talos: restart it to use workflows from Zeron.",
+      "workflow_not_started": "Workflow not started: {error}",
+      "workflow_running": "Workflow {name} · running · {done}/{total} steps done",
+      "workflow_done": "Workflow {name} · {state} · {done}/{total} steps"
     }
   },
   "panel": {

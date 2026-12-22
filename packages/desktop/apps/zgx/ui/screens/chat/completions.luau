@@ -12,6 +12,7 @@ local prefs = require("@app/screens/settings/prefs")
 local Invocations = require("@app/screens/chat/invocations")
 local store = require("@app/screens/chat/store")
 local ZeronCommands = require("@app/screens/chat/zeron_commands")
+local TalosLive = require("@app/screens/chat/talos_live")
 
 local M = {}
 
@@ -144,6 +145,11 @@ function M.bind(b: Bind): { [string]: any }
 		local catalog = Invocations.catalog(invocation_key())
 		given["/"] = Invocations.items(catalog, "command")
 		given["$"] = Invocations.items(catalog, "skill")
+		-- A Talos terminal's chat: its project's workflows, read from the terminal.
+		local here = if b.chat then b.chat() else nil
+		if TalosLive.is_live(here) then
+			given["/"] = TalosLive.command_rows(here)
+		end
 		if b.agent() == nil then
 			given["/"] = {}
 		elseif given["/"] == nil then

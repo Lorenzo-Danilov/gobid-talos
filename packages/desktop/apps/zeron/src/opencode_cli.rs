@@ -3,41 +3,10 @@
 //! The server's password and address live in `<data>/opencode-server.json` (mode 0600), so `pair` can
 //! ask the running server for a pairing code and a restart keeps already-paired devices signed in.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-use serde_json::json;
 use zeron_cli::OpencodeCommand;
-
-struct Saved {
-    password: String,
-    port: u16,
-}
-
-fn saved_file(data_dir: &Path) -> PathBuf {
-    data_dir.join("opencode-server.json")
-}
-
-fn load(data_dir: &Path) -> Option<Saved> {
-    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(saved_file(data_dir)).ok()?).ok()?;
-    Some(Saved {
-        password: value["password"].as_str().filter(|p| !p.is_empty())?.to_owned(),
-        port: value["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(4097),
-    })
-}
-
-fn store(data_dir: &Path, saved: &Saved) -> anyhow::Result<()> {
-    std::fs::create_dir_all(data_dir)?;
-    let file = saved_file(data_dir);
-    let value = json!({ "password": saved.password, "port": saved.port });
-    std::fs::write(&file, serde_json::to_vec_pretty(&value)?)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(())
-}
 
 fn is_loopback(url: &str) -> bool {
     let host = url.split("://").nth(1).unwrap_or(url).split(['/', ':']).next().unwrap_or_default();
@@ -60,19 +29,18 @@ fn qr(text: &str) -> anyhow::Result<String> {
 pub async fn run(command: OpencodeCommand, ipc_port: u16, data_dir: &Path) -> anyhow::Result<()> {
     match command {
         OpencodeCommand::Serve { hostname, port, web_dir, urls } => {
-            let password = match load(data_dir) {
-                Some(saved) => saved.password,
-                None => zeron_mcp::opencode::new_password(),
-            };
-            store(data_dir, &Saved { password: password.clone(), port })?;
+            // The settings Zeron's own remote access keeps: the same password, so paired devices stay signed in.
+            let mut settings = zeron_mcp::opencode::load_settings(data_dir);
+            settings.port = port;
+            zeron_mcp::opencode::save_settings(data_dir, &settings)?;
+            let password = settings.password;
             let addr = format!("{hostname}:{port}").parse()?;
             let zeron = zeron_mcp::Zeron::for_person(ipc_port, Some(data_dir.to_path_buf()));
-            let config = zeron_mcp::opencode::OpencodeServerConfig { addr, password, web_dir, public_urls: urls };
+            let config = zeron_mcp::opencode::OpencodeServerConfig { addr, password, web_dir, public_urls: urls, cors: Vec::new() };
             zeron_mcp::opencode::serve(config, Arc::new(zeron)).await
         }
         OpencodeCommand::Pair => {
-            let saved = load(data_dir)
-                .ok_or_else(|| anyhow::anyhow!("No Zeron OpenCode server here yet: start one with `zeron opencode serve`."))?;
+            let saved = zeron_mcp::opencode::load_settings(data_dir);
             let base = format!("http://127.0.0.1:{}", saved.port);
             let client = reqwest::Client::new();
             let info: serde_json::Value = client

@@ -742,6 +742,26 @@ struct HeadlessRpc {
     doc_host: DocHost,
     stop_tx: tokio::sync::mpsc::UnboundedSender<()>,
     data_dir: PathBuf,
+    /// Remote access for OpenCode's apps (Settings → Devices → Remote, `/remote`).
+    remote: Arc<zeron_mcp::opencode::Remote>,
+}
+
+/// The remote access methods, answered by whichever engine front (headless or managed) holds `remote`.
+pub(crate) async fn remote_access(
+    remote: &Arc<zeron_mcp::opencode::Remote>,
+    method: &str,
+    params: &serde_json::Value,
+) -> Option<Result<RpcReply, RpcError>> {
+    let reply = match method {
+        methods::GET_REMOTE_ACCESS => Ok(remote.status().await),
+        methods::SET_REMOTE_ACCESS => remote.update(params.clone()).await,
+        methods::PAIR_REMOTE_ACCESS => remote.pair().await,
+        _ => return None,
+    };
+    Some(match reply {
+        Ok(value) => RpcReply::value(&value),
+        Err(error) => Err(RpcError::Failed(format!("{error:#}"))),
+    })
 }
 
 #[async_trait]
@@ -762,6 +782,9 @@ impl RpcService for HeadlessRpc {
                 }
                 Err(busy) => serde_json::json!({ "quiesced": false, "busy": busy }),
             });
+        }
+        if let Some(reply) = remote_access(&self.remote, method, &params).await {
+            return reply;
         }
         if method != methods::STOP_ENGINE {
             return self.inner.handle(method, params).await;
@@ -1234,13 +1257,17 @@ impl Engine {
         }
 
         let (stop_tx, mut stop_rx) = tokio::sync::mpsc::unbounded_channel();
+        let remote = zeron_mcp::opencode::Remote::new(config.ipc_port, config.data_dir.clone());
         let service: Arc<dyn RpcService> = Arc::new(HeadlessRpc {
             inner: runtime.core().rpc_service(),
             doc_host: runtime.core().doc_host.clone(),
             stop_tx,
             data_dir: config.data_dir.clone(),
+            remote: remote.clone(),
         });
         let server = serve_ipc(config.ipc_port, &config.data_dir, service).await?;
+        // Left on last time: serve again once the engine answers its own clients.
+        tokio::spawn(async move { remote.resume().await });
         runtime
             .core()
             .sessions
