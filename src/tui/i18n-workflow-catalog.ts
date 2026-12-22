@@ -64,6 +64,7 @@ export const WORKFLOW_TRANSLATIONS: readonly (readonly [string, string, string])
   ["history", "historial", "Verlauf"],
   ["What do you want to change in the workflow?", "¿Qué quieres cambiar en el workflow?", "Was möchtest du am Workflow ändern?"],
   ["Update the ordinary workflow \"{name}\" with the workflow tool (first action=show, then action=update): {change}", "Actualiza el workflow ordinario \"{name}\" con la herramienta workflow (primero action=show, luego action=update): {change}", "Aktualisiere den normalen Workflow \"{name}\" mit dem Werkzeug workflow (zuerst action=show, dann action=update): {change}"],
+  ["Workflow {name} from Zeron", "Workflow {name} desde Zeron", "Workflow {name} aus Zeron"],
   ["Delete workflow {name}?", "¿Eliminar el workflow {name}?", "Workflow {name} löschen?"],
   ["+ New workflow", "+ Nuevo workflow", "+ Neuer Workflow"],
   ["Describe the procedure: the model prepares the steps", "Describe el procedimiento: el modelo prepara los pasos", "Beschreibe den Ablauf: das Modell bereitet die Schritte vor"],

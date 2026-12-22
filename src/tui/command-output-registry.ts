@@ -50,6 +50,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "agents", category: "interfaccia", output: "navigable", mechanism: "live-viewer", argDependent: false, longOutput: true, note: "selettore delle sessioni degli agenti; stessa vista accessibile con Alt+A" },
   { name: "code-review", category: "sistema", output: "none", mechanism: "action", argDependent: true, longOutput: false, note: "invia all'agente la review delle modifiche con le regole dei REVIEW.md" },
   { name: "changelog", category: "sistema", output: "static", mechanism: "inline-text", argDependent: true, longOutput: false, note: "note di rilascio dall'ultima versione vista; con testo cerca" },
+  { name: "dive", category: "modello", output: "navigable", mechanism: "panel", argDependent: true, longOutput: false, note: "pannello Gobid Dive; con on, off o stop agisce subito" },
   { name: "doctor", category: "sistema", output: "navigable", mechanism: "panel", argDependent: false, longOutput: true, note: "controllo di provider, MCP, hook, skill e istruzioni" },
   { name: "btw", category: "interfaccia", output: "navigable", mechanism: "panel", argDependent: true, longOutput: true, note: "risposta a una domanda a lato, fuori dalla conversazione" },
   { name: "notification", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "mostra o imposta le notifiche desktop" },
