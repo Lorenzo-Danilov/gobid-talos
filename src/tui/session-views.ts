@@ -10,6 +10,11 @@ export const SESSION_CONTROL_METHODS = ["write", "logLength", "setLogLine", "get
   "appendCommandOutput", "clearCommandBackground", "replayConversation", "isReplayConversation", "refreshReplayConversation", "setReplayFolds",
   "setReplayToolRegions", "quietDiscovery", "conversationWidth", "refresh"] as const;
 
+export interface ConversationFolds {
+  readonly expandFold: (id?: number) => boolean;
+  readonly expandAllFolds: () => number;
+}
+
 export interface SessionViewHost {
   control(state: ConversationState): TranscriptControl;
   quietly(run: () => void): void;

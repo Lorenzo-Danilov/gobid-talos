@@ -193,4 +193,8 @@ export const PANEL_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Saved workflows", "Workflows guardados", "Gespeicherte Workflows"],
   ["Hand a goal or several tasks to other agents", "Encarga un objetivo o varias tareas a otros agentes", "Ein Ziel oder mehrere Aufgaben an andere Agenten geben"],
   ["Helper chats", "Chats de los colaboradores", "Chats der Helfer"],
+  ["/{command} only works in the main chat: open it with Alt+1", "/{command} solo funciona en el chat principal: ábrelo con Alt+1", "/{command} funktioniert nur im Hauptchat: mit Alt+1 öffnen"],
+  ["/{command} changes every chat: try again when the main one has finished", "/{command} cambia todos los chats: vuelve a probar cuando el principal termine", "/{command} ändert alle Chats: versuche es erneut, wenn der Hauptchat fertig ist"],
+  ["/{command}: available when this chat has finished. Esc stops it", "/{command}: disponible cuando este chat termine. Esc lo interrumpe", "/{command}: verfügbar, wenn dieser Chat fertig ist. Esc bricht ihn ab"],
+  ["Summarizing the chat", "Resumiendo el chat", "Chat wird zusammengefasst"],
 ];

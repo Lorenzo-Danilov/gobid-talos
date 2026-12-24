@@ -1,14 +1,20 @@
 import type { AgentEvent, ConfirmOrigin, ContentPart, EventSink } from "../core/types.js";
 import { oneLine, plainText } from "./terminal-text.js";
+import { tr } from "./i18n.js";
 import { runtimeError } from "./runtime-error.js";
+import type { CommandTurn } from "./chat-commands.js";
 
 export type ChatState = "idle" | "running" | "waiting" | "done" | "error";
 export type ChatConfirm = (action: string, detail: string, signal?: AbortSignal, origin?: ConfirmOrigin) => Promise<boolean>;
 
+export interface ChatTurn extends CommandTurn { readonly line: string }
+
+interface ChatMessage { readonly input: string | readonly ContentPart[]; readonly turn?: ChatTurn }
+
 export interface ChatEngine {
   readonly sessionId: string;
   title(): string | null;
-  run(input: string | readonly ContentPart[], sink: EventSink, signal: AbortSignal, confirm: ChatConfirm): Promise<void>;
+  run(input: string | readonly ContentPart[], sink: EventSink, signal: AbortSignal, confirm: ChatConfirm, turn?: ChatTurn): Promise<void>;
   dispose?(): void;
 }
 
@@ -34,7 +40,7 @@ interface Entry {
   readonly engine: ChatEngine;
   readonly chat: ParallelChat;
   readonly controller: AbortController | null;
-  readonly pending: readonly (string | readonly ContentPart[])[];
+  readonly pending: readonly ChatMessage[];
   readonly reply: string;
   readonly waiting: number;
 }
@@ -98,14 +104,18 @@ export class ParallelChats {
     return chat;
   }
 
-  send(id: string, input: string | readonly ContentPart[]): { ok: boolean; error?: string } {
+  busy(id: string): boolean {
+    return Boolean(this.entries.get(id)?.controller);
+  }
+
+  send(id: string, input: string | readonly ContentPart[], turn?: ChatTurn): { ok: boolean; error?: string } {
     const entry = this.entries.get(id);
     if (!entry) return { ok: false, error: "chat" };
     if (entry.controller) {
-      this.update(id, { pending: [...entry.pending, input] }, { queued: entry.pending.length + 1 });
+      this.update(id, { pending: [...entry.pending, { input, turn }] }, { queued: entry.pending.length + 1 });
       return { ok: true };
     }
-    void this.run(id, input);
+    void this.run(id, { input, turn });
     return { ok: true };
   }
 
@@ -115,6 +125,11 @@ export class ParallelChats {
     this.update(id, { pending: [] }, { queued: 0 });
     entry.controller.abort();
     return { ok: true };
+  }
+
+  refreshTitle(id: string): void {
+    const entry = this.entries.get(id), title = entry?.engine.title();
+    if (title && title !== entry!.chat.title) this.update(id, {}, { title });
   }
 
   markSeen(id: string): void {
@@ -138,12 +153,23 @@ export class ParallelChats {
     for (const id of [...this.entries.keys()]) this.close(id);
   }
 
-  private async run(id: string, input: string | readonly ContentPart[]): Promise<void> {
+  async work<T>(id: string, preview: string, task: (sink: EventSink, signal: AbortSignal) => Promise<T>): Promise<T> {
+    if (!this.entries.has(id) || this.busy(id)) throw new Error(tr("Chat non attiva", "Chat inactive"));
+    return this.occupy(id, { preview }, (_engine, sink, signal) => task(sink, signal));
+  }
+
+  private async run(id: string, { input, turn }: ChatMessage): Promise<void> {
     const entry = this.entries.get(id);
     if (!entry) return;
+    const preview = inputTitle(turn?.line ?? input);
+    await this.occupy(id, { title: entry.chat.title || preview, preview }, (engine, sink, signal, confirm) => engine.run(input, sink, signal, confirm, turn)).catch(() => {});
+  }
+
+  private async occupy<T>(id: string, shown: { readonly title?: string; readonly preview: string },
+    task: (engine: ChatEngine, sink: EventSink, signal: AbortSignal, confirm: ChatConfirm) => Promise<T>): Promise<T> {
+    const { engine } = this.entries.get(id)!;
     const controller = new AbortController();
-    const title = entry.chat.title || inputTitle(input);
-    this.update(id, { controller, reply: "" }, { state: "running", title, preview: inputTitle(input) });
+    this.update(id, { controller, reply: "" }, { state: "running", ...shown });
     const sink: EventSink = event => this.observe(id, event);
     const confirm: ChatConfirm = async (action, detail, signal, origin) => {
       const current = this.entries.get(id);
@@ -156,12 +182,17 @@ export class ParallelChats {
         if (after) this.update(id, { waiting: Math.max(0, after.waiting - 1) }, after.waiting <= 1 && after.chat.state === "waiting" ? { state: "running" } : {});
       }
     };
-    let failed: string | undefined;
     try {
-      await entry.engine.run(input, sink, controller.signal, confirm);
+      const result = await task(engine, sink, controller.signal, confirm);
+      this.release(id, controller);
+      return result;
     } catch (error) {
-      failed = runtimeError(error instanceof Error ? error.message : String(error));
+      this.release(id, controller, runtimeError(error instanceof Error ? error.message : String(error)));
+      throw error;
     }
+  }
+
+  private release(id: string, controller: AbortController, failed?: string): void {
     const after = this.entries.get(id);
     if (!after || after.controller !== controller) return;
     const stopped = controller.signal.aborted;

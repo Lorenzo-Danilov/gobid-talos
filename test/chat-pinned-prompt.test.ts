@@ -1,7 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { stdout } from "node:process";
-import { BottomInput } from "../src/tui/bottom-input.js";
+import { BottomInput, type BottomInputHandlers } from "../src/tui/bottom-input.js";
 import { ReviewStore } from "../src/tui/review-store.js";
 import { makeSink } from "../src/tui/repl.js";
 import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
@@ -28,13 +28,13 @@ const turn: readonly AgentEvent[] = [
   { type: "done" },
 ];
 
-function fixture(t: TestContext, columns: number) {
+function fixture(t: TestContext, columns: number, handlers: Partial<BottomInputHandlers> = {}) {
   const review = new ReviewStore();
   review.sessions.conversations.configure((control, width, now) =>
     makeSink(theme, () => width, process.cwd(), {}, control, undefined, "session", undefined, undefined, now));
   for (const id of ["chat:a", "chat:b"]) review.sessions.openChat(id, `Chat ${id.at(-1)}`);
   const ui: BottomInput = new BottomInput({ review, promptText: () => "> ", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {},
-    onChatKey: () => false, onChatLink: href => { const id = /^talos-chat:open:(.+)$/.exec(href)?.[1]; if (id) ui.viewAgent(decodeURIComponent(id)); } });
+    onChatKey: () => false, onChatLink: href => { const id = /^talos-chat:open:(.+)$/.exec(href)?.[1]; if (id) ui.viewAgent(decodeURIComponent(id)); }, ...handlers });
   const probe = ui as unknown as Probe;
   probe.cols = () => columns; probe.rows = () => 24;
   const original = stdout.write;
@@ -98,4 +98,17 @@ test("operation details open with a click in a parallel chat without touching th
   assert.ok(ui.viewAgent("main")); probe.render(true);
   assert.equal(probe.expandedTools.size, 0);
   assert.ok(rows().some(row => /principale/.test(row)));
+});
+
+test("a slash command typed in a parallel chat is run for that chat and never sent as a message", async t => {
+  const commands: string[] = [], sent: string[] = [];
+  const { ui, probe } = fixture(t, 100, {
+    onSessionCommand: async (session, line) => { commands.push(`${session.id} ${line}`); },
+    onSessionSubmit: (_session, text) => { sent.push(text); return { ok: true }; },
+  });
+  assert.ok(ui.viewAgent("chat:a")); probe.render(true);
+  probe.feed("/resume"); probe.feed("\x1b"); await new Promise(resolve => setTimeout(resolve, 80));
+  probe.feed("\r"); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands, ["chat:a /resume"]);
+  assert.deepEqual(sent, []);
 });

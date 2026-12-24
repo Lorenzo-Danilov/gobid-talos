@@ -53,7 +53,7 @@ import { QueuedQuestions } from "./queued-questions.js";
 import { AgentSessionsScreen } from "./agent-sessions-screen.js";
 import type { TranscriptControl } from "./repl.js";
 import { ConversationHost, type ConversationState } from "./conversation-state.js";
-import { SESSION_CONTROL_METHODS, SessionViews } from "./session-views.js";
+import { SESSION_CONTROL_METHODS, SessionViews, type ConversationFolds } from "./session-views.js";
 import { AgentDirectoryScreen } from "./agent-directory-screen.js";
 import { SessionNamingNotice } from "./session-naming-notice.js";
 import { backgroundRows, backgroundTaskId } from "./command-transcript.js";
@@ -80,6 +80,7 @@ export interface BottomInputHandlers {
   readonly bindSessionInbox?: (session: import("./agent-sessions.js").AgentSession, inbox: import("../core/user-inbox.js").UserInbox) => { ok: boolean; error?: string };
   readonly wakeSession?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
   readonly onSessionSubmit?: (session: import("./agent-sessions.js").AgentSession, text: string, parts: readonly ContentPart[], immediate: boolean) => { ok: boolean; error?: string };
+  readonly onSessionCommand?: (session: import("./agent-sessions.js").AgentSession, line: string, signal: AbortSignal, folds: ConversationFolds) => Promise<void>;
   readonly onSessionStop?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
   readonly onSessionDelete?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
   readonly onSessionBackground?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
@@ -3337,7 +3338,13 @@ export class BottomInput extends ConversationHost {
     const review = /^\/(?:review|revisione)(?:\s+(\S+))?\s*$/i.exec(line.trim());
     if (review && this.h.createReviewScreen) { this.showReview(review[1]); return; }
     if (this.workerVisible) {
-      const session = this.agentSessions!.session;
+      const session = this.agentSessions!.session, { onSessionCommand } = this.h;
+      if (session.chat && onSessionCommand && line.trimStart().startsWith("/")) {
+        const state = this.viewedConversation;
+        const folds: ConversationFolds = { expandFold: id => this.inConversation(state, () => this.expandFold(id)), expandAllFolds: () => this.inConversation(state, () => this.expandAllFolds()) };
+        this.runLiveCommand(line.trim(), (command, signal) => onSessionCommand(session, command, signal, folds));
+        this.render(); return;
+      }
       const queue = !line.trimStart().startsWith("/") ? this.ensureWorkerQueue() : undefined;
       if (queue) {
         try {
@@ -3403,21 +3410,21 @@ export class BottomInput extends ConversationHost {
     if (next) { this.h.onDequeue?.(next.text); this.runLine(next.text, true, next); }
   }
 
-  private runLiveCommand(line: string): void {
+  private runLiveCommand(line: string, run = this.h.onCommandDuringRun): void {
     if (this.commandPending) {
       this.buffer = line;
       this.cursor = line.length;
       this.setRoomStatus(tr("Chiudi prima il comando aperto.", "Close the open command first."), "done");
       return;
     }
-    if (!this.h.onCommandDuringRun) {
+    if (!run) {
       this.setRoomStatus(tr("Comando non disponibile durante il lavoro. Riprova a fine turno.", "Command unavailable while working. Retry after the turn."), "done");
       return;
     }
     this.history.push(line);
     this.commandPending = true;
     const signal = new AbortController().signal;
-    Promise.resolve().then(() => this.h.onCommandDuringRun!(line, signal))
+    Promise.resolve().then(() => run(line, signal))
       .catch(error => this.reportFailure(`${tr("Errore", "Error")}: ${error instanceof Error ? error.message : String(error)}`))
       .finally(() => {
         this.commandPending = false;

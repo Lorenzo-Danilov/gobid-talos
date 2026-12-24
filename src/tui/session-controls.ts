@@ -73,6 +73,7 @@ export function sendWorker(session: AgentSession, text: string, parts: readonly 
   if (session.chat) {
     if (!chatControls) return { ok: false, error: tr("Chat non attiva", "Chat inactive") };
     if (text.trimStart().startsWith("/")) return { ok: false, error: tr("Comando non disponibile per questa sessione", "Command unavailable for this session") };
+    if (parts.length === 1 && parts[0]!.type === "text") return chatControls.send(session.id, parts[0]!.text);
     return chatControls.send(session.id, parts.some(part => part.type === "text") ? parts : parts.length ? [{ type: "text", text }, ...parts] : text);
   }
   if (!session.kingdomId) return { ok: false, error: tr("Collaboratore non attivo", "Worker inactive") };

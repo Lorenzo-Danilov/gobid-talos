@@ -35,6 +35,7 @@ export class WorkerTranscripts {
     this.events.clear(); this.changes++;
   }
   prelude(id: string, prelude: SessionPrelude): void { this.preludes.set(id, prelude); this.changes++; }
+  clear(id: string): void { this.delete(id); this.changes++; }
   preludeOf(id: string): SessionPrelude | undefined { return this.preludes.get(id); }
   delete(id: string): void {
     this.preludes.delete(id);

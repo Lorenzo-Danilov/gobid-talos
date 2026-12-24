@@ -280,6 +280,7 @@ import { fermaRemoto, sessioneRemota } from "../remote/index.js";
 interface ReplDeps {
   readonly switchWorkspace?: (path: string, ctl: InputControl, signal: AbortSignal) => Promise<void>;
   readonly harness: Harness;
+  readonly chat?: ChatCommandContext;
   readonly resumePicker?: boolean;
   readonly recoverQueue?: boolean;
 }
@@ -363,7 +364,7 @@ export interface InputControl {
   showSessionNaming?(title: string): void;
   setSessionNaming?(phase: "start" | "end", title: string): void;
   setStatusTool?(name: string | null): void;
-  setRoomStatus?(label: string | null, state?: "running" | "done" | "failed"): void;
+  setRoomStatus?(label: string | null, state?: "running" | "done" | "failed", durationMs?: number): void;
   setVoiceCapture?(active: boolean, key?: string): void;
   setLogLine?(index: number, text: string): void;
   getLogLine?(index: number): string | undefined;
@@ -610,13 +611,14 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     ...harness.packages.prompts,
   ];
   const templates = loadTemplates(harness.config.cwd, extraTemplatePaths, harness.projectTrusted);
-  harness.host.bind({ commandCatalog: () => allCommandNames(harness, templates).filter(name => !harness.host.commands.has(name)).map(name => {
+  const bindCommandCatalog = (target: Harness): void => target.host.bind({ commandCatalog: () => allCommandNames(target, templates).filter(name => !target.host.commands.has(name)).map(name => {
     const builtin = BUILTIN_COMMANDS.find(command => command.name === name || command.aliases?.includes(name));
-    const skill = harness.skills.find(skill => skill.name === name || `skill:${skill.name}` === name);
+    const skill = target.skills.find(skill => skill.name === name || `skill:${skill.name}` === name);
     const template = templates.find(template => template.name === name);
     return { name, description: builtin?.desc ?? skill?.description ?? template?.description ?? "", source: builtin ? "builtin" : skill ? "skill" : template ? "prompt" : "mcp",
       ...(builtin?.hint ? { argumentHint: builtin.hint } : {}) };
   }) });
+  bindCommandCatalog(harness);
   let commandDescriptions: ReadonlyMap<string, string> | undefined, describedRevision = "", describingCommands = false;
   const commandDescriptionsLifetime = new AbortController();
   const gobidgroup = new GobidGroupRuntime(harness.config.cwd, "sticky");
@@ -771,6 +773,26 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     return att.ref;
   };
 
+  const attachImage = async (line: string, ctl: InputControl): Promise<boolean> => {
+    const imgCmd = /^\/img(?:\s+(.+))?$/i.exec(line);
+    if (!imgCmd) return false;
+    const arg = (imgCmd[1] ?? "").trim();
+    if (!arg) {
+      const ref = await onCaptureImage(ctl);
+      if (ref) notifyStatus(ctl, theme.accent(`\n  + ${ref}`) + theme.dim(` ${tr("· scrivilo nel messaggio per usarlo", "· mention it in your message to use it")}\n`));
+      return true;
+    }
+    const src = detectImageSource(arg, harness.config.cwd);
+    if (!src) {
+      notifyStatus(ctl, theme.yellow(`\n  ${tr("Non è un'immagine: {p0}", "Not an image: {p0}", { p0: truncateCells(arg, 60) })}\n`) +
+        theme.dim(`  ${tr("Indica il percorso di un'immagine esistente (png, jpg, gif, webp o bmp).", "Give the path of an existing image (png, jpg, gif, webp or bmp).")}\n`));
+      return true;
+    }
+    const att = imageRegistry.add(src);
+    notifyStatus(ctl, theme.accent(`\n  + ${att.ref}`) + theme.dim(` ${tr("· {p0} · scrivilo nel messaggio per usarlo", "· {p0} · mention it in your message to use it", { p0: att.label })}\n`));
+    return true;
+  };
+
   const processLine = async (raw: string, ctl: InputControl, signal: AbortSignal, fromQueue = false, queued?: QueuedPrompt): Promise<"quit" | void> => {
     const line = raw.trim();
     if (!line) return;
@@ -814,24 +836,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         ctl.showAgents?.();
         return;
       }
-      const imgCmd = /^\/img(?:\s+(.+))?$/i.exec(line);
-      if (imgCmd) {
-        const arg = (imgCmd[1] ?? "").trim();
-        if (!arg) {
-          const ref = await onCaptureImage(ctl);
-          if (ref) notifyStatus(ctl, theme.accent(`\n  + ${ref}`) + theme.dim(` ${tr("· scrivilo nel messaggio per usarlo", "· mention it in your message to use it")}\n`));
-          return;
-        }
-        const src = detectImageSource(arg, harness.config.cwd);
-        if (!src) {
-          notifyStatus(ctl, theme.yellow(`\n  ${tr("Non è un'immagine: {p0}", "Not an image: {p0}", { p0: truncateCells(arg, 60) })}\n`) +
-            theme.dim(`  ${tr("Indica il percorso di un'immagine esistente (png, jpg, gif, webp o bmp).", "Give the path of an existing image (png, jpg, gif, webp or bmp).")}\n`));
-          return;
-        }
-        const att = imageRegistry.add(src);
-        notifyStatus(ctl, theme.accent(`\n  + ${att.ref}`) + theme.dim(` ${tr("· {p0} · scrivilo nel messaggio per usarlo", "· {p0} · mention it in your message to use it", { p0: att.label })}\n`));
-        return;
-      }
+      if (await attachImage(line, ctl)) return;
       const handled = await handleSlash(
         line === "/" ? "/commands" : line,
         deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal,
@@ -918,6 +923,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       turnDeps: turn => ({ ...turn, guardToolCall: call => guardPermissionMode(getPermMode(), call) }),
       refresh: () => activeInput?.refresh(),
       replay: (session, control, width) => replaySession(session, control, theme, width),
+      prepare: bindCommandCatalog,
     });
     bindChatControls({ send: (id, value) => parallelChats.chats.send(id, value), stop: id => parallelChats.chats.stop(id), close: id => parallelChats.close(id) });
     process.once("exit", () => parallelChats.dispose());
@@ -1258,6 +1264,21 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const result = await handleSlash(line === "/" ? "/commands" : line, deps, ctl, liveTheme,
           terminalColumns, themeCtl, templates, gobidgroup, stats, signal, () => {});
         if (result === "quit") input.requestQuit();
+      },
+      onSessionCommand: async (session, line, signal, folds) => {
+        const mainBusy = () => review.sessions.get("main")?.running === true;
+        const chat = chatCommandContext(session.id, chatNav, () => harness, mainBusy);
+        if (!chat) return;
+        const ctl = chatCommandControl(input, folds, mainBusy);
+        if (await attachImage(line, ctl)) return;
+        const { config, session: conversation } = chat.harness;
+        const usage = new SessionUsageState(createCostTracker(env), stats.limits);
+        usage.restore(config.sessionDir, conversation.id);
+        const plan = new GobidGroupRuntime(config.cwd, "sticky");
+        const result = await handleSlash(line === "/" ? "/commands" : line, { ...deps, harness: chat.harness, chat }, ctl, liveTheme,
+          terminalColumns, themeCtl, templates, plan, usage, signal, () => {});
+        if (result === "quit") input.requestQuit();
+        else if (result) parallelChats.chats.send(session.id, result.input, { line, skill: result.skill, mcpPrompt: result.mcpPrompt, inspection: result.inspection });
       },
       queueCommandDuringRun: line => {
         const command = harness.host.commands.get(line.trim().slice(1).split(/\s+/)[0]!);
@@ -1920,7 +1941,7 @@ async function drive(
     const vaultSessionId = deps.harness.session.id;
     const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}) };
     revalidateCommand?.();
-    await runTurn({ ...turnDeps, ...(promptOrigin ? { promptOrigin } : {}), ...(mcpPrompt ? { mcpPrompt } : {}), ...(inspection ? { promptAlreadyChecked: true, config: { ...turnDeps.config, system: turnDeps.config.system + (inspection.context ? "\n[HOOK_CONTEXT]\n" + inspection.context : "") } } : {}), interactiveDisplay: true, ...(skill ? { skill } : {}), ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
+    await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
     if (turnFailed || signal.aborted) {
       if (authFailure && !signal.aborted && stdin.isTTY && stdout.isTTY) {
         await chatRender.finish();
@@ -3217,14 +3238,17 @@ async function handleSlash(
   promptOrigin?: PromptOrigin,
 ): Promise<SlashModelInput | "quit" | null> {
   const extension = deps.harness.host.commands.get(line.trim().slice(1).split(/\s+/)[0]!);
-  if (ctl.busyCommands && !liveCommandAllowed(line) && !(extension?.immediate && extension.mode === "local" && !extension.prepare)) {
+  const name = line.trim().slice(1).split(/\s+/)[0] ?? "";
+  const blocked = deps.chat && (commandTarget(name) === "main" || !liveCommandAllowed(line)) ? deps.chat.blocked(name) : undefined;
+  if (blocked) { notifyStatus(ctl, blocked); return null; }
+  if (!deps.chat && ctl.busyCommands && !liveCommandAllowed(line) && !(extension?.immediate && extension.mode === "local" && !extension.prepare)) {
     notifyStatus(ctl, tr("{command}: disponibile a fine turno. Non inviato al modello; attendi o premi Esc per interrompere.",
       "{command}: available after the turn. Not sent to the model; wait or press Esc to interrupt.", { command: line.split(/\s+/)[0]! }));
     return null;
   }
   return withCommandFeedback(ctl, commandCtl => handleSlashCommand(
     line, deps, commandCtl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin,
-  ), lines => showReadonlyOverlay({ title: line.split(/\s+/)[0]!, lines, ctl, theme, terminalColumns }));
+  ), lines => showReadonlyOverlay({ title: line.split(/\s+/)[0]!, lines, ctl, theme, terminalColumns })).finally(() => deps.chat?.settled(name));
 }
 
 async function handleSlashCommand(
@@ -3244,7 +3268,17 @@ async function handleSlashCommand(
   const [cmd, ...rest] = line.slice(1).split(/\s+/);
   const args = rest.join(" ");
 
-  const { harness } = deps;
+  const { chat } = deps, harness = chat ? commandTarget(cmd ?? "") === "shared" ? chat.main : chat.harness : deps.harness;
+  const redraw = (): void => {
+    if (chat) { chat.redraw(); return; }
+    resetSessionUi(); replaySession(harness.session, ctl, theme, terminalColumns());
+  };
+  const resume = async (id: string): Promise<boolean> => {
+    if (!chat) return resumeInto(harness, gobidgroup, id, ctl, theme, terminalColumns, resetSessionUi, signal);
+    if (existsSync(sessionFilePath(harness.config.sessionDir, id))) return chat.open(id);
+    notifyStatus(ctl, tr("impossibile aprire la sessione {id}: {error}", "Unable to open session {id}: {error}", { id, error: tr("sessione non trovata", "session not found") }), true);
+    return false;
+  };
   switch (cmd) {
     case "voult": case "vault": {
       if (args) { notifyStatus(ctl,tr("Usa /vault senza argomenti: inserisci i valori nel pannello privato.","Use /vault without arguments: enter values in the private panel.")); return null; }
@@ -3276,7 +3310,7 @@ async function handleSlashCommand(
     case "goal": case "loop": { await (await loadAutomationMenu()).showAutomationMenu(cmd, args, harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "monitor": { await (await loadMonitorsMenu()).showMonitorsMenu(harness.session.id, { ctl, theme, terminalColumns, signal }); return null; }
     case "rewind": {
-      if (await (await loadRewindMenu()).showRewindMenu(harness, { ctl, theme, terminalColumns, signal })) { resetSessionUi(); replaySession(harness.session, ctl, theme, terminalColumns()); ctl.refresh?.(); }
+      if (await (await loadRewindMenu()).showRewindMenu(harness, { ctl, theme, terminalColumns, signal })) { redraw(); ctl.refresh?.(); }
       return null;
     }
     case "mcp-tasks": { await (await loadMcpTasksMenu()).showMcpTasksMenu(harness, { ctl, theme, terminalColumns, signal }); return null; }
@@ -4267,6 +4301,7 @@ async function handleSlashCommand(
     }
     case "compact": {
       const hasModel = Boolean(harness.providers.resolve(harness.config.model));
+      if (chat && hasModel) { chat.compact(args || undefined); return null; }
       let feedback = tr("Nessun modello configurato: il contesto resta com'è.", "No model configured: the context stays as it is.");
       let failed = false;
 
@@ -4338,8 +4373,7 @@ async function handleSlashCommand(
           }
         }
         ctl.write(theme.green(`\n  ${tr("Sei tornato al punto {p0}", "You are back at point {p0}", { p0: targetId })}\n`));
-        resetSessionUi();
-        replaySession(harness.session, ctl, theme, terminalColumns());
+        redraw();
         return null;
       }
       const nodes = harness.session.tree();
@@ -4422,13 +4456,14 @@ async function handleSlashCommand(
     case "import": {
       const imported = await (await loadImportMenu()).importMenu(args, { ctl, theme, terminalColumns, signal, env: harness.env,
         cwd: harness.config.cwd, sessionDir: harness.config.sessionDir });
-      if (imported && await resumeInto(harness, gobidgroup, imported.id, ctl, theme, terminalColumns, resetSessionUi, signal)) {
+      if (imported && await resume(imported.id)) {
         ctl.write(theme.dim(tr("\nConversazione importata · {count} messaggi · puoi continuare qui.\n", "\nConversation imported · {count} messages · continue here.\n", { count: imported.history().length })));
       }
       return null;
     }
     case "new":
     case "clear": {
+      if (chat) { await chat.fresh(cmd === "clear"); return null; }
       const previousId = harness.session.id;
       const fresh = await changeConversation(harness, { fresh: true }, signal);
       resetContextFrame({
@@ -4455,7 +4490,7 @@ async function handleSlashCommand(
         ctl.write(theme.yellow("\n  " + tr("impossibile duplicare la sessione {id}: {error}", "Unable to fork session {id}: {error}", { id: source, error: (err as Error).message }) + "\n"));
         return null;
       }
-      if (await resumeInto(harness, gobidgroup, forked, ctl, theme, terminalColumns, resetSessionUi, signal)) {
+      if (await resume(forked)) {
         ctl.write(tr("chat duplicata in {id} · originale: /resume {source}", "Chat forked into {id} · original: /resume {source}", { id: forked, source }) + "\n");
       }
       return null;
@@ -4463,7 +4498,7 @@ async function handleSlashCommand(
     case "chats":
     case "resume": {
       if (args.trim()) {
-        await resumeInto(harness, gobidgroup, args.trim(), ctl, theme, terminalColumns, resetSessionUi, signal);
+        await resume(args.trim());
         return null;
       }
       if (!listSessions(harness.config.sessionDir, { includeArchived: true }).length) { ctl.write(theme.dim("\n  " + tr("Non ci sono ancora chat salvate in questo progetto", "There are no saved chats in this project yet") + "\n\n")); return null; }
@@ -4517,7 +4552,7 @@ async function handleSlashCommand(
           session.setArchived(!session.archived);
           continue;
         }
-        await resumeInto(harness, gobidgroup, choice.id, ctl, theme, terminalColumns, resetSessionUi, signal);
+        await resume(choice.id);
         break;
       }
       return null;
@@ -5557,6 +5592,7 @@ import { columnRuleAnsi, themePanel } from "./panel-kit.js";
 import { ParallelChatHost } from "./parallel-chat-host.js";
 import { chatPermissionGate, closeChat, handleChatKey, handleChatLink, newParallelChat, type ChatNavigation } from "./parallel-chat-wiring.js";
 import { createChatPicker } from "./chat-picker.js";
+import { chatCommandContext, chatCommandControl, commandTarget, commandTurnDeps, type ChatCommandContext } from "./chat-commands.js";
 import type { AgentSession } from "./agent-sessions.js";
 import { startLiveControl } from "./live-wiring.js";
 

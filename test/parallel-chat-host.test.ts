@@ -9,6 +9,7 @@ import { ParallelChatHost } from "../src/tui/parallel-chat-host.js";
 import { closeChat, handleChatKey, handleChatLink, type ChatNavigation } from "../src/tui/parallel-chat-wiring.js";
 import { bindChatControls, sendWorker, stopWorker, deleteWorker } from "../src/tui/session-controls.js";
 import type { EventSink } from "../src/core/types.js";
+import { chatCommandContext, commandTarget } from "../src/tui/chat-commands.js";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -167,7 +168,95 @@ test("a message sent to another chat reaches it once, even when the composer alr
     const sessions = new AgentSessions();
     sessions.openChat("chat:a", "A");
     const parts = [{ type: "text" as const, text: "ciao" }];
+    const withImage = [...parts, { type: "image" as const, mimeType: "image/png", data: "" }] as never;
     assert.ok(sendWorker(sessions.get("chat:a")!, "ciao", parts, false).ok);
-    assert.deepEqual(sent, [parts]);
+    assert.ok(sendWorker(sessions.get("chat:a")!, "ciao", withImage, false).ok);
+    assert.deepEqual(sent, ["ciao", withImage]);
   } finally { bindChatControls(undefined); }
+});
+
+test("resuming from an empty chat takes its place, from a used one opens beside it", async () => {
+  const { host, created, nav, viewed } = setup();
+  const context = () => chatCommandContext(viewed(), nav, () => fakeHarness("main-session", "Ridisegno"), () => false)!;
+  await handleChatLink(nav, "talos-chat:new");
+  const empty = viewed();
+  assert.ok(await context().open("old"));
+  assert.equal(viewed(), "chat:old");
+  assert.deepEqual(host.ids(), ["main", "chat:old"]);
+  assert.equal(host.chats.get(empty), undefined);
+  (created[1]!.session as { head: string }).head = "n1";
+  assert.ok(await context().open("altra"));
+  assert.deepEqual(host.ids(), ["main", "chat:old", "chat:altra"]);
+  assert.ok(await context().open("main-session"));
+  assert.equal(viewed(), "main");
+  host.dispose();
+});
+
+test("commands act on the viewed chat, settings stay shared and each refusal says why", async () => {
+  const { host, turns, nav, viewed } = setup();
+  await handleChatLink(nav, "talos-chat:new");
+  const id = viewed();
+  let mainBusy = false;
+  const context = chatCommandContext(id, nav, () => fakeHarness("main-session", "Ridisegno"), () => mainBusy)!;
+  assert.equal(context.harness.session.id, "new-1");
+  assert.equal(commandTarget("rename"), "conversation");
+  assert.equal(commandTarget("model"), "shared");
+  assert.match(context.blocked("loop")!, /Alt\+1/);
+  assert.equal(context.blocked("compact"), undefined);
+  mainBusy = true;
+  assert.match(context.blocked("model")!, /model/);
+  assert.equal(context.blocked("rename"), undefined);
+  host.chats.send(id, "lavora");
+  assert.match(context.blocked("compact")!, /Esc/);
+  assert.equal(context.blocked("resume"), undefined);
+  turns[0]!.finish(); await tick();
+  assert.equal(context.blocked("compact"), undefined);
+  host.dispose();
+});
+
+test("a command that starts a turn shows the typed line, not the expanded prompt", async () => {
+  const { sessions, host, turns, nav, viewed } = setup();
+  await handleChatLink(nav, "talos-chat:new");
+  const id = viewed(), skill = { definition: { name: "commit" }, args: "", origin: "user" } as never;
+  host.chats.send(id, "ISTRUZIONI LUNGHE", { line: "/commit", skill });
+  assert.equal(turns[0]!.input, "ISTRUZIONI LUNGHE");
+  assert.equal(turns[0]!.deps["skill"], skill);
+  assert.equal(host.chats.get(id)!.title, "/commit");
+  const shown = [...sessions.conversations.from(id, 0)].map(item => item.event).filter(event => event.type === "user_message");
+  assert.deepEqual(shown.map(event => event.type === "user_message" && event.text), ["/commit"]);
+  turns[0]!.finish(); await tick();
+  host.dispose();
+});
+
+test("compacting a chat keeps it busy, queues new messages and can be stopped", async () => {
+  const { host, turns, nav, viewed } = setup();
+  await handleChatLink(nav, "talos-chat:new");
+  const id = viewed();
+  let finish = (): void => {};
+  const compacting = host.chats.work(id, "Riassumo", (_sink, signal) => new Promise<boolean>(resolve => { finish = () => resolve(true); signal.addEventListener("abort", () => resolve(false)); }));
+  assert.ok(host.chats.busy(id));
+  host.chats.send(id, "dopo");
+  assert.equal(turns.length, 0);
+  finish();
+  assert.equal(await compacting, true);
+  assert.equal(turns[0]!.input, "dopo");
+  turns[0]!.finish(); await tick();
+  const stopped = host.chats.work(id, "Riassumo", (_sink, signal) => new Promise<boolean>(resolve => { signal.addEventListener("abort", () => resolve(false)); }));
+  assert.ok(host.chats.stop(id).ok);
+  assert.equal(await stopped, false);
+  assert.equal(host.chats.busy(id), false);
+  host.dispose();
+});
+
+test("every new or resumed chat gets the command catalog before it is shown", async () => {
+  const prepared: string[] = [], main = fakeHarness("main-session", "Principale");
+  const host = new ParallelChatHost({
+    main: () => main, sessions: () => new AgentSessions(), activeId: () => "main", mainState: () => ({ running: false, preview: "" }),
+    confirm: async () => true, refresh: () => {}, listSaved: () => [],
+    factory: async options => fakeHarness(options?.sessionId ?? "nuova", null), prepare: harness => { prepared.push(harness.session.id); },
+  });
+  await host.create();
+  await host.resume("vecchia");
+  assert.deepEqual(prepared, ["nuova", "vecchia"]);
+  host.dispose();
 });
