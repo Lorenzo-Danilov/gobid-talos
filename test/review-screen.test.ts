@@ -26,7 +26,7 @@ const frame = (screen: ReviewScreen, width = 100, height = 24) => plainText(scre
 test("review: il riepilogo guida ai problemi e conserva i dettagli della sessione", () => {
   const screen = new ReviewScreen(fixture(), () => theme, context);
   assert.match(frame(screen), /Revisione/);
-  assert.match(frame(screen), /Esamina i problemi/);
+  assert.match(frame(screen), /Guarda i problemi/);
   assert.match(frame(screen), /cambia sezione/);
   assert.doesNotMatch(frame(screen), /provider\/modello/);
   screen.key("i", {});

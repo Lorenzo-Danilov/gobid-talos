@@ -76,7 +76,7 @@ export async function editPluginComponent(plugin: PluginDescriptor, opts: Plugin
 }
 export async function configurePlugin(plugin: PluginDescriptor, env: NodeJS.ProcessEnv, opts: PluginPanelOptions, scope: PluginScope = "user"): Promise<void> {
   const record = installedPlugins(env).find(record => record.name === plugin.name);
-  if (!record) throw new Error("Plugin non installato.");
+  if (!record) throw new Error(tr("Questo plugin non è installato.", "This plugin is not installed."));
   const options = { ...record.options };
   if (plugin.outputStyles?.length) {
     const selected = await selectOption({ ...opts, commandList: true, wide: true,

@@ -3,6 +3,7 @@ import { isCurrent, optionDetailLines } from "./selector.js";
 import { settingSegments } from "./setting-segments.js";
 import { fitLine, oneLine, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { panelTitle, plainAction } from "./panel-titles.js";
 import { themePanel, bgRgb, clipSpans, fitKeyHints, paintSpans, spanWidth, spread, toneColor, type Span } from "./panel-kit.js";
 
 export function compactLabelWidth(width: number, longest: number, ratio = 0.48): number {
@@ -17,7 +18,7 @@ export function renderCompactPanel<T>(opts: SelectorRenderOptions<T>, width: num
   const options = opts.options;
   const index = Math.max(0, Math.min(opts.index, options.length - 1));
   const selected = options[index];
-  const title: Span[] = [{ text: " ◆ ", fg: p.accent }, { text: fitLine(oneLine(opts.title), Math.max(4, Math.floor(width * (opts.query === undefined ? 0.9 : 0.45)))), bold: true }];
+  const title: Span[] = [{ text: " ◆ ", fg: p.accent }, { text: fitLine(panelTitle(opts.title).title, Math.max(4, Math.floor(width * (opts.query === undefined ? 0.9 : 0.45)))), bold: true }];
   const searchRoom = Math.max(0, width - spanWidth(title) - 4);
   const query = Array.from(oneLine(opts.query ?? ""));
   while (query.length && terminalWidth(query.join("")) > searchRoom - 5) query.shift();
@@ -34,13 +35,13 @@ export function renderCompactPanel<T>(opts: SelectorRenderOptions<T>, width: num
   } else {
     const start = Math.max(0, Math.min(index - Math.floor(page / 2), options.length - page));
     const visible = options.slice(start, start + page);
-    const longest = Math.max(0, ...options.map(option => terminalWidth(oneLine(option.label))));
+    const longest = Math.max(0, ...options.map(option => terminalWidth(oneLine(plainAction(option.label)))));
     const labelWidth = compactLabelWidth(width, longest, opts.labelRatio);
     const detailWidth = Math.max(0, width - 4 - labelWidth - 2);
     for (const [offset, option] of visible.entries()) {
       const active = start + offset === index, current = isCurrent(option, opts.current, opts.currentKey);
       const fill = active ? p.focus : p.base;
-      const label = clipSpans([{ text: oneLine(option.label), fg: toneColor(option.tone, p) ?? (opts.accentRows && (active || !p.neutral) ? p.accent : p.text), bold: active }], labelWidth);
+      const label = clipSpans([{ text: oneLine(plainAction(option.label)), fg: toneColor(option.tone, p) ?? (opts.accentRows && (active || !p.neutral) ? p.accent : p.text), bold: active }], labelWidth);
       const prefix: Span[] = [{ text: active ? "›" : " ", fg: p.accent, bold: true }, { text: current ? "●" : " ", fg: p.accent }, { text: " " },
         ...label, { text: " ".repeat(Math.max(0, labelWidth - spanWidth(label))) + "  " }];
       const values = opts.rowControls?.values(option) ?? [];
@@ -65,8 +66,8 @@ export function renderCompactPanel<T>(opts: SelectorRenderOptions<T>, width: num
     }
   }
   const pairs: (readonly [string, string])[] = opts.details
-    ? [["↑↓", tr("scorri", "scroll")], ["Tab", tr("elenco", "list")], ["Invio", tr("apri", "open")], ["Esc", tr("indietro", "back")]]
-    : [["↑↓", opts.mouse !== false ? tr("scegli o clic", "select or click") : tr("scegli", "select")], ["Invio", tr("apri", "open")], ["Tab", tr("dettagli", "details")], ["Esc", tr("indietro", "back")]];
+    ? [["↑↓", tr("scorri", "scroll")], ["Tab", tr("elenco", "list")], [tr("Invio", "Enter"), tr("apri", "open")], ["Esc", tr("indietro", "back")]]
+    : [["↑↓", opts.mouse !== false ? tr("scegli o clic", "select or click") : tr("scegli", "select")], [tr("Invio", "Enter"), tr("apri", "open")], ["Tab", tr("dettagli", "details")], ["Esc", tr("indietro", "back")]];
   const right: Span[] = [{ text: range + " ", fg: p.faint }];
   lines.push(row(spread([{ text: " " }, ...fitKeyHints(pairs, p, Math.max(0, width - spanWidth(right) - 2))], right, width)));
   return lines;

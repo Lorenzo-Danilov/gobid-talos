@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
@@ -138,7 +139,7 @@ export class ImageRegistry {
       if (seen.has(idx)) continue;
       seen.add(idx);
       const att = this.get(idx);
-      if (!att) throw new Error(`Allegato img #${idx} non disponibile in questa chat. Incolla nuovamente l'immagine.`);
+      if (!att) throw new Error(tr("L'immagine #{p0} non c'è più in questa chat: incollala di nuovo.", "Image #{p0} is no longer in this chat: paste it again.", { p0: idx }));
       let bytes: Buffer | undefined;
       let mime = att.mime;
       if (att.kind === "data") {
@@ -147,12 +148,12 @@ export class ImageRegistry {
         try {
           bytes = readFileSync(att.path);
         } catch {
-          throw new Error(`Allegato ${att.ref} non leggibile. Il file potrebbe essere stato spostato: incolla nuovamente l'immagine.`);
+          throw new Error(tr("Non riesco a leggere {p0}: forse il file è stato spostato. Incolla di nuovo l'immagine.", "Cannot read {p0}: the file may have been moved. Paste the image again.", { p0: att.ref }));
         }
         mime = mime || MIME_BY_EXT[extname(att.path).toLowerCase()] || "image/png";
       }
-      if (!bytes || !bytes.length) throw new Error(`Allegato ${att.ref} vuoto. Incolla nuovamente l'immagine.`);
-      if (used + bytes.length > maxTotal) throw new Error(`Allegati oltre il limite di ${Math.round(maxTotal / 1024 / 1024)} MB. Riduci le dimensioni o invia meno immagini insieme.`);
+      if (!bytes || !bytes.length) throw new Error(tr("{p0} è vuota: incolla di nuovo l'immagine.", "{p0} is empty: paste the image again.", { p0: att.ref }));
+      if (used + bytes.length > maxTotal) throw new Error(tr("Le immagini superano {p0} MB in tutto: inviane meno o riducile.", "The images exceed {p0} MB in total: send fewer or make them smaller.", { p0: Math.round(maxTotal / 1024 / 1024) }));
       used += bytes.length;
       parts.push({
         type: "image",

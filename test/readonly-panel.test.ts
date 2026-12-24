@@ -19,7 +19,7 @@ test("readonly panels fill the terminal, scroll through all content and close wi
     theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100,
     ctl: { pause() {}, resume() {}, write() { assert.fail("panels must not write to chat"); }, setOverlay(lines) { if (lines) frame = lines; else closed = true; } } });
   assert.equal(frame.length, 23);
-  assert.match(plainText(frame[1]!), /─/); assert.match(plainText(frame.at(-3)!), /─/);
+  assert.match(plainText(frame[0]!), /◆ Project memory/); assert.match(plainText(frame.at(-2)!), /─/);
   assert.doesNotMatch(plainText(frame.join("\n")), /Search commands/);
   stdin.emit("data", "\x1b[F");
   assert.match(plainText(frame.join("\n")), /memory line 79/);

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { buildConfig } from "./config.js";
 import { applyStoredCredentials, credentialsPath } from "./credentials.js";
 import { defaultRegistry, resolveStartupModel, type ProviderRegistry } from "../providers/registry.js";
+import { inItalian, type Translator } from "./translator.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 
@@ -27,6 +28,7 @@ export interface DoctorInput {
 
 export interface DoctorDeps {
   readonly registry?: (env: NodeJS.ProcessEnv) => ProviderRegistry;
+  readonly tr?: Translator;
 }
 
 function worst(a: DoctorStatus, b: DoctorStatus): DoctorStatus {
@@ -36,6 +38,7 @@ function worst(a: DoctorStatus, b: DoctorStatus): DoctorStatus {
 
 export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorReport {
   const makeRegistry = deps.registry ?? defaultRegistry;
+  const tr = deps.tr ?? inItalian;
   const checks: DoctorCheck[] = [];
   const push = (id: string, label: string, status: DoctorStatus, detail: string): void => {
     checks.push({ id, label, status, detail });
@@ -45,9 +48,9 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
   const nodeVersion = process.versions?.node ?? "";
   push(
     "runtime",
-    "runtime",
+    tr("programma", "program"),
     bunVersion || nodeVersion ? "ok" : "fail",
-    bunVersion ? `bun ${bunVersion} (node ${nodeVersion})` : nodeVersion ? `node ${nodeVersion}` : "runtime non riconosciuto",
+    bunVersion ? `bun ${bunVersion} (node ${nodeVersion})` : nodeVersion ? `node ${nodeVersion}` : tr("ambiente non riconosciuto", "unknown environment"),
   );
 
   let cwd = input.cwd ?? process.cwd();
@@ -60,14 +63,14 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
     configuredModel = config.model;
     push(
       "config",
-      "configurazione",
+      tr("impostazioni", "settings"),
       "ok",
       config.loadedConfigFiles.length
-        ? `caricata da: ${config.loadedConfigFiles.join(", ")}`
-        : "default (nessun file di config)",
+        ? tr("lette da {paths}", "read from {paths}", { paths: config.loadedConfigFiles.join(", ") })
+        : tr("quelle di partenza, nessun file personale", "the standard ones, no personal file"),
     );
   } catch (err) {
-    push("config", "configurazione", "fail", `buildConfig fallita: ${(err as Error).message}`);
+    push("config", tr("impostazioni", "settings"), "fail", tr("non leggibili: {reason}", "not readable: {reason}", { reason: (err as Error).message }));
   }
 
   const env = applyStoredCredentials(input.env);
@@ -78,14 +81,14 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
     providerIds = makeRegistry(env).list().map((p) => p.id);
     push(
       "providers",
-      "provider",
+      tr("accessi", "sign-ins"),
       providerIds.length ? "ok" : "fail",
       providerIds.length
-        ? `${providerIds.length} configurati: ${providerIds.join(", ")}${stored ? ` (credenziali: ${storedPath})` : ""}`
-        : "nessun provider con credenziali: esporta una API key (es. ANTHROPIC_API_KEY) o usa un login OAuth",
+        ? providerIds.join(", ") + (stored ? tr(" · salvati in {path}", " · saved in {path}", { path: storedPath }) : "")
+        : tr("nessun account collegato: apri Talos e usa /login", "no account connected: open Talos and use /login"),
     );
   } catch (err) {
-    push("providers", "provider", "fail", (err as Error).message);
+    push("providers", tr("accessi", "sign-ins"), "fail", (err as Error).message);
   }
 
   if (providerIds.length) {
@@ -94,17 +97,17 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
       const fellBack = configuredModel && startup.model !== configuredModel;
       push(
         "model",
-        "modello",
+        tr("modello", "model"),
         fellBack ? "warn" : "ok",
         fellBack
-          ? `"${configuredModel}" non instradabile: fallback a ${startup.model}`
+          ? tr("{name} non è disponibile con i tuoi account: verrà usato {other}", "{name} is not available with your accounts: {other} will be used", { name: configuredModel, other: startup.model })
           : startup.model,
       );
     } catch (err) {
-      push("model", "modello", "fail", (err as Error).message);
+      push("model", tr("modello", "model"), "fail", (err as Error).message);
     }
   } else {
-    push("model", "modello", "warn", `configurato ${configuredModel || "(default)"}; nessun provider per instradarlo`);
+    push("model", tr("modello", "model"), "warn", tr("{name}: serve prima un account collegato", "{name}: connect an account first", { name: configuredModel || "-" }));
   }
 
   if (sessionDir) {
@@ -113,9 +116,9 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
       const probe = join(sessionDir, `.doctor-${process.pid}.tmp`);
       writeFileSync(probe, "ok");
       rmSync(probe, { force: true });
-      push("sessions", "sessioni", "ok", sessionDir);
+      push("sessions", tr("chat salvate", "saved chats"), "ok", sessionDir);
     } catch (err) {
-      push("sessions", "sessioni", "fail", `directory non scrivibile: ${sessionDir} (${(err as Error).message})`);
+      push("sessions", tr("chat salvate", "saved chats"), "fail", tr("non posso salvare in {path}: {reason}", "cannot save in {path}: {reason}", { path: sessionDir, reason: (err as Error).message }));
     }
   }
 
@@ -128,32 +131,32 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
     }
     push(
       "local",
-      "risorse locali",
+      tr("file progetto", "project files"),
       readable ? "ok" : "warn",
-      `${localDirs.join(", ")}${readable ? "" : " (non tutte leggibili)"}`,
+      `${localDirs.join(", ")}${readable ? "" : tr(" (alcuni non si possono leggere)", " (some cannot be read)")}`,
     );
   } else {
-    push("local", "risorse locali", "ok", "nessuna (il progetto non definisce estensioni/skill)");
+    push("local", tr("file progetto", "project files"), "ok", tr("nessuna impostazione o estensione propria", "no settings or extensions of its own"));
   }
 
   const status = checks.reduce<DoctorStatus>((acc, check) => worst(acc, check.status), "ok");
   return { cwd, checks, status };
 }
 
-const STATUS_MARK: Record<DoctorStatus, string> = { ok: "ok  ", warn: "WARN", fail: "FAIL" };
+const STATUS_MARK: Record<DoctorStatus, string> = { ok: "✓", warn: "!", fail: "×" };
 
-export function renderDoctorReport(report: DoctorReport): string {
+export function renderDoctorReport(report: DoctorReport, tr: Translator = inItalian): string {
   const lines: string[] = [];
-  lines.push(`talos doctor — ${report.cwd}`);
+  lines.push(tr("Controllo di Talos in {path}", "Talos check in {path}", { path: report.cwd }));
   for (const check of report.checks) {
-    lines.push(`  [${STATUS_MARK[check.status]}] ${check.label.padEnd(14)} ${check.detail}`);
+    lines.push(`  ${STATUS_MARK[check.status]} ${check.label.padEnd(16)} ${check.detail}`);
   }
   lines.push(
     report.status === "ok"
-      ? "tutto in ordine."
+      ? tr("Tutto in ordine.", "Everything is fine.")
       : report.status === "warn"
-        ? "avvisi presenti: la sessione parte ma con fallback."
-        : "problemi bloccanti: risolvi i FAIL prima di avviare una sessione.",
+        ? tr("Talos funziona, ma controlla le righe con !", "Talos works, but check the lines marked !")
+        : tr("Talos non può lavorare finché non risolvi le righe con ×", "Talos cannot work until you fix the lines marked ×"),
   );
   return lines.join("\n");
 }

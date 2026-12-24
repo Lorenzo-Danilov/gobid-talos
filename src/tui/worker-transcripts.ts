@@ -1,108 +1,51 @@
-import type { AgentEvent } from "../core/types.js";
+import type { AgentEvent, Message } from "../core/types.js";
+import type { TranscriptControl } from "./repl.js";
 import { TranscriptStore } from "./transcript-store.js";
 
-export interface TranscriptBuffer {
-  write(text: string): void;
-  logLength(): number;
-  setLogLine(index: number, text: string): void;
-  getLogLine(index: number): string | undefined;
-}
 export interface TranscriptSink {
   (event: AgentEvent): void;
   preview?(): string;
+  close?(): void;
 }
-export type WorkerSinkFactory = (buffer: TranscriptBuffer, width: number) => TranscriptSink;
-export interface TranscriptLayout {
-  readonly length: number;
-  slice(start: number, end: number): readonly string[];
+export type SessionSinkFactory = (control: TranscriptControl, width: number, now: () => number) => TranscriptSink;
+export interface SessionPrelude {
+  readonly history: readonly Message[];
+  render(control: TranscriptControl, width: number): void;
 }
-interface Rendered {
-  readonly width: number;
-  readonly rows: TranscriptStore<string>;
-  readonly sink: TranscriptSink;
-  consumed: number;
-  preview: readonly string[];
-  visible?: readonly string[];
-  layout: TranscriptLayout;
-}
+export interface TimedEvent { readonly at: number; readonly event: AgentEvent }
 
 export class WorkerTranscripts {
-  private readonly events = new Map<string, TranscriptStore<AgentEvent>>();
-  private readonly rendered = new Map<string, Rendered>();
-  private readonly preludes = new Map<string, (width: number) => string>();
-  private factory?: WorkerSinkFactory;
+  private readonly events = new Map<string, TranscriptStore<TimedEvent>>();
+  private readonly preludes = new Map<string, SessionPrelude>();
+  private factory?: SessionSinkFactory;
   private revision?: () => unknown;
-  private renderedRevision?: unknown;
+  private seenRevision?: unknown;
+  private changes = 0;
 
-  invalidate(): void {
-    for (const view of this.rendered.values()) view.rows.clear();
-    this.rendered.clear();
+  get epoch(): number {
+    const revision = this.revision?.();
+    if (revision !== this.seenRevision) { this.seenRevision = revision; this.changes++; }
+    return this.changes;
   }
-  configure(factory: WorkerSinkFactory, revision?: () => unknown): void {
-    this.invalidate(); this.factory = factory; this.revision = revision; this.renderedRevision = revision?.();
+  configure(factory: SessionSinkFactory, revision?: () => unknown): void {
+    this.factory = factory; this.revision = revision; this.seenRevision = revision?.(); this.changes++;
   }
   reset(): void {
-    this.invalidate();
     for (const events of this.events.values()) events.clear();
-    this.events.clear();
+    this.events.clear(); this.changes++;
   }
-  prelude(id: string, render: ((width: number) => string) | undefined): void {
-    if (render) this.preludes.set(id, render); else this.preludes.delete(id);
-    this.rendered.get(id)?.rows.clear(); this.rendered.delete(id);
-  }
+  prelude(id: string, prelude: SessionPrelude): void { this.preludes.set(id, prelude); this.changes++; }
+  clear(id: string): void { this.delete(id); this.changes++; }
+  preludeOf(id: string): SessionPrelude | undefined { return this.preludes.get(id); }
   delete(id: string): void {
     this.preludes.delete(id);
     this.events.get(id)?.clear(); this.events.delete(id);
-    this.rendered.get(id)?.rows.clear(); this.rendered.delete(id);
   }
-  record(id: string, event: AgentEvent): void {
+  record(id: string, event: AgentEvent, at = Date.now()): void {
     if (!this.events.has(id)) this.events.set(id, new TranscriptStore());
-    this.events.get(id)!.push(event);
+    this.events.get(id)!.push({ at, event });
   }
-  layout(id: string, width: number): TranscriptLayout | undefined { return this.render(id, width)?.layout; }
-  lines(id: string, width: number): readonly string[] | undefined {
-    const view = this.render(id, width);
-    if (!view) return undefined;
-    return view.visible ??= view.layout.slice(0, view.layout.length);
-  }
-  private render(id: string, width: number): Rendered | undefined {
-    if (!this.factory) return undefined;
-    const revision = this.revision?.();
-    if (revision !== this.renderedRevision) { this.invalidate(); this.renderedRevision = revision; }
-    const events = this.events.get(id);
-    let view = this.rendered.get(id);
-    if (!view || view.width !== width) {
-      view?.rows.clear();
-      const rows = new TranscriptStore<string>();
-      const sink = this.factory({
-        write: text => { for (const line of text.replace(/\n+$/, "").split("\n")) rows.push(line); },
-        logLength: () => rows.length,
-        setLogLine: (index, text) => rows.set(index, text),
-        getLogLine: index => rows.get(index),
-      }, width);
-      const prelude = this.preludes.get(id)?.(width) ?? "";
-      if (prelude) for (const line of prelude.replace(/\n+$/, "").split("\n")) rows.push(line);
-      view = { width, rows, sink, consumed: 0, preview: [], layout: { length: 0, slice: () => [] } };
-      view.consumed = -1;
-    }
-    if (view.consumed !== (events?.length ?? 0)) {
-      view.consumed = Math.max(0, view.consumed);
-      if (events) for (const event of events.from(view.consumed)) view.sink(event);
-      view.consumed = events?.length ?? 0;
-      const preview = view.sink.preview?.() ?? "";
-      view.preview = preview ? preview.replace(/\n+$/, "").split("\n") : [];
-      const { rows } = view, pending = view.preview;
-      view.layout = { length: rows.length + pending.length, slice: (start, end) => [
-        ...rows.slice(start, Math.min(end, rows.length)),
-        ...pending.slice(Math.max(0, start - rows.length), Math.max(0, end - rows.length)),
-      ] };
-      view.visible = undefined;
-    }
-    this.rendered.delete(id); this.rendered.set(id, view);
-    if (this.rendered.size > 8) {
-      const oldest = this.rendered.keys().next().value!;
-      this.rendered.get(oldest)!.rows.clear(); this.rendered.delete(oldest);
-    }
-    return view;
-  }
+  count(id: string): number { return this.events.get(id)?.length ?? 0; }
+  from(id: string, start: number): Iterable<TimedEvent> { return this.events.get(id)?.from(start) ?? []; }
+  sink(control: TranscriptControl, width: number, now: () => number): TranscriptSink | undefined { return this.factory?.(control, width, now); }
 }

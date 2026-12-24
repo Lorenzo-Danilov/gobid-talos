@@ -25,7 +25,7 @@ test("architecture tables preserve dependency counts and fit narrow and wide pan
     }
     const rows = architectureRows(map, "modules", columns);
     assert.equal(rows.length, map.modules.length);
-    assert.match(rows[0]!.detail, /LOC/);
+    assert.match(rows[0]!.detail, /rig(?:a|he)/);
     assert.equal(architectureRows(map, "dependencies", columns).length, map.dependencies.length);
   }
 });
@@ -43,11 +43,11 @@ test("architecture opens section and module panels without dumping the map into 
   const pending = showArchitectureMenu(map, { ctl, theme, terminalColumns: () => 100, signal: controller.signal });
   const text = () => plainText(frame.join("\n"));
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
-  assert.equal(frame.length, 29); assert.match(text(), /\/arch · demo/);
+  assert.equal(frame.length, 29); assert.match(text(), /Struttura del progetto · demo/);
   assert.match(text(), /Dipendenze interne/); assert.doesNotMatch(text(), /arch close/);
-  await press("\r"); assert.match(text(), /src\/core/); assert.match(text(), /LOC/);
+  await press("\r"); assert.match(text(), /src\/core/); assert.match(text(), /rig(?:a|he)/);
   await press("\r"); assert.match(text(), /Export/); assert.match(text(), /→ src\/tools/);
   await press("\x03"); await press("\x03");
-  assert.match(text(), /\/arch · demo/);
+  assert.match(text(), /Struttura del progetto · demo/);
   controller.abort(); await pending;
 });

@@ -4,6 +4,7 @@ import {tr} from './i18n.js';
 import {themeChat} from './chat-accents.js';
 import {fitLine,plainText,wrapText} from './terminal-text.js';
 import {duration} from './turn-summary.js';
+import {ReasoningRows} from './reasoning-rows.js';
 
 const LIVE_MARK='✽',DONE_MARK='✻',BAR='┊';
 const PREVIEW_ROWS=3;
@@ -14,9 +15,10 @@ export function reasoningTitle(theme:TuiTheme,columns:number,running=false,elaps
   const chat=themeChat(theme),note=running?tr('in corso','streaming'):elapsed>=1000?duration(elapsed):'';
   return fitLine(' '+(chat?.thoughtTitle??theme.dim)((running?LIVE_MARK:DONE_MARK)+' '+tr('Ragionamento','Thinking'))+(note?theme.dim(' · '+note):''),Math.max(1,columns-1));
 }
-export function reasoningRows(text:string,theme:TuiTheme,columns:number):string[]{
-  const chat=themeChat(theme),bar=' '+(chat?.thoughtBar??theme.dim)(BAR)+' ';
-  return wrapText(plainText(text).trim().replace(/\n{3,}/g,'\n\n'),Math.max(1,columns-6),true).map(line=>bar+(line?(chat?.thought??theme.dim)(line):''));
+export function reasoningRows(text:string,theme:TuiTheme,columns:number,part:'all'|'settled'='all'):string[]{
+  const chat=themeChat(theme),bar=' '+(chat?.thoughtBar??theme.dim)(BAR)+' ',plain=plainText(text);
+  const body=(part==='all'?plain.trim():plain.trimStart()).replace(/\n{3,}/g,'\n\n');
+  return wrapText(part==='all'?body:body.replace(/\n$/,''),Math.max(1,columns-6),true).map(line=>bar+(line?(chat?.thought??theme.dim)(line):''));
 }
 export const isReasoningSummary=(summary:string):boolean=>/^\s*[✻✽] /.test(plainText(summary));
 export function reasoningPreview(summary:string,rows:readonly string[]):{readonly rows:readonly string[];readonly hidden:number}{
@@ -46,6 +48,7 @@ interface Control {
 export class ReasoningTranscript {
   private text='';private start=-1;private rows=0;private fold:number|undefined;
   private paintedCharacters=0;private startedAt=0;
+  private readonly wrapped=new ReasoningRows((text,part)=>reasoningRows(text,this.theme,this.columns(),part));
   private timer:ReturnType<typeof setTimeout>|undefined;private paintedAt=0;private dirty=false;
   constructor(private readonly control:Control,private readonly theme:TuiTheme,private readonly columns:()=>number,private readonly deferred=false){}
   append(delta:string):void {
@@ -64,16 +67,17 @@ export class ReasoningTranscript {
     const c=this.control;
     if(this.start>=0&&c.logLength()!==this.start+this.rows){
       const remainder=this.text.slice(this.paintedCharacters);
-      this.freeze();this.text=remainder;this.start=-1;this.rows=0;this.fold=undefined;this.paintedCharacters=0;
+      this.freeze();this.wrapped.reset();this.text=remainder;this.start=-1;this.rows=0;this.fold=undefined;this.paintedCharacters=0;
       if(!this.text.trim()){this.dirty=false;return;}
     }
     this.dirty=false;this.paintedAt=Date.now();
     const update=()=>{
       const title=reasoningTitle(this.theme,this.columns(),true);
       if(this.start<0){c.write('\n');this.start=c.logLength();}
-      const all=reasoningRows(this.text,this.theme,this.columns()),folded=!!c.fold||!!c.openFold;
+      const layout=this.columns()+reasoningRows('x',this.theme,this.columns()).join('');
+      const {rows:all,unchanged}=this.wrapped.update(this.text,layout),folded=!!c.fold||!!c.openFold;
       const rows=folded?all:[title,...all.slice(0,2)];
-      for(let index=0;index<Math.min(this.rows,rows.length);index++)c.setLogLine?.(this.start+index,rows[index]!);
+      for(let index=folded?unchanged:0;index<Math.min(this.rows,rows.length);index++)c.setLogLine?.(this.start+index,rows[index]!);
       for(let index=rows.length;index<this.rows;index++)c.setLogLine?.(this.start+index,'');
       if(rows.length>this.rows)c.write(rows.slice(this.rows).join('\n')+'\n');
       this.rows=Math.max(this.rows,rows.length);this.paintedCharacters=this.text.length;
@@ -96,6 +100,6 @@ export class ReasoningTranscript {
     if(this.timer){clearTimeout(this.timer);this.timer=undefined;}
     this.flush();
     this.freeze();
-    this.startedAt=0;this.text='';this.start=-1;this.rows=0;this.fold=undefined;this.paintedCharacters=0;this.dirty=false;
+    this.wrapped.reset();this.startedAt=0;this.text='';this.start=-1;this.rows=0;this.fold=undefined;this.paintedCharacters=0;this.dirty=false;
   }
 }

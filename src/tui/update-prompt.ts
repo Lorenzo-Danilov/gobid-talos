@@ -57,7 +57,7 @@ export function updateCard(update: TalosUpdate, method: InstallMethod, columns: 
     "  " + border("╭" + "─".repeat(inner + 4) + "╮"),
     ...rows.map(row => "  " + border("│") + "  " + padLine(row, inner) + "  " + border("│")),
     "  " + border("╰" + "─".repeat(inner + 4) + "╯"),
-    "  " + paint.muted(tr("Novita'", "What's new") + ": ") + releaseNotesUrl(update),
+    "  " + paint.muted(tr("Novità", "What's new") + ": ") + releaseNotesUrl(update),
   ];
 }
 
@@ -67,7 +67,7 @@ export function updateOptions(update: TalosUpdate): readonly UpdateOption[] {
   return [
     { choice: "skip", label: tr("Salta per ora", "Skip for now"), detail: tr("te lo ricordo al prossimo avvio", "remind me at next startup") },
     { choice: "update", label: tr("Aggiorna subito", "Update now"), detail: tr("installa {version} e riavvia Talos", "install {version} and restart Talos", { version: update.version }) },
-    { choice: "dismiss", label: tr("Salta questa versione", "Skip this version"), detail: tr("non chiederlo piu' per {version}", "don't ask again for {version}", { version: update.version }) },
+    { choice: "dismiss", label: tr("Salta questa versione", "Skip this version"), detail: tr("non chiederlo più per {version}", "don't ask again for {version}", { version: update.version }) },
   ];
 }
 

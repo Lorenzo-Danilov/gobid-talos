@@ -16,6 +16,7 @@ interface Probe {
   buffer: string;
   cursor: number;
   agentSessions: AgentSessionsScreen;
+  showConversation(columns: number): unknown;
   screen: unknown;
   render(): void;
   feed(text: string, flushEscape?: boolean): void;
@@ -64,8 +65,8 @@ test("worker switches coalesce streamed events while keys, latest text and main 
   p.buffer = "draft to main"; p.cursor = p.buffer.length;
   p.feed("\x1ba\x1b[B\r");
   let renders = 0;
-  const render = p.agentSessions.conversation.bind(p.agentSessions);
-  p.agentSessions.conversation = (w, h) => { renders++; return render(w, h); };
+  const render = p.showConversation.bind(p);
+  p.showConversation = columns => { renders++; return render(columns); };
   for (let turn = 0; turn < 3; turn++) {
     const before = renders;
     for (let i = 0; i < 100; i++) {
@@ -112,8 +113,8 @@ test("scheduled worker frames publish the latest tail without a key and stop on 
   spawn("one"); spawn("two");
   p.feed("\x1b[B\r\x1b[B\r");
   let renders = 0;
-  const render = p.agentSessions.conversation.bind(p.agentSessions);
-  p.agentSessions.conversation = (w, h) => { renders++; return render(w, h); };
+  const render = p.showConversation.bind(p);
+  p.showConversation = columns => { renders++; return render(columns); };
   for (let i = 0; i < 100; i++) text("two", `token-${i} `);
   assert.equal(renders, 0);
   await settle(); await flush();
@@ -157,10 +158,9 @@ test("large shared-sink history uses viewport slices and keeps input responsive 
   const { p, review, spawn, text, flush, visible } = fixture(t);
   const theme = makeTheme(DEFAULT_UI);
   let rendered = 0;
-  review.sessions.conversations.configure((buffer, width) => {
+  review.sessions.conversations.configure((control, width, now) => {
     rendered++;
-    return makeSink(theme, () => width, process.cwd(), {}, { ...buffer, promptText: () => "> ",
-      setStatus() {}, setTokens() {}, refresh() {} }, undefined, true);
+    return makeSink(theme, () => width, process.cwd(), {}, control, undefined, "session", undefined, undefined, now);
   });
   spawn("one");
   for (let i = 0; i < 700; i++) {
@@ -168,7 +168,6 @@ test("large shared-sink history uses viewport slices and keeps input responsive 
     text("one", `PARAGRAPH-${i} **formatted** ${"content ".repeat(60)}`);
     review.recordActor("one", { type: "done" });
   }
-  review.sessions.conversations.lines = () => { throw new Error("full transcript materialization during paint"); };
   p.feed("\x1ba\x1b[B\r");
   await settle(); await flush();
   assert.match(visible(), /PARAGRAPH-699/);

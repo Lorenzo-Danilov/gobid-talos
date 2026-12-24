@@ -8,6 +8,9 @@ import { PLUGIN_TRANSLATIONS } from "./i18n-plugins-catalog.js";
 import { ACTIVITY_TRANSLATIONS } from "./i18n-activity-catalog.js";
 import { CONNECTION_TRANSLATIONS } from "./i18n-connections-catalog.js";
 import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
+import { WORDS_TRANSLATIONS } from "./i18n-words-catalog.js";
+import { PLAIN_TRANSLATIONS } from "./i18n-plain-catalog.js";
+import { TEAM_TRANSLATIONS } from "./i18n-team-catalog.js";
 import { WORKFLOW_TRANSLATIONS } from "./i18n-workflow-catalog.js";
 import { NOTIFICATION_TRANSLATIONS } from "./i18n-notifications-catalog.js";
 import { THEME_PICKER_TRANSLATIONS } from "./i18n-theme-picker-catalog.js";
@@ -32,6 +35,9 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...HOOK_TRANSLATIONS,
   ...CONTEXT_TRANSLATIONS,
   ...RUNTIME_TRANSLATIONS,
+  ...WORDS_TRANSLATIONS,
+  ...PLAIN_TRANSLATIONS,
+  ...TEAM_TRANSLATIONS,
   ...WORKFLOW_TRANSLATIONS,
   ...NOTIFICATION_TRANSLATIONS,
   ...THEME_PICKER_TRANSLATIONS,

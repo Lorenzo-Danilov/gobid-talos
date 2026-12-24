@@ -166,7 +166,7 @@ export const teamSayTool: Tool = {
   handler: async (input, ctx) => {
     const id = channelId(ctx);
     if (!id) return noTeam();
-    const messaggio = trimmedField(input, "text");
+    const messaggio = trimmedField(input, "text") || trimmedField(input, "message");
     if (!messaggio) return "errore: messaggio vuoto";
     const recipient = trimmedField(input, "to");
     const routed = teamAddress(recipient, ctx);

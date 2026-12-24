@@ -21,8 +21,8 @@ test("team: una riga per agente, chiamate concorrenti e stati indipendenti", () 
   assert.equal(teamEntries(store).length, 2);
   store.record({ type: "kingdom", phase: "tool", slug: "backend", callId: "same", tool: "bash", state: "error", output: "errore backend", at: 20 });
   const rows = teamEntries(store);
-  assert.match(rows[0]!.output!, /1 tool attivi/);
-  assert.match(rows[1]!.output!, /0 tool attivi.*1 problemi/);
+  assert.match(rows[0]!.output!, /1 strumenti in uso/);
+  assert.match(rows[1]!.output!, /0 strumenti in uso.*1 problemi/);
   store.finish();
   assert.equal(teamEntries(store)[0]!.state, "running");
   store.record({ type: "kingdom", phase: "end", reports: [{ slug: "backend", ok: false, rooms: 0, summary: "fallito" }] });

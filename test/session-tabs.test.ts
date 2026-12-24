@@ -107,3 +107,13 @@ test("the + tab opens a picker with a new chat on top and the saved sessions to 
   assert.deepEqual(links, [chatResumeHref("old-1")]);
   assert.ok(!p.screen, "the picker closes after the pick");
 });
+
+test("tabs that do not fit are one click away from the counter at the edge", () => {
+  const sessions = store().list(now);
+  const last = sessionTabsRow(sessions, "chat:b", 26, { palette: DEFAULT_PANEL_PALETTE });
+  assert.match(plainText(last), /‹2/);
+  assert.ok(last.includes(sessionTabHref("chat:a")), "the left counter opens the nearest hidden tab");
+  const first = sessionTabsRow(sessions, "main", 26, { palette: DEFAULT_PANEL_PALETTE });
+  assert.match(plainText(first), /2›/);
+  assert.ok(first.includes(sessionTabHref("chat:a")), "the right counter opens the nearest hidden tab");
+});

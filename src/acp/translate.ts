@@ -232,7 +232,7 @@ export function configOptions(state: AcpModelState | null, permMode: TalosPermMo
   }
   options.push({
     id: ACP_CONFIG_IDS.mode,
-    name: tr("Modalita'", "Mode"),
+    name: tr("Modalità", "Mode"),
     category: "mode",
     type: "select",
     currentValue: permMode,
@@ -247,7 +247,7 @@ export function configOptions(state: AcpModelState | null, permMode: TalosPermMo
     currentValue: profile,
     options: [
       { value: "talos", name: "Talos" },
-      { value: "dive", name: "Gobid Dive", description: tr("Guida a usare il PC, Computer Use gia' permesso", "PC guide, Computer Use already allowed") },
+      { value: "dive", name: "Gobid Dive", description: tr("Guida a usare il PC, Computer Use già permesso", "PC guide, Computer Use already allowed") },
     ],
   });
   if (state && state.efforts.length > 1) {

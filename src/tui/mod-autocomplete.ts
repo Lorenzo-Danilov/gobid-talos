@@ -1,6 +1,6 @@
 import type { MiddlewareRegistry } from "../extensions/middleware.js";
 
-export interface ModCompletion { readonly name: string; readonly description: string; readonly value: string; readonly replace: { readonly start: number; readonly end: number } }
+export interface ModCompletion { readonly name: string; readonly description: string; readonly value: string; readonly pick?: boolean; readonly open?: boolean; readonly replace: { readonly start: number; readonly end: number } }
 
 const MAX_ROWS = 20;
 

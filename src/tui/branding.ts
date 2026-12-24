@@ -363,6 +363,10 @@ export function renderAssistantSegment(
   ].join("\n") + "\n";
 }
 
+export function renderAnswerRule(theme: TuiTheme, columns: number): string {
+  return "\n" + CHAT_MARGIN + theme.dark("─".repeat(Math.max(1, columns - 2 - CHAT_MARGIN.length))) + "\n";
+}
+
 export function renderAssistantTurnEnd(
   theme: TuiTheme,
   sequence: number,
@@ -527,17 +531,17 @@ export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, 
   if (!state.kingdom.castles.length) return "";
   const width = clampRange(columns - 8, 40, 96);
   const contentWidth = width - 4;
-  const title = " lista attività ";
+  const title = ` ${tr("attività", "tasks")} `;
   const top = theme.chatBorder("  ╭─") + theme.silver(`\x1b[1m${title}${RESET}`) +
     theme.chatBorder("─".repeat(Math.max(0, contentWidth + 1 - terminalWidth(title))) + "╮");
-  const goal = truncateCells(state.goal ?? "nessun obiettivo", contentWidth - 6);
+  const goal = truncateCells(state.goal ?? tr("nessun obiettivo", "no goal"), contentWidth - 6);
   const line = (text: string, color: (s: string) => string = theme.dark): string =>
     theme.chatBorder("  │ ") + color(padRight(truncateCells(text, contentWidth), contentWidth)) + theme.chatBorder(" │");
   const castles = state.kingdom.castles;
   const totalRooms = castles.reduce((n, c) => n + c.tasks.length, 0);
   const compact = castles.length > 1 || totalRooms > 6;
-  const rows: string[] = [line(`obiettivo  ${goal}`)];
-  if (!castles.length) rows.push(line("nessuna attività presente"));
+  const rows: string[] = [line(tr("obiettivo  {p0}", "goal  {p0}", { p0: goal }))];
+  if (!castles.length) rows.push(line(tr("nessuna attività", "no tasks")));
   for (const castle of castles) {
     const done = castle.tasks.filter((t) => t.status === "completed").length;
     const failed = castle.tasks.filter((t) => t.status === "failed").length;
@@ -565,7 +569,7 @@ export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, 
       }
     }
   }
-  if (compact) rows.push(line("Ctrl+G per le attività", theme.dark));
+  if (compact) rows.push(line(tr("Ctrl+G per le attività", "Ctrl+G for tasks"), theme.dark));
   const bottom = theme.chatBorder("  ╰" + "─".repeat(contentWidth + 2) + "╯");
   return ["", top, ...rows, bottom].join("\n") + "\n";
 }
@@ -579,10 +583,10 @@ export function gobidgroupFooterLine(state: GobidGroupState, theme: TuiTheme, co
   const running = allTasks.filter((t) => t.status === "running").length;
   const failed = allTasks.filter((t) => t.status === "failed").length;
   const head = castles.length > 1
-    ? `lista attività · ${castles.length} gruppi`
+    ? tr("attività · {p0} gruppi", "tasks · {p0} groups", { p0: castles.length })
     : `lista «${truncateCells(castles[0]?.title ?? "", 28)}»`;
-  const bits = [`${done}/${allTasks.length} attività (${pctDone(allTasks)}%)`];
-  if (running) bits.push(`${running} in corso`);
+  const bits = [tr("{p0}/{p1} attività ({p2}%)", "{p0}/{p1} tasks ({p2}%)", { p0: done, p1: allTasks.length, p2: pctDone(allTasks) })];
+  if (running) bits.push(tr("{p0} in corso", "{p0} in progress", { p0: running }));
   if (failed) bits.push(`${failed} fallit${failed === 1 ? "a" : "e"}`);
   const body = `◆ ${head} · ${bits.join(" · ")} · Ctrl+G dettagli`;
   const summary = theme.silver(`  ${truncateCells(body, width)}`);
@@ -610,7 +614,7 @@ export function renderCastleBorn(
   const kingdom = isKingdom ? theme.dark(` · ${opts.kingdomCount} gruppi`) : "";
   const slug = opts.slug && opts.slug !== "master" ? theme.dark(` · ${opts.slug}`) : "";
   return "\n  " + theme.accent("◆ ") + theme.silver(`\x1b[1m${title}${RESET}`) +
-    theme.dark(` · ${opts.tasks.length} attività`) + slug + kingdom + theme.dark(" · Ctrl+G dettagli\n");
+    theme.dark(` ${tr("· {p0} attività", "· {p0} tasks", { p0: opts.tasks.length })}`) + slug + kingdom + theme.dark(" · Ctrl+G dettagli\n");
 }
 
 export function renderModelChanged(

@@ -154,7 +154,7 @@ export function decisionKeyRow(harness: Harness, guide: UserGuideConfig): { read
   if (harness.env[DIVE_DECISION_KEY_ENV]?.trim()) return { detail: tr("Dedicata", "Dedicated") };
   const shared = { ...harness.env, TALOS_JEV_API_KEY: "", ...(guide.decisionModel ? { TALOS_JEV_MODEL: guide.decisionModel } : {}) };
   if (resolveJevTransport(shared)) return { detail: tr("Condivisa · {service} di /login", "Shared · {service} from /login", { service: decisionService(guide) }) };
-  return { detail: tr("Nessuna · Talos agisce senza Fusion", "None · Talos acts without Fusion") };
+  return { detail: tr("Nessuna · decide il modello principale", "None · the main model decides") };
 }
 
 export function diveRows(harness: Harness, session: DiveSession): SelectOption<Row>[] {
@@ -171,7 +171,7 @@ export function diveRows(harness: Harness, session: DiveSession): SelectOption<R
       : { key: "listen", group: listen, label: tr("[ Avvia l'ascolto ]", "[ Start listening ]"), value: "listen", alwaysVisible: true, tone: "action",
         detail: missingKey ? tr("Manca la chiave di trascrizione · Invio per impostarla", "Transcription key missing · Enter to set it")
           : tr("Pronto · parla e Talos usa il computer per te", "Ready · speak and Talos uses the computer for you") },
-    { key: "talk", group: listen, label: tr("Push to talk", "Push to talk"), value: "talk",
+    { key: "talk", group: listen, label: tr("Premi per parlare", "Press to talk"), value: "talk",
       detail: guide.pushToTalk ? tr("Attivo · {key} per parlare e per inviare", "On · {key} to talk and to send", { key: DIVE_TALK_KEY }) : tr("Spento · ascolto sempre aperto", "Off · always listening"),
       note: tr("Attivo: il microfono arriva alla trascrizione solo dopo {key}; ripremilo per inviare la frase. Spento: ogni pausa chiude una frase.",
         "On: the microphone reaches transcription only after {key}; press it again to send the sentence. Off: every pause ends a sentence.", { key: DIVE_TALK_KEY }) },
@@ -198,7 +198,7 @@ export function diveRows(harness: Harness, session: DiveSession): SelectOption<R
       note: tr("Comando che scrive PCM 16 bit mono su stdout; {rate} diventa la frequenza. Vuoto per il rilevamento automatico.",
         "Command writing 16-bit mono PCM to stdout; {rate} becomes the sample rate. Empty for automatic detection.", { rate: "{rate}" }) },
     { key: "help", group: help, label: tr("Come funziona", "How it works"), value: "help", alwaysVisible: true,
-      detail: tr("Voce, trascrizione, Fusion e computer use in breve", "Voice, transcription, Fusion and computer use in short") },
+      detail: tr("Guida breve per iniziare a parlare con Talos", "A short guide to start talking to Talos") },
   ];
 }
 
@@ -312,8 +312,8 @@ export async function showDivePanel(opts: DivePanelOptions, choose = selectOptio
   };
   const editText = async (guide: UserGuideConfig, field: "decisionModel" | "microphone"): Promise<void> => {
     const decision = field === "decisionModel";
-    const input = await ctl.promptInput(decision ? tr("Decision model", "Decision model") : tr("Comando del microfono", "Microphone command"), {
-      panelTitle: `${DIVE_PANEL_TITLE} · ${decision ? tr("Decision model", "Decision model") : tr("Microfono", "Microphone")}`, signal,
+    const input = await ctl.promptInput(decision ? tr("Modello che decide", "Deciding model") : tr("Comando del microfono", "Microphone command"), {
+      panelTitle: `${DIVE_PANEL_TITLE} · ${decision ? tr("Modello che decide", "Deciding model") : tr("Microfono", "Microphone")}`, signal,
       initialValue: guide[field] ?? "", maxLength: 400, placeholder: decision ? "typesafe/jev-1.13" : "arecord -q -t raw -f S16_LE -r {rate} -c 1",
       hint: decision ? tr("Formato provider/modello, come in Fusion: openai/gpt-6-luna usa OpenAI Decisions. Scrivi off per usare solo il modello principale, lascia vuoto per il Jev predefinito.", "provider/model format, as in Fusion: openai/gpt-6-luna uses OpenAI Decisions. Write off to use the main model only, leave empty for the default Jev.")
         : tr("Comando che scrive PCM 16 bit mono su stdout; {rate} diventa la frequenza. Vuoto per il rilevamento automatico.",

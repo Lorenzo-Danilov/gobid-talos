@@ -20,7 +20,7 @@ export function contextMenuOptions(state: ContextMenuState): readonly SelectOpti
     { label: tr("Profilo operativo", "Work profile"), detail: state.profile, value: "vibe" },
     { label: tr("Informazioni da conservare", "Pinned information"), detail: tr("{count} elementi", "{count} items", { count: state.pins.length }), value: "pins" },
     { label: tr("Compatta adesso", "Compact now"), detail: tr("Riassumi il contesto e conserva il lavoro recente", "Summarize context and preserve recent work"), value: "compact" },
-    { label: tr("Dettagli tecnici", "Technical details"), detail: tr("Token, archivio, epoch e diagnostica", "Tokens, archive, epoch and diagnostics"), value: "details" },
+    { label: tr("Dettagli tecnici", "Technical details"), detail: tr("Tutti i numeri, per chi vuole approfondire", "All the numbers, for a closer look"), value: "details" },
   ];
 }
 

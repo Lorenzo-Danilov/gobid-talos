@@ -1,10 +1,14 @@
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
-import { applyCompletion } from "./mod-autocomplete.js";
+import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
+import { suggestionRows } from "./suggestion-list.js";
 import { StringDecoder } from "node:string_decoder";
 import { isPartialLegacyMouse, parseLegacyMouse } from "./legacy-mouse.js";
 import { runtimeFailureCard } from "./runtime-failure-card.js";
 import { backgroundReadStatus, backgroundReadCard, backgroundReadParts, type BackgroundReadTask } from "./background-read-card.js";
 import { userQuestionOutput } from "./live-output.js";
+import { commandLabel } from "./command-title.js";
+import { entryLabel, groupedLabel, toolHeadline } from "./tool-result-summary.js";
+import { readableFailure } from "./readable-tool-presentation.js";
 import { programLabel, programTitle } from "./program-presentation.js";
 import { modelCompleteAnswer, modelCompleteArg, modelCompleteDetails } from "./model-complete-presentation.js";
 import { RenderCoalescer } from "./render-coalescer.js";
@@ -28,7 +32,7 @@ import { REVIEW_CHANGES_HREF, duration } from "./turn-summary.js";
 import { LiveCommandOutput } from "./live-command-output.js";
 import { rowEdge } from "./row-edge.js";
 import { tr } from "./i18n.js";
-import { activityHeadline, activityKind, type TranscriptVerbosity } from "./transcript-verbosity.js";
+import { activityHeadline, activityKind, type ActivityItem, type TranscriptVerbosity } from "./transcript-verbosity.js";
 import { MEMORY_ACTIVITY_TOOLS, emptyMemoryActivity, recordMemoryActivity, memoryActivityTitle, type MemoryActivityCounts, isExplorationTool, toolActivityTitle, CODE_ACTIVITY_TOOLS, emptyCodeActivity, recordCodeActivity, codeActivityTitle, type CodeActivityCounts } from "./tool-activity.js";
 import { disclosureRow } from "./disclosure.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
@@ -38,7 +42,7 @@ import { waitingTip, renderWaitingTip } from "./waiting-tip.js";
 import { stdin, stdout } from "node:process";
 import type { ReviewEntry, ReviewStore } from "./review-store.js";
 import type { TerminalScreen, ScreenPointer } from "./terminal-screen.js";
-import { fitLine, padLine, plainText, oneLine, terminalWidth, truncateCells, wrapText } from "./terminal-text.js";
+import { fitLine, isBlankText, padLine, plainText, oneLine, terminalWidth, truncateCells, wrapText } from "./terminal-text.js";
 import type { CompactionReason, ContentPart } from "../core/types.js";
 import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import type { QueuePersistence } from "./prompt-queue-store.js";
@@ -47,6 +51,9 @@ import { createAttachmentHighlighter } from "./attachment-highlight.js";
 import { NativeScrollback, type ScrollbackLine } from "./native-scrollback.js";
 import { QueuedQuestions } from "./queued-questions.js";
 import { AgentSessionsScreen } from "./agent-sessions-screen.js";
+import type { TranscriptControl } from "./repl.js";
+import { ConversationHost, type ConversationState } from "./conversation-state.js";
+import { SESSION_CONTROL_METHODS, SessionViews, type ConversationFolds } from "./session-views.js";
 import { AgentDirectoryScreen } from "./agent-directory-screen.js";
 import { SessionNamingNotice } from "./session-naming-notice.js";
 import { backgroundRows, backgroundTaskId } from "./command-transcript.js";
@@ -73,6 +80,7 @@ export interface BottomInputHandlers {
   readonly bindSessionInbox?: (session: import("./agent-sessions.js").AgentSession, inbox: import("../core/user-inbox.js").UserInbox) => { ok: boolean; error?: string };
   readonly wakeSession?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
   readonly onSessionSubmit?: (session: import("./agent-sessions.js").AgentSession, text: string, parts: readonly ContentPart[], immediate: boolean) => { ok: boolean; error?: string };
+  readonly onSessionCommand?: (session: import("./agent-sessions.js").AgentSession, line: string, signal: AbortSignal, folds: ConversationFolds) => Promise<void>;
   readonly onSessionStop?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
   readonly onSessionDelete?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
   readonly onSessionBackground?: (session: import("./agent-sessions.js").AgentSession) => { ok: boolean; error?: string };
@@ -97,10 +105,10 @@ export interface BottomInputHandlers {
   readonly taskSidebarFill?: () => string | undefined;
   readonly taskSidebarBleed?: () => boolean;
   readonly taskSidebarRule?: () => string | undefined;
-  readonly createReviewScreen?: (section?: string) => TerminalScreen;
+  readonly createReviewScreen?: (section?: string, store?: ReviewStore) => TerminalScreen;
   readonly headerLines?: () => readonly string[];
   readonly startupLines?: () => readonly string[];
-  readonly welcomeLines?: (width: number, height: number, frame: number) => readonly string[] | null;
+  readonly welcomeLines?: (width: number, height: number, frame: number, otherChat?: boolean) => readonly string[] | null;
   readonly promptText: (buffer?: string) => string;
   readonly placeholder?: () => string;
   readonly composerPadding?: () => boolean;
@@ -129,7 +137,8 @@ export interface BottomInputHandlers {
   readonly limitWarningStyle?: (s: string) => string;
   readonly warningLines?: () => readonly string[];
   readonly commandSuggestions?: (buffer: string) => readonly { name: string; description: string }[];
-  readonly modCompletions?: (buffer: string, cursor: number) => readonly import("./mod-autocomplete.js").ModCompletion[];
+  readonly modCompletions?: (buffer: string, cursor: number) => readonly ModCompletion[];
+  readonly fileSuggestions?: (buffer: string, cursor: number) => readonly ModCompletion[];
   readonly completion: (buffer: string) => string | null;
   readonly hint: (buffer: string) => string;
   readonly errorStyle?: (text: string) => string;
@@ -228,7 +237,10 @@ export function changedFrameRows(
   return changed;
 }
 
-export class BottomInput {
+const QUIET_TOOLS: ReadonlySet<string> = new Set(["output_page", "web_search", "code_search", "code_map", "architecture_map", "file_activity", "memory_read", "memory_recall",
+  "gobidgroup_status", "gobidgroup_note", "process_monitor", "process_run", "tool_list", "tool_describe", "skill_list", "vault_list", "list_agents"]);
+
+export class BottomInput extends ConversationHost {
   readonly handlesInterruptionNotice = true;
   private readonly nativeGraphics=new TerminalGraphics(imageProtocol(process.env,stdout.isTTY??false));
   private frameImages:readonly TerminalImage[]=[];
@@ -251,9 +263,9 @@ export class BottomInput {
   fillPromptBox(text: string, mode: "replace" | "append" | "insert", origin: { kind: "plugin"; name: string } = { kind: "plugin", name: "host" }) {
     const before = this.readPromptBox();
     if (!this.active || this.quitting || this.composerSession !== "main" || this.modal || this.overlay || this.screen || this.queueEditor || this.workerVisible) return { isFilled: false, ...before };
-    if (typeof text !== "string" || text.length > 256000 || /[\x00-\x08\x0b-\x1f\x7f]/.test(text) || !["replace", "append", "insert"].includes(mode)) throw new Error("Testo del prompt non valido");
+    if (typeof text !== "string" || text.length > 256000 || /[\x00-\x08\x0b-\x1f\x7f]/.test(text) || !["replace", "append", "insert"].includes(mode)) throw new Error(tr("Testo non valido", "Invalid text"));
     const next = mode === "replace" ? text : mode === "append" ? this.buffer + text : this.buffer.slice(0, this.cursor) + text + this.buffer.slice(this.cursor);
-    if (next.length > 256000) throw new Error("Bozza del prompt troppo grande");
+    if (next.length > 256000) throw new Error(tr("Il messaggio è troppo lungo", "The message is too long"));
     this.cursor = mode === "insert" ? this.cursor + text.length : next.length;
     this.buffer = next; this.histIdx = -1; this.promptSuggestion = null; this.render(); this.promptChanged(origin);
     return { isFilled: true, text: this.buffer, cursor: this.cursor };
@@ -328,35 +340,14 @@ export class BottomInput {
     if (!session || session.id === "main" || session.chat || !this.h.bindSessionInbox) return undefined;
     const queue = this.workerQueues.get(session.id) ?? new PromptQueue(this.h.prepareQueuedInput, () => this.queueScrollRender());
     const result = this.h.bindSessionInbox(session, queue.inbox);
-    if (!result.ok) { this.h.review?.sessions.notify(session.id, result.error ?? "Coda non disponibile"); return undefined; }
+    if (!result.ok) { this.h.review?.sessions.notify(session.id, result.error ?? tr("La coda dei messaggi non è disponibile", "The message queue is not available")); return undefined; }
     this.workerQueues.set(session.id, queue);
     return queue;
   }
   private queueEditor: { id: string; screen: QueueScreen; draft: { buffer: string; cursor: number; histIdx: number } } | null = null;
 
-  private readonly log: string[] = [];
-  private readonly logIds: number[] = [];
-  private readonly conversationColors = new ConversationColors();
-  private logSeq = 0;
-  private readonly nativeOutput = new NativeScrollback();
-  private conversationRenderer?: (columns: number) => string;
-  private conversationColumns = 0;
-  private replayFolds: readonly {start:number;end:number;summary:string;key:string}[] = [];
-  private replayRegions: readonly { start: number; end: number; callId: string }[] = [];
   private readonly nativeScroll: boolean;
   private alternateScreen = false;
-  private renderedEntries: readonly ScrollbackLine[] = [];
-  private scrollOffset = 0;
-  private maxScrollOffset = 0;
-  private readonly promptViewport = new PromptViewport();
-  private expandedPrompt?: number;
-  private scrollAnchor?: ScrollbackLine;
-  private promptTarget?: { id: number; offset: number };
-  private logRevision = 0;
-  private renderedLogRevision = -1;
-  private renderedLogCache: readonly string[] = [];
-  private readonly folds: { id: number; start: number; end: number; summary: string; expanded: boolean; open: boolean; key?: string }[] = [];
-  private foldSeq = 0;
   private transcriptBatch = 0;
   private vassals: { slug: string; lines: readonly string[] }[] | null = null;
   private vassalIdx = 0;
@@ -369,16 +360,20 @@ export class BottomInput {
   private slashChoices() {
     if (this.buffer !== this.slashQuery) { this.slashQuery = this.buffer; this.slashIndex = 0; this.slashHidden = false; }
     if (this.modal || this.queueEditor || this.overlay || this.questions.focused || this.slashHidden) return [];
-    if (!/^\/[^\s]*$/.test(this.buffer)) return this.composerSession === "main" && !this.workerVisible ? this.h.modCompletions?.(this.buffer, this.cursor) ?? [] : [];
+    if (!/^\/[^\s]*$/.test(this.buffer)) return this.viewingChat || this.composerSession === "main" && !this.workerVisible ? this.inlineChoices() : [];
     return this.h.commandSuggestions?.(this.buffer) ?? [];
+  }
+  private inlineChoices(): readonly ModCompletion[] {
+    const files = this.h.fileSuggestions?.(this.buffer, this.cursor) ?? [];
+    return files.length ? files : this.h.modCompletions?.(this.buffer, this.cursor) ?? [];
   }
   private acceptSlash(submit: boolean): void {
     const choice = this.slashChoices()[this.slashIndex];
     if (!choice) return;
     if ("replace" in choice) {
-      if (submit) { this.slashHidden = true; this.submit(false); return; }
+      if (submit && !choice.pick) { this.slashHidden = true; this.submit(false); return; }
       const next = applyCompletion(this.buffer, choice);
-      this.buffer = next.text; this.cursor = next.cursor; this.slashQuery = this.buffer; this.slashHidden = true; this.render();
+      this.buffer = next.text; this.cursor = next.cursor; this.slashQuery = this.buffer; this.slashIndex = 0; this.slashHidden = !choice.open; this.render();
       return;
     }
     this.buffer = "/" + choice.name;
@@ -390,6 +385,7 @@ export class BottomInput {
   private overlayReserved = false;
   private screen: TerminalScreen | null = null;
   private readonly agentSessions?: AgentSessionsScreen;
+  private readonly sessionViews?: SessionViews;
   private sessionsUnsubscribe?: () => void;
   private messagesUnsubscribe?: () => void;
   private sessionsTimer?: ReturnType<typeof setInterval>;
@@ -399,8 +395,6 @@ export class BottomInput {
     draft: { buffer: string; cursor: number; histIdx: number } } | null = null;
 
   private statusLabel: string | null = null;
-  private generationProgress: GenerationProgress | null = null;
-  private awaitingFirstOutput = false;
 
   private waitingOutputCard(columns: number): readonly string[] {
     if (!this.running || !this.awaitingFirstOutput || this.runAbort?.signal.aborted) return [];
@@ -431,15 +425,6 @@ export class BottomInput {
   private frame = 0;
   private readonly title = new TerminalTitle(text => stdout.write(text), terminalTitleEnabled(process.env, Boolean(stdout.isTTY)), instantTitleSaved());
   private readonly textSelection = new TextSelection();
-  private readonly toolRegions: { start: number; end: number; callId: string }[] = [];
-  private readonly expandedTools = new Set<string>();
-  private readonly runButtons = new Map<number, readonly string[]>();
-  private readonly mergedFolds = new Map<number, string>();
-  private readonly runOfCall = new Map<string, readonly string[]>();
-  private readonly runSummaries = new Map<number, string>();
-  private readonly openRuns = new Set<string>();
-  private renderedVerbosity: TranscriptVerbosity | undefined;
-  private readonly transcriptRows = new Map<number, ScrollbackLine>();
   private selectionEntry?: ScrollbackLine;
   private lastTextClick?: { x: number; y: number; at: number };
   private welcomeFrame = 0;
@@ -449,7 +434,6 @@ export class BottomInput {
   private lastLayout?: LiveLayout;
   private copyNotice: string | null = null;
   private copyNoticeTimer?: ReturnType<typeof setTimeout>;
-  private newActivityCount = 0;
   private backHovered = false;
   private hoverTracking = false;
   private liveStartRow = 1;
@@ -481,9 +465,35 @@ export class BottomInput {
   private escapeTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly h: BottomInputHandlers) {
+    super();
     this.nativeScroll = h.nativeScroll === true;
     this.queue = this.createQueue();
+    if (h.review?.sessions) this.sessionViews = new SessionViews(h.review.sessions, { control: state => this.sessionControl(state), quietly: run => this.quietly(run) });
     if (h.review?.sessions) this.agentSessions = new AgentSessionsScreen(h.review.sessions, h.queueStyle, h.onSessionDelete, (session, width) => this.h.modSites?.agentRow?.(session, width));
+  }
+
+  private toolEntry(callId: string): ReviewEntry | undefined {
+    return (this.callStore ?? this.h.review)?.toolEntry(callId);
+  }
+
+  private quietly(run: () => void): void {
+    this.transcriptBatch++;
+    try { run(); } finally { this.transcriptBatch--; }
+  }
+
+  private sessionControl(state: ConversationState): TranscriptControl {
+    const methods = SESSION_CONTROL_METHODS.map(name => [name, (...args: unknown[]) =>
+      this.inConversation(state, () => (this[name] as (...values: unknown[]) => unknown).apply(this, args))]);
+    return { ...Object.fromEntries(methods), review: state.callStore, setStatus: () => {}, setTokens: () => {} } as unknown as TranscriptControl;
+  }
+
+  private get viewedConversation(): ConversationState {
+    return this.workerVisible && this.sessionViews?.peek(this.viewedSession) || this.mainConversation;
+  }
+
+  private showConversation(columns: number): ConversationState {
+    this.sessionViews?.retain();
+    return this.workerVisible && this.sessionViews ? this.sessionViews.show(this.agentSessions!.session, columns) : this.mainConversation;
   }
 
   private createQueue(): PromptQueue {
@@ -555,7 +565,7 @@ export class BottomInput {
     if (!editor) return;
     if (save) {
       try {
-        if (!this.composerQueue.update(editor.id, this.buffer)) throw new Error("Il messaggio non è più in attesa.");
+        if (!this.composerQueue.update(editor.id, this.buffer)) throw new Error(tr("Il messaggio non è più in attesa.", "The message is no longer waiting."));
       } catch (error) {
         this.reportFailure(error instanceof Error ? error.message : String(error));
         return;
@@ -583,7 +593,7 @@ export class BottomInput {
     this.inputGeneration++;
     if (this.arrowTimer) { clearTimeout(this.arrowTimer); this.arrowTimer = undefined; }
     this.pendingArrows = [];
-    this.screen = this.h.createReviewScreen(section);
+    this.screen = this.h.createReviewScreen(section, this.viewedConversation.callStore);
     this.render();
   }
 
@@ -653,6 +663,11 @@ export class BottomInput {
     const id = backgroundTaskId(entry.output);
     return id && this.backgroundShells().some(task => task.id === id) ? "running" : entry.state;
   }
+  private activityItem(entry: ReviewEntry): ActivityItem {
+    const input = entry.input ?? {}, failed = entry.state === "error";
+    const reason = failed ? readableFailure({ name: entry.tool ?? "", input }, entry.output ?? "") : null;
+    return { tool: entry.tool ?? "", input, state: this.rowState(entry), ...(reason ? { reason } : {}) };
+  }
   private processArrow(name: string): boolean {
     return (name === "down" || name === "left" && !!this.agentSessions?.available) && !!this.h.createProcessScreen
       && !!this.backgroundShells().length && !this.buffer && this.histIdx === -1 && this.scrollOffset === 0
@@ -710,8 +725,9 @@ export class BottomInput {
     if (!this.active) { stdout.write(text.split("\n").map(line => markSecretPlaceholders(line)).join("\n")); return; }
     if (this.scrollOffset > 0 && !this.scrollAnchor) this.scrollAnchor = this.transcriptRows.values().next().value;
     const lines = text.replace(/\n+$/, "").split("\n");
+    const from = this.log.length;
     for (const l of lines) { this.log.push(markSecretPlaceholders(l)); this.logIds.push(++this.logSeq); }
-    this.touchLog();
+    this.touchLog(from);
     if (this.scrollOffset > 0) { this.scrollOffset += lines.length; if (text.trim()) this.newActivityCount++; }
     this.renderOutput();
     this.trimLog();
@@ -759,7 +775,7 @@ export class BottomInput {
     for (const region of [...this.replayRegions].sort((a, b) => a.start - b.start)) {
       const start = offset + region.start, end = Math.min(this.log.length, offset + region.end);
       this.registerToolRegion(start, end, region.callId);
-      const entry = this.h.review?.toolEntry(region.callId);
+      const entry = this.toolEntry(region.callId);
       const memory = MEMORY_ACTIVITY_TOOLS.has(entry?.tool ?? "");
       const code = CODE_ACTIVITY_TOOLS.has(entry?.tool ?? "");
       if (!entry || (entry.state !== "ok" && !((memory || code) && entry.state === "error")) || (!memory && !code && !compact.has(entry.tool ?? ""))) { finish(); continue; }
@@ -789,6 +805,9 @@ export class BottomInput {
     this.folds.length = 0;
     this.renderedEntries = [];
     this.renderedLogCache = [];
+    this.resultPreviews.clear();
+    this.reasoningTail = undefined;
+    this.dirtyFrom = 0;
     this.touchLog();
     this.paintedRows = [];
     this.paintedCursor = "";
@@ -858,7 +877,7 @@ export class BottomInput {
     text = this.conversationColors.rewrite(this.logIds[index], markSecretPlaceholders(text));
     if (this.log[index] === text) return;
     this.log[index] = text;
-    this.touchLog();
+    this.touchLog(index);
     if (this.active) this.render();
   }
 
@@ -1013,14 +1032,13 @@ export class BottomInput {
     this.streamingRows = next;
     if (this.active) this.queueScrollRender();
   }
-  private streamingRows: readonly string[] = [];
   private streamingPreviewRows(cols: number): string[] {
-    if (!this.streamingRows.length || this.workerVisible) return [];
+    if (!this.streamingRows.length) return [];
     const room = Math.max(2, Math.min(10, this.rows() - 16));
     return this.streamingRows.slice(-room).map(row => fitLine(row, cols - 1));
   }
   private streamingEntries(): readonly ScrollbackLine[] {
-    if (!this.streamingRows.length || this.workerVisible) return [];
+    if (!this.streamingRows.length) return [];
     return this.streamingRows.map((text, index) => ({ id: STREAMING_ENTRY_ID - index, text }));
   }
 
@@ -1081,7 +1099,6 @@ export class BottomInput {
 
   showBackgroundCompletion(id:string):boolean { return this.h.onBackgroundCompletion?.(id) ?? false; }
 
-  private readonly backgroundReads = new Map<string, { id: string; since: number }>();
   setBackgroundRead(callId: string, id: string): void {
     if (!this.backgroundReads.has(callId)) { this.backgroundReads.set(callId, { id, since: Date.now() }); this.touchLog(); }
     if (this.active) this.queueScrollRender();
@@ -1109,9 +1126,6 @@ export class BottomInput {
       muted(" └  ") + last + button];
   }
 
-  private readonly liveRows = new Map<number, { readonly key: string; readonly rows: (columns: number) => readonly string[] }>();
-  private liveRowsVersion = 0;
-  private liveRowsCache: { readonly source: readonly ScrollbackLine[]; readonly version: number; readonly columns: number; readonly entries: readonly ScrollbackLine[] } | undefined;
   setLiveRows(key: string, index: number, rows: (columns: number) => readonly string[]): void {
     const anchor = [...this.liveRows].find(([, item]) => item.key === key)?.[0] ?? this.logIds[index];
     if (anchor === undefined) return;
@@ -1138,7 +1152,6 @@ export class BottomInput {
     return entries;
   }
 
-  private readonly commandBackgrounds = new Map<string, { anchor: number; command: string; expanded: boolean; output: LiveCommandOutput }>();
   registerCommandBackground(callId: string, end: number, command: string): void {
     const anchor = this.logIds[end - 1];
     if (anchor !== undefined) this.commandBackgrounds.set(callId, { anchor, command, expanded: false, output: new LiveCommandOutput() });
@@ -1156,9 +1169,6 @@ export class BottomInput {
     entry.expanded = !entry.expanded;
     if (this.active) this.render();
   }
-  private sidebarWrapRows = { width: -1, rows: new Map<string, readonly string[]>() };
-  private sidebarWrapSource: readonly ScrollbackLine[] | null = null;
-  private sidebarWrapResult: readonly ScrollbackLine[] = [];
   private wrapEntries(entries: readonly ScrollbackLine[], width: number): readonly ScrollbackLine[] {
     if (width !== this.sidebarWrapRows.width || this.sidebarWrapRows.rows.size > SIDEBAR_WRAP_CACHE) {
       this.sidebarWrapRows = { width, rows: new Map() };
@@ -1236,7 +1246,7 @@ export class BottomInput {
       if (fold) { this.toggleFold(fold.id); return; }
     }
     const region = [...this.toolRegions].reverse().find(r => entry.id >= r.start && entry.id <= r.end);
-    if (!region || !this.h.review?.toolEntry(region.callId)) return;
+    if (!region || !this.toolEntry(region.callId)) return;
     if (this.expandedTools.has(region.callId)) this.expandedTools.delete(region.callId);
     else this.expandedTools.add(region.callId);
     this.touchLog();
@@ -1290,7 +1300,7 @@ export class BottomInput {
     f.end = end;
     f.summary = summary;
     f.open = false;
-    this.touchLog();
+    this.touchLog(f.start);
     if (this.active) this.render();
   }
 
@@ -1383,15 +1393,51 @@ export class BottomInput {
     this.touchLog();
   }
 
+  private resultPreview(callId: string, source: string, width: number, failed: boolean, call?: { readonly name: string; readonly input: Readonly<Record<string, unknown>>; readonly stopped?: boolean }): { readonly count: number; readonly headline: string } {
+    const cached = this.resultPreviews.get(callId);
+    if (cached && cached.source === source && cached.width === width && cached.failed === failed) return cached;
+    const rows = wrapText(plainText(source).trim(), width, true).filter(row => row.trim());
+    const told = call ? toolHeadline(call, source, failed || call.stopped === true) : null;
+    const preview = { source, width, failed, count: told ? 1 : rows.length, headline: told ?? (rows.length ? resultHeadline(rows, failed) : "") };
+    this.resultPreviews.set(callId, preview);
+    return preview;
+  }
+
+  private reasoningEntries(fold: { readonly summary: string }, start: number, end: number): readonly ScrollbackLine[] {
+    const room = this.displayCols() - 1, id = this.logIds[start]!, through = this.logIds[Math.min(end, this.log.length) - 1]!;
+    const preview = reasoningPreview(fold.summary, this.log.slice(start, end));
+    return [
+      ...[fold.summary, ...preview.rows].map(row => ({ text: fitLine(row, room), id, through })),
+      ...(preview.hidden ? [{ text: "   " + detailsFace(moreLinesLabel(preview.hidden), this.h.buttonPalette?.()), id, through }] : []),
+      { text: "", id },
+    ];
+  }
+
+  private refreshReasoningTail(): boolean {
+    const tail = this.reasoningTail;
+    if (!tail || this.renderedLogRevision < 0 || this.dirtyFrom < tail.start) return false;
+    const fold = this.folds.find(item => item.id === tail.fold);
+    if (!fold || fold.expanded || fold.start !== tail.start || !fold.open && fold.end !== this.log.length || !isReasoningSummary(fold.summary)) return false;
+    const entries = this.reasoningEntries(fold, tail.start, this.log.length);
+    this.renderedEntries = [...this.renderedEntries.slice(0, tail.at), ...entries];
+    this.renderedLogCache = [...this.renderedLogCache.slice(0, tail.at), ...entries.map(entry => entry.text)];
+    this.renderedLogRevision = this.logRevision;
+    this.dirtyFrom = Infinity;
+    return true;
+  }
+
   private renderedLog(): readonly string[] {
     const verbosity = this.h.verbosity?.() ?? "medium";
     if (this.renderedVerbosity !== verbosity) { this.renderedVerbosity = verbosity; this.renderedLogRevision = -1; }
     if (this.renderedLogRevision === this.logRevision) return this.renderedLogCache;
+    if (this.refreshReasoningTail()) return this.renderedLogCache;
+    this.reasoningTail = undefined;
     this.mergedFolds.clear();
     let active = this.folds.filter((f) => !f.expanded).sort((a, b) => a.start - b.start);
     if (!active.length && !this.folds.some(f => f.expanded) && !this.expandedTools.size && !this.toolRegions.length) {
       this.renderedEntries = this.log.map((text, index) => ({ text, id: this.logIds[index]! }));
       this.renderedLogRevision = this.logRevision;
+      this.dirtyFrom = Infinity;
       this.renderedLogCache = this.log;
       return this.renderedLogCache;
     }
@@ -1407,13 +1453,13 @@ export class BottomInput {
       let index = indices.get(region.start);
       const end = indices.get(region.end);
       if (index === undefined || end === undefined) continue;
-      while (index <= end && !plainText(this.log[index] ?? "").trim()) index++;
+      while (index <= end && isBlankText(this.log[index] ?? "")) index++;
       if (index <= end) { headers.set(index, region.callId); seen.add(region.callId); }
     }
     const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && (isComputerTool(entry.tool ?? "") || isWorkflowCheck(entry.tool, entry.input) || [
       "resolve", "bash", "run_program", "execute", "read_file", "list_dir", "grep", "glob",
       "recall", "tool_search", "skill_search", "web_fetch", "model_complete",
-    ].includes(entry.tool ?? "")));
+    ].includes(entry.tool ?? "") || verbosity === "low" && QUIET_TOOLS.has(entry.tool ?? "")));
     if (verbosity === "low" && !this.nativeScroll) {
       const rows = [...headers.keys()].sort((a, b) => a - b);
       let from = 0;
@@ -1423,21 +1469,20 @@ export class BottomInput {
         const end = fold.open ? this.log.length : fold.end;
         while (to < rows.length && rows[to]! < end) to++;
         const calls = rows.slice(from, to).map(index => headers.get(index)!);
-        if (calls.length && calls.every(id => compactCard(this.h.review?.toolEntry(id)))) this.mergedFolds.set(fold.id, calls[0]!);
+        if (calls.length && calls.every(id => compactCard(this.toolEntry(id)))) this.mergedFolds.set(fold.id, calls[0]!);
       }
       active = active.filter(fold => !this.mergedFolds.has(fold.id));
     }
     const visibleFolds = this.folds.filter(fold => !this.mergedFolds.has(fold.id));
     const covered = new Set<number>();
     for (const region of this.toolRegions) {
-      if (!compactCard(this.h.review?.toolEntry(region.callId))) continue;
+      if (!compactCard(this.toolEntry(region.callId))) continue;
       const start = indices.get(region.start), end = indices.get(region.end);
       if (start === undefined || end === undefined) continue;
       for (let index = start; index <= end; index++) covered.add(index);
     }
-    const blank = (text: string): boolean => !plainText(text).trim();
     const append = (text: string, id: number, through?: number): void => {
-      if (blank(text) && out.length && blank(out[out.length - 1]!)) return;
+      if (isBlankText(text) && out.length && isBlankText(out[out.length - 1]!)) return;
       out.push(text); entries.push({ text, id, ...(through === undefined ? {} : { through }) });
     };
     const separate = (id: number): void => { if (out.length) append("", -400000 - id); };
@@ -1445,16 +1490,16 @@ export class BottomInput {
     const runOf = new Map<number, number[]>(), runGap = new Set<number>();
     {
       const groupOf = (index: number) => visibleFolds.find(fold => fold.expanded && index >= fold.start && index < fold.end)?.id;
-      const order = [...headers.keys()].filter(index => { const entry = this.h.review?.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
+      const order = [...headers.keys()].filter(index => { const entry = this.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
       let run: number[] = [];
-      const close = () => { if (run.length > 1 && verbosity !== "high") for (const index of run) runOf.set(index, run); run = []; };
+      const close = () => { if ((run.length > 1 || run.length === 1 && verbosity === "low") && verbosity !== "high") for (const index of run) runOf.set(index, run); run = []; };
       for (const index of order) {
         const last = run.at(-1);
         const gap: number[] = [];
         let joined = last !== undefined && groupOf(last) === groupOf(index);
         if (joined) for (let k = last! + 1; k < index; k++) {
           if (covered.has(k)) continue;
-          if (plainText(this.log[k] ?? "").trim()) { joined = false; break; }
+          if (!isBlankText(this.log[k] ?? "")) { joined = false; break; }
           gap.push(k);
         }
         if (!joined) close(); else for (const k of gap) runGap.add(k);
@@ -1468,8 +1513,8 @@ export class BottomInput {
     }
     const activityLabel = (start: number, end: number, columns = Math.max(1, this.displayCols() - 5)): string => {
       const items = [...headers].filter(([index]) => index >= start && index < end).flatMap(([, callId]) => {
-        const item = this.h.review?.toolEntry(callId);
-        return item ? [{ tool: item.tool ?? "", input: item.input ?? {}, state: item.state }] : [];
+        const item = this.toolEntry(callId);
+        return item ? [this.activityItem(item)] : [];
       });
       return activityHeadline(items, columns);
     };
@@ -1494,10 +1539,8 @@ export class BottomInput {
           const through = this.logIds[Math.min(end, this.log.length) - 1]!;
           const calls = [...headers].filter(([index]) => index >= i && index < end);
           if (isReasoningSummary(f.summary)) {
-            const room = this.displayCols() - 1, preview = reasoningPreview(f.summary, this.log.slice(i, end));
-            for (const row of [f.summary, ...preview.rows]) append(fitLine(row, room), id, through);
-            if (preview.hidden) append("   " + detailsFace(moreLinesLabel(preview.hidden), this.h.buttonPalette?.()), id, through);
-            append("", id);
+            if (end >= this.log.length) this.reasoningTail = { fold: f.id, start: i, at: out.length };
+            for (const entry of this.reasoningEntries(f, i, end)) append(entry.text, entry.id, entry.through);
             i = end; fi++; continue;
           }
           if (isMoreLinesLabel(plainText(f.summary))) {
@@ -1509,21 +1552,23 @@ export class BottomInput {
             append(fitLine(f.summary + " " + detailsFace(showDetailsLabel(), this.h.buttonPalette?.()), this.displayCols() - 1), id, through);
             i = end; fi++; continue;
           }
-          if (verbosity === "low" && calls.length > 1) {
+          const teamChecks = calls.length > 1 && calls.every(([, callId]) => { const item = this.toolEntry(callId); return !!item && activityKind({ tool: item.tool ?? "", input: item.input ?? {}, state: "" }) === "team"; });
+          if ((verbosity === "low" || teamChecks) && calls.length > 1) {
             separate(id);
             append(" " + detailsFace(fitLine(showDetailsLabel(activityLabel(i, end)), Math.max(1, this.displayCols() - 3)), this.h.buttonPalette?.()), id, through);
             append("", id);
             i = end; fi++; continue;
           }
           const single = calls.length === 1 && !!this.h.operationRow;
+          separate(id);
           if (!single) append(disclosureRow(f.summary, this.displayCols() - 1, false), id, through);
           let stripe = 0;
-          const button = detailsFace(showDetailsLabel(calls.length > 3 ? tr("altre {count}", "{count} more", { count: calls.length - 3 }) : ""), this.h.buttonPalette?.());
-          const shown = calls.slice(0, 3).filter(([, callId]) => this.h.review?.toolEntry(callId));
+          const button = detailsFace(showDetailsLabel(calls.length === 4 ? tr("un'altra", "1 more") : calls.length > 3 ? tr("altre {count}", "{count} more", { count: calls.length - 3 }) : ""), this.h.buttonPalette?.());
+          const shown = calls.slice(0, 3).filter(([, callId]) => this.toolEntry(callId));
           shown.forEach(([index, callId], position) => {
-            const entry = this.h.review!.toolEntry(callId)!;
+            const entry = this.toolEntry(callId)!;
             const call = { type: "tool_call" as const, id: callId, name: entry.tool ?? "", input: entry.input ?? {} };
-            const label = `${toolLabel(call.name)} ${toolArg(call)}`;
+            const label = groupedLabel(call, entry.output, entry.state === "error");
             if (this.h.operationRow) {
               append(" " + this.h.operationRow(this.rowState(entry), label, this.displayCols() - 2, index < latestPrompt, position === shown.length - 1 ? button : ""), id, through);
               return;
@@ -1550,7 +1595,7 @@ export class BottomInput {
         this.logIds[i]!, this.logIds[Math.min(group.end, this.log.length) - 1]!);
       const raw = this.log[i] ?? "";
       const callId = headers.get(i);
-      const entry = callId ? this.h.review?.toolEntry(callId) : undefined;
+      const entry = callId ? this.toolEntry(callId) : undefined;
       const gutter = group && !flat ? "   │ " : "";
       if (callId && entry && compactCard(entry)) {
         const id = this.logIds[i]!;
@@ -1567,23 +1612,24 @@ export class BottomInput {
         const program = call.name === "execute" && call.input["mode"] === "program";
         const header = plainText(raw).replace(/^\s*[▸▾•◇◆×●✓]\s*/, "").trim();
         const label = program ? `${programLabel()}  ${programTitle(String(call.input["code"] ?? ""))}`
-          : (call.name === "bash" || call.name === "run_program") && header && !/^\w+ \{/.test(header) ? header
-          : inner.name === "bash" && typeof inner.input["command"] === "string" ? `${toolLabel("bash")} ${oneLine(plainText(inner.input["command"]))}`
+          : (call.name === "bash" || call.name === "run_program") && header && !/^\w+ \{/.test(header) ? header + (/ {2}/.test(header) ? "" : "  ")
+          : inner.name === "bash" && typeof inner.input["command"] === "string" ? commandLabel(inner.input["command"], inner.input["description"])
           : modelCall ? `${toolLabel(inner.name)} ${modelCompleteArg(inner.input, entry.output)}`
-          : `${toolLabel(inner.name)} ${toolArg(inner)}`;
+          : entryLabel(inner, entry.output, entry.state === "error");
         const row = muted(gutter) + disclosureRow(label, this.displayCols() - 1 - gutter.length, expanded,
           accent, group ? 0 : 1, this.h.commandStyle);
         const position = group ? [...headers.keys()].filter(index => index >= group.start && index < i).length : -1;
         const op = Boolean(this.h.operationRow);
         const firstOfRun = runOf.get(i)?.[0] ?? i;
         if (!group && firstOfRun === i && out.length && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
-        const lowRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
+        const ownRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
+        const lowRun = ownRun?.length === 1 && entry.state === "running" ? undefined : ownRun;
         const runKey = lowRun ? headers.get(lowRun[0]!)! : "";
         const runOpen = !lowRun || this.openRuns.has(runKey) || lowRun.some(index => this.expandedTools.has(headers.get(index)!));
         if (lowRun && i === lowRun[0]) {
           const summaryId = -300000 - id;
           this.runSummaries.set(summaryId, runKey);
-          const items = lowRun.flatMap(index => { const item = this.h.review?.toolEntry(headers.get(index)!); return item ? [{ tool: item.tool ?? "", input: item.input ?? {}, state: item.state }] : []; });
+          const items = lowRun.flatMap(index => { const item = this.toolEntry(headers.get(index)!); return item ? [this.activityItem(item)] : []; });
           const text = (runOpen ? "▾ " : "▸ ") + activityHeadline(items, Math.max(1, this.displayCols() - 5 - gutter.length));
           append(muted(gutter + " ") + detailsFace(fitLine(text, Math.max(1, this.displayCols() - 3 - gutter.length)), this.h.buttonPalette?.()), summaryId);
           if (!runOpen && !group) append("", summaryId);
@@ -1596,11 +1642,11 @@ export class BottomInput {
         const run = runOf.get(i);
         if (card && !expanded) {
           for (const row of card) append(muted(gutter) + row, id);
-        } else if (run && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
+        } else if (run && run.length > 1 && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
           if (i === run.at(-1)) {
             const buttonId = -200000 - id;
             this.runButtons.set(buttonId, run.map(index => headers.get(index)!));
-            append(muted(gutter + (op ? " └  " : "   ")) + detailsFace(showDetailsLabel(run.every(index => activityKind({ tool: this.h.review?.toolEntry(headers.get(index)!)?.tool ?? "", input: this.h.review?.toolEntry(headers.get(index)!)?.input ?? {}, state: "" }) === "computer")
+            append(muted(gutter + (op ? " └  " : "   ")) + detailsFace(showDetailsLabel(run.every(index => activityKind({ tool: this.toolEntry(headers.get(index)!)?.tool ?? "", input: this.toolEntry(headers.get(index)!)?.input ?? {}, state: "" }) === "computer")
               ? tr("{count} azioni", "{count} actions", { count: run.length }) : tr("{count} comandi", "{count} commands", { count: run.length })), this.h.buttonPalette?.()), buttonId);
             if (!group) append("", buttonId);
           }
@@ -1611,8 +1657,8 @@ export class BottomInput {
           append(muted(prefix + (entry.state === "running"
             ? tr("in corso", "running") : tr("Strumenti pronti", "Tools ready"))), id);
         } else if (expanded) {
-          const source = modelCall || computer !== null ? "" : typeof entry.input?.["command"] === "string" ? entry.input["command"]
-            : typeof entry.input?.["code"] === "string" ? entry.input["code"] : toolArg(call);
+          const source = modelCall || computer !== null ? "" : typeof inner.input["command"] === "string" ? inner.input["command"]
+            : typeof inner.input["code"] === "string" ? inner.input["code"] : toolArg(inner);
           if (source) for (const row of wrapText(plainText(source), width, true))
             append(muted(prefix) + (this.h.commandStyle?.(row) ?? row), id);
           const lines = plainText(publicOutput).replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
@@ -1632,18 +1678,19 @@ export class BottomInput {
           append(muted(gutter + (op ? " └  " : "   ")) + detailsFace(hideDetailsLabel(), this.h.buttonPalette?.()), id);
           if (!group) append("", id);
         } else {
-          const rows = entry.output && call.name !== "resolve" && !backgroundTaskId(entry.output)
-            ? wrapText(plainText(publicOutput).trim(), width, true).filter(row => row.trim()) : [];
-          const button = detailsFace(rows.length > 2 ? moreLinesLabel(rows.length - 1) : showDetailsLabel(), this.h.buttonPalette?.());
+          const result = (entry.output || inner.name === "bash" && entry.state === "ok") && call.name !== "resolve"
+            ? this.resultPreview(callId, publicOutput, width, entry.state === "error", computer === null && !modelCall ? { name: inner.name, input: inner.input, stopped: entry.state === "stopped" } : undefined) : { count: 0, headline: "" };
+          const button = detailsFace(result.count > 2 ? moreLinesLabel(result.count - 1) : showDetailsLabel(), this.h.buttonPalette?.());
           const room = Math.max(0, width - terminalWidth(plainText(button)) - 3);
-          const first = rows.length ? fitLine(resultHeadline(rows, entry.state === "error"), room) : "";
+          const repeated = !!result.headline && entry.state === "ok" && label.includes(result.headline);
+          const first = result.count && !repeated ? fitLine(result.headline, room) : "";
           const text = first ? (entry.state === "error" ? errorFace(first, terminalWidth(first), this.h.buttonPalette?.()) : muted(first)) + "  " : "";
           append(muted(prefix) + text + button, id);
         }
         }
         }
       } else if (liveHeaders.has(i)) {
-      } else if (!covered.has(i) && !runGap.has(i) && (!group || plainText(raw).trim())) {
+      } else if (!covered.has(i) && !runGap.has(i) && (!group || !isBlankText(raw))) {
         const line = i < latestPrompt ? ageCommandRow(raw) : raw;
         append(muted(gutter) + (this.sidebarActive ? line : fitLine(line, Math.max(1, this.displayCols() - gutter.length - 1))), this.logIds[i]!);
       }
@@ -1651,12 +1698,14 @@ export class BottomInput {
       i++;
     }
     this.renderedLogRevision = this.logRevision;
+    this.dirtyFrom = Infinity;
     this.renderedLogCache = out;
     this.renderedEntries = entries;
     return this.renderedLogCache;
   }
 
-  private touchLog(): void {
+  private touchLog(from = 0): void {
+    this.dirtyFrom = Math.min(this.dirtyFrom, from);
     this.logRevision += 1;
   }
 
@@ -1733,7 +1782,7 @@ export class BottomInput {
   private cols(): number { return stdout.columns || 80; }
   private displayCols(): number { return this.contentColumns ?? this.cols(); }
   conversationWidth(): number { return this.displayCols(); }
-  quietDiscovery(): boolean { return this.h.verbosity?.() === "low"; }
+  quietDiscovery(): boolean { return this.h.verbosity?.() !== "high"; }
   private rows(): number { return stdout.rows || 24; }
 
   private queueResizeRender(): void {
@@ -1759,7 +1808,7 @@ export class BottomInput {
       const maxLines = Math.max(3, this.rows() - 3);
       const tail = v.lines.slice(-maxLines);
       const header = `  ◆ collaboratore ${this.vassalIdx + 1}/${this.vassals.length} · ${v.slug} · Ctrl+G prossimo · Esc esci`;
-      const lines = [style(header), ...(tail.length ? tail : [style("  (in attesa di attività…)")])];
+      const lines = [style(header), ...(tail.length ? tail : [style(`  ${tr("In attesa di iniziare…", "Waiting to start…")}`)])];
       return { lines, cursorRow: 0, cursorCol: 1, questionStart: 0, questionRows: 0, inputStart: 0, inputRows: 0, textWidth: 0, prefixCols: 0, rowStarts: [], rowLengths: [] };
     }
     return this.layout();
@@ -1785,7 +1834,7 @@ export class BottomInput {
   private render(force = false): void {
     this.reportState();
     if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
-    this.renderCoalescer.measure(() => this.renderFrame(force));
+    this.inConversation(this.mainConversation, () => this.renderCoalescer.measure(() => this.renderFrame(force)));
     this.updateTitle();
   }
 
@@ -1807,7 +1856,6 @@ export class BottomInput {
       this.nativeOutput.invalidate();
       force = true;
     }
-    this.trackHover((this.scrollOffset > 0 || this.linkButtons.length > 0) && !this.overlay && !this.modal && !this.queueEditor && !this.screenVisible && !this.workerVisible && !this.questions.focused);
     this.agentSessions?.sync();
     if (this.agentSessions && this.screen === this.agentSessions && this.agentSessions.activeId === "main") this.screen = null;
     if (this.scrollRenderTimer) {
@@ -1824,14 +1872,15 @@ export class BottomInput {
     for (const id of this.sessionDrafts.keys()) if (id !== "main" && !this.h.review?.sessions.get(id)?.live) this.sessionDrafts.delete(id);
     const H = this.rows();
     const W = this.cols();
-    const sidebarWidth = W >= 140 && H >= 20 && !this.nativeScroll && !this.screenVisible && (!this.workerVisible || this.viewingChat) && !this.overlay && !this.modal
+    const sidebarWidth = W >= 140 && H >= 20 && !this.nativeScroll && !this.screenVisible && !this.overlay && !this.modal
       ? Math.min(48, Math.floor(W * .28)) : 0;
     const sidebar = sidebarWidth ? this.h.taskSidebar?.(sidebarWidth - 3, Math.max(1, H - 1)) : null;
     const chatW = sidebar?.length ? W - sidebarWidth - 2 : W;
-    const widthChanged = this.contentColumns !== chatW;
     this.contentColumns = chatW;
     this.sidebarActive = !!sidebar?.length;
-    if (widthChanged) this.touchLog();
+    this.conversation = this.showConversation(chatW);
+    if (this.layoutColumns !== chatW) { this.layoutColumns = chatW; this.touchLog(); }
+    this.trackHover((this.scrollOffset > 0 || this.linkButtons.length > 0) && !this.overlay && !this.modal && !this.queueEditor && !this.screenVisible && !this.questions.focused);
     if (W !== this.paintedColumns && this.expandedTools.size) this.touchLog();
     const alternate = !this.nativeScroll || this.screenVisible || this.workerVisible || this.overlay !== null || !!this.modal?.options?.panelTitle || this.vassalOpen || this.scrollOffset > 0;
     if (alternate !== this.alternateScreen) {
@@ -1903,28 +1952,14 @@ export class BottomInput {
       this.trimLog();
       return;
     }
-    const inputGap = !this.overlay && !this.modal && !this.workerVisible && H >= 8 ? 1 : 0;
+    const inputGap = !this.overlay && !this.modal && H >= 8 ? 1 : 0;
     const liveH = Math.min(lay.lines.length, H - 1 - inputGap);
-    const banner = this.workerVisible || sidebar?.length ? [] : this.h.headerLines?.() ?? [];
+    const banner = sidebar?.length ? [] : this.h.headerLines?.() ?? [];
     const requestedHeader = [...this.sessionTabRows(W), ...banner, ...this.headerGap(banner.length)];
     const headerH = Math.min(requestedHeader.length, Math.max(0, H - liveH - inputGap - 1));
     const header = requestedHeader.slice(0, headerH);
     const chatRows = Math.max(1, H - liveH - headerH - inputGap);
 
-    if (this.workerVisible && !this.overlay && !this.modal) {
-      const columns = sidebar?.length ? chatW : W;
-      const visible = this.agentSessions!.conversation(columns, chatRows);
-      const frame = [...header, ...Array.from({ length: chatRows }, (_, i) => visible[i] ?? ""), ...lay.lines.slice(0, liveH)];
-      this.liveStartRow = headerH + chatRows + 1;
-      const rows = frame.map(line => fitLine(line, columns - 1));
-      if (!sidebar?.length) { this.linkButtons = []; this.paint(rows, W, H, Math.min(H, this.liveStartRow + lay.cursorRow), lay.cursorCol, force); return; }
-      this.composeSidebar(rows, sidebar, chatW, W, H, headerH);
-      const buttons = renderLinkButtons(rows, this.linkPointer, this.h.buttonPalette?.());
-      this.linkButtons = buttons.links;
-      this.trackHover(this.linkButtons.length > 0);
-      this.paint(buttons.rows, W, H, Math.min(H, this.liveStartRow + lay.cursorRow), lay.cursorCol, force);
-      return;
-    }
     this.renderedLog();
     const reading=this.backgroundReadingRows(chatW), styled=!this.h.operationRow;
     const preparing=[...reading,...this.waitingOutputCard(chatW),...preparationCard(this.generationProgress,chatW,this.liveFileView(chatRows))].map((text,index)=>({id:-100000-index,text:(index<reading.length&&!styled)||(index>=reading.length&&!this.awaitingFirstOutput)?text:(this.h.statusStyle??((text:string)=>text))(text)}));
@@ -1943,11 +1978,11 @@ export class BottomInput {
     this.promptTarget = view.promptId === undefined ? undefined : { id: view.promptId, offset: view.promptOffset };
     if (this.scrollOffset === 0) this.newActivityCount = 0;
     const visible = view.entries.map(entry => entry?.text ?? "");
-    const welcome = !this.log.length && !this.running && !this.overlay && !this.modal && !this.queueEditor && !this.workerVisible && !this.vassalOpen && this.scrollOffset === 0
-      ? this.h.welcomeLines?.(chatW, chatRows, this.welcomeFrame) : null;
+    const welcome = !this.log.length && !(this.workerVisible ? this.agentSessions!.session.running : this.running) && !this.overlay && !this.modal && !this.queueEditor && (!this.workerVisible || this.viewingChat) && !this.vassalOpen && this.scrollOffset === 0
+      ? this.h.welcomeLines?.(chatW, chatRows, this.welcomeFrame, this.viewingChat) : null;
     if (welcome && !this.welcomeTimer) {
       this.welcomeTimer = setInterval(() => {
-        if (this.paused || this.screenVisible || this.workerVisible) {
+        if (this.paused || this.screenVisible || this.workerVisible && !this.viewingChat) {
           clearInterval(this.welcomeTimer); this.welcomeTimer = undefined; return;
         }
         this.welcomeFrame++;
@@ -2091,7 +2126,10 @@ export class BottomInput {
   }
 
   private scrollBy(delta: number): void {
-    if (this.workerVisible) { this.agentSessions!.scroll(-delta); this.queueScrollRender(); return; }
+    this.inConversation(this.viewedConversation, () => this.scrollConversation(delta));
+  }
+
+  private scrollConversation(delta: number): void {
     const next = Math.max(0, this.scrollOffset + delta);
     if (next === this.scrollOffset) return;
     this.scrollOffset = next;
@@ -2105,7 +2143,7 @@ export class BottomInput {
   }
 
   private queueScrollRender(frameMs = SCROLL_FRAME_MS): void {
-    if (!this.active) return;
+    if (!this.active || this.transcriptBatch) return;
     const now = Date.now();
     const delay = Math.max(0, frameMs - (now - Math.max(this.lastPaintAt, this.lastScrollRenderAt)));
     if (this.scrollRenderTimer) {
@@ -2202,22 +2240,11 @@ export class BottomInput {
       restoreStatusGap();
       const cap = Math.max(1, Math.min(7, Math.floor(this.rows() / 3)));
       this.slashIndex = Math.min(this.slashIndex, suggestions.length - 1);
-      const nameWidth = Math.min(24, Math.max(10, Math.floor(cols * 0.3)));
-      let painted = 0;
-      for (let index = this.slashIndex; index < suggestions.length && painted < cap; index++) {
-        const choice = suggestions[index]!;
-        const active = index === this.slashIndex;
-        const name = fitLine((active ? "› " : "  ") + ("replace" in choice ? "" : "/") + choice.name, nameWidth);
-        const descriptions = wrapText(choice.description, Math.max(1, cols - nameWidth - 5), true);
-        for (const [part, description] of descriptions.entries()) {
-          if (painted >= cap) break;
-          const label = (part ? " ".repeat(nameWidth) : name.padEnd(nameWidth)) + "  " + description;
-          const text = fitLine(label, cols - 3);
-          this.slashRows.set(lines.length, index);
-          const style = active ? this.h.queueStyle?.selected : this.h.queueStyle?.muted;
-          lines.push(" " + (style?.(text + " ".repeat(Math.max(0, cols - 3 - terminalWidth(text)))) ?? text));
-          painted++;
-        }
+      const named = suggestions.map(choice => "replace" in choice ? choice : { ...choice, name: "/" + choice.name });
+      for (const row of suggestionRows(named, this.slashIndex, cols, cap)) {
+        this.slashRows.set(lines.length, row.index);
+        const style = row.active ? this.h.queueStyle?.selected : this.h.queueStyle?.muted;
+        lines.push(" " + (style?.(row.text + " ".repeat(Math.max(0, cols - 3 - terminalWidth(row.text)))) ?? row.text));
       }
     }
     const box = this.h.boxStyle ?? ((s) => s);
@@ -2241,7 +2268,7 @@ export class BottomInput {
       if (badges.length) lines.push(fitLine(badges.join(" ").replace(/\n/g, " "), cols - 1));
     }
     let backToBottom: LiveLayout["backToBottom"];
-    if (this.scrollOffset > 0 && !worker && !this.modal && !this.queueEditor && !this.questions.focused) {
+    if (this.scrollOffset > 0 && !this.modal && !this.queueEditor && !this.questions.focused) {
       const unread = this.newActivityCount;
       const text = unread ? (cols < 48 ? `${unread} · Ctrl+End ↓` : tr("{count} nuovi messaggi · Ctrl+End ↓", "{count} new messages · Ctrl+End ↓", { count: unread }))
         : tr("↓ Torna in fondo · Esc", "↓ Back to bottom · Esc");
@@ -2415,6 +2442,10 @@ export class BottomInput {
   }
 
   private feed(s: string, flushEscape = false): void {
+    this.inConversation(this.viewedConversation, () => this.feedConversation(s, flushEscape));
+  }
+
+  private feedConversation(s: string, flushEscape: boolean): void {
     if (!this.active) return;
     this.lastInteractionAt = Date.now();
     s = this.escapePending + s;
@@ -2675,14 +2706,15 @@ export class BottomInput {
     if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
-      this.agentSessions!.key("", { name: k.name }); this.render(); return;
+      if (k.name === "end") this.jumpToBottom(); else { this.scrollOffset = Number.MAX_SAFE_INTEGER; this.render(); }
+      return;
     }
     if (k.ctrl && k.name === "end" && !this.modal && !this.queueEditor && !this.questions.focused && this.scrollOffset > 0) {
       this.jumpToBottom(); return;
     }
     if (k.name === "pageup") return this.scrollBy(this.pageStep());
     if (k.name === "pagedown") return this.scrollBy(-this.pageStep());
-    if (k.meta && !k.ctrl && !k.shift && (k.name === "up" || k.name === "down") && !this.modal && !this.overlay && !this.queueEditor && !this.workerVisible) {
+    if (k.meta && !k.ctrl && !k.shift && (k.name === "up" || k.name === "down") && !this.modal && !this.overlay && !this.queueEditor) {
       return this.jumpToRequest(k.name === "up" ? -1 : 1);
     }
     if (k.shift && k.name === "up") return this.scrollBy(1);
@@ -3306,7 +3338,13 @@ export class BottomInput {
     const review = /^\/(?:review|revisione)(?:\s+(\S+))?\s*$/i.exec(line.trim());
     if (review && this.h.createReviewScreen) { this.showReview(review[1]); return; }
     if (this.workerVisible) {
-      const session = this.agentSessions!.session;
+      const session = this.agentSessions!.session, { onSessionCommand } = this.h;
+      if (session.chat && onSessionCommand && line.trimStart().startsWith("/")) {
+        const state = this.viewedConversation;
+        const folds: ConversationFolds = { expandFold: id => this.inConversation(state, () => this.expandFold(id)), expandAllFolds: () => this.inConversation(state, () => this.expandAllFolds()) };
+        this.runLiveCommand(line.trim(), (command, signal) => onSessionCommand(session, command, signal, folds));
+        this.render(); return;
+      }
       const queue = !line.trimStart().startsWith("/") ? this.ensureWorkerQueue() : undefined;
       if (queue) {
         try {
@@ -3314,7 +3352,7 @@ export class BottomInput {
           if (session.running) this.h.onSessionBackground?.(session);
           if (!session.running) queue.paused = false;
           const result = queue.paused ? undefined : this.h.wakeSession?.(session);
-          if (result && !result.ok) this.h.review?.sessions.notify(session.id, result.error ?? "Invio non disponibile");
+          if (result && !result.ok) this.h.review?.sessions.notify(session.id, result.error ?? tr("Ora non si può inviare", "Cannot send right now"));
         } catch (error) { this.buffer = line; this.cursor = line.length; this.h.review?.sessions.notify(session.id, String(error)); }
         this.render(); return;
       }
@@ -3372,21 +3410,21 @@ export class BottomInput {
     if (next) { this.h.onDequeue?.(next.text); this.runLine(next.text, true, next); }
   }
 
-  private runLiveCommand(line: string): void {
+  private runLiveCommand(line: string, run = this.h.onCommandDuringRun): void {
     if (this.commandPending) {
       this.buffer = line;
       this.cursor = line.length;
       this.setRoomStatus(tr("Chiudi prima il comando aperto.", "Close the open command first."), "done");
       return;
     }
-    if (!this.h.onCommandDuringRun) {
+    if (!run) {
       this.setRoomStatus(tr("Comando non disponibile durante il lavoro. Riprova a fine turno.", "Command unavailable while working. Retry after the turn."), "done");
       return;
     }
     this.history.push(line);
     this.commandPending = true;
     const signal = new AbortController().signal;
-    Promise.resolve().then(() => this.h.onCommandDuringRun!(line, signal))
+    Promise.resolve().then(() => run(line, signal))
       .catch(error => this.reportFailure(`${tr("Errore", "Error")}: ${error instanceof Error ? error.message : String(error)}`))
       .finally(() => {
         this.commandPending = false;
@@ -3430,6 +3468,10 @@ export class BottomInput {
   }
 
   private runLine(line: string, fromQueue = false, queued?: QueuedPrompt): void {
+    this.inConversation(this.mainConversation, () => this.beginRun(line, fromQueue, queued));
+  }
+
+  private beginRun(line: string, fromQueue: boolean, queued?: QueuedPrompt): void {
     this.promptSuggestion = null;
     this.setRoomStatus(null);
     if(line!==RUNTIME_EVENT_WAKE)(this.composerSession === "main" ? this.history : this.sessionDrafts.get("main")?.history)?.push(line);
@@ -3497,6 +3539,7 @@ export class BottomInput {
     this.sessionsUnsubscribe?.();
     this.messagesUnsubscribe?.();
     if (this.sessionsTimer) clearInterval(this.sessionsTimer);
+    this.sessionViews?.dispose();
     this.questions.clear();
     if (this.welcomeTimer) { clearInterval(this.welcomeTimer); this.welcomeTimer = undefined; }
     this.clearPendingEscape();

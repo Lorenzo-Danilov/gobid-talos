@@ -9,18 +9,20 @@ type Section = "modules" | "dependencies" | "cycles" | "entry" | "hotspots" | "e
 const localeNumber = (value: number) => value.toLocaleString(getLanguage());
 
 const sectionTitle = (section: Section) => ({ modules: tr("Moduli", "Modules"), dependencies: tr("Dipendenze interne", "Internal dependencies"),
-  cycles: tr("Cicli", "Cycles"), entry: "Entry points", hotspots: tr("File più grandi", "Largest files"), external: tr("Dipendenze esterne", "External dependencies") })[section];
+  cycles: tr("Cicli", "Cycles"), entry: tr("Punti di ingresso", "Entry points"), hotspots: tr("File più grandi", "Largest files"), external: tr("Dipendenze esterne", "External dependencies") })[section];
+
+const lineCount = (count: number, pad = 0): string => `${localeNumber(count).padStart(pad)} ${count === 1 ? tr("riga", "line") : tr("righe", "lines")}`;
 
 export function architectureRows(map: ArchitectureMap, section: Section, columns: number): readonly SelectOption<string>[] {
   if (section === "modules") return map.modules.map(module => ({ key: module.id, value: module.id, label: flatPlain(module.id),
-    detail: `${localeNumber(module.files).padStart(5)} file   ${localeNumber(module.loc).padStart(8)} LOC${columns >= 90 ? `   ${localeNumber(module.exports).padStart(5)} export` : ""}`,
+    detail: `${localeNumber(module.files).padStart(5)} file   ${lineCount(module.loc, 8)}${columns >= 90 ? `   ${localeNumber(module.exports).padStart(5)} export` : ""}`,
     hint: `${module.testFiles} test · ${map.dependencies.filter(dependency => dependency.from === module.id).length} ${sectionTitle("dependencies").toLowerCase()}` }));
   if (section === "dependencies") return map.dependencies.map((edge, index) => ({ key: String(index), value: String(index),
     label: flatPlain(edge.from), detail: `→ ${flatPlain(edge.to)}`, hint: `${localeNumber(edge.count)} import` }));
   if (section === "cycles") return map.cycles.map((cycle, index) => ({ key: String(index), value: String(index),
     label: `${index + 1}`, detail: `${cycle.length} ${sectionTitle("modules").toLowerCase()}`, hint: cycle.map(flatPlain).join(" → ") }));
   if (section === "entry") return map.entryPoints.map((entry, index) => ({ key: String(index), value: String(index), label: flatPlain(entry.file), detail: flatPlain(entry.reason) }));
-  if (section === "hotspots") return map.hotspots.map(file => ({ key: file.file, value: file.file, label: flatPlain(file.file), detail: `${localeNumber(file.loc)} LOC` }));
+  if (section === "hotspots") return map.hotspots.map(file => ({ key: file.file, value: file.file, label: flatPlain(file.file), detail: lineCount(file.loc) }));
   return map.externals.map(pkg => ({ key: pkg.module, value: pkg.module, label: flatPlain(pkg.module), detail: `${localeNumber(pkg.count)} import` }));
 }
 
@@ -34,7 +36,7 @@ export async function showArchitectureMenu(map: ArchitectureMap, opts: {
   let current: Section = "modules";
   while (!opts.signal.aborted) {
     const selected: SelectOption<Section> | null = await selectOption<Section>({ ...common, title: `/arch · ${flatPlain(map.rootName)}`, currentKey: current,
-      hint: `${localeNumber(map.files)} file · ${localeNumber(map.loc)} LOC${map.truncated ? ` · ${tr("Analisi parziale", "Partial scan")}` : ""}`,
+      hint: `${localeNumber(map.files)} file · ${lineCount(map.loc)}${map.truncated ? ` · ${tr("Analisi parziale", "Partial scan")}` : ""}`,
       options: sections.map(section => ({ key: section, value: section, label: sectionTitle(section), detail: localeNumber(counts[section]) })) });
     if (!selected) return;
     current = selected.value;
@@ -48,7 +50,7 @@ export async function showArchitectureMenu(map: ArchitectureMap, opts: {
         const module = map.modules.find(module => module.id === item.value)!;
         const rows: SelectOption<string>[] = [
           { label: "File", detail: localeNumber(module.files), value: "files" },
-          { label: "LOC", detail: localeNumber(module.loc), value: "loc" },
+          { label: tr("Righe", "Lines"), detail: localeNumber(module.loc), value: "loc" },
           { label: "Export", detail: localeNumber(module.exports), value: "exports" },
           { label: "Test", detail: localeNumber(module.testFiles), value: "tests" },
           ...map.dependencies.filter(edge => edge.from === module.id || edge.to === module.id).map((edge, index) => ({

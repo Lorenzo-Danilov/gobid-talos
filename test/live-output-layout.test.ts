@@ -204,7 +204,7 @@ test("sink: tool bounded a celle e dati originali completi nella review", () => 
     assert.equal(entry.output, output);
     assert.match(reviewDetailLines(entry, "output", 80, theme).join("\n"), /risultato integrale 89/);
     assert.doesNotMatch(f.visible(), /risultato integrale 89/);
-    const toolWrite = f.writes.find(row => row.includes("◇ Bash"))!;
+    const toolWrite = f.writes.find(row => row.includes("◇ "))!;
     assert.ok(toolWrite.endsWith("\n"), "readline deve separare call e risultato");
   }
 });
@@ -214,7 +214,7 @@ test("sink: run_program ha un blocco compatto separato, codice completo in revis
   f.call("p", "run_program", { code: "const secretLongSource = 1;\nreturn secretLongSource;" });
   f.result("p");
   f.send({ type: "done" });
-  assert.match(f.visible(), /▸ Programma  const secretLongSource/);
+  assert.match(f.visible(), /▸ Programma  JavaScript · 2 righe/);
   assert.equal(f.folds.length, 0);
   assert.doesNotMatch(f.visible(), /run_program|\\n|\{"code"/);
   assert.match(String(f.review.entries()[0]?.input?.["code"]), /secretLongSource/);
@@ -235,7 +235,7 @@ test("sink: piani e note GobidGroup restano separati e leggibili", () => {
   f.result("shell", "2 files changed");
   f.send({ type: "done" });
   assert.equal(f.folds.length, 0, "nessun accorpamento automatico");
-  assert.match(f.visible(), /▸ Note /);
+  assert.match(f.visible(), /▸ Annota /);
   assert.match(f.visible(), /▸ Bash  git diff --stat\n\s+└ 2 files changed/);
   assert.match(f.visible(), /risultato interno completo/);
   assert.equal(f.review.entries().length, 6);
@@ -256,7 +256,7 @@ test("sink: programma e tool figli sono separati, senza duplicare execute o nasc
   f.send({ type: "done" });
   assert.doesNotMatch(f.visible(), /await tools|execute\(|run_program/);
   assert.equal((f.visible().match(/nota salvata/g) ?? []).length, 1);
-  assert.match(f.visible(), /▸ Note .*nota interna/);
+  assert.match(f.visible(), /▸ Annota .*nota interna/);
   assert.match(f.visible(), /nota salvata/);
   assert.match(f.visible(), /stato aggiornato/);
   assert.match(f.visible(), /IMPOSSIBILE AGGIUNGERE ATTIVITÀ/);
@@ -344,11 +344,11 @@ test("sink: comandi distinti restano visibili con anteprima e output integrale i
   const f = fixture();
   for (const [id, command] of [["a", "git status --short"], ["b", "rg -n 'colore' src"], ["c", "bun test"]]) {
     f.call(id!, "bash", { command });
-    assert.match(f.visible(), /◇ Bash/);
+    assert.match(f.visible(), id === "b" ? /◇ Cerca “colore” in src/ : /◇ Bash/);
     f.result(id!, Array.from({ length: 10 }, (_, i) => `${id}: risultato ${i}`).join("\n"));
   }
   assert.equal(f.folds.length, 1);
-  assert.equal((f.visible().match(/▸ Bash/g) ?? []).length, 3);
+  assert.equal((f.visible().match(/▸ (?:Bash|Cerca “colore” in src)/g) ?? []).length, 3);
   assert.doesNotMatch(f.visible(), /Esegue|operazioni|Ctrl\+O/);
   for (const id of ["a", "b", "c"]) {
     assert.match(f.visible(), new RegExp(`${id}: risultato 1`));
@@ -380,8 +380,8 @@ test("sink: risultati generici paralleli ripetono la propria intestazione e sepa
   f.result("r", "DATI DEL PROGETTO");
   f.result("p", "VALORE 42");
   const text = f.visible();
-  assert.match(text, /▸ Recall [^\n]+\n[^\n]+DATI DEL PROGETTO/);
-  assert.match(text, /▸ Programma  return 42;\n[^\n]+VALORE 42/);
+  assert.match(text, /▸ Cerca nella memoria [^\n]+\n[^\n]+DATI DEL PROGETTO/);
+  assert.match(text, /▸ Programma  JavaScript · 1 riga\n[^\n]+VALORE 42/);
   assert.match(text, /DATI DEL PROGETTO\n\s*\n[^\n]+▸ Programma/);
   assert.equal(f.folds.length, 0);
 });
@@ -517,9 +517,11 @@ test("MCP transcript: Called block preserves arguments and compact result outsid
   h.result("m1", '{"result":{"name":"gobidgroup"}}');
   h.call("read", "read_file", { path: "a.ts" });
   h.result("read", "ok");
-  assert.match(h.visible(), /Eseguito\n\s+└ dokploy-gobidgroup\.api_call\(/);
-  assert.match(h.visible(), /"procedure":"application.one"/);
-  assert.match(h.visible(), /"result":\{"name":"gobidgroup"/);
+  assert.match(h.visible(), /Eseguito\n\s+└ dokploy-gobidgroup · api call · application\.one · GET/);
+  assert.doesNotMatch(h.visible(), /[{}]/);
+  const kept = JSON.stringify(h.review.entries());
+  assert.match(kept, /"procedure":"application\.one"/);
+  assert.match(kept, /gobidgroup/);
 });
 
 test("sink: una modifica ha una sola intestazione con path e contatori", () => {
@@ -540,8 +542,8 @@ test("MCP transcript: parallel results retain identity and errors stay visible",
   h.call("m2", "server.second", { id: 2 });
   h.result("m1", "first failed", true);
   h.result("m2", "second succeeded");
-  assert.match(h.visible(), /Errore\n\s+└ server.first\(\{"id":1\}\)\n\s+first failed/);
-  assert.match(h.visible(), /Eseguito\n\s+└ server.second\(\{"id":2\}\)\n\s+second succeeded/);
+  assert.match(h.visible(), /Errore\n\s+└ server\.first\n\s+first failed/);
+  assert.match(h.visible(), /Eseguito\n\s+└ server\.second\n\s+second succeeded/);
 });
 
 test("MCP transcript: interrupted call is not left Calling", () => {
@@ -581,7 +583,7 @@ test('agent and shell notification payloads are internal while peer messages rem
  f.send({type:'workspace_message',message:{...message,id:'peer',kind:'peer',fromLabel:'other session',text:'An ordinary collaboration message'}});assert.match(f.notices.at(-1)?.label??'',/other session/);
 });
 
-test('team launch, repeated waits and inbox reads collapse into one agent activity without losing details',()=>{
+test('repeated team checks collapse into one row while the launch and the messages stay readable',()=>{
  const f=fixture(140);
  for(const [id,name,input,output]of [
  ['engage','team_engage',{members:[{slug:'researcher',mandate:'Read the site'}]},'Squadra al lavoro: researcher'],
@@ -590,15 +592,15 @@ test('team launch, repeated waits and inbox reads collapse into one agent activi
  ['inbox','team_inbox',{},'researcher -> orchestratore: sito verificato']
  ] as const){f.call(id,name,input);f.result(id,output);}
  f.send({type:'done'});
- assert.equal(f.folds.length,1);assert.match(f.collapsed(),/Collaboratori|Agents/);assert.match(f.collapsed(),/4 (?:operazioni|operations)/);
- assert.doesNotMatch(f.collapsed(),/non hanno ancora finito|timeout_s|sito verificato/);
- assert.match(f.visible(),/non hanno ancora finito/);assert.match(f.visible(),/sito verificato/);
+ assert.equal(f.folds.length,1);assert.match(f.collapsed(),/(?:Segue il team|Following the team) · 2 (?:controlli|checks)/);
+ assert.doesNotMatch(f.collapsed(),/non hanno ancora finito|timeout_s|team_/);
+ assert.match(f.collapsed(),/Researcher/);assert.match(f.collapsed(),/sito verificato/);
 });
 
 test('team failures remain visible outside successful agent activity folds',()=>{
  const f=fixture(120);f.call('a','team_engage',{members:[]});f.result('a','Started');f.call('b','team_inbox',{});f.result('b','Nothing new');
  f.call('c','team_report',{});f.result('c','TEAM_FAILED',true);f.send({type:'done'});
- assert.match(f.collapsed(),/TEAM_FAILED/);assert.equal(f.folds.length,1);
+ assert.match(f.collapsed(),/TEAM_FAILED/);assert.equal(f.folds.length,0);
 });
 
 test('resolve corrections and retries appear as gray discovery notices without contracts',()=>{
@@ -607,15 +609,15 @@ test('resolve corrections and retries appear as gray discovery notices without c
   f.call(id,'resolve',{names:['web_fetch']});f.result(id,JSON.stringify({status,detail:status==='ready'?'PRIVATE_SCHEMA_DETAIL':'Retry the selection'}),failed);
  }
  f.send({type:'done'});assert.equal(f.folds.length,0);
- assert.equal((f.visible().match(/letto gli strumenti · web_fetch|read the tools · web_fetch/g)??[]).length,3);
- assert.doesNotMatch(f.visible(),/non riuscita|Could not read|Exploration stopped|Esplorazione interrotta|PRIVATE_SCHEMA_DETAIL|invalid_input/);assert.match(JSON.stringify(f.review.entries()),/PRIVATE_SCHEMA_DETAIL/);
+ assert.equal((f.visible().match(/Prepara gli strumenti · web|Getting the tools ready · web/g)??[]).length,3);
+ assert.doesNotMatch(f.visible(),/non riuscita|Could not read|Not found or not readable|Non trovato o non leggibile|PRIVATE_SCHEMA_DETAIL|invalid_input/);assert.match(JSON.stringify(f.review.entries()),/PRIVATE_SCHEMA_DETAIL/);
  assert.equal(f.review.entries().filter(e=>e.state==='error').length,2);
 });
 
 test('discovery notices keep contracts in technical review, not the transcript', () => {
   const review = new ReviewStore();
   const input = new BottomInput({ review, promptText: () => ">", footerLines: () => [], hint: () => "",
-    completion: () => null, onSubmit: async () => {}, onQuit: () => {} });
+    completion: () => null, onSubmit: async () => {}, onQuit: () => {}, verbosity: () => "high" });
   const probe = input as unknown as { active: boolean; render(): void; displayCols(): number;
     expandedTools: Set<string>; renderedLog(): readonly string[]; touchLog(): void };
   probe.active = true; probe.render = () => {}; probe.displayCols = () => 54;
@@ -631,9 +633,10 @@ test('discovery notices keep contracts in technical review, not the transcript',
     if (expanded) probe.expandedTools.add('schema');
     probe.touchLog();
     const text = plainText(probe.renderedLog().join('\n'));
-    assert.match(text, /memory.save/);
+    assert.match(text, /memoria|memory/);
+    assert.doesNotMatch(text, /memory\.save/);
     assert.doesNotMatch(text, /PRIVATE_MODEL_INSTRUCTIONS|inputSchema|contracts/);
-    assert.match(text, /letto gli strumenti|read the tools/);
+    assert.match(text, /Prepara gli strumenti|Getting the tools ready/);
   }
   assert.equal(review.toolEntry('schema')?.output, output);
   assert.match(plainText(reviewDetailLines(review.toolEntry('schema')!, 'output', 54, theme).join('\n')), /PRIVATE_MODEL_INSTRUCTIONS/);
@@ -836,7 +839,8 @@ for (const replay of [false, true]) test(`Page calls share an expandable explora
  assert.equal(f.folds.length, 1);
  assert.match(f.collapsed(), /4 (?:operazioni|operations)/);
  assert.doesNotMatch(f.collapsed(), /PAGE_DETAIL_/);
- assert.match(f.visible(), /PAGE_DETAIL_3/);
+ assert.match(f.visible(), /13 (?:righe|lines)/);
+ assert.match(JSON.stringify(f.review.entries()), /PAGE_DETAIL_3/);
  assert.match(JSON.stringify(f.review.entries()), /query 3/);
 });
 
@@ -867,7 +871,7 @@ for(const replay of [false,true])test(`one extension tool stays attached while r
  const f=fixture(78,name=>name==="perito_schermata"?"occhio-perito.mjs":undefined,replay);
  f.call("shot","perito_schermata",{url:"http://localhost:3400/"});
  const header=f.lines.findIndex(line=>plainText(line).includes("occhio-perito"));
- assert.ok(header>=0);assert.match(plainText(f.lines[header+1]!),/^ ├─ perito_schermata/);
+ assert.ok(header>=0);assert.match(plainText(f.lines[header+1]!),/^ ├─ Perito schermata/);
  assert.match(f.visible(),/1 (?:operazione|operation) · (?:in corso|running)/);
  f.result("shot","SCREENSHOT_RESULT\nCaptured page");
  assert.match(f.visible(),/│  └/);assert.equal(f.folds.length,1);

@@ -109,7 +109,7 @@ export const TESTI: Readonly<Record<Lingua, TestiIngresso>> = {
     terminiEtichetta: "Termini",
     privacyEtichetta: "Privacy",
     terminiDomanda: "accetti? [si/no]",
-    terminiRifiutati: "senza accettare i termini Talos non puo' essere usato.",
+    terminiRifiutati: "senza accettare i termini Talos non può essere usato.",
   },
   en: {
     byline: "by GobidGroup",

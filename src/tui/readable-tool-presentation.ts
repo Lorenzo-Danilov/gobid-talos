@@ -2,8 +2,10 @@ import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
 import { oneLine } from "./terminal-text.js";
 import { workflowToolArg, workflowToolSummary } from "./workflow-tool-presentation.js";
+import { teamMessagesOf, teamToolArg, teamToolLabel, teamToolSummary, type TeamMessage } from "./team-tool-presentation.js";
 import { joinDotted } from "../core/text.js";
 import { processCallTitle } from "./process-title.js";
+import { explainFailure } from "./tool-failure.js";
 import { computerArg, computerLabel, computerSummary, isComputerTool } from "./computer-presentation.js";
 
 type Input = Readonly<Record<string, unknown>>;
@@ -45,8 +47,8 @@ function planSummary(value: Input | null): string | null {
   const count = (key: string): number => typeof counts[key] === "number" ? counts[key] as number : 0;
   const total = count("total");
   if (!total) return tr("Nessun piano attivo", "No active plan");
-  if (counts["all_tasks_completed"] === true) return tr("Tutte le {count} attivita' completate", "All {count} tasks completed", { count: total });
-  const parts = [tr("{count} attivita'", "{count} tasks", { count: total })];
+  if (counts["all_tasks_completed"] === true) return tr("Tutte le {count} attività completate", "All {count} tasks completed", { count: total });
+  const parts = [tr("{count} attività", "{count} tasks", { count: total })];
   if (count("running")) parts.push(tr("{count} in corso", "{count} in progress", { count: count("running") }));
   if (count("pending")) parts.push(tr("{count} da fare", "{count} to do", { count: count("pending") }));
   if (count("completed")) parts.push(tr("{count} completate", "{count} completed", { count: count("completed") }));
@@ -67,11 +69,13 @@ function stopSummary(output: string): string | null {
   if (/^terminato \S+$/.test(output)) return tr("Comando interrotto", "Command stopped");
   const already = /^\S+ is already (\w+)\.$/.exec(output);
   if (!already) return null;
-  return tr("Comando gia' {status}, nulla da fare", "Command already {status}, nothing to do", { status: shellState(already[1]!) });
+  return tr("Comando già {status}, nulla da fare", "Command already {status}, nothing to do", { status: shellState(already[1]!) });
 }
 
 export function readableToolLabel(name: string): string | null {
   if (isComputerTool(name)) return computerLabel(name);
+  const team = teamToolLabel(name);
+  if (team) return team;
   switch (name) {
     case "browser_open": return "Browser";
     case "browser_read": return tr("Leggi pagina", "Read page");
@@ -87,6 +91,8 @@ export function readableToolLabel(name: string): string | null {
 
 export function readableToolArg(call: Pick<ToolCallPart, "name" | "input"> & { readonly id?: string }): string | null {
   if (isComputerTool(call.name)) return computerArg(call);
+  const team = teamToolArg(call.name, call.input);
+  if (team !== null) return team;
   const input = call.input;
   const page = clipReadable(input["pageId"], 24);
   switch (call.name) {
@@ -111,7 +117,7 @@ export function readableToolArg(call: Pick<ToolCallPart, "name" | "input"> & { r
     }
     case "workspace_sessions":
       return input["action"] === "send"
-        ? joinDotted([tr("messaggio a {to}", "message to {to}", { to: shortId(input["to"]) }), clipReadable(input["message"], 50)])
+        ? joinDotted([tr("messaggio a un'altra sessione", "message to another session"), clipReadable(input["message"], 50)])
         : tr("elenco sessioni attive", "list active sessions");
     default: return null;
   }
@@ -124,20 +130,33 @@ function peerLabels(peers: readonly unknown[]): string {
   }).filter(Boolean).join(", ");
 }
 
-function innerCall(call: Pick<ToolCallPart, "name" | "input">): Pick<ToolCallPart, "name" | "input"> {
+export function innerCall(call: Pick<ToolCallPart, "name" | "input">): Pick<ToolCallPart, "name" | "input"> {
   if (call.name !== "execute" || call.input["mode"] !== "call" || typeof call.input["tool"] !== "string") return call;
   const args = call.input["args"];
   return { name: call.input["tool"], input: args && typeof args === "object" && !Array.isArray(args) ? args as Input : {} };
 }
 
 export function readableFailure(wrapped: Pick<ToolCallPart, "name" | "input"> | undefined, output: string): string | null {
-  return computerSummary(wrapped && innerCall(wrapped), output, true);
+  const call = wrapped && innerCall(wrapped);
+  return computerSummary(call, output, true) ?? explainFailure(call, output);
+}
+
+export function teamOrOutput(wrapped: Pick<ToolCallPart, "name" | "input"> | undefined, output: string): string {
+  const call = wrapped && innerCall(wrapped);
+  return call && teamToolSummary(call.name, output) || output;
+}
+
+export function teamMessagesIn(wrapped: Pick<ToolCallPart, "name" | "input">, output: string): readonly TeamMessage[] {
+  const call = innerCall(wrapped);
+  return teamMessagesOf(call.name, call.input, output);
 }
 
 export function readableToolSummary(wrapped: Pick<ToolCallPart, "name" | "input"> | undefined, output: string): string | null {
   const call = wrapped && innerCall(wrapped);
   if (call?.name === "workflow") return workflowToolSummary(call.input, output);
   if (call && isComputerTool(call.name)) return computerSummary(call, output);
+  const team = call && teamToolSummary(call.name, output);
+  if (team) return team;
   if (call?.name === "memory_save") {
     const saved = /^memoria (creata|aggiornata): (.+)$/m.exec(output);
     if (saved) return (saved[1] === "creata" ? tr("creata", "created") : tr("aggiornata", "updated")) + " · " + saved[2]!.trim().replace(/^.*[\\/]/, "");
@@ -162,7 +181,7 @@ export function readableToolSummary(wrapped: Pick<ToolCallPart, "name" | "input"
     case "gobidgroup_status": return planSummary(value);
     case "workspace_sessions": {
       if (!value) return null;
-      if (value["status"] === "queued") return tr("Messaggio in coda per {to}", "Message queued for {to}", { to: shortId(value["to"]) });
+      if (value["status"] === "queued") return tr("Inviato, lo leggerà appena libera", "Sent, it will be read when free");
       if (!Array.isArray(value["peers"])) return null;
       const peers = value["peers"];
       if (!peers.length) return tr("Nessun'altra sessione attiva", "No other active sessions");

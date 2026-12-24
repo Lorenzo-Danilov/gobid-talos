@@ -2,6 +2,8 @@ import type { ToolCallPart } from "../core/types.js";
 import type { TuiTheme } from "./branding.js";
 import { fitLine, plainText, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { jsonSummary } from "./json-summary.js";
+import { fallbackArg, fallbackLabel } from "./tool-words.js";
 
 export function mcpName(name: string): string | undefined {
   const prefixed = /^mcp__(.+?)__(.+)$/.exec(name);
@@ -28,8 +30,8 @@ function previewRows(text: string, columns: number, limit: number): string[] {
 }
 
 export function mcpPreview(call: ToolCallPart, t: TuiTheme, columns: number, state: McpState = "running"): string[] {
-  const name = plainText(mcpName(call.name) ?? call.name);
-  const rows = previewRows(name + "(" + JSON.stringify(call.input) + ")", columns, 2);
+  const name = plainText(fallbackLabel(call.name)), values = fallbackArg(call.input);
+  const rows = previewRows(values ? name + " · " + values : name, columns, 2);
   let offset = 0;
   return [mcpHeader(state, t, columns), ...rows.map((row, i) => {
     const end = Math.max(0, Math.min(row.length, name.length - offset));
@@ -40,6 +42,6 @@ export function mcpPreview(call: ToolCallPart, t: TuiTheme, columns: number, sta
 }
 
 export function mcpOutput(output: string, isError: boolean | undefined, t: TuiTheme, columns: number): string[] {
-  return previewRows(output || tr("(nessun output)", "(no output)"), columns, 2).map(row =>
+  return previewRows(jsonSummary(plainText(output).trim()) ?? (output || tr("(nessun output)", "(no output)")), columns, 2).map(row =>
     fitLine("    " + (isError ? t.red : t.dim)(row), Math.max(1, columns - 1)));
 }

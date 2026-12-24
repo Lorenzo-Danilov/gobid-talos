@@ -37,7 +37,7 @@ export function userQuestionOutput(call: ToolCallPart | undefined, result: Pick<
     const metadata=result.structuredContent;
     if(metadata?.status === "saved" && typeof metadata.name === "string") return tr("Salvato nel vault: {name} · valore nascosto","Saved to vault: {name} · value hidden",{name:oneLine(metadata.name)});
     if(metadata?.status === "cancelled")return tr("Inserimento del segreto annullato.","Secret entry cancelled.");
-    if(metadata?.status === "unavailable")return tr("Inserimento privato non disponibile · apri /voult.","Private entry unavailable · open /voult.");
+    if(metadata?.status === "unavailable")return tr("Inserimento privato non disponibile · apri /vault.","Private entry unavailable · open /vault.");
   }
   if (name === "edit_file") {
     const text = plainText(result.output).trim();

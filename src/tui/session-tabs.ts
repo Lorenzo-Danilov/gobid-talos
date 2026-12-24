@@ -59,8 +59,8 @@ export function sessionTabsRow(sessions: readonly AgentSession[], activeId: stri
     else end--;
   }
   const shown = tabs.slice(start, end).map(tab => paintTab(tab, tab.id === tabs[activeIndex]!.id, titleMax, p));
-  const before = start ? ink(p.faint, `‹${start} `) : "";
-  const after = end < tabs.length ? ink(p.faint, ` ${tabs.length - end}›`) : "";
+  const before = start ? hyperlink(sessionTabHref(tabs[start - 1]!.id), ink(p.accent, `‹${start}`)) + " " : "";
+  const after = end < tabs.length ? " " + hyperlink(sessionTabHref(tabs[end]!.id), ink(p.accent, `${tabs.length - end}›`)) : "";
   const row = " " + before + shown.join(" ") + after + (plus ? " " + plus : "");
   return terminalWidth(row) <= width ? row : fitLine(row, width);
 }

@@ -33,7 +33,9 @@ function stateColor(state: ShellRowState, theme: TuiTheme): (s: string) => strin
   return state === "running" ? theme.yellow : state === "success" ? theme.green : theme.red;
 }
 function splitLabel(label: string): { readonly name: string; readonly arg: string } {
-  const text = plainText(label).replace(/[\r\n]+/g, " ").trim();
+  const text = plainText(label).replace(/[\r\n]+/g, " ").trimStart();
+  const phrase = /^(\S+(?: \S+)*?)(?: {2}(.*)|( · .*))$/.exec(text);
+  if (phrase && / /.test(phrase[1]!)) return { name: phrase[1]!, arg: (phrase[2] ?? phrase[3] ?? "").trim().replace(/^·\s+/, "· ") };
   const space = text.indexOf(" ");
   return space < 0 ? { name: text, arg: "" } : { name: text.slice(0, space), arg: text.slice(space + 1) };
 }

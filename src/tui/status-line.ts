@@ -151,7 +151,7 @@ export const BUILTIN_SEGMENTS: Readonly<Record<string, SegmentRender>> = {
     const c = d.cost;
     if (!c || (c.totalPromptTokens === 0 && c.totalOutputTokens === 0)) return null;
     const cache = c.totalCacheReadTokens + c.totalCacheWriteTokens;
-    let line = t.muted(`API nuovo ${formatTokenCount(c.totalInputTokens)}`);
+    let line = t.muted(tr("Token nuovi {count}", "New tokens {count}", { count: formatTokenCount(c.totalInputTokens) }));
     if (cache > 0) line += t.dark(` · cache ${formatTokenCount(cache)}`);
     return line + t.dark(` · out ${formatTokenCount(c.totalOutputTokens)}`);
   },

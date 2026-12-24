@@ -1,67 +1,92 @@
-export function cliHelp(): string {
-  return `Talos - agente GobidGroup da terminale
+type Language = "it" | "en" | "es" | "de";
+type Words = readonly [it: string, en: string, es: string, de: string];
+type Row = readonly [left: string | Words, words: Words];
+interface Section { readonly title: Words; readonly rows: readonly Row[] }
 
-USO
-  talos [opzioni]
-  talos --print [opzioni] "prompt"
-  talos --rpc [opzioni]
-  talos --acp [opzioni]
-  talos --doctor
-  talos --work [--work-verify "npm test"] [--work-max N] [--work-minutes N]
-  talos storage clean [--dry-run]   ripulisce e compatta lo storico in ~/.talos
-  talos mcp                         server MCP (con MCP App) per comandare le Talos aperte da Claude Desktop
-  talos update [versione]           installa l'ultima release o la versione indicata
+const COLUMN: Readonly<Record<Language, 0 | 1 | 2 | 3>> = { it: 0, en: 1, es: 2, de: 3 };
+const LEFT_WIDTH = 32;
 
-MODALITA'
-  -p, --print                 esegue un prompt one-shot
-      --rpc                   protocollo JSONL su stdin/stdout
-      --acp                   Agent Client Protocol su stdin/stdout (T3 Code, Zed, ...)
-      --login                 apre la TUI per accedere a un provider (usato dal login ACP)
-      --init-only             esegue Setup e SessionStart, poi esce senza modello
-      --init                  esegue Setup prima di --print
-      --maintenance           esegue Setup maintenance prima di --print
-      --doctor                diagnostica ambiente (provider, modello, sessioni)
-      --json                  emette AgentEvent JSONL (print/RPC/work) o il report doctor
+const INTRO: Words = [
+  "Talos - l'assistente GobidGroup per programmare dal terminale",
+  "Talos - the GobidGroup coding assistant for the terminal",
+  "Talos - el asistente de GobidGroup para programar desde el terminal",
+  "Talos - der GobidGroup-Assistent zum Programmieren im Terminal",
+];
 
-LAVORO AUTONOMO (il ciclo sta fuori dalla conversazione)
-      --work                  prende le unita' dalla coda, una per agente NUOVO
-      --work-list             mostra la coda (stati, lease, tentativi) e esce
-      --work-scope <nome>     coda e memoria condivisa del progetto (default: default)
-      --work-verify <cmd>     comando che decide se un'unita' e' fatta (exit code)
-      --work-max <N>          quante unita' al massimo in questo giro (default 25)
-      --work-minutes <N>      smette di rivendicare dopo N minuti
+const CLOSING: Words = [
+  "Le estensioni possono aggiungere altre opzioni: scrivile come --nome=valore.",
+  "Extensions can add more options: write them as --name=value.",
+  "Las extensiones pueden añadir más opciones: escríbelas como --nombre=valor.",
+  "Erweiterungen können weitere Optionen ergänzen: schreibe sie als --name=wert.",
+];
 
-MODELLO E CONTESTO
-  -m, --model <provider/id>   seleziona provider e modello
-      --advisor <modello|off> advisor tool per questa sessione (opus, sonnet, fable o id)
-  -C, --cwd <path>            workspace seguito
-      --add-dir <path>        aggiunge una root allo stesso workspace (ripetibile)
-      --vibe <profilo>        classic oppure un profilo personale custom-<nome>
-                             crea e modifica i profili con /vibe
-      --config <path>         config esplicita
-      --prompt-template <p>   directory/file template aggiuntivo (ripetibile)
-      --skill <path>          skill aggiuntiva (ripetibile)
-      --no-skills             disabilita discovery skill
+const SECTIONS: readonly Section[] = [
+  { title: ["USO", "USAGE", "USO", "VERWENDUNG"], rows: [
+    ["talos", ["apre Talos nella cartella corrente", "opens Talos in the current folder", "abre Talos en la carpeta actual", "öffnet Talos im aktuellen Ordner"]],
+    [["talos -p \"richiesta\"", "talos -p \"request\"", "talos -p \"petición\"", "talos -p \"Anfrage\""], ["risponde a una sola richiesta ed esce", "answers a single request and exits", "responde a una sola petición y termina", "beantwortet eine einzelne Anfrage und beendet sich"]],
+    ["talos -c", ["riprende l'ultima chat", "resumes the latest chat", "reanuda el último chat", "setzt den letzten Chat fort"]],
+    ["talos --doctor", ["controlla che tutto sia configurato bene", "checks that everything is set up correctly", "comprueba que todo esté bien configurado", "prüft, ob alles richtig eingerichtet ist"]],
+    [["talos update [versione]", "talos update [version]", "talos update [versión]", "talos update [Version]"], ["installa l'ultima versione o quella indicata", "installs the latest version or the one you name", "instala la última versión o la indicada", "installiert die neueste oder die angegebene Version"]],
+    ["talos storage clean [--dry-run]", ["libera spazio nelle chat salvate in ~/.talos", "frees space in the chats saved in ~/.talos", "libera espacio en los chats guardados en ~/.talos", "schafft Platz bei den Chats in ~/.talos"]],
+    ["talos mcp", ["fa comandare i Talos aperti da Claude Desktop", "lets Claude Desktop control the open Talos windows", "permite controlar los Talos abiertos desde Claude Desktop", "lässt Claude Desktop die offenen Talos steuern"]],
+  ] },
+  { title: ["MODALITÀ", "MODES", "MODOS", "MODI"], rows: [
+    ["-p, --print", ["risponde a una sola richiesta ed esce", "answers a single request and exits", "responde a una sola petición y termina", "beantwortet eine einzelne Anfrage und beendet sich"]],
+    ["    --login", ["apre Talos per accedere a un account", "opens Talos to sign in to an account", "abre Talos para iniciar sesión en una cuenta", "öffnet Talos zur Anmeldung bei einem Konto"]],
+    ["    --doctor", ["controlla accessi, modello e chat salvate", "checks sign-ins, model and saved chats", "comprueba accesos, modelo y chats guardados", "prüft Anmeldungen, Modell und gespeicherte Chats"]],
+    ["    --acp", ["collega Talos a un editor (Zed, T3 Code, ...)", "connects Talos to an editor (Zed, T3 Code, ...)", "conecta Talos a un editor (Zed, T3 Code, ...)", "verbindet Talos mit einem Editor (Zed, T3 Code, ...)"]],
+    ["    --rpc", ["fa usare Talos da un altro programma (JSONL)", "lets another program use Talos (JSONL)", "permite usar Talos desde otro programa (JSONL)", "lässt ein anderes Programm Talos nutzen (JSONL)"]],
+    ["    --json", ["risultati in JSON, per gli script", "results as JSON, for scripts", "resultados en JSON, para scripts", "Ergebnisse als JSON, für Skripte"]],
+    ["    --init", ["prepara il progetto prima di --print", "prepares the project before --print", "prepara el proyecto antes de --print", "bereitet das Projekt vor --print vor"]],
+    ["    --init-only", ["prepara il progetto ed esce, senza modello", "prepares the project and exits, without a model", "prepara el proyecto y termina, sin modelo", "bereitet das Projekt vor und beendet sich, ohne Modell"]],
+    ["    --maintenance", ["fa la manutenzione del progetto prima di --print", "runs project maintenance before --print", "hace el mantenimiento del proyecto antes de --print", "führt vor --print die Projektwartung aus"]],
+  ] },
+  { title: ["LAVORO AUTONOMO", "UNATTENDED WORK", "TRABAJO AUTÓNOMO", "SELBSTSTÄNDIGE ARBEIT"], rows: [
+    ["    --work", ["svolge le attività in coda, una alla volta", "works through the queued tasks, one at a time", "realiza las tareas en cola, una a una", "arbeitet die Aufgaben der Warteschlange nacheinander ab"]],
+    ["    --work-list", ["mostra le attività in coda ed esce", "shows the queued tasks and exits", "muestra las tareas en cola y termina", "zeigt die Aufgaben der Warteschlange und beendet sich"]],
+    [["    --work-scope <nome>", "    --work-scope <name>", "    --work-scope <nombre>", "    --work-scope <Name>"], ["sceglie quale coda usare (di norma: default)", "chooses which queue to use (normally: default)", "elige qué cola usar (normalmente: default)", "wählt die Warteschlange (normalerweise: default)"]],
+    [["    --work-verify <comando>", "    --work-verify <command>", "    --work-verify <comando>", "    --work-verify <Befehl>"], ["un'attività è finita solo se il comando riesce", "a task is done only if the command succeeds", "una tarea termina solo si el comando tiene éxito", "eine Aufgabe ist erst fertig, wenn der Befehl gelingt"]],
+    ["    --work-max <N>", ["si ferma dopo N attività (di norma 25)", "stops after N tasks (normally 25)", "se detiene tras N tareas (normalmente 25)", "stoppt nach N Aufgaben (normalerweise 25)"]],
+    ["    --work-minutes <N>", ["dopo N minuti non inizia altre attività", "starts no new tasks after N minutes", "tras N minutos no empieza más tareas", "beginnt nach N Minuten keine neuen Aufgaben"]],
+  ] },
+  { title: ["MODELLO E PROGETTO", "MODEL AND PROJECT", "MODELO Y PROYECTO", "MODELL UND PROJEKT"], rows: [
+    [["-m, --model <servizio/modello>", "-m, --model <provider/model>", "-m, --model <servicio/modelo>", "-m, --model <Anbieter/Modell>"], ["sceglie il modello", "chooses the model", "elige el modelo", "wählt das Modell"]],
+    [["    --advisor <modello|off>", "    --advisor <model|off>", "    --advisor <modelo|off>", "    --advisor <Modell|off>"], ["secondo modello che dà consigli (opus, sonnet, ...)", "second model that gives advice (opus, sonnet, ...)", "segundo modelo que aconseja (opus, sonnet, ...)", "zweites Modell, das berät (opus, sonnet, ...)"]],
+    [["-C, --cwd <cartella>", "-C, --cwd <folder>", "-C, --cwd <carpeta>", "-C, --cwd <Ordner>"], ["apre il progetto in quella cartella", "opens the project in that folder", "abre el proyecto de esa carpeta", "öffnet das Projekt in diesem Ordner"]],
+    [["    --add-dir <cartella>", "    --add-dir <folder>", "    --add-dir <carpeta>", "    --add-dir <Ordner>"], ["aggiunge un'altra cartella al progetto *", "adds another folder to the project *", "añade otra carpeta al proyecto *", "fügt dem Projekt einen weiteren Ordner hinzu *"]],
+    [["    --vibe <profilo>", "    --vibe <profile>", "    --vibe <perfil>", "    --vibe <Profil>"], ["profilo di lavoro: classic o custom-<nome> (vedi /vibe)", "work profile: classic or custom-<name> (see /vibe)", "perfil de trabajo: classic o custom-<nombre> (ver /vibe)", "Arbeitsprofil: classic oder custom-<Name> (siehe /vibe)"]],
+    [["    --config <file>", "    --config <file>", "    --config <archivo>", "    --config <Datei>"], ["usa questo file di impostazioni", "uses this settings file", "usa este archivo de ajustes", "verwendet diese Einstellungsdatei"]],
+    [["    --prompt-template <file>", "    --prompt-template <file>", "    --prompt-template <archivo>", "    --prompt-template <Datei>"], ["aggiunge richieste pronte da un file o cartella *", "adds ready-made requests from a file or folder *", "añade peticiones preparadas de un archivo o carpeta *", "fügt fertige Anfragen aus Datei oder Ordner hinzu *"]],
+    [["    --skill <cartella>", "    --skill <folder>", "    --skill <carpeta>", "    --skill <Ordner>"], ["aggiunge una skill *", "adds a skill *", "añade una skill *", "fügt einen Skill hinzu *"]],
+    ["    --no-skills", ["parte senza skill", "starts without skills", "empieza sin skills", "startet ohne Skills"]],
+  ] },
+  { title: ["CHAT E SICUREZZA", "CHATS AND SAFETY", "CHATS Y SEGURIDAD", "CHATS UND SICHERHEIT"], rows: [
+    ["-c, --continue", ["riprende l'ultima chat", "resumes the latest chat", "reanuda el último chat", "setzt den letzten Chat fort"]],
+    ["    --resume [id]", ["riprende una chat; senza id le mostra tutte", "resumes a chat; without an id it lists them all", "reanuda un chat; sin id los muestra todos", "setzt einen Chat fort; ohne ID werden alle gezeigt"]],
+    ["    --session-id <id>", ["usa la chat con questo id", "uses the chat with this id", "usa el chat con este id", "verwendet den Chat mit dieser ID"]],
+    [["    --name <nome>", "    --name <name>", "    --name <nombre>", "    --name <Name>"], ["dà un nome alla chat", "gives the chat a name", "da un nombre al chat", "gibt dem Chat einen Namen"]],
+    ["    --approve", ["si fida di estensioni e hook del progetto", "trusts the project's extensions and hooks", "confía en las extensiones y hooks del proyecto", "vertraut den Erweiterungen und Hooks des Projekts"]],
+    ["    --no-approve", ["ignora estensioni e hook del progetto", "ignores the project's extensions and hooks", "ignora las extensiones y hooks del proyecto", "ignoriert die Erweiterungen und Hooks des Projekts"]],
+    ["    --yolo", ["non chiede mai conferma: usare con cautela", "never asks for confirmation: use with care", "nunca pide confirmación: úsalo con cuidado", "fragt nie nach Bestätigung: mit Vorsicht verwenden"]],
+    ["    --safe-mode", ["parte senza i plugin che hai installato tu", "starts without the plugins you installed", "empieza sin los plugins que has instalado", "startet ohne die von dir installierten Plugins"]],
+    [["    --plugin-dir <cartella>", "    --plugin-dir <folder>", "    --plugin-dir <carpeta>", "    --plugin-dir <Ordner>"], ["prova un plugin da una cartella, solo stavolta *", "tries a plugin from a folder, this time only *", "prueba un plugin de una carpeta, solo esta vez *", "testet ein Plugin aus einem Ordner, nur dieses Mal *"]],
+    [["    --plugin-url <indirizzo>", "    --plugin-url <address>", "    --plugin-url <dirección>", "    --plugin-url <Adresse>"], ["prova un plugin da un repository Git, solo stavolta", "tries a plugin from a Git repository, this time only", "prueba un plugin de un repositorio Git, solo esta vez", "testet ein Plugin aus einem Git-Repository, nur dieses Mal"]],
+    ["    --exclude-tools <a,b>", ["toglie a Talos gli strumenti indicati", "takes the named tools away from Talos", "quita a Talos las herramientas indicadas", "nimmt Talos die genannten Werkzeuge weg"]],
+    ["    --dev", ["salta la guida iniziale (per chi sviluppa Talos)", "skips the first-run guide (for Talos developers)", "omite la guía inicial (para quien desarrolla Talos)", "überspringt die Einführung (für Talos-Entwickler)"]],
+  ] },
+  { title: ["ALTRO", "OTHER", "OTROS", "SONSTIGES"], rows: [
+    ["-h, --help", ["mostra questo aiuto", "shows this help", "muestra esta ayuda", "zeigt diese Hilfe"]],
+    ["-V, --version", ["mostra la versione", "shows the version", "muestra la versión", "zeigt die Version"]],
+    ["    --", ["tutto ciò che segue è testo della richiesta", "everything after this is the request text", "todo lo que sigue es texto de la petición", "alles danach ist Text der Anfrage"]],
+    ["    *", ["si può ripetere più volte", "can be repeated", "se puede repetir", "kann wiederholt werden"]],
+  ] },
+];
 
-SESSIONE E SICUREZZA
-  -c, --continue              riprende l'ultima sessione
-      --resume [id]           riprende id; senza id apre il picker TUI
-      --session-id <id>       usa una sessione specifica
-      --name <nome>           assegna un nome alla sessione
-      --approve               considera fidate le risorse locali
-      --no-approve            nega le risorse locali
-      --yolo                  auto-approva i tool (anche in TUI; usare con cautela)
-      --safe-mode             spegne i plugin installati dalla persona, tiene quelli gestiti
-      --plugin-dir <path>     carica un plugin da una cartella solo per questa sessione (ripetibile)
-      --plugin-url <url>      clona un plugin da un repository Git HTTPS solo per questa sessione
-      --dev                   salta lingua e termini all'avvio (sviluppo locale)
-      --exclude-tools <a,b>   rimuove tool dal registry
-
-ALTRO
-  -h, --help                  mostra questo aiuto
-  -V, --version               mostra la versione
-      --                      termina il parsing delle opzioni
-
-I flag delle estensioni sono accettati dopo il bootstrap. Per un valore usa
-la forma non ambigua --nome=valore.`;
+export function cliHelp(language: Language = "it"): string {
+  const column = COLUMN[language];
+  const row = ([left, words]: Row): string => {
+    const name = typeof left === "string" ? left : left[column];
+    return `  ${name.padEnd(LEFT_WIDTH)} ${words[column]}`;
+  };
+  return [INTRO[column], ...SECTIONS.map(section => [section.title[column], ...section.rows.map(row)].join("\n")), CLOSING[column]].join("\n\n");
 }

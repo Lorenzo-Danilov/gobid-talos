@@ -54,12 +54,14 @@ test("worker events reuse main sink formatting, stream lazily and preserve outpu
   const review = new ReviewStore();
   let sinks = 0;
   let revision = 0;
-  review.sessions.conversations.configure((buffer, width) => {
+  review.sessions.conversations.configure((control, width, now) => {
     sinks++;
-    return makeSink(theme, () => width, process.cwd(), {}, { ...buffer,
-      setStatus: () => {}, setTokens: () => {}, refresh: () => {} }, undefined, true);
+    return makeSink(theme, () => width, process.cwd(), {}, control, undefined, "session", undefined, undefined, now);
   }, () => revision);
   spawn(review, "one");
+  const ui = new BottomInput({ review, promptText: () => "> ", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {} });
+  const probe = ui as unknown as { active: boolean; contentColumns: number; showConversation(columns: number): { log: string[]; streamingRows: readonly string[] } };
+  const show = (columns: number) => { probe.contentColumns = columns; const state = probe.showConversation(columns); return plainText([...state.log, ...state.streamingRows].join("\n")); };
   const events: AgentEvent[] = [
     { type: "turn_start", turn: 1 },
     { type: "user_message", id: "u", text: "User follow-up", at: 1 },
@@ -67,23 +69,25 @@ test("worker events reuse main sink formatting, stream lazily and preserve outpu
   ];
   for (const event of events) review.recordActor("one", event);
   assert.equal(sinks, 0, "inactive workers do not format events eagerly");
-  const partial = review.sessions.conversations.lines("one", 80)!;
-  assert.match(plainText(partial.join("\n")), /formatted/);
-  assert.match(plainText(partial.join("\n")), /const value = 7/);
+  assert.equal(ui.viewAgent("one"), true);
+  probe.active = true;
+  const partial = show(80);
+  assert.match(partial, /formatted/);
+  assert.match(partial, /const value = 7/);
   assert.equal(sinks, 1);
-  assert.equal(review.sessions.conversations.lines("one", 80), partial, "ticks reuse layout");
+  assert.equal(show(80), partial, "ticks reuse the same conversation");
   review.recordActor("one", { type: "done" });
-  const completed = review.sessions.conversations.lines("one", 80)!;
-  assert.match(plainText(completed.join("\n")), /Heading/);
+  assert.match(show(80), /Heading/);
   assert.equal(sinks, 1, "new events use the existing main sink");
-  const narrow = review.sessions.conversations.lines("one", 30)!;
+  const narrow = show(30);
   assert.equal(sinks, 2);
   revision++;
-  assert.notEqual(review.sessions.conversations.lines("one", 30), narrow);
+  assert.equal(show(30), narrow);
   assert.equal(sinks, 3, "theme changes invalidate cached formatting without dropping events");
-  assert.match(plainText(narrow.join("\n")), /const value = 7/);
-  assert.match(plainText(narrow.join("\n")), /User follow-up/);
+  assert.match(narrow, /const value = 7/);
+  assert.match(narrow, /User follow-up/);
   assert.ok(renderUserMessage("User follow-up", theme, 30).includes("User follow-up"));
+  probe.active = false;
 });
 
 test("worker queue is editable, acknowledges once, resumes idle and never consumes the main queue", async () => {

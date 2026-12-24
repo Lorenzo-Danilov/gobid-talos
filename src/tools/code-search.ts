@@ -234,6 +234,10 @@ export function extensionOf(name: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
+export function isBinaryName(name: string): boolean {
+  return BINARY_EXTENSIONS.has(extensionOf(name));
+}
+
 export function listSourceFiles(root: string, options: WalkOptions = {}): SearchSourceFile[] {
   const max = options.maxFiles ?? 20_000;
   const files: SearchSourceFile[] = [];
@@ -254,7 +258,7 @@ export function listSourceFiles(root: string, options: WalkOptions = {}): Search
         stack.push({ rel, rules });
         continue;
       }
-      if (!entry.file || BINARY_EXTENSIONS.has(extensionOf(entry.name))) continue;
+      if (!entry.file || isBinaryName(entry.name)) continue;
       if (rules.length && isIgnored(rules, rel, false)) continue;
       if (options.glob && !options.glob.test(entry.name) && !options.glob.test(rel)) continue;
       const abs = join(root, rel);

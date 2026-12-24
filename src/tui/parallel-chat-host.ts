@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { bootstrap, type Harness } from "../core/bootstrap.js";
-import { runTurn } from "../core/agent.js";
+import { compactNow, runTurn } from "../core/agent.js";
 import { listSessions, type Session, type SessionSummary } from "../core/session.js";
 import type { AgentDeps } from "../core/agent.js";
 import type { ConfirmOrigin } from "../core/types.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import type { SidebarChats } from "./chat-sidebar.js";
+import type { TranscriptControl } from "./repl.js";
+import { commandTurnDeps } from "./chat-commands.js";
+import { tr } from "./i18n.js";
 import { ParallelChats, chatIdFor, isChatId, type ChatEngine, type ParallelChat } from "./parallel-chats.js";
 
 export interface ParallelChatHostOptions {
@@ -18,9 +21,11 @@ export interface ParallelChatHostOptions {
   readonly refresh: () => void;
   readonly factory?: typeof bootstrap;
   readonly runTurn?: typeof runTurn;
+  readonly compactNow?: typeof compactNow;
   readonly listSaved?: (sessionDir: string) => readonly SessionSummary[];
   readonly now?: () => number;
-  readonly replay?: (session: Session, width: number) => string;
+  readonly prepare?: (harness: Harness) => void;
+  readonly replay?: (session: Session, control: TranscriptControl, width: number) => void;
 }
 
 const SAVED_TTL_MS = 5000;
@@ -55,20 +60,47 @@ export class ParallelChatHost {
       clientMode: "tui", cwd: main.config.cwd, fsRoots: main.fsRoots, model: main.config.model, env,
       ...(sessionId ? { sessionId } : {}),
     });
+    this.o.prepare?.(harness);
     const id = chatIdFor(harness.session.id);
     this.harnesses = new Map(this.harnesses).set(id, harness);
     this.showHistory(id, harness.session);
     return {
       sessionId: harness.session.id,
       title: () => harness.session.name,
-      run: async (input, sink, signal, confirm) => {
-        harness.config = { ...harness.config, permMode: main.config.permMode };
-        if (harness.config.model !== main.config.model) harness.setModel(main.config.model);
-        const deps: AgentDeps = { ...harness.deps(confirm), inputMessage: { id: randomUUID() } };
+      run: async (input, sink, signal, confirm, turn) => {
+        this.shareSettings(harness);
+        const deps: AgentDeps = turn ? commandTurnDeps(harness.deps(confirm), turn) : { ...harness.deps(confirm), inputMessage: { id: randomUUID() } };
+        if (turn) sink({ type: "user_message", id: randomUUID(), text: turn.line, at: this.now() });
         await (this.o.runTurn ?? runTurn)(this.o.turnDeps ? this.o.turnDeps(deps) : deps, input, sink, signal);
       },
       dispose: () => { const next = new Map(this.harnesses); next.delete(id); this.harnesses = next; harness.dispose?.(); },
     };
+  }
+
+  private shareSettings(harness: Harness): void {
+    const { config } = this.o.main();
+    if (harness.config.model !== config.model) harness.setModel(config.model);
+    const { permMode, bypassLevel, effort, fast, advisorModel, vibeMode, contextWindow, compaction, ui } = config;
+    harness.config = { ...harness.config, permMode, bypassLevel, effort, fast, advisorModel, vibeMode, contextWindow, compaction, ui };
+  }
+
+  reloadProviders(): void {
+    for (const harness of this.harnesses.values()) { harness.reloadProviders(); this.shareSettings(harness); }
+  }
+
+  redraw(id: string): void {
+    const harness = this.harnesses.get(id);
+    if (!harness) return;
+    this.o.sessions().conversations.clear(id);
+    this.showHistory(id, harness.session);
+    this.o.refresh();
+  }
+
+  async compact(id: string, instructions?: string): Promise<boolean> {
+    const harness = this.harnesses.get(id);
+    if (!harness) return false;
+    return this.chats.work(id, tr("Riassumo la chat", "Summarizing the chat"), (sink, signal) =>
+      (this.o.compactNow ?? compactNow)(harness.deps(async () => false), signal, sink, instructions, [], "manual"));
   }
 
   private serialConfirm(chat: ParallelChat, action: string, detail: string, signal: AbortSignal, origin?: ConfirmOrigin): Promise<boolean> {
@@ -108,7 +140,9 @@ export class ParallelChatHost {
   }
 
   harnessFor(id: string): Harness | undefined {
-    return this.harnesses.get(id);
+    const harness = this.harnesses.get(id);
+    if (harness && !this.chats.busy(id)) this.shareSettings(harness);
+    return harness;
   }
 
   private showHistory(id: string, session: Session): void {
@@ -116,7 +150,7 @@ export class ParallelChatHost {
     if (!replay || !session.head) return;
     const chain = [...session.nodeChain()];
     const frozen = Object.create(session, { nodeChain: { value: () => chain } }) as Session;
-    this.o.sessions().conversations.prelude(id, width => replay(frozen, width));
+    this.o.sessions().conversations.prelude(id, { history: chain.map(node => node.message), render: (control, width) => replay(frozen, control, width) });
   }
 
   viewed(id: string): void {

@@ -111,12 +111,19 @@ test("all localized UI messages have Spanish and German translations with intact
   const files = [
     ...readdirSync("src/tui").filter(file => file.endsWith(".ts")).map(file => join("src/tui", file)),
     "src/providers/openrouter-manual-fallback.ts",
+    "src/cli.ts",
+    "src/core/cli-args.ts",
+    "src/core/doctor.ts",
+    "src/core/doctor-connectivity.ts",
+    "src/core/storage-clean.ts",
   ];
   for (const file of files) {
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     const walk = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && node.expression.getText(source) === "tr") {
-        const english = node.arguments[1];
+      const localized = ts.isCallExpression(node) && node.expression.getText(source) === "tr"
+        || ts.isNewExpression(node) && node.expression.getText(source) === "CliArgumentError";
+      if (localized) {
+        const english = node.arguments?.[1];
         assert.ok(english && ts.isStringLiteralLike(english), `Use placeholders in ${file}: ${node.getText(source)}`);
         assert.ok(TRANSLATIONS.has(english.text), `Missing translation in ${file}: ${english.text}`);
       }

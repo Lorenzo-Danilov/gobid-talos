@@ -2,6 +2,7 @@ import { redactSecrets } from "../core/secrets.js";
 import { joinDotted } from "../core/text.js";
 import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
+import { failureText } from "./tool-failure.js";
 import { oneLine, plainText } from "./terminal-text.js";
 
 type Input = Readonly<Record<string, unknown>>;
@@ -267,7 +268,7 @@ function problem(value: Input, output: string): string {
   const failed = list(value["steps"]).find(step => step["ok"] === false);
   if (failed) return tr("fermo al passaggio {n}: {why}", "stopped at step {n}: {why}", { n: clean(failed["index"]) || "1", why: clean(failed["error"], 120) || tr("non riuscito", "it did not work") });
   if (value["code"] === "NO_WINDOW") return tr("nessuna finestra da controllare", "no window to control");
-  const text = value["error"] ?? value["summary"] ?? (output.startsWith("{") ? "" : output);
+  const text = value["error"] ?? value["summary"] ?? (output.startsWith("{") ? "" : failureText(output));
   return clean(text, 160).replace(/\bcomputer_\w+:?\s*/g, "") || tr("non riuscito", "it did not work");
 }
 

@@ -34,18 +34,18 @@ test("workspace_sessions shows the action, the short peer id and the peer labels
   setLanguage("it");
   assert.equal(toolLabel("workspace_sessions"), "Sessioni");
   assert.equal(toolArg(call("workspace_sessions", {})), "elenco sessioni attive");
-  assert.equal(toolArg(call("workspace_sessions", { action: "send", to: "47bca6dd-83d6-4af2", message: "Fatto, grafici\naggiunti" })), "messaggio a 47bca6dd · Fatto, grafici aggiunti");
-  assert.equal(readableToolSummary(call("workspace_sessions", {}), JSON.stringify({ id: "1796820117145-95ea", to: "47bca6dd-83d6", status: "queued" })), "Messaggio in coda per 47bca6dd");
+  assert.equal(toolArg(call("workspace_sessions", { action: "send", to: "47bca6dd-83d6-4af2", message: "Fatto, grafici\naggiunti" })), "messaggio a un'altra sessione · Fatto, grafici aggiunti");
+  assert.equal(readableToolSummary(call("workspace_sessions", {}), JSON.stringify({ id: "1796820117145-95ea", to: "47bca6dd-83d6", status: "queued" })), "Inviato, lo leggerà appena libera");
   assert.equal(readableToolSummary(call("workspace_sessions", {}), JSON.stringify({ self: "a", peers: [{ id: "47bca6dd-1", label: "Benchmark" }] })), "1 sessione attiva: Benchmark");
   assert.equal(readableToolSummary(call("workspace_sessions", {}), JSON.stringify({ self: "a", peers: [] })), "Nessun'altra sessione attiva");
 });
 
 test("process_stop explains the outcome without internal codes", () => {
   setLanguage("it");
-  assert.equal(toolLabel("process_stop"), "Interrompi shell");
+  assert.equal(toolLabel("process_stop"), "Ferma il comando");
   assert.equal(toolArg(call("process_stop", { id: "shell11" })), "");
   assert.equal(readableToolSummary(call("process_stop", { id: "shell11" }), "terminato shell11"), "Comando interrotto");
-  assert.equal(readableToolSummary(call("process_stop", { id: "shell11" }), "shell11 is already done."), "Comando gia' concluso, nulla da fare");
+  assert.equal(readableToolSummary(call("process_stop", { id: "shell11" }), "shell11 is already done."), "Comando già concluso, nulla da fare");
   setLanguage("en");
   assert.equal(readableToolSummary(call("process_stop", {}), "shell3 is already killed."), "Command already stopped, nothing to do");
   setLanguage("it");
@@ -58,8 +58,8 @@ test("gobidgroup_status shows the scope and a count of the plan instead of JSON"
   assert.equal(toolArg(call("gobidgroup_status", {})), "intero piano");
   assert.equal(toolArg(call("gobidgroup_status", { group: "api", task: "t01" })), "api/T01");
   const status = (summary: Record<string, unknown>) => JSON.stringify({ scope: "s-mxfx", summary, tasks: [] });
-  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 5, pending: 2, running: 1, completed: 2, failed: 0 })), "5 attivita' · 1 in corso · 2 da fare · 2 completate");
-  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 3, completed: 3, all_tasks_completed: true })), "Tutte le 3 attivita' completate");
+  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 5, pending: 2, running: 1, completed: 2, failed: 0 })), "5 attività · 1 in corso · 2 da fare · 2 completate");
+  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 3, completed: 3, all_tasks_completed: true })), "Tutte le 3 attività completate");
   assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 0 })), "Nessun piano attivo");
   setLanguage("en");
   assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 2, failed: 1, pending: 1 })), "2 tasks · 1 to do · 1 failed");
@@ -86,7 +86,7 @@ test("le righe del workflow dicono cosa succede invece di mostrare il JSON", asy
   assert.equal(toolLabel("workflow"), "Workflow");
   assert.equal(toolArg(call("workflow", { action: "create", workflow: definition })), "crea verifica-modifiche · 3 passi");
   assert.equal(toolArg(call("workflow", { action: "run", name: "verifica-modifiche", background: false, inputs: { extra: "test/a.test.ts" } })), "avvia verifica-modifiche · extra=test/a.test.ts · attende la fine");
-  assert.equal(toolArg(call("execute", { mode: "call", tool: "workflow", args: { action: "list" } })).includes("{"), true);
+  assert.equal(toolArg(call("execute", { mode: "call", tool: "workflow", args: { action: "list" } })).includes("{"), false);
   assert.equal(readableToolSummary(call("workflow", { action: "create" }), "Creato il workflow verifica-modifiche (3 passi) in /home/x/.talos/projects/p/workflows. L'utente lo vede in /workflow"), "Salvato · 3 passi · apri con /workflow");
   const workflow = validateWorkflow(definition), base = newRun(workflow, "s", "model", "b2c7224e-75ae-4577-9f3d-bb1a93ee6e64");
   const failed = { ...base, state: "failed" as const, result: "failed · DA SISTEMARE\nUn test fallito", steps: [

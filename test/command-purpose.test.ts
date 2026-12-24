@@ -61,15 +61,15 @@ test("groups with nothing visible between them become one, visible text keeps th
     run("rg uno src/a.ts"); run("sed -n 1,5p src/b.ts");
     send({ type: "reasoning", delta: " " });
     run("docker ps"); run("sed -n 1,5p src/c.ts");
-    assert.match(view(), /▸ 4 comandi · Cerca “uno” in a\.ts, Legge b\.ts, Controlla i container \+1/);
-    assert.equal(view().match(/▸ \d+ comandi/g)?.length, 1);
+    assert.match(view(), /▸ Cerca “uno” in a\.ts · Legge b\.ts · Controlla i container · un'altra/);
+    assert.equal(view().match(/^ ▸ /gm)?.length, 1);
     input.toggleFold();
-    assert.match(view(), /▾ 4 comandi[\s\S]*docker ps/);
+    assert.match(view(), /▾ Cerca “uno”[\s\S]*docker ps/);
     input.toggleFold();
     assert.doesNotMatch(view(), /docker ps/);
     send({ type: "text", delta: "Ho trovato il punto." });
     run("ls src"); run("git status");
-    assert.equal(view().match(/▸ \d+ comandi/g)?.length, 2);
-    assert.match(view(), /4 comandi[\s\S]*Ho trovato il punto\.[\s\S]*2 comandi/);
+    assert.equal(view().match(/^ ▸ /gm)?.length, 2);
+    assert.match(view(), /Cerca “uno”[\s\S]*Ho trovato il punto\.[\s\S]*Elenca i file in src/);
   } finally { input.setStatus(null); p.active = false; }
 });

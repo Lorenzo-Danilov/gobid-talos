@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 import type { TuiTheme } from "./branding.js";
 import type { ReviewEntry, ReviewState, ReviewStore } from "./review-store.js";
 import { teamEntries } from "./review-team.js";
@@ -15,10 +16,11 @@ export interface ReviewContext {
   readonly context?: string;
   readonly plan?: string;
 }
-export const REVIEW_TABS = ["Riepilogo", "Attività", "Modifiche", "Team", "Problemi"] as const;
-export const STATE_LABELS: Readonly<Record<ReviewState, string>> = {
-  running: "in corso", ok: "riuscita", error: "errore", stopped: "interrotta", info: "nota",
-};
+export const reviewTabNames = (): readonly string[] => [tr("Riepilogo", "Summary"), tr("Attività", "Activity"), tr("Modifiche", "Changes"), tr("Team", "Team"), tr("Problemi", "Problems")];
+export function stateLabel(state: ReviewState): string {
+  return state === "running" ? tr("in corso", "in progress") : state === "ok" ? tr("riuscita", "succeeded")
+    : state === "error" ? tr("errore", "error") : state === "stopped" ? tr("interrotta", "stopped") : tr("nota", "note");
+}
 export function stateMark(state: ReviewState, t: TuiTheme): string {
   return state === "running" ? t.accent("◌") : state === "ok" ? t.green("✓")
     : state === "error" ? t.red("×") : state === "stopped" ? t.yellow("–") : t.muted("·");
@@ -30,17 +32,17 @@ export function entryDuration(entry: ReviewEntry): string {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 export function reviewTabs(tab: number, width: number, t: TuiTheme, navigating = true, hovered = -1): string {
-  if (!navigating) return t.muted(REVIEW_TABS[tab] + " / ") + t.bold("Dettaglio");
-  const full = REVIEW_TABS.map((label, i) => reviewButton(`[${i + 1} ${label}]`, i === tab, i === hovered, themePanel(t))).join(" ");
+  if (!navigating) return t.muted(reviewTabNames()[tab] + " / ") + t.bold(tr("Dettaglio", "Detail"));
+  const full = reviewTabNames().map((label, i) => reviewButton(`[${i + 1} ${label}]`, i === tab, i === hovered, themePanel(t))).join(" ");
   if (terminalWidth(full) <= width) return full;
-  return reviewButton(`[${tab + 1} ${REVIEW_TABS[tab]}]`, true, false, themePanel(t)) + t.dim("   ← → sezioni");
+  return reviewButton(`[${tab + 1} ${reviewTabNames()[tab]}]`, true, false, themePanel(t)) + t.dim("   ← → " + tr("sezioni", "sections"));
 }
 
 export function reviewNextStep(store: ReviewStore): { tab: number; label: string } {
   const entries = store.entries();
-  if (entries.some(e => e.state === "error" || e.state === "stopped")) return { tab: 4, label: "Esamina i problemi" };
-  if (entries.some(e => e.change || e.kind === "file")) return { tab: 2, label: "Controlla le modifiche" };
-  return { tab: 1, label: "Esplora le attività" };
+  if (entries.some(e => e.state === "error" || e.state === "stopped")) return { tab: 4, label: tr("Guarda i problemi", "Look at the problems") };
+  if (entries.some(e => e.change || e.kind === "file")) return { tab: 2, label: tr("Controlla le modifiche", "Check the changes") };
+  return { tab: 1, label: tr("Guarda cosa è stato fatto", "See what was done") };
 }
 
 export function overview(store: ReviewStore, context: ReviewContext, width: number, t: TuiTheme, expanded = false): readonly string[] {
@@ -51,8 +53,8 @@ export function overview(store: ReviewStore, context: ReviewContext, width: numb
   const changed = entries.filter(e => e.change || e.kind === "file");
   const done = tools.filter(e => e.state === "ok").length;
   const files = new Set(changed.map(e => e.target)).size;
-  const metrics = [`${tools.length} operazioni`, `${done} ok`, `${files} file`, `${failed.length} da esaminare`];
-  const rows: string[] = [t.bold(t.silver("Sessione")), ""];
+  const metrics = [tr("{p0} operazioni", "{p0} operations", { p0: tools.length }), tr("{p0} riuscite", "{p0} succeeded", { p0: done }), `${files} file`, tr("{p0} da controllare", "{p0} to check", { p0: failed.length })];
+  const rows: string[] = [t.bold(t.silver(tr("Sessione", "Session"))), ""];
   const palette = themePanel(t);
   const metricColors = [palette.accent, palette.success, palette.muted, failed.length ? palette.error : palette.success];
   if (width >= 60) rows.push(metrics.map((metric, index) => fgRgb(metricColors[index]!) + metric + "\x1b[0m").join(t.muted("   ·   ")));
@@ -63,33 +65,33 @@ export function overview(store: ReviewStore, context: ReviewContext, width: numb
     const body = wrapText(value, Math.max(2, width - 10)).slice(0, full ? undefined : 3);
     body.forEach((line, i) => rows.push(fitLine((i ? " ".repeat(10) : prefix) + line, width)));
   };
-  field("Stato", store.label);
+  field(tr("Stato", "Status"), store.label);
   if (entries.length) {
     rows.push("");
     rows.push(reviewButton(`[ ${reviewNextStep(store).label} ]`, false, false, themePanel(t)));
-    if (failed.length) rows.push(...wrapText("Apri Problemi per leggere gli errori e le operazioni interrotte.", width).map(t.muted));
-    else if (files) rows.push(...wrapText("Apri Modifiche per confrontare il contenuto prima e dopo.", width).map(t.muted));
+    if (failed.length) rows.push(...wrapText(tr("In Problemi trovi gli errori e quello che si è interrotto.", "Problems shows the errors and what was interrupted."), width).map(t.muted));
+    else if (files) rows.push(...wrapText(tr("In Modifiche confronti i file prima e dopo.", "Changes compares the files before and after."), width).map(t.muted));
     rows.push("");
   }
   const agents = teamEntries(store);
-  if (agents.length) field("Team", `${agents.length} collaboratori · ${agents.filter(e => e.state === "running").length} attivi · 4 Team per seguire ciascuno`);
+  if (agents.length) field("Team", tr("{p0} collaboratori · {p1} al lavoro · 4 Team per seguirli", "{p0} agents · {p1} working · 4 Team to follow them", { p0: agents.length, p1: agents.filter(e => e.state === "running").length }));
   if (active.length) {
     for (const e of active.slice(0, 2)) rows.push(fitLine(stateMark(e.state, t) + ` ${e.title}  ` + t.muted(oneLine(e.target)), width));
-    if (active.length > 2) rows.push(t.dim(`+${active.length - 2} in corso · 2 Attività`));
+    if (active.length > 2) rows.push(t.dim(tr("+{p0} in corso · 2 Attività", "+{p0} in progress · 2 Activity", { p0: (active.length - 2) })));
   }
   if (store.goal) {
-    field("Obiettivo", store.goal);
+    field(tr("Obiettivo", "Goal"), store.goal);
   }
-  if (context.plan) field("Piano", context.plan);
+  if (context.plan) field(tr("Piano", "Plan"), context.plan);
   if (expanded) {
     rows.push("");
-    field("Progetto", context.cwd);
-    field("Modello", context.model + ` · ${context.permissions}`);
-    field("Sessione", context.sessionId, true);
-    if (context.usage) field("Consumi", context.usage, true);
-    if (context.context) field("Contesto", context.context, true);
+    field(tr("Progetto", "Project"), context.cwd);
+    field(tr("Modello", "Model"), context.model + ` · ${context.permissions}`);
+    field(tr("Sessione", "Session"), context.sessionId, true);
+    if (context.usage) field(tr("Consumi", "Usage"), context.usage, true);
+    if (context.context) field(tr("Contesto", "Context"), context.context, true);
   }
-  if (!entries.length) rows.push(...wrapText("Nessuna attività da esaminare. Le operazioni compariranno qui durante il lavoro.", width).map(t.muted));
+  if (!entries.length) rows.push(...wrapText(tr("Ancora niente da vedere: qui compare quello che Talos fa.", "Nothing to see yet: what Talos does appears here."), width).map(t.muted));
   return rows;
 }
 

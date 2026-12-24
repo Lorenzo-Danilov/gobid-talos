@@ -72,7 +72,7 @@ test("talos update without a newer tag installs nothing", async () => {
   const code = await runTalosUpdateCommand({}, text => { output += text; }, { currentVersion: "0.2.0", source: "github",
     check: async () => null, install: async () => { throw new Error("must not install"); } });
   assert.equal(code, 0);
-  assert.match(output, /0\.2\.0 e' gia' aggiornato/);
+  assert.match(output, /0\.2\.0 è già aggiornato/);
 });
 
 test("failed updates never claim success", async () => {

@@ -2,6 +2,7 @@ import type { ToolCallPart } from "../core/types.js";
 import { joinDotted } from "../core/text.js";
 import { redactSecrets } from "../core/secrets.js";
 import type { TuiTheme } from "./branding.js";
+import { commandPhrase } from "./command-title.js";
 import { tr } from "./i18n.js";
 import { processCallTitle, type ProcessTitleScope } from "./process-title.js";
 import { fitLine, oneLine, plainText, terminalWidth } from "./terminal-text.js";
@@ -32,7 +33,7 @@ export function processOutcome(output: string, isError: boolean): ProcessOutcome
   const text = joinDotted([labels[head[1]!]!,
     head[2] && head[2] !== "0" ? tr("uscita {code}", "exit {code}", { code: head[2] }) : "",
     lines > 1 ? tr("{count} righe", "{count} lines", { count: lines }) : ""]);
-  const command = oneLine(redactSecrets(head[3] ?? "")).trim();
+  const source = oneLine(redactSecrets(head[3] ?? "")).trim(), command = source && (commandPhrase(source) ?? source);
   return { text, failed: head[1] === "failed" || isError && head[1] !== "killed", ...(command ? { command } : {}) };
 }
 

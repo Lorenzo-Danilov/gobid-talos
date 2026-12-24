@@ -1,6 +1,6 @@
 import type { TerminalScreen, ScreenKey } from "./terminal-screen.js";
 import { UsageScreen } from "./usage-screen.js";
-import { fitLine, oneLine, terminalWidth } from "./terminal-text.js";
+import { fitLine, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { bandRow, filledRow, focusRow, hintRow, themePanel } from "./panel-kit.js";
 
@@ -44,16 +44,16 @@ export class UsageEntryScreen implements TerminalScreen {
     this.origin = { x, y, width: w };
     const pad = (text: string) => { const value = fitLine(text, w); return value + " ".repeat(Math.max(0, w - terminalWidth(value))); };
     const card = (text = "") => " ".repeat(x) + filledRow(text, w, p.card, p.text);
-    const labels = [tr("1. Visualizza analitiche", "1. View analytics"), tr("2. Quote e reset", "2. Quotas and resets")];
+    const labels = [tr("1. Vedi i consumi", "1. See usage"), tr("2. Limiti e quando ripartono", "2. Limits and when they reset")];
     const descriptions = [tr("Storico dei consumi", "Usage history"), tr("Disponibilità e ripristini", "Availability and resets")];
     const labelWidth = Math.min(Math.max(...labels.map(terminalWidth)), Math.max(10, Math.floor(w * .53)));
     const choices = labels.map((label, index) => {
       const left = fitLine(label, labelWidth);
       const text = `${index === this.index ? "›" : " "} ${left}${" ".repeat(Math.max(0, labelWidth - terminalWidth(left)))}  ${descriptions[index]}`;
-      return index === this.index || index === this.hovered ? " ".repeat(x) + focusRow(oneLine(text), w, p) : card(t.silver(text));
+      return index === this.index || index === this.hovered ? " ".repeat(x) + focusRow(text, w, p) : card(t.silver(text));
     });
     const rows = Array.from({ length: height }, () => "");
-    const menu = [" ".repeat(x) + bandRow(p, w, "Usage"), card(), card(t.muted("  " + tr("Consumi dell’account e ripristino delle quote.", "Account usage and resets."))), card(), card(),
+    const menu = [" ".repeat(x) + bandRow(p, w, tr("Consumi", "Usage")), card(), card(t.muted("  " + tr("Consumi dell’account e ripristino delle quote.", "Account usage and resets."))), card(), card(),
       ...choices, card(), " ".repeat(x) + hintRow(p, w, tr("Invio apri · Esc indietro", "Enter open · Esc back"))];
     menu.forEach((line, index) => { if (y + index < height) rows[y + index] = line; });
     return rows;

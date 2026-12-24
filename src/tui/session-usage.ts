@@ -10,14 +10,13 @@ export class SessionUsageState {
   last?: Usage;
   lastMainUsage?: SessionUsageRecord;
   private lastCacheUsage?: SessionUsageRecord;
-  readonly limits = new Map<string, PlanLimits>();
   missing = 0;
   incomplete = false;
   unsaved = false;
   private readonly seen = new Set<string>();
   private directory = "";
   private sessionId = "";
-  constructor(readonly cost: CostTracker) {}
+  constructor(readonly cost: CostTracker, readonly limits = new Map<string, PlanLimits>()) {}
 
   restore(directory: string, sessionId: string, oldestAssistantAt?: number): void {
     this.context.reset();

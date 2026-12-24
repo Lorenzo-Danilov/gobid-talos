@@ -55,7 +55,7 @@ test("review mouse buttons navigate sections, operations and detail tabs without
 test("review summary action is clickable and short viewports never expose hidden row targets", () => {
   const screen = fixture();
   let rows = screen.render(110, 30);
-  const action = rows.findIndex(row => plainText(row).includes("[ Esamina i problemi ]"));
+  const action = rows.findIndex(row => plainText(row).includes("[ Guarda i problemi ]"));
   assert.ok(action >= 4);
   screen.pointer(5, action + 1, true);
   assert.match(plainText(screen.render(110, 30).join("\n")), /command-3/);

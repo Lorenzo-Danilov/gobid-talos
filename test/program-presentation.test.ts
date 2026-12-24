@@ -16,8 +16,9 @@ test("a program is titled by the tools it calls, not by its first line of code",
   setLanguage("en");
   const code = "const d=tools.$data, out=[];\nout.push(await tools.edit_file({path:'a'}));\nout.push(await tools.bash({command:'ls'}));\nawait tools.$result(\"read_file\",{path:'b'});";
   assert.deepEqual(programToolNames(code), ["edit_file", "bash", "read_file"]);
-  assert.equal(programTitle(code), "Update · Bash · Read");
-  assert.equal(programTitle("const x = 1;\nreturn x;"), "const x = 1;");
+  assert.equal(programTitle(code), "Edits · Commands · Reads");
+  assert.equal(programTitle("const x = 1;\nreturn x;"), "JavaScript · 2 lines");
+  assert.equal(programTitle("await tools.bash({ description: \"Conta i file\", command: \"ls | wc -l\" });"), "Conta i file");
   assert.equal(programCode({ name: "execute", input: { mode: "program", code } }), code);
   assert.equal(programCode({ name: "execute", input: { mode: "call", tool: "bash" } }), undefined);
 });

@@ -208,7 +208,7 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
       ];
     };
     const choice = await selectOption({ ...common, title: "/workflow", filterable: true, searchPlaceholder: tr("Cerca workflow", "Search workflows"),
-      hint: tr("Procedure ripetibili del progetto (deploy, rilascio, setup) · salvate in {dir}", "Repeatable project procedures (deploy, release, setup) · saved in {dir}", { dir: store.directory }),
+      hint: tr("Lavori che ripeti spesso, come un rilascio: Talos li esegue passo per passo", "Jobs you repeat often, like a release: Talos runs them step by step", { dir: store.directory }),
       options: rows(), refreshOptions: rows });
     if (!choice) return null;
     const value = choice.value;
@@ -217,7 +217,7 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
     if (value.kind === "new") {
       const description = await opts.ctl.promptInput(tr("Cosa deve fare il workflow? (comandi, ordine, ambiente)", "What should the workflow do? (commands, order, environment)"), { panelTitle: "/workflow", maxLength: 8000, signal: opts.signal });
       if (!description?.trim()) continue;
-      return tr("Crea un workflow ordinario con lo strumento workflow (action=create) per questa procedura: {text}\nUsa i comandi reali del progetto; se un passo non e' chiaro chiedimelo prima di salvarlo. Non eseguirlo.", "Create an ordinary workflow with the workflow tool (action=create) for this procedure: {text}\nUse the project's real commands; if a step is unclear ask me before saving it. Do not run it.", { text: description.trim() });
+      return tr("Crea un workflow ordinario con lo strumento workflow (action=create) per questa procedura: {text}\nUsa i comandi reali del progetto; se un passo non è chiaro chiedimelo prima di salvarlo. Non eseguirlo.", "Create an ordinary workflow with the workflow tool (action=create) for this procedure: {text}\nUse the project's real commands; if a step is unclear ask me before saving it. Do not run it.", { text: description.trim() });
     }
     const result = await workflowView(value.name);
     if (typeof result === "string") return result;

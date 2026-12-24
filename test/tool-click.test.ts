@@ -14,10 +14,10 @@ import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
 const theme = new Proxy({}, { get: () => (s: string) => s }) as TuiTheme;
-function fixture() {
+function fixture(level: "medium" | "high" = "medium") {
   const review = new ReviewStore(); review.begin("test");
   const input = new BottomInput({ review, promptText: () => "> ", footerLines: () => [], hint: () => "", completion: () => null,
-    onSubmit: async () => { throw new Error("click must not submit"); }, onQuit: () => {} });
+    onSubmit: async () => { throw new Error("click must not submit"); }, onQuit: () => {}, verbosity: () => level });
   const p = input as unknown as { active: boolean; alternateScreen: boolean; buffer: string; cursor: number; paintedRows: readonly string[];
     paintedColumns: number; paintedHeight: number; cols(): number; rows(): number; render(): void;
     paint(rows: readonly string[], width: number, height: number): void; feed(text: string): void; };
@@ -201,32 +201,33 @@ test("read and search activity changes from Exploring to Explored without showin
   try {
     f.send({ type: "tool_call", call: { type: "tool_call", id: "search", name: "grep", input: { pattern: "focus|1004", path: "src/tui" } } });
     assert.match(f.p.paintedRows.map(plainText).join("\n"), /Exploring/);
-    assert.match(f.p.paintedRows.map(plainText).join("\n"), /Search.*focus\|1004 in src\/tui/);
+    assert.match(f.p.paintedRows.map(plainText).join("\n"), /Searches “focus\|1004” in tui/);
     f.send({ type: "tool_result", result: { type: "tool_result", callId: "search", output: "line 12: focus" } });
     f.input.setStatus(null);
-    assert.match(f.p.paintedRows.map(plainText).join("\n"), /Explored/);
+    assert.match(f.p.paintedRows.map(plainText).join("\n"), /Searches/);
     assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /Exploring/);
   } finally { f.input.setStatus(null); f.p.active = false; setLanguage(language); }
 });
 
 
 test("discovery is a centered notice without contracts and fetch summaries omit JSON", () => {
-  const f = fixture();
+  const f = fixture("high");
   try {
     f.send({ type: "tool_call", call: { type: "tool_call", id: "resolve", name: "resolve", input: { capabilities: ["process.run"] } } });
     f.send({ type: "tool_result", result: { type: "tool_result", callId: "resolve", output: '{"contracts":[{"inputSchema":"PRIVATE-SCHEMA"}]}' } });
     f.input.setStatus(null); f.p.render();
-    const notice = f.p.paintedRows.map(plainText).find(line => /letto gli strumenti|read the tools/.test(line));
+    const notice = f.p.paintedRows.map(plainText).find(line => /Prepara gli strumenti|Getting the tools ready/.test(line));
     assert.ok(notice, "discovery notice is shown");
-    assert.match(notice!, /process\.run/);
+    assert.match(notice!, /comandi|commands/);
+    assert.doesNotMatch(notice!, /process\.run/);
     assert.ok(notice!.length - notice!.trimStart().length > 10, "notice is centered");
     assert.doesNotMatch(f.p.paintedRows.map(plainText).join("\n"), /PRIVATE-SCHEMA|▸ dettagli/);
     for (const id of ["google", "bing"]) f.send({ type: "tool_call", call: { type: "tool_call", id, name: "web_fetch", input: { url: `https://${id}.com/search?q=test`, max_chars: 18000 } } });
     for (const id of ["bing", "google"]) f.send({ type: "tool_result", result: { type: "tool_result", callId: id, output: `result-${id}` } });
     f.input.setStatus(null); f.p.render();
     const view = f.p.paintedRows.map(plainText).join("\n");
-    assert.equal((view.match(/Fetch google.com\/search/g) ?? []).length, 1);
-    assert.equal((view.match(/Fetch bing.com\/search/g) ?? []).length, 1);
+    assert.equal((view.match(/(?:Apre la pagina|Opens the page) google.com\/search/g) ?? []).length, 1);
+    assert.equal((view.match(/(?:Apre la pagina|Opens the page) bing.com\/search/g) ?? []).length, 1);
     assert.doesNotMatch(view, /max_chars|PRIVATE-SCHEMA/);
   } finally { f.input.setStatus(null); f.p.active = false; }
 });

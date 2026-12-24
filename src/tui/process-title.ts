@@ -1,6 +1,7 @@
 import { backgroundManager } from "../core/background.js";
 import { redactSecrets } from "../core/secrets.js";
 import type { ToolCallPart } from "../core/types.js";
+import { commandPhrase } from "./command-title.js";
 import { oneLine, plainText } from "./terminal-text.js";
 
 export type ProcessTitleScope = "live" | "replay";
@@ -28,15 +29,15 @@ function shellInput(call: Pick<ToolCallPart, "name" | "input">): Readonly<Record
 
 export function rememberProcess(id: string, call: Pick<ToolCallPart, "name" | "input">, scope: ProcessTitleScope = "live"): void {
   const input = shellInput(call);
-  const source = [input["description"], input["command"]].find(value => typeof value === "string" && value.trim());
-  const title = readable(typeof source === "string" ? source : "");
+  const command = typeof input["command"] === "string" ? input["command"] : "";
+  const title = readable(commandPhrase(command, input["description"]) ?? command);
   if (title) store(known[scope], id, title);
 }
 
 export function processTitle(id: string, scope: ProcessTitleScope = "live"): string | undefined {
   if (scope === "replay") return known.replay.get(id);
   const task = backgroundManager.get(id);
-  return known.live.get(id) ?? (task ? readable(task.description || task.command) : undefined) ?? known.replay.get(id);
+  return known.live.get(id) ?? (task ? readable(commandPhrase(task.command, task.description) ?? task.command) : undefined) ?? known.replay.get(id);
 }
 
 export function processCallTitle(call: Pick<ToolCallPart, "name" | "input"> & { readonly id?: string }, scope: ProcessTitleScope = "live"): string | undefined {

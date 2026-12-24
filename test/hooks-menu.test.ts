@@ -29,7 +29,7 @@ test("/hook is a full panel with a creation wizard and immediate enable/disable 
     setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async (_label: string, options: PanelInputOptions) => { fields.push(options); return answers.shift() ?? null; } } as unknown as InputControl;
   const common = { harness, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal };
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
-  const empty = showHooksMenu(common); assert.equal(frame.length, 31); assert.match(plainText(frame[0]!), /^\s*◆ \/hook\s/);
+  const empty = showHooksMenu(common); assert.equal(frame.length, 31); assert.match(plainText(frame[0]!), /^\s*◆ Azioni automatiche\s+\/hook\s/);
   assert.match(plainText(frame.join("\n")), /Crea hook/); await press("\x03"); await empty;
   const creating = showHooksMenu({ ...common, args: "create" }); await new Promise(resolve => setImmediate(resolve));
   assert.match(plainText(frame.join("\n")), /Progetto/); await press("\r");

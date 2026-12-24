@@ -15,12 +15,12 @@ export async function pickEffort(fullModel: string, harness: Harness, ctl: Input
   const levels = modelEfforts(fullModel, metadata);
   const descriptions = effortDescriptions();
   const selected = await select<ModelEffort>({
-    title: `${metadata?.name ?? fullModel.split("/").pop()} · effort`,
+    title: `${tr("Quanto deve ragionare", "How much to think")} · ${metadata?.name ?? fullModel.split("/").pop()}`,
     commandList: true, wide: true, fullHeight: true, striped: true, coloredRows: true,
-    filterable: true, searchPlaceholder: tr("Cerca un livello di effort", "Search effort levels"),
-    hint: levels.length > 1 ? tr("Un livello maggiore può richiedere più tempo e token. Esc annulla la scelta del modello.", "A higher level may take more time and tokens. Esc cancels model selection.")
-      : metadata?.reasoning === false ? tr("Questo modello non supporta reasoning.", "This model does not support reasoning.")
-      : tr("Nessun controllo effort verificato per questo modello e provider: usa il predefinito.", "No verified effort control for this model and provider: use the default."),
+    filterable: true, searchPlaceholder: tr("Cerca un livello", "Search levels"),
+    hint: levels.length > 1 ? tr("Più il modello ragiona, più tempo e token usa", "The more the model thinks, the more time and tokens it uses")
+      : metadata?.reasoning === false ? tr("Questo modello risponde senza ragionamento", "This model answers without reasoning")
+      : tr("Per questo modello non si può regolare quanto ragiona", "You cannot adjust how much this model thinks"),
     options: levels.map(level => ({ key: level, label: level || tr("predefinito", "default"), detail: descriptions[level], value: level })),
     currentKey: levels.includes(harness.config.effort) ? harness.config.effort : "",
     ctl, theme, terminalColumns,

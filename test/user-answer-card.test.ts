@@ -29,7 +29,7 @@ test("a long answer wraps inside the width and ends with a button that opens the
     assert.ok(rows.length >= 3);
     for (const row of rows) assert.ok(terminalWidth(row) <= 59);
     const text = rows.map(plainText);
-    assert.ok(text[0]!.startsWith(" │ risposta utente: poter"));
+    assert.ok(text[0]!.startsWith(" │ Hai risposto: poter"));
     assert.ok(text.join(" ").replace(/\s+│\s+/g, " ").includes("ricevere"));
     assert.ok(text.at(-1)!.startsWith(" └ "));
     assert.match(text.at(-1)!, /Leggi (tutta )?la risposta/);
@@ -38,7 +38,7 @@ test("a long answer wraps inside the width and ends with a button that opens the
     const entry = detailEntry(href)!;
     assert.equal(entry.subtitle, "Cosa vuoi poter fare da fuori?");
     const modal = new DetailModalScreen(entry).render(80, 20).map(plainText).join("\n");
-    assert.ok(modal.includes("Risposta utente"));
+    assert.ok(modal.includes("La tua risposta"));
     assert.ok(modal.replace(/\s+/g, " ").includes("ricevere notifiche e rispondere"));
   } finally { setLanguage(original); }
 });

@@ -97,7 +97,7 @@ export const WORKSPACE_TRANSLATIONS: readonly (readonly [string, string, string]
   ["a reviewer checks the next actions for you", "un revisor comprueba las próximas acciones por ti", "ein Prüfer kontrolliert die nächsten Aktionen für dich"],
   ["Bypass permissions — no review", "Omitir permisos — sin revisión", "Berechtigungen umgehen — ohne Prüfung"],
   ["never asks again: use it only in projects you trust", "no vuelve a preguntar: úsalo solo en proyectos de confianza", "fragt nicht mehr nach: nur in vertrauenswürdigen Projekten verwenden"],
-  ["Exploration stopped", "Exploración detenida", "Erkundung gestoppt"],
+  ["Not found or not readable", "No encontrado o no legible", "Nicht gefunden oder nicht lesbar"],
   ["Commands disabled", "Comandos desactivados", "Befehle deaktiviert"],
   ["Search skills", "Buscar skills", "Skills suchen"],
   ["Chat name: {name}", "Nombre del chat: {name}", "Chatname: {name}"],

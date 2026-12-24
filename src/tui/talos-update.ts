@@ -37,7 +37,7 @@ export function sourceFor(method: InstallMethod): UpdateSource {
 export function updateNotice(update: TalosUpdate, method: InstallMethod = "git", policy: UpdatePolicy = "notify"): UpdateReminder {
   const message = tr("Talos {current} → {version}", "Talos {current} → {version}", { version: update.version, current: update.currentVersion });
   if (policy === "auto") return { tone: "info", title: tr("Aggiornamento pronto", "Update ready"), message,
-    hint: tr("Verra' installato automaticamente quando chiudi Talos", "It will be installed automatically when you quit Talos") };
+    hint: tr("Verrà installato automaticamente quando chiudi Talos", "It will be installed automatically when you quit Talos") };
   const title = tr("Aggiornamento disponibile", "Update available");
   if (method === "unknown") return { tone: "info", title, message,
     hint: tr("Aggiorna con il gestore usato per installarlo o scarica la release: {url}", "Update with the package manager you used or download the release: {url}", { url: TALOS_RELEASES_URL }) };
@@ -126,7 +126,7 @@ export async function offerStartupUpdate(args: CliArgs, env: NodeJS.ProcessEnv, 
 function failureMessage(reason: UpdateFailure): string {
   switch (reason) {
     case "verification": return tr(
-      "Release non disponibile o verifica della firma fallita. Nessun file installato. Riprova piu' tardi.",
+      "Release non disponibile o verifica della firma fallita. Nessun file installato. Riprova più tardi.",
       "Release unavailable or signature verification failed. No files installed. Try again later.");
     case "modified": return tr(
       "Il repository di Talos contiene modifiche locali. Salvale prima di aggiornare.",
@@ -263,9 +263,9 @@ export async function runTalosUpdateCommand(env: NodeJS.ProcessEnv, write: (text
     () => (deps.check ?? checkForTalosUpdate)({ currentVersion, env, cwd: process.cwd(),
       source: deps.source ?? sourceFor(method), timeoutMs: COMMAND_CHECK_TIMEOUT_MS }),
     found => found ? tr("Trovata la versione {version}", "Found version {version}", { version: found.version })
-      : tr("Nessuna versione piu' recente", "No newer version"));
+      : tr("Nessuna versione più recente", "No newer version"));
   if (!update) {
-    steps.outro(tr("Talos {version} e' gia' aggiornato.", "Talos {version} is already up to date.", { version: currentVersion }), "success");
+    steps.outro(tr("Talos {version} è già aggiornato.", "Talos {version} is already up to date.", { version: currentVersion }), "success");
     return 0;
   }
   steps.info(tr("Versione", "Version"), `${currentVersion} → ${update.version}`);

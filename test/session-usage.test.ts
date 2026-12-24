@@ -162,7 +162,7 @@ test("footer: dati ignoti, contesto oltre limite e reset scaduto", () => {
   assert.match(text, /reset atteso/);
   assert.match(text, /120%/);
   assert.doesNotMatch(text, /#{8}/);
-  assert.doesNotMatch(text, /API nuovo/);
+  assert.doesNotMatch(text, /Token nuovi/);
 });
 
 test("footer: sessione 5h e settimana con reset distinti anche per ChatGPT", () => {

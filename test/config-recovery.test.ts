@@ -55,8 +55,8 @@ test("recovery: file scomparso durante scelta termina senza ricrearlo", async (t
 });
 
 test("recovery: selettore espone entrambe le scelte e avverte sul login", () => {
-  assert.deepEqual(recoveryOptions.map(o => o.value), ["reset", "manual"]);
-  assert.match(recoveryOptions[0]!.detail, /backup.*accedere/);
+  assert.deepEqual(recoveryOptions().map(o => o.value), ["reset", "manual"]);
+  assert.match(recoveryOptions()[0]!.detail, /copia.*accedere/);
 });
 
 for (const raw of ["", "null", "[]", "42"]) {

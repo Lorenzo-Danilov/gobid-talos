@@ -43,19 +43,19 @@ test("low verbosity folds a run of tools into one summary row that a click opens
     for (const id of ["a", "b", "c"]) f.call(id, "bash", { command: `echo RUN-${id}` });
     f.call("r", "read_file", { path: "src/x.ts" });
     let view = f.view();
-    assert.match(view, /▸ 3 (comandi|commands), 1 (lettura|read)/);
+    assert.match(view, /▸ (Legge|Reads) x\.ts · (altre 3|3 more)/);
     assert.doesNotMatch(view, /RUN-a|RUN-b/);
-    f.click(/▸ 3 (comandi|commands)/);
+    f.click(/▸ (Legge|Reads) x\.ts/);
     view = f.view();
-    assert.match(view, /▾ 3 (comandi|commands), 1 (lettura|read)/);
+    assert.match(view, /▾ (Legge|Reads) x\.ts · (altre 3|3 more)/);
     assert.match(view, /RUN-a/);
     assert.match(view, /RUN-c/);
-    f.click(/▾ 3 (comandi|commands)/);
+    f.click(/▾ (Legge|Reads) x\.ts/);
     assert.doesNotMatch(f.view(), /RUN-a/);
     level.value = "medium";
     view = f.view();
     assert.match(view, /RUN-a/);
-    assert.doesNotMatch(view, /▸ 3 (comandi|commands)/);
+    assert.doesNotMatch(view, /▸ (Legge|Reads) x\.ts/);
     assert.match(view, /4 (operazioni|operations)/);
     assert.doesNotMatch(view, /RUN-a[\s\S]*▸ (?:dettagli|altre \d+ righe)[\s\S]*RUN-b/);
     level.value = "high";
@@ -87,7 +87,7 @@ test("the summary counts finished work by kind, reports failures and running too
     { tool: "bash", input: {}, state: "ok" }, { tool: "execute", input: { mode: "call", tool: "edit_file" }, state: "ok" },
     { tool: "grep", input: {}, state: "error" }, { tool: "bash", input: {}, state: "running" }, { tool: "memory_save", input: {}, state: "ok" },
   ]);
-  assert.match(summary.label, /^1 (comando|command), 1 (modifica|edit), 1 (ricerca|search), 1 (strumento|tool)$/);
+  assert.match(summary.label, /^1 (comando|command), 1 (modifica|edit), 1 (ricerca|search), 1 (operazione|operation)$/);
   assert.equal(summary.failed, 1);
   assert.equal(summary.active, true);
   assert.equal(parseVerbosity("MEDIA"), "medium");

@@ -1,4 +1,3 @@
-import {preparationCard} from "./preparation-card.js";
 import type { AgentSession, AgentSessions } from "./agent-sessions.js";
 import { tr } from "./i18n.js";
 import type { QueueStyle } from "./queue-screen.js";
@@ -8,7 +7,6 @@ import { fitLine, oneLine, terminalWidth } from "./terminal-text.js";
 import { SessionTranscriptLayout } from "./session-transcript-layout.js";
 import { agentLabel } from "./agent-label.js";
 import { bandRow, hintRow } from "./panel-kit.js";
-import { PromptViewport } from "./prompt-viewport.js";
 
 export function sessionDuration(ms: number): string {
   const seconds = Math.floor(Math.max(0, ms) / 1000);
@@ -22,12 +20,9 @@ function metrics(session: AgentSession): string {
   return `${sessionDuration(session.elapsedMs)} · ${session.usageMissing ? "≥" : ""}${session.usageKnown ? tokenCount(total) : "—"} tokens`;
 }
 
-const PROMPT_SEARCH_ROWS = 4000;
-
 export class AgentSessionsScreen implements TerminalScreen {
   private selected = "main";
   private shown = "main";
-  private readonly promptViewport = new PromptViewport();
   private get active(): string { return this.shown; }
   private set active(id: string) { this.shown = id; this.store.view(id); }
   private offset = 0;
@@ -56,22 +51,6 @@ export class AgentSessionsScreen implements TerminalScreen {
   }
 
   get session(): AgentSession { return this.store.get(this.activeId)!; }
-
-  conversation(width: number, height: number): readonly string[] {
-    const session = this.session;
-    const original = this.store.conversations.layout(session.id, width)
-      ?? this.transcript.lines(session.id, [session.goal, ...session.transcript], Math.max(2, width - 2));
-    const preparing=preparationCard(session.generation,width);
-    const lines={length:original.length+preparing.length,slice:(start:number,end:number)=>[
-      ...original.slice(start,Math.min(end,original.length)),...preparing.slice(Math.max(0,start-original.length),Math.max(0,end-original.length))]};
-    this.pageSize = Math.max(1, height);
-    this.maxOffset = Math.max(0, lines.length - this.pageSize);
-    this.offset = this.follow ? this.maxOffset : Math.min(this.offset, this.maxOffset);
-    if (!session.chat || this.offset !== this.maxOffset) return lines.slice(this.offset, this.offset + this.pageSize);
-    const start = Math.max(0, lines.length - PROMPT_SEARCH_ROWS);
-    const entries = lines.slice(start, lines.length).map((text, index) => ({ id: start + index, text }));
-    return this.promptViewport.view(entries, this.pageSize, 0).entries.map(entry => entry?.text ?? "");
-  }
 
   get selectedId(): string { this.sync(); return this.selected; }
   get activeId(): string { this.sync(); return this.active; }

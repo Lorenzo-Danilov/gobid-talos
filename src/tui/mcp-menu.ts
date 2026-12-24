@@ -83,9 +83,9 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
       searchPlaceholder: tr("Cerca un server MCP", "Search MCP servers"),
       hint: opts.managedServers?.().length ? tr("Server configurati · accesso e connessione dal dettaglio", "Configured servers · sign-in and connection in server details")
         : mcpServers(opts.tools).length ? tr("Strumenti registrati nella sessione", "Tools registered in this session")
-        : tr("Nessun server collegato · importa una configurazione per iniziare", "No connected servers · import a configuration to get started"),
+        : tr("I server MCP danno a Talos nuovi strumenti. Non ne hai ancora collegati", "MCP servers give Talos new tools. You have not connected any yet"),
       options: [
-        ...(opts.onAdd ? [{ label: tr("[ Aggiungi server MCP ]", "[ Add MCP server ]"), detail: "HTTP · OAuth · stdio · SSH", value: "\0add", alwaysVisible: true }] : []),
+        ...(opts.onAdd ? [{ label: tr("[ Aggiungi server MCP ]", "[ Add MCP server ]"), detail: tr("Collega un servizio web o un programma del computer", "Connect a web service or a program on this computer"), value: "\0add", alwaysVisible: true }] : []),
         ...(opts.onImport ? [{ key: "import", label: tr("[ Importa server MCP ]", "[ Import MCP servers ]"),
           detail: "Codex · Claude Code · Cursor · VS Code · Gemini · file", value: "\0import", alwaysVisible: true, tone: "action" as const }] : []),
         ...(opts.managedServers?.() ?? []).map(managedServerOption),

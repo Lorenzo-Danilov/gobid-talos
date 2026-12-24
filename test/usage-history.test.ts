@@ -72,12 +72,12 @@ test("usage opens a compact choice first and Escape returns from analytics to th
   const screen = new UsageEntryScreen({ state, model: "test", name: "chat", theme, env: {}, refresh() {}, providers: [{ id: "ollama" }] });
   const frame = screen.render(80, 30);
   assert.equal(frame.length, 30);
-  assert.match(plainText(frame.join("\n")), /Visualizza analitiche/);
+  assert.match(plainText(frame.join("\n")), /Vedi i consumi/);
   assert.doesNotMatch(plainText(frame.join("\n")), /Token registrati/);
   screen.key("", { name: "return" });
   assert.match(plainText(screen.render(80, 48).join("\n")), /Token registrati/);
   screen.key("", { name: "escape" });
-  assert.match(plainText(screen.render(80, 30).join("\n")), /Visualizza analitiche/);
+  assert.match(plainText(screen.render(80, 30).join("\n")), /Vedi i consumi/);
   screen.key("2", {});
   assert.match(plainText(screen.render(80, 30).join("\n")), /ollama/);
   screen.key("", { name: "escape" });

@@ -5,6 +5,7 @@ import { oneLine } from "./terminal-text.js";
 import { AgentSessions } from "./agent-sessions.js";
 import { agentLabel } from "./agent-label.js";
 import { tr } from "./i18n.js";
+import { toolLabel } from "./tool-presentation.js";
 import { runtimeError } from "./runtime-error.js";
 
 export type ReviewState = "running" | "ok" | "error" | "stopped" | "info";
@@ -32,20 +33,8 @@ export interface ReviewEntry {
   readonly parent?: string;
 }
 
-const LABELS: Readonly<Record<string, string>> = {
-  read_file: "Lettura", list_dir: "Cartella", grep: "Ricerca", glob: "Ricerca file",
-  write_file: "Scrittura", edit_file: "Modifica", bash: "Comando", bash_bg: "Comando in background",
-  run_program: "Programma", tool_search: "Ricerca strumenti", tool_invoke: "Strumento",
-  ask_user: "Domanda", gobidgroup_plan: "Lista attività", gobidgroup_mark: "Stato attività",
-  gobidgroup_note: "Nota", gobidgroup_addtasks: "Nuove attività", kingdoms_warm: "Collaboratori",
-  gobidgroup_addrooms: "Nuove attività", gobidgroup_status: "Lista attività",
-  kingdom_send: "Messaggio al team", kingdom_inbox: "Messaggi del team", kingdom_wait: "Attesa collaboratori",
-};
-
 export function reviewTitle(name: string): string {
-  if (name === "process_stop") return tr("Interrompi shell", "Stop shell");
-  if (name === "process_monitor") return tr("Monitor shell", "Shell monitor");
-  return name === "bash_output" ? tr("Processo in background", "Background process") : LABELS[name] ?? name;
+  return name === "bash" ? tr("Comando", "Command") : toolLabel(name);
 }
 function textSize(value: unknown, seen = new Set<object>()): number {
   if (typeof value === "string") return value.length;
@@ -108,7 +97,7 @@ export class ReviewStore {
       if (entry.state === "running" && entry.actor === "Talos") this.put({ ...entry, state: "stopped", endedAt: Date.now() });
     }
     this._running = false;
-    this._label = interrupted ? "Interrotto" : "In attesa del prossimo messaggio";
+    this._label = interrupted ? tr("Interrotto", "Stopped") : tr("In attesa del prossimo messaggio", "Waiting for the next message");
     this._revision += 1;
   }
 
@@ -155,9 +144,9 @@ export class ReviewStore {
     this.sessions.record(event, at, actor);
     switch (event.type) {
       case "status": this._label = oneLine(event.label); this._revision += 1; break;
-      case "turn_start": this._label = "Elaborazione"; this._revision += 1; break;
+      case "turn_start": this._label = tr("Elaborazione", "Working"); this._revision += 1; break;
       case "text":
-        if (this._label !== "Risposta in corso") { this._label = "Risposta in corso"; this._revision += 1; }
+        { const label = tr("Scrive la risposta", "Writing the answer"); if (this._label !== label) { this._label = label; this._revision += 1; } }
         break;
       case "tool_call": {
         const call = event.call;
@@ -170,7 +159,7 @@ export class ReviewStore {
         break;
       }
       case "tool_result": {
-        if (actor === "Talos") this._label = "Elaborazione";
+        if (actor === "Talos") this._label = tr("Elaborazione", "Working");
         const id = this.callIndex.get(`${actor}:${event.result.callId}`) ?? this.callId(event.result.callId, actor);
         const entry = this.items.get(id);
         const input = entry?.input;
@@ -187,9 +176,9 @@ export class ReviewStore {
         break;
       }
       case "error": this.notice(tr("Errore", "Error"), runtimeError(event.message), "error", at, actor); break;
-      case "compacted": this.notice("Contesto riassunto", `Stima locale: ${event.tokensBefore} → ${event.tokensAfter} token.\n${event.anchors?.join("\n") ?? ""}`, "info", at); break;
-      case "user_message": this.notice("Messaggio preso in carico", event.text, "info", event.at); break;
-      case "workspace_message": this.notice(`Sessione ${event.message.fromLabel}`, event.message.text, "info", at); break;
+      case "compacted": this.notice(tr("Contesto riassunto", "Context summarized"), `Stima locale: ${event.tokensBefore} → ${event.tokensAfter} token.\n${event.anchors?.join("\n") ?? ""}`, "info", at); break;
+      case "user_message": this.notice(tr("Messaggio ricevuto", "Message received"), event.text, "info", event.at); break;
+      case "workspace_message": this.notice(tr("Sessione {p0}", "Session {p0}", { p0: event.message.fromLabel }), event.message.text, "info", at); break;
       case "kingdom": this.recordKingdom(event, at); break;
     }
   }
@@ -205,8 +194,8 @@ export class ReviewStore {
     if (event.type === "text") {
       const text = (this.actorText.get(actor) ?? "") + event.delta;
       this.actorText.set(actor, text);
-      this.put({ id: `stream:${this.run}:${actor}`, kind: "notice", actor, title: "Risposta in corso",
-        target: "Scrive un aggiornamento", output: text, state: "info", startedAt: Date.now() });
+      this.put({ id: `stream:${this.run}:${actor}`, kind: "notice", actor, title: tr("Scrive la risposta", "Writing the answer"),
+        target: tr("Scrive un aggiornamento", "Writing an update"), output: text, state: "info", startedAt: Date.now() });
       return;
     }
     if (event.type === "tool_call" || event.type === "done" || event.type === "error") {
@@ -243,8 +232,8 @@ export class ReviewStore {
         input: e.command ? { command: e.command } : prev?.input ?? { argomenti: e.args ?? "" },
         output: e.output ?? prev?.output });
     } else if (e.phase === "file") {
-      this.put({ id: `file:${++this.sequence}`, kind: "file", title: "Modifica segnalata", target: e.path,
-        actor: e.slug, state: "info", startedAt: at, output: "Modifica segnalata dal collaboratore; i frammenti ricevuti possono essere parziali.",
+      this.put({ id: `file:${++this.sequence}`, kind: "file", title: tr("Modifica segnalata", "Reported change"), target: e.path,
+        actor: e.slug, state: "info", startedAt: at, output: tr("Modifica riferita dal collaboratore: potrebbe non essere completa.", "Change reported by the agent: it may not be complete."),
         change: e.edit ? { before: e.edit.oldString, after: e.edit.newString ?? e.edit.content ?? "", scope: "reported" } : undefined });
     } else if (e.phase === "vassal") {
       const id = this.actorId(e.slug);

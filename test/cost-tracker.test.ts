@@ -90,7 +90,7 @@ test("status-line: segmento cost mostra il totale quando c'e' pricing", () => {
     model: "cheap", cwd: "/a/b", regno: null, cost: t.snapshot("cheap"), width: 200,
   }, plain, { order: ["model", "cost", "usage"] });
   assert.match(line, /\$ 18\.00/);
-  assert.match(line, /API nuovo 1\.000\.000/);
+  assert.match(line, /Token nuovi 1\.000\.000/);
   assert.match(line, /out 1\.000\.000/);
 });
 
@@ -100,7 +100,7 @@ test("status-line: non conta la cache una seconda volta come input nuovo", () =>
   const line = buildStatusLine({
     model: "cheap", cwd: "/a/b", regno: null, cost: t.snapshot("cheap"), width: 200,
   }, plain, { order: ["usage"] });
-  assert.match(line, /API nuovo 2/);
+  assert.match(line, /Token nuovi 2/);
   assert.match(line, /cache 11\.113/);
   assert.match(line, /out 122/);
   assert.doesNotMatch(line, /nuovo 11\.115/);

@@ -47,7 +47,7 @@ test("rows above the latest request lose their bold, the text stays the same", a
 });
 
 test("agent command cards use the same state glyphs: ◇ running or in background, ● done, × failed or stopped", () => {
-  const row = (state: "running" | "background" | "ok" | "error" | "stopped") => commandHeader("make deploy", state, theme, 80);
+  const row = (state: "running" | "background" | "ok" | "error" | "stopped") => commandHeader("Bash  make deploy", state, theme, 80);
   assert.ok(row("running").includes(glyph.running)); assert.ok(row("background").includes(glyph.running));
   assert.ok(row("ok").includes(glyph.success));
   assert.ok(row("error").includes(glyph.failure)); assert.ok(row("stopped").includes(glyph.failure));
@@ -59,7 +59,7 @@ test("a command moved to background is one row: command and receipt side by side
   const receipt = 'comando in background [shell12]: sleep 30\nContinua a girare. Limite background: 1800s. Quando termina, leggi l\'output con bash_output id="shell12"; interrompilo con process_stop id="shell12".';
   const note = backgroundNote(receipt, false)!;
   assert.match(note, /limit/); assert.doesNotMatch(note, /shell12|\n/);
-  const row = plainText(commandHeader("sleep 30", "background", theme, 120, note));
+  const row = plainText(commandHeader("Bash  sleep 30", "background", theme, 120, note));
   assert.match(row, /limit.*sleep 30/);
   assert.equal(backgroundNote("done", false), undefined); assert.equal(backgroundNote(receipt, true), undefined);
 });

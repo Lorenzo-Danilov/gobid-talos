@@ -76,7 +76,7 @@ describe("runDoctor", () => {
       }, { registry: fakeRegistry([anthropicLike]) });
       const model = report.checks.find((c) => c.id === "model");
       expect(model?.status).toBe("warn");
-      expect(model?.detail).toContain("fallback");
+      expect(model?.detail).toContain("non è disponibile con i tuoi account");
       expect(report.status).toBe("warn");
       expect(doctorExitCode(report)).toBe(0);
     } finally {
@@ -106,9 +106,9 @@ describe("runDoctor", () => {
     try {
       const report = runDoctor({ cwd, env: bareEnv(home) }, { registry: fakeRegistry([]) });
       const text = renderDoctorReport(report);
-      expect(text).toContain("talos doctor");
-      expect(text).toContain("[FAIL]");
-      expect(text).toContain("problemi bloccanti");
+      expect(text).toContain("Controllo di Talos");
+      expect(text).toContain("× accessi");
+      expect(text).toContain("non può lavorare");
     } finally {
       rmSync(home, { recursive: true, force: true });
       rmSync(cwd, { recursive: true, force: true });

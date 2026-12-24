@@ -122,7 +122,7 @@ test("deleted sessions cannot be recreated by late lifecycle, usage or provider 
   store.record({ type: "usage", persisted: true, record: { id: "late", sessionId: "one", actor: "one",
     providerId: "fake", model: "fake/model", at: Date.now(), usage: { inputTokens: 100, outputTokens: 2 } } });
   assert.equal(store.get("one"), undefined);
-  assert.equal(store.conversations.layout("one", 80), undefined);
+  assert.equal(store.conversations.count("one"), 0);
   assert.equal(store.get("main")?.inputTokens, 0);
   assert.equal(store.delete("main"), false);
 });

@@ -3,7 +3,7 @@ import { relative, resolve } from "node:path";
 import { insideStrict } from "../core/path-inside.js";
 
 
-const MENTION = /(?<![\p{L}\p{N}_@`])@((?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?[^\s#@`'"<>|;]+)(?:#L?(\d+)(?:-L?(\d+))?)?/gu;
+const MENTION = /(?<![\p{L}\p{N}_@`])@(?:"([^"\n]+)"|((?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?[^\s#@`'"<>|;]+))(?:#L?(\d+)(?:-L?(\d+))?)?/gu;
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_TOTAL_CHARS = 400_000;
@@ -18,10 +18,10 @@ export interface FileMention {
 export function parseFileMentions(text: string): readonly FileMention[] {
   const out: FileMention[] = [];
   for (const match of text.matchAll(MENTION)) {
-    const path = match[1]!.replace(/[.,:;!?)\]]+$/, "");
+    const path = match[1] ?? match[2]!.replace(/[.,:;!?)\]]+$/, "");
     if (!path) continue;
-    const start = match[2] ? Number(match[2]) : undefined;
-    const end = match[3] ? Number(match[3]) : start;
+    const start = match[3] ? Number(match[3]) : undefined;
+    const end = match[4] ? Number(match[4]) : start;
     out.push({ raw: match[0], path, ...(start ? { start, end: Math.max(start, end ?? start) } : {}) });
   }
   return out;

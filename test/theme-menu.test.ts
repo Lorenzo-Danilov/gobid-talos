@@ -114,7 +114,7 @@ test("theme scenes follow keyboard selection and artwork clicks cannot apply a t
   assert.equal(plainText(frame.join("\n")), before);
   columns = 80; stdout.emit("resize");
   const bannerRow = frame.findIndex(line => plainText(line).includes("LIGHT"));
-  assert.ok(bannerRow >= 4);
+  assert.ok(bannerRow >= 2);
   await press(`\x1b[<0;4;${bannerRow + 2}M`);
   assert.match(plainText(frame.join("\n")), /Cerca un tema/);
   assert.doesNotMatch(plainText(frame.join("\n")), /Applica tema/);

@@ -22,7 +22,7 @@ export function userAnswerText(call: Pick<ToolCallPart, "name"> | undefined, res
 export function userAnswerHref(callId: string, question: unknown, answer: string): string {
   const subtitle = oneLine(printableText(question).trim());
   return keyedDetail("user-answer:" + callId, () => ({
-    title: tr("Risposta utente", "User answer"),
+    title: tr("La tua risposta", "Your answer"),
     ...(subtitle ? { subtitle } : {}),
     body: plainDetailBody(answer),
   }));
@@ -31,7 +31,7 @@ export function userAnswerHref(callId: string, question: unknown, answer: string
 export function userAnswerRows(answer: string, href: string, columns: number, theme: UserAnswerTheme, indent = ""): readonly string[] {
   const width = Math.max(4, columns - 1);
   const bodyWidth = Math.max(1, width - indent.length - 3);
-  const rows = (tr("risposta utente: ", "user answer: ") + answer).split("\n")
+  const rows = (tr("Hai risposto: ", "You answered: ") + answer).split("\n")
     .flatMap(line => line.trim() ? wrapText(line.trimEnd(), bodyWidth, true) : []);
   const shown = rows.slice(0, PREVIEW_ROWS);
   const hidden = rows.length - shown.length;
@@ -41,4 +41,10 @@ export function userAnswerRows(answer: string, href: string, columns: number, th
   const face = theme.button ? theme.button(label) : "[ " + label + " ]";
   const body = [...shown.map(row => theme.dim(row)), ...(rows.length > 1 ? [detailButton(href, face)] : [])];
   return body.map((row, index) => fitLine(theme.dark(indent + (index === body.length - 1 ? " └ " : " │ ")) + row, width));
+}
+
+export function userQuestionRows(question: unknown, columns: number, theme: Pick<TuiTheme, "accent" | "silver">): readonly string[] {
+  const width = Math.max(8, columns - 4);
+  const rows = wrapText(oneLine(printableText(question).trim()) || tr("Domanda", "Question"), width, true).slice(0, PREVIEW_ROWS);
+  return rows.map((row, index) => " " + theme.accent(index ? "  " : "? ") + theme.silver(row));
 }

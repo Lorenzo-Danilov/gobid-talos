@@ -26,16 +26,19 @@ export function unavailableModel(text: string): string | undefined {
 
 export function runtimeFailure(message: string): RuntimeFailure {
   const text = plainText(message).replace(/^\s*(?:[×✗!]\s*)?(?:Error|Errore):\s*/i, "").trim();
-  const hint = tr("Le operazioni gia' eseguite restano conservate.", "Operations already completed are preserved.");
+  const hint = tr("Le operazioni già eseguite restano conservate.", "Operations already completed are preserved.");
   if (/EOF prematuro|premature EOF|connection (?:closed|reset)|ECONNRESET|socket hang up/i.test(text))
     return { title: tr("Risposta interrotta", "Response interrupted"),
-      detail: tr("La connessione al provider si e' chiusa prima della fine della risposta.", "The provider connection closed before the response finished."), hint, resumable: true };
+      detail: tr("La connessione al provider si è chiusa prima della fine della risposta.", "The provider connection closed before the response finished."), hint, resumable: true };
+  if (/fetch failed|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|network error/i.test(text)) return {
+    title: tr("Connessione non riuscita", "Could not connect"),
+    detail: tr("Talos non riesce a raggiungere il provider. Controlla la rete e riprova.", "Talos cannot reach the provider. Check your network and try again."), hint, resumable: true };
   if (/primo token|first token/i.test(text)) return {
     title: tr("Il provider non ha risposto in tempo", "The provider did not respond in time"),
     detail: tr("Nessun output ricevuto entro il limite di attesa.", "No output received within the waiting limit."), hint, resumable: true };
   if (/streaming.*inattivita|stream.*idle|streaming senza dati/i.test(text)) return {
     title: tr("Connessione senza nuovi dati", "Connection stopped sending data"),
-    detail: tr("Il provider ha smesso di inviare dati; il turno e' stato fermato.", "The provider stopped sending data; the turn was stopped."), hint, resumable: true };
+    detail: tr("Il provider ha smesso di inviare dati; il turno è stato fermato.", "The provider stopped sending data; the turn was stopped."), hint, resumable: true };
   if (/limite raggiunto|insufficient[_ ]quota|credit balance is too low|quota.*(?:esaurit|exceed|exhaust)/i.test(text)) return {
     title: tr("Limite di utilizzo raggiunto", "Usage limit reached"),
     detail: tr("Il provider ha esaurito la quota o il credito disponibile.", "The provider has reached its usage or credit limit."),
@@ -49,17 +52,22 @@ export function runtimeFailure(message: string): RuntimeFailure {
   if (model !== undefined) return {
     title: provider ? tr("Modello non disponibile con il tuo account {provider}", "Model not available with your {provider} account", { provider })
       : tr("Modello non disponibile con questo account", "Model not available with this account"),
-    detail: model ? tr("Il modello {model} non e' incluso nel tuo accesso. Scegli un altro modello con /model.", "The model {model} is not included in your sign-in. Choose another model with /model.", { model })
-      : tr("Il modello scelto non e' incluso nel tuo accesso. Scegli un altro modello con /model.", "The selected model is not included in your sign-in. Choose another model with /model."),
+    detail: model ? tr("Il modello {model} non è incluso nel tuo accesso. Scegli un altro modello con /model.", "The model {model} is not included in your sign-in. Choose another model with /model.", { model })
+      : tr("Il modello scelto non è incluso nel tuo accesso. Scegli un altro modello con /model.", "The selected model is not included in your sign-in. Choose another model with /model."),
     hint: tr("Oppure accedi con un altro account o provider da /login. La conversazione resta conservata.", "Or sign in with another account or provider from /login. Your conversation is preserved."), resumable: false };
   if (/authentication_error|invalid_api_key|invalid_grant|\b401\b|unauthorized|unauthenticated|(?:token|accesso).*(?:scadut|non valid)/i.test(text)) return {
     title: provider ? tr("Accedi a {provider} per continuare", "Sign in to {provider} to continue", { provider })
       : tr("Accesso al provider da rinnovare", "Provider sign-in needs renewal"),
-    detail: provider ? tr("L'accesso a {provider} e' scaduto o non e' valido. Scrivi /login e scegli {provider}.", "Your {provider} sign-in expired or is invalid. Type /login and choose {provider}.", { provider })
+    detail: provider ? tr("L'accesso a {provider} è scaduto o non è valido. Scrivi /login e scegli {provider}.", "Your {provider} sign-in expired or is invalid. Type /login and choose {provider}.", { provider })
       : tr("Usa /login per accedere o rileggere le credenziali aggiornate.", "Use /login to sign in or reload updated credentials."),
     hint: tr("La conversazione resta conservata; dopo l'accesso puoi continuare da qui.", "Your conversation is preserved; after signing in you can continue from here."), resumable: false };
   return { title: tr("Operazione non riuscita", "Operation failed"),
     detail: oneLine(redactSecrets(runtimeError(text))).slice(0, 2000), resumable: false };
+}
+
+export function failureTrace(message: string): string {
+  const { title } = runtimeFailure(message);
+  return title === tr("Operazione non riuscita", "Operation failed") ? tr("Risposta interrotta", "Response interrupted") : title;
 }
 
 export function runtimeFailureCard(message: string, columns: number, options: {

@@ -513,9 +513,9 @@ export class ExtensionHost {
     return this.api();
   }
 
-  async runFlag(name: string, value: string | undefined): Promise<{ ok: boolean; reason?: string }> {
+  async runFlag(name: string, value: string | undefined): Promise<{ ok: boolean; reason?: string; unknown?: boolean }> {
     const flag = this.flags.get(name);
-    if (!flag) return { ok: false, reason: `flag sconosciuto: ${name}` };
+    if (!flag) return { ok: false, unknown: true, reason: `flag sconosciuto: ${name}` };
     if (flag.hasValue && value === undefined) {
       return { ok: false, reason: `${name} richiede un valore nella forma ${name}=valore` };
     }

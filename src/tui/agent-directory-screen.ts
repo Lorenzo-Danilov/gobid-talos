@@ -27,7 +27,7 @@ export class AgentDirectoryScreen implements TerminalScreen {
     this.page = Math.max(1, height - 8);
     const start = Math.max(0, Math.min(index - Math.floor(this.page / 2), sessions.length - this.page));
     const selected = sessions[index];
-    const heading = tr("Sub agent della chat", "Chat subagents");
+    const heading = tr("Collaboratori della chat", "Chat helpers");
     const frame = [p ? " " + bandRow(p, width, heading) : line(t.heading(heading)), divider,
       line(t.muted(tr("Scegli una chat: puoi leggere e inviare messaggi all'agente.", "Choose a chat to read and message its agent."))), divider];
     this.hits = [];
@@ -42,9 +42,10 @@ export class AgentDirectoryScreen implements TerminalScreen {
       frame.push(line(reviewRow(text, width, start + offset, session.id === this.selected,
         session.running ? "running" : "ok", this.hovered === session.id, p ?? undefined)));
     }
-    if (sessions.length === 1 && height >= 12) frame.push("", line(t.muted(tr("Nessun sub agent creato in questa chat.", "No subagents created in this chat."))));
+    if (sessions.length === 1 && height >= 12) frame.push("", line(t.muted(tr("In questa chat non ci sono ancora collaboratori.", "There are no helpers in this chat yet."))));
     while (frame.length < height - 4) frame.push("");
-    const count = `${Math.max(0, sessions.length - 1)} ${tr("sub agent", "subagents")}`;
+    const helpers = Math.max(0, sessions.length - 1);
+    const count = helpers ? `${helpers} ${helpers === 1 ? tr("collaboratore", "helper") : tr("collaboratori", "helpers")}` : "";
     frame.push(divider,
       line(t.muted(oneLine(selected?.goal || tr("Conversazione principale", "Main conversation")))),
       line(t.muted(count)),

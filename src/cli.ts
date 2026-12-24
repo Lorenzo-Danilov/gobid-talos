@@ -15,6 +15,8 @@ import { cliHelp } from "./core/cli-help.js";
 import { InvalidConfigError } from "./core/config.js";
 import { advisorAccepted, advisorDisabled, advisorSupportsMain, canAdvise, resolveAdvisorModel, ADVISOR_PROVIDERS } from "./providers/advisor.js";
 
+const cliTranslator = async () => (await import("./tui/cli-text.js")).cliText;
+
 function readStdin(): string {
   try {
     return readFileSync(0, "utf8").trim();
@@ -56,8 +58,9 @@ async function main(): Promise<void> {
     return;
   }
   if (raw[0] === "storage" && ["clean", "help", "--help", "-h"].includes(raw[1] ?? "")) {
+    const tr = await cliTranslator();
     const { runStorageCommand } = await import("./core/storage-clean.js");
-    process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"));
+    process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"), tr);
     return;
   }
   let args: ReturnType<typeof parseCliArgs>;
@@ -65,14 +68,16 @@ async function main(): Promise<void> {
     args = parseCliArgs(process.argv.slice(2));
   } catch (err) {
     if (err instanceof CliArgumentError) {
-      process.stderr.write(`errore: ${err.message}\nusa 'talos --help' per l'elenco completo\n`);
+      const { cliArgumentText, cliText: tr } = await import("./tui/cli-text.js");
+      process.stderr.write(`${tr("Errore: {reason}", "Error: {reason}", { reason: cliArgumentText(err) })}\n${tr("Scrivi 'talos --help' per vedere tutte le opzioni.", "Type 'talos --help' to see all the options.")}\n`);
       process.exitCode = err.exitCode;
       return;
     }
     throw err;
   }
   if (args.help) {
-    process.stdout.write(cliHelp() + "\n");
+    const { cliLanguage } = await import("./tui/cli-language.js");
+    process.stdout.write(cliHelp(cliLanguage(process.env)) + "\n");
     return;
   }
   if (args.version) {
@@ -107,7 +112,8 @@ async function main(): Promise<void> {
       if (prepared.value) env.TALOS_PLUGIN_DIRS = prepared.value;
       process.once("exit", prepared.cleanup);
     } catch (err) {
-      process.stderr.write(`errore: ${(err as Error).message}\n`);
+      const tr = await cliTranslator();
+      process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: (err as Error).message }) + "\n");
       process.exitCode = 2;
       return;
     }
@@ -128,11 +134,12 @@ async function main(): Promise<void> {
   else if (args.noApprove) env.TALOS_DEFAULT_TRUST = "deny";
 
   if (args.mode === "doctor") {
+    const tr = await cliTranslator();
     const { runDoctor, renderDoctorReport, doctorExitCode } = await import("./core/doctor.js");
     const { apiConnectivityCheck, withCheck } = await import("./core/doctor-connectivity.js");
-    const base = runDoctor({ cwd: args.cwd, model: args.model, env });
-    const report = withCheck(base, await apiConnectivityCheck({ model: args.model, env }));
-    process.stdout.write((args.json ? JSON.stringify(report, null, 2) : renderDoctorReport(report)) + "\n");
+    const base = runDoctor({ cwd: args.cwd, model: args.model, env }, { tr });
+    const report = withCheck(base, await apiConnectivityCheck({ model: args.model, env }, undefined, tr));
+    process.stdout.write((args.json ? JSON.stringify(report, null, 2) : renderDoctorReport(report, tr)) + "\n");
     process.exitCode = doctorExitCode(report);
     return;
   }
@@ -183,13 +190,14 @@ async function main(): Promise<void> {
     const advisor = resolveAdvisorModel(args.advisor);
     const resolved = harness.providers.resolve(harness.config.model);
     const main = resolved?.modelId ?? harness.config.model;
-    const fail = (message: string) => { process.stderr.write(`errore: ${message}\n`); harness.dispose?.(); process.exitCode = 2; };
-    if (advisor === null && !/^(off|none)$/i.test(args.advisor.trim())) return fail(`advisor non valido: ${args.advisor} (usa opus, sonnet, fable, haiku, un id claude-* oppure off)`);
+    const tr = await cliTranslator();
+    const fail = (reason: string) => { process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason }) + "\n"); process.exitCode = 2; return finishOneShot(harness); };
+    if (advisor === null && !/^(off|none)$/i.test(args.advisor.trim())) return fail(tr("{name} non è un modello che può dare consigli: usa opus, sonnet, fable, haiku, un modello claude-* oppure off", "{name} is not a model that can give advice: use opus, sonnet, fable, haiku, a claude-* model or off", { name: args.advisor }));
     if (advisor) {
-      if (!resolved || !ADVISOR_PROVIDERS.includes(resolved.provider.id)) return fail(`l'advisor richiede un modello Anthropic (API o abbonamento Claude Code), non ${harness.config.model}`);
-      if (!advisorSupportsMain(main)) return fail(`${main} non supporta l'advisor`);
-      if (!canAdvise(advisor)) return fail(`${advisor} non puo' fare da advisor`);
-      if (!advisorAccepted(main, advisor)) process.stderr.write(`attenzione: ${advisor} e' meno capace di ${main}: la sessione parte senza advisor\n`);
+      if (!resolved || !ADVISOR_PROVIDERS.includes(resolved.provider.id)) return fail(tr("il secondo modello che dà consigli funziona solo con i modelli Anthropic, non con {name}", "the second model that gives advice only works with Anthropic models, not with {name}", { name: harness.config.model }));
+      if (!advisorSupportsMain(main)) return fail(tr("{name} non può ricevere consigli da un secondo modello", "{name} cannot get advice from a second model", { name: main }));
+      if (!canAdvise(advisor)) return fail(tr("{name} non può dare consigli a un altro modello", "{name} cannot give advice to another model", { name: advisor }));
+      if (!advisorAccepted(main, advisor)) process.stderr.write(tr("Attenzione: {advisor} è meno capace di {main}, quindi Talos parte senza secondo modello.", "Note: {advisor} is less capable than {main}, so Talos starts without a second model.", { advisor, main }) + "\n");
     }
   }
 
@@ -204,9 +212,10 @@ async function main(): Promise<void> {
   for (const flag of args.extensionFlags) {
     const result = await harness.host.runFlag(flag.name, flag.value);
     if (!result.ok) {
-      process.stderr.write(`errore: ${result.reason ?? `flag non valido: ${flag.name}`}\n`);
+      const tr = await cliTranslator();
+      process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: result.reason && !result.unknown ? result.reason : tr("opzione sconosciuta: {name}", "unknown option: {name}", { name: flag.name }) }) + "\n" + tr("Scrivi 'talos --help' per vedere tutte le opzioni.", "Type 'talos --help' to see all the options.") + "\n");
       process.exitCode = 2;
-      return;
+      return finishOneShot(harness);
     }
   }
 
@@ -237,9 +246,10 @@ async function main(): Promise<void> {
   }
 
   if (args.mode === "print") {
+    const tr = await cliTranslator();
     const prompt = args.prompt || readStdin();
     if (!prompt) {
-      process.stderr.write("nessun prompt fornito\n");
+      process.stderr.write(tr("Manca la richiesta: scrivi talos -p \"richiesta\"", "The request is missing: type talos -p \"request\"") + "\n");
       process.exit(1);
     }
     const controller = new AbortController();
@@ -251,7 +261,7 @@ async function main(): Promise<void> {
       } else if (event.type === "text") {
         finalText += event.delta;
       } else if (event.type === "error") {
-        process.stderr.write(`errore: ${event.message}\n`);
+        process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: event.message }) + "\n");
       }
       if (event.type === "error") failed = true;
     };
@@ -274,14 +284,17 @@ async function main(): Promise<void> {
   }
 
   if (args.mode === "work") {
-    const { WorkQueue, formatQueue } = await import("./gobidgroup/work-queue.js");
+    const { WorkQueue } = await import("./gobidgroup/work-queue.js");
     const { createFreshAgentRunner } = await import("./gobidgroup/work-agent.js");
     const { runWorkLoop } = await import("./gobidgroup/work-runner.js");
+    const { workQueueText, workReportText, workStateText } = await import("./tui/work-text.js");
+    const { cliText: tr, useCliLanguage } = await import("./tui/cli-text.js");
+    useCliLanguage();
     const queue = WorkQueue.open(harness.config.sessionDir, args.workScope ?? "default");
     if (args.workList) {
       queue.sweep();
-      process.stdout.write(formatQueue(queue.items()) + "\n");
-      return;
+      process.stdout.write(workQueueText(queue.items()) + "\n");
+      return finishOneShot(harness);
     }
     const gate = args.workVerify;
     const controller = new AbortController();
@@ -303,8 +316,8 @@ async function main(): Promise<void> {
       onEvent: (event) => {
         if (args.json) { process.stdout.write(JSON.stringify(event) + "\n"); return; }
         if (event.type === "claimed") process.stdout.write(`> ${event.item.id} ${event.item.title}\n`);
-        if (event.type === "gate") process.stdout.write(`  verifica: ${event.gate.ok ? "verde" : "ROSSA"}\n`);
-        if (event.type === "settled") process.stdout.write(`  ${event.item.id} -> ${event.state}\n`);
+        if (event.type === "gate") process.stdout.write(`  ${event.gate.ok ? tr("✓ verifica superata", "✓ check passed") : tr("× verifica non superata", "× check failed")}\n`);
+        if (event.type === "settled") process.stdout.write(`  ${event.item.id} · ${workStateText(event.state)}\n`);
       },
     }, {
       ...(args.workMax ? { maxItems: args.workMax } : {}),
@@ -312,10 +325,7 @@ async function main(): Promise<void> {
       signal: controller.signal,
     });
     if (!args.json) {
-      process.stdout.write(
-        `${report.why}: ${report.done} concluse, ${report.retried} da ritentare, ${report.blocked} bloccate `
-        + `(${Math.round(report.ms / 1000)}s)\n`,
-      );
+      process.stdout.write(workReportText(report) + "\n");
     } else {
       process.stdout.write(JSON.stringify(report) + "\n");
     }
@@ -344,21 +354,23 @@ async function finishOneShot(harness: Pick<Harness, "host" | "dispose">): Promis
   process.exit(code);
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   if (err instanceof CliCancelled) {
     process.stdout.write(`\n  ${err.message}\n\n`, () => process.exit(130));
     return;
   }
+  const tr = await cliTranslator();
   if (err instanceof InvalidConfigError) {
     process.stderr.write(
-      `errore: ${err.message}\n` +
-      `Correggi o ripristina il file JSON, quindi riavvia Talos. Il login non è stato avviato.\n`,
+      tr("Errore: {reason}", "Error: {reason}", { reason: err.message }) + "\n" +
+      tr("Correggi o ripristina il file delle impostazioni, poi riapri Talos.", "Fix or restore the settings file, then open Talos again.") + "\n",
     );
     process.exitCode = 2;
     return;
   }
   const report = writeCrashReport(err, "main");
-  process.stderr.write(`fatale: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
-  if (report) process.stderr.write(`diagnostica: ${report}\n`);
+  process.stderr.write(tr("Talos si è chiuso per un errore imprevisto: {reason}", "Talos closed because of an unexpected error: {reason}", { reason: err instanceof Error ? err.message : String(err) }) + "\n");
+  if (report) process.stderr.write(tr("I dettagli per segnalarlo sono in {path}", "The details to report it are in {path}", { path: report }) + "\n");
+  else if (err instanceof Error && err.stack) process.stderr.write(err.stack + "\n");
   process.exit(1);
 });

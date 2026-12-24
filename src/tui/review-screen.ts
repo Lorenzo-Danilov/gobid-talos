@@ -1,6 +1,7 @@
+import { tr } from "./i18n.js";
 import type { TuiTheme } from "./branding.js";
 import { DETAIL_LABELS, reviewDetailLines, detailTabs, type DetailTab } from "./review-detail.js";
-import { entryRows, overview, reviewNextStep, reviewTabs, STATE_LABELS, stateMark, type ReviewContext } from "./review-render.js";
+import { entryRows, overview, reviewNextStep, reviewTabs, stateLabel, stateMark, type ReviewContext } from "./review-render.js";
 import { ReviewStore, type ReviewEntry } from "./review-store.js";
 import { teamEntries } from "./review-team.js";
 import { fileChanges, fileEntries } from "./review-files.js";
@@ -13,8 +14,9 @@ import { bandRow, ruleRow } from "./panel-kit.js";
 interface ReviewHit { row: number; start: number; end: number; kind: "tab" | "detail" | "entry" | "next"; value: string }
 
 export function reviewSection(value = ""): number {
-  const names: Readonly<Record<string, number>> = { attivita: 1, "attività": 1, activity: 1,
-    modifiche: 2, files: 2, file: 2, team: 3, problemi: 4, errors: 4 };
+  const names: Readonly<Record<string, number>> = { attivita: 1, "attività": 1, activity: 1, actividad: 1, "aktivität": 1,
+    modifiche: 2, changes: 2, cambios: 2, "änderungen": 2, files: 2, file: 2, team: 3, equipo: 3,
+    problemi: 4, problems: 4, problemas: 4, probleme: 4, errors: 4 };
   return names[value.toLowerCase()] ?? 0;
 }
 
@@ -70,7 +72,7 @@ export class ReviewScreen implements TerminalScreen {
     const query = this.query.toLocaleLowerCase();
     const source = this.tab === 3 && !this.actor ? teamEntries(this.store)
       : this.tab === 2 ? this.file ? [...fileChanges(this.store, this.file)].reverse().map((e, i, all) =>
-        ({ ...e, title: `Modifica ${all.length - i}/${all.length}` })) : fileEntries(this.store)
+        ({ ...e, title: tr("Modifica {p0}/{p1}", "Change {p0}/{p1}", { p0: (all.length - i), p1: all.length }) })) : fileEntries(this.store)
       : this.store.entries();
     const entries = source.filter(e => {
       if (this.actor && e.actor !== this.actor) return false;
@@ -94,15 +96,15 @@ export class ReviewScreen implements TerminalScreen {
     this.hits = [];
     const palette = themePanel(t), divider = ruleRow(palette, w);
     const tabs = reviewTabs(this.tab, w, t, true, this.hovered?.startsWith("tab:") ? Number(this.hovered.slice(4)) - 1 : -1);
-    const state = this.store.running ? "in corso" : oneLine(this.store.label);
-    const title = t.bold(t.silver("Revisione"));
+    const state = this.store.running ? tr("in corso", "in progress") : oneLine(this.store.label);
+    const title = t.bold(t.silver(tr("Revisione", "Review")));
     const head = [bandRow(palette, w, plainText(title), state), divider, tabs, divider];
     for (const match of plainText(tabs).matchAll(/\[(\d) [^\]]+\]/g)) this.hits.push({ row: 3,
       start: margin.length + match.index! + 1, end: margin.length + match.index! + match[0].length,
       kind: "tab", value: match[1]! });
     if (this.tab === 2 && !this.detailId) {
-      head.push(t.bold(this.file ? `Modifiche > ${oneLine(this.file)}` : `Scegli un file · ${fileEntries(this.store).length} file`));
-      if (this.file && h >= 12) head.push(t.muted("Ultima modifica in cima · Invio confronto · Esc file"));
+      head.push(t.bold(this.file ? tr("Modifiche > {p0}", "Changes > {p0}", { p0: oneLine(this.file) }) : tr("Scegli un file · {p0} file", "Choose a file · {p0} files", { p0: fileEntries(this.store).length })));
+      if (this.file && h >= 12) head.push(t.muted(tr("La più recente è in cima · Invio confronta · Esc file", "Most recent first · Enter compare · Esc files")));
     }
     if (this.tab === 3 && !this.detailId) {
       const agents = teamEntries(this.store);
@@ -110,7 +112,7 @@ export class ReviewScreen implements TerminalScreen {
       head.push(t.bold(this.actor ? `Team > ${oneLine(this.actor)}` : `Collaboratori · ${counts}`));
       if (this.actor) {
         const agent = agents.find(e => e.actor === this.actor);
-        head.push(t.muted(oneLine(agent?.output?.split("\n")[0] ?? "Incarico non disponibile")));
+        head.push(t.muted(oneLine(agent?.output?.split("\n")[0] ?? tr("Incarico non disponibile", "Assignment not available"))));
         head.push(t.muted(`f filtro: ${this.actorFilter} · Esc team`));
       }
     }
@@ -119,7 +121,7 @@ export class ReviewScreen implements TerminalScreen {
     if (this.detailId && !selected) { this.detailId = undefined; this.offset = 0; }
     if (selected) {
       const actor = selected.actor !== "Talos" && selected.actor !== selected.title ? ` [${selected.actor}]` : "";
-      head.push(stateMark(selected.state, t) + " " + t.bold(selected.title) + t.muted(actor + " · " + STATE_LABELS[selected.state]) +
+      head.push(stateMark(selected.state, t) + " " + t.bold(selected.title) + t.muted(actor + " · " + stateLabel(selected.state)) +
         (h < 16 ? t.muted(" · " + oneLine(selected.target)) : ""));
       if (h >= 16) head.push(...wrapText(oneLine(selected.target), w).slice(0, 2).map(t.muted));
       const detailOptions = detailTabs(selected);
@@ -160,12 +162,12 @@ export class ReviewScreen implements TerminalScreen {
         return entryRows(entry, entry.id === this.selectedId, w, t, this.listOffset + index, this.hovered === `entry:${entry.id}`);
       });
       if (!entries.length) {
-        const empty = this.query ? "Nessun risultato. Premi / per cambiare ricerca o Esc per azzerarla."
-          : this.tab === 4 ? "Nessun problema registrato."
-          : this.tab === 2 ? "Nessuna modifica registrata. I confronti compariranno qui dopo le modifiche ai file."
-          : this.actor ? "Nessuna attività per questo filtro. Premi f per cambiare filtro o Esc per tornare al team."
-          : this.tab === 3 ? "Nessun collaboratore registrato."
-          : "Nessuna attività registrata. Le operazioni compariranno qui durante il lavoro.";
+        const empty = this.query ? tr("Nessun risultato. Premi / per cercare altro o Esc per annullare.", "No results. Press / to search again or Esc to clear.")
+          : this.tab === 4 ? tr("Nessun problema.", "No problems.")
+          : this.tab === 2 ? tr("Nessun file modificato finora.", "No files changed so far.")
+          : this.actor ? tr("Niente con questo filtro. Premi f per cambiarlo o Esc per tornare al team.", "Nothing with this filter. Press f to change it or Esc to go back to the team.")
+          : this.tab === 3 ? tr("Nessun collaboratore.", "No agents.")
+          : tr("Ancora niente da vedere: qui compare quello che Talos fa.", "Nothing to see yet: what Talos does appears here.");
         body = wrapText(empty, w).map(t.muted);
       }
     }
@@ -182,18 +184,18 @@ export class ReviewScreen implements TerminalScreen {
     const range = selected || this.tab === 0
       ? `${body.length ? this.offset + 1 : 0}–${Math.min(this.offset + available, body.length)}/${body.length}`
       : `${this.entries().length ? this.listOffset + 1 : 0}–${Math.min(this.listOffset + this.pageSize, this.entries().length)}/${this.entries().length}`;
-    const retention = this.store.evicted ? ` · ${this.store.evicted} esclusi` : "";
-    const hint = this.searching ? "Invio conferma · Esc cancella ricerca"
-      : selected ? "Esc elenco · Tab dettaglio · ↑↓ scorri"
-      : this.tab === 0 ? `Invio: ${reviewNextStep(this.store).label.toLocaleLowerCase()} · i ${this.expandedOverview ? "riduci" : "dettagli"} · Esc chat`
-      : this.actor ? "Esc team · Invio apri · f filtro · / cerca"
-      : this.tab === 3 ? "Esc chat · Invio agente · / cerca"
-      : this.tab === 2 ? `↑↓ seleziona · Invio ${this.file ? "confronto" : "file"} · / cerca · Esc ${this.query ? "azzera" : this.file ? "file" : "chat"}`
-      : `↑↓ seleziona · Invio apri · / cerca · Esc ${this.query ? "azzera" : "chat"}`;
-    const back = this.searching ? "Esc annulla" : selected ? "Esc elenco" : this.query ? "Esc azzera" : this.actor ? "Esc team" : this.file ? "Esc file" : "Esc chat";
-    const compactHint = this.searching ? "Invio cerca · Esc annulla" : selected ? "Esc elenco · Tab · ↑↓"
-      : this.tab === 0 ? "Invio apri · i dettagli · Esc chat" : `↑↓ · Invio apri · / cerca · ${back}`;
-    const navigation = selected ? "← → cambia dettaglio · ↑ ↓ scorri" : "← → cambia sezione · 1–5 accesso diretto";
+    const retention = this.store.evicted ? ` ${tr("· {p0} più vecchi non mostrati", "· {p0} older ones not shown", { p0: this.store.evicted })}` : "";
+    const hint = this.searching ? tr("Invio conferma · Esc cancella ricerca", "Enter confirm · Esc clear search")
+      : selected ? tr("Esc elenco · Tab dettaglio · ↑↓ scorri", "Esc list · Tab detail · ↑↓ scroll")
+      : this.tab === 0 ? tr("Invio: {p0} · i {p1} · Esc chat", "Enter: {p0} · i {p1} · Esc chat", { p0: reviewNextStep(this.store).label.toLocaleLowerCase(), p1: (this.expandedOverview ? tr("riduci", "less") : tr("dettagli", "details")) })
+      : this.actor ? tr("Esc team · Invio apri · f filtro · / cerca", "Esc team · Enter open · f filter · / search")
+      : this.tab === 3 ? tr("Esc chat · Invio collaboratore · / cerca", "Esc chat · Enter agent · / search")
+      : this.tab === 2 ? tr("↑↓ seleziona · Invio {p0} · / cerca · Esc {p1}", "↑↓ select · Enter {p0} · / search · Esc {p1}", { p0: (this.file ? tr("confronto", "compare") : "file"), p1: (this.query ? tr("azzera", "clear") : this.file ? "file" : "chat") })
+      : tr("↑↓ seleziona · Invio apri · / cerca · Esc {p0}", "↑↓ select · Enter open · / search · Esc {p0}", { p0: (this.query ? tr("azzera", "clear") : "chat") });
+    const back = this.searching ? tr("Esc annulla", "Esc cancel") : selected ? tr("Esc elenco", "Esc list") : this.query ? tr("Esc azzera", "Esc clear") : this.actor ? "Esc team" : this.file ? "Esc file" : "Esc chat";
+    const compactHint = this.searching ? tr("Invio cerca · Esc annulla", "Enter search · Esc cancel") : selected ? tr("Esc elenco · Tab · ↑↓", "Esc list · Tab · ↑↓")
+      : this.tab === 0 ? tr("Invio apri · i dettagli · Esc chat", "Enter open · i details · Esc chat") : tr("↑↓ · Invio apri · / cerca · {p0}", "↑↓ · Enter open · / search · {p0}", { p0: back });
+    const navigation = selected ? tr("← → cambia dettaglio · ↑ ↓ scorri", "← → change detail · ↑ ↓ scroll") : tr("← → cambia sezione · 1–5 vai subito", "← → change section · 1–5 jump");
     const counter = range + retention;
     const nav = fitLine(navigation, Math.max(0, w - terminalWidth(counter) - 2));
     const footer = [divider, t.muted(nav + " ".repeat(Math.max(1, w - terminalWidth(nav) - terminalWidth(counter))) + counter),
@@ -329,9 +331,9 @@ export function reviewText(store: ReviewStore, context: ReviewContext, theme: Tu
   if (entry) return `\n${entry.title} · ${oneLine(entry.target)}\n` + reviewDetailLines(entry, "output", width - 4, theme).join("\n") + "\n";
   const actor = section.startsWith("team ") ? section.slice(5) : undefined;
   const tab = actor ? 3 : reviewSection(section);
-  if (tab === 3 && !actor) return "\n" + (teamEntries(store).map(e => `${stateMark(e.state, theme)} ${oneLine(e.target)}\n${e.output}\n/review team ${e.actor}`).join("\n\n") || "Nessun collaboratore registrato.") + "\n";
+  if (tab === 3 && !actor) return "\n" + (teamEntries(store).map(e => `${stateMark(e.state, theme)} ${oneLine(e.target)}\n${e.output}\n/review team ${e.actor}`).join("\n\n") || tr("Nessun collaboratore.", "No agents.")) + "\n";
   if (actor) return "\n" + store.entries().filter(e => e.actor === actor).map(e => `${stateMark(e.state, theme)} ${e.title} · ${oneLine(e.target)}\n/review ${e.id}`).join("\n") + "\n";
-  if (tab === 0) return "\n" + overview(store, context, width - 4, theme, true).join("\n") + "\n/review attivita · /review modifiche · /review team · /review problemi\n";
+  if (tab === 0) return "\n" + overview(store, context, width - 4, theme, true).join("\n") + "\n" + tr("/review attività · /review modifiche · /review team · /review problemi", "/review activity · /review changes · /review team · /review problems") + "\n";
   const entries = store.entries().filter(e => tab === 2 ? e.change || e.kind === "file" : tab === 3 ? e.actor !== "Talos" || e.kind === "team" : tab === 4 ? e.state === "error" || e.state === "stopped" : true);
-  return "\n" + (entries.length ? entries.map(e => `${stateMark(e.state, theme)} ${e.title} · ${oneLine(e.target)}\n  /review ${e.id}`).join("\n") : "Nessun elemento registrato.") + "\n";
+  return "\n" + (entries.length ? entries.map(e => `${stateMark(e.state, theme)} ${e.title} · ${oneLine(e.target)}\n  /review ${e.id}`).join("\n") : tr("Niente da mostrare.", "Nothing to show.")) + "\n";
 }

@@ -52,6 +52,20 @@ interface MutableTeam {
 }
 
 const teams = new Map<string, MutableTeam>();
+const teamListeners = new Set<(team: LiveTeam) => void>();
+
+export const teamChanges = {
+  subscribe(listener: (team: LiveTeam) => void): () => void {
+    teamListeners.add(listener);
+    return () => { teamListeners.delete(listener); };
+  },
+};
+
+function announce(team: MutableTeam): void {
+  for (const listener of [...teamListeners]) {
+    try { listener(snapshot(team)); } catch { }
+  }
+}
 
 function teamKey(sessionId: string, teamId: string): string {
   return `${sessionId}\u0000${teamId}`;
@@ -160,6 +174,7 @@ const handoffOf = (team: MutableTeam) => ({ id: team.id, sessionId: team.session
   members: team.members, done: team.done, failed: team.failed, report: team.report });
 
 function checkpoint(team: MutableTeam): void {
+  announce(team);
   if (!team.sessionDir) { team.revision++; return; }
   if (team.saving) { team.dirty = true; return; }
   try {

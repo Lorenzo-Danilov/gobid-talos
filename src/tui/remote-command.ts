@@ -15,7 +15,7 @@ function messaggioErrore(e: unknown, cwd: string): string {
   const code = e instanceof RemoteError ? e.code : "uscito";
   if (code === "non_attendibile") return nonAttendibile(cwd);
   if (code === "non_installato") return tr("Comando claude non trovato: installa Claude Code e accedi con claude, poi riprova.", "claude command not found: install Claude Code and sign in with claude, then try again.");
-  return tr("Il controllo remoto di Claude Code si e' chiuso subito: prova claude remote-control nel terminale per vedere il motivo.", "Claude Code remote control exited immediately: run claude remote-control in a terminal to see why.");
+  return tr("Il controllo remoto di Claude Code si è chiuso subito: prova claude remote-control nel terminale per vedere il motivo.", "Claude Code remote control exited immediately: run claude remote-control in a terminal to see why.");
 }
 
 export async function comandoRemoto(

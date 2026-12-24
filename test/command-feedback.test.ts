@@ -36,7 +36,7 @@ test("nested command errors stay temporary; only explicit conversation replay ca
   assert.deepEqual(chat, ["User and assistant history"]);
 });
 
-test("agent status and errors never pollute conversation; compaction leaves one short line", () => {
+test("agent status and raw errors never pollute conversation; compaction and a failed answer leave one short line", () => {
   const { ctl, chat, notices } = control();
   const sink = makeSink(theme, () => 90, process.cwd(), {}, new Proxy(ctl, {
     get(target, prop) { return Reflect.get(target, prop) ?? (() => {}); },
@@ -44,8 +44,10 @@ test("agent status and errors never pollute conversation; compaction leaves one 
   sink({ type: "status", label: "Working" });
   sink({ type: "compacted", tokensBefore: 1000, tokensAfter: 500 });
   sink({ type: "error", message: "Provider unavailable" });
-  assert.equal(chat.length, 1);
-  assert.match(chat[0]!, /(Conversazione compattata|Conversation compacted).*1[.,]?000.*500/);
+  assert.equal(chat.length, 2);
+  assert.match(chat[1]!, /^\n × (Risposta interrotta|Response interrupted)\n$/);
+  assert.doesNotMatch(chat.join(""), /Provider unavailable/);
+  assert.match(chat[0]!, /(Chat riassunta|Chat summarized).*1[.,]?000.*500/);
   assert.ok(notices.some(n => n.includes("Provider unavailable")));
   sink({ type: "text", delta: "Useful answer" }); sink({ type: "done" });
   assert.ok(chat.join("").includes("Useful answer"));
