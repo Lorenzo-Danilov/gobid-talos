@@ -1,30 +1,101 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { AgentSessions } from "../src/tui/agent-sessions.js";
-import { AgentSessionsScreen } from "../src/tui/agent-sessions-screen.js";
+import { stdout } from "node:process";
+import { BottomInput } from "../src/tui/bottom-input.js";
+import { ReviewStore } from "../src/tui/review-store.js";
+import { makeSink } from "../src/tui/repl.js";
 import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
 import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
-import { PromptViewport } from "../src/tui/prompt-viewport.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { TalosUiConfig } from "../src/core/config.js";
+import type { ConversationState } from "../src/tui/conversation-state.js";
+import type { AgentEvent } from "../src/core/types.js";
 
-test("a parallel chat keeps the current prompt pinned on top like the main chat while the answer scrolls", () => {
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
-  const store = new AgentSessions();
-  store.openChat("chat:a", "Analisi RAM");
-  const answer = Array.from({ length: 60 }, (_, index) => `  riga di risposta ${index}`);
-  store.conversations.configure((buffer, width) => (event => {
-    if (event.type !== "turn_start") return;
-    buffer.write(renderUserMessage("metti che puo leggere le memorie", theme, width));
-    buffer.write(answer.join("\n") + "\n");
-  }));
-  store.record({ type: "turn_start", turn: 1 }, Date.now(), "chat:a");
-  const view = new AgentSessionsScreen(store);
-  assert.ok(view.open("chat:a"));
-  const rows = view.conversation(100, 12).map(row => plainText(row));
-  const all = store.conversations.lines("chat:a", 100)!;
-  const main = new PromptViewport().view(all.map((text, id) => ({ id, text })), 12, 0).entries.map(entry => plainText(entry?.text ?? ""));
-  assert.match(rows[0]!, /› metti che puo leggere le memorie/);
-  assert.deepEqual(rows, main);
-  assert.equal(rows.at(-1), "  riga di risposta 59");
+interface Probe {
+  active: boolean; paintedRows: readonly string[]; expandedTools: Set<string>;
+  linkButtons: readonly { href: string; row: number; start: number; end: number }[];
+  viewedConversation: ConversationState; inConversation<T>(state: ConversationState, run: () => T): T; renderedLog(): readonly string[];
+  cols(): number; rows(): number; render(force?: boolean): void; feed(text: string): void;
+}
+const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const answer = Array.from({ length: 60 }, (_, index) => `riga di risposta ${index}`).join("\n\n");
+const command = { type: "tool_call" as const, id: "c1", name: "bash", input: { command: "git status", description: "Stato del repo" } };
+const turn: readonly AgentEvent[] = [
+  { type: "turn_start", turn: 1 },
+  { type: "tool_call", call: command },
+  { type: "tool_result", result: { type: "tool_result", callId: "c1", output: "pulito\nuno\ndue\ntre\nquattro" } },
+  { type: "text", delta: answer },
+  { type: "done" },
+];
+
+function fixture(t: TestContext, columns: number) {
+  const review = new ReviewStore();
+  review.sessions.conversations.configure((control, width, now) =>
+    makeSink(theme, () => width, process.cwd(), {}, control, undefined, "session", undefined, undefined, now));
+  for (const id of ["chat:a", "chat:b"]) review.sessions.openChat(id, `Chat ${id.at(-1)}`);
+  const ui: BottomInput = new BottomInput({ review, promptText: () => "> ", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {},
+    onChatKey: () => false, onChatLink: href => { const id = /^talos-chat:open:(.+)$/.exec(href)?.[1]; if (id) ui.viewAgent(decodeURIComponent(id)); } });
+  const probe = ui as unknown as Probe;
+  probe.cols = () => columns; probe.rows = () => 24;
+  const original = stdout.write;
+  stdout.write = (() => true) as typeof stdout.write;
+  probe.active = true;
+  t.after(() => { probe.active = false; stdout.write = original; });
+  const click = (href: RegExp) => {
+    const link = probe.linkButtons.find(item => href.test(item.href));
+    assert.ok(link, `${href} must be clickable at ${columns} columns`);
+    probe.feed(`\x1b[<0;${link.start};${link.row}M`); probe.feed(`\x1b[<0;${link.start};${link.row}m`);
+    probe.render();
+  };
+  return { ui, review, probe, click, rows: () => probe.paintedRows.map(row => plainText(row).trimEnd()) };
+}
+
+for (const columns of [40, 60, 80, 100, 160]) test(`session tabs stay clickable from every chat at ${columns} columns`, t => {
+  const { ui, probe, click } = fixture(t, columns);
+  probe.render(true);
+  click(/^talos-session:chat%3Ab$/);
+  assert.equal(ui.viewedSession, "chat:b");
+  click(/^talos-session:(?:main|chat%3Aa)$/);
+  assert.notEqual(ui.viewedSession, "chat:b");
+  if (ui.viewedSession !== "main") click(/^talos-session:main$/);
+  assert.equal(ui.viewedSession, "main");
+});
+
+test("a parallel chat is drawn exactly like the main chat, prompt pinned and scroll included", t => {
+  const { ui, review, probe, rows } = fixture(t, 100);
+  const prompt = "metti che puo leggere le memorie";
+  ui.write(renderUserMessage(prompt, theme, 100));
+  const sink = makeSink(theme, () => 100, process.cwd(), {}, ui as never);
+  for (const event of turn) { review.record(event); sink(event); }
+  review.finish(); sink.close();
+  review.sessions.record({ type: "user_message", id: "u", text: prompt, at: 1 }, Date.now(), "chat:a");
+  for (const event of turn) review.sessions.record(event, Date.now(), "chat:a");
+  const drawn = () => probe.inConversation(probe.viewedConversation, () => probe.renderedLog().map(row => plainText(row).trimEnd()));
+  probe.render(true);
+  const main = drawn();
+  assert.match(rows()[2]!, /› metti che puo leggere le memorie/);
+  assert.ok(ui.viewAgent("chat:a")); probe.render(true);
+  assert.deepEqual(drawn(), main);
+  assert.match(rows()[2]!, /› metti che puo leggere le memorie/);
+  probe.feed("\x1b[<64;10;8M"); probe.render(true);
+  assert.equal(probe.viewedConversation.scrollOffset, 4);
+  assert.ok(rows().some(row => /Torna in fondo/.test(row)));
+  assert.ok(ui.viewAgent("main")); probe.render(true);
+  assert.equal(probe.viewedConversation.scrollOffset, 0, "scrolling a chat never moves the main one");
+  assert.ok(ui.viewAgent("chat:a")); probe.render(true);
+  assert.equal(probe.viewedConversation.scrollOffset, 4, "each chat keeps its own place");
+});
+
+test("operation details open with a click in a parallel chat without touching the main one", t => {
+  const { ui, review, probe, click, rows } = fixture(t, 80);
+  review.sessions.record({ type: "user_message", id: "u", text: "controlla", at: 1 }, Date.now(), "chat:a");
+  for (const event of turn.slice(0, 3)) review.sessions.record(event, Date.now(), "chat:a");
+  ui.write("principale");
+  assert.ok(ui.viewAgent("chat:a")); probe.render(true);
+  assert.ok(!rows().some(row => /quattro/.test(row)));
+  click(/^talos-details/);
+  assert.ok(rows().some(row => /quattro/.test(row)));
+  assert.ok(ui.viewAgent("main")); probe.render(true);
+  assert.equal(probe.expandedTools.size, 0);
+  assert.ok(rows().some(row => /principale/.test(row)));
 });

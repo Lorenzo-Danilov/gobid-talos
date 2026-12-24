@@ -258,7 +258,7 @@ export class AgentSessions {
       else return;
     } else return;
     if (id !== MAIN && s.live) {
-      this.conversations.record(id, event);
+      this.conversations.record(id, event, at);
       if (event.type === "user_message") {
         s = { ...s, notice: tr("Messaggio preso in carico", "Message received") };
         for (const listener of this.messageListeners) listener(id, event.id);

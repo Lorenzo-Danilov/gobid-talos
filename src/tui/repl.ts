@@ -630,9 +630,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const stats = new SessionUsageState(costTracker);
   stats.restore(harness.config.sessionDir, harness.session.id, harness.session.tree().find(n => n.message.role === "assistant")?.ts);
   const review = new ReviewStore();
-  review.sessions.conversations.configure((buffer, width) => makeSink(theme, () => width,
-    harness.config.cwd, env, { ...buffer, setStatus: () => {}, setTokens: () => {},
-      refresh: () => {} }, undefined, true, name => harness.host.toolOwner(name)), () => theme);
+  review.sessions.conversations.configure((control, width, now) => makeSink(theme, () => width,
+    harness.config.cwd, env, control, undefined, "session", name => harness.host.toolOwner(name), harness.config.memoryDir, now), () => theme);
   review.reset(sessionConversation(harness.session));
   review.sessions.restoreMain(readSessionUsage(harness.config.sessionDir, harness.session.id));
   const reviewContext = () => {
@@ -918,7 +917,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       confirm: chatPermissionGate({ ctl: () => activeInput, theme: () => theme, terminalColumns, mode: () => getPermMode(), bypassLevel: () => harness.config.bypassLevel }),
       turnDeps: turn => ({ ...turn, guardToolCall: call => guardPermissionMode(getPermMode(), call) }),
       refresh: () => activeInput?.refresh(),
-      replay: (session, width) => resumeReplay(session, theme, width),
+      replay: (session, control, width) => replaySession(session, control, theme, width),
     });
     bindChatControls({ send: (id, value) => parallelChats.chats.send(id, value), stop: id => parallelChats.chats.stop(id), close: id => parallelChats.close(id) });
     process.once("exit", () => parallelChats.dispose());
@@ -1108,12 +1107,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         model => harness.providers.resolve(model)?.provider.id ?? "").slice(0, 1),
       sessionBelowInput: (session, width) => session.chat ? chatBelowLines(session) : workerFooter(session, width, theme, stats,
         model => harness.providers.resolve(model)?.provider.id ?? "").slice(1),
-      createReviewScreen: (section) => new ReviewScreen(review, () => theme, reviewContext, section),
+      createReviewScreen: (section, store) => new ReviewScreen(store ?? review, () => theme, reviewContext, section),
       nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1",
       headerLines: () => buildTerminalHeader(statusData(), theme),
       startupLines: () => buildTerminalStartup(statusData(), theme),
-      welcomeLines: (width, height, frame) => {
-        if (harness.session.head) return null;
+      welcomeLines: (width, height, frame, otherChat) => {
+        if (harness.session.head && !otherChat) return null;
         const sky = petsVisible() ? skyWelcome(width, height, petTick(), welcomePalette(activeSpec)) : [];
         return sky.length ? sky : animatedWelcome(width, height, frame, theme);
       },
@@ -2031,17 +2030,19 @@ export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "hand
   | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows">>;
 
 export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: string, env: NodeJS.ProcessEnv,
-  ctl: TranscriptControl, plan?: { sdir: string; sid: string }, replay = false, extensionOwner?: (name: string) => string | undefined, memoryDir?: string) {
+  ctl: TranscriptControl, plan?: { sdir: string; sid: string }, mode: boolean | "session" = false, extensionOwner?: (name: string) => string | undefined, memoryDir?: string, now: () => number = Date.now) {
+  const replay = mode !== false, past = mode === true;
   const terminalColumns = () => ctl.conversationWidth?.() ?? physicalColumns();
   const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(memoryDir ? { library: projectMemoryLibrary(memoryDir)! } : {}) };
   const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
   let extensionTree = false;
-  const turnSummary = new TurnSummary();
+  const turnSummary = new TurnSummary(now);
   const activities = new OpenActivities();
   const reasoning = new ReasoningTranscript(ctl,theme,terminalColumns,replay);
   let textBuffer = "";
   let assistantSegments = 0;
   let worked = false;
+  let turnOpen = false;
   let assistantStarted = false;
   let assistantClosed = false;
   const writeNotice = (text: string, failed = false): void => {
@@ -2151,6 +2152,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ctl.refresh?.();
         break;
       case "turn_start":
+        turnOpen = true;
         if (assistantClosed) {
           assistantSegments = 0;
           assistantStarted = false;
@@ -2218,7 +2220,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         calls.set(event.call.id, event.call);
         if (event.call.name === "bash_output") {
           const id = typeof event.call.input.id === "string" ? event.call.input.id.trim() : "";
-          if (!replay && id) ctl.setBackgroundRead?.(event.call.id, id);
+          if (!past && id) ctl.setBackgroundRead?.(event.call.id, id);
           ctl.setStatus(tr("Controllo comando", "Checking command"));
           break;
         }
@@ -2281,7 +2283,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ctl.write(preview.lines.join("\n") + "\n");
           commandCards.set(event.call.id, { index: ctl.logLength() - preview.lines.length,
             firstRow: preview.firstRow, columns, end: ctl.logLength(), header: preview.lines[0]! });
-          if (!replay) ctl.registerCommandBackground?.(event.call.id, ctl.logLength(), source);
+          if (!past) ctl.registerCommandBackground?.(event.call.id, ctl.logLength(), source);
           ctl.setStatus(activities.start(event.call));
           ctl.setStatusTool?.(event.call.name);
           break;
@@ -2327,11 +2329,11 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         const index = ctl.logLength();
         ctl.write(header + "\n");
         toolCards.set(event.call.id, { index, end: ctl.logLength(), header, failedHeader: fitLine(" " + theme.red(extensionTree ? "├─ " : "× ") + tail, terminalColumns() - 1), ...(painted ? { painted } : {}) });
-        if (!replay && event.call.name === "workflow" && event.call.input["action"] === "run" && typeof event.call.input["name"] === "string") {
+        if (!past && event.call.name === "workflow" && event.call.input["action"] === "run" && typeof event.call.input["name"] === "string") {
           workflowCards.get(event.call.id)?.stop();
           workflowCards.set(event.call.id, new WorkflowLiveCard({ key: event.call.id, index, name: event.call.input["name"], target: ctl, source: commandWorkflowJobs, style: theme }));
         }
-        if (!replay && (event.call.name === "team_engage" || event.call.name === "agent")) {
+        if (!past && (event.call.name === "team_engage" || event.call.name === "agent")) {
           const slugs = teamSlugs(event.call.name, event.call.input), description = event.call.input["description"];
           teamCards.get(event.call.id)?.stop();
           teamCards.set(event.call.id, new TeamLiveCard({ key: event.call.id, index, target: ctl, source: teamChanges, style: theme,
@@ -2342,7 +2344,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         break;
       }
       case "tool_output":
-        if (!replay) ctl.appendCommandOutput?.(event.callId, event.chunk);
+        if (!past) ctl.appendCommandOutput?.(event.callId, event.chunk);
         break;
       case "tool_result": {
         ctl.clearCommandBackground?.(event.result.callId);
@@ -2617,13 +2619,14 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         closeAssistant();
         if(display!==undefined){ctl.acceptQueuedMessage?.(event.id);if(display)ctl.write(display+'\n');}
         else ctl.write(renderUserMessage(ctl.acceptQueuedMessage?.(event.id) ?? event.text, theme, terminalColumns(),
-          event.immediate ? tr("Subito", "Sent now") : tr("Coda", "Queued")));
+          mode === "session" && !turnOpen ? undefined : event.immediate ? tr("Subito", "Sent now") : tr("Coda", "Queued")));
         worked = false;
         assistantSegments = 0;
         assistantStarted = false;
         assistantClosed = false;
         break;
       case "error":
+        turnOpen = false;
         for (const card of mcpCards.values()) {
           if (!ctl.getLogLine || ctl.getLogLine(card.index) === card.header) ctl.setLogLine?.(card.index, mcpHeader("stopped", theme, terminalColumns()));
         }
@@ -2656,6 +2659,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         }
         break;
       case "done":
+        turnOpen = false;
         for (const card of mcpCards.values()) {
           if (!ctl.getLogLine || ctl.getLogLine(card.index) === card.header) ctl.setLogLine?.(card.index, mcpHeader("stopped", theme, terminalColumns()));
         }
@@ -2664,7 +2668,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         flushText("final");
         worked = false;
         closeAssistant();
-        if (!replay) {
+        if (!past) {
           const summary = turnSummary.render(theme, terminalColumns() - 1);
           if (summary) ctl.write("\n" + summary + "\n");
         }

@@ -6,6 +6,7 @@ import type { AgentDeps } from "../core/agent.js";
 import type { ConfirmOrigin } from "../core/types.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import type { SidebarChats } from "./chat-sidebar.js";
+import type { TranscriptControl } from "./repl.js";
 import { ParallelChats, chatIdFor, isChatId, type ChatEngine, type ParallelChat } from "./parallel-chats.js";
 
 export interface ParallelChatHostOptions {
@@ -20,7 +21,7 @@ export interface ParallelChatHostOptions {
   readonly runTurn?: typeof runTurn;
   readonly listSaved?: (sessionDir: string) => readonly SessionSummary[];
   readonly now?: () => number;
-  readonly replay?: (session: Session, width: number) => string;
+  readonly replay?: (session: Session, control: TranscriptControl, width: number) => void;
 }
 
 const SAVED_TTL_MS = 5000;
@@ -116,7 +117,7 @@ export class ParallelChatHost {
     if (!replay || !session.head) return;
     const chain = [...session.nodeChain()];
     const frozen = Object.create(session, { nodeChain: { value: () => chain } }) as Session;
-    this.o.sessions().conversations.prelude(id, width => replay(frozen, width));
+    this.o.sessions().conversations.prelude(id, { history: chain.map(node => node.message), render: (control, width) => replay(frozen, control, width) });
   }
 
   viewed(id: string): void {

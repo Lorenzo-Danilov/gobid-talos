@@ -1,3 +1,5 @@
+import { BottomInput } from "../src/tui/bottom-input.js";
+import { ReviewStore } from "../src/tui/review-store.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Harness } from "../src/core/bootstrap.js";
@@ -129,28 +131,43 @@ test("closing a chat tab stops it, removes the tab and moves the view to a neigh
 });
 
 test("a resumed chat shows its saved conversation once, before the new turns, at any width", async () => {
-  const sessions = new AgentSessions();
+  const review = new ReviewStore(), sessions = review.sessions;
   const history = [{ role: "user", text: "perche' la RAM sale?" }, { role: "assistant", text: "Per la cache dei layout." }];
-  const chain = history.map((message, index) => ({ id: "n" + index, message }));
+  const chain = history.map((message, index) => ({ id: "n" + index, message: { role: message.role, content: [{ type: "text", text: message.text }] } }));
   const main = fakeHarness("main-session", "Principale");
   const host = new ParallelChatHost({
     main: () => main, sessions: () => sessions, activeId: () => "main", mainState: () => ({ running: false, preview: "" }),
     confirm: async () => true, refresh: () => {}, listSaved: () => [],
     factory: async options => fakeHarness(options?.sessionId ?? "new", "Analisi RAM", options?.sessionId
       ? { session: { id: options.sessionId, name: "Analisi RAM", head: "n1", nodeChain: () => chain } } : {}),
-    replay: (session, width) => session.nodeChain().map(node => `${(node.message as unknown as { text: string }).text.slice(0, width)}\n`).join(""),
+    replay: (session, control) => { for (const node of session.nodeChain()) control.write((node.message.content[0] as { text: string }).text); },
   });
   sessions.conversations.configure(buffer => (event => { if (event.type === "turn_start") buffer.write("[nuovo giro]"); }));
+  const ui = new BottomInput({ review, promptText: () => "> ", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {} });
+  const probe = ui as unknown as { active: boolean; showConversation(columns: number): { log: string[] } };
+  const lines = (id: string, width: number): string[] => { ui.viewAgent(id); probe.active = true; const { log } = probe.showConversation(width); probe.active = false; return log; };
   const chat = await host.resume("old-ram");
   assert.ok(chat !== "main");
   const id = (chat as { id: string }).id;
-  assert.deepEqual(sessions.conversations.lines(id, 80), ["perche' la RAM sale?", "Per la cache dei layout."]);
+  assert.deepEqual(lines(id, 80), ["perche' la RAM sale?", "Per la cache dei layout."]);
   sessions.record({ type: "turn_start", turn: 1 }, Date.now(), id);
-  chain.push({ id: "n2", message: { role: "user", text: "e adesso?" } });
-  assert.deepEqual(sessions.conversations.lines(id, 40), ["perche' la RAM sale?", "Per la cache dei layout.", "[nuovo giro]"]);
+  chain.push({ id: "n2", message: { role: "user", content: [{ type: "text", text: "e adesso?" }] } });
+  assert.deepEqual(lines(id, 40), ["perche' la RAM sale?", "Per la cache dei layout.", "[nuovo giro]"]);
   assert.ok(host.harnessFor(id));
   host.close(id);
   assert.equal(host.harnessFor(id), undefined);
   const fresh = await host.create();
-  assert.equal(sessions.conversations.lines(fresh.id, 80)?.length ?? 0, 0, "a new chat has no history");
+  assert.equal(lines(fresh.id, 80).length, 0, "a new chat has no history");
+});
+
+test("a message sent to another chat reaches it once, even when the composer already prepared its text", () => {
+  const sent: unknown[] = [];
+  bindChatControls({ send: (_id, value) => { sent.push(value); return { ok: true }; }, stop: () => ({ ok: true }), close: () => true });
+  try {
+    const sessions = new AgentSessions();
+    sessions.openChat("chat:a", "A");
+    const parts = [{ type: "text" as const, text: "ciao" }];
+    assert.ok(sendWorker(sessions.get("chat:a")!, "ciao", parts, false).ok);
+    assert.deepEqual(sent, [parts]);
+  } finally { bindChatControls(undefined); }
 });
