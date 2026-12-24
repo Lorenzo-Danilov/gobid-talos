@@ -94,7 +94,7 @@ export async function showMemoryMenu(opts: MemoryMenuOptions): Promise<void> {
       hint: opts.dir,
       options: [
         { label: tr("[ Importa memorie ]", "[ Import memories ]"), detail: "Claude Code · Codex · file / cartella", value: "import", alwaysVisible: true },
-        { label: "MEMORY.md", detail: tr("Indice usato nel contesto del progetto", "Index used in project context"), value: "index" },
+        { label: "MEMORY.md", detail: tr("Elenco delle memorie che Talos legge a ogni avvio", "List of the memories Talos reads at every start"), value: "index" },
         ...memories.map(entry => ({ label: memoryName(entry.name), detail: `${entry.type || "reference"} · ${entry.description || entry.file}`, group: entry.file, value: entry.file })),
         { label: tr("Apri cartella", "Open folder"), detail: opts.dir, value: "folder", alwaysVisible: true },
       ] });

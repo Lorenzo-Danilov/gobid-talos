@@ -61,7 +61,7 @@ test("storage clean --dry-run: report completo e nessuna modifica su disco", () 
   assert.deepEqual(report.emptyProjects, [basename(s.empty)]);
   const text = renderStorageCleanReport(report);
   assert.match(text, /^\[prova\]/);
-  assert.match(text, /rimuoverebbe 1 \(2 file/);
+  assert.match(text, /da rimuovere: 1 \(2 file/);
 });
 
 test("storage clean: rimuove i test orfani, compatta le sessioni vecchie e i progetti vuoti", () => {

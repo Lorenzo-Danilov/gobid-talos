@@ -1,4 +1,4 @@
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { fitLine, plainText, terminalWidth } from "./terminal-text.js";
 
 const slashes = (path: string): string => path.replace(/\\/g, "/");
@@ -15,7 +15,9 @@ export function isTempPath(path: string, cwd: string = process.cwd()): boolean {
 export function fileLabel(path: string, cwd: string = process.cwd()): string {
   const target = slashes(path);
   if (isTempPath(path, cwd)) return target.split("/").filter(Boolean).at(-1) ?? path;
-  return target.startsWith(folder(cwd)) ? target.slice(folder(cwd).length) || path : path;
+  if (target.startsWith(folder(cwd))) return target.slice(folder(cwd).length) || path;
+  const home = homedir();
+  return home && home !== "/" && target.startsWith(folder(home)) ? "~/" + target.slice(folder(home).length) : path;
 }
 
 export function fitPath(path: string, width: number): string {

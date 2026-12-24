@@ -57,7 +57,7 @@ test("rows, status line, groups and permissions share the same words", () => {
   const input = { target_id: "ui-new" }, call = { type: "tool_call" as const, id: "c", name: "computer_activate", input };
   assert.equal(toolLabel(call.name) + " " + toolArg(call), "Clicca “Nuova conversazione”");
   assert.equal(callActivity({ id: "c", name: "execute", input: { mode: "call", tool: call.name, args: input } }), "Clicca “Nuova conversazione”");
-  assert.equal(activityHeadline([{ tool: call.name, input, state: "ok" }, { tool: "computer_snapshot", input: {}, state: "ok" }]), "2 azioni sul computer · Clicca “Nuova conversazione”, Guarda la finestra");
+  assert.equal(activityHeadline([{ tool: call.name, input, state: "ok" }, { tool: "computer_snapshot", input: {}, state: "ok" }]), "Clicca “Nuova conversazione” · Guarda la finestra");
   assert.match(permissionQuestion("computer_use"), /^Posso usare il computer/);
 });
 

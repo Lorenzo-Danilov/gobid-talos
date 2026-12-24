@@ -14,10 +14,11 @@ import { renderSettingsPicker, settingsDetailLines } from "./settings-picker.js"
 import { renderPermissionPanel, type PermissionOptionRange } from "./permission-panel.js";
 import { renderSessionPicker, sessionPickerLayout, type SessionPickerHit } from "./session-picker.js";
 import { renderModelPicker, type ModelPickerHit } from "./model-picker.js";
-import { renderCommandPanel, type CommandHit } from "./command-panel.js";
+import { commandDetailPage, renderCommandPanel, type CommandHit } from "./command-panel.js";
 import { renderCompactPanel } from "./compact-panel.js";
 
 const TYPE_AHEAD_MS = 400;
+const LONG_LIST = 8;
 
 export interface SelectOption<T> {
   readonly key?: string;
@@ -212,6 +213,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   }
 
   claimSelector(opts.ctl);
+  const filterable = opts.filterable ?? Boolean(opts.commandList && !opts.messageView && opts.options.length > LONG_LIST);
   const keys = new PassThrough();
   readline.emitKeypressEvents(keys);
   let query = opts.initialQuery ?? "";
@@ -237,7 +239,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   const wasPaused = stdin.isPaused();
   const pageSize = () => opts.commandList ? Math.max(1, (stdout.rows || 24) - 8 - bannerLines(opts, opts.terminalColumns(), stdout.rows || 24).length) : opts.settingsList ? Math.max(1, (stdout.rows || 24) - 9) : opts.modelList ? Math.max(1, (stdout.rows || 24) - 13)
     : opts.sessionList ? details ? Math.max(1, (stdout.rows || 24) - 6) : sessionPickerLayout(stdout.rows || 24, Number.MAX_SAFE_INTEGER, sessionComfy).pageSize : pickerPageSize(stdout.rows || 24, opts.fullHeight);
-  const detailMax = () => opts.settingsList ? Math.max(0, settingsDetailLines({ ...opts, index, pageSize: pageSize(), columns: opts.terminalColumns() }, Math.max(1, opts.terminalColumns() - 4)).length - pageSize()) : opts.permission ? permissionView?.maxOffset ?? 0 : Math.max(0, optionDetailLines(opts, filtered[index], opts.commandList ? selectorWidth(opts.terminalColumns(), true) : opts.sessionList ? Math.max(1, opts.terminalColumns() - 4) : selectorWidth(opts.terminalColumns(), opts.wide) - 2).length - pageSize());
+  const detailMax = () => opts.settingsList ? Math.max(0, settingsDetailLines({ ...opts, index, pageSize: pageSize(), columns: opts.terminalColumns() }, Math.max(1, opts.terminalColumns() - 4)).length - pageSize()) : opts.permission ? permissionView?.maxOffset ?? 0 : opts.commandList ? Math.max(0, optionDetailLines(opts, filtered[index], Math.max(1, opts.terminalColumns() - 5)).length - commandDetailPage(stdout.rows || 24, bannerLines(opts, opts.terminalColumns(), stdout.rows || 24).length, opts.messageView)) : Math.max(0, optionDetailLines(opts, filtered[index], opts.sessionList ? Math.max(1, opts.terminalColumns() - 4) : selectorWidth(opts.terminalColumns(), opts.wide) - 2).length - pageSize());
   const applyFilter = (): void => {
     const previous = filtered[index];
     filtered = filterOptions(sourceOptions, query);
@@ -307,7 +309,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     detailOffset = Math.min(detailOffset, detailMax());
     commandHits = [];
     const lines = renderSelector({ ...opts, controlError, options: filtered, index,
-      pageSize: pageSize(), columns: opts.terminalColumns(), query: opts.filterable ? query : undefined,
+      pageSize: pageSize(), columns: opts.terminalColumns(), query: filterable ? query : undefined,
       totalCount: sourceOptions.length, details, detailOffset, rows: stdout.rows || 24,
     }, commandHits);
     renderedRows = lines.length;
@@ -547,7 +549,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         draw();
         return;
       }
-      if (opts.filterable) {
+      if (filterable) {
         if (key.name === "backspace") query = Array.from(query).slice(0, -1).join("");
         else if (key.ctrl && key.name === "u") query = "";
         else if (!key.ctrl && !key.meta && typeof chunk === "string" && chunk && !/[\x00-\x1f\x7f-\x9f]/.test(chunk)) query += chunk;

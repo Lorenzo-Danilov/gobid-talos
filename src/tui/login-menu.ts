@@ -27,7 +27,7 @@ export function loginRows(
   const openRouterConfigured = Boolean(registry.get("openrouter"));
   return [
     { id: "custom", label: tr("Servizio API / rete aziendale", "API service / company network"), configured: false, needsRefresh: false,
-      detail: tr("Endpoint esterno o aziendale e API key", "External or company endpoint and API key") },
+      detail: tr("un tuo server o quello aziendale, con la sua chiave", "your own or company server, with its key") },
     {
       id: "claude-code",
       label: "Claude Code",
@@ -63,7 +63,7 @@ export function loginRows(
       label: "OpenRouter",
       configured: openRouterConfigured,
       needsRefresh: false,
-      detail: openRouterConfigured ? tr("account o API key collegati", "account or API key connected") : tr("OAuth nel browser o API key", "browser OAuth or API key"),
+      detail: openRouterConfigured ? tr("account o API key collegati", "account or API key connected") : tr("accedi dal browser o con una chiave", "sign in from the browser or with a key"),
     },
     {
       id: "api-keys",

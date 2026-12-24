@@ -1,5 +1,6 @@
 import { parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
 import { SessionIdError, validateSessionId } from "./session.js";
+import { inItalian } from "./translator.js";
 export { cliHelp } from "./cli-help.js";
 
 export type CliMode = "tui" | "print" | "rpc" | "acp" | "doctor" | "work";
@@ -49,8 +50,8 @@ export interface CliArgs {
 
 export class CliArgumentError extends Error {
   readonly exitCode = 2;
-  constructor(message: string) {
-    super(message);
+  constructor(readonly italian: string, readonly english: string, readonly values: Readonly<Record<string, string>> = {}) {
+    super(inItalian(italian, english, values));
     this.name = "CliArgumentError";
   }
 }
@@ -116,17 +117,17 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
 
   const requireValue = (index: number, flag: string): string => {
     const value = argv[index + 1];
-    if (!value || value.startsWith("-")) throw new CliArgumentError(`${flag} richiede un valore`);
+    if (!value || value.startsWith("-")) throw new CliArgumentError("{flag} richiede un valore", "{flag} needs a value", { flag });
     return value;
   };
   const requirePositive = (index: number, flag: string): number => {
     const raw = Number(requireValue(index, flag));
-    if (!Number.isFinite(raw) || raw <= 0) throw new CliArgumentError(`${flag} richiede un numero maggiore di zero`);
+    if (!Number.isFinite(raw) || raw <= 0) throw new CliArgumentError("{flag} richiede un numero maggiore di zero", "{flag} needs a number greater than zero", { flag });
     return Math.trunc(raw);
   };
   const setMode = (mode: CliMode, flag: string): void => {
     if (explicitMode && explicitMode !== mode) {
-      throw new CliArgumentError(`${flag} e la modalita' ${explicitMode} non possono essere usati insieme`);
+      throw new CliArgumentError("{flag} e la modalità {mode} non possono essere usati insieme", "{flag} and {mode} mode cannot be used together", { flag, mode: explicitMode ?? "" });
     }
     explicitMode = mode;
     args.mode = mode;
@@ -159,7 +160,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       case "--init-only":
       case "--maintenance": {
         const trigger = token === "--maintenance" ? "maintenance" : "init";
-        if (args.setup && (args.setup !== trigger || args.initOnly !== (token === "--init-only"))) throw new CliArgumentError("Flag di inizializzazione incompatibili");
+        if (args.setup && (args.setup !== trigger || args.initOnly !== (token === "--init-only"))) throw new CliArgumentError("usa una sola opzione tra --init, --init-only e --maintenance", "use only one of --init, --init-only and --maintenance");
         args.setup = trigger; args.initOnly = token === "--init-only";
         break;
       }
@@ -291,7 +292,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       case "--mode": {
         const raw = requireValue(i, token);
         const parsed = parseVibeMode(raw);
-        if (!parsed) throw new CliArgumentError(`modalita' vibe sconosciuta: ${raw}`);
+        if (!parsed) throw new CliArgumentError("profilo di lavoro sconosciuto: {name}", "unknown work profile: {name}", { name: raw });
         args.vibeMode = parsed;
         i += 1;
         break;
@@ -303,7 +304,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
             ? { name: token.slice(0, eq), value: token.slice(eq + 1) }
             : { name: token });
         } else if (token.startsWith("-")) {
-          throw new CliArgumentError(`flag sconosciuto: ${token}`);
+          throw new CliArgumentError("opzione sconosciuta: {name}", "unknown option: {name}", { name: token });
         } else {
           positional.push(token);
         }
@@ -312,33 +313,33 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
 
   if (args.login) {
-    if (explicitMode && explicitMode !== "acp") throw new CliArgumentError(`--login e la modalita' ${explicitMode} non possono essere usati insieme`);
+    if (explicitMode && explicitMode !== "acp") throw new CliArgumentError("{flag} e la modalità {mode} non possono essere usati insieme", "{flag} and {mode} mode cannot be used together", { flag: "--login", mode: explicitMode });
     args.mode = "tui";
   }
   if (args.help || args.version) return Object.freeze({ ...args });
-  if (args.setup && !args.initOnly && args.mode !== "print") throw new CliArgumentError("--init e --maintenance richiedono --print");
-  if (args.initOnly && args.mode !== "tui") throw new CliArgumentError("--init-only non può essere combinato con altre modalità");
+  if (args.setup && !args.initOnly && args.mode !== "print") throw new CliArgumentError("--init e --maintenance si usano insieme a --print", "--init and --maintenance are used together with --print");
+  if (args.initOnly && args.mode !== "tui") throw new CliArgumentError("--init-only si usa da solo, senza altre modalità", "--init-only is used alone, without other modes");
   if (args.sessionId) {
     try {
       args.sessionId = validateSessionId(args.sessionId);
     } catch (err) {
-      if (err instanceof SessionIdError) throw new CliArgumentError(err.message);
+      if (err instanceof SessionIdError) throw new CliArgumentError("id della chat non valido: {reason}", "invalid chat id: {reason}", { reason: err.message });
       throw err;
     }
   }
-  if (args.approve && args.noApprove) throw new CliArgumentError("--approve e --no-approve sono incompatibili");
+  if (args.approve && args.noApprove) throw new CliArgumentError("scegli tra --approve e --no-approve: insieme si contraddicono", "choose either --approve or --no-approve: together they conflict");
   if (args.continueLast && (args.sessionId || args.resumePicker)) {
-    throw new CliArgumentError("--continue non puo' essere combinato con --resume/--session-id");
+    throw new CliArgumentError("--continue non si usa insieme a --resume o --session-id", "--continue cannot be used with --resume or --session-id");
   }
   if (args.resumePicker && args.mode !== "tui") {
-    throw new CliArgumentError("--resume senza id richiede la TUI");
+    throw new CliArgumentError("--resume senza id mostra l'elenco delle chat: con questa modalità indica l'id", "--resume without an id shows the chat list: with this mode, give the id");
   }
   if (args.json && args.mode === "tui") {
-    throw new CliArgumentError("--json richiede --print, --rpc, --doctor o --work");
+    throw new CliArgumentError("--json si usa insieme a --print, --rpc, --doctor o --work", "--json is used together with --print, --rpc, --doctor or --work");
   }
   if (positional.length) {
     if (args.mode !== "print") {
-      throw new CliArgumentError("un prompt posizionale richiede --print (-p)");
+      throw new CliArgumentError("per passare una richiesta qui aggiungi -p: talos -p \"richiesta\"", "to pass a request here add -p: talos -p \"request\"");
     }
     args.prompt = positional.join(" ");
   }

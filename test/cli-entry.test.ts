@@ -40,7 +40,22 @@ test("l'ingresso stampa versione e help dal fast path", () => {
   const version = spawnSync(process.execPath, [entry, "--version"], { encoding: "utf8" });
   assert.equal(version.status, 0);
   assert.equal(version.stdout, `Talos ${TALOS_VERSION}\n`);
-  const help = spawnSync(process.execPath, [entry, "-h"], { encoding: "utf8" });
+  const help = spawnSync(process.execPath, [entry, "-h"], { encoding: "utf8", env: { ...process.env, TALOS_LANGUAGE: "en" } });
   assert.equal(help.status, 0);
-  assert.equal(help.stdout, cliHelp() + "\n");
+  assert.equal(help.stdout, cliHelp("en") + "\n");
+});
+
+test("l'aiuto elenca le stesse opzioni in ogni lingua e sta in 100 colonne", () => {
+  const flags = (text: string) => [...text.matchAll(/--[a-z][a-z-]*/g)].map(match => match[0]).filter(flag => !/^--(?:nome|name|nombre)$/.test(flag)).sort();
+  for (const language of ["en", "es", "de"] as const) assert.deepEqual(flags(cliHelp(language)), flags(cliHelp("it")));
+  for (const language of ["it", "en", "es", "de"] as const) {
+    for (const line of cliHelp(language).split("\n")) assert.ok(line.length <= 100, line);
+    assert.doesNotMatch(cliHelp(language), /bootstrap|registry|lease|AgentEvent|discovery/i);
+  }
+});
+
+test("un'opzione sbagliata viene spiegata nella lingua scelta", () => {
+  const wrong = spawnSync(process.execPath, [entry, "--boh"], { encoding: "utf8", env: { ...process.env, TALOS_LANGUAGE: "de" } });
+  assert.equal(wrong.status, 2);
+  assert.match(wrong.stderr, /^Fehler: unbekannte Option: --boh\nGib 'talos --help' ein/);
 });

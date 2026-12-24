@@ -22,8 +22,9 @@ test("setting values use model-style segments and stay visible when compressed",
     rowControls: { values: () => levels, current: () => "medium", change() {} },
     options: [{ label: "Ragionamento", detail: "Intensità del ragionamento", value: "effort" }],
     index: 0, pageSize: 15, columns: 100, rows: 24, theme });
-  assert.match(plainText(frame[4]!), /medium/);
-  assert.match(plainText(frame.at(-2)!), /Intensità/);
+  const chosen = frame.find(row => plainText(row).startsWith("›"))!;
+  assert.match(plainText(chosen), /medium/);
+  assert.match(plainText(frame.at(-3)!), /Intensità/);
   assert.match(plainText(frame.at(-1)!), /←→\s+regola/);
 });
 
@@ -47,11 +48,11 @@ test("arrows apply setting changes without closing; Enter opens action rows", as
   const press = async (data: string) => { stdin.emit("data", data); await new Promise(resolve => setImmediate(resolve)); };
   await press("\x1b[C"); assert.equal(current, "medium");
   await press("\x1b[D"); assert.equal(current, "low");
-  const line = plainText(frame[4]!);
+  const at = frame.findIndex(row => plainText(row).startsWith("›")), line = plainText(frame[at]!);
   const high = line.indexOf("high");
   assert.ok(high >= 0);
   const column = terminalWidth(line.slice(0, high)) + 1;
-  await press(`\x1b[<0;${column};5M`);
+  await press(`\x1b[<0;${column};${at + 1}M`);
   assert.equal(current, "high");
   await press("\r"); assert.match(plainText(frame.join("\n")), /Ragionamento/);
   await press("\x1b[B"); await press("\r");

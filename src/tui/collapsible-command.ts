@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 import { collapsibleRegistry, type CollapsibleRegistry } from "../core/collapsible-output.js";
 
 export interface CollapsibleSink {
@@ -44,5 +45,5 @@ export function writeCollapsibleOutput(sink: CollapsibleSink, opts: WriteCollaps
 
 export function foldSummaryLine(lines: number, command?: string): string {
   const what = command ? `/${command}` : "output";
-  return `  … ${what}: ${lines} righe collassate · /expand per aprire`;
+  return `  ${tr("… {p0}: altre {p1} righe · /expand per aprire", "… {p0}: {p1} more lines · /expand to open", { p0: what, p1: lines })}`;
 }

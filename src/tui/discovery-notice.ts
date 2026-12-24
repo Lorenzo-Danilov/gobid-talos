@@ -21,16 +21,36 @@ export function discoverySubject(input: Readonly<Record<string, unknown>>): stri
   return "";
 }
 
+function discoveryArea(name: string): string {
+  const family = /^[a-z]+/.exec(name)?.[0] ?? "";
+  if (/^(?:read_file|write_file|edit_file|list_dir|grep|glob|files)$/.test(name) || family === "files") return tr("file", "files");
+  if (/^(?:bash|bash_output|monitor|wait|process_\w+)$/.test(name) || family === "process") return tr("comandi", "commands");
+  if (family === "gobidgroup" || family === "plan") return tr("attività", "tasks");
+  if (family === "recall" || family === "memory") return tr("memoria", "memory");
+  switch (family) {
+    case "web": return tr("web", "web");
+    case "image": case "mermaid": case "view": return tr("immagini", "images");
+    case "computer": return tr("computer", "computer");
+    case "browser": return tr("browser", "browser");
+    case "skill": case "skills": return "skill";
+    case "plugins": case "mcp": case "hooks": case "market": return tr("estensioni", "extensions");
+    case "team": case "agent": case "send": return tr("team", "team");
+    case "vault": return tr("segreti", "secrets");
+    case "ask": case "user": return tr("domande", "questions");
+    case "workspace": case "session": case "branches": return tr("sessioni", "sessions");
+    case "workflow": case "automation": return "workflow";
+    case "code": case "architecture": case "file": return tr("codice", "code");
+    case "output": return tr("risultati", "results");
+    default: return "";
+  }
+}
+
 export function discoveryNoticeText(call: Pick<ToolCallPart, "input">, state: DiscoveryState = "read", missing: readonly string[] = []): string {
-  const absent = new Set(missing);
-  const requested = discoverySubject(call.input);
-  const subject = oneLine(state === "partial" ? requested.split(", ").filter(name => !absent.has(name)).join(", ") : requested);
-  const title = state === "failed" ? tr("Lettura degli strumenti non riuscita", "Could not read the tools")
-    : tr("Il modello ha letto gli strumenti", "The model read the tools");
-  const read = subject ? title + " · " + subject : title;
-  return state === "partial" && missing.length
-    ? read + " · " + tr("non disponibili: {names}", "not available: {names}", { names: oneLine(missing.join(", ")) })
-    : read;
+  const absent = new Set(missing), requested = oneLine(discoverySubject(call.input)).split(", ").filter(name => name && !(state === "partial" && absent.has(name)));
+  const areas = [...new Set(requested.map(discoveryArea).filter(Boolean))];
+  const title = state === "failed" ? tr("Lettura degli strumenti non riuscita", "Could not read the tools") : tr("Prepara gli strumenti", "Getting the tools ready");
+  const text = areas.length ? title + " · " + areas.join(", ") : title;
+  return state === "partial" && missing.length ? text + " · " + tr("alcuni non disponibili", "some are not available") : text;
 }
 
 export function discoveryNotice(call: Pick<ToolCallPart, "input">, width: number, paint: (text: string) => string,

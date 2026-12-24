@@ -1,19 +1,20 @@
+import { tr } from "./i18n.js";
 import { buildConfig, DEFAULT_UI, InvalidConfigError } from "../core/config.js";
 import { resetInvalidConfig } from "../core/config-storage.js";
 import { makeTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
 
 export type RecoveryChoice = "reset" | "manual";
-export const recoveryOptions = [
-  { value: "reset" as const, label: "Reimposta le impostazioni predefinite", detail: "Conserva un backup del file corrotto. Potrebbe essere necessario accedere di nuovo." },
-  { value: "manual" as const, label: "No, aggiusto manualmente", detail: "Esci senza modificare il file di configurazione." },
+export const recoveryOptions = () => [
+  { value: "reset" as const, label: tr("Torna alle impostazioni iniziali", "Go back to the default settings"), detail: tr("Una copia del file rovinato resta salvata. Potresti dover accedere di nuovo.", "A copy of the damaged file is kept. You may need to sign in again.") },
+  { value: "manual" as const, label: tr("No, lo sistemo io", "No, I will fix it myself"), detail: tr("Esci senza toccare il file.", "Exit without touching the file.") },
 ];
 
 async function chooseRecovery(): Promise<RecoveryChoice | null> {
   let rows = 0;
   const selected = await selectOption<RecoveryChoice>({
-    title: "Configurazione non valida: come vuoi procedere?",
-    options: recoveryOptions, current: "manual", theme: makeTheme(DEFAULT_UI),
+    title: tr("Le impostazioni non si leggono: cosa vuoi fare?", "The settings cannot be read: what do you want to do?"),
+    options: recoveryOptions(), current: "manual", theme: makeTheme(DEFAULT_UI),
     filterable: false, terminalColumns: () => process.stdout.columns || 80,
     ctl: {
       pause() {}, resume() {}, write: (text) => { process.stdout.write(text); },
@@ -36,16 +37,16 @@ export async function prepareStartupConfig(
   for (;;) {
     try { buildConfig(opts); return true; } catch (error) {
       if (!(error instanceof InvalidConfigError) || !interactive) throw error;
-      write(`\nConfigurazione JSON non valida: ${error.path}\n`);
+      write(`\n${tr("Le impostazioni non si leggono: {p0}", "The settings cannot be read: {p0}", { p0: error.path })}\n`);
       if (await choose() !== "reset") {
-        write(`Correggi o ripristina ${error.path}, quindi riavvia Talos. Nessun file modificato per questa scelta.\n`);
+        write(`${tr("Correggi {p0} e riavvia Talos. Nessun file è stato modificato.", "Fix {p0} and restart Talos. No file was changed.", { p0: error.path })}\n`);
         return false;
       }
       try {
         const backup = resetInvalidConfig(error.path);
-        write(backup ? `Impostazioni reimpostate. Backup: ${backup}\n` : "Il file è già stato corretto; riprovo il caricamento.\n");
+        write(backup ? `Impostazioni reimpostate. Backup: ${backup}\n` : `${tr("Il file è già a posto: riprovo.", "The file is already fixed: trying again.")}\n`);
       } catch {
-        write(`Ripristino non riuscito: ${error.path}. Controlla i permessi e correggi il file manualmente.\n`);
+        write(`${tr("Ripristino non riuscito: {p0}. Controlla di poter scrivere nel file e correggilo a mano.", "Restore failed: {p0}. Check that the file is writable and fix it by hand.", { p0: error.path })}\n`);
         return false;
       }
     }

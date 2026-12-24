@@ -8,8 +8,8 @@ if (request === "version") {
   const { TALOS_VERSION } = await import("./core/version.js");
   process.stdout.write(`Talos ${TALOS_VERSION}\n`);
 } else if (request === "help") {
-  const { cliHelp } = await import("./core/cli-help.js");
-  process.stdout.write(cliHelp() + "\n");
+  const [{ cliHelp }, { cliLanguage }] = await Promise.all([import("./core/cli-help.js"), import("./tui/cli-language.js")]);
+  process.stdout.write(cliHelp(cliLanguage(process.env)) + "\n");
 } else if (daemonRequest === "agent-daemon") {
   const [{ runAgentDaemonMain }, { TALOS_VERSION }] = await Promise.all([import("./daemon/main.js"), import("./core/version.js")]);
   await runAgentDaemonMain(process.env, TALOS_VERSION);

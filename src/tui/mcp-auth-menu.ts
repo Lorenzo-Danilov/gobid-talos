@@ -87,7 +87,7 @@ export function mcpManagement(opts: Options) {
         placeholder: tr("es. github, database, strumenti-azienda", "e.g. github, database, company-tools"),
         hint: tr("Scegli un nome riconoscibile: lo vedrai nella lista dei server MCP.", "Choose a recognizable name: it will appear in your MCP server list."),
       }))?.trim(); if (!name) return;
-      if (owner(name)) throw new Error("Nome server già presente");
+      if (owner(name)) throw new Error(tr("C'è già un server con questo nome", "A server with this name already exists"));
       const kind = await selectOption({ ...common, title: tr("Aggiungi server MCP", "Add MCP server"), options: [
         { label: "HTTP / OAuth", detail: tr("URL remoto, accesso browser o API key", "Remote URL, browser sign-in or API key"), value: "http" },
         { label: "stdio / SSH", detail: tr("Comando locale o server avviato tramite OpenSSH", "Local command or server started through OpenSSH"), value: "stdio" },
@@ -107,7 +107,7 @@ export function mcpManagement(opts: Options) {
       }
       if (!await confirm(tr("Salva e collega", "Save and connect"), `${name} · ${config.command ?? config.url}\n${tr("I comandi locali configurati vengono avviati per collegare il server.", "Configured local commands are started to connect the server.")}`)) return;
       setMcpServer(harness.env, name, config); if (harness.mcp) await reconnect(name, harness.mcp);
-    } catch (error) { if (!signal.aborted) await show("MCP", error instanceof SyntaxError ? "JSON non valido" : (error as Error).message); }
+    } catch (error) { if (!signal.aborted) await show("MCP", error instanceof SyntaxError ? tr("Il testo non è un JSON valido", "The text is not valid JSON") : (error as Error).message); }
   };
   const servers = () => runtimes().flatMap(runtime => Object.entries(runtime.configurations()).map(([name, config]) => ({ name,
     detail: config.enabled === false ? tr("Disattivato", "Disabled") : runtime.authRequired.has(name) ? tr("Accesso richiesto", "Sign-in required")
@@ -133,9 +133,9 @@ export function mcpManagement(opts: Options) {
             ...(config.oauth?.clientId ? [{ label: tr("Client secret OAuth", "OAuth client secret"), detail: tr("Salva separatamente dalla configurazione", "Store separately from configuration"), value: "secret" }] : []),
           ] : []),
           ...(config.authCommand ? [{ label: tr("Esegui comando di accesso", "Run sign-in command"), detail: config.authCommand.command, value: "command" }] : []),
-          ...(config.command && /(?:^|[\\/])ssh(?:\.exe)?$/i.test(config.command) ? [{ label: tr("Carica chiave in ssh-agent", "Load key into ssh-agent"), detail: "ssh-add · passphrase / FIDO nel terminale", value: "ssh-add" }] : []),
+          ...(config.command && /(?:^|[\\/])ssh(?:\.exe)?$/i.test(config.command) ? [{ label: tr("Carica chiave in ssh-agent", "Load key into ssh-agent"), detail: tr("Chiave SSH: la password si scrive nel terminale", "SSH key: you type the passphrase in the terminal"), value: "ssh-add" }] : []),
           ...(global ? [
-            { label: tr("Metodo di autenticazione", "Authentication method"), detail: "OAuth · API key · SSO · comando di accesso", value: "auth-method" },
+            { label: tr("Metodo di autenticazione", "Authentication method"), detail: tr("Accesso dal browser, chiave o comando", "Sign in with browser, key or command"), value: "auth-method" },
             { label: tr("Configurazione e autenticazione", "Configuration and authentication"), detail: "JSON · OAuth · headers · headersHelper · authCommand", value: "edit" },
             { label: config.enabled === false ? tr("Attiva", "Enable") : tr("Disattiva", "Disable"), detail: tr("Mantiene la configurazione", "Keep configuration"), value: "toggle" },
             { label: tr("Rimuovi server", "Remove server"), detail: tr("Elimina configurazione e credenziali Talos", "Remove Talos configuration and credentials"), value: "remove" },
@@ -147,7 +147,7 @@ export function mcpManagement(opts: Options) {
         if (action.value === "connect") { await reconnect(name, runtime); continue; }
         if (action.value === "oauth" && auth) { await auth.login(oauthUi(name), signal, runtime.authRequired.get(name)); await reconnect(name, runtime); }
         if (action.value === "logout" && auth && await confirm(name, tr("Disconnettere l'account e cancellare le credenziali?", "Sign out and clear credentials?"))) {
-          runtime.disconnect(name); await auth.logout(signal); runtime.errors.set(name, "Accesso rimosso · autentica per ricollegare");
+          runtime.disconnect(name); await auth.logout(signal); runtime.errors.set(name, tr("Accesso rimosso: accedi di nuovo per ricollegare", "Access removed: sign in again to reconnect"));
         }
         if (action.value === "secret" && auth) { const secret = await input(`OAuth · ${name}`, "Client secret", "", true); if (secret) auth.setClientSecret(secret); }
         if (action.value === "auth-method") {
@@ -179,13 +179,13 @@ export function mcpManagement(opts: Options) {
           }
         }
         if (action.value === "plugin") await show(name, tr("Apri /plugins per modificare il pacchetto che fornisce questo server.", "Open /plugins to edit the package providing this server."));
-      } catch (error) { if (!signal.aborted) await show(name, error instanceof SyntaxError ? "JSON non valido" : (error as Error).message); }
+      } catch (error) { if (!signal.aborted) await show(name, error instanceof SyntaxError ? tr("Il testo non è un JSON valido", "The text is not valid JSON") : (error as Error).message); }
     }
   };
   const authenticate = async (name: string) => {
     const runtime = owner(name), config = runtime?.configurations()[name];
-    if (!runtime || !config) throw new Error("Server MCP non configurato");
-    if (config.enabled === false) throw new Error("Attiva il server prima di autenticarlo");
+    if (!runtime || !config) throw new Error(tr("Questo server MCP non è configurato", "This MCP server is not configured"));
+    if (config.enabled === false) throw new Error(tr("Prima attiva il server, poi accedi", "Turn the server on first, then sign in"));
     if (config.authCommand) {
       if (!await confirm(name, [config.authCommand.command, ...(config.authCommand.args ?? [])].join(" "))) throw new Error("Accesso annullato");
       await runMcpAuthCommand(config, harness.env, harness.config.cwd, ctl, signal);
@@ -239,7 +239,7 @@ async function configureMcpAuthentication(config: McpConnectionConfig, opts: Opt
 }
 
 export async function runMcpAuthCommand(config: McpConnectionConfig, env: NodeJS.ProcessEnv, cwd: string, ctl: InputControl, signal: AbortSignal): Promise<void> {
-  if (!config.authCommand || !stdin.isTTY || !stdout.isTTY) throw new Error("Il comando di accesso richiede un terminale interattivo");
+  if (!config.authCommand || !stdin.isTTY || !stdout.isTTY) throw new Error(tr("Per questo accesso serve un terminale interattivo", "This sign-in needs an interactive terminal"));
   signal.throwIfAborted();
   ctl.setOverlay(null); ctl.pause(); const wasRaw = stdin.isRaw;
   if (typeof stdin.setRawMode === "function") stdin.setRawMode(false);
@@ -250,9 +250,9 @@ export async function runMcpAuthCommand(config: McpConnectionConfig, env: NodeJS
     const code = await new Promise<number>((resolve, reject) => {
       const child = spawn(command, args, { cwd: config.cwd ?? cwd, env: { ...interactiveTerminalEnv(env), ...Object.fromEntries(Object.entries(config.env ?? {}).map(([key, value]) => [key, expand(value)])) }, stdio: "inherit", shell: false });
       const abort = () => child.kill("SIGTERM"); signal.addEventListener("abort", abort, { once: true });
-      child.once("error", () => { signal.removeEventListener("abort", abort); reject(new Error("Avvio del comando di accesso non riuscito")); });
+      child.once("error", () => { signal.removeEventListener("abort", abort); reject(new Error(tr("Il comando di accesso non è partito", "The sign-in command did not start"))); });
       child.once("close", code => { signal.removeEventListener("abort", abort); resolve(code ?? -1); });
     });
-    if (code !== 0) throw new Error(`Comando di accesso terminato con codice ${code}`);
+    if (code !== 0) throw new Error(tr("Accesso non riuscito (codice {p0})", "Sign-in failed (code {p0})", { p0: code }));
   } finally { if (typeof stdin.setRawMode === "function") stdin.setRawMode(Boolean(wasRaw)); ctl.resume(); ctl.refresh?.(); }
 }

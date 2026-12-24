@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 import type { ContentPart } from "../core/types.js";
 import { randomUUID } from "node:crypto";
 import type { QueuePersistence } from "./prompt-queue-store.js";
@@ -39,7 +40,7 @@ export class PromptQueue {
       }
     } catch (error) {
       this.storageReadable = false;
-      this.storageError = `Ripristino coda non riuscito: ${error instanceof Error ? error.message : String(error)}`;
+      this.storageError = tr("Non riesco a recuperare i messaggi in attesa: {p0}", "Could not recover the waiting messages: {p0}", { p0: (error instanceof Error ? error.message : String(error)) });
     }
     const queue = this;
     this.inbox = {
@@ -97,15 +98,15 @@ export class PromptQueue {
   private persist(): void {
     if (!this.storageReadable) return;
     try { this.persistence?.save({ entries: this.entries, paused: this.paused }); this.storageError = ""; }
-    catch (error) { this.storageError = `Coda non salvata: ${error instanceof Error ? error.message : String(error)}`; }
+    catch (error) { this.storageError = tr("I messaggi in attesa non sono stati salvati: {p0}", "The waiting messages were not saved: {p0}", { p0: (error instanceof Error ? error.message : String(error)) }); }
   }
   private changed(): void { this.persist(); this.onChange(); }
 
   add(text: string, delivery: PromptDelivery = "after-turn", parts = this.prepare(text), id?: string): QueuedPrompt {
-    if (!text.trim()) throw new Error("Il messaggio non può essere vuoto.");
+    if (!text.trim()) throw new Error(tr("Il messaggio non può essere vuoto.", "The message cannot be empty."));
     if (text.trimStart().startsWith("/")) delivery = "after-turn";
     const entry = { id: id ?? `queued-${randomUUID()}`, text, parts, delivery, queuedAt: Date.now() };
-    if (this.get(entry.id)) throw new Error("Messaggio già in coda.");
+    if (this.get(entry.id)) throw new Error(tr("Questo messaggio è già in attesa.", "This message is already waiting."));
     this.entries = [...this.entries, entry];
     this.changed();
     this.notifyImmediate();
@@ -114,7 +115,7 @@ export class PromptQueue {
 
   update(id: string, text: string): boolean {
     if (!this.get(id)) return false;
-    if (!text.trim()) throw new Error("Il messaggio non può essere vuoto. Usa Elimina per rimuoverlo.");
+    if (!text.trim()) throw new Error(tr("Il messaggio non può essere vuoto. Per toglierlo usa Elimina.", "The message cannot be empty. Use Delete to remove it."));
     const parts = this.prepare(text);
     this.entries = this.entries.map(e => e.id === id ? { ...e, text, parts,
       teamBatchId: text.trimStart().startsWith("/") ? undefined : e.teamBatchId,

@@ -30,7 +30,7 @@ function chat(columns = 90, verbosity: "low" | "medium" = "low") {
 
 test("the status says what is being done and on what", () => {
   assert.equal(callActivity(call("bash", { command: "node --version" })), "Esegue · node --version");
-  assert.equal(callActivity(call("bash", { command: "npm t", description: "Lancia i test" })), "Esegue · Lancia i test");
+  assert.equal(callActivity(call("bash", { command: "npm t", description: "Lancia i test" })), "Lancia i test");
   assert.equal(callActivity(call("read_file", { path: "src/cli.js" })), "Legge · src/cli.js");
   assert.equal(callActivity(call("execute", { mode: "call", tool: "edit_file", args: { path: "a.ts" } })), "Modifica il file · a.ts");
   assert.equal(callActivity(call("execute", { mode: "program", code: "secret()" })), "Esegue un programma");
@@ -68,33 +68,33 @@ test("while working the hint also says how to stop, without overflowing", () => 
   }
 });
 
-test("loading tools is silent at low detail but a failure stays visible", () => {
+test("loading tools is silent unless every detail is asked for, but a failure stays visible", () => {
   const resolve = (f: ReturnType<typeof chat>, id: string, isError: boolean) => {
     f.send({ type: "tool_call", call: call("resolve", { names: ["read_file"] }, id) });
     f.send({ type: "tool_result", result: { type: "tool_result", callId: id, output: isError ? "catalog offline" : "{}", isError } });
   };
-  const low = chat(), medium = chat(90, "medium");
+  const low = chat(), high = chat(90, "high");
   try {
-    resolve(low, "1", false); resolve(medium, "1", false);
-    assert.doesNotMatch(low.view(), /letto gli strumenti/);
-    assert.match(medium.view(), /letto gli strumenti · read_file/);
+    resolve(low, "1", false); resolve(high, "1", false);
+    assert.doesNotMatch(low.view(), /Prepara gli strumenti/);
+    assert.match(high.view(), /Prepara gli strumenti · file/);
     resolve(low, "2", true);
-    assert.match(low.view(), /Lettura degli strumenti non riuscita · read_file/);
-  } finally { low.close(); medium.close(); }
+    assert.match(low.view(), /Lettura degli strumenti non riuscita · file/);
+  } finally { low.close(); high.close(); }
 });
 
 test("a folded run names its commands and files", () => {
   const bash = (command: string, state = "ok") => ({ tool: "bash", input: { command }, state });
-  assert.equal(activityHeadline([bash("ls -la"), bash("cd app && NODE_ENV=test /usr/bin/node a.js"), bash("ls")]), "3 comandi · Elenca i file, Esegue a.js");
-  assert.equal(activityHeadline([bash("git status"), { tool: "read_file", input: { path: "src/a.ts" }, state: "error" }]), "1 comando, 1 lettura · Controlla le modifiche in git, a.ts · 1 con errore");
-  assert.equal(activityHeadline([bash("a"), bash("b"), bash("c"), bash("d"), bash("e")]), "5 comandi · Esegue a, Esegue b, Esegue c +2");
+  assert.equal(activityHeadline([bash("ls -la"), bash("cd app && NODE_ENV=test /usr/bin/node a.js"), bash("ls")]), "Elenca i file · Esegue a.js");
+  assert.equal(activityHeadline([bash("git status"), { tool: "read_file", input: { path: "src/a.ts" }, state: "error" }]), "Controlla le modifiche in git · Legge a.ts · 1 con errore");
+  assert.equal(activityHeadline([bash("a"), bash("b"), bash("c"), bash("d"), bash("e")]), "Esegue a · Esegue b · Esegue c · altre 2");
 });
 
 test("a folded run prefers what commands had to do and always keeps the outcome in view", () => {
   const bash = (command: string, description: string, state = "ok") => ({ tool: "execute", input: { mode: "call", tool: "bash", args: { command, description } }, state });
   const items = [bash("sleep 2", "Prepara i dati di prova"), bash("grep -rn x", "Cerca gli errori nel codice", "error")];
-  assert.equal(activityHeadline(items), "2 comandi · Prepara i dati di prova, Cerca gli errori nel codice · 1 con errore");
-  assert.equal(activityHeadline(items, 60), "2 comandi · Prepara i dati di prova +1 · 1 con errore");
+  assert.equal(activityHeadline(items), "Prepara i dati di prova · Cerca gli errori nel codice · 1 con errore");
+  assert.equal(activityHeadline(items, 60), "Prepara i dati di prova · un'altra · 1 con errore");
   for (const width of [30, 36, 44, 60]) {
     assert.ok(activityHeadline(items, width).length <= width);
     assert.match(activityHeadline(items, width), /1 con errore$/);
@@ -136,6 +136,6 @@ test("a folded run keeps a blank row between the sentence and its commands", () 
       f.send({ type: "tool_call", call: call("bash", { command }, command) });
       f.send({ type: "tool_result", result: { type: "tool_result", callId: command, output: "ok" } });
     }
-    assert.match(f.view(), /Guardo prima la CLI\.\n\n ▸ 3 comandi · Elenca i file, Legge package\.json, Esegue uno script JavaScript/);
+    assert.match(f.view(), /Guardo prima la CLI\.\n\n ▸ Elenca i file · Legge package\.json · Esegue uno script JavaScript/);
   } finally { f.close(); }
 });

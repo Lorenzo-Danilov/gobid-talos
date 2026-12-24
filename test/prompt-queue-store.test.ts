@@ -101,13 +101,13 @@ test("unreadable persisted queue is reported and not overwritten; write failure 
   const path = join(base, "queues/chat.json");
   writeFileSync(path, "{incompleto");
   const q = new PromptQueue(undefined, undefined, file);
-  assert.match(q.storageError, /Ripristino/);
+  assert.match(q.storageError, /recuperare i messaggi in attesa/);
   q.add("nuova");
   assert.equal(readFileSync(path, "utf8"), "{incompleto");
   const unsaved = new PromptQueue(undefined, undefined, { load: () => undefined, save: () => { throw new Error("disco pieno"); } });
   unsaved.add("da conservare");
   assert.equal(unsaved.length, 1);
-  assert.match(unsaved.storageError, /non salvata.*disco pieno/);
+  assert.match(unsaved.storageError, /non sono stati salvati.*disco pieno/);
 });
 
 test("TUI: a paused recovered queue permits commands and stays with its chat across /new and /resume", async () => {

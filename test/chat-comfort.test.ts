@@ -63,7 +63,7 @@ test("a long one-line command leaves no leftover row above its live output", () 
   try {
     f.send({ type: "tool_call", call: { type: "tool_call", id: "c", name: "bash", input: { command } } });
     f.send({ type: "tool_output", callId: "c", chunk: "test 1 superato\n" });
-    const rows = f.rows(), header = rows.findIndex(row => /for i in/.test(row));
+    const rows = f.rows(), header = rows.findIndex(row => /Esegue manca\.js/.test(row));
     assert.equal(rows[header + 1], " │  test 1 superato", rows.join("\n"));
   } finally { f.close(); }
 });

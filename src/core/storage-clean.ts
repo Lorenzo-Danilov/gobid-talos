@@ -7,6 +7,7 @@ import { LEGACY_SIDECARS } from "./session-layout.js";
 import { hasLegacySessionData, migrateLegacySession } from "./session-migration.js";
 import { cleanSessionStorage, removeEmptyProjects, storageRetentionPolicy } from "./storage-retention.js";
 import { sweepSessionTemp, talosTempRoot } from "./session-temp.js";
+import { inItalian, type Translator } from "./translator.js";
 
 
 const TEST_PROJECT = /^(talos-[a-z0-9-]+-[A-Za-z0-9]{6})-([a-f0-9]{24})$/;
@@ -206,63 +207,61 @@ function mb(bytes: number): string {
   return `${(bytes / 1_048_576).toFixed(1)} MB`;
 }
 
-export function renderStorageCleanReport(report: StorageCleanReport, verbose = false): string {
-  const verb = report.dryRun ? "rimuoverebbe" : "rimosse";
+export function renderStorageCleanReport(report: StorageCleanReport, verbose = false, tr: Translator = inItalian): string {
+  const dry = report.dryRun;
   const lines: string[] = [];
-  lines.push(`${report.dryRun ? "[prova] " : ""}Pulizia di ${report.configDir}`);
-  lines.push(`Prima: ${report.projectsBefore} cartelle progetto, ${report.filesBefore} file, ${mb(report.bytesBefore)}`);
+  lines.push((dry ? tr("[prova]", "[preview]") + " " : "") + tr("Pulizia di {path}", "Cleaning {path}", { path: report.configDir }));
+  lines.push(tr("Prima: {projects} progetti, {files} file, {size}", "Before: {projects} projects, {files} files, {size}", { projects: report.projectsBefore, files: report.filesBefore, size: mb(report.bytesBefore) }));
   const testFiles = report.testProjects.reduce((sum, p) => sum + p.files, 0);
-  const testBytes = report.testProjects.reduce((sum, p) => sum + p.bytes, 0);
-  lines.push(`Cartelle dei test: ${verb} ${report.testProjects.length} (${testFiles} file, ${mb(testBytes)})`);
-  const byPrefix = new Map<string, number>();
-  for (const project of report.testProjects) {
-    const prefix = TEST_PROJECT.exec(project.name)?.[1]?.replace(/-[A-Za-z0-9]{6}$/, "") ?? project.name;
-    byPrefix.set(prefix, (byPrefix.get(prefix) ?? 0) + 1);
-  }
-  const top = [...byPrefix].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  for (const [prefix, count] of verbose ? top : top.slice(0, 12)) lines.push(`  ${String(count).padStart(5)}  ${prefix}-*`);
-  if (!verbose && top.length > 12) lines.push(`  ... altri ${top.length - 12} prefissi (--verbose per l'elenco)`);
+  const testSize = mb(report.testProjects.reduce((sum, p) => sum + p.bytes, 0));
+  const tests = { count: report.testProjects.length, files: testFiles, size: testSize };
+  lines.push(dry ? tr("Cartelle di prova da rimuovere: {count} ({files} file, {size})", "Test folders to remove: {count} ({files} files, {size})", tests) : tr("Cartelle di prova rimosse: {count} ({files} file, {size})", "Test folders removed: {count} ({files} files, {size})", tests));
+  if (verbose) for (const project of report.testProjects) lines.push(`  ${project.name}`);
   if (report.keptTestProjects.length) {
-    lines.push(`Cartelle dei test tenute: ${report.keptTestProjects.length}`);
-    for (const kept of report.keptTestProjects.slice(0, verbose ? undefined : 10)) lines.push(`  ${kept.name}: ${kept.reason}`);
+    lines.push(tr("Cartelle di prova tenute, in uso o con altri dati: {count}", "Test folders kept, in use or holding other data: {count}", { count: report.keptTestProjects.length }));
+    if (verbose) for (const kept of report.keptTestProjects) lines.push(`  ${kept.name}: ${kept.reason}`);
   }
-  const absorbed = report.compacted.reduce((sum, s) => sum + s.absorbedFiles, 0);
-  const moved = report.compacted.reduce((sum, s) => sum + s.movedFiles, 0);
-  lines.push(`Sessioni da compattare nel file unico: ${report.compacted.length} (${absorbed} file assorbiti in <id>.jsonl, ${moved} spostati sotto <id>/)`);
-  for (const session of report.compacted.slice(0, verbose ? undefined : 15)) {
-    lines.push(`  ${session.project}/${session.id}: ${session.components.join(", ")}`);
+  if (report.compacted.length) {
+    const chats = { count: report.compacted.length };
+    lines.push(dry ? tr("Chat da riunire in un solo file: {count}", "Chats to merge into a single file: {count}", chats) : tr("Chat riunite in un solo file: {count}", "Chats merged into a single file: {count}", chats));
+    if (verbose) for (const session of report.compacted) lines.push(`  ${session.project}/${session.id}`);
   }
-  if (!verbose && report.compacted.length > 15) lines.push(`  ... altre ${report.compacted.length - 15} sessioni`);
-  if (report.emptyProjects.length) lines.push(`Cartelle progetto vuote: ${verb} ${report.emptyProjects.length}`);
-  lines.push(`Dopo: ${report.filesAfter} file${report.dryRun ? " (stima)" : ""}`);
-  if (report.retention) {
-    lines.push(`Pulizia automatica per eta' (cleanupPeriodDays=${report.retention.days}): al prossimo avvio rimuoverebbe ${report.retention.groups} conversazioni (${report.retention.files} file, ${mb(report.retention.bytes)})`);
+  if (report.emptyProjects.length) {
+    const empty = { count: report.emptyProjects.length };
+    lines.push(dry ? tr("Cartelle vuote da rimuovere: {count}", "Empty folders to remove: {count}", empty) : tr("Cartelle vuote rimosse: {count}", "Empty folders removed: {count}", empty));
   }
-  if (report.temp) {
-    lines.push(`File temporanei di sessione (${report.temp.root}): ${verb} ${report.temp.removed} cartelle (${mb(report.temp.bytes)}), ${report.temp.kept} tenute`);
+  if (report.temp && report.temp.removed) {
+    const temp = { count: report.temp.removed, size: mb(report.temp.bytes) };
+    lines.push(dry ? tr("Cartelle temporanee da rimuovere: {count} ({size})", "Temporary folders to remove: {count} ({size})", temp) : tr("Cartelle temporanee rimosse: {count} ({size})", "Temporary folders removed: {count} ({size})", temp));
   }
+  lines.push(tr("Dopo: {files} file", "After: {files} files", { files: report.filesAfter }));
+  if (report.retention && report.retention.groups) {
+    lines.push(tr("Al prossimo avvio Talos eliminerà {count} chat più vecchie di {days} giorni ({size})", "At the next start Talos will delete {count} chats older than {days} days ({size})", { count: report.retention.groups, days: report.retention.days, size: mb(report.retention.bytes) }));
+  }
+  if (dry) lines.push(tr("Non ho modificato nulla. Per procedere: talos storage clean", "Nothing was changed. To proceed: talos storage clean"));
   return lines.join("\n");
 }
 
-export const STORAGE_HELP = `Uso: talos storage clean [--dry-run] [--verbose] [--json]
+export function storageHelp(tr: Translator = inItalian): string {
+  return [
+    tr("Uso: talos storage clean [--dry-run] [--verbose] [--json]", "Usage: talos storage clean [--dry-run] [--verbose] [--json]"),
+    "",
+    tr("Libera spazio nella cartella ~/.talos: toglie cartelle di prova, vuote e temporanee", "Frees space in the ~/.talos folder: removes test, empty and temporary folders"),
+    tr("e riunisce in un solo file le chat vecchie. Le tue chat non vengono eliminate.", "and merges old chats into a single file. Your chats are not deleted."),
+    "",
+    "  --dry-run   " + tr("mostra cosa farebbe, senza toccare nulla", "shows what it would do, without changing anything"),
+    "  --verbose   " + tr("elenco completo", "full list"),
+    "  --json      " + tr("risultati in JSON, per gli script", "results as JSON, for scripts"),
+  ].join("\n");
+}
 
-Pulizia una tantum dello store in ~/.talos (o TALOS_CONFIG_DIR):
-  - rimuove le cartelle progetto create dai test (talos-<nome>-XXXXXX-<hash>)
-    il cui cwd non esiste piu' e che contengono solo dati di sessione;
-  - compatta le sessioni del vecchio layout nel file unico <id>.jsonl + <id>/;
-  - rimuove le cartelle progetto rimaste vuote.
-
-  --dry-run   mostra cosa farebbe senza toccare nulla
-  --verbose   elenco completo
-  --json      report JSON`;
-
-export function runStorageCommand(argv: readonly string[], env: NodeJS.ProcessEnv, out: (text: string) => void): number {
+export function runStorageCommand(argv: readonly string[], env: NodeJS.ProcessEnv, out: (text: string) => void, tr: Translator = inItalian): number {
   const [action, ...rest] = argv;
-  if (!action || action === "--help" || action === "-h" || action === "help") { out(STORAGE_HELP); return 0; }
-  if (action !== "clean") { out(`azione sconosciuta: ${action}\n\n${STORAGE_HELP}`); return 2; }
+  if (!action || action === "--help" || action === "-h" || action === "help") { out(storageHelp(tr)); return 0; }
+  if (action !== "clean") { out(tr("Comando sconosciuto: {name}", "Unknown command: {name}", { name: action }) + "\n\n" + storageHelp(tr)); return 2; }
   const unknown = rest.filter((flag) => !["--dry-run", "--verbose", "--json"].includes(flag));
-  if (unknown.length) { out(`opzione sconosciuta: ${unknown.join(" ")}\n\n${STORAGE_HELP}`); return 2; }
+  if (unknown.length) { out(tr("Opzione sconosciuta: {name}", "Unknown option: {name}", { name: unknown.join(" ") }) + "\n\n" + storageHelp(tr)); return 2; }
   const report = cleanStorage(env, { dryRun: rest.includes("--dry-run") });
-  out(rest.includes("--json") ? JSON.stringify(report, null, 2) : renderStorageCleanReport(report, rest.includes("--verbose")));
+  out(rest.includes("--json") ? JSON.stringify(report, null, 2) : renderStorageCleanReport(report, rest.includes("--verbose"), tr));
   return 0;
 }

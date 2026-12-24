@@ -21,7 +21,7 @@ export function advisorChoices(mainModel: string): AdvisorChoice[] {
     key: alias, label: alias, value: alias,
     detail: id + (advisorAccepted(mainModel, id) ? "" : " · " + tr("meno capace del modello principale", "less capable than the main model")),
   }));
-  return [{ key: "off", label: tr("Nessun advisor", "No advisor"), detail: tr("Spento", "Off"), value: "off" }, ...rows];
+  return [{ key: "off", label: tr("Nessun consigliere", "No adviser"), detail: tr("Spento", "Off"), value: "off" }, ...rows];
 }
 
 function statusLine(host: AdvisorCommandHost): string {

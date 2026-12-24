@@ -1,3 +1,4 @@
+import { tr } from "./i18n.js";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -24,9 +25,9 @@ export class PromptQueueFile implements QueuePersistence {
   private path(create = false): string {
     const directory = join(this.base, "queues");
     if (create) mkdirSync(directory, { recursive: true });
-    if (existsSync(directory) && lstatSync(directory).isSymbolicLink()) throw new Error("La directory della coda è un collegamento.");
+    if (existsSync(directory) && lstatSync(directory).isSymbolicLink()) throw new Error(tr("La cartella dei messaggi in attesa è un collegamento, non una cartella vera.", "The waiting-messages folder is a link, not a real folder."));
     const file = join(directory, `${this.sessionId}.json`);
-    if (existsSync(file) && lstatSync(file).isSymbolicLink()) throw new Error("Il file della coda è un collegamento.");
+    if (existsSync(file) && lstatSync(file).isSymbolicLink()) throw new Error(tr("Il file dei messaggi in attesa è un collegamento, non un file vero.", "The waiting-messages file is a link, not a real file."));
     return file;
   }
 
@@ -35,7 +36,7 @@ export class PromptQueueFile implements QueuePersistence {
     if (!existsSync(file)) return undefined;
     const data = JSON.parse(readFileSync(file, "utf8")) as QueueFile;
     if (data.version !== 1 || data.sessionId !== this.sessionId || !Array.isArray(data.entries)
-      || typeof data.paused !== "boolean" || !Number.isFinite(data.updatedAt)) throw new Error("Formato della coda non valido.");
+      || typeof data.paused !== "boolean" || !Number.isFinite(data.updatedAt)) throw new Error(tr("Il file dei messaggi in attesa è rovinato.", "The waiting-messages file is damaged."));
     const ids = new Set<string>();
     for (const e of data.entries) {
       if (!e || typeof e.id !== "string" || !e.id || ids.has(e.id) || typeof e.text !== "string" || !e.text.trim()
@@ -43,7 +44,7 @@ export class PromptQueueFile implements QueuePersistence {
         || (e.teamBatchId !== undefined && (typeof e.teamBatchId !== "string" || !e.teamBatchId))
         || !Array.isArray(e.parts) || !e.parts.length || !e.parts.every((p: { type?: unknown; text?: unknown; data?: unknown; mime?: unknown }) => p &&
           (p.type === "text" ? typeof p.text === "string" : p.type === "image" && typeof p.data === "string" && typeof p.mime === "string"))) {
-        throw new Error("Messaggio salvato in coda non valido.");
+        throw new Error(tr("Un messaggio in attesa è rovinato.", "A waiting message is damaged."));
       }
       ids.add(e.id);
     }

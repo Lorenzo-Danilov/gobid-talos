@@ -1,3 +1,4 @@
+import { getLanguage, tr } from "./i18n.js";
 import type { Harness } from "../core/bootstrap.js";
 import { buildContextLedger, type ContextLedger } from "../core/context-ledger.js";
 import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens } from "../core/compaction.js";
@@ -128,17 +129,19 @@ export class ContextMeter {
   }
 }
 
+const numberLocale = (): string => ({ it: "it-IT", en: "en-US", es: "es-ES", de: "de-DE" })[getLanguage()];
+
 export function contextDetails(reading: ContextReading): readonly string[] {
   const archived = reading.archived.reduce((sum, block) => sum + block.tokens, 0);
-  const fmt = (tokens: number): string => `~${Math.round(tokens).toLocaleString("it-IT")} token (${(100 * tokens / reading.window).toFixed(1)}%)`;
+  const fmt = (tokens: number): string => `~${Math.round(tokens).toLocaleString(numberLocale())} token (${(100 * tokens / reading.window).toFixed(1)}%)`;
   return [
-    `Attivo: ${fmt(reading.tokens)} · finestra ${reading.window.toLocaleString("it-IT")}`,
-    `Archivio originale: ~${Math.round(archived).toLocaleString("it-IT")} token conservati fuori dal contesto attivo`,
-    ...(reading.workingTarget ? [`Budget operativo: ~${Math.round(reading.workingTarget).toLocaleString("it-IT")} token attivi`
-      + (reading.checkpointAt ? ` · checkpoint da ~${Math.round(reading.checkpointAt).toLocaleString("it-IT")}` : "")
-      + ". Soglie di compattazione, non limiti rigidi del singolo messaggio."] : []),
-    "Barra lime: occupazione della finestra del modello da parte del contesto attivo, inclusi riassunti e riferimenti.",
-    "La soglia di compattazione è distinta dalla capacità della finestra del modello.",
-    "L’archivio non occupa la finestra del modello e può superarne la capacità.",
+    tr("In uso: {used} su {total}", "In use: {used} of {total}", { used: fmt(reading.tokens), total: reading.window.toLocaleString(numberLocale()) }),
+    tr("Conversazione completa: ~{p0} token conservati a parte", "Full conversation: ~{p0} tokens kept aside", { p0: Math.round(archived).toLocaleString(numberLocale()) }),
+    ...(reading.workingTarget ? [tr("Spazio di lavoro: ~{count} token", "Working space: ~{count} tokens", { count: Math.round(reading.workingTarget).toLocaleString(numberLocale()) })
+      + (reading.checkpointAt ? tr(" · riassunto da ~{count}", " · summary from ~{count}", { count: Math.round(reading.checkpointAt).toLocaleString(numberLocale()) }) : "")
+      + tr(". Oltre questa soglia Talos riassume le parti più vecchie; i messaggi non vengono tagliati.", ". Past this point Talos summarizes the older parts; messages are not cut.")] : []),
+    tr("La barra mostra quanto spazio del modello è occupato adesso, riassunti compresi.", "The bar shows how much of the model's space is in use now, summaries included."),
+    tr("Talos riassume prima che lo spazio finisca.", "Talos summarizes before the space runs out."),
+    tr("La conversazione completa non occupa spazio e si può sempre ritrovare.", "The full conversation takes no space and can always be found again."),
   ];
 }

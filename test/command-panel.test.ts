@@ -24,17 +24,39 @@ test("groups get their own heading, the active row is marked and the current one
   assert.ok(server > 0 && actions > server + 2, "two headings with a gap between groups");
   assert.match(text[server + 1]!, /● github stdio/);
   assert.match(text[server + 2]!, /^› +linear http/);
-  assert.match(text[0]!, /◆ \/mcp.*3 voci/);
+  assert.match(text[0]!, /◆ \/mcp/);
 });
 
-test("wide screens show the details pane of the highlighted entry", () => {
+const longDetail = "Spiegazione lunga che non entra in una riga sola. ".repeat(6);
+const longOptions = options.map((option, index) => ({ ...option, detail: `${index} ${longDetail}` }));
+
+test("the details pane appears only when the list would cut the descriptions", () => {
   const card = `48;2;${panelPalette(GOBIDGROUP_ACQUA).card.join(";")}m`;
-  assert.ok(!render(100).some(row => row.includes(card)), "no pane below 110 columns");
-  const wide = render(150);
+  assert.ok(!render(100, GOBIDGROUP_ACQUA, { options: longOptions }).some(row => row.includes(card)), "no pane below 110 columns");
+  assert.ok(!render(150).some(row => row.includes(card)), "no pane when every description fits");
+  const wide = render(150, GOBIDGROUP_ACQUA, { options: longOptions });
   assert.ok(wide.some(row => row.includes(card)), "the pane has its card background");
   const right = wide.map(row => plainText(row).slice(84));
-  assert.ok(right.some(row => row.includes("linear")) && right.some(row => row.includes("Accesso richiesto")) && right.some(row => row.includes("http")));
+  assert.ok(right.some(row => row.includes("linear")) && right.some(row => row.includes("Spiegazione lunga")) && right.some(row => row.includes("http")));
   assert.ok(wide.every(row => terminalWidth(row) === 149));
+});
+
+test("short lists have no search box until you type, long ones always show it", () => {
+  const many = Array.from({ length: 9 }, (_, index) => ({ key: String(index), value: index, label: `voce ${index}`, detail: "breve" }));
+  assert.ok(!render(100).some(row => plainText(row).includes("⌕")));
+  assert.ok(render(100, GOBIDGROUP_ACQUA, { query: "git" }).some(row => plainText(row).includes("⌕ git")));
+  assert.ok(render(100, GOBIDGROUP_ACQUA, { options: many }).some(row => plainText(row).includes("⌕")));
+});
+
+test("titles are words with the command aside, and bracketed actions lose the brackets", () => {
+  const text = render(100, GOBIDGROUP_ACQUA, { title: "/permissions", options: [{ key: "n", value: 1, label: "[ Crea hook ]", detail: "Nuovo" }], index: 0 }).map(row => plainText(row));
+  assert.match(text[0]!, /◆ Permessi\s+\/permissions/);
+  assert.ok(text.some(row => /^› +Crea hook +Nuovo/.test(row)));
+});
+
+test("Tab is offered only when there is more to read", () => {
+  assert.doesNotMatch(plainText(render(100).at(-1)!), /Tab/);
+  assert.match(plainText(render(100, GOBIDGROUP_ACQUA, { options: longOptions }).at(-1)!), /Tab\s+leggi tutto/);
 });
 
 test("the panel is painted with the theme palette, light or dark", () => {
@@ -48,7 +70,7 @@ test("the panel is painted with the theme palette, light or dark", () => {
 
 test("only the list rows are clickable and control values have their own targets", () => {
   const hits: CommandHit[] = [];
-  render(150, GOBIDGROUP_ACQUA, {}, hits);
+  render(150, GOBIDGROUP_ACQUA, { options: longOptions }, hits);
   assert.deepEqual(hits.filter(hit => hit.value === undefined).map(hit => hit.index), [0, 1, 2]);
   assert.ok(hits.every(hit => (hit.end ?? 0) < 100), "the details pane is not a click target");
   const controls: CommandHit[] = [];
@@ -58,7 +80,7 @@ test("only the list rows are clickable and control values have their own targets
 
 test("the search field shows the query and the keys adapt to the mode", () => {
   const text = render(100, GOBIDGROUP_ACQUA, { query: "lin" }).map(row => plainText(row));
-  assert.match(text[2]!, /⌕ lin▏/);
+  assert.ok(text.some(row => /⌕ lin▏/.test(row)));
   assert.match(text.at(-1)!, /Ctrl\+U\s+pulisci/);
   const message = render(100, GOBIDGROUP_ACQUA, { messageView: true }).map(row => plainText(row));
   assert.match(message.join("\n"), /Accesso richiesto/);

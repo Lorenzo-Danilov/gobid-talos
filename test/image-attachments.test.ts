@@ -149,10 +149,10 @@ test("ImageRegistry.imagePartsFor: deduplica e segnala ref non risolti", () => {
   const parts = reg.imagePartsFor("img #1 e ancora img #1");
   assert.equal(parts.length, 1);
   assert.equal(parts[0]!.source, "[Image #1]");
-  assert.throws(() => reg.imagePartsFor("img #1 e img #9"), /img #9 non disponibile/);
-  assert.throws(() => reg.imagePartsFor("img #1", { maxTotalBytes: 1 }), /oltre il limite/);
+  assert.throws(() => reg.imagePartsFor("img #1 e img #9"), /immagine #9 non c'è più/);
+  assert.throws(() => reg.imagePartsFor("img #1", { maxTotalBytes: 1 }), /superano 0 MB/);
   reg.addFile("C:/file-non-presente/allegato.png");
-  assert.throws(() => reg.imagePartsFor("img #2"), /non leggibile/);
+  assert.throws(() => reg.imagePartsFor("img #2"), /Non riesco a leggere/);
 });
 
 test("ImageRegistry.imagePartsFor: nessun ref -> nessuna parte", () => {

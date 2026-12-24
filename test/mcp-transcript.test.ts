@@ -30,7 +30,7 @@ test("MCP colors: green success, cyan name and dim payload", () => {
   const colors = { ...theme, green: (s: string) => `<green>${s}</green>`,
     bold: (s: string) => s, dim: (s: string) => `<dim>${s}</dim>`,
     markdownLink: (s: string) => `<cyan>${s}</cyan>` } as TuiTheme;
-  const rows = mcpPreview({ name: "server.tool", input: { id: 1 } }, colors, 120, "ok");
+  const rows = mcpPreview({ name: "server.tool", input: { id: 1, page: "home" } }, colors, 120, "ok");
   assert.match(rows[0]!, /<green>● <\/green>Eseguito/);
-  assert.match(rows[1]!, /<cyan>server.tool<\/cyan><dim>\(\{"id":1\}\)<\/dim>/);
+  assert.match(rows[1]!, /<cyan>server.tool<\/cyan><dim> · home<\/dim>/);
 });

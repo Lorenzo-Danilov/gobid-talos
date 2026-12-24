@@ -35,23 +35,23 @@ export async function showSecurityMenu(kind: "sandbox" | "permissions", harness:
   while (!opts.signal.aborted) {
     const policy = sandboxPolicy(harness.env), rules = loadPermissionRules(harness.env, harness.config.cwd, harness.projectTrusted);
     const rows = kind === "sandbox" ? [
-      { label: "Isolamento OS", detail: policy.enabled ? "Attivo · nessun ripiego automatico" : "Disattivato", value: "enabled" },
-      { label: "Rete", detail: policy.network ? "Consentita" : "Isolata per i processi sandbox", value: "network" },
+      { label: tr("Protezione del computer", "Computer protection"), detail: policy.enabled ? tr("Attiva: i comandi girano in un ambiente isolato", "On: commands run in an isolated environment") : tr("Spenta: i comandi girano direttamente sul computer", "Off: commands run directly on the computer"), value: "enabled" },
+      { label: tr("Rete", "Network"), detail: policy.network ? tr("I comandi isolati possono usare internet", "Isolated commands can use the internet") : tr("I comandi isolati non possono usare internet", "Isolated commands cannot use the internet"), value: "network" },
       { label: tr("Domini consentiti", "Allowed domains"), detail: policy.allowedDomains == null ? tr("Nessun filtro domini", "No domain filter") : policy.allowedDomains.join(", ") || tr("Nessun dominio consentito", "No domains allowed"), value: "networkRules" },
       { label: tr("Porte consentite", "Allowed ports"), detail: (policy.allowedPorts ?? [80, 443]).join(", "), value: "networkRules" },
       { label: tr("Rete privata", "Private network"), detail: policy.allowPrivateNetwork ? tr("Consentita esplicitamente", "Allowed explicitly") : tr("Bloccata", "Blocked"), value: "networkRules" },
-      { label: "Proteggi credenziali", detail: policy.protectCredentials ? "Directory e variabili sensibili mascherate" : "Mascheramento disattivato", value: "protectCredentials" },
-      { label: "Backend", detail: sandboxBackend(harness.env) ?? "Non disponibile su questo sistema", value: "backend" },
-      { label: "Percorsi", detail: "Radici scrivibili e percorsi non leggibili", value: "paths" },
+      { label: tr("Nascondi password e chiavi", "Hide passwords and keys"), detail: policy.protectCredentials ? tr("I comandi non vedono le cartelle e le variabili private", "Commands cannot see private folders and variables") : tr("Spento: i comandi possono leggerle", "Off: commands can read them"), value: "protectCredentials" },
+      { label: tr("Isolato con", "Isolated with"), detail: sandboxBackend(harness.env) ?? tr("Non disponibile su questo sistema", "Not available on this system"), value: "backend" },
+      { label: tr("Cartelle", "Folders"), detail: tr("Dove si può scrivere e cosa non si può leggere", "Where writing is allowed and what cannot be read"), value: "paths" },
     ] : [
       ...PERMISSION_MODES.map(mode => ({ label: (harness.config.permMode === mode ? "● " : "○ ") + permModeLabel(mode), detail: MODE_DETAILS[mode](), value: "mode:" + mode })),
       ...(["safe", "risk"] as const).map(level => ({ label: "   " + (harness.config.permMode === "bypassPermissions" && (harness.config.bypassLevel ?? "safe") === level ? "● " : "○ ") + "bypass " + bypassLevelLabel(level),
         detail: LEVEL_DETAILS[level](), value: "level:" + level })),
-      { label: "Importa da Claude Code", detail: "Scegli scope utente, progetto o locale; mostra le regole prima di applicarle", value: "import" },
-      { label: "Modifica regole personali", detail: "JSON con allow, ask e deny; le regole amministrative restano attive", value: "edit" },
+      { label: tr("Importa da Claude Code", "Import from Claude Code"), detail: tr("Scegli da dove prenderle: vedi le regole prima di applicarle", "Choose where to take them from: you see the rules before applying them"), value: "import" },
+      { label: tr("Modifica regole personali", "Edit personal rules"), detail: tr("Modifica a mano cosa permettere, chiedere o vietare; le regole dell'amministratore restano", "Edit by hand what to allow, ask or deny; administrator rules stay"), value: "edit" },
       ...(["deny", "ask", "allow"] as const).flatMap(type => rules[type].map(rule => ({ label: rule, detail: type, value: "inspect" }))),
     ];
-    const selected = await selectOption({ ...common, title: "/" + kind, hint: kind === "sandbox" ? "Bash e kernel JS · si applica ai nuovi processi" : tr("Modalità · bypass sicuro/rischio · regole (deny → ask → allow → modalità)", "Mode · bypass safe/risk · rules (deny → ask → allow → mode)"), options: rows });
+    const selected = await selectOption({ ...common, title: "/" + kind, hint: kind === "sandbox" ? tr("Vale per i comandi avviati da adesso", "Applies to commands started from now on") : tr("Quanto può fare Talos senza chiederti. Se due regole si contraddicono, vince il divieto", "How much Talos can do without asking. If two rules conflict, the ban wins"), options: rows });
     if (!selected) return;
     if (["backend", "inspect"].includes(selected.value)) continue;
     if (selected.value.startsWith("mode:")) { applyMode(harness, { permMode: selected.value.slice(5) as TalosPermMode }); continue; }
@@ -70,10 +70,10 @@ export async function showSecurityMenu(kind: "sandbox" | "permissions", harness:
       } else next = { ...policy, [selected.value]: !policy[selected.value as "enabled" | "network" | "protectCredentials"] };
       name = "sandbox_settings"; values = { action: "set", policy: next };
     } else if (selected.value === "import") {
-      const scope = await selectOption({ ...common, title: "/permissions · Importa", options: [
+      const scope = await selectOption({ ...common, title: "/permissions · " + tr("Importa", "Import"), options: [
         { label: "Utente", detail: "~/.claude/settings.json → regole personali", value: "user" },
-        { label: "Progetto", detail: ".claude/settings.json → regole del progetto fidato", value: "project" },
-        { label: "Locale", detail: ".claude/settings.local.json → regole locali del progetto fidato", value: "local" },
+        { label: "Progetto", detail: tr(".claude/settings.json: regole del progetto", ".claude/settings.json: project rules"), value: "project" },
+        { label: "Locale", detail: tr(".claude/settings.local.json: regole solo tue in questo progetto", ".claude/settings.local.json: rules only for you in this project"), value: "local" },
       ] });
       if (!scope) continue; name = "permissions_manage"; values = { action: "import", scope: scope.value };
     } else {
@@ -83,8 +83,8 @@ export async function showSecurityMenu(kind: "sandbox" | "permissions", harness:
     const result = await invokeToolCall({ type: "tool_call", id: "security-ui-" + Date.now(), name, input: values }, {
       cwd: harness.config.cwd, env: harness.env, tools: harness.tools, signal: opts.signal,
       confirm: async (_action, detail) => !!(await selectOption({ ...common, title: "/" + kind, hint: detail,
-        options: [{ label: "Applica", detail: "Conferma esplicita della policy", value: true }, { label: "Annulla", detail: "Mantieni la policy corrente", value: false }] }))?.value,
+        options: [{ label: "Applica", detail: tr("Confermi la modifica?", "Confirm the change?"), value: true }, { label: tr("Annulla", "Cancel"), detail: tr("Lascia le regole di adesso", "Keep the current rules"), value: false }] }))?.value,
     });
-    if (result.isError) await selectOption({ ...common, title: "/" + kind, messageView: true, initialDetails: true, options: [{ label: "Modifica non applicata", detail: result.output, value: true }] });
+    if (result.isError) await selectOption({ ...common, title: "/" + kind, messageView: true, initialDetails: true, options: [{ label: tr("Modifica non applicata", "Change not applied"), detail: result.output, value: true }] });
   }
 }

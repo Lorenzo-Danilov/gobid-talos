@@ -17,12 +17,13 @@ test("commands cover chat and separate header, striped descriptions and footer",
     const frame = renderSelector({ title: "Commands", commandList: true, striped: true,
       wide: true, options, index: 0, columns: 100, rows, pageSize: rows - 8, query: "", theme });
     assert.equal(frame.length, rows - 1);
-    assert.match(plainText(frame[1]!), /─/);
-    assert.match(plainText(frame[3]!), /─/);
+    assert.match(plainText(frame[0]!), /◆ Commands/);
+    assert.match(plainText(frame[1]!), /⌕/);
+    assert.match(plainText(frame.at(-2)!), /─/);
     if (rows >= 24) {
-      assert.match(plainText(frame[4]!), /\/voce-0 \[prima\|dopo\]\s+Descrizione 0/);
-      assert.match(plainText(frame[5]!), /\/voce-1 \[prima\|dopo\]\s+Descrizione 1/);
-      assert.match(plainText(frame.at(-3)!), /─/);
+      const first = frame.findIndex(row => plainText(row).startsWith("›"));
+      assert.match(plainText(frame[first]!), /\/voce-0 \[prima\|dopo\]\s+Descrizione 0/);
+      assert.match(plainText(frame[first + 1]!), /\/voce-1 \[prima\|dopo\]\s+Descrizione 1/);
     }
     assert.ok(frame.every(line => terminalWidth(line) < 100));
   }

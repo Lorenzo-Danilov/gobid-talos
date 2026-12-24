@@ -126,9 +126,9 @@ export function liveHost(w: LiveWiring): LiveHost {
       const sources = commandSourcesFrom(harness);
       const body = line.replace(/^\/+/, "");
       const slash = parseSlashInput("/" + (/^workflows?[:\s]/.test(body) || body === "workflow" ? body : `workflow ${body}`));
-      if (!slash) throw new Error("usa /workflow:<nome> [input=valore…]");
+      if (!slash) throw new Error(tr("Scrivi quale workflow: /workflow:<nome> [dato=valore…]", "Write which workflow: /workflow:<name> [input=value…]"));
       const choice = resolveWorkflowCommand(sources, slash);
-      if (choice.kind === "list" || choice.kind === "runs") throw new Error("indica il workflow: /workflow:<nome> [input=valore…]");
+      if (choice.kind === "list" || choice.kind === "runs") throw new Error(tr("Scrivi quale workflow: /workflow:<nome> [dato=valore…]", "Write which workflow: /workflow:<name> [input=value…]"));
       if (choice.kind === "script") {
         const sent = w.input()?.externalInput(scriptWorkflowPrompt(choice.name, choice.args), tab);
         if (!sent?.ok) throw new Error(sent?.error ?? "the terminal is not ready");

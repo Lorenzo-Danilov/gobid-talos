@@ -104,7 +104,7 @@ test("in the chat the steps stay under their workflow while text and checks arri
     for (const id of ["r1", "r2", "r3"]) { call(id, { action: "runs", run_id: "run-1" }); result(id, "• deploy-dev · running · run-1"); }
     emit(at(["succeeded", "running", "pending"]));
     assert.match(view(), /Workflow[^\n]*deploy-dev[^\n]*\n +└ 1\/3 passi[^\n]*\n +✓ Build[^\n]*\n +• Test  in corso[^\n]*\n +○ Deploy[\s\S]*Intanto controllo le note/);
-    assert.match(view(), /▸ 3 strumenti · Workflow: controlla l'avanzamento/);
+    assert.match(view(), /▸ Workflow: controlla l'avanzamento/);
     send({ type: "done" });
     emit(at(["succeeded", "succeeded", "succeeded"], { state: "succeeded", ended_at: new Date(T0 + 65_000).toISOString() }));
     assert.match(view(), /deploy-dev[^\n]*\n +└ ✓ Completato · 3\/3 passi · 1 min 5 s\n[\s\S]*Intanto controllo le note/);

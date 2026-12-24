@@ -21,7 +21,7 @@ test("existing providers and model menus follow language changes without changin
   const provider = { id: "chatgpt", label: "ChatGPT" };
   const harness = { env: { TALOS_MODELS_DEV: "0", TALOS_NO_GLOBAL_CONFIG: "1" }, config: { effort: "high" } } as unknown as Harness;
   const expected = [
-    ["it", "abbonamento", "Impostazione predefinita del provider", "da configurare", "imposta API key", "modalita' manuale"],
+    ["it", "abbonamento", "Impostazione predefinita del provider", "da configurare", "imposta API key", "modalità manuale"],
     ["en", "subscription", "Provider default", "not configured", "set API key", "manual mode"],
     ["es", "suscripción", "Valor predeterminado del proveedor", "sin configurar", "configurar clave API", "modo manual"],
     ["de", "Abonnement", "Anbieterstandard", "nicht konfiguriert", "API-Schlüssel festlegen", "manueller Modus"],

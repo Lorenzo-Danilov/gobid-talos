@@ -22,9 +22,9 @@ test("doctor: la connessione API e' ok, fallita o non testata con il motivo", as
   assert.match(failed.detail, /401/);
   const untested = await apiConnectivityCheck({ model, env: env() }, registry(base));
   assert.equal(untested.status, "warn");
-  assert.match(untested.detail, /non testata/);
+  assert.match(untested.detail, /non provata/);
   const empty = await apiConnectivityCheck({ model, env: env() }, () => new ProviderRegistry());
-  assert.match(empty.detail, /nessun provider/);
+  assert.match(empty.detail, /nessun account/);
   const report = withCheck({ cwd: "/tmp", checks: [{ id: "runtime", label: "runtime", status: "ok", detail: "" }], status: "ok" }, failed);
   assert.equal(report.status, "fail");
   assert.equal(report.checks.length, 2);

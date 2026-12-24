@@ -5,6 +5,17 @@ export function plainText(value: string): string {
     .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\t/g, "    ");
 }
 
+const LEADING_STYLE = /(?:\s|\x1b\[[0-9;]*m)*/y;
+
+export function isBlankText(value: string): boolean {
+  LEADING_STYLE.lastIndex = 0;
+  LEADING_STYLE.test(value);
+  const at = LEADING_STYLE.lastIndex;
+  if (at >= value.length) return true;
+  const code = value.charCodeAt(at);
+  return (code < 32 || code >= 127 && code <= 159) && !plainText(value).trim();
+}
+
 export function overlayRow(backdrop: string, left: number, box: string, boxWidth: number, width: number, face: string): string {
   const right = left + boxWidth, end = Math.max(right, width - 1);
   let before = "", after = "", style = "", column = 0, beforeWidth = 0, opened = false;

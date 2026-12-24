@@ -117,6 +117,8 @@ export class WorkflowLiveCard {
     this.release();
   }
 
+  get following(): boolean { return this.background; }
+
   result(output: string): void {
     if (this.finished) return;
     if (!this.run || !startedInBackground(output, this.run.id)) { this.stop(); return; }

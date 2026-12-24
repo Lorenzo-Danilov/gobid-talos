@@ -63,7 +63,7 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
     const mode = await selectOption({ ...common, title: `${title} · ${tr("Comando", "Command")}`, current: entry?.hook.type && entry.hook.type !== "command" ? entry.hook.type : entry?.hook.shell === "powershell" ? "powershell" : entry?.hook.args === undefined ? "shell" : "exec", options: [
       { label: tr("Comando shell", "Shell command"), detail: tr("Script o pipeline; JSON dell'evento su stdin", "Script or pipeline; event JSON on stdin"), value: "shell" },
       { label: "PowerShell", detail: tr("Script eseguito da PowerShell / pwsh", "Script executed by PowerShell / pwsh"), value: "powershell" },
-      { label: "MCP tool", detail: "Esegue un tool MCP con input JSON e permessi normali", value: "mcp_tool" },
+      { label: "MCP tool", detail: tr("Usa uno strumento MCP, con i permessi normali", "Uses an MCP tool, with the normal permissions"), value: "mcp_tool" },
       { label: "HTTP", detail: tr("POST con JSON dell’evento a un endpoint", "POST event JSON to an endpoint"), value: "http" },
       { label: tr("Verifica con modello", "Model check"), detail: tr("Valuta una condizione e restituisce ok / reason", "Evaluate a condition and return ok / reason"), value: "prompt" },
       { label: tr("Verifica con agente", "Agent check"), detail: tr("Verificatore con strumenti di sola lettura e limiti di tempo", "Read-only verifier with tools and time limits"), value: "agent" },
@@ -109,8 +109,8 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
       const entries = runtime.inventory(), plugins = harness.plugins.hooks();
       const selected = initial ? { value: entries.find(entry => entry.key === initial || entry.hook.id === initial)?.key ?? initial } : await selectOption({ ...common,
         title: "/hook", filterable: true, searchPlaceholder: tr("Cerca per nome, evento o stato", "Search by name, event or status"),
-        hint: tr("Hook personali, di progetto e dei plugin", "User, project and plugin hooks"), options: [
-          { label: tr("[ Crea hook ]", "[ Create hook ]"), detail: tr("Evento, matcher, comando e timeout", "Event, matcher, command and timeout"), value: "\0create", alwaysVisible: true },
+        hint: tr("Comandi che partono da soli quando succede qualcosa: tuoi, del progetto e dei plugin", "Commands that run by themselves when something happens: yours, the project's and the plugins'"), options: [
+          { label: tr("[ Crea hook ]", "[ Create hook ]"), detail: tr("Scegli quando deve partire e quale comando esegue", "Choose when it starts and which command it runs"), value: "\0create", alwaysVisible: true },
           { label: tr("[ Ricarica ]", "[ Reload ]"), detail: tr("Rileggi gli hook personali e di progetto", "Reload user and project hooks"), value: "\0reload", alwaysVisible: true },
           ...entries.map(entry => ({ key: entry.key, label: entry.hook.id, detail: `${entry.hook.event} · ${scopeLabel(entry.scope)} · ${hookStateLabel(entry)} · ${entry.hook.matcher || "*"} · ${lastRun(entry)}`, value: entry.key })),
           ...plugins.map(entry => ({ key: entry.key, label: entry.name, detail: `${entry.hook.event} · Plugin · ${entry.active ? tr("Attivo", "Active") : tr("Disattivato", "Disabled")} · ${entry.hook.matcher || "*"} · ${hookRunLabel(entry.lastRun)}`, value: entry.key })),
@@ -143,7 +143,7 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
         if (action.value === "remove" && await confirm(tr("Rimuovi hook", "Remove hook"), entry.hook.id)) { removeHook(harness.env, harness.config.cwd, entry.scope, entry.hook.id); await runtime.reload(); }
         if (action.value === "test") {
           const text = await ctl.promptInput(tr("Payload JSON di prova (non un evento reale)", "Test JSON payload (not a real event)"), { panelTitle: entry.hook.id, initialValue: "{}", signal, maxLength: 16000 }); if (text === null) continue;
-          const payload: unknown = JSON.parse(text); if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Il payload deve essere un oggetto JSON");
+          const payload: unknown = JSON.parse(text); if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error(tr("I dati di prova devono essere un oggetto JSON", "The test data must be a JSON object"));
           if (!await confirm(tr("Prova hook", "Test hook"), `${entry.hook.command || entry.hook.prompt || entry.hook.url || ""}\n${tr("Il comando verrà eseguito realmente.", "The command will actually execute.")}`)) continue;
           const outcome = await runtime.test(entry.key, payload as Record<string, unknown>, signal);
           const updated = runtime.inventory().find(item => item.key === entry.key)!;

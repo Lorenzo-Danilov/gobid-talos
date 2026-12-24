@@ -119,7 +119,7 @@ test("an empty queue explains how to use it instead of listing useless keys", ()
 });
 
 test("failure cards wrap between words", () => {
-  const message = "Il provider ha chiuso il turno senza una risposta finale. Il task non e' stato dichiarato completato; riprova mantenendo questa sessione.";
+  const message = "Il provider ha chiuso il turno senza una risposta finale. Il task non è stato dichiarato completato; riprova mantenendo questa sessione.";
   const words = new Set(message.split(" "));
   const body = runtimeFailureCard(message, 60).slice(1, 3).map(row => plainText(row).trim());
   assert.ok(body.every(row => row.split(" ").every(word => words.has(word) || word.endsWith("…"))), body.join("\n"));

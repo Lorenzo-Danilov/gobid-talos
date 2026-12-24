@@ -15,8 +15,8 @@ function taskRef(task: string): string {
 export function incompletePlanQuestion(tasks: readonly string[]): { readonly title: string; readonly options: readonly string[] } {
   const refs = tasks.map(taskRef).join(", ");
   const title = tasks.length === 1
-    ? tr("Il modello si e' fermato ma non ha segnato come conclusa l'attivita' {refs}. Cosa vuoi fare?", "The model stopped but did not mark the task {refs} as done. What do you want to do?", { refs })
-    : tr("Il modello si e' fermato ma restano aperte le attivita' {refs}. Cosa vuoi fare?", "The model stopped but the tasks {refs} are still open. What do you want to do?", { refs });
+    ? tr("Il modello si è fermato ma non ha segnato come conclusa l'attività {refs}. Cosa vuoi fare?", "The model stopped but did not mark the task {refs} as done. What do you want to do?", { refs })
+    : tr("Il modello si è fermato ma restano aperte le attività {refs}. Cosa vuoi fare?", "The model stopped but the tasks {refs} are still open. What do you want to do?", { refs });
   return { title, options: [
     tr("Verifica e segna completata", "Verify and mark it done"),
     tr("Prosegui il lavoro rimasto", "Continue the remaining work"),
@@ -27,7 +27,7 @@ export function incompletePlanPrompt(answer: string | null, tasks: readonly stri
   if (answer === null || answer === QUESTION_SKIPPED || answer === QUESTION_CHAT) return null;
   const [confirm, resume] = incompletePlanQuestion(tasks).options;
   const refs = tasks.map(taskRef).join(", ");
-  if (answer === confirm) return tr("Verifica l'esito di {refs}: se il lavoro e' concluso segnala completata con le prove, altrimenti completalo.", "Check the outcome of {refs}: if the work is done mark it completed with evidence, otherwise finish it.", { refs });
-  if (answer === resume) return tr("Prosegui con le attivita' rimaste: {refs}.", "Continue with the remaining tasks: {refs}.", { refs });
+  if (answer === confirm) return tr("Verifica l'esito di {refs}: se il lavoro è concluso segnala completata con le prove, altrimenti completalo.", "Check the outcome of {refs}: if the work is done mark it completed with evidence, otherwise finish it.", { refs });
+  if (answer === resume) return tr("Prosegui con le attività rimaste: {refs}.", "Continue with the remaining tasks: {refs}.", { refs });
   return answer.trim() || null;
 }

@@ -5,8 +5,8 @@ import { tr } from "./i18n.js";
 
 export function collabMenuOptions(editable = true): readonly SelectOption<string>[] {
   const rows: SelectOption<string>[] = [
-    { key: "new", value: "new", label: tr("Nuova collaborazione", "New collaboration"), detail: tr("Assegna un obiettivo o più attività ai sub agent", "Assign a goal or multiple tasks to subagents") },
-    { key: "chats", value: "chats", label: tr("Chat dei sub agent", "Subagent chats"), detail: tr("Apri le conversazioni per leggere e inviare messaggi", "Open conversations to read and send messages") },
+    { key: "new", value: "new", label: tr("Nuova collaborazione", "New collaboration"), detail: tr("Affida un obiettivo o più attività ad altri agenti", "Hand a goal or several tasks to other agents") },
+    { key: "chats", value: "chats", label: tr("Chat dei collaboratori", "Helper chats"), detail: tr("Apri le conversazioni per leggere e inviare messaggi", "Open conversations to read and send messages") },
     { key: "help", value: "help", label: tr("Sintassi ed esempi", "Syntax and examples"), detail: tr("Obiettivo singolo, gruppi e lavoro in parallelo", "Single goal, groups and parallel work") },
   ];
   return editable ? rows : rows.filter(row => row.value !== "new");

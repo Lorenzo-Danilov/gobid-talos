@@ -1,9 +1,5 @@
+import { inItalian, type Translator } from "../core/translator.js";
 import type { ExchangeResult, OAuthFlow } from "./openrouter-auth.js";
-
-export type ManualTranslator = (italian: string, english: string, values?: Readonly<Record<string, string | number>>) => string;
-const defaultTranslation: ManualTranslator = (italian, _english, values) =>
-  italian.replace(/\{(\w+)\}/g, (match, key: string) => String(values?.[key] ?? match));
-
 
 export function normalizeAuthCode(raw: string): string {
   if (typeof raw !== "string") return "";
@@ -61,21 +57,21 @@ export interface ManualInstructions {
   readonly authUrl: string;
 }
 
-export function buildManualInstructions(authUrl: string, reason?: string, tr: ManualTranslator = defaultTranslation): ManualInstructions {
+export function buildManualInstructions(authUrl: string, reason?: string, tr: Translator = inItalian): ManualInstructions {
   const why = (reason ?? "").trim();
   const lines: string[] = [];
-  lines.push(tr("Login OpenRouter — modalita' manuale", "OpenRouter sign-in — manual mode"));
+  lines.push(tr("Login OpenRouter — modalità manuale", "OpenRouter sign-in — manual mode"));
   if (why) {
     lines.push(tr("(callback automatico non disponibile: {reason})", "(automatic callback unavailable: {reason})", { reason: why }));
   } else {
     lines.push(tr("(callback automatico non disponibile: completiamo a mano)", "(automatic callback unavailable: complete sign-in manually)"));
   }
   lines.push("");
-  lines.push(tr("1. Apri questo link nel browser (copialo se non e' cliccabile):", "1. Open this link in the browser (copy it if it is not clickable):"));
+  lines.push(tr("1. Apri questo link nel browser (copialo se non è cliccabile):", "1. Open this link in the browser (copy it if it is not clickable):"));
   lines.push(`   ${authUrl}`);
   lines.push("");
   lines.push(tr("2. Autorizza l'accesso su OpenRouter.", "2. Authorize access on OpenRouter."));
-  lines.push(tr("3. Verrai rediretto a un indirizzo localhost che potrebbe non aprirsi: e' normale.", "3. You will be redirected to a localhost address that may not open: this is normal."));
+  lines.push(tr("3. Verrai rediretto a un indirizzo localhost che potrebbe non aprirsi: è normale.", "3. You will be redirected to a localhost address that may not open: this is normal."));
   lines.push(tr("4. Copia il parametro `code` dalla barra degli indirizzi (oppure incolla l'intero URL).", "4. Copy the `code` parameter from the address bar (or paste the entire URL)."));
   lines.push(tr("5. Incollalo qui sotto e premi Invio.", "5. Paste it below and press Enter."));
   return { lines, authUrl };
@@ -88,7 +84,7 @@ export interface ManualFallbackIo {
 }
 
 export interface ManualFallbackOptions {
-  readonly translate?: ManualTranslator;
+  readonly translate?: Translator;
   readonly reason?: string;
   readonly maxAttempts?: number;
   readonly signal?: AbortSignal;
@@ -109,7 +105,7 @@ export async function runManualCodeFallback(
 ): Promise<ManualFallbackResult> {
   const maxAttempts = Math.max(1, Math.floor(opts.maxAttempts ?? 3));
 
-  const tr = opts.translate ?? defaultTranslation;
+  const tr = opts.translate ?? inItalian;
   const instructions = buildManualInstructions(flow.authUrl, opts.reason, tr);
   for (const line of instructions.lines) io.print(line);
 

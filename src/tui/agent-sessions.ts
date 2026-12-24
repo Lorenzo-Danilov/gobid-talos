@@ -4,6 +4,7 @@ import { WorkerTranscripts } from "./worker-transcripts.js";
 import type { AgentEvent, CompactionReason, Usage } from "../core/types.js";
 import type { SessionUsageRecord } from "../core/session-usage.js";
 import { tr } from "./i18n.js";
+import { callActivity } from "./live-activity.js";
 import { runtimeError } from "./runtime-error.js";
 import { oneLine, plainText } from "./terminal-text.js";
 
@@ -174,6 +175,10 @@ export class AgentSessions {
     return { ...s, streaming: "", transcript };
   }
 
+  activityOf(actor: string): string | undefined {
+    return [...this.list()].reverse().find(session => session.actor === actor && session.live)?.activity || undefined;
+  }
+
   record(event: AgentEvent, at = Date.now(), actor = "Talos"): void {
     if (event.type === "kingdom" && event.phase === "session") {
       if (this.deleted.has(event.sessionId)) return;
@@ -235,7 +240,7 @@ export class AgentSessions {
     else if (event.type === "tool_call") {
       const args = event.call.input;
       const target = String(args["path"] ?? args["command"] ?? args["pattern"] ?? args["query"] ?? "");
-      const activity = `${event.call.name} ${oneLine(target)}`.trim();
+      const activity = callActivity(event.call);
       s = { ...this.log(s, `${event.call.name}\n${target}`), activity };
     } else if (event.type === "tool_result") s = this.log(s, event.result.output);
     else if (event.type === "user_message") s = this.log(s, event.text);

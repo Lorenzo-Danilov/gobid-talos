@@ -3,7 +3,7 @@ import { THIN_TRANSLATIONS } from "./i18n-thin-catalog.js";
 export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
   ["Saved to vault: {name} · value hidden","Guardado en el vault: {name} · valor oculto","Im Vault gespeichert: {name} · Wert verborgen"],
   ["Secret entry cancelled.","Introducción del secreto cancelada.","Eingabe des Geheimnisses abgebrochen."],
-  ["Private entry unavailable · open /voult.","Entrada privada no disponible · abre /voult.","Private Eingabe nicht verfügbar · öffne /voult."],
+  ["Private entry unavailable · open /vault.","Entrada privada no disponible · abre /vault.","Private Eingabe nicht verfügbar · öffne /vault."],
   ["Text to replace not found; no changes applied.","No se encontró el texto a reemplazar; no se aplicaron cambios.","Zu ersetzender Text nicht gefunden; keine Änderungen vorgenommen."],
   ["Ambiguous text to replace ({count} matches); no changes applied.","Texto a reemplazar ambiguo ({count} coincidencias); no se aplicaron cambios.","Zu ersetzender Text mehrdeutig ({count} Treffer); keine Änderungen vorgenommen."],
   ["Edit not applicable to the protected file; no changes applied.","Edición no aplicable al archivo protegido; no se aplicaron cambios.","Änderung auf die geschützte Datei nicht anwendbar; keine Änderungen vorgenommen."],
@@ -125,7 +125,7 @@ export const RUNTIME_TRANSLATIONS: readonly (readonly [string, string, string])[
   ["index","índice","Index"],
   ["Session resumed with its model: {model}","Sesión reanudada con su modelo: {model}","Sitzung mit ihrem Modell fortgesetzt: {model}"],
   ["Part of this conversation could not be loaded (missing line or truncated file): the history shown and sent to the model starts later.","No se pudo cargar parte de esta conversación (línea ausente o archivo truncado): el historial mostrado y enviado al modelo empieza más tarde.","Ein Teil dieser Unterhaltung konnte nicht geladen werden (fehlende Zeile oder abgeschnittene Datei): Der angezeigte und an das Modell gesendete Verlauf beginnt später."],
-  ["Use /voult without arguments: enter values in the private panel.","Usa /voult sin argumentos: introduce los valores en el panel privado.","Verwende /voult ohne Argumente: Gib die Werte im privaten Bereich ein."],
+  ["Use /vault without arguments: enter values in the private panel.","Usa /vault sin argumentos: introduce los valores en el panel privado.","Verwende /vault ohne Argumente: Gib die Werte im privaten Bereich ein."],
   ["All MCP servers are already connected.","Todos los servidores MCP ya están conectados.","Alle MCP-Server sind bereits verbunden."],
   ["MCP: connected {ok}; still failing {ko}","MCP: conectados {ok}; siguen fallando {ko}","MCP: verbunden {ok}; weiterhin fehlerhaft {ko}"],
   ["Type your question after /btw.","Escribe tu pregunta después de /btw.","Schreibe deine Frage nach /btw."],

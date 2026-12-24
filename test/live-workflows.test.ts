@@ -28,7 +28,7 @@ test("il terminale elenca i workflow del progetto e avvia /workflow:<nome> con i
   const listed = live.host.workflows!("main");
   assert.deepEqual(listed.workflows.map((w) => [w.name, w.steps, w.inputs]), [["prova", 2, ["dove"]]]);
   assert.deepEqual(listed.runs, []);
-  await assert.rejects(live.host.runWorkflow!("main", "/workflow"), /indica il workflow/);
+  await assert.rejects(live.host.runWorkflow!("main", "/workflow"), /quale workflow/);
   const started = await live.host.runWorkflow!("main", "/workflow:prova dove=qui");
   assert.equal(started.workflow, "prova");
   let run = live.host.workflows!("main").runs[0];

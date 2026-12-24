@@ -4,6 +4,7 @@ import { fitLine, plainText, terminalWidth, wrapText } from "./terminal-text.js"
 import { tr } from "./i18n.js";
 import { commandRow } from "./shell-mode.js";
 import { errorFace } from "./link-button.js";
+import { COMMAND_LABEL, commandPhrase } from "./command-title.js";
 
 export type CommandState = "running" | "ok" | "error" | "background" | "stopped";
 const PREVIEW_ROWS = 2;
@@ -19,6 +20,11 @@ export function commandSource(call: Pick<ToolCallPart, "name" | "input">): strin
     return commandSource({ name, input: args as Record<string, unknown> });
   }
   return undefined;
+}
+
+export function commandDescription(call: Pick<ToolCallPart, "name" | "input"> | undefined): unknown {
+  const args = call?.input["args"];
+  return args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>)["description"] : call?.input["description"];
 }
 
 export function highlightCommand(source: string, t: TuiTheme): string {
@@ -38,14 +44,16 @@ export function highlightCommand(source: string, t: TuiTheme): string {
     }).join("");
 }
 
-function label(): string {
-  return "Bash";
-}
-
-export function commandHeader(firstRow: string, state: CommandState, t: TuiTheme, columns: number, note?: string, name = label()): string {
+export function commandHeader(firstRow: string, state: CommandState, t: TuiTheme, columns: number, note?: string, name?: string): string {
   const row = state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running";
   const detail = note ? plainText(note) : state === "stopped" ? tr("fermato", "stopped") : "";
-  return commandRow(name + "  " + (detail ? detail + "  ·  " : "") + plainText(firstRow), row, Math.max(1, columns - 2), t);
+  const width = Math.max(1, columns - 2), text = plainText(firstRow), plain = `${COMMAND_LABEL}  `;
+  if (name !== undefined || text.startsWith(plain)) {
+    const lead = name === undefined ? plain : name + "  ", rest = name === undefined ? text.slice(plain.length) : text;
+    return commandRow(lead + (detail ? detail + "  ·  " : "") + rest, row, width, t);
+  }
+  const tail = detail ? "  ·  " + detail : "";
+  return commandRow(fitLine(text, Math.max(12, width - 4 - terminalWidth(tail))) + (tail || "  "), row, width, t);
 }
 
 function moreRows(count: number, t: TuiTheme, width: number): string {
@@ -54,13 +62,15 @@ function moreRows(count: number, t: TuiTheme, width: number): string {
   return t.dim(terminalWidth(text) <= width ? text : "…");
 }
 
-export function commandPreview(source: string, t: TuiTheme, columns: number, state: CommandState = "running") {
+export function commandPreview(source: string, t: TuiTheme, columns: number, state: CommandState = "running", description?: unknown) {
   const width = Math.max(2, columns - 1);
+  const phrase = commandPhrase(source, description);
+  if (phrase !== null) return { firstRow: phrase, lines: [fitLine(commandHeader(phrase, state, t, columns), width)] };
   const prefix = " │ ";
   const bodyWidth = Math.max(2, width - terminalWidth(prefix));
   const sourceRows = plainText(source).trimEnd() || tr("(comando vuoto)", "(empty command)");
   const rows = sourceRows.includes("\n") ? wrapText(sourceRows, bodyWidth) : [sourceRows];
-  const firstRow = rows[0] ?? "";
+  const firstRow = `${COMMAND_LABEL}  ${rows[0] ?? ""}`;
   const lines = [commandHeader(firstRow, state, t, columns),
     ...rows.slice(1, PREVIEW_ROWS).map(row => t.dim(prefix) + highlightCommand(row, t))];
   if (rows.length > PREVIEW_ROWS) lines.push(t.dim(prefix) + moreRows(rows.length - PREVIEW_ROWS, t, bodyWidth));

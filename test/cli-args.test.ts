@@ -6,9 +6,9 @@ test("setup flags require explicit noninteractive execution and reject conflicti
   assert.equal(parseCliArgs(["--init-only"]).initOnly, true);
   assert.equal(parseCliArgs(["--print", "--maintenance", "check"]).setup, "maintenance");
   assert.equal(parseCliArgs(["--init", "--print", "check"]).setup, "init");
-  assert.throws(() => parseCliArgs(["--init"]), /richiedono/);
+  assert.throws(() => parseCliArgs(["--init"]), /insieme a --print/);
   assert.throws(() => parseCliArgs(["--init-only", "--rpc"]), /modalità/);
-  assert.throws(() => parseCliArgs(["--print", "--init", "--maintenance"]), /incompatibili/);
+  assert.throws(() => parseCliArgs(["--print", "--init", "--maintenance"]), /una sola opzione/);
 });
 
 test("cli args: print completo con prompt, vibe e liste ripetibili", () => {
@@ -47,14 +47,14 @@ test("cli args: --login apre la TUI anche quando arriva insieme a --acp", () => 
 
 test("cli args: valori mancanti producono errore d'uso", () => {
   assert.throws(() => parseCliArgs(["--model", "--json"]), CliArgumentError);
-  assert.throws(() => parseCliArgs(["--vibe", "inventata"]), /sconosciuta/);
+  assert.throws(() => parseCliArgs(["--vibe", "inventata"]), /profilo di lavoro sconosciuto/);
 });
 
 test("cli args: conflitti di modalita', trust e sessione sono rifiutati", () => {
   assert.throws(() => parseCliArgs(["--rpc", "--print"]), /non possono/);
-  assert.throws(() => parseCliArgs(["--approve", "--no-approve"]), /incompatibili/);
-  assert.throws(() => parseCliArgs(["--continue", "--session-id", "s1"]), /non puo'/);
-  assert.throws(() => parseCliArgs(["--json"]), /richiede/);
+  assert.throws(() => parseCliArgs(["--approve", "--no-approve"]), /si contraddicono/);
+  assert.throws(() => parseCliArgs(["--continue", "--session-id", "s1"]), /non si usa insieme/);
+  assert.throws(() => parseCliArgs(["--json"]), /si usa insieme/);
 });
 
 test("cli args: --session-id e --resume bloccano traversal POSIX/Windows", () => {
@@ -92,5 +92,5 @@ test("cli args: --dev avvia senza accesso", () => {
 });
 
 test("cli args: prompt senza --print non viene ignorato silenziosamente", () => {
-  assert.throws(() => parseCliArgs(["ciao"]), /richiede --print/);
+  assert.throws(() => parseCliArgs(["ciao"]), /aggiungi -p/);
 });

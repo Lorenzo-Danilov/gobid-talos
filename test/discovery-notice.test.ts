@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { discoveryMissing, discoveryNotice, discoveryNoticeText, discoverySubject } from "../src/tui/discovery-notice.js";
 import { terminalWidth } from "../src/tui/terminal-text.js";
 
-test("tool discovery becomes a centered gray notice naming the requested tools", () => {
+test("tool discovery becomes a centered gray notice naming the areas, not the identifiers", () => {
   const call = { input: { capabilities: ["process.run", "files.edit"] } };
   const text = discoveryNoticeText(call);
-  assert.match(text, /process\.run, files\.edit$/);
+  assert.match(text, / · [^.]+, [^.]+$/);
   const row = discoveryNotice(call, 80, value => "<" + value + ">");
   const left = row.length - row.trimStart().length;
   const right = 80 - left - terminalWidth(row.trimStart());
@@ -27,14 +27,14 @@ test("a long discovery notice fits the conversation width", () => {
   assert.ok(terminalWidth(row) <= 40);
 });
 
-test("a partial discovery names the tools read and only the missing ones, never a total failure", () => {
+test("a partial discovery says that something is missing, never a total failure", () => {
   const call = { input: { capabilities: ["web.search", "web.fetch"] } };
   const output = JSON.stringify({ status: "partial", contracts: [{ name: "web_fetch" }], unknown_capabilities: ["web.search"] });
   const missing = discoveryMissing(output);
   assert.deepEqual(missing, ["web.search"]);
   const text = discoveryNoticeText(call, "partial", missing!);
   assert.equal(text, discoveryNoticeText({ input: { capabilities: ["web.fetch"] } }) + " · " + discoveryNoticeText({ input: {} }, "partial", ["web.search"]).split(" · ").pop());
-  assert.match(text, /web\.fetch/);
+  assert.match(text, / · web · /);
   assert.doesNotMatch(text.split(" · ").slice(0, -1).join(" · "), /web\.search/);
   assert.notEqual(text, discoveryNoticeText(call, "failed"));
   for (const value of [JSON.stringify({ status: "unavailable", contracts: [], unknown_capabilities: ["x"] }),

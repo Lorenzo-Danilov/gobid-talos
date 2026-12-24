@@ -1,6 +1,6 @@
 import { requestVaultSecret } from "./vault-request.js";
 import { plainAnswer, type AskRequest } from "../core/user-input.js";
-import { runtimeFailure } from "./runtime-failure-card.js";
+import { failureTrace } from "./runtime-failure-card.js";
 import { authenticationRecovery, authRecoveryOptions, authRecoveryNotice, type AuthRecovery, type AuthRecoveryAction } from "./auth-recovery.js";
 import {ReasoningTranscript,keepsReasoningOpen} from "./reasoning-transcript.js";
 import {GenerationProgressTracker,type GenerationProgress} from "./generation-progress.js";
@@ -64,6 +64,7 @@ import { processRow } from "./process-row.js";
 import { followTheme } from "./theme-recolor.js";
 import { composeFeedbackDraft } from "./feedback-draft.js";
 import { expandFileMentions, expandFileMentionsWith } from "./file-mentions.js";
+import { FileSuggestions } from "./file-suggestions.js";
 import { loadModelPreferences, saveModelPreferences, withFavoriteToggled, withRecentModel, type ModelPreferences } from "../core/model-preferences.js";
 import { needsSetup } from "./setup-state.js";
 import { ModPaneScreen } from "./mod-pane-screen.js";
@@ -136,7 +137,7 @@ import { browserCommand, openUrl } from "../providers/open-browser.js";
 import {
   frostPaint,
   makeTheme,
-  renderAssistantSegment,
+  renderAnswerRule, renderAssistantSegment,
   renderAssistantTurnEnd,
   renderAssistantTurnStart,
   renderInputPrompt,
@@ -174,7 +175,7 @@ import { ReviewStore } from "./review-store.js";
 import { ReviewScreen, reviewText } from "./review-screen.js";
 import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText, padRight } from "./terminal-text.js";
 import { userQuestionOutput, livePreview, liveResultSummary, isRunningBackgroundOutput } from "./live-output.js";
-import { userAnswerHref, userAnswerRows, userAnswerText } from "./user-answer-card.js";
+import { userAnswerHref, userAnswerRows, userAnswerText, userQuestionRows } from "./user-answer-card.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
 import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
 import { PET_TICK_MS } from "./pet-landscape.js";
@@ -183,7 +184,7 @@ import { chatButtonPalette } from "./link-button.js";
 import { moreLinesLabel } from "./details-label.js";
 import { skyWelcome } from "./sky-welcome.js";
 import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
-import { backgroundNote, backgroundRows, backgroundTaskId, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
+import { backgroundNote, backgroundRows, backgroundTaskId, commandDescription, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
 import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
 import { renderSelector, selectOption, type SelectOption } from "./selector.js";
@@ -257,8 +258,16 @@ import { TASK_STATUS_LABELS, taskActivityLabel } from "./task-labels.js";
 import { liveCommandAllowed } from "./live-command.js";
 import { paintToolName, pulseDot } from "./tool-style.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
-import { readableFailure, readableToolSummary } from "./readable-tool-presentation.js";
+import { readableFailure } from "./readable-tool-presentation.js";
+import { operationFailed, operationRows } from "./operation-rows.js";
+import { toolHeadline } from "./tool-result-summary.js";
 import { peerMessageCard } from "./peer-message-card.js";
+import { redactSecrets } from "../core/secrets.js";
+import { TeamLiveCard } from "./team-live.js";
+import { teamMessagesOf, teamSlugs, teamToolSummary } from "./team-tool-presentation.js";
+import { seenTeamMessages, writeTeamMessage } from "./team-message-rows.js";
+import { teamChanges } from "../gobidgroup/team-session.js";
+import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
 import { listVibeModes, parseVibeMode } from "../core/vibe-modes.js";
 import {
   contextProjectKey,
@@ -562,8 +571,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   harness.host.configuration.register({ key: "theme", label: tr("Tema", "Theme"), kind: "choice", provider: { plugin: "engine", tier: "core" },
     options: () => ["auto", ...themeCtl.available.map(theme => theme.name)], read: () => themeCtl.activeName(), write: (value, signal) => {
       signal.throwIfAborted();
-      if (globalSettingsPath(env) && !saveGlobalSettings(env, { ui: { theme: String(value) } })) throw new Error("Tema non salvato");
-      if (!themeCtl.apply(String(value), false)) throw new Error("Tema non disponibile");
+      if (globalSettingsPath(env) && !saveGlobalSettings(env, { ui: { theme: String(value) } })) throw new Error(tr("Tema non salvato", "Theme not saved"));
+      if (!themeCtl.apply(String(value), false)) throw new Error(tr("Tema non disponibile", "Theme not available"));
       harness.config = { ...harness.config, ui: { ...harness.config.ui, theme: String(value) } };
     } });
 
@@ -632,10 +641,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     return {
       cwd: harness.config.cwd, model: harness.config.model,
       permissions: permModeLabel(getPermMode()), sessionId: harness.session.id,
-      usage: `Sessione · ${stats.incomplete || stats.missing ? "almeno " : ""}${formatTokenCount(cost.totalProviderTokens)} token · input ${formatTokenCount(cost.totalPromptTokens)} · output ${formatTokenCount(cost.totalOutputTokens)}` +
+      usage: tr("Sessione · {p0}{p1} token · input {p2} · output {p3}", "Session · {p0}{p1} tokens · input {p2} · output {p3}", { p0: (stats.incomplete || stats.missing ? "almeno " : ""), p1: formatTokenCount(cost.totalProviderTokens), p2: formatTokenCount(cost.totalPromptTokens), p3: formatTokenCount(cost.totalOutputTokens) }) +
         (cost.anyPriced ? ` · ${formatCost(cost.totalCost)}` : ""),
       context: `~${formatTokenCount(stimaSessione().tokens)} ${tr("token stimati localmente · /context per i dettagli", "locally estimated tokens · /context for details")}`,
-      plan: tasks.length ? `${tasks.filter(t => t.status === "completed").length}/${tasks.length} attività completate · /piano per il dettaglio` : undefined,
+      plan: tasks.length ? tr("{p0}/{p1} attività completate · /piano per il dettaglio", "{p0}/{p1} tasks completed · /plan for details", { p0: tasks.filter(t => t.status === "completed").length, p1: tasks.length }) : undefined,
     };
   };
 
@@ -811,17 +820,17 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const arg = (imgCmd[1] ?? "").trim();
         if (!arg) {
           const ref = await onCaptureImage(ctl);
-          if (ref) notifyStatus(ctl, theme.accent(`\n  + ${ref}`) + theme.dim(" · citalo nel messaggio per usarlo\n"));
+          if (ref) notifyStatus(ctl, theme.accent(`\n  + ${ref}`) + theme.dim(` ${tr("· scrivilo nel messaggio per usarlo", "· mention it in your message to use it")}\n`));
           return;
         }
         const src = detectImageSource(arg, harness.config.cwd);
         if (!src) {
-          notifyStatus(ctl, theme.yellow(`\n  non riconosciuta come immagine: ${truncateCells(arg, 60)}\n`) +
-            theme.dim("  serve un path a un file immagine esistente (png/jpg/gif/webp/bmp) o un data URI.\n"));
+          notifyStatus(ctl, theme.yellow(`\n  ${tr("Non è un'immagine: {p0}", "Not an image: {p0}", { p0: truncateCells(arg, 60) })}\n`) +
+            theme.dim(`  ${tr("Indica il percorso di un'immagine esistente (png, jpg, gif, webp o bmp).", "Give the path of an existing image (png, jpg, gif, webp or bmp).")}\n`));
           return;
         }
         const att = imageRegistry.add(src);
-        notifyStatus(ctl, theme.accent(`\n  + ${att.ref}`) + theme.dim(` · ${att.label} — citalo nel messaggio per usarlo\n`));
+        notifyStatus(ctl, theme.accent(`\n  + ${att.ref}`) + theme.dim(` ${tr("· {p0} · scrivilo nel messaggio per usarlo", "· {p0} · mention it in your message to use it", { p0: att.label })}\n`));
         return;
       }
       const handled = await handleSlash(
@@ -835,7 +844,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       }
     } catch (err) {
       ctl.pauseQueuedMessages?.();
-      notifyStatus(ctl, `Errore: ${(err as Error).message}`, true);
+      notifyStatus(ctl, tr("Errore: {p0}", "Error: {p0}", { p0: (err as Error).message }), true);
     } finally {
       endActiveTurnInbox();
     }
@@ -994,6 +1003,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       theme:()=>theme,changed:()=>activeInput?.refresh()}));
     const promptChanges=new PromptChangeFeed(harness.tools.middleware,siteLifetime.signal);
     const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
+    const fileSuggestions = new FileSuggestions({ roots: () => [harness.config.cwd, ...harness.fsRoots], lifetime: siteLifetime.signal, changed: () => activeInput?.refresh() });
     const modAutocomplete=new ModAutocomplete({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
     const tipChoice=new ModTipChoice({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
     const modSitesWithTip={...modSites,tip:(slot:number,candidates:readonly {id:string;label:string}[])=>tipChoice.choose(slot,candidates)};
@@ -1024,6 +1034,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onState:sessionStates.push,
       onStop:event=>observeModEvent(harness.tools.middleware,"session.stop",{...event},siteLifetime.signal),
       modCompletions:(buffer,cursor)=>modAutocomplete.suggestions(buffer,cursor),
+      fileSuggestions: (buffer, cursor) => fileSuggestions.suggestions(buffer, cursor),
       onPromptEdit:async event=>{
         if(!harness.tools.middleware.has("prompt.edit"))return{text:event.text.slice(0,event.start)+event.inputText+event.text.slice(event.end),cursor:event.start+event.inputText.length};
         const controller=new AbortController();
@@ -1316,16 +1327,22 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     deps = { ...deps, switchWorkspace: async (path, ctl, signal) => {
       if (sessioneRemota() || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
         || (harness.workSessionIds?.() ?? [harness.session.id]).some(id => workflowJobs.list(id).some(job => job.status === "running") || monitors.list(id).some(item => item.status === "running")
-          || [harness.mcp, harness.plugins.mcp].some(runtime => runtime?.tasks(id).some(task => ["working", "input_required", "unknown"].includes(task.status))))) throw new Error("Arresta i lavori attivi e la sessione remota prima di cambiare progetto");
+          || [harness.mcp, harness.plugins.mcp].some(runtime => runtime?.tasks(id).some(task => ["working", "input_required", "unknown"].includes(task.status))))) throw new Error(tr("Ferma i lavori attivi e la sessione remota prima di cambiare progetto", "Stop the active work and the remote session before switching project"));
       const confirm = async (_action: string, detail: string) => (await selectOption({ ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true,
-        title: "/workspace", hint: detail, options: [{ label: "Annulla", detail: "Mantieni il progetto attuale", value: false }, { label: "Conferma", detail, value: true }] }))?.value === true;
+        title: "/workspace", hint: detail, options: [{ label: tr("Annulla", "Cancel"), detail: tr("Resta nel progetto attuale", "Stay in the current project"), value: false }, { label: tr("Conferma", "Confirm"), detail, value: true }] }))?.value === true;
       const replacement = await harness.openWorkspace(path, confirm, signal);
       if (replacement !== harness) { nextWorkspace = replacement; input.requestQuit(); }
     } };
     workspaceCleanup.push(runtimeEvents.subscribe(event => {
       if (event.sessionId !== harness.session.id || event.source !== "team_message") return;
-      const data = event.data as {from?: unknown};
-      if (typeof data?.from === "string") input.write("\n  " + theme.muted(tr("Messaggio da {from} · ricevuto · in coda", "Message from {from} · received · queued", {from: oneLine(data.from).slice(0,80)})) + "\n");
+      const data = event.data as {from?: unknown; teamId?: unknown; seq?: unknown};
+      if (typeof data?.from !== "string" || typeof data.teamId !== "string") return;
+      const sent = resolveKingdomBus(harness.env, harness.config.sessionDir).history(data.teamId).find(message => message.seq === data.seq);
+      if (!sent) return;
+      const message = { from: sent.from, to: sent.to ?? "", text: plainText(redactSecrets(sent.text)) };
+      if (!seenTeamMessages.unseen([message]).length) return;
+      seenTeamMessages.add(message);
+      input.batchTranscript(() => writeTeamMessage(input, message, input.conversationWidth(), theme));
     }));
     workspaceCleanup.push(configureModReplay(input, {registry:harness.tools.middleware,current:()=>harness.session,
       context:signal=>harness.host.currentContext().createToolContext?.(signal),
@@ -1363,7 +1380,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
           input.fold(start, input.logLength(), card.summary);
         }
       },
-      onLimit: (messages) => input.write(theme.muted(`  ${messages.length} messaggi da altre sessioni in attesa: rispondi tu per farli leggere\n`)),
+      onLimit: (messages) => input.write(theme.muted(`  ${tr("{p0} messaggi da altre sessioni in attesa: scrivi qualcosa per farli leggere a Talos", "{p0} messages from other sessions waiting: write something so Talos reads them", { p0: messages.length })}\n`)),
     });
     harness.host.bind({
       mode: "tui",
@@ -1413,7 +1430,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
           }
           let text = "";
           const commandCtl = new Proxy(input as InputControl, { get(target, key) {
-            if (key === "write") return (value: string) => { if (text.length + value.length > 300000) throw new Error("Output comando troppo grande"); text += value; };
+            if (key === "write") return (value: string) => { if (text.length + value.length > 300000) throw new Error(tr("Il comando ha prodotto troppo testo", "The command produced too much text")); text += value; };
             const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
           } });
           const result = await handleSlash(`/${request.command}${request.args ? " " + request.args : ""}`, deps, commandCtl, liveTheme,
@@ -1456,7 +1473,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         select: async (title, items) => {
           const c = await selectOption({
             title,
-            hint: "↑/↓ scegli · Enter conferma · Esc annulla",
+            hint: tr("↑/↓ scegli · Invio conferma · Esc annulla", "↑/↓ choose · Enter confirm · Esc cancel"),
             options: items.map((it, i) => ({ key: String(i), label: it.label, detail: "", value: it.value })),
             ctl: input, theme, terminalColumns,
           });
@@ -1518,8 +1535,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
           confirm: async (action, detail) => {
             if (getPermMode() === "plan" || getPermMode() === "dontAsk") return false;
             if (getPermMode() === "bypassPermissions" && bypassAccepts(harness.config.bypassLevel, action)) return true;
-            const approved = (await selectOption({ ctl: input, theme, terminalColumns, signal, title: "Monitor del plugin", hint: detail, fullHeight: true, commandList: true, wide: true,
-              options: [{ label: "Avvia", detail: "Esegue il comando per questa sessione", value: true }, { label: "Annulla", detail: "Non avviare il monitor", value: false }] }))?.value === true;
+            const approved = (await selectOption({ ctl: input, theme, terminalColumns, signal, title: tr("Il plugin vuole tenere d'occhio qualcosa", "The plugin wants to watch something"), hint: detail, fullHeight: true, commandList: true, wide: true,
+              options: [{ label: tr("Avvia", "Start"), detail: tr("Attivo solo in questa sessione", "Active in this session only"), value: true }, { label: tr("Annulla", "Cancel"), detail: tr("Non avviarlo", "Do not start it"), value: false }] }))?.value === true;
             return approved && !["plan", "dontAsk"].includes(getPermMode());
           },
         });
@@ -1645,8 +1662,8 @@ async function drive(
   const env = deps.harness.env;
   if (!deps.harness.providers.resolve(deps.harness.config.model)) {
     ctl.write(
-      theme.yellow(`\n  modello non configurato: ${deps.harness.config.model}\n`) +
-        theme.dim("  scegli un modello disponibile per continuare.\n"),
+      theme.yellow(`\n  ${tr("Modello non configurato: {p0}", "Model not configured: {p0}", { p0: deps.harness.config.model })}\n`) +
+        theme.dim(`  ${tr("Scegli un modello disponibile per continuare.", "Choose an available model to continue.")}\n`),
     );
     const selected = await pickModel(deps.harness, ctl, theme, terminalColumns,signal);
     if (!selected) return;
@@ -1719,7 +1736,7 @@ async function drive(
           { key: "auto", label: tr("Auto — valuta e approva per me", "Auto — review and approve for me"),
             detail: tr("un revisore controlla le prossime azioni al posto tuo", "a reviewer checks the next actions for you"), value: "auto" as const },
           { key: "bypass", label: tr("Bypass permessi — nessuna revisione", "Bypass permissions — no review"),
-            detail: tr("non chiede piu' conferme: usalo solo se ti fidi del progetto", "never asks again: use it only in projects you trust"), value: "bypassPermissions" as const, enterOnly: true },
+            detail: tr("non chiede più conferme: usalo solo se ti fidi del progetto", "never asks again: use it only in projects you trust"), value: "bypassPermissions" as const, enterOnly: true },
         ] : []),
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
       ],
@@ -1818,7 +1835,7 @@ async function drive(
     const isolated = reports.some((r) => r.branch);
     const lines = reports
       .map((r) => {
-        const mg = r.merge ? (r.merge.ok ? " · merge ✓" : ` · merge ✗ (${r.merge.conflict ? "conflitto" : "errore"}, ramo ${r.branch} conservato)`) : "";
+        const mg = r.merge ? (r.merge.ok ? " · merge ✓" : ` · merge ✗ (${r.merge.conflict ? "conflitto" : tr("errore", "error")}, ramo ${r.branch} conservato)`) : "";
         return `[${r.slug}] ${r.ok ? "✓" : "✗"} (${r.rooms} attivita)${r.error ? ` errore: ${r.error}` : ""}${mg}: ${truncateCells(r.summary, 300)}`;
       })
       .join("\n");
@@ -1952,10 +1969,10 @@ async function drive(
       const v = validateKingdom(gobidgroup.state());
       if (v.total > 0) {
         if (v.ok) {
-          notifyStatus(ctl, theme.green(`\n  ✓ Lista verificata: ${v.done}/${v.total} attività completate\n`));
+          notifyStatus(ctl, theme.green(`\n  ${tr("✓ Lista verificata: {p0}/{p1} attività completate", "✓ List checked: {p0}/{p1} tasks completed", { p0: v.done, p1: v.total })}\n`));
         } else {
-          const pending = v.pending.map((p) => `${p} da completare`);
-          const ko = v.failed.map((f) => `${f} fallita`);
+          const pending = v.pending.map((p) => tr("{name} da completare", "{name} to complete", { name: p }));
+          const ko = v.failed.map((f) => tr("{name} non riuscita", "{name} failed", { name: f }));
           ctl.refresh?.();
         }
       }
@@ -1974,7 +1991,7 @@ async function runTeamReviewer(
   signal: AbortSignal,
 ): Promise<void> {
   const digest = (await loadReviewer()).buildRoomMetricsDigest(gobidgroup.state());
-  notifyStatus(ctl, theme.accent("\n  ◳ revisore di team") + theme.dim(" · analizzo token/durata delle attivita fatte e riorganizzo le rimaste\n"));
+  notifyStatus(ctl, theme.accent(`\n  ${tr("◳ Riordino il lavoro del team", "◳ Reorganizing the team's work")}`) + theme.dim(` ${tr("· guardo com'è andata finora e sistemo le attività rimaste", "· looking at how it went so far and adjusting the remaining tasks")}\n`));
   const base = deps.harness.deps(async () => true);
   const allow = new Set(["recall", "read_file", "list_dir", "glob", "grep", "web_fetch", "gobidgroup_note", "gobidgroup_skill", "gobidgroup_addtasks"]);
   const tools = new ToolRegistry();
@@ -1995,7 +2012,7 @@ async function runTeamReviewer(
       notifyStatus(ctl, theme.dim(`  ◦ [revisore] ${toolLabel(event.call.name)}(${toolArg(event.call)})`));
     } else if (event.type === "tool_result") {
       const rcall = revCalls.get(event.result.callId);
-      const rsum = event.result.isError ? readableFailure(rcall, event.result.output) ?? firstLinePreview(event.result.output) : (resultSummary(rcall, event.result.output) ?? firstLinePreview(event.result.output));
+      const rsum = event.result.isError ? readableFailure(rcall, event.result.output) ?? firstLinePreview(event.result.output) : ((rcall ? toolHeadline(rcall, event.result.output, false) : null) ?? firstLinePreview(event.result.output));
       notifyStatus(ctl, theme.dim(` ⎿ ${rsum}`));
     } else if (event.type === "done") {
       if (buf.trim()) { notifyStatus(ctl, theme.dim("  " + buf.trim().split("\n").join("\n  ")) + "\n"); buf = ""; }
@@ -2024,6 +2041,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   const reasoning = new ReasoningTranscript(ctl,theme,terminalColumns,replay);
   let textBuffer = "";
   let assistantSegments = 0;
+  let worked = false;
   let assistantStarted = false;
   let assistantClosed = false;
   const writeNotice = (text: string, failed = false): void => {
@@ -2039,8 +2057,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   const commandCards = new Map<string, { index: number; firstRow: string; columns: number; end: number; header: string }>();
   const wrappers = new Map<string, { child: boolean; output?: string; isError?: boolean }>();
   const mcpCards = new Map<string, { index: number; end: number; header: string }>();
-  const toolCards = new Map<string, { index: number; end: number; header: string; painted?: { prefix: string; label: string; width: number } }>();
+  const toolCards = new Map<string, { index: number; end: number; header: string; failedHeader: string; painted?: { prefix: string; label: string; width: number } }>();
   const workflowCards = new Map<string, WorkflowLiveCard>();
+  const teamCards = new Map<string, TeamLiveCard>();
   const skillCards = new Map<string, { index: number; header: string; name: string }>();
   const discoveryCards = new Map<string, { index: number; header: string }>();
   const backgroundPolls = new Map<string, string>();
@@ -2081,6 +2100,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       const kind = !assistantStarted
         ? (phase === "final" ? "only" : "start")
         : phase === "final" ? "final" : "progress";
+      if (phase === "final" && worked) ctl.write(renderAnswerRule(theme, terminalColumns()));
       ctl.write(renderAssistantSegment(text, theme, terminalColumns(), { cwd, env }, kind, sequence));
       assistantSegments = sequence;
       assistantStarted = true;
@@ -2161,7 +2181,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         {
           const limit = event.label.match(/^Limite sessione di 5 ore raggiunto · reset alle (.+?) · riprendo automaticamente al reset · Esc per annullare$/);
           if (limit) {
-            flushText("final");
+            flushText();
             const time = limit[1]!;
             writeWarning(tr("Limite della sessione raggiunto · reset alle {time}", "You've hit your session limit · resets {time}", { time }));
             writeWarning(tr("Ripresa automatica alle {time} · Esc per annullare", "Continuing automatically at {time} · esc to cancel", { time: time.replace(/\s*\([^)]*\)$/, "") }));
@@ -2174,7 +2194,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "advisor": {
         if (event.phase === "start") { ctl.setStatus(tr("Consulto l'advisor · {model}", "Advising · {model}", { model: event.model })); break; }
         const line = advisorTranscriptLine(event);
-        if (line) { flushText(); ctl.write("\n" + (event.phase === "unavailable" ? theme.yellow("  " + line) : theme.dim("  ⎿ " + line)) + "\n"); }
+        if (line) { flushText(); ctl.write("\n" + (event.phase === "unavailable" ? theme.yellow("  " + line) : theme.dim(" └ " + line)) + "\n"); }
         break;
       }
       case "next_steps":
@@ -2194,6 +2214,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           const parent = wrappers.get(event.parentId);
           if (parent) parent.child = true;
         }
+        worked = true;
         calls.set(event.call.id, event.call);
         if (event.call.name === "bash_output") {
           const id = typeof event.call.input.id === "string" ? event.call.input.id.trim() : "";
@@ -2256,7 +2277,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (source !== undefined) {
           beginCommand();
           const columns = terminalColumns();
-          const preview = commandPreview(source, theme, columns);
+          const preview = commandPreview(source, theme, columns, "running", commandDescription(event.call));
           ctl.write(preview.lines.join("\n") + "\n");
           commandCards.set(event.call.id, { index: ctl.logLength() - preview.lines.length,
             firstRow: preview.firstRow, columns, end: ctl.logLength(), header: preview.lines[0]! });
@@ -2294,21 +2315,28 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         const pathArg = event.call.input["path"];
         const label = gitSum ? "Git" : toolLabel(event.call.name);
         const argText = livePreview(gitSum ?? toolArg(event.call), terminalColumns() - terminalWidth(label) - 9);
-        const argRendered = typeof pathArg === "string" && pathArg && argText === pathArg
-          ? fileLink(isAbsolute(pathArg) ? pathArg : resolve(cwd, pathArg), theme.dim(pathArg))
+        const argRendered = typeof pathArg === "string" && pathArg && argText === fileLabel(pathArg)
+          ? fileLink(isAbsolute(pathArg) ? pathArg : resolve(cwd, pathArg), theme.dim(argText))
           : theme.dim(argText);
         const nameRendered = theme.bold(theme.silver(label));
         const tail = nameRendered + " " + argRendered;
-        const colored = theme.bold("x") !== "x" && event.call.name !== "ask_user" && !(typeof pathArg === "string" && pathArg && argText === pathArg);
-        const painted = colored ? { prefix: extensionTree ? " ├─ " : " ", label: label + " " + plainText(argText), width: Math.max(1, terminalColumns() - (extensionTree ? 5 : 2)) } : undefined;
+        const colored = theme.bold("x") !== "x" && event.call.name !== "ask_user" && !(typeof pathArg === "string" && pathArg && argText === fileLabel(pathArg));
+        const painted = colored ? { prefix: extensionTree ? " ├─ " : " ", label: label + (label.includes(" ") ? "  " : " ") + plainText(argText), width: Math.max(1, terminalColumns() - (extensionTree ? 5 : 2)) } : undefined;
         const header = painted ? painted.prefix + paintOperation(painted.label, "running", painted.width, theme)
           : fitLine(" " + theme.accent(extensionTree ? "├─ " : "▸ ") + tail, terminalColumns() - 1);
         const index = ctl.logLength();
         ctl.write(header + "\n");
-        toolCards.set(event.call.id, { index, end: ctl.logLength(), header, ...(painted ? { painted } : {}) });
+        toolCards.set(event.call.id, { index, end: ctl.logLength(), header, failedHeader: fitLine(" " + theme.red(extensionTree ? "├─ " : "× ") + tail, terminalColumns() - 1), ...(painted ? { painted } : {}) });
         if (!replay && event.call.name === "workflow" && event.call.input["action"] === "run" && typeof event.call.input["name"] === "string") {
           workflowCards.get(event.call.id)?.stop();
           workflowCards.set(event.call.id, new WorkflowLiveCard({ key: event.call.id, index, name: event.call.input["name"], target: ctl, source: commandWorkflowJobs, style: theme }));
+        }
+        if (!replay && (event.call.name === "team_engage" || event.call.name === "agent")) {
+          const slugs = teamSlugs(event.call.name, event.call.input), description = event.call.input["description"];
+          teamCards.get(event.call.id)?.stop();
+          teamCards.set(event.call.id, new TeamLiveCard({ key: event.call.id, index, target: ctl, source: teamChanges, style: theme,
+            owns: member => event.call.name === "agent" ? member.description === description : slugs.includes(member.slug),
+            activity: slug => ctl.review?.sessions.activityOf(slug) }));
         }
         if (event.call.name === "ask_user") startDot(ctl.logLength() - 1, event.call.name, tail);
         break;
@@ -2329,8 +2357,11 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         rememberComputerTargets(event.result.output);
         calls.delete(event.result.callId);
         preContent.delete(event.result.callId);
+        const liveCard = workflowCards.get(event.result.callId) ?? teamCards.get(event.result.callId);
         workflowCards.get(event.result.callId)?.result(event.result.isError ? "" : event.result.output);
         workflowCards.delete(event.result.callId);
+        teamCards.get(event.result.callId)?.result(Boolean(event.result.isError) || call?.name === "agent" && call.input["background"] === false);
+        teamCards.delete(event.result.callId);
         const toolCard = toolCards.get(event.result.callId);
         toolCards.delete(event.result.callId);
         if (event.parentId) {
@@ -2389,7 +2420,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           const source = code === undefined ? call && commandSource(call) : undefined;
           const note = source !== undefined ? backgroundNote(event.result.output, event.result.isError) : undefined;
           if (note) {
-            ctl.write("\n" + commandHeader(commandPreview(source!, theme, terminalColumns()).firstRow, "background", theme, terminalColumns(), note) + "\n");
+            ctl.write("\n" + commandHeader(commandPreview(source!, theme, terminalColumns(), "background", commandDescription(call)).firstRow, "background", theme, terminalColumns(), note) + "\n");
             break;
           }
           if (code !== undefined) {
@@ -2397,7 +2428,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
               theme, terminalColumns(), undefined, programLabel()) + "\n");
           } else if (source !== undefined) {
             ctl.write("\n" + commandPreview(source, theme, terminalColumns(),
-              commandResultState(event.result.output, event.result.isError)).lines.join("\n") + "\n");
+              commandResultState(event.result.output, event.result.isError), commandDescription(call)).lines.join("\n") + "\n");
           } else {
             ctl.write("\n" + fitLine((event.result.isError ? theme.red("  × ") : theme.green("  ● "))
               + toolLabel(call?.name ?? "execute"), terminalColumns() - 1) + "\n");
@@ -2422,7 +2453,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (card && call) {
           const state = commandResultState(event.result.output, event.result.isError);
           const retained = !ctl.getLogLine || (ctl.getLogLine(card.index) === card.header
-            && ctl.getLogLine(card.index + 1) === commandPreview(commandSource(call)!, theme, card.columns).lines[1]);
+            && ctl.getLogLine(card.index + 1) === commandPreview(commandSource(call)!, theme, card.columns, "running", commandDescription(call)).lines[1]);
           const note = backgroundNote(event.result.output, event.result.isError);
           if (note && retained && ctl.setLogLine && ctl.logLength() === card.end) {
             const header = commandHeader(card.firstRow, state, theme, card.columns, note);
@@ -2441,7 +2472,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           if (retained) ctl.setLogLine?.(card.index, commandHeader(card.firstRow, state, theme, card.columns));
           if (ctl.logLength() !== card.end || !ctl.setLogLine || !retained) {
             flushText();
-            ctl.write("\n" + commandPreview(commandSource(call)!, theme, terminalColumns(), state).lines.join("\n") + "\n");
+            ctl.write("\n" + commandPreview(commandSource(call)!, theme, terminalColumns(), state, commandDescription(call)).lines.join("\n") + "\n");
           }
           ctl.write(commandOutput(userQuestionOutput(call, event.result), theme, terminalColumns(), event.result.isError).join("\n") + "\n");
           commandCards.delete(event.result.callId);
@@ -2467,7 +2498,12 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         const notice = call && !event.result.isError
           ? renderGobidGroupToolNotice(call, event.result.output, theme, terminalColumns())
           : null;
-        if (notice) { notifyStatus(ctl, notice); break; }
+        if (notice) {
+          if (toolCard?.painted && ctl.setLogLine && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header))
+            ctl.setLogLine(toolCard.index, operationRows(toolCard.painted.label, "", false, toolCard.painted.width, toolCard.painted.prefix, theme)[0]);
+          notifyStatus(ctl, notice);
+          break;
+        }
         const diff = call && !event.result.isError
           ? diffForCall(call, before, event.result.output, theme, terminalColumns())
           : undefined;
@@ -2498,30 +2534,45 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         const memoryInput = call && !event.result.isError ? savedMemoryInput(call.name, call.input) : undefined;
         const savedMemory = memoryInput ? memoryCard(memoryInput, terminalColumns(), theme, memoryDetails(event.result.callId, memoryInput)) : null;
         const drawMemory = (): void => { if (savedMemory) { writeMemoryCard({ write: text => ctl.write(text) }, savedMemory); ctl.write("\n"); } };
+        const drawTeamMessages = (): void => {
+          if (!call || event.result.isError) return;
+          const messages = teamMessagesOf(call.name, call.input, plainText(event.result.output)), shown = replay ? messages : seenTeamMessages.unseen(messages);
+          const draw = (): void => { for (const message of shown) { writeTeamMessage(ctl, message, terminalColumns(), theme); if (message.from) seenTeamMessages.add(message); } };
+          if (shown.length) { if (ctl.batchTranscript) ctl.batchTranscript(draw); else draw(); }
+        };
         if (toolCard?.painted) {
-          const publicOutput = userQuestionOutput(call, event.result);
-          const summary = oneLine(plainText(liveResultSummary(publicOutput, event.result.isError ? readableFailure(call, publicOutput) : resultSummary(call, publicOutput), terminalColumns())));
-          const trailing = summary ? (event.result.isError ? theme.red(fitLine(summary, Math.floor(toolCard.painted.width / 2))) : theme.dim(fitLine(summary, Math.floor(toolCard.painted.width / 2)))) : "";
-          finalHeader = toolCard.painted.prefix + paintOperation(toolCard.painted.label, event.result.isError ? "failure" : "success", toolCard.painted.width, theme, false, trailing);
+          const publicOutput = !event.result.isError && call && teamToolSummary(call.name, event.result.output) || userQuestionOutput(call, event.result);
+          const summary = event.result.isError ? readableFailure(call, publicOutput) : call ? toolHeadline(call, publicOutput, false) : null;
+          const [header, details] = operationRows(toolCard.painted.label, summary ?? liveResultSummary(publicOutput, null, terminalColumns()),
+            operationFailed(call, event.result.output, event.result.isError), toolCard.painted.width, toolCard.painted.prefix, theme);
+          finalHeader = header;
           if (toolCard.end === ctl.logLength() && ctl.setLogLine && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header)) ctl.setLogLine(toolCard.index, savedMemory ? "" : finalHeader);
           else if (!savedMemory) ctl.write("\n" + finalHeader + "\n");
+          if (details.length && !savedMemory && !liveCard?.following) ctl.write(details.map(row => (extensionTree ? " │ " : "") + row).join("\n") + "\n");
           drawMemory();
+          drawTeamMessages();
           break;
+        }
+        if (toolCard && event.result.isError) {
+          finalHeader = toolCard.failedHeader;
+          if (toolCard.end === ctl.logLength() && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header)) ctl.setLogLine?.(toolCard.index, finalHeader);
         }
         if (toolCard && toolCard.end !== ctl.logLength()) ctl.write("\n" + finalHeader + "\n");
         const answer = userAnswerText(call, event.result);
+        if (!toolCard && call?.name === "ask_user") ctl.write("\n" + userQuestionRows(call.input["question"], terminalColumns(), theme).join("\n") + "\n");
         if (call && answer) {
           ctl.write(userAnswerRows(answer, userAnswerHref(event.result.callId, call.input["question"], answer), terminalColumns(), theme, extensionTree ? " │ " : "").join("\n") + "\n");
         } else {
-          const publicOutput = userQuestionOutput(call, event.result);
+          const publicOutput = !event.result.isError && call && teamToolSummary(call.name, event.result.output) || userQuestionOutput(call, event.result);
           const summary = liveResultSummary(publicOutput,
-            event.result.isError ? readableFailure(call, publicOutput) : resultSummary(call, publicOutput), terminalColumns() - (extensionTree ? 3 : 0));
+            event.result.isError ? readableFailure(call, publicOutput) : call ? toolHeadline(call, publicOutput, false) : null, terminalColumns() - (extensionTree ? 3 : 0));
           ctl.write(
-            theme.dark(extensionTree ? " │  └ " : " └ ") + (event.result.isError ? theme.red("× ") : "") +
+            theme.dark(extensionTree ? " │  └ " : " └ ") + (extensionTree && event.result.isError ? theme.red("× ") : "") +
               (event.result.isError ? theme.red(summary) : theme.dim(summary)) + "\n",
           );
         }
         drawMemory();
+        drawTeamMessages();
         break;
       }
       case "session_naming":
@@ -2538,21 +2589,22 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "compacted": {
         stopDot();
         flushText();
-        const head = "\n  " + theme.dim("✻ ") + theme.silver(tr("Conversazione compattata", "Conversation compacted"))
-          + theme.dim(` · ~${formatTokenCount(event.tokensBefore)} → ~${formatTokenCount(event.tokensAfter)} token`);
+        const head = "\n " + theme.dim("✻ ") + theme.silver(tr("Chat riassunta per fare spazio", "Chat summarized to free up space"))
+          + theme.dim(` · ${formatTokenCount(event.tokensBefore)} → ${formatTokenCount(event.tokensAfter)} token`);
         const fold = (ctl as Partial<Pick<InputControl, "fold">>).fold;
         if (event.summary && fold) {
           const width = Math.max(20, terminalColumns() - 6);
           const body = event.summary.split("\n").flatMap(line => line ? wrapPlain(line, width) : [""])
             .map(row => theme.dim(`    ${row}`)).join("\n");
-          writeCollapsibleOutput({ write: t => ctl.write(t), logLength: () => ctl.logLength(), fold: fold.bind(ctl) },
-            { summary: head, body, collapseThreshold: 0, command: "compact" });
+          ctl.write(head + "\n");
+          const start = ctl.logLength();
+          ctl.write(body + "\n");
+          fold.call(ctl, start, ctl.logLength(), theme.dim("  " + moreLinesLabel(body.split("\n").length)));
         } else ctl.write(head + "\n");
         break;
       }
       case "team_message":
         flushText();
-        writeNotice(tr("Hai un messaggio in inbox da {from}", "You have an inbox message from {from}", {from: oneLine(event.from)}));
         break;
       case "workspace_message":
         if(event.message.kind==="agent")break;
@@ -2566,6 +2618,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if(display!==undefined){ctl.acceptQueuedMessage?.(event.id);if(display)ctl.write(display+'\n');}
         else ctl.write(renderUserMessage(ctl.acceptQueuedMessage?.(event.id) ?? event.text, theme, terminalColumns(),
           event.immediate ? tr("Subito", "Sent now") : tr("Coda", "Queued")));
+        worked = false;
         assistantSegments = 0;
         assistantStarted = false;
         assistantClosed = false;
@@ -2577,9 +2630,10 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         mcpCards.clear();
         ctl.pauseQueuedMessages?.();
         stopDot();
+        worked = false;
         flushText("final");
         turnSummary.reset();
-        closeAssistant(isUserInterruption(event.message) || incompletePlanTasks(event.message).length || ctl.setRoomStatus && runtimeFailure(event.message).resumable ? "completed" : "error");
+        closeAssistant();
         for (const card of commandCards.values()) {
           if (!ctl.getLogLine || ctl.getLogLine(card.index) === card.header) ctl.setLogLine?.(card.index, commandHeader(card.firstRow, "stopped", theme, card.columns));
         }
@@ -2597,6 +2651,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           }, () => {});
         } else {
           const recovery = authenticationRecovery(event.providerId, event.message);
+          ctl.write("\n" + fitLine(" " + theme.red("× " + failureTrace(event.message)), terminalColumns() - 1) + "\n");
           writeNotice(recovery ? authRecoveryNotice(recovery) : `${tr("Errore", "Error")}: ${runtimeError(event.message)}`, true);
         }
         break;
@@ -2607,6 +2662,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         mcpCards.clear();
         stopDot();
         flushText("final");
+        worked = false;
         closeAssistant();
         if (!replay) {
           const summary = turnSummary.render(theme, terminalColumns() - 1);
@@ -2630,12 +2686,13 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   let group: { start: number; completed: number; pending: Set<string>; fold?: number; labels: string[]; exploration: boolean; header?: number;memory:boolean;memoryCounts:MemoryActivityCounts;code:boolean;codeCounts:CodeActivityCounts;team:boolean;discovery:boolean;corrections:number;title?:string;extension?:string } | undefined;
   const activityTitle=(count:number,running=false)=>group?.title??(group?.extension?extensionActivityTitle(group.extension,count,running):group?.memory?memoryActivityTitle(count,group.memoryCounts,running):group?.code?codeActivityTitle(count,group.codeCounts,running):group?.discovery?discoveryActivityTitle(count,group.corrections,running):group?.team?teamActivityTitle(count,running):toolActivityTitle(group?.exploration??false,count,running));
   const savedOnly = (): boolean => !!group?.memory && group.completed === 1 && group.memoryCounts.created + group.memoryCounts.updated === 1;
+  const aloneInGroup = (): boolean => !!group && group.title === undefined && !group.memory && !group.code && !group.team && !group.extension && !group.discovery && group.completed + group.pending.size <= 1;
   const finishActivityGroup = (failed = false): void => {
     failed ||= Boolean(group?.memory && group.memoryCounts.failed || group?.code && group.codeCounts.failed);
     if (group?.fold !== undefined) ctl.updateFoldSummary?.(group.fold, activityTitle(group.completed));
-    if (group?.header !== undefined && group.fold === undefined) ctl.setLogLine?.(group.header, !failed && savedOnly() ? "" :
+    if (group?.header !== undefined && group.fold === undefined) ctl.setLogLine?.(group.header, !failed && savedOnly() || aloneInGroup() ? "" :
       " " + (failed ? theme.red("× ") : theme.accent("• ")) + theme.bold(failed
-        ? group.memory||group.code?activityTitle(Math.max(1,group.completed)):group.team?tr("Attività collaboratori interrotta","Agent activity stopped"):group.extension?activityTitle(Math.max(1,group.completed)):tr("Esplorazione interrotta", "Exploration stopped") : activityTitle(Math.max(1, group.completed))));
+        ? group.memory||group.code?activityTitle(Math.max(1,group.completed)):group.team?tr("Attività collaboratori interrotta","Agent activity stopped"):group.extension?activityTitle(Math.max(1,group.completed)):tr("Non trovato o non leggibile", "Not found or not readable") : activityTitle(Math.max(1, group.completed))));
     group = undefined;
   };
   const sink = (event: AgentEvent,display?:string,groupTitle?:string): void => {
@@ -2658,7 +2715,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ensureAssistantStarted();
           group = { start: ctl.logLength(), completed: 0, pending: new Set(), labels: [], exploration,team,discovery,memory,code,extension,memoryCounts:emptyMemoryActivity(),codeCounts:emptyCodeActivity(),corrections:0 };
           if(groupTitle)group.title=groupTitle;
-          if (extension||memory||code||team||exploration && event.call.name !== "bash") {
+          if (extension||memory||code||exploration && event.call.name !== "bash") {
             ctl.write("\n " + theme.accent("• ") + theme.bold(activityTitle(1,true)) + "\n");
             group.header = ctl.logLength() - 1;
           }
@@ -2677,6 +2734,10 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
     if (event.type === "tool_call") toolStarts.set(event.call.id, { start: ctl.logLength(), end: ctl.logLength() });
     const extensionChild = Boolean((group?.extension || group?.memory) && (event.type === "tool_call" && group.pending.has(event.call.id)
       || event.type === "tool_result" && group.pending.has(event.result.callId)));
+    if (event.type === "tool_result" && group?.team) {
+      const call = calls.get(event.result.callId);
+      if (call && seenTeamMessages.unseen(teamMessagesOf(call.name, call.input, plainText(event.result.output))).length) finishActivityGroup();
+    }
     if (event.type === "tool_result" && (event.result.isError&&!correction&&!group?.memory&&!group?.code || /^comando in background \[/i.test(event.result.output.trimStart()))) finishActivityGroup(Boolean(event.result.isError));
     const hiddenWrapper = event.type === "tool_result" && wrappers.get(event.result.callId)?.child && !event.result.isError;
     const beforeRender = ctl.logLength();
@@ -2698,11 +2759,11 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (group.memory) group.memoryCounts = recordMemoryActivity(group.memoryCounts, resultTool ?? "", event.result);
         if (group.code) group.codeCounts = recordCodeActivity(group.codeCounts, resultTool ?? "", calls.get(event.result.callId)?.input, event.result.isError);
         if(correction)group.corrections++;
-        if (group.header !== undefined && group.fold === undefined && !group.pending.size) ctl.setLogLine?.(group.header, savedOnly() ? "" :
+        if (group.header !== undefined && group.fold === undefined && !group.pending.size) ctl.setLogLine?.(group.header, savedOnly() || aloneInGroup() ? "" :
           " " + theme.accent("• ") + theme.bold(activityTitle(group.completed)));
         if (!group.pending.size && group.completed >= (group.extension ? 1 : 2) && ctl.fold) {
           const summary = " " + theme.accent("▸ ") + theme.silver(activityTitle(group.completed))
-            + (group.memory ? "" : theme.muted(" · " + group.labels.slice(-2).join(" · ")));
+            + (group.memory || group.team ? "" : theme.muted(" · " + group.labels.slice(-2).join(" · ")));
           if (group.fold === undefined) {
             if (group.header !== undefined) ctl.setLogLine?.(group.header, "");
             group.fold = ctl.fold(group.start, ctl.logLength(), summary);
@@ -2712,7 +2773,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       }
     }
   };
-  return Object.assign(sink, { close: () => { clearPreview(); reasoning.finish(); for (const card of workflowCards.values()) card.stop(); workflowCards.clear(); for (const [id, call] of calls) if (call.name === "bash_output") ctl.clearBackgroundRead?.(id); for (const id of commandCards.keys()) ctl.clearCommandBackground?.(id); }, preview: (): string => {
+  return Object.assign(sink, { close: () => { clearPreview(); reasoning.finish(); for (const card of [...workflowCards.values(), ...teamCards.values()]) card.stop(); workflowCards.clear(); teamCards.clear(); for (const [id, call] of calls) if (call.name === "bash_output") ctl.clearBackgroundRead?.(id); for (const id of commandCards.keys()) ctl.clearCommandBackground?.(id); }, preview: (): string => {
     reasoning.flush();
     const text = stripToolMarkup(textBuffer).trimEnd();
     return text ? renderAssistantSegment(text, theme, terminalColumns(), { cwd, env },
@@ -2767,14 +2828,14 @@ function renderCastleTokens(
   const available = Math.max(20, columns - 56);
   const title = castle.title.length > available ? castle.title.slice(0, available - 1) + "…" : castle.title;
   const result = failed ? theme.yellow(`${castle.tasks.length - failed}/${castle.tasks.length}`) : theme.green(`${castle.tasks.length}/${castle.tasks.length}`);
-  return theme.green(`\n  ◆ ${title}`) + theme.dim(" · completato · ") + result +
-    theme.dim(` attività · ↓${fmtTok(total)} · Ctrl+G dettagli\n`);
+  return theme.green(`\n  ◆ ${title}`) + theme.dim(` ${tr("· completato ·", "· completed ·")} `) + result +
+    theme.dim(` ${tr("attività · {p0} token · Ctrl+G dettagli", "tasks · {p0} tokens · Ctrl+G details", { p0: fmtTok(total) })}\n`);
 }
 
 function renderPlanSnapshot(state: GobidGroupState, theme: TuiTheme, columns: number): string {
   const castles = state.kingdom.castles;
   if (!castles.length) {
-    return theme.dim("\n  lista delle attività vuota: comparirà quando Talos suddivide il lavoro.\n");
+    return theme.dim(`\n  ${tr("Nessuna attività: la lista compare quando Talos divide il lavoro in passi.", "No tasks: the list appears when Talos splits the work into steps.")}\n`);
   }
   const width = Math.max(30, columns - 6);
   const all = castles.flatMap((c) => c.tasks);
@@ -2784,7 +2845,7 @@ function renderPlanSnapshot(state: GobidGroupState, theme: TuiTheme, columns: nu
   if (!cur) for (const c of castles) { const r = c.tasks.find((t) => t.status === "pending"); if (r) { cur = { slug: c.slug, task: r }; break; } }
 
   const out: string[] = [];
-  out.push(theme.accent(`\n  ◆ lista delle attività`) + theme.dim(` · ${castles.length} grupp${castles.length === 1 ? "o" : "i"} · ${done}/${all.length} attività`));
+  out.push(theme.accent(`\n  ${tr("◆ Attività", "◆ Tasks")}`) + theme.dim(` ${tr("· {p2}/{p3} completate · gruppi: {p0}", "· {p2}/{p3} completed · groups: {p0}", { p0: castles.length, p2: done, p3: all.length })}`));
   for (const c of castles) {
     const cd = c.tasks.filter((t) => t.status === "completed").length;
     const dep = c.after ? theme.dim(` · dopo ${c.after}`) : "";
@@ -2798,9 +2859,9 @@ function renderPlanSnapshot(state: GobidGroupState, theme: TuiTheme, columns: nu
     }
   }
   if (cur) {
-    out.push(theme.accent(`  → attività corrente: `) + theme.silver(`[${cur.slug}] ${cur.task.id} — ${cur.task.title}`));
+    out.push(theme.accent(`  ${tr("→ in corso:", "→ in progress:")} `) + theme.silver(`[${cur.slug}] ${cur.task.id} — ${cur.task.title}`));
   } else {
-    out.push(theme.green("  ✓ tutte le attività completate"));
+    out.push(theme.green(`  ${tr("✓ Tutte le attività completate", "✓ All tasks completed")}`));
   }
   return out.join("\n") + "\n";
 }
@@ -2824,9 +2885,9 @@ async function showBackgroundPanel(
           : `${Math.round((Date.now() - t.startedAt) / 1000)}s`;
         return `${mark} ${t.id}  ${t.status} · ${dur}  ${truncateCells(t.command, Math.max(24, width - 30))}`;
       })
-    : ["Nessuna attivita' shell in background."];
+    : [tr("Nessun comando in background.", "No commands in background.")];
   await showReadonlyOverlay({
-    title: list.length ? `attivita' in background · ${list.length}` : "attivita' in background",
+    title: list.length ? tr("Comandi in background · {p0}", "Background commands · {p0}", { p0: list.length }) : tr("Comandi in background", "Background commands"),
     lines,
     ctl,
     theme,
@@ -3001,9 +3062,9 @@ function createKingdomLive(
       let detail: string;
       if (v.st === "pending") {
         const af = afterOf.get(s) ?? [];
-        detail = af.length ? theme.yellow(`⟸ dopo ${af.join(", ")}`) : theme.dim("in coda");
-      } else if (v.st === "done") detail = theme.yellow("completato");
-      else if (v.st === "error") detail = theme.red(truncateCells(v.act || "errore", 52));
+        detail = af.length ? theme.yellow(tr("⟸ dopo {names}", "⟸ after {names}", { names: af.join(", ") })) : theme.dim(tr("in coda", "queued"));
+      } else if (v.st === "done") detail = theme.yellow(tr("completato", "completed"));
+      else if (v.st === "error") detail = theme.red(truncateCells(v.act || tr("errore", "error"), 52));
       else detail = theme.silver(truncateCells(v.act || "…", 54));
       out.push(`  ${icon} ${name} ${theme.dim("·")} ${detail}`);
     }
@@ -3039,13 +3100,13 @@ function createKingdomLive(
       refreshStatus(slug, e.call.name); refreshBoard();
     } else if (e.type === "tool_result") {
       const vcall = vassalCalls.get(e.result.callId);
-      const vsum = e.result.isError ? readableFailure(vcall, e.result.output) ?? firstLinePreview(e.result.output) : (resultSummary(vcall, e.result.output) ?? firstLinePreview(e.result.output));
+      const vsum = e.result.isError ? readableFailure(vcall, e.result.output) ?? firstLinePreview(e.result.output) : ((vcall ? toolHeadline(vcall, e.result.output, false) : null) ?? firstLinePreview(e.result.output));
       pushLine(slug, (e.result.isError ? theme.red("  ⎿ ") : theme.dim("  ⎿ ")) + theme.dim(vsum));
     } else if (e.type === "turn_start") {
       const v = vstate.get(slug); if (v && v.st === "active") vstate.set(slug, { st: "active", act: "ragiona" });
       refreshStatus(slug, "ragiona"); refreshBoard();
     } else if (e.type === "done") {
-      flushVassalText(slug); done += 1; vstate.set(slug, { st: "done", act: "" }); pushLine(slug, theme.yellow("✦ completato")); refreshBoard();
+      flushVassalText(slug); done += 1; vstate.set(slug, { st: "done", act: "" }); pushLine(slug, theme.yellow(tr("✓ ha finito", "✓ finished"))); refreshBoard();
     } else if (e.type === "error") {
       flushVassalText(slug); done += 1; vstate.set(slug, { st: "error", act: e.message }); pushLine(slug, theme.red(`✗ ${e.message}`)); refreshBoard();
     }
@@ -3118,43 +3179,6 @@ function firstLinePreview(s: string): string {
   return line.length > 100 ? line.slice(0, 97) + "..." : line;
 }
 
-function resultSummary(call: ToolCallPart | undefined, output: string): string | null {
-  if (!call) return null;
-  const out = output ?? "";
-  const lineWord = (n: number) => n === 1 ? tr("1 riga", "1 line") : tr("{count} righe", "{count} lines", { count: n });
-  switch (call.name) {
-    case "resolve": return tr("Strumenti pronti", "Tools ready");
-    case "read_file": {
-      if (out.startsWith("errore")) return null;
-      const path = String(call.input["path"] ?? "").trim();
-      const head = path ? `${path} · ` : "";
-      const range = /\[righe (\d+)-(\d+) di (\d+)\]/.exec(out);
-      if (range) {
-        const from = Number(range[1]);
-        const to = Number(range[2]);
-        const tot = Number(range[3]);
-        return `${head}${lineWord(to - from + 1)} ` + tr("(righe {from}-{to} di {total})", "(lines {from}-{to} of {total})", { from, to, total: tot });
-      }
-      const body = out.replace(/\n\[file [^\]]*lungo: [^\]]*\]\s*$/s, "");
-      const trimmed = body.replace(/\s+$/s, "");
-      const lines = trimmed.length === 0 ? 0 : trimmed.split("\n").length;
-      const paged = out !== body ? tr(" (parziale)", " (partial)") : "";
-      if (lines === 0) return head + tr("file vuoto", "empty file") + paged;
-      return `${head}${lineWord(lines)}${paged}`;
-    }
-    case "list_dir": {
-      if (out.startsWith("errore")) return null;
-      if (out === "(vuota)") return tr("cartella vuota", "empty folder");
-      const items = out.split("\n").filter(Boolean);
-      const dirs = items.filter((i) => i.endsWith("/")).length;
-      const files = items.length - dirs;
-      return tr("{count} voci ({dirs} cartelle, {files} file)", "{count} entries ({dirs} folders, {files} files)", { count: items.length, dirs, files });
-    }
-    default:
-      return readableToolSummary(call, out);
-  }
-}
-
 const collapsibleChannels = new Map<string, { foldId: number; body: string; summary: string }>();
 
 function showCollapsible(ctl: InputControl, channel: string, summary: string, body: string): number {
@@ -3219,7 +3243,7 @@ async function handleSlashCommand(
   const { harness } = deps;
   switch (cmd) {
     case "voult": case "vault": {
-      if (args) { notifyStatus(ctl,tr("Usa /voult senza argomenti: inserisci i valori nel pannello privato.","Use /voult without arguments: enter values in the private panel.")); return null; }
+      if (args) { notifyStatus(ctl,tr("Usa /vault senza argomenti: inserisci i valori nel pannello privato.","Use /vault without arguments: enter values in the private panel.")); return null; }
       await (await loadVaultMenu()).showVaultMenu({cwd:harness.config.cwd,env:harness.env,theme,signal,terminalColumns,ctl});
       return null;
     }
@@ -3425,7 +3449,7 @@ async function handleSlashCommand(
         const prompt = last?.content.filter(part => part.type === "text").map(part => part.text).join(" ") || "";
         if (!prompt) {
           if (panelFlow) await showSavedTitle(tr("Invia prima un messaggio per generare il titolo.", "Send a message before generating a title."));
-          else notifyStatus(ctl, "Invia prima un messaggio per generare il titolo.");
+          else notifyStatus(ctl, tr("Invia prima un messaggio per generare il titolo.", "Send a message first to generate the title."));
           return null;
         }
         const progress = () => {
@@ -3447,12 +3471,12 @@ async function handleSlashCommand(
         return null;
       }
       if (title.length > 120) {
-        ctl.write(theme.dim("\n  Usa /rename Titolo della chat (da 1 a 120 caratteri).\n"));
+        ctl.write(theme.dim(`\n  ${tr("Scrivi il nuovo nome dopo il comando: /rename Nome della chat (massimo 120 caratteri).", "Write the new name after the command: /rename Chat name (up to 120 characters).")}\n`));
         return null;
       }
       harness.session.setName(title);
       if (panelFlow) { ctl.refresh?.(); await showSavedTitle(); }
-      else ctl.write(theme.green(`\n  Nome della chat: ${title}\n`));
+      else ctl.write(theme.green(`\n  ${tr("Nome della chat: {p0}", "Chat name: {p0}", { p0: title })}\n`));
       return null;
     }
     case "help":
@@ -3557,23 +3581,23 @@ async function handleSlashCommand(
         const th = makeTheme(harness.config.ui, themeCtl.spec());
         ctl.write(
           th.green(`\n  ${verb}: ${harness.config.cwd}\n`) +
-            theme.dim(`  repo: ${root ?? "(nessun repo git)"}${branch ? ` · ramo ${branch}` : ""}\n`),
+            theme.dim(`  repo: ${root ?? tr("nessun repository git", "no git repository")}${branch ? ` · ramo ${branch}` : ""}\n`),
         );
       };
       if (!args.trim()) {
         await showState("progetto seguito");
-        ctl.write(theme.dim("  usa /cwd <path> per seguire un altro progetto\n"));
+        ctl.write(theme.dim(`  ${tr("Usa /cwd <cartella> per passare a un altro progetto", "Use /cwd <folder> to switch to another project")}\n`));
         return null;
       }
       const target = isAbsolute(args) ? args : resolve(harness.config.cwd, args);
       if (!existsSync(target)) {
-        ctl.write(theme.yellow(`\n  path non valido: ${target}\n`));
+        ctl.write(theme.yellow(`\n  ${tr("Cartella non trovata: {p0}", "Folder not found: {p0}", { p0: target })}\n`));
         return null;
       }
       ctl.write(
-        theme.yellow("\n  cambio workspace live non applicato: richiede un rebootstrap sicuro.\n") +
-          theme.dim(`  riapri con: talos -C ${JSON.stringify(resolve(target))} --continue\n`) +
-          theme.dim("  cosi' trust, AGENTS.md, skill, estensioni, sessioni e Context Fabric vengono ricaricati insieme.\n"),
+        theme.yellow(`\n  ${tr("Per cambiare progetto serve riaprire Talos.", "Switching project requires reopening Talos.")}\n`) +
+          theme.dim(`  ${tr("Riapri con: talos -C {p0} --continue", "Reopen with: talos -C {p0} --continue", { p0: JSON.stringify(resolve(target)) })}\n`) +
+          theme.dim(`  ${tr("Così istruzioni, skill, estensioni e sessioni del progetto vengono caricate tutte insieme.", "This way the project's instructions, skills, extensions and sessions load together.")}\n`),
       );
       return null;
     }
@@ -3636,7 +3660,7 @@ async function handleSlashCommand(
       try {
         const map = scanArchitectureMap(harness.config.cwd, depth !== undefined ? { moduleDepth: depth } : {});
         if (!map.files) {
-          ctl.write(theme.yellow("\n  nessun file sorgente riconosciuto nel progetto seguito\n"));
+          ctl.write(theme.yellow(`\n  ${tr("Nessun file di codice riconosciuto in questo progetto", "No code files recognized in this project")}\n`));
           return null;
         }
         if (stdin.isTTY && stdout.isTTY) {
@@ -3649,7 +3673,7 @@ async function handleSlashCommand(
           .join("\n");
         ctl.write(body + "\n");
       } catch (err) {
-        ctl.write(theme.yellow(`\n  errore analisi architettura: ${(err as Error).message}\n`));
+        ctl.write(theme.yellow(`\n  ${tr("Analisi del codice non riuscita: {p0}", "Code analysis failed: {p0}", { p0: (err as Error).message })}\n`));
       }
       return null;
     }
@@ -3673,22 +3697,22 @@ async function handleSlashCommand(
         const baseSettings: SelectOption<string>[] = [
           { key: "model", label: tr("Modello", "Model"), detail: tr("Modello della chat", "Chat model") + ` · ${cfg.model}`, value: "model" },
           { key: "effort", label: tr("Ragionamento", "Reasoning effort"), detail: tr("Intensità del ragionamento", "Reasoning intensity"), value: "effort" },
-          { key: "provider", label: tr("Provider e accessi", "Providers and sign-ins"), detail: tr("Gestisci connessioni e credenziali in /models", "Manage connections and credentials in /models") + ` · ${provider}`, value: "models" },
+          { key: "provider", label: tr("Provider e accessi", "Providers and sign-ins"), detail: tr("Collega o scollega i servizi AI", "Connect or disconnect AI services") + ` · ${provider}`, value: "models" },
 
           { key: "vibe", label: tr("Profilo operativo", "Work profile"), detail: tr("Scegli il modo di lavorare", "Choose how Talos works"), value: "vibe" },
           { key: "theme", label: tr("Tema", "Theme"), detail: tr("Aspetto del terminale", "Terminal appearance"), value: "theme" },
           { key: "language", label: tr("Lingua", "Language"), detail: tr("Lingua dell’interfaccia", "Interface language"), value: "language" },
-          { key: "dive", label: tr("Voce", "Voice"), detail: tr("Gobid Dive · guida il computer a voce, trascrizione e decision model", "Gobid Dive · guide the computer by voice, transcription and decision model")
+          { key: "dive", label: tr("Voce", "Voice"), detail: tr("Guida il computer parlando", "Guide the computer by speaking")
             + ` · ${cfg.userGuide?.enabled ? tr("attiva", "on") : tr("spenta", "off")}`, value: "dive" },
-          { key: "cwd", label: "Workspace", detail: tr("Cartella del progetto", "Project directory") + ` · ${cfg.cwd}`, value: "cwd" },
+          { key: "cwd", label: tr("Progetto", "Project"), detail: tr("Cartella del progetto", "Project directory") + ` · ${fileLabel(cfg.cwd)}`, value: "cwd" },
           { key: "sessions", label: tr("Sessioni", "Sessions"), detail: tr("Riprendi e gestisci le conversazioni salvate", "Resume and manage saved conversations"), value: "sessions" },
           { key: "extensions", label: tr("Estensioni", "Extensions"), detail: tr("Gestisci le estensioni · {p0} caricate", "Manage extensions · {p0} loaded", { p0: harness.host.inventory().filter((item) => item.loaded).length }), value: "extensions" },
-          { key: "window", label: tr("Finestra di contesto", "Context window"), detail: tr("Budget di contesto del modello", "Model context budget"), value: "window" },
-          { key: "context", label: tr("Contesto", "Context"), detail: tr("Finestra, compattazione e informazioni da conservare", "Window, compaction and pinned information"), value: "context" },
-          { key: "usage", label: tr("Utilizzo e contesto", "Usage and context"), detail: tr("token provider, cache e finestra viva", "provider tokens, cache and active context"), value: "usage" },
-          { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassumi automaticamente la cronologia", "Automatically summarize the conversation"), value: "autocompact" },
-          { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: avvisa e chiedi all'avvio · auto: installa alla chiusura", "disable: never · notify: notify and ask at startup · auto: install when you quit"), value: "updates" },
-          { key: "details", label: tr("Dettagli tecnici", "Technical details"), detail: tr("Configurazione effettiva e file caricati", "Effective configuration and loaded files"), value: "config details" },
+          { key: "window", label: tr("Finestra di contesto", "Context window"), detail: tr("Quanto testo il modello tiene a mente", "How much text the model keeps in mind"), value: "window" },
+          { key: "context", label: tr("Contesto", "Context"), detail: tr("Quanto ricorda, quando riassume e cosa non deve dimenticare", "How much it remembers, when it summarizes and what it must keep"), value: "context" },
+          { key: "usage", label: tr("Utilizzo e contesto", "Usage and context"), detail: tr("Quanti token hai usato e quanto spazio resta", "How many tokens you used and how much space is left"), value: "usage" },
+          { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassume da solo le parti vecchie della chat", "Summarizes the older parts of the chat by itself"), value: "autocompact" },
+          { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: ti avvisa e chiede · auto: installa alla chiusura", "disable: never · notify: tells you and asks · auto: installs when you quit"), value: "updates" },
+          { key: "details", label: tr("Dettagli tecnici", "Technical details"), detail: tr("Valori in uso e file da cui arrivano", "Values in use and the files they come from"), value: "config details" },
         ];
         const configKey = (value: string) => value === "autocompact" ? "autoCompact" : value;
         const described = await harness.host.configuration.list(signal, new Map(baseSettings.map(row =>
@@ -3749,7 +3773,7 @@ async function handleSlashCommand(
         };
         const selected = await selectOption({
           title: `/${cmd}`,
-          hint: tr("Impostazioni attuali · Invio modifica", "Current settings · Enter to change"),
+          hint: tr("Scegli una voce per cambiarla", "Choose an item to change it"),
           commandList: true,
           rowControls: { values, current, change, label: value => /^\d+$/.test(value) ? shortTokens(Number(value)) : value || "default" },
           striped: true,
@@ -3827,12 +3851,12 @@ async function handleSlashCommand(
       const requested = args.trim().toLowerCase();
       if (requested) {
         if (!setMode(requested)) {
-          ctl.write(theme.yellow(`\n  modalita' sconosciuta: ${requested}\n`) +
-            theme.dim(`  disponibili: ${listVibeModes(harness.env).map((mode) => mode.id).join(", ")}\n`));
+          ctl.write(theme.yellow(`\n  ${tr("Profilo sconosciuto: {p0}", "Unknown profile: {p0}", { p0: requested })}\n`) +
+            theme.dim(`  ${tr("Disponibili: {p0}", "Available: {p0}", { p0: listVibeModes(harness.env).map((mode) => mode.id).join(", ") })}\n`));
           return null;
         }
         const spec = listVibeModes(harness.env).find(mode => mode.id === harness.config.vibeMode);
-        ctl.write(theme.green(`\n  vibe mode: ${harness.config.vibeMode}\n`) +
+        ctl.write(theme.green(`\n  ${tr("Profilo di lavoro: {p0}", "Work profile: {p0}", { p0: harness.config.vibeMode })}\n`) +
           theme.dim(`  ${spec?.summary ?? tr("Comportamento standard: usa il profilo classic", "Standard behavior: uses the classic profile")}\n`));
         ctl.refresh?.();
         return null;
@@ -3866,7 +3890,7 @@ async function handleSlashCommand(
 
       if (sub === "close" || sub === "open" || sub === "toggle") {
         if (!controlCollapsible(ctl, "context", sub) && sub === "close") {
-          ctl.write(theme.dim("\n  nessuna ricevuta context da chiudere: usa /context\n"));
+          ctl.write(theme.dim(`\n  ${tr("Nessun dettaglio aperto da chiudere: usa /context", "No open details to close: use /context")}\n`));
         }
         return null;
       }
@@ -3877,13 +3901,13 @@ async function handleSlashCommand(
           cwd: harness.config.cwd,
           selection: harness.config.vibeMode,
         });
-        ctl.write(theme.green("\n  Context Fabric resettato: il prossimo turno apre un nuovo epoch.\n"));
+        ctl.write(theme.green(`\n  ${tr("Contesto azzerato: dalla prossima richiesta si riparte da capo.", "Context cleared: the next request starts fresh.")}\n`));
         return null;
       }
       if (sub === "pin" || sub === "unpin") {
         const value = parts.slice(1).join(" ");
         if (!value) {
-          ctl.write(theme.yellow(`\n  uso: /context ${sub} <termine o path>\n`));
+          ctl.write(theme.yellow(`\n  ${tr("Scrivi cosa conservare: /context {p0} <parola o file>", "Write what to keep: /context {p0} <word or file>", { p0: sub })}\n`));
           return null;
         }
         const updated = updateContextPins({
@@ -3894,11 +3918,11 @@ async function handleSlashCommand(
         });
         ctl.write(updated
           ? theme.green(`\n  context ${sub === "pin" ? "pin" : "unpin"}: ${value}\n`)
-          : theme.yellow("\n  nessun epoch attivo: invia prima una richiesta.\n"));
+          : theme.yellow(`\n  ${tr("Ancora nessun contesto: invia prima una richiesta.", "No context yet: send a request first.")}\n`));
         return null;
       }
       if (sub && sub !== "explain" && sub !== "status" && sub !== "details") {
-        ctl.write(theme.yellow("\n  uso: /context [status|explain|pin <x>|unpin <x>|reset|close]\n"));
+        ctl.write(theme.yellow(`\n  ${tr("Puoi usare: /context [status|explain|pin <parola>|unpin <parola>|reset|close]", "You can use: /context [status|explain|pin <word>|unpin <word>|reset|close]")}\n`));
         return null;
       }
       const frame = loadContextFrame(
@@ -3917,7 +3941,7 @@ async function handleSlashCommand(
     case "queue":
     case "coda":
       if (ctl.showQueue) ctl.showQueue();
-      else ctl.write(theme.dim("\n  La gestione della coda richiede la TUI interattiva.\n"));
+      else ctl.write(theme.dim(`\n  ${tr("La coda dei messaggi si gestisce solo nel terminale interattivo.", "The message queue can only be managed in the interactive terminal.")}\n`));
       return null;
     case "regno":
     case "castello":
@@ -3930,15 +3954,15 @@ async function handleSlashCommand(
       const castles = gobidgroup.state().kingdom.castles;
       if (!castles.length) {
         ctl.write(
-          theme.dim("\n  La lista delle attività è vuota.\n") +
-            theme.dim("  Talos creerà automaticamente le attività quando il compito lo richiede.\n\n"),
+          theme.dim(`\n  ${tr("Nessuna attività.", "No tasks.")}\n`) +
+            theme.dim(`  ${tr("Talos le crea da solo quando il lavoro ha più passi.", "Talos creates them by itself when the work has several steps.")}\n\n`),
         );
         return null;
       }
       const total = castles.flatMap((c) => c.tasks).length;
       const done = castles.flatMap((c) => c.tasks).filter((t) => t.status === "completed").length;
       if (!stdin.isTTY || !stdout.isTTY) {
-        ctl.write(theme.bold(`\n  Lista delle attività · ${castles.length} grupp${castles.length === 1 ? "o" : "i"} · ${done}/${total} completate\n`));
+        ctl.write(theme.bold(`\n  ${tr("Attività · {p2}/{p3} completate · gruppi: {p0}", "Tasks · {p2}/{p3} completed · groups: {p0}", { p0: castles.length, p2: done, p3: total })}\n`));
         for (const c of castles) {
           ctl.write(theme.silver(`    ◆ ${c.title || c.slug} [${c.slug}]\n`));
           for (const t of c.tasks) ctl.write(theme.dim(`      ${gobidgroupRoomGlyph(t.status)} ${t.title} · ${TASK_STATUS_LABELS[t.status]}\n`));
@@ -3957,21 +3981,21 @@ async function handleSlashCommand(
           return {
             key: `c:${c.slug}`,
             label: `◆ ${c.title || c.slug}`,
-            detail: `${cd}/${c.tasks.length} completate${cf ? ` · ${cf} fallit${cf === 1 ? "a" : "e"}` : ""}`,
+            detail: tr("{p0}/{p1} completate{p2}", "{p0}/{p1} completed{p2}", { p0: cd, p1: c.tasks.length, p2: (cf ? ` ${tr("· {p0} non riuscite", "· {p0} failed", { p0: cf })}` : "") }),
             value: `c:${c.slug}`,
           };
         });
-        castleOpts.push({ key: "__clear__", label: "Svuota la lista", detail: "Rimuove tutti i gruppi e le attività", value: "__clear__" });
+        castleOpts.push({ key: "__clear__", label: tr("Svuota la lista", "Clear the list"), detail: tr("Toglie tutti i gruppi e le attività", "Removes all groups and tasks"), value: "__clear__" });
         const pick = await selectOption<string>({
-          title: `Lista delle attività — ${fresh.length} grupp${fresh.length === 1 ? "o" : "i"} · ${dn}/${tot} completate`,
-          hint: "↑/↓ · Invio apre il gruppo · Esc chiudi",
+          title: tr("Attività · {p2}/{p3} completate · gruppi: {p0}", "Tasks · {p2}/{p3} completed · groups: {p0}", { p0: fresh.length, p2: dn, p3: tot }),
+          hint: tr("↑/↓ · Invio apre il gruppo · Esc chiudi", "↑/↓ · Enter opens the group · Esc close"),
           options: castleOpts,
           ctl, theme, terminalColumns,
         });
         if (!pick) break;
         if (pick.value === "__clear__") {
           gobidgroup.resetPlan(harness.config.sessionDir, harness.session.id);
-          ctl.write(theme.green("\n  Lista delle attività svuotata.\n"));
+          ctl.write(theme.green(`\n  ${tr("Lista delle attività svuotata.", "Task list cleared.")}\n`));
           break;
         }
         const slug = pick.value.slice(2);
@@ -3990,10 +4014,10 @@ async function handleSlashCommand(
             value: t.id,
           };
         });
-        roomOpts.push({ key: "__back__", label: "← indietro", detail: "Torna alla lista", value: "__back__" });
+        roomOpts.push({ key: "__back__", label: tr("← Indietro", "← Back"), detail: tr("Torna alla lista", "Back to the list"), value: "__back__" });
         await selectOption<string>({
           title: `${castle.title || castle.slug} — ${castle.tasks.filter((t) => t.status === "completed").length}/${castle.tasks.length}`,
-          hint: "↑/↓ attività · Esc/indietro torna alla lista",
+          hint: tr("↑/↓ attività · Esc torna alla lista", "↑/↓ tasks · Esc back to the list"),
           options: roomOpts,
           ctl, theme, terminalColumns,
         });
@@ -4016,19 +4040,19 @@ async function handleSlashCommand(
       }
       if (parts[0] === "kill") {
         const id = parts[1] ?? "";
-        ctl.write(backgroundManager.kill(id) ? theme.green(`\n  terminato ${id}\n`) : theme.yellow(`\n  ${id || "(id mancante)"} non in esecuzione\n`));
+        ctl.write(backgroundManager.kill(id) ? theme.green(`\n  ${tr("Comando {p0} fermato", "Command {p0} stopped", { p0: id })}\n`) : theme.yellow(`\n  ${tr("Nessun comando in corso con questo nome: {p0}", "No running command with this name: {p0}", { p0: (id || tr("nome mancante", "missing name")) })}\n`));
         return null;
       }
       const t = backgroundManager.get(parts[0] ?? "");
-      if (!t) { ctl.write(theme.yellow(`\n  task non trovato: ${parts[0]}\n`)); return null; }
+      if (!t) { ctl.write(theme.yellow(`\n  ${tr("Comando non trovato: {p0} · /shell mostra l'elenco", "Command not found: {p0} · /shell shows the list", { p0: parts[0] ?? "" })}\n`)); return null; }
       if (ctl.showScreen) {
         ctl.showScreen(new ProcessScreen(backgroundManager, () => backgroundManager.snapshots(), () => theme, t.id));
         return null;
       }
       const dur = t.endedAt ? `${Math.round((t.endedAt - t.startedAt) / 1000)}s` : `${Math.round((Date.now() - t.startedAt) / 1000)}s`;
       await showReadonlyOverlay({
-        title: `${t.id} · ${t.status}${t.exitCode != null ? ` · uscita ${t.exitCode}` : ""} · ${dur}`,
-        lines: [t.command, "", ...(t.output || "(nessun output)").replace(/\n+$/, "").split("\n")],
+        title: `${t.id} · ${t.status}${t.exitCode != null ? ` ${tr("· uscita {p0}", "· exit {p0}", { p0: t.exitCode })}` : ""} · ${dur}`,
+        lines: [t.command, "", ...(t.output || tr("(nessun output)", "(no output)")).replace(/\n+$/, "").split("\n")],
         ctl,
         theme,
         terminalColumns,
@@ -4038,21 +4062,21 @@ async function handleSlashCommand(
     case "reload":
     case "reload-ext": {
       if (!harness.projectTrusted) {
-        ctl.write(theme.yellow("\n  reload estensioni: progetto non fidato (estensioni disabilitate)\n"));
+        ctl.write(theme.yellow(`\n  ${tr("Estensioni spente: prima indica che ti fidi di questo progetto", "Extensions are off: first mark this project as trusted")}\n`));
         return null;
       }
-      ctl.setStatus("ricarico estensioni...");
+      ctl.setStatus(tr("ricarico le estensioni…", "reloading extensions…"));
       try {
         const diff = await harness.host.reload();
         ctl.setStatus(null);
-        const parts: string[] = [theme.green(`\n  estensioni ricaricate · ${diff.after.length} tool`)];
+        const parts: string[] = [theme.green(`\n  ${tr("Estensioni ricaricate · {p0} strumenti", "Extensions reloaded · {p0} tools", { p0: diff.after.length })}`)];
         if (diff.added.length) parts.push(theme.dim(`  +${diff.added.join(", ")}`));
         if (diff.removed.length) parts.push(theme.dim(`  -${diff.removed.join(", ")}`));
-        if (!diff.added.length && !diff.removed.length) parts.push(theme.dim("  (nessuna variazione di tool)"));
+        if (!diff.added.length && !diff.removed.length) parts.push(theme.dim(`  ${tr("nessuna novità negli strumenti", "no change in tools")}`));
         ctl.write(parts.join("") + "\n");
       } catch (err) {
         ctl.setStatus(null);
-        ctl.write(theme.red(`\n  reload fallito: ${(err as Error).message}\n`));
+        ctl.write(theme.red(`\n  ${tr("Estensioni non ricaricate: {p0}", "Extensions not reloaded: {p0}", { p0: (err as Error).message })}\n`));
       }
       return null;
     }
@@ -4081,34 +4105,34 @@ async function handleSlashCommand(
       if (sub === "on" || sub === "off" || sub === "enable" || sub === "disable") {
         const idArg = parts[1];
         if (!idArg) {
-          ctl.write(theme.yellow("\n  uso: /extensions on|off <id>\n"));
+          ctl.write(theme.yellow(`\n  ${tr("Scrivi quale estensione: /extensions on|off <nome>", "Write which extension: /extensions on|off <name>")}\n`));
           return null;
         }
         const id = harness.host.resolveId(idArg);
         if (!id) {
-          ctl.write(theme.red(`\n  estensione '${idArg}' non trovata\n`));
+          ctl.write(theme.red(`\n  ${tr("Estensione non trovata: {p0}", "Extension not found: {p0}", { p0: idArg })}\n`));
           return null;
         }
         const enable = sub === "on" || sub === "enable";
-        ctl.setStatus("aggiorno estensioni...");
+        ctl.setStatus(tr("aggiorno le estensioni…", "updating extensions…"));
         const r = await harness.host.setEnabled(id, enable);
         ctl.setStatus(null);
         ctl.write(
           r.ok
             ? theme.green(`\n  ${id} ${enable ? "abilitata" : "disabilitata"}\n`)
-            : theme.red(`\n  ${r.reason ?? "operazione fallita"}\n`),
+            : theme.red(`\n  ${r.reason ?? tr("Operazione non riuscita", "It did not work")}\n`),
         );
         return null;
       }
       if (sub === "set") {
         const [, idArg, key, ...rest] = parts;
         if (!idArg || !key || !rest.length) {
-          ctl.write(theme.yellow("\n  uso: /extensions set <id> <chiave> <valore>\n"));
+          ctl.write(theme.yellow(`\n  ${tr("Scrivi estensione, opzione e valore: /extensions set <nome> <opzione> <valore>", "Write extension, option and value: /extensions set <name> <option> <value>")}\n`));
           return null;
         }
         const id = harness.host.resolveId(idArg);
         if (!id) {
-          ctl.write(theme.red(`\n  estensione '${idArg}' non trovata\n`));
+          ctl.write(theme.red(`\n  ${tr("Estensione non trovata: {p0}", "Extension not found: {p0}", { p0: idArg })}\n`));
           return null;
         }
         const rawVal = rest.join(" ");
@@ -4117,19 +4141,19 @@ async function handleSlashCommand(
           value = JSON.parse(rawVal);
         } catch {
         }
-        ctl.setStatus("aggiorno estensioni...");
+        ctl.setStatus(tr("aggiorno le estensioni…", "updating extensions…"));
         const r = await harness.host.setOption(id, key, value);
         ctl.setStatus(null);
         ctl.write(
           r.ok
             ? theme.green(`\n  ${id}: ${key} = ${JSON.stringify(value)}\n`)
-            : theme.red(`\n  ${r.reason ?? "operazione fallita"}\n`),
+            : theme.red(`\n  ${r.reason ?? tr("Operazione non riuscita", "It did not work")}\n`),
         );
         return null;
       }
       const inv = harness.host.inventory();
       if (!inv.length) {
-        ctl.write(theme.dim("\n  nessuna estensione in .talos/extensions\n"));
+        ctl.write(theme.dim(`\n  ${tr("Nessuna estensione installata in questo progetto", "No extensions installed in this project")}\n`));
         return null;
       }
       const out: string[] = [theme.bold("\n  Estensioni (.talos/extensions)")];
@@ -4156,10 +4180,10 @@ async function handleSlashCommand(
     case "expand": {
       if (args.trim().toLowerCase() === "all") {
         const n = ctl.expandAllFolds();
-        ctl.write(n ? theme.dim(`\n  espanse ${n} ondate di tool\n`) : theme.dim("\n  niente da espandere\n"));
+        ctl.write(n ? theme.dim(`\n  ${tr("Dettagli aperti: {p0}", "Details opened: {p0}", { p0: n })}\n`) : theme.dim(`\n  ${tr("Non c'è niente da aprire", "Nothing to open")}\n`));
       } else {
         const ok = ctl.expandFold();
-        ctl.write(ok ? theme.dim("\n  ondata espansa\n") : theme.dim("\n  niente da espandere\n"));
+        ctl.write(ok ? theme.dim(`\n  ${tr("Dettagli aperti", "Details opened")}\n`) : theme.dim(`\n  ${tr("Non c'è niente da aprire", "Nothing to open")}\n`));
       }
       return null;
     }
@@ -4239,7 +4263,7 @@ async function handleSlashCommand(
     }
     case "compact": {
       const hasModel = Boolean(harness.providers.resolve(harness.config.model));
-      let feedback = "Nessun modello configurato; contesto conservato.";
+      let feedback = tr("Nessun modello configurato: il contesto resta com'è.", "No model configured: the context stays as it is.");
       let failed = false;
 
       if (hasModel) {
@@ -4289,9 +4313,9 @@ async function handleSlashCommand(
       const sub = args.trim();
       if (sub === "close" || sub === "open" || sub === "toggle") {
         if (!controlCollapsible(ctl, "tree", sub)) {
-          ctl.write(theme.dim("\n  nessun albero da " + (sub === "close" ? "chiudere" : "aprire") + ": usa /tree\n\n"));
+          ctl.write(theme.dim(`\n  ${tr("Nessun albero aperto: usa /tree", "No open tree: use /tree")}\n\n`));
         } else if (sub === "close") {
-          ctl.write(theme.dim("\n  albero chiuso (output rimosso dalla chat)\n\n"));
+          ctl.write(theme.dim(`\n  ${tr("Albero chiuso", "Tree closed")}\n\n`));
         }
         return null;
       }
@@ -4299,17 +4323,17 @@ async function handleSlashCommand(
         const targetId = sub;
         const previousHead = harness.session.head;
         if (!harness.session.checkout(targetId)) {
-          ctl.write(theme.yellow(`\n  nodo non trovato: ${targetId}\n`));
+          ctl.write(theme.yellow(`\n  ${tr("Punto della chat non trovato: {p0}", "Point in the chat not found: {p0}", { p0: targetId })}\n`));
           return null;
         }
         if (previousHead && previousHead !== targetId && harness.providers.resolve(harness.config.model)) {
           const ancestor = harness.session.commonAncestor(previousHead, targetId);
           const abandoned = harness.session.branchMessages(previousHead, ancestor);
           if (abandoned.length) {
-            ctl.write(theme.dim(`  navigato a ${targetId}; il ramo precedente resta nell'albero.\n`));
+            ctl.write(theme.dim(`  ${tr("Sei tornato al punto {p0}; il resto della chat è conservato.", "You are back at point {p0}; the rest of the chat is kept.", { p0: targetId })}\n`));
           }
         }
-        ctl.write(theme.green(`\n  testa spostata su ${targetId}\n`));
+        ctl.write(theme.green(`\n  ${tr("Sei tornato al punto {p0}", "You are back at point {p0}", { p0: targetId })}\n`));
         resetSessionUi();
         replaySession(harness.session, ctl, theme, terminalColumns());
         return null;
@@ -4324,11 +4348,11 @@ async function handleSlashCommand(
           .slice(0, 50);
         lines.push(theme.dim(`    ${n.id} ${n.message.role}: `) + preview + head);
       }
-      lines.push(theme.dim("    /tree <id> sposta la testa · /tree close nasconde questo output"));
+      lines.push(theme.dim(`    ${tr("/tree <id> torna a quel punto · /tree close nasconde l'elenco", "/tree <id> goes back to that point · /tree close hides the list")}`));
       showCollapsible(
         ctl,
         "tree",
-        theme.bold(`\n  sessione (${nodes.length} nodi)`) + theme.dim(" · /tree close per nascondere"),
+        theme.bold(`\n  ${tr("Punti della chat: {p0}", "Points in the chat: {p0}", { p0: nodes.length })}`) + theme.dim(` ${tr("· /tree close per nascondere", "· /tree close to hide")}`),
         lines.join("\n"),
       );
       return null;
@@ -4337,25 +4361,25 @@ async function handleSlashCommand(
       const ssub = args.trim();
       if (ssub === "close" || ssub === "open" || ssub === "toggle") {
         if (!controlCollapsible(ctl, "sessions", ssub) && ssub === "close") {
-          ctl.write(theme.dim("\n  nessun elenco da chiudere: usa /sessions\n\n"));
+          ctl.write(theme.dim(`\n  ${tr("Nessun elenco aperto: usa /sessions", "No open list: use /sessions")}\n\n`));
         } else if (ssub === "close") {
-          ctl.write(theme.dim("\n  elenco chiuso (output rimosso dalla chat)\n\n"));
+          ctl.write(theme.dim(`\n  ${tr("Elenco chiuso", "List closed")}\n\n`));
         }
         return null;
       }
       const list = listSessions(harness.config.sessionDir);
-      if (!list.length) { ctl.write(theme.dim("\n  nessuna sessione salvata\n\n")); return null; }
+      if (!list.length) { ctl.write(theme.dim(`\n  ${tr("Nessuna chat salvata", "No saved chats")}\n\n`)); return null; }
       const lines: string[] = [];
       for (const s of list) {
         const cur = s.id === harness.session.id ? theme.green(" ← corrente") : "";
         lines.push(theme.dim(`    ${s.id}  `) + (s.name ? theme.silver(`${s.name} `) : "") + theme.dark(`${fmtAge(s.updatedAt)} · ${s.messages} msg`) + cur);
         if (s.preview) lines.push(theme.dark(`      ${truncateCells(s.preview, terminalColumns() - 8)}`));
       }
-      lines.push(theme.dim("    /resume <id> per riprenderne una · /sessions close per nascondere"));
+      lines.push(theme.dim(`    ${tr("/resume <id> per riprenderne una · /sessions close per nascondere", "/resume <id> to resume one · /sessions close to hide")}`));
       showCollapsible(
         ctl,
         "sessions",
-        theme.bold(`\n  sessioni (${list.length})`) + theme.dim(" · /sessions close per nascondere"),
+        theme.bold(`\n  ${tr("Chat salvate: {p0}", "Saved chats: {p0}", { p0: list.length })}`) + theme.dim(` ${tr("· /sessions close per nascondere", "· /sessions close to hide")}`),
         lines.join("\n"),
       );
       return null;
@@ -4438,9 +4462,9 @@ async function handleSlashCommand(
         await resumeInto(harness, gobidgroup, args.trim(), ctl, theme, terminalColumns, resetSessionUi, signal);
         return null;
       }
-      if (!listSessions(harness.config.sessionDir, { includeArchived: true }).length) { ctl.write(theme.dim("\n  " + tr("nessuna sessione da riprendere", "No saved sessions") + "\n\n")); return null; }
+      if (!listSessions(harness.config.sessionDir, { includeArchived: true }).length) { ctl.write(theme.dim("\n  " + tr("Non ci sono ancora chat salvate in questo progetto", "There are no saved chats in this project yet") + "\n\n")); return null; }
       if (!stdin.isTTY || !stdout.isTTY) {
-        ctl.write(theme.dim("\n  indica l'id: /resume <id> (/sessions per la lista)\n\n"));
+        ctl.write(theme.dim(`\n  ${tr("Scrivi quale chat: /resume <id> · /sessions mostra l'elenco", "Write which chat: /resume <id> · /sessions shows the list")}\n\n`));
         return null;
       }
       type ResumeChoice = { kind: "session"; id: string } | { kind: "view" } | { kind: "sort" } | { kind: "archive"; id: string };
@@ -4527,8 +4551,8 @@ async function handleSlashCommand(
         notify: (message, error) => notifyStatus(ctl, message, error),
         ...(interactive ? { pick: async (options, current) => (await selectOption({ ctl, theme, terminalColumns, signal,
           title: "/advisor", commandList: true, wide: true, striped: true, filterable: true,
-          searchPlaceholder: tr("Cerca un modello advisor", "Search advisor models"),
-          hint: tr("Claude consulta l'advisor ai momenti chiave; ogni consultazione consuma token del piano.", "Claude consults the advisor at key moments; each consultation uses plan tokens."),
+          searchPlaceholder: tr("Cerca un modello", "Search models"),
+          hint: tr("Nei momenti importanti il modello chiede consiglio a questo. Ogni consiglio usa token del tuo piano", "At important moments the model asks this one for advice. Each advice uses tokens from your plan"),
           currentKey: current, options: options.map(option => ({ ...option })) }))?.value ?? null } : {}) });
       ctl.refresh?.();
       return null;
@@ -4542,7 +4566,7 @@ async function handleSlashCommand(
       const effort = arg ? (["default", "auto"].includes(arg) ? "" : arg) : await pickEffort(fullModel, harness, ctl, theme, terminalColumns);
       if (effort === null) return null;
       if (!levels.includes(effort as ModelEffort)) {
-        notifyStatus(ctl, `Effort non disponibile per questo modello: ${arg}. Opzioni: default${levels.filter(Boolean).length ? ", " + levels.filter(Boolean).join(", ") : ""}`, true);
+        notifyStatus(ctl, tr("Livello non disponibile per questo modello: {p0}. Puoi scegliere: default{p1}", "Level not available for this model: {p0}. You can choose: default{p1}", { p0: arg, p1: (levels.filter(Boolean).length ? ", " + levels.filter(Boolean).join(", ") : "") }), true);
         return null;
       }
       const effortChanged = (harness.config.effort ?? "") !== effort;
@@ -4565,13 +4589,13 @@ async function handleSlashCommand(
       if (!castles.length) return null;
       for (const w of parsed.warnings) ctl.write(theme.yellow(`\n  attenzione: ${w}\n`));
       if (castles.length === 1 && !collaborationArgs.includes(";")) {
-        ctl.write(theme.dim("\n  suddivisione dell'obiettivo in gruppi di lavoro...\n"));
+        ctl.write(theme.dim(`\n  ${tr("Divido l'obiettivo in parti…", "Splitting the goal into parts…")}\n`));
         const decomposed = await decomposeKingdom({ harness, goal: collaborationArgs.trim(), signal });
         if (decomposed.length > 1) {
           castles = decomposed;
           for (const c of castles) ctl.write(theme.silver(`    · ${c.slug}`) + theme.dim(`  ${truncateCells(c.goal, 70)}`) + "\n");
         } else {
-          ctl.write(theme.dim("    obiettivo unico: eseguo un solo gruppo.\n"));
+          ctl.write(theme.dim(`    ${tr("L'obiettivo resta un unico lavoro.", "The goal stays a single piece of work.")}\n`));
         }
       }
       const threshold = kingdomThreshold(harness.env);
@@ -4582,10 +4606,10 @@ async function handleSlashCommand(
           title: `/collab · ${tr("Esecuzione", "Execution")} · ${castles.length} ${tr("gruppi", "groups")}`,
           signal, mouse: true, wide: true, commandList: true, fullHeight: true,
           striped: true, coloredRows: true, accentRows: true, labelRatio: .3,
-          hint: `fino a ${conc} collaboratori simultanei con memoria condivisa`,
+          hint: tr("Fino a {p0} collaboratori insieme, con memoria condivisa", "Up to {p0} agents together, with shared memory", { p0: conc }),
           options: [
-            { key: "yes", label: "Sì, in parallelo", detail: `${Math.min(conc, castles.length)} collaboratori simultanei`, value: true },
-            { key: "no", label: "No, in sequenza", detail: "un gruppo alla volta", value: false },
+            { key: "yes", label: tr("Sì, in parallelo", "Yes, in parallel"), detail: tr("{p0} collaboratori insieme", "{p0} agents together", { p0: Math.min(conc, castles.length) }), value: true },
+            { key: "no", label: tr("No, uno alla volta", "No, one at a time"), detail: tr("Più lento, ma ogni parte vede la precedente finita", "Slower, but each part sees the previous one finished"), value: false },
           ],
           currentKey: "yes",
           ctl,
@@ -4598,7 +4622,7 @@ async function handleSlashCommand(
       const kingdomId = `kw-${harness.session.id}`;
       const concurrency = parallel ? conc : 1;
       ctl.write(
-        theme.accent(`\n  Attività in parallelo`) +
+        theme.accent(`\n  ${tr("Lavoro in parallelo", "Parallel work")}`) +
           theme.dim(` · ${castles.length} gruppi · ${parallel ? `${Math.min(conc, castles.length)} collaboratori paralleli` : "sequenziale"} · memoria condivisa\n`),
       );
       const live = createKingdomLive(ctl, theme, castles);
@@ -4637,13 +4661,13 @@ async function handleSlashCommand(
         const skillName = cmd === "skill" ? (rest[0] ?? "") : (cmd ?? "").startsWith("skill:") ? (cmd ?? "").slice("skill:".length) : cmd ?? "";
         const skillArgs = cmd === "skill" ? rest.slice(1).join(" ") : args;
         if (!skillName) {
-          const names = harness.skills.map((s) => s.name).join(", ") || "nessuna";
-          ctl.write(theme.dim(`\n  skill disponibili: ${names}\n`));
+          const names = harness.skills.map((s) => s.name).join(", ") || tr("nessuna", "none");
+          ctl.write(theme.dim(`\n  ${tr("Skill disponibili: {p0}", "Available skills: {p0}", { p0: names })}\n`));
           return null;
         }
         const skill = findSkill(harness.skills, skillName) ?? findSkill(harness.reloadSkills(), skillName);
         if (!skill || skill.userInvocable === false) {
-          ctl.write(theme.yellow(`\n  skill sconosciuta: ${skillName}\n`));
+          ctl.write(theme.yellow(`\n  ${tr("Skill non trovata: {p0}", "Skill not found: {p0}", { p0: skillName })}\n`));
           return null;
         }
         ctl.write("\n" + skillPreview(skill.name, theme, terminalColumns(), "ok").join("\n") + "\n");
@@ -4682,11 +4706,11 @@ async function handleSlashCommand(
         ...harness.skills.filter(s => s.userInvocable !== false).flatMap(s => [s.name, `skill:${s.name}`]),
       ];
       const guesses = suggestCommands(cmd ?? "", known);
-      ctl.write(theme.red(`\n  comando sconosciuto: /${cmd}`));
+      ctl.write(theme.red(`\n  ${tr("Questo comando non esiste: /{p0}", "This command does not exist: /{p0}", { p0: cmd ?? "" })}`));
       if (guesses.length) {
-        ctl.write(theme.dim(`  forse intendevi: ${guesses.map((g) => `/${g}`).join(", ")}`));
+        ctl.write(theme.dim(`  ${tr("Forse intendevi {p0}", "Did you mean {p0}", { p0: guesses.map((g) => `/${g}`).join(", ") })}`));
       } else {
-        ctl.write(theme.dim("  usa /help per la lista dei comandi"));
+        ctl.write(theme.dim(`  ${tr("/help mostra tutti i comandi", "/help shows all commands")}`));
       }
       ctl.write("\n");
       return null;
@@ -4698,7 +4722,7 @@ async function recoverProviderSignIn(recovery: AuthRecovery, harness: Harness, c
   theme: TuiTheme, columns: () => number, signal: AbortSignal): Promise<void> {
   const picked = await selectOption<AuthRecoveryAction>({ ctl, theme, terminalColumns: columns, signal,
     title: tr("Ripristina accesso · {provider}", "Restore sign-in · {provider}", { provider: recovery.label }),
-    hint: tr("La sessione e' conservata · Esc torna alla chat", "Your session is preserved · Esc return to chat"),
+    hint: tr("La sessione è conservata · Esc torna alla chat", "Your session is preserved · Esc return to chat"),
     commandList: true, wide: true, options: authRecoveryOptions(recovery) });
   if (!picked || signal.aborted) return;
   if (picked.value === "providers") { await loginMenu(harness, ctl, theme, columns); return; }
@@ -4710,7 +4734,7 @@ async function recoverProviderSignIn(recovery: AuthRecovery, harness: Harness, c
   const row = loginRows(harness.env, harness.providers).find(row => row.id === recovery.provider);
   const configured = row ? row.configured && !row.needsRefresh : Boolean(harness.providers.get(recovery.provider));
   ctl.write((configured ? theme.green : theme.yellow)("\n  " + (configured
-    ? tr("Credenziali rilette. Invia continua per riprendere; la validita' sara' verificata dal provider alla prossima richiesta.",
+    ? tr("Credenziali rilette. Invia continua per riprendere; la validita' sarà verificata dal provider alla prossima richiesta.",
       "Credentials reloaded. Send continue to resume; the provider will validate them on the next request.")
     : tr("Non trovo credenziali aggiornate. Completa il login oppure usa /login per configurare il provider.",
       "No updated credentials found. Complete sign-in or use /login to configure the provider.")) + "\n"));
@@ -4726,10 +4750,10 @@ async function loginMenu(
   for (;;) {
     const rows = loginRows(harness.env, harness.providers);
     const picked = await selectOption<LoginRow>({
-      title: tr("accesso ai modelli", "model sign-in"),
+      title: tr("Accesso ai modelli", "Model sign-in"),
       commandList: true, wide: true, fullHeight: true, striped: true, coloredRows: true,
       searchPlaceholder: tr("Cerca un provider", "Search providers"),
-      hint: tr("Enter gestisci · digita per cercare · Esc chiudi", "Enter manage · type to search · Esc close"),
+      hint: tr("Scegli con quale servizio Talos deve lavorare", "Choose which service Talos should work with"),
       options: rows.map((row) => ({
         key: row.id,
         label: row.label,
@@ -4763,7 +4787,7 @@ async function loginMenu(
       title: `${row.label} · ${loginStatusLabel(row)}`,
       hint: row.command ? tr("comando: {p0}", "command: {p0}", { p0: row.command.join(" ") }) : "",
       options: [
-        { key: "reload", label: tr("Ho gia' fatto login: rileggi le credenziali", "Already signed in: reload credentials"),
+        { key: "reload", label: tr("Ho già fatto login: rileggi le credenziali", "Already signed in: reload credentials"),
           detail: tr("Aggiorna l'accesso senza riavviare Talos", "Update sign-in without restarting Talos"), value: "reload" },
         {
           key: "login",
@@ -4797,7 +4821,7 @@ async function loginMenu(
     if (completed && refreshed?.configured && !refreshed.needsRefresh) {
       ctl.write(theme.green(("\n  " + tr("{p0}: accesso rilevato e modelli aggiornati.", "{p0}: sign-in detected and models updated.", { p0: row.label }) + "\n")));
     } else if (completed) {
-      ctl.write(theme.yellow(("\n  " + tr("{p0}: il comando e' terminato, ma non trovo ancora una sessione valida.", "{p0}: the command finished, but no valid session was found.", { p0: row.label }) + "\n")));
+      ctl.write(theme.yellow(("\n  " + tr("{p0}: il comando è terminato, ma non trovo ancora una sessione valida.", "{p0}: the command finished, but no valid session was found.", { p0: row.label }) + "\n")));
     }
   }
 }
@@ -4900,7 +4924,7 @@ async function providerMenu(
       commandList: true, wide: true, fullHeight: true, striped: true, coloredRows: true,
       searchPlaceholder: tr("Cerca un provider", "Search providers"),
       title: tr("provider — {p0} configurati su {p1}", "providers — {p0} of {p1} configured", { p0: configured, p1: rows.length }),
-      hint: tr("↑/↓ scegli · Enter apri · digita per cercare · Esc chiudi", "↑/↓ select · Enter open · type to search · Esc close"),
+      hint: tr("Scegli un servizio per collegarlo o gestirlo", "Choose a service to connect or manage it"),
       options,
       ctl,
       theme,
@@ -4957,7 +4981,7 @@ async function providerActions(
         if (completed && harness.providers.get(fresh.id)) {
           ctl.write(theme.green(("\n  " + tr("{p0}: accesso rilevato e modelli aggiornati.", "{p0}: sign-in detected and models updated.", { p0: fresh.label }) + "\n")));
         } else if (completed) {
-          ctl.write(theme.yellow(("\n  " + tr("{p0}: il comando e' terminato, ma non trovo ancora una sessione valida.", "{p0}: the command finished, but no valid session was found.", { p0: fresh.label }) + "\n")));
+          ctl.write(theme.yellow(("\n  " + tr("{p0}: il comando è terminato, ma non trovo ancora una sessione valida.", "{p0}: the command finished, but no valid session was found.", { p0: fresh.label }) + "\n")));
         }
         break;
       }
@@ -4971,7 +4995,7 @@ async function providerActions(
           title: tr("rimuovere la credenziale di {p0}?", "Remove the credential for {p0}?", { p0: fresh.label }),
           commandList: true, wide: true, fullHeight: true, striped: true, coloredRows: true,
           filterable: true, searchPlaceholder: tr("Cerca un'opzione", "Search options"),
-          hint: tr("la chiave salvata verra' eliminata dal config", "The saved key will be deleted from configuration"),
+          hint: tr("la chiave salvata verrà eliminata dal config", "The saved key will be deleted from configuration"),
           options: [
             { key: "no", label: tr("No, mantieni", "No, keep it"), detail: "", value: false },
             { key: "yes", label: tr("Sì, rimuovi", "Yes, remove it"), detail: "", value: true },
@@ -5293,7 +5317,7 @@ async function pickAuthMethod(
   const subscription = authProviderIds(choice.providerId).map((id) => harness.providers.get(id))
     .find((provider) => provider && (provider.id === "claude-code" || provider.id === "chatgpt"));
   if (!options.length && subscription) {
-    ctl.write(theme.yellow(("\n  " + tr("{p0} non e' disponibile con l'abbonamento collegato: aggiorna il CLI ufficiale o scegli un altro modello.", "{p0} is not available with the connected subscription: update the official CLI or choose another model.", { p0: choice.modelId }) + "\n")));
+    ctl.write(theme.yellow(("\n  " + tr("{p0} non è disponibile con l'abbonamento collegato: aggiorna il CLI ufficiale o scegli un altro modello.", "{p0} is not available with the connected subscription: update the official CLI or choose another model.", { p0: choice.modelId }) + "\n")));
     return null;
   }
   if (!options.length) {
@@ -5497,7 +5521,7 @@ function renderKingdomReport(reports: readonly VassalReport[], theme: TuiTheme, 
   ];
   for (const r of reports) {
     const mark = r.ok ? theme.green("  ✓ ") : theme.red("  ✗ ");
-    const head = `${r.slug}` + (r.rooms ? ` · ${r.rooms} attivita` : "") + (r.error ? ` · ${r.error}` : "");
+    const head = `${r.slug}` + (r.rooms ? ` ${tr("· {p0} attività", "· {p0} tasks", { p0: r.rooms })}` : "") + (r.error ? ` · ${r.error}` : "");
     out.push(mark + theme.silver(head));
     const line = (r.summary.split("\n").find((l) => l.trim()) ?? "").slice(0, width - 6);
     if (line) out.push(theme.dim(`      ${line}`));
@@ -5505,10 +5529,10 @@ function renderKingdomReport(reports: readonly VassalReport[], theme: TuiTheme, 
   const conflicts = collectConflicts(reports);
   if (conflicts.length) {
     out.push("");
-    out.push(theme.yellow(`  ⚠ ${conflicts.length} ramo/i da risolvere a mano (merge non riuscito)`));
+    out.push(theme.yellow(`  ${tr("⚠ Rami da unire a mano: {p0}", "⚠ Branches to merge by hand: {p0}", { p0: conflicts.length })}`));
     for (const c of conflicts) {
-      out.push(theme.red("  • ") + theme.silver(c.slug) + theme.dim(` · ${c.branch} · ${c.conflict ? "conflitto" : "errore"}`));
-      out.push(theme.dim(`      git merge --no-ff ${c.branch}   # risolvi, poi git add -A && git commit`));
+      out.push(theme.red("  • ") + theme.silver(c.slug) + theme.dim(` · ${c.branch} · ${c.conflict ? tr("modifiche in contrasto", "conflicting changes") : tr("errore", "error")}`));
+      out.push(theme.dim(`      git merge --no-ff ${c.branch}   # ${tr("risolvi, poi", "resolve, then")} git add -A && git commit`));
     }
   }
   out.push("");

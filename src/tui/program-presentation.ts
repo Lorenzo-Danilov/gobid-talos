@@ -1,10 +1,13 @@
 import type { ToolCallPart } from "../core/types.js";
+import { redactSecrets } from "../core/secrets.js";
 import { tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
 import { toolLabel } from "./tool-presentation.js";
+import { workflowToolArg } from "./workflow-tool-presentation.js";
 
 const TOOL_CALL = /\btools\s*\.\s*(?:\$result\s*\(\s*["'`]([\w.-]+)["'`]|([A-Za-z_]\w*)\s*\()/g;
-const SHOWN_TOOLS = 4;
+const DESCRIBED = /\btools\s*\.\s*(?:bash|agent)\s*\(\s*\{[^{}]{0,400}?\bdescription\s*:\s*(?:"([^"\\\n]+)"|'([^'\\\n]+)')/g;
+const SHOWN_TOOLS = 3;
 
 export function programCode(call: Pick<ToolCallPart, "name" | "input">): string | undefined {
   const code = call.input["code"];
@@ -26,13 +29,23 @@ export function programToolNames(code: string): string[] {
   return names;
 }
 
+const WORKFLOW_CALL = /\btools\s*\.\s*workflow\s*\(\s*\{\s*action\s*:\s*["'](\w+)["'](?:\s*,\s*name\s*:\s*["']([\w.-]+)["'])?/g;
+
+export function programSteps(code: string): readonly { readonly text: string; readonly generic: boolean }[] {
+  const described = [...code.matchAll(DESCRIBED)].map(match => oneLine(redactSecrets(plainText(match[1] ?? match[2] ?? ""))).trim()).filter(Boolean);
+  const workflows = [...code.matchAll(WORKFLOW_CALL)].filter(match => match[2] || match[1] === "list" || match[1] === "runs").map(match => "Workflow: " + workflowToolArg({ action: match[1], name: match[2] }));
+  const generic: string[] = programToolNames(code).filter(name => !(workflows.length && name === "workflow") && !(described.length && (name === "bash" || name === "agent"))).map(name => name === "bash" ? tr("Comandi", "Commands") : toolLabel(name));
+  return [...[...described, ...workflows].map(text => ({ text, generic: false })), ...generic.map(text => ({ text, generic: true }))];
+}
+
 export function programTitle(code: string): string {
-  const labels = [...new Set(programToolNames(code).map(toolLabel))];
+  const labels = [...new Set(programSteps(code).map(step => step.text))];
   if (labels.length) {
     const rest = labels.length - SHOWN_TOOLS;
     return labels.slice(0, SHOWN_TOOLS).join(" · ") + (rest > 0 ? ` +${rest}` : "");
   }
-  return oneLine(plainText(code).split("\n").find(line => line.trim()) ?? "").trim();
+  const count = code.trim().split("\n").length;
+  return count === 1 ? tr("JavaScript · 1 riga", "JavaScript · 1 line") : tr("JavaScript · {count} righe", "JavaScript · {count} lines", { count });
 }
 
 export function editFailureText(reason: string): string | undefined {
@@ -44,7 +57,7 @@ export function editFailureText(reason: string): string | undefined {
   if (/^old_string non applicabile a questo file di segreti/.test(reason))
     return tr("Modifica non applicabile al file protetto; nessuna modifica applicata.", "Edit not applicable to the protected file; no changes applied.");
   if (/^il file contiene byte NUL/.test(reason))
-    return tr("Il file contiene byte NUL e non puo' essere modificato come testo.", "The file contains NUL bytes and cannot be edited as text.");
+    return tr("Il file contiene byte NUL e non può essere modificato come testo.", "The file contains NUL bytes and cannot be edited as text.");
   return undefined;
 }
 
@@ -65,5 +78,5 @@ export function programErrorText(output: string, structured?: Readonly<Record<st
   const edit = /^(edits\[\d+\]:\s*)?(?:errore:\s*)?/.exec(message)!;
   const known = editFailureText(message.slice(edit[0].length));
   if (known) return (edit[1] ?? "") + known;
-  return message || tr("Il programma si e' interrotto con un errore.", "The program stopped with an error.");
+  return message || tr("Il programma si è interrotto con un errore.", "The program stopped with an error.");
 }

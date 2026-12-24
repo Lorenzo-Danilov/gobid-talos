@@ -23,7 +23,7 @@ test("the update card frames versions, install kind and release notes inside the
   for (const columns of [40, 80, 140]) {
     const lines = updateCard(update, "git", columns, COLOR_PAINT);
     const widths = new Set(lines.slice(0, -1).map(line => terminalWidth(line)));
-    assert.match(plainText(lines.at(-1)!), /^  Novita': https:\/\/github\.com\/.*\/releases\/tag\/v0\.2\.0$/);
+    assert.match(plainText(lines.at(-1)!), /^  Novità: https:\/\/github\.com\/.*\/releases\/tag\/v0\.2\.0$/);
     assert.equal(widths.size, 1, `${columns}: ${[...widths]}`);
     assert.ok([...widths][0]! <= Math.max(columns, 30), `${columns}`);
   }

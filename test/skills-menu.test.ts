@@ -54,7 +54,7 @@ test("the skills list offers an import entry that refreshes the list with the im
   const pending = showSkillsMenu({ skills: [skill("commit-helper")], commandsEnabled: true, title: "Skills", ctl,
     theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal,
     onImport: async () => { imports++; return [skill("commit-helper"), skill("review-pr")]; } });
-  assert.match(plainText(frame.join("\n")), /\[ Importa skill \]/);
+  assert.match(plainText(frame.join("\n")), /Importa skill/);
   assert.doesNotMatch(plainText(frame.join("\n")), /review-pr/);
   await press("\r"); await new Promise(resolve => setImmediate(resolve));
   assert.equal(imports, 1);

@@ -25,7 +25,7 @@ export async function importMenu(args: string, options: { ctl: InputControl; the
       searchPlaceholder: tr("Cerca un assistente", "Search assistants"),
       hint: tr("Seleziona la provenienza · crea una copia in Talos", "Choose the source · creates a copy in Talos"),
       options: Object.entries(IMPORT_SOURCES).map(([value, label]) => ({ value, label,
-        detail: value === "antigravity" ? tr("Transcript JSON/Markdown; archivi binari esclusi", "JSON/Markdown transcripts; binary archives excluded")
+        detail: value === "antigravity" ? tr("File JSON o Markdown esportati", "Exported JSON or Markdown files")
           : value === "cursor" ? tr("Chat locali o export JSON/Markdown", "Local chats or JSON/Markdown exports")
           : tr("Conversazioni locali o file esportato", "Local conversations or exported file") })),
       signal: options.signal, ctl, theme, terminalColumns });

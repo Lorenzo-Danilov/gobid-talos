@@ -1,4 +1,5 @@
 import type { ToolCallPart } from "../core/types.js";
+import { commandPhrase } from "./command-title.js";
 import { tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
 import { computerAction, isComputerTool } from "./computer-presentation.js";
@@ -33,6 +34,8 @@ export function callActivity(source: Call): string {
   if (call.name === "resolve") return tr("Sceglie gli strumenti", "Choosing tools");
   if (call.name === "run_program" || call.name === "execute") return tr("Esegue un programma", "Running a program");
   if (isComputerTool(call.name)) return computerAction(call);
+  const phrase = call.name === "bash" ? commandPhrase(String(call.input["command"] ?? ""), call.input["description"]) : null;
+  if (phrase) return phrase;
   const action = verb(call.name);
   if (!action) return toolLabel(call.name);
   const described = call.name === "bash" || call.name === "agent" ? call.input["description"] : undefined;

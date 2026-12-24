@@ -16,9 +16,9 @@ export function toolActivityTitle(exploration: boolean, count: number, running =
 }
 
 
-export const TEAM_ACTIVITY_TOOLS:ReadonlySet<string>=new Set(["agent","send_message","list_agents","agent_stop","team_engage","team_report","team_inbox","team_say","team_wait"]);
+export const TEAM_ACTIVITY_TOOLS:ReadonlySet<string>=new Set(["list_agents","team_report","team_inbox","team_wait"]);
 export function teamActivityTitle(count:number,running=false):string{
- return tr("Collaboratori","Agents")+" · "+operationsLabel(count)+(running?" · "+tr("in corso","running"):"");
+ return tr("Segue il team","Following the team")+" · "+(count===1?tr("1 controllo","1 check"):tr("{count} controlli","{count} checks",{count}))+(running?" · "+tr("in corso","running"):"");
 }
 
 export function discoveryCorrection(output:string):boolean{

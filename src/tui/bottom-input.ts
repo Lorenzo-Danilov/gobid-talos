@@ -1,10 +1,14 @@
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
-import { applyCompletion } from "./mod-autocomplete.js";
+import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
+import { suggestionRows } from "./suggestion-list.js";
 import { StringDecoder } from "node:string_decoder";
 import { isPartialLegacyMouse, parseLegacyMouse } from "./legacy-mouse.js";
 import { runtimeFailureCard } from "./runtime-failure-card.js";
 import { backgroundReadStatus, backgroundReadCard, backgroundReadParts, type BackgroundReadTask } from "./background-read-card.js";
 import { userQuestionOutput } from "./live-output.js";
+import { commandLabel } from "./command-title.js";
+import { entryLabel, groupedLabel, toolHeadline } from "./tool-result-summary.js";
+import { readableFailure } from "./readable-tool-presentation.js";
 import { programLabel, programTitle } from "./program-presentation.js";
 import { modelCompleteAnswer, modelCompleteArg, modelCompleteDetails } from "./model-complete-presentation.js";
 import { RenderCoalescer } from "./render-coalescer.js";
@@ -28,7 +32,7 @@ import { REVIEW_CHANGES_HREF, duration } from "./turn-summary.js";
 import { LiveCommandOutput } from "./live-command-output.js";
 import { rowEdge } from "./row-edge.js";
 import { tr } from "./i18n.js";
-import { activityHeadline, activityKind, type TranscriptVerbosity } from "./transcript-verbosity.js";
+import { activityHeadline, activityKind, type ActivityItem, type TranscriptVerbosity } from "./transcript-verbosity.js";
 import { MEMORY_ACTIVITY_TOOLS, emptyMemoryActivity, recordMemoryActivity, memoryActivityTitle, type MemoryActivityCounts, isExplorationTool, toolActivityTitle, CODE_ACTIVITY_TOOLS, emptyCodeActivity, recordCodeActivity, codeActivityTitle, type CodeActivityCounts } from "./tool-activity.js";
 import { disclosureRow } from "./disclosure.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
@@ -38,7 +42,7 @@ import { waitingTip, renderWaitingTip } from "./waiting-tip.js";
 import { stdin, stdout } from "node:process";
 import type { ReviewEntry, ReviewStore } from "./review-store.js";
 import type { TerminalScreen, ScreenPointer } from "./terminal-screen.js";
-import { fitLine, padLine, plainText, oneLine, terminalWidth, truncateCells, wrapText } from "./terminal-text.js";
+import { fitLine, isBlankText, padLine, plainText, oneLine, terminalWidth, truncateCells, wrapText } from "./terminal-text.js";
 import type { CompactionReason, ContentPart } from "../core/types.js";
 import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import type { QueuePersistence } from "./prompt-queue-store.js";
@@ -129,7 +133,8 @@ export interface BottomInputHandlers {
   readonly limitWarningStyle?: (s: string) => string;
   readonly warningLines?: () => readonly string[];
   readonly commandSuggestions?: (buffer: string) => readonly { name: string; description: string }[];
-  readonly modCompletions?: (buffer: string, cursor: number) => readonly import("./mod-autocomplete.js").ModCompletion[];
+  readonly modCompletions?: (buffer: string, cursor: number) => readonly ModCompletion[];
+  readonly fileSuggestions?: (buffer: string, cursor: number) => readonly ModCompletion[];
   readonly completion: (buffer: string) => string | null;
   readonly hint: (buffer: string) => string;
   readonly errorStyle?: (text: string) => string;
@@ -228,6 +233,9 @@ export function changedFrameRows(
   return changed;
 }
 
+const QUIET_TOOLS: ReadonlySet<string> = new Set(["output_page", "web_search", "code_search", "code_map", "architecture_map", "file_activity", "memory_read", "memory_recall",
+  "gobidgroup_status", "gobidgroup_note", "process_monitor", "process_run", "tool_list", "tool_describe", "skill_list", "vault_list", "list_agents"]);
+
 export class BottomInput {
   readonly handlesInterruptionNotice = true;
   private readonly nativeGraphics=new TerminalGraphics(imageProtocol(process.env,stdout.isTTY??false));
@@ -251,9 +259,9 @@ export class BottomInput {
   fillPromptBox(text: string, mode: "replace" | "append" | "insert", origin: { kind: "plugin"; name: string } = { kind: "plugin", name: "host" }) {
     const before = this.readPromptBox();
     if (!this.active || this.quitting || this.composerSession !== "main" || this.modal || this.overlay || this.screen || this.queueEditor || this.workerVisible) return { isFilled: false, ...before };
-    if (typeof text !== "string" || text.length > 256000 || /[\x00-\x08\x0b-\x1f\x7f]/.test(text) || !["replace", "append", "insert"].includes(mode)) throw new Error("Testo del prompt non valido");
+    if (typeof text !== "string" || text.length > 256000 || /[\x00-\x08\x0b-\x1f\x7f]/.test(text) || !["replace", "append", "insert"].includes(mode)) throw new Error(tr("Testo non valido", "Invalid text"));
     const next = mode === "replace" ? text : mode === "append" ? this.buffer + text : this.buffer.slice(0, this.cursor) + text + this.buffer.slice(this.cursor);
-    if (next.length > 256000) throw new Error("Bozza del prompt troppo grande");
+    if (next.length > 256000) throw new Error(tr("Il messaggio è troppo lungo", "The message is too long"));
     this.cursor = mode === "insert" ? this.cursor + text.length : next.length;
     this.buffer = next; this.histIdx = -1; this.promptSuggestion = null; this.render(); this.promptChanged(origin);
     return { isFilled: true, text: this.buffer, cursor: this.cursor };
@@ -328,7 +336,7 @@ export class BottomInput {
     if (!session || session.id === "main" || session.chat || !this.h.bindSessionInbox) return undefined;
     const queue = this.workerQueues.get(session.id) ?? new PromptQueue(this.h.prepareQueuedInput, () => this.queueScrollRender());
     const result = this.h.bindSessionInbox(session, queue.inbox);
-    if (!result.ok) { this.h.review?.sessions.notify(session.id, result.error ?? "Coda non disponibile"); return undefined; }
+    if (!result.ok) { this.h.review?.sessions.notify(session.id, result.error ?? tr("La coda dei messaggi non è disponibile", "The message queue is not available")); return undefined; }
     this.workerQueues.set(session.id, queue);
     return queue;
   }
@@ -353,6 +361,8 @@ export class BottomInput {
   private scrollAnchor?: ScrollbackLine;
   private promptTarget?: { id: number; offset: number };
   private logRevision = 0;
+  private dirtyFrom = 0;
+  private reasoningTail: { readonly fold: number; readonly start: number; readonly at: number } | undefined;
   private renderedLogRevision = -1;
   private renderedLogCache: readonly string[] = [];
   private readonly folds: { id: number; start: number; end: number; summary: string; expanded: boolean; open: boolean; key?: string }[] = [];
@@ -369,16 +379,20 @@ export class BottomInput {
   private slashChoices() {
     if (this.buffer !== this.slashQuery) { this.slashQuery = this.buffer; this.slashIndex = 0; this.slashHidden = false; }
     if (this.modal || this.queueEditor || this.overlay || this.questions.focused || this.slashHidden) return [];
-    if (!/^\/[^\s]*$/.test(this.buffer)) return this.composerSession === "main" && !this.workerVisible ? this.h.modCompletions?.(this.buffer, this.cursor) ?? [] : [];
+    if (!/^\/[^\s]*$/.test(this.buffer)) return this.composerSession === "main" && !this.workerVisible ? this.inlineChoices() : [];
     return this.h.commandSuggestions?.(this.buffer) ?? [];
+  }
+  private inlineChoices(): readonly ModCompletion[] {
+    const files = this.h.fileSuggestions?.(this.buffer, this.cursor) ?? [];
+    return files.length ? files : this.h.modCompletions?.(this.buffer, this.cursor) ?? [];
   }
   private acceptSlash(submit: boolean): void {
     const choice = this.slashChoices()[this.slashIndex];
     if (!choice) return;
     if ("replace" in choice) {
-      if (submit) { this.slashHidden = true; this.submit(false); return; }
+      if (submit && !choice.pick) { this.slashHidden = true; this.submit(false); return; }
       const next = applyCompletion(this.buffer, choice);
-      this.buffer = next.text; this.cursor = next.cursor; this.slashQuery = this.buffer; this.slashHidden = true; this.render();
+      this.buffer = next.text; this.cursor = next.cursor; this.slashQuery = this.buffer; this.slashIndex = 0; this.slashHidden = !choice.open; this.render();
       return;
     }
     this.buffer = "/" + choice.name;
@@ -555,7 +569,7 @@ export class BottomInput {
     if (!editor) return;
     if (save) {
       try {
-        if (!this.composerQueue.update(editor.id, this.buffer)) throw new Error("Il messaggio non è più in attesa.");
+        if (!this.composerQueue.update(editor.id, this.buffer)) throw new Error(tr("Il messaggio non è più in attesa.", "The message is no longer waiting."));
       } catch (error) {
         this.reportFailure(error instanceof Error ? error.message : String(error));
         return;
@@ -653,6 +667,11 @@ export class BottomInput {
     const id = backgroundTaskId(entry.output);
     return id && this.backgroundShells().some(task => task.id === id) ? "running" : entry.state;
   }
+  private activityItem(entry: ReviewEntry): ActivityItem {
+    const input = entry.input ?? {}, failed = entry.state === "error";
+    const reason = failed ? readableFailure({ name: entry.tool ?? "", input }, entry.output ?? "") : null;
+    return { tool: entry.tool ?? "", input, state: this.rowState(entry), ...(reason ? { reason } : {}) };
+  }
   private processArrow(name: string): boolean {
     return (name === "down" || name === "left" && !!this.agentSessions?.available) && !!this.h.createProcessScreen
       && !!this.backgroundShells().length && !this.buffer && this.histIdx === -1 && this.scrollOffset === 0
@@ -710,8 +729,9 @@ export class BottomInput {
     if (!this.active) { stdout.write(text.split("\n").map(line => markSecretPlaceholders(line)).join("\n")); return; }
     if (this.scrollOffset > 0 && !this.scrollAnchor) this.scrollAnchor = this.transcriptRows.values().next().value;
     const lines = text.replace(/\n+$/, "").split("\n");
+    const from = this.log.length;
     for (const l of lines) { this.log.push(markSecretPlaceholders(l)); this.logIds.push(++this.logSeq); }
-    this.touchLog();
+    this.touchLog(from);
     if (this.scrollOffset > 0) { this.scrollOffset += lines.length; if (text.trim()) this.newActivityCount++; }
     this.renderOutput();
     this.trimLog();
@@ -789,6 +809,9 @@ export class BottomInput {
     this.folds.length = 0;
     this.renderedEntries = [];
     this.renderedLogCache = [];
+    this.resultPreviews.clear();
+    this.reasoningTail = undefined;
+    this.dirtyFrom = 0;
     this.touchLog();
     this.paintedRows = [];
     this.paintedCursor = "";
@@ -858,7 +881,7 @@ export class BottomInput {
     text = this.conversationColors.rewrite(this.logIds[index], markSecretPlaceholders(text));
     if (this.log[index] === text) return;
     this.log[index] = text;
-    this.touchLog();
+    this.touchLog(index);
     if (this.active) this.render();
   }
 
@@ -1290,7 +1313,7 @@ export class BottomInput {
     f.end = end;
     f.summary = summary;
     f.open = false;
-    this.touchLog();
+    this.touchLog(f.start);
     if (this.active) this.render();
   }
 
@@ -1383,15 +1406,52 @@ export class BottomInput {
     this.touchLog();
   }
 
+  private readonly resultPreviews = new Map<string, { readonly source: string; readonly width: number; readonly failed: boolean; readonly count: number; readonly headline: string }>();
+  private resultPreview(callId: string, source: string, width: number, failed: boolean, call?: { readonly name: string; readonly input: Readonly<Record<string, unknown>>; readonly stopped?: boolean }): { readonly count: number; readonly headline: string } {
+    const cached = this.resultPreviews.get(callId);
+    if (cached && cached.source === source && cached.width === width && cached.failed === failed) return cached;
+    const rows = wrapText(plainText(source).trim(), width, true).filter(row => row.trim());
+    const told = call ? toolHeadline(call, source, failed || call.stopped === true) : null;
+    const preview = { source, width, failed, count: told ? 1 : rows.length, headline: told ?? (rows.length ? resultHeadline(rows, failed) : "") };
+    this.resultPreviews.set(callId, preview);
+    return preview;
+  }
+
+  private reasoningEntries(fold: { readonly summary: string }, start: number, end: number): readonly ScrollbackLine[] {
+    const room = this.displayCols() - 1, id = this.logIds[start]!, through = this.logIds[Math.min(end, this.log.length) - 1]!;
+    const preview = reasoningPreview(fold.summary, this.log.slice(start, end));
+    return [
+      ...[fold.summary, ...preview.rows].map(row => ({ text: fitLine(row, room), id, through })),
+      ...(preview.hidden ? [{ text: "   " + detailsFace(moreLinesLabel(preview.hidden), this.h.buttonPalette?.()), id, through }] : []),
+      { text: "", id },
+    ];
+  }
+
+  private refreshReasoningTail(): boolean {
+    const tail = this.reasoningTail;
+    if (!tail || this.renderedLogRevision < 0 || this.dirtyFrom < tail.start) return false;
+    const fold = this.folds.find(item => item.id === tail.fold);
+    if (!fold || fold.expanded || fold.start !== tail.start || !fold.open && fold.end !== this.log.length || !isReasoningSummary(fold.summary)) return false;
+    const entries = this.reasoningEntries(fold, tail.start, this.log.length);
+    this.renderedEntries = [...this.renderedEntries.slice(0, tail.at), ...entries];
+    this.renderedLogCache = [...this.renderedLogCache.slice(0, tail.at), ...entries.map(entry => entry.text)];
+    this.renderedLogRevision = this.logRevision;
+    this.dirtyFrom = Infinity;
+    return true;
+  }
+
   private renderedLog(): readonly string[] {
     const verbosity = this.h.verbosity?.() ?? "medium";
     if (this.renderedVerbosity !== verbosity) { this.renderedVerbosity = verbosity; this.renderedLogRevision = -1; }
     if (this.renderedLogRevision === this.logRevision) return this.renderedLogCache;
+    if (this.refreshReasoningTail()) return this.renderedLogCache;
+    this.reasoningTail = undefined;
     this.mergedFolds.clear();
     let active = this.folds.filter((f) => !f.expanded).sort((a, b) => a.start - b.start);
     if (!active.length && !this.folds.some(f => f.expanded) && !this.expandedTools.size && !this.toolRegions.length) {
       this.renderedEntries = this.log.map((text, index) => ({ text, id: this.logIds[index]! }));
       this.renderedLogRevision = this.logRevision;
+      this.dirtyFrom = Infinity;
       this.renderedLogCache = this.log;
       return this.renderedLogCache;
     }
@@ -1407,13 +1467,13 @@ export class BottomInput {
       let index = indices.get(region.start);
       const end = indices.get(region.end);
       if (index === undefined || end === undefined) continue;
-      while (index <= end && !plainText(this.log[index] ?? "").trim()) index++;
+      while (index <= end && isBlankText(this.log[index] ?? "")) index++;
       if (index <= end) { headers.set(index, region.callId); seen.add(region.callId); }
     }
     const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && (isComputerTool(entry.tool ?? "") || isWorkflowCheck(entry.tool, entry.input) || [
       "resolve", "bash", "run_program", "execute", "read_file", "list_dir", "grep", "glob",
       "recall", "tool_search", "skill_search", "web_fetch", "model_complete",
-    ].includes(entry.tool ?? "")));
+    ].includes(entry.tool ?? "") || verbosity === "low" && QUIET_TOOLS.has(entry.tool ?? "")));
     if (verbosity === "low" && !this.nativeScroll) {
       const rows = [...headers.keys()].sort((a, b) => a - b);
       let from = 0;
@@ -1435,9 +1495,8 @@ export class BottomInput {
       if (start === undefined || end === undefined) continue;
       for (let index = start; index <= end; index++) covered.add(index);
     }
-    const blank = (text: string): boolean => !plainText(text).trim();
     const append = (text: string, id: number, through?: number): void => {
-      if (blank(text) && out.length && blank(out[out.length - 1]!)) return;
+      if (isBlankText(text) && out.length && isBlankText(out[out.length - 1]!)) return;
       out.push(text); entries.push({ text, id, ...(through === undefined ? {} : { through }) });
     };
     const separate = (id: number): void => { if (out.length) append("", -400000 - id); };
@@ -1447,14 +1506,14 @@ export class BottomInput {
       const groupOf = (index: number) => visibleFolds.find(fold => fold.expanded && index >= fold.start && index < fold.end)?.id;
       const order = [...headers.keys()].filter(index => { const entry = this.h.review?.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
       let run: number[] = [];
-      const close = () => { if (run.length > 1 && verbosity !== "high") for (const index of run) runOf.set(index, run); run = []; };
+      const close = () => { if ((run.length > 1 || run.length === 1 && verbosity === "low") && verbosity !== "high") for (const index of run) runOf.set(index, run); run = []; };
       for (const index of order) {
         const last = run.at(-1);
         const gap: number[] = [];
         let joined = last !== undefined && groupOf(last) === groupOf(index);
         if (joined) for (let k = last! + 1; k < index; k++) {
           if (covered.has(k)) continue;
-          if (plainText(this.log[k] ?? "").trim()) { joined = false; break; }
+          if (!isBlankText(this.log[k] ?? "")) { joined = false; break; }
           gap.push(k);
         }
         if (!joined) close(); else for (const k of gap) runGap.add(k);
@@ -1469,7 +1528,7 @@ export class BottomInput {
     const activityLabel = (start: number, end: number, columns = Math.max(1, this.displayCols() - 5)): string => {
       const items = [...headers].filter(([index]) => index >= start && index < end).flatMap(([, callId]) => {
         const item = this.h.review?.toolEntry(callId);
-        return item ? [{ tool: item.tool ?? "", input: item.input ?? {}, state: item.state }] : [];
+        return item ? [this.activityItem(item)] : [];
       });
       return activityHeadline(items, columns);
     };
@@ -1494,10 +1553,8 @@ export class BottomInput {
           const through = this.logIds[Math.min(end, this.log.length) - 1]!;
           const calls = [...headers].filter(([index]) => index >= i && index < end);
           if (isReasoningSummary(f.summary)) {
-            const room = this.displayCols() - 1, preview = reasoningPreview(f.summary, this.log.slice(i, end));
-            for (const row of [f.summary, ...preview.rows]) append(fitLine(row, room), id, through);
-            if (preview.hidden) append("   " + detailsFace(moreLinesLabel(preview.hidden), this.h.buttonPalette?.()), id, through);
-            append("", id);
+            if (end >= this.log.length) this.reasoningTail = { fold: f.id, start: i, at: out.length };
+            for (const entry of this.reasoningEntries(f, i, end)) append(entry.text, entry.id, entry.through);
             i = end; fi++; continue;
           }
           if (isMoreLinesLabel(plainText(f.summary))) {
@@ -1509,21 +1566,23 @@ export class BottomInput {
             append(fitLine(f.summary + " " + detailsFace(showDetailsLabel(), this.h.buttonPalette?.()), this.displayCols() - 1), id, through);
             i = end; fi++; continue;
           }
-          if (verbosity === "low" && calls.length > 1) {
+          const teamChecks = calls.length > 1 && calls.every(([, callId]) => { const item = this.h.review?.toolEntry(callId); return !!item && activityKind({ tool: item.tool ?? "", input: item.input ?? {}, state: "" }) === "team"; });
+          if ((verbosity === "low" || teamChecks) && calls.length > 1) {
             separate(id);
             append(" " + detailsFace(fitLine(showDetailsLabel(activityLabel(i, end)), Math.max(1, this.displayCols() - 3)), this.h.buttonPalette?.()), id, through);
             append("", id);
             i = end; fi++; continue;
           }
           const single = calls.length === 1 && !!this.h.operationRow;
+          separate(id);
           if (!single) append(disclosureRow(f.summary, this.displayCols() - 1, false), id, through);
           let stripe = 0;
-          const button = detailsFace(showDetailsLabel(calls.length > 3 ? tr("altre {count}", "{count} more", { count: calls.length - 3 }) : ""), this.h.buttonPalette?.());
+          const button = detailsFace(showDetailsLabel(calls.length === 4 ? tr("un'altra", "1 more") : calls.length > 3 ? tr("altre {count}", "{count} more", { count: calls.length - 3 }) : ""), this.h.buttonPalette?.());
           const shown = calls.slice(0, 3).filter(([, callId]) => this.h.review?.toolEntry(callId));
           shown.forEach(([index, callId], position) => {
             const entry = this.h.review!.toolEntry(callId)!;
             const call = { type: "tool_call" as const, id: callId, name: entry.tool ?? "", input: entry.input ?? {} };
-            const label = `${toolLabel(call.name)} ${toolArg(call)}`;
+            const label = groupedLabel(call, entry.output, entry.state === "error");
             if (this.h.operationRow) {
               append(" " + this.h.operationRow(this.rowState(entry), label, this.displayCols() - 2, index < latestPrompt, position === shown.length - 1 ? button : ""), id, through);
               return;
@@ -1567,23 +1626,24 @@ export class BottomInput {
         const program = call.name === "execute" && call.input["mode"] === "program";
         const header = plainText(raw).replace(/^\s*[▸▾•◇◆×●✓]\s*/, "").trim();
         const label = program ? `${programLabel()}  ${programTitle(String(call.input["code"] ?? ""))}`
-          : (call.name === "bash" || call.name === "run_program") && header && !/^\w+ \{/.test(header) ? header
-          : inner.name === "bash" && typeof inner.input["command"] === "string" ? `${toolLabel("bash")} ${oneLine(plainText(inner.input["command"]))}`
+          : (call.name === "bash" || call.name === "run_program") && header && !/^\w+ \{/.test(header) ? header + (/ {2}/.test(header) ? "" : "  ")
+          : inner.name === "bash" && typeof inner.input["command"] === "string" ? commandLabel(inner.input["command"], inner.input["description"])
           : modelCall ? `${toolLabel(inner.name)} ${modelCompleteArg(inner.input, entry.output)}`
-          : `${toolLabel(inner.name)} ${toolArg(inner)}`;
+          : entryLabel(inner, entry.output, entry.state === "error");
         const row = muted(gutter) + disclosureRow(label, this.displayCols() - 1 - gutter.length, expanded,
           accent, group ? 0 : 1, this.h.commandStyle);
         const position = group ? [...headers.keys()].filter(index => index >= group.start && index < i).length : -1;
         const op = Boolean(this.h.operationRow);
         const firstOfRun = runOf.get(i)?.[0] ?? i;
         if (!group && firstOfRun === i && out.length && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
-        const lowRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
+        const ownRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
+        const lowRun = ownRun?.length === 1 && entry.state === "running" ? undefined : ownRun;
         const runKey = lowRun ? headers.get(lowRun[0]!)! : "";
         const runOpen = !lowRun || this.openRuns.has(runKey) || lowRun.some(index => this.expandedTools.has(headers.get(index)!));
         if (lowRun && i === lowRun[0]) {
           const summaryId = -300000 - id;
           this.runSummaries.set(summaryId, runKey);
-          const items = lowRun.flatMap(index => { const item = this.h.review?.toolEntry(headers.get(index)!); return item ? [{ tool: item.tool ?? "", input: item.input ?? {}, state: item.state }] : []; });
+          const items = lowRun.flatMap(index => { const item = this.h.review?.toolEntry(headers.get(index)!); return item ? [this.activityItem(item)] : []; });
           const text = (runOpen ? "▾ " : "▸ ") + activityHeadline(items, Math.max(1, this.displayCols() - 5 - gutter.length));
           append(muted(gutter + " ") + detailsFace(fitLine(text, Math.max(1, this.displayCols() - 3 - gutter.length)), this.h.buttonPalette?.()), summaryId);
           if (!runOpen && !group) append("", summaryId);
@@ -1596,7 +1656,7 @@ export class BottomInput {
         const run = runOf.get(i);
         if (card && !expanded) {
           for (const row of card) append(muted(gutter) + row, id);
-        } else if (run && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
+        } else if (run && run.length > 1 && !run.some(index => this.expandedTools.has(headers.get(index)!))) {
           if (i === run.at(-1)) {
             const buttonId = -200000 - id;
             this.runButtons.set(buttonId, run.map(index => headers.get(index)!));
@@ -1611,8 +1671,8 @@ export class BottomInput {
           append(muted(prefix + (entry.state === "running"
             ? tr("in corso", "running") : tr("Strumenti pronti", "Tools ready"))), id);
         } else if (expanded) {
-          const source = modelCall || computer !== null ? "" : typeof entry.input?.["command"] === "string" ? entry.input["command"]
-            : typeof entry.input?.["code"] === "string" ? entry.input["code"] : toolArg(call);
+          const source = modelCall || computer !== null ? "" : typeof inner.input["command"] === "string" ? inner.input["command"]
+            : typeof inner.input["code"] === "string" ? inner.input["code"] : toolArg(inner);
           if (source) for (const row of wrapText(plainText(source), width, true))
             append(muted(prefix) + (this.h.commandStyle?.(row) ?? row), id);
           const lines = plainText(publicOutput).replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
@@ -1632,18 +1692,19 @@ export class BottomInput {
           append(muted(gutter + (op ? " └  " : "   ")) + detailsFace(hideDetailsLabel(), this.h.buttonPalette?.()), id);
           if (!group) append("", id);
         } else {
-          const rows = entry.output && call.name !== "resolve" && !backgroundTaskId(entry.output)
-            ? wrapText(plainText(publicOutput).trim(), width, true).filter(row => row.trim()) : [];
-          const button = detailsFace(rows.length > 2 ? moreLinesLabel(rows.length - 1) : showDetailsLabel(), this.h.buttonPalette?.());
+          const result = (entry.output || inner.name === "bash" && entry.state === "ok") && call.name !== "resolve"
+            ? this.resultPreview(callId, publicOutput, width, entry.state === "error", computer === null && !modelCall ? { name: inner.name, input: inner.input, stopped: entry.state === "stopped" } : undefined) : { count: 0, headline: "" };
+          const button = detailsFace(result.count > 2 ? moreLinesLabel(result.count - 1) : showDetailsLabel(), this.h.buttonPalette?.());
           const room = Math.max(0, width - terminalWidth(plainText(button)) - 3);
-          const first = rows.length ? fitLine(resultHeadline(rows, entry.state === "error"), room) : "";
+          const repeated = !!result.headline && entry.state === "ok" && label.includes(result.headline);
+          const first = result.count && !repeated ? fitLine(result.headline, room) : "";
           const text = first ? (entry.state === "error" ? errorFace(first, terminalWidth(first), this.h.buttonPalette?.()) : muted(first)) + "  " : "";
           append(muted(prefix) + text + button, id);
         }
         }
         }
       } else if (liveHeaders.has(i)) {
-      } else if (!covered.has(i) && !runGap.has(i) && (!group || plainText(raw).trim())) {
+      } else if (!covered.has(i) && !runGap.has(i) && (!group || !isBlankText(raw))) {
         const line = i < latestPrompt ? ageCommandRow(raw) : raw;
         append(muted(gutter) + (this.sidebarActive ? line : fitLine(line, Math.max(1, this.displayCols() - gutter.length - 1))), this.logIds[i]!);
       }
@@ -1651,12 +1712,14 @@ export class BottomInput {
       i++;
     }
     this.renderedLogRevision = this.logRevision;
+    this.dirtyFrom = Infinity;
     this.renderedLogCache = out;
     this.renderedEntries = entries;
     return this.renderedLogCache;
   }
 
-  private touchLog(): void {
+  private touchLog(from = 0): void {
+    this.dirtyFrom = Math.min(this.dirtyFrom, from);
     this.logRevision += 1;
   }
 
@@ -1733,7 +1796,7 @@ export class BottomInput {
   private cols(): number { return stdout.columns || 80; }
   private displayCols(): number { return this.contentColumns ?? this.cols(); }
   conversationWidth(): number { return this.displayCols(); }
-  quietDiscovery(): boolean { return this.h.verbosity?.() === "low"; }
+  quietDiscovery(): boolean { return this.h.verbosity?.() !== "high"; }
   private rows(): number { return stdout.rows || 24; }
 
   private queueResizeRender(): void {
@@ -1759,7 +1822,7 @@ export class BottomInput {
       const maxLines = Math.max(3, this.rows() - 3);
       const tail = v.lines.slice(-maxLines);
       const header = `  ◆ collaboratore ${this.vassalIdx + 1}/${this.vassals.length} · ${v.slug} · Ctrl+G prossimo · Esc esci`;
-      const lines = [style(header), ...(tail.length ? tail : [style("  (in attesa di attività…)")])];
+      const lines = [style(header), ...(tail.length ? tail : [style(`  ${tr("In attesa di iniziare…", "Waiting to start…")}`)])];
       return { lines, cursorRow: 0, cursorCol: 1, questionStart: 0, questionRows: 0, inputStart: 0, inputRows: 0, textWidth: 0, prefixCols: 0, rowStarts: [], rowLengths: [] };
     }
     return this.layout();
@@ -2202,22 +2265,11 @@ export class BottomInput {
       restoreStatusGap();
       const cap = Math.max(1, Math.min(7, Math.floor(this.rows() / 3)));
       this.slashIndex = Math.min(this.slashIndex, suggestions.length - 1);
-      const nameWidth = Math.min(24, Math.max(10, Math.floor(cols * 0.3)));
-      let painted = 0;
-      for (let index = this.slashIndex; index < suggestions.length && painted < cap; index++) {
-        const choice = suggestions[index]!;
-        const active = index === this.slashIndex;
-        const name = fitLine((active ? "› " : "  ") + ("replace" in choice ? "" : "/") + choice.name, nameWidth);
-        const descriptions = wrapText(choice.description, Math.max(1, cols - nameWidth - 5), true);
-        for (const [part, description] of descriptions.entries()) {
-          if (painted >= cap) break;
-          const label = (part ? " ".repeat(nameWidth) : name.padEnd(nameWidth)) + "  " + description;
-          const text = fitLine(label, cols - 3);
-          this.slashRows.set(lines.length, index);
-          const style = active ? this.h.queueStyle?.selected : this.h.queueStyle?.muted;
-          lines.push(" " + (style?.(text + " ".repeat(Math.max(0, cols - 3 - terminalWidth(text)))) ?? text));
-          painted++;
-        }
+      const named = suggestions.map(choice => "replace" in choice ? choice : { ...choice, name: "/" + choice.name });
+      for (const row of suggestionRows(named, this.slashIndex, cols, cap)) {
+        this.slashRows.set(lines.length, row.index);
+        const style = row.active ? this.h.queueStyle?.selected : this.h.queueStyle?.muted;
+        lines.push(" " + (style?.(row.text + " ".repeat(Math.max(0, cols - 3 - terminalWidth(row.text)))) ?? row.text));
       }
     }
     const box = this.h.boxStyle ?? ((s) => s);
@@ -3314,7 +3366,7 @@ export class BottomInput {
           if (session.running) this.h.onSessionBackground?.(session);
           if (!session.running) queue.paused = false;
           const result = queue.paused ? undefined : this.h.wakeSession?.(session);
-          if (result && !result.ok) this.h.review?.sessions.notify(session.id, result.error ?? "Invio non disponibile");
+          if (result && !result.ok) this.h.review?.sessions.notify(session.id, result.error ?? tr("Ora non si può inviare", "Cannot send right now"));
         } catch (error) { this.buffer = line; this.cursor = line.length; this.h.review?.sessions.notify(session.id, String(error)); }
         this.render(); return;
       }
