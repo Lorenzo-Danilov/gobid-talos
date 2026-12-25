@@ -8,7 +8,7 @@ import { hookId, normalizeHook, type CommandHook, type HookScope } from "./defin
 import { recordOrEmpty } from "../core/values.js";
 
 export function hooksPath(env: NodeJS.ProcessEnv, cwd: string, scope: HookScope): string {
-  if (scope === "managed") return managedPolicy(env).source ?? managedPolicyPath(env) ?? MANAGED_SYSTEM_FILE;
+  if (scope === "managed") return managedPolicyPath(env) ?? managedPolicy(env).source ?? MANAGED_SYSTEM_FILE;
   if (scope !== "user" && scope !== "project") throw new Error("Scope hook non valido");
   if (scope === "project") return pluginPath(cwd, ".talos/hooks.json");
   const root = talosConfigDir(env), file = join(root, "hooks.json");

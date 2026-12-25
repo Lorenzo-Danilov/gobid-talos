@@ -77,7 +77,7 @@ import { WorkspaceSession } from "./workspace-sessions.js";
 import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
-import { governedConfig, ManagedPolicyError, permittedModel } from "./managed-policy.js";
+import { governedConfig, refusedModel } from "./managed-policy.js";
 import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
 
@@ -548,7 +548,8 @@ export async function bootstrap(opts: {
       const defaultAgent = plugins.defaultAgent();
       const resolved = providers.resolve(defaultAgent?.model ?? config.model);
       if (!resolved) {
-        if (!permittedModel(env, config.model)) throw new ManagedPolicyError(`Le regole aziendali non permettono il modello ${config.model} e con gli account collegati non ce n'è uno permesso`);
+        const refused = refusedModel(env, config.model);
+        if (refused) throw refused;
         const configured = providers.list().map((p) => p.id).join(", ") || "nessuno";
         throw new Error(
           `impossibile risolvere il modello "${config.model}". ` +

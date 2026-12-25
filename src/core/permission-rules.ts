@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { permissionGlob } from "./permission-glob.js";
 export { permissionGlob } from "./permission-glob.js";
-import { managedPolicy, managedPolicyPath } from "./managed-policy.js";
+import { managedAllowFile, managedPolicy, managedPolicyPath } from "./managed-policy.js";
 import { quoteForShell } from "./text.js";
 import { dirname, join, relative, resolve } from "node:path";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
@@ -70,8 +70,8 @@ export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted
   const registry = registryRules(env, normalizePermissionRules);
   if (registry) sets.push(registry);
   if (session) sets.push(sessionPermissionRules(session));
-  const policy = managedPolicy(env), managed = policy.managedRulesOnly && policy.source ? cachedRuleFile(policy.source) : undefined;
-  return { allow: managed ? [...managed.allow, ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
+  const adminFile = managedAllowFile(env), managedOnly = managedPolicy(env).managedRulesOnly;
+  return { allow: managedOnly ? [...(adminFile ? cachedRuleFile(adminFile)?.allow ?? [] : []), ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
 export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, () => ({ ...normalizePermissionRules(rules) })); }
 function canonicalRulePath(path: string): string {
