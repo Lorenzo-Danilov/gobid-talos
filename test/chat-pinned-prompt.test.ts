@@ -100,6 +100,34 @@ test("operation details open with a click in a parallel chat without touching th
   assert.ok(rows().some(row => /principale/.test(row)));
 });
 
+test("a parallel chat has its own task sections and keeps them as the user left them", t => {
+  const { ui, review, probe, rows } = fixture(t, 100);
+  const send = (event: AgentEvent): void => review.sessions.record(event, Date.now(), "chat:a");
+  const mark = (id: string, output: string): void => {
+    send({ type: "tool_call", call: { type: "tool_call", id, name: "gobidgroup_mark", input: { task: "T01" } } });
+    send({ type: "tool_result", result: { type: "tool_result", callId: id, output } });
+  };
+  send({ type: "user_message", id: "u", text: "controlla", at: 1 });
+  send(turn[0]!);
+  mark("m1", "[g] T01 0x01 -> running (Leggere lo stato)");
+  send(turn[1]!); send(turn[2]!);
+  assert.ok(ui.viewAgent("chat:a")); probe.render(true);
+  assert.ok(rows().some(row => /^ [◐◓◑◒] Leggere lo stato/.test(row)));
+  assert.ok(rows().some(row => /^ │ .*Stato del repo/.test(row)));
+  mark("m2", "[g] T01 0x01 -> completed (Leggere lo stato)");
+  send({ type: "done" });
+  probe.render(true);
+  const folded = rows().findIndex(row => /^ ✓ Leggere lo stato.*▸ 1 operazione/.test(row));
+  assert.ok(folded >= 0);
+  assert.ok(!rows().some(row => /Stato del repo/.test(row)));
+  probe.feed(`\x1b[<0;5;${folded + 1}M`); probe.feed(`\x1b[<0;5;${folded + 1}m`); probe.render(true);
+  assert.ok(rows().some(row => /Stato del repo/.test(row)));
+  assert.ok(ui.viewAgent("main")); probe.render(true);
+  assert.ok(!rows().some(row => /Leggere lo stato/.test(row)));
+  assert.ok(ui.viewAgent("chat:a")); probe.render(true);
+  assert.ok(rows().some(row => /Stato del repo/.test(row)), "still open after a visit to the main chat");
+});
+
 test("a slash command typed in a parallel chat is run for that chat and never sent as a message", async t => {
   const commands: string[] = [], sent: string[] = [];
   const { ui, probe } = fixture(t, 100, {

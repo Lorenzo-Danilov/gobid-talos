@@ -1,6 +1,7 @@
 import { fileLabel } from "./file-label.js";
 import type { ToolCallPart } from "../core/types.js";
 import { tr } from "./i18n.js";
+import { taskCountLabel } from "./task-labels.js";
 import { oneLine, truncateCells } from "./terminal-text.js";
 import { modelCompleteArg } from "./model-complete-presentation.js";
 import { joinDotted } from "../core/text.js";
@@ -15,12 +16,12 @@ function gobidgroupArg(call: ToolCallPart): string | null {
     case "gobidgroup_plan": {
       const tasks = Array.isArray(input["tasks"]) ? input["tasks"].length : 0;
       const title = typeof input["title"] === "string" ? input["title"] : "";
-      const count = tr("{count} attività", "{count} tasks", { count: tasks });
+      const count = taskCountLabel(tasks);
       return truncateCells(title ? `${title} · ${count}${castle}` : `${count}${castle}`, 60);
     }
     case "gobidgroup_addtasks": {
       const tasks = Array.isArray(input["tasks"]) ? input["tasks"].length : 0;
-      return truncateCells("+" + tr("{count} attività", "{count} tasks", { count: tasks }) + castle, 56);
+      return truncateCells("+" + taskCountLabel(tasks) + castle, 56);
     }
     case "gobidgroup_note": {
       const task = typeof input["task"] === "string" && input["task"] ? `${input["task"]}: ` : "";

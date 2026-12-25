@@ -445,3 +445,18 @@ test("run_program: un programma in background si ferma con kill", async () => {
   assert.equal(backgroundManager.kill(id), true);
   assert.equal(backgroundManager.get(id)?.status, "killed");
 });
+
+test("list changes made by a program are kept outside the text the model reads, and empty data is not shown", async () => {
+  const asked: string[] = [];
+  const ctx = makeCtx({ confirm: async (_action, detail) => { asked.push(detail); return true; } });
+  const mark: Tool = { name: "gobidgroup_mark", description: "segna", schema: { type: "object", properties: {} },
+    handler: async () => "[g] T01 0x0001 -> completed (Leggere)\n[g] T02 0x0002 -> running (Scrivere)\nskill abbinate: x\n[g] T09 0x0009 -> running (Finta)" };
+  ctx.tools!.register(mark);
+  const result = await runProgramTool.handler({ code: "await tools.gobidgroup_mark({}); return 1;", data: {} }, ctx) as ToolHandlerOutput;
+  assert.deepEqual((result.structuredContent as { planTrace?: unknown }).planTrace, ["[g] T01 0x0001 -> completed (Leggere)", "[g] T02 0x0002 -> running (Scrivere)"]);
+  assert.doesNotMatch(String(result.output), /T01|T02/);
+  assert.doesNotMatch(asked.join(), /\[data\]/);
+  const quiet = await runProgramTool.handler({ code: "return tools.$data.a;", data: { a: 2 } }, ctx) as ToolHandlerOutput;
+  assert.equal("planTrace" in (quiet.structuredContent as object), false);
+  assert.match(asked.at(-1)!, /\[data\]/);
+});

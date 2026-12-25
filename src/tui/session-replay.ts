@@ -26,9 +26,33 @@ import { toolHeadline } from "./tool-result-summary.js";
 import { innerCall, readableFailure, teamMessagesIn, teamOrOutput } from "./readable-tool-presentation.js";
 import { userAnswerHref, userAnswerRows, userAnswerText, userQuestionRows } from "./user-answer-card.js";
 import { peerMessageCard, peerMessageFromText } from "./peer-message-card.js";
+import { planTraceOf } from "../tools/plan-trace.js";
+import type { RenderedDiff } from "./diff.js";
+import { fileChangeDiff, fileChangeRows } from "./file-change-rows.js";
+import { CHAPTER_INSET, applyTaskMark, openChapter, pauseChapter, plannedTasks, resumeChapter, taskMarks, type Chapters } from "./task-chapters.js";
 
 export function sessionConversation(session: Session): readonly Message[] {
   return session.nodeChain().map(node => node.message);
+}
+
+const SETS_UP_TASKS = /^(?:gobidgroup_\w+|resolve|ask_user|suggest_prompt)$/;
+
+const LIST_UPDATE = /^gobidgroup_(?:mark|note|status)$/;
+
+function usedOnly(result: ToolResultPart | undefined, tools: RegExp): boolean {
+  const used = result?.structuredContent?.["toolsUsed"];
+  return Array.isArray(used) && used.length > 0 && used.every(entry => tools.test(String(entry?.name)));
+}
+
+const setsUpTasks = (tool: string, result: ToolResultPart | undefined): boolean => SETS_UP_TASKS.test(tool) || usedOnly(result, SETS_UP_TASKS);
+const listUpdate = (result: ToolResultPart | undefined): boolean => !result?.isError && usedOnly(result, LIST_UPDATE);
+
+const FULL_CHANGES = 60;
+const CHANGES_FILE = /^(?:edit_file|write_file)$/;
+
+function olderChanges(messages: readonly Message[]): ReadonlySet<string> {
+  const ids = messages.flatMap(message => message.content.flatMap(part => part.type === "tool_call" && CHANGES_FILE.test(innerCall(part).name) ? [part.id] : []));
+  return new Set(ids.slice(0, -FULL_CHANGES));
 }
 
 function finalAnswers(messages: readonly Message[]): ReadonlySet<Message> {
@@ -53,12 +77,14 @@ export function replaySession(session: Session, control: {
   refreshReplayConversation?(renderer: (columns: number) => string): void;
   setReplayFolds?(folds: readonly {start:number;end:number;summary:string;key:string}[]):void;
   setReplayToolRegions?(regions: readonly { start: number; end: number; callId: string }[]): void;
+  setReplayChapters?(chapters: Chapters): void;
   replayConversation?(renderer: (columns: number) => string): void;
 }, theme: TuiTheme, columns: number): void {
   if (control.replayConversation) control.replayConversation(modReplayRenderer(session, control, theme, (width, decorate) => {
     const regions: { start: number; end: number; callId: string }[] = [];
     const folds: {start:number;end:number;summary:string;key:string}[] = [];
-    const text = resumeReplay(session, theme, width, (start, end, callId) => regions.push({ start, end, callId }), decorate, control.setReplayFolds ? fold => folds.push(fold) : undefined, control.quietDiscovery?.());
+    const text = resumeReplay(session, theme, width, (start, end, callId) => regions.push({ start, end, callId }), decorate, control.setReplayFolds ? fold => folds.push(fold) : undefined, control.quietDiscovery?.(),
+      control.setReplayChapters ? chapters => control.setReplayChapters!(chapters) : undefined);
     control.setReplayToolRegions?.(regions);
     control.setReplayFolds?.(folds);
     return text;
@@ -91,7 +117,7 @@ export function visibleUserText(text: string): string {
   return text.slice(marker.index + marker[0].length).trim();
 }
 
-export function resumeReplay(session: Session, theme: TuiTheme, columns: number, region?: (start: number, end: number, callId: string) => void, decorate?: ReplayDecorator, fold?: (region:{start:number;end:number;summary:string;key:string})=>void, quietDiscovery = false): string {
+export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: number, region?: (start: number, end: number, callId: string) => void, decorate?: ReplayDecorator, fold?: (region:{start:number;end:number;summary:string;key:string})=>void, quietDiscovery = false, tasks?: (chapters: Chapters) => void): string {
   const archives = activityArchives(session);
   const messages: readonly Message[] = session.nodeChain().flatMap(node => [node.message,
     ...archives.filter(archive => archive.afterNodeId === node.id).map(archive => ({ role: "assistant" as const,
@@ -113,11 +139,39 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
   };
 
   const identities = new Map(session.nodeChain().map(node => [node.message, node.id]));
+  const times = new Map(session.nodeChain().map(node => [node.message, node.ts ?? 0]));
+  const planTotals = new Map<string, number>(), callStarts = new Map<string, number>();
+  let chapters: Chapters = [], columns = fullColumns, clock = 0;
+  const follow = (change: (chapters: Chapters) => Chapters): void => {
+    if (!tasks) return;
+    chapters = change(chapters);
+    columns = fullColumns - (openChapter(chapters) ? CHAPTER_INSET : 0);
+  };
+  const pauseTask = (): void => follow(current => pauseChapter(current, lineCount + 1, clock));
+  const continueTask = (): void => follow(current => resumeChapter(current, lineCount + 1, clock));
+  const followMarks = (output: string, started: number): void => {
+    for (const mark of taskMarks(output)) {
+      const total = planTotals.get(mark.task.group);
+      const at = (mark.state === "running" && !openChapter(chapters) ? Math.max(started, chapters.at(-1)?.last ?? 0) : lineCount) + 1;
+      follow(current => applyTaskMark(current, { ...mark, task: { ...mark.task, ...(total ? { total } : {}) } }, at, clock));
+    }
+  };
   let synthetic = 0;
   const visible = messages.filter(message => !hiddenConversationMessage(message));
-  const answers = finalAnswers(visible);
+  const answers = finalAnswers(visible.filter(message => identities.has(message)));
+  const older = olderChanges(visible), diffs = new Map<string, { readonly columns: number; readonly diff: RenderedDiff | undefined }>();
+  const changeOf = (call: ToolCallPart | undefined, result: ToolResultPart | undefined): RenderedDiff | undefined => {
+    if (!call || !result || result.isError) return undefined;
+    const known = diffs.get(call.id);
+    if (known?.columns === columns) return known.diff;
+    const diff = fileChangeDiff(innerCall(call), null, result.output, theme, columns, older.has(call.id));
+    diffs.set(call.id, { columns, diff });
+    return diff;
+  };
   for (const message of visible) {
     const messageId = identities.get(message) ?? `archive-${synthetic++}`;
+    clock = times.get(message) || clock;
+    if (message.role === "user" && !message.isMeta || answers.has(message) || !identities.has(message)) pauseTask();
     const thinking = visibleReasoning(message);
     if(thinking.trim()){
       out.push("\n");
@@ -176,12 +230,20 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
         const callStart = lineCount;
         calls.set(part.id, part);
         if (backgroundOutputId(part)!==undefined) continue;
-        if (part.name === "gobidgroup_mark") continue;
+        const inner = innerCall(part).name;
+        if (inner === "gobidgroup_mark") { callStarts.set(part.id, lineCount); continue; }
+        if (!setsUpTasks(inner, results.get(part.id))) continueTask();
+        callStarts.set(part.id, lineCount);
         const result = results.get(part.id);
+        if (listUpdate(result)) continue;
         if (part.name === "resolve") {
           const failed = Boolean(result?.isError) && !discoveryCorrection(result?.output ?? "");
           if (quietDiscovery && !failed) continue;
           out.push(drawTool("ToolUse", part, result, "\n" + discoveryNotice(part, columns, failed ? theme.red : theme.dim, failed ? "failed" : "read") + "\n"));
+          continue;
+        }
+        if (changeOf(part, result)) {
+          out.push(drawTool("ToolUse", part, result, ""));
           continue;
         }
         const skill = loadedSkill(part);
@@ -198,6 +260,13 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
       if (part.type === "tool_result") {
         const resultStart = lineCount;
         const call = calls.get(part.callId);
+        const inner = call && innerCall(call).name, started = callStarts.get(part.callId) ?? lineCount;
+        const trace = planTraceOf(part);
+        for (const text of trace !== undefined ? trace.split("\n") : inner === "gobidgroup_plan" || call?.name === "execute" ? [part.output] : []) {
+          const planned = plannedTasks(text);
+          if (planned) planTotals.set(planned.group, planned.total);
+        }
+        if (inner === "gobidgroup_mark" || listUpdate(part)) { followMarks(trace ?? part.output, started); continue; }
         const launched = backgroundTaskId(part.output);
         if (call && launched) rememberProcess(launched, call, "replay");
         rememberComputerTargets(part.output);
@@ -209,7 +278,19 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
           if (backgroundPolls.get(id) === snapshot) continue;
           backgroundPolls.set(id, snapshot);
         }
-        if (call?.name === "gobidgroup_mark" || call?.name === "resolve") continue;
+        if (call?.name === "resolve") continue;
+        const diff = changeOf(call, part);
+        if (call && diff) {
+          const foldable = fold && !older.has(call.id);
+          const { header, visible, hidden, summary } = fileChangeRows(diff, theme, columns);
+          const lead = "\n" + header + "\n" + visible.join("\n") + "\n";
+          const native = lead + (!hidden.length ? "" : foldable ? hidden.join("\n") + "\n" : fitLine(summary + " · Ctrl+O", Math.max(1, columns - 1)) + "\n");
+          const drawn = drawTool("ToolResult", call, part, native);
+          out.push(drawn);
+          if (hidden.length && foldable && drawn === native) fold({ start: resultStart + 2 + visible.length, end: lineCount, summary, key: "diff:" + part.callId });
+          if (lineCount > resultStart) region?.(resultStart, lineCount, part.callId);
+          continue;
+        }
         const resultBlocks: string[] = [];
         const skill = call && loadedSkill(call);
         if (call && pollId !== undefined) {
@@ -234,9 +315,12 @@ export function resumeReplay(session: Session, theme: TuiTheme, columns: number,
           writeTeamMessage({ write: text => out.push(text), logLength: () => lineCount, ...(fold ? { fold: (start: number, end: number, summary: string) => { fold({ start, end, summary, key: "team-message:" + part.callId + ":" + start }); return 0; } } : {}) }, message, columns, theme);
         for (const media of part.media ?? []) attachment(media, "tool");
         if (lineCount > resultStart) region?.(resultStart, lineCount, part.callId);
+        if (trace !== undefined || call?.name === "execute" && String(call.input["code"] ?? "").includes("gobidgroup_mark")) followMarks(trace ?? part.output, started);
       }
     }
     flushText();
   }
+  pauseTask();
+  tasks?.(chapters);
   return out.join("");
 }

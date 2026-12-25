@@ -53,7 +53,7 @@ export function explainFailure(call: Call | undefined, output: string): string |
   if (/^(?:da rifare: )?JSON degli argomenti non valido|^(?:da rifare: )?argomenti troncati:/.test(text))
     return tr("Non eseguito: la richiesta del modello è arrivata incompleta", "Not run: the model's request arrived incomplete");
   if (/The host decision did not admit this tool/.test(text)) return tr("Bloccato: azione non prevista in questo passaggio", "Blocked: action not planned for this step");
-  if (/^(?:eccezione: )?(?:programma interrotto|The operation was aborted\.?|This operation was aborted\.?)$/.test(text)) return tr("Interrotto", "Stopped");
+  if (/^(?:eccezione: )?(?:(?:programma|comando) interrotto|The operation was aborted\.?|This operation was aborted\.?)$/.test(text)) return tr("Interrotto", "Stopped");
   const known = protocolFailure(text) ?? ownFailure(call, text);
   if (known) return known;
   const readable = failureText(text);

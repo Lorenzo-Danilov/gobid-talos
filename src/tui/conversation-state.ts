@@ -3,8 +3,10 @@ import type { LiveCommandOutput } from "./live-command-output.js";
 import type { ReviewStore } from "./review-store.js";
 import type { TranscriptVerbosity } from "./transcript-verbosity.js";
 import { ConversationColors } from "./conversation-colors.js";
+import { MeasuredRows } from "./measured-rows.js";
 import { NativeScrollback, type ScrollbackLine } from "./native-scrollback.js";
 import { PromptViewport } from "./prompt-viewport.js";
+import type { Chapters } from "./task-chapters.js";
 
 export interface ConversationFold { id: number; start: number; end: number; summary: string; expanded: boolean; open: boolean; key?: string }
 
@@ -52,7 +54,18 @@ export class ConversationState {
   commandBackgrounds = new Map<string, { anchor: number; command: string; expanded: boolean; output: LiveCommandOutput }>();
   liveRows = new Map<number, { readonly key: string; readonly rows: (columns: number) => readonly string[] }>();
   liveRowsVersion = 0;
+  chapters: Chapters = [];
+  replayChapters: Chapters = [];
+  chapterToggles = new Map<number, boolean>();
+  chaptersHeld = new Set<number>();
+  chapterRails = new WeakMap<ScrollbackLine, readonly ScrollbackLine[]>();
+  chapterCache: { readonly source: readonly ScrollbackLine[]; readonly columns: number; readonly entries: readonly ScrollbackLine[] } | undefined = undefined;
+  chapterCounts: { readonly regions: number; readonly counts: Map<string, number> } = { regions: -1, counts: new Map() };
+  turnActive = false;
+  turnSettling = false;
+  railInset = 0;
   liveRowsCache: { readonly source: readonly ScrollbackLine[]; readonly version: number; readonly columns: number; readonly entries: readonly ScrollbackLine[] } | undefined = undefined;
+  measuredRows = new MeasuredRows();
   sidebarWrapRows = { width: -1, rows: new Map<string, readonly string[]>() };
   sidebarWrapSource: readonly ScrollbackLine[] | null = null;
   sidebarWrapResult: readonly ScrollbackLine[] = [];

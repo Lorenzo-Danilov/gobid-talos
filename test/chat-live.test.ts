@@ -136,6 +136,8 @@ test("a folded run keeps a blank row between the sentence and its commands", () 
       f.send({ type: "tool_call", call: call("bash", { command }, command) });
       f.send({ type: "tool_result", result: { type: "tool_result", callId: command, output: "ok" } });
     }
+    assert.match(f.view(), /Guardo prima la CLI\.\n\n[^\n]*Elenca i file[^\n]*\n[^\n]*Legge package\.json[^\n]*\n[^\n]*Esegue uno script JavaScript/, "one row per command while the turn is running");
+    f.send({ type: "done" });
     assert.match(f.view(), /Guardo prima la CLI\.\n\n ▸ Elenca i file · Legge package\.json · Esegue uno script JavaScript/);
   } finally { f.close(); }
 });

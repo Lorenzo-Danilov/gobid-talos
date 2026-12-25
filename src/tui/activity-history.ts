@@ -37,6 +37,7 @@ export function activityArchives(session: Session): readonly ActivityArchive[] {
 export function activityArchiveLink(archive: ActivityArchive): string {
   const tasks = archive.groups.flatMap(group => group.tasks);
   const completed = tasks.filter(task => task.status === "completed").length;
-  const label = tr("Attività", "Activities") + ` · ${archive.groups.length} ${tr("liste", "lists")} · ${completed}/${tasks.length}`;
+  const lists = archive.groups.length > 1 ? ` · ${archive.groups.length} ${tr("liste", "lists")}` : "";
+  const label = tr("Attività", "Activities") + `${lists} · ${completed}/${tasks.length}`;
   return `[${label}](talos-activities:${archive.sessionId}/${archive.id})`;
 }

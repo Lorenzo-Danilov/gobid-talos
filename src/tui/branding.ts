@@ -13,6 +13,7 @@ import type { CodePainter, CodeToken } from "./code-highlight.js";
 import { createAttachmentHighlighter } from "./attachment-highlight.js";
 import { IMAGE_REF } from "./attachment-refs.js";
 import { tr } from "./i18n.js";
+import { taskCountLabel } from "./task-labels.js";
 import { fileReferenceColor } from "./file-references.js";
 import { buttonFace, buttonPalette } from "./link-button.js";
 import { clamp01 } from "../core/values.js";
@@ -611,10 +612,9 @@ export function renderCastleBorn(
   const isKingdom = opts.kingdomCount > 1;
   const available = Math.max(30, columns - 34);
   const title = truncateCells(opts.title || opts.slug, available);
-  const kingdom = isKingdom ? theme.dark(` · ${opts.kingdomCount} gruppi`) : "";
-  const slug = opts.slug && opts.slug !== "master" ? theme.dark(` · ${opts.slug}`) : "";
+  const kingdom = isKingdom ? theme.dark(` · ${opts.kingdomCount} ${tr("liste", "lists")}`) : "";
   return "\n  " + theme.accent("◆ ") + theme.silver(`\x1b[1m${title}${RESET}`) +
-    theme.dark(` ${tr("· {p0} attività", "· {p0} tasks", { p0: opts.tasks.length })}`) + slug + kingdom + theme.dark(" · Ctrl+G dettagli\n");
+    theme.dark(` · ${taskCountLabel(opts.tasks.length)}`) + kingdom + theme.dark(` · ${tr("Ctrl+G dettagli", "Ctrl+G details")}\n`);
 }
 
 export function renderModelChanged(

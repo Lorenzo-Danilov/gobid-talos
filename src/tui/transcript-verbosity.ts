@@ -95,6 +95,12 @@ function activitySubject(item: ActivityItem): string {
   return oneLine(plainText(fitLine(`${toolLabel(call.name)} ${toolArg(call)}`, 48))).trim();
 }
 
+export function commandTitle(item: ActivityItem): string {
+  if (activityKind(item) !== "command" && programCode({ name: item.tool, input: item.input }) === undefined) return "";
+  const names = [...new Set(activitySubjects(item).map(subject => subject.text))].slice(0, MAX_SUBJECTS).join(", ");
+  return names && names + "  ";
+}
+
 export function activityHeadline(items: readonly ActivityItem[], columns = Infinity): string {
   const summary = activitySummary(items), alone = items.length === 1;
   const told = items.map(item => alone || item.state !== "running" ? activitySubjects(item) : []);

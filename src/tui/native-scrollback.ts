@@ -1,7 +1,15 @@
 import { fitLine, padLine } from "./terminal-text.js";
 import { ScrollbackArchive } from "./scrollback-archive.js";
 
-export interface ScrollbackLine { readonly id: number; readonly text: string; readonly through?: number }
+export interface ScrollbackLine {
+  readonly id: number;
+  readonly text: string;
+  readonly through?: number;
+  readonly at?: number;
+  readonly chapter?: number;
+  readonly railed?: number;
+  readonly running?: boolean;
+}
 export interface ScrollbackInput {
   readonly lines: readonly string[];
   readonly cursorRow: number;

@@ -1,5 +1,5 @@
 import { redactSecrets } from "../core/secrets.js";
-import { tr } from "./i18n.js";
+import { getLanguage, tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
 
 const MAX_SOURCE = 8000;
@@ -276,6 +276,15 @@ function purposesOf(command: string, depth: number): readonly string[] {
   return useful.length ? useful : all;
 }
 
+const REMEMBERED_COMMANDS = 2000;
+const remembered = new Map<string, readonly string[]>();
+let rememberedLanguage = getLanguage();
+
 export function commandPurposes(command: string): readonly string[] {
-  return purposesOf(command, 0);
+  if (rememberedLanguage !== getLanguage() || remembered.size >= REMEMBERED_COMMANDS) { remembered.clear(); rememberedLanguage = getLanguage(); }
+  const known = remembered.get(command);
+  if (known) return known;
+  const purposes = purposesOf(command, 0);
+  remembered.set(command, purposes);
+  return purposes;
 }

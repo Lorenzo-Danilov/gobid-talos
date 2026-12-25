@@ -17,6 +17,7 @@ import { textFromMcpToolResult } from "../mcp/protocol.js";
 import { DISCOVERY_TOOL_NAMES } from "./discovery.js";
 import { normalizeToolInput } from "./normalize-input.js";
 import { programSyntaxError } from "./program-input.js";
+import { planTraceRows } from "./plan-trace.js";
 
 const DEFAULT_TIMEOUT_S = 120;
 const MAX_TIMEOUT_S = 600;
@@ -208,6 +209,7 @@ interface ExecOutcome {
   readonly restarted?: boolean;
   readonly fullLogs: string;
   readonly callCounts: ReadonlyMap<string, number>;
+  readonly planTrace?: readonly string[];
 }
 
 interface ExecWatch {
@@ -224,6 +226,7 @@ interface ExecState {
   fullLogs: string[];
   fullChars: number;
   callCounts: Map<string, number>;
+  planTrace: readonly string[];
   onLog?: (line: string) => void;
   settle: (outcome: { value?: string; error?: string; kernelLost?: boolean }) => void;
   extendTo: (deadlineMs: number) => void;
@@ -365,6 +368,7 @@ class ProgramKernel {
     cur.callCounts.set(name, (cur.callCounts.get(name) ?? 0) + 1);
     const call: ToolCallPart = { type: "tool_call", id, name, input: normalizeToolInput(rawArgs, tool.inputSchema) };
     const result = await invokeToolCall(call, longCallContext(cur, name, call.input));
+    if (!result.isError) cur.planTrace = [...cur.planTrace, ...planTraceRows(name, result.output)];
     return result.content ? { ...result, output: textFromMcpToolResult({ content: result.content }) } : result;
   }
 
@@ -424,7 +428,7 @@ class ProgramKernel {
       const cur: ExecState = {
         id, ctx: { ...ctx, signal: execution.signal },
         logs: [], logChars: 0, logsTruncatedLines: 0, fullLogs: [], fullChars: 0,
-        callCounts: new Map(),
+        callCounts: new Map(), planTrace: [],
         ...(watch.onLog ? { onLog: watch.onLog } : {}),
         settle: (outcome) => {
           if (settled) return;
@@ -442,7 +446,7 @@ class ProgramKernel {
             ...(restarted ? { restarted: true } : {}),
             ...(outcome.error !== undefined ? { error: outcome.error } : {}),
             ...(outcome.kernelLost ? { kernelLost: true } : {}),
-            callCounts: cur.callCounts,
+            callCounts: cur.callCounts, planTrace: cur.planTrace,
           });
         },
         extendTo: (at) => {
@@ -617,6 +621,7 @@ function programSummary(code: string, outcome: ExecOutcome, archived: string | n
     stdout: outcome.logs,
     stderr: "",
     toolsUsed: [...outcome.callCounts.entries()].map(([name, count]) => ({ name, count })),
+    ...(outcome.planTrace?.length ? { planTrace: outcome.planTrace } : {}),
     ...(outcome.error !== undefined ? { error: outcome.error } : {}),
     ...(outcome.kernelLost ? { kernelLost: true } : {}),
     ...(outcome.restarted ? { kernelRestarted: true } : {}),
@@ -708,7 +713,7 @@ export const runProgramTool: Tool = {
     let data: Record<string, unknown>;
     try { data = JSON.parse(JSON.stringify(supplied ?? {})) as Record<string, unknown>; }
     catch { return { output: "data deve essere serializzabile in JSON", isError: true }; }
-    const ok = await ctx.confirm("run_program", code + (supplied === undefined ? "" : "\n\n[data]\n" + JSON.stringify(data, null, 2)));
+    const ok = await ctx.confirm("run_program", code + (!Object.keys(data).length ? "" : "\n\n[data]\n" + JSON.stringify(data, null, 2)));
     if (ctx.signal.aborted) return { output: "programma interrotto", isError: true };
     if (!ok) return { output: "programma rifiutato dall'utente", isError: true };
     const key = kernelKey(ctx);

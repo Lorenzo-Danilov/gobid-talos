@@ -30,6 +30,7 @@ test("internal failures are explained instead of shown as codes", () => inItalia
   assert.equal(explain("read_file", "errore lettura: ENOENT: no such file or directory, stat 'a.png'"), "Non trovato: il file o la cartella non esiste");
   assert.equal(explain("bash_output", "task non trovato: shell7"), "Comando non più disponibile");
   assert.equal(explain("bash", "eccezione: programma interrotto"), "Interrotto");
+  assert.equal(explain("bash", "comando interrotto"), "Interrotto");
   assert.match(explain("computer_snapshot", 'eccezione: #< CLIXML <Objs><S S="Error">Accesso negato</S></Objs>') ?? "", /^Accesso negato$/);
 }));
 

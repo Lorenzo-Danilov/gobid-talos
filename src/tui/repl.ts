@@ -69,7 +69,6 @@ import { loadModelPreferences, saveModelPreferences, withFavoriteToggled, withRe
 import { needsSetup } from "./setup-state.js";
 import { ModPaneScreen } from "./mod-pane-screen.js";
 import type { TerminalScreen } from "./terminal-screen.js";
-import { editFragments } from "../tools/builtin.js";
 import { MEMORY_ACTIVITY_TOOLS, emptyMemoryActivity, recordMemoryActivity, memoryActivityTitle, type MemoryActivityCounts, COMPACT_ACTIVITY_TOOLS, extensionActivityTitle, isExplorationTool, toolActivityTitle, TEAM_ACTIVITY_TOOLS, teamActivityTitle, discoveryCorrection, discoveryActivityTitle, CODE_ACTIVITY_TOOLS, emptyCodeActivity, recordCodeActivity, codeActivityTitle, codeActivityLabel, type CodeActivityCounts } from "./tool-activity.js";
 import { showMcpMenu } from "./mcp-menu.js";
 import { interactiveTerminalEnv, setTerminalPromptHandler } from "../mcp/terminal-prompt.js";
@@ -89,7 +88,6 @@ import { contextSettingsSummary, parseAutoCompactArg, parseWindowArg, shortToken
 import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromptText } from "./shell-mode.js";
 import { writeCollapsibleOutput } from "./collapsible-command.js";
 import type { AgentEvent, CompactionReason, ContentPart, Provider, SpawnAgentSpec, SpawnKingdomOptions, ToolCallPart, Usage } from "../core/types.js";
-import { renderDiffParts, type RenderedDiff } from "./diff.js";
 import { codePieces, diffLanguage, paintCode } from "./diff-code.js";
 import { fileLabel } from "./file-label.js";
 import { renderMarkdown, wrapPlain } from "./markdown.js";
@@ -177,7 +175,10 @@ import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText, pa
 import { userQuestionOutput, livePreview, liveResultSummary, isRunningBackgroundOutput } from "./live-output.js";
 import { userAnswerHref, userAnswerRows, userAnswerText, userQuestionRows } from "./user-answer-card.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
-import { COMPACT_SCANNER_WIDTH, SCANNER_WIDTH, scannerDots } from "./scanner-dots.js";
+import { COMPACT_WAVE_WIDTH, WAVE_WIDTH, statusWave, stepTrack } from "./status-wave.js";
+import { applyTaskMark, pauseChapter, plannedTasks, resumeChapter, taskMarks, type Chapters } from "./task-chapters.js";
+import { chapterInk, taskSteps } from "./chapter-ink.js";
+import { fileChangeDiff, fileChangeRows } from "./file-change-rows.js";
 import { PET_TICK_MS } from "./pet-landscape.js";
 import { themeLandscapePalette, welcomePalette } from "./theme-landscape.js";
 import { chatButtonPalette } from "./link-button.js";
@@ -348,6 +349,10 @@ export interface InputControl {
   pauseQueuedMessages?(): void;
   readonly review?: ReviewStore;
   conversationWidth?(): number;
+  transcriptWidth?(): number;
+  transcriptPosition?(): number;
+  updateTaskChapters?(change: (chapters: Chapters) => Chapters): void;
+  setTurnActive?(active: boolean): void;
   quietDiscovery?(): boolean;
   showReview?(section?: string): void;
   showScreen?(screen: TerminalScreen): void;
@@ -1150,10 +1155,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         (kind, value) => kind === "text" || !theme.codeToken ? theme.silver(value) : theme.codeToken(kind, value)),
       operationRow: (state, label, width, old, trailing) => paintOperation(label, state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running", width, theme, old, trailing),
       statusMetric: (kind, s) => kind === "time" ? theme.accent(s) : kind === "tokens" ? theme.green(s) : theme.yellow(s),
-      statusSpinner: (frame, columns) => scannerDots(frame, {
-        trail: [s => theme.bold(theme.accent(s)), theme.accent, s => theme.dim(theme.accent(s)), theme.dark],
-        idle: theme.dark,
-      }, columns < 100 ? COMPACT_SCANNER_WIDTH : SCANNER_WIDTH),
+      statusSpinner: (frame, columns, mood) => statusWave(frame, columns < 100 ? COMPACT_WAVE_WIDTH : WAVE_WIDTH, mood, chapterInk(theme).rail),
+      statusTrack: frame => activityLifecycle.visible ? stepTrack(taskSteps(currentActivityGroups(activityGroups())), frame,
+        { done: theme.accent, failed: theme.red, todo: theme.dark, label: theme.muted, glow: chapterInk(theme).rail }) : "",
+      chapterInk: () => chapterInk(theme),
       currentModel: () => harness.config.model,
       limitWarningStyle: s => theme.yellow(s),
       belowInputLines: () => composerBelowLines(),
@@ -1261,8 +1266,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
             return typeof value === "function" ? value.bind(target) : value;
           },
         });
+        input.updateTaskChapters(chapters => pauseChapter(chapters, input.transcriptPosition(), Date.now()));
         const result = await handleSlash(line === "/" ? "/commands" : line, deps, ctl, liveTheme,
           terminalColumns, themeCtl, templates, gobidgroup, stats, signal, () => {});
+        if (input.isWorking) input.updateTaskChapters(chapters => resumeChapter(chapters, input.transcriptPosition(), Date.now()));
         if (result === "quit") input.requestQuit();
       },
       onSessionCommand: async (session, line, signal, folds) => {
@@ -1362,7 +1369,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       const message = { from: sent.from, to: sent.to ?? "", text: plainText(redactSecrets(sent.text)) };
       if (!seenTeamMessages.unseen([message]).length) return;
       seenTeamMessages.add(message);
-      input.batchTranscript(() => writeTeamMessage(input, message, input.conversationWidth(), theme));
+      input.batchTranscript(() => writeTeamMessage(input, message, input.transcriptWidth(), theme));
     }));
     workspaceCleanup.push(configureModReplay(input, {registry:harness.tools.middleware,current:()=>harness.session,
       context:signal=>harness.host.currentContext().createToolContext?.(signal),
@@ -1393,7 +1400,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onPending: messages => {
         for (const message of messages) {
           if (message.kind === "agent") continue;
-          const card = peerMessageCard(oneLinePreview(oneLine(message.fromLabel || message.fromSession), 60), message.text, input.conversationWidth(), theme);
+          const card = peerMessageCard(oneLinePreview(oneLine(message.fromLabel || message.fromSession), 60), message.text, input.transcriptWidth(), theme);
           input.write("\n" + card.header + "\n");
           const start = input.logLength();
           input.write(card.body.join("\n") + "\n");
@@ -1903,7 +1910,7 @@ async function drive(
   const baseSink = makeSink(theme, terminalColumns, deps.harness.config.cwd, env, ctl, gobidgroup ? { sdir, sid } : undefined, false, name => deps.harness.host.toolOwner(name), deps.harness.config.memoryDir);
   const displaySession=deps.harness.session.id;
   const chatRender=new ModChatRender({registry:deps.harness.tools.middleware,signal,
-    context:()=>deps.harness.host.currentContext().createToolContext?.(signal),theme:()=>theme,columns:()=>ctl.conversationWidth?.()??terminalColumns(),
+    context:()=>deps.harness.host.currentContext().createToolContext?.(signal),theme:()=>theme,columns:()=>ctl.transcriptWidth?.()??ctl.conversationWidth?.()??terminalColumns(),
     alive:()=>deps.harness.session.id===displaySession,write:({event,display,groupTitle})=>baseSink(event,display,groupTitle)});
   ctl.review?.begin(rawGoal ?? input);
   ctl.setStatus(tr("avvio", "starting"));
@@ -2048,12 +2055,27 @@ async function runTeamReviewer(
 
 export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
-  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows">>;
+  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
+  | "transcriptWidth" | "transcriptPosition" | "updateTaskChapters" | "setTurnActive">>;
+
+const SETS_UP_TASKS = /^(?:gobidgroup_\w+|resolve|execute|tool_invoke|run_program|ask_user|suggest_prompt|bash_output)$/;
 
 export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: string, env: NodeJS.ProcessEnv,
   ctl: TranscriptControl, plan?: { sdir: string; sid: string }, mode: boolean | "session" = false, extensionOwner?: (name: string) => string | undefined, memoryDir?: string, now: () => number = Date.now) {
   const replay = mode !== false, past = mode === true;
-  const terminalColumns = () => ctl.conversationWidth?.() ?? physicalColumns();
+  const terminalColumns = () => ctl.transcriptWidth?.() ?? ctl.conversationWidth?.() ?? physicalColumns();
+  const position = (): number => ctl.transcriptPosition?.() ?? 0;
+  const pauseTask = (): void => ctl.updateTaskChapters?.(chapters => pauseChapter(chapters, position(), now()));
+  const continueTask = (): void => ctl.updateTaskChapters?.(chapters => resumeChapter(chapters, position(), now()));
+  const markedAt = new Map<string, number>(), planTotals = new Map<string, number>();
+  const taskTotal = (group: string): number | undefined => planTotals.get(group)
+    ?? (plan ? GobidGroupPlanStore.open(plan.sdir, plan.sid).castle(group)?.tasks.length : undefined);
+  const followMarks = (output: string, at: number): void => {
+    for (const mark of taskMarks(output)) {
+      const total = taskTotal(mark.task.group);
+      ctl.updateTaskChapters?.(chapters => applyTaskMark(chapters, { ...mark, task: { ...mark.task, ...(total ? { total } : {}) } }, at, now()));
+    }
+  };
   const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(memoryDir ? { library: projectMemoryLibrary(memoryDir)! } : {}) };
   const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
   let extensionTree = false;
@@ -2174,6 +2196,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         break;
       case "turn_start":
         turnOpen = true;
+        if (!past) ctl.setTurnActive?.(true);
         if (assistantClosed) {
           assistantSegments = 0;
           assistantStarted = false;
@@ -2262,7 +2285,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (event.call.name === "resolve") {
           flushText();
           ensureAssistantStarted();
-          const header = discoveryNotice(event.call, ctl.conversationWidth?.() ?? terminalColumns(), theme.dim);
+          const header = discoveryNotice(event.call, terminalColumns(), theme.dim);
           const quiet = ctl.quietDiscovery?.() ?? false;
           if (!quiet) ctl.write("\n" + header + "\n");
           discoveryCards.set(event.call.id, { index: quiet ? -1 : ctl.logLength() - 1, header });
@@ -2312,6 +2335,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (event.call.name === "gobidgroup_mark") {
           if (textBuffer.trim()) { flushText(); }
           calls.set(event.call.id, event.call);
+          markedAt.set(event.call.id, position());
+          if (ctl.updateTaskChapters) break;
           const task = String(event.call.input["task"] ?? "");
           const slug = String(event.call.input["group"] ?? event.call.input["castle"] ?? "master");
           const st = String(event.call.input["status"] ?? "completed");
@@ -2373,6 +2398,10 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ctl.setStatus(activities.finish(event.result.callId));
         stopDot();
         const call = calls.get(event.result.callId);
+        if (call?.name === "gobidgroup_mark") followMarks(event.result.output, markedAt.get(call.id) ?? position());
+        markedAt.delete(event.result.callId);
+        const planned = call?.name === "gobidgroup_plan" ? plannedTasks(event.result.output) : undefined;
+        if (planned) planTotals.set(planned.group, planned.total);
         const before = preContent.get(event.result.callId);
         if (call?.name === "bash") turnSummary.command();
         const launched = backgroundTaskId(event.result.output);
@@ -2402,7 +2431,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           discoveryCards.delete(event.result.callId);
           const missing = event.result.isError ? discoveryMissing(event.result.output) : null;
           if (call && event.result.isError && !discoveryCorrection(event.result.output)) {
-            const width = ctl.conversationWidth?.() ?? terminalColumns();
+            const width = terminalColumns();
             const notice = missing ? discoveryNotice(call, width, theme.yellow, "partial", missing) : discoveryNotice(call, width, theme.red, "failed");
             if (discoveryCard.index < 0) ctl.write("\n" + notice + "\n");
             else if (!ctl.getLogLine || ctl.getLogLine(discoveryCard.index) === discoveryCard.header) ctl.setLogLine?.(discoveryCard.index, notice);
@@ -2513,6 +2542,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           const slug = String(call.input["group"] ?? call.input["castle"] ?? "master");
           const st = String(call.input["status"] ?? "completed");
           const where = slug === "master" ? "" : `${slug}/`;
+          if (ctl.updateTaskChapters) break;
           if (st === "running") ctl.setRoomStatus?.(taskActivityLabel(`${where}${task}`, "running"), "running");
           else if (st === "failed") ctl.setRoomStatus?.(taskActivityLabel(`${where}${task}`, "failed"), "failed");
           else ctl.setRoomStatus?.(taskActivityLabel(`${where}${task}`, "completed"), "done");
@@ -2528,27 +2558,22 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           break;
         }
         const diff = call && !event.result.isError
-          ? diffForCall(call, before, event.result.output, theme, terminalColumns())
+          ? fileChangeDiff(call, before ?? "", event.result.output, theme, terminalColumns())
           : undefined;
         if (diff) {
           turnSummary.change(String(call!.input["path"] ?? ""), diff.added, diff.deleted);
           const retained = Boolean(toolCard && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header));
-          if (toolCard && retained && ctl.setLogLine && toolCard.end === ctl.logLength()) {
-            ctl.setLogLine(toolCard.index, fitLine(diff.header, terminalColumns() - 1));
-          } else {
-            ctl.write("\n" + fitLine(diff.header, terminalColumns() - 1) + "\n");
-          }
-          const body = previewDiff(diff.body, theme, terminalColumns() - 1, diff.hiddenRows);
-          const rows = body.trimEnd().split("\n");
+          const change = fileChangeRows(diff, theme, terminalColumns());
+          if (toolCard && retained && ctl.setLogLine && toolCard.end === ctl.logLength()) ctl.setLogLine(toolCard.index, change.header);
+          else ctl.write("\n" + change.header + "\n");
           const draw = (): void => {
-            if (rows.length <= 4) { ctl.write(body); return; }
-            ctl.write(rows.slice(0, 4).join("\n") + "\n");
-            const summary = theme.dim(fitLine("  " + moreLinesLabel(Math.max(0, diff.body.trimEnd().split("\n").length - 4) + (diff.hiddenRows ?? 0)), terminalColumns() - 1));
+            ctl.write(change.visible.join("\n") + "\n");
+            if (!change.hidden.length) return;
             if (ctl.fold && ctl.logLength() >= 0) {
               const start = ctl.logLength();
-              ctl.write(rows.slice(4).join("\n") + "\n");
-              ctl.fold(start, ctl.logLength(), summary);
-            } else ctl.write(fitLine(summary + " · Ctrl+O", terminalColumns() - 1) + "\n");
+              ctl.write(change.hidden.join("\n") + "\n");
+              ctl.fold(start, ctl.logLength(), change.summary);
+            } else ctl.write(fitLine(change.summary + " · Ctrl+O", terminalColumns() - 1) + "\n");
           };
           if (ctl.batchTranscript) ctl.batchTranscript(draw); else draw();
           break;
@@ -2638,6 +2663,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         stopDot();
         flushText();
         closeAssistant();
+        pauseTask();
         if(display!==undefined){ctl.acceptQueuedMessage?.(event.id);if(display)ctl.write(display+'\n');}
         else ctl.write(renderUserMessage(ctl.acceptQueuedMessage?.(event.id) ?? event.text, theme, terminalColumns(),
           mode === "session" && !turnOpen ? undefined : event.immediate ? tr("Subito", "Sent now") : tr("Coda", "Queued")));
@@ -2655,7 +2681,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ctl.pauseQueuedMessages?.();
         stopDot();
         worked = false;
+        pauseTask();
         flushText("final");
+        ctl.setTurnActive?.(false);
         turnSummary.reset();
         closeAssistant();
         for (const card of commandCards.values()) {
@@ -2686,7 +2714,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         }
         mcpCards.clear();
         stopDot();
+        pauseTask();
         flushText("final");
+        ctl.setTurnActive?.(false);
         worked = false;
         closeAssistant();
         if (!past) {
@@ -2728,6 +2758,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
     if (event.type === "reasoning" || event.type === "text" || event.type === "next_steps" || event.type === "team_message" || event.type === "user_message" || event.type === "error" || event.type === "compacting") finishActivityGroup(event.type === "error");
     if (event.type === "tool_call") {
       flushText();
+      if (!SETS_UP_TASKS.test(event.call.name)) continueTask();
       const extension = extensionOwner?.(event.call.name);
       if (event.call.name !== "resolve" && (extension||compactNames.has(event.call.name)||TEAM_ACTIVITY_TOOLS.has(event.call.name)||MEMORY_ACTIVITY_TOOLS.has(event.call.name)||CODE_ACTIVITY_TOOLS.has(event.call.name)) && event.call.input["background"] !== true) {
         const team=TEAM_ACTIVITY_TOOLS.has(event.call.name);
@@ -2798,7 +2829,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       }
     }
   };
-  return Object.assign(sink, { close: () => { clearPreview(); reasoning.finish(); for (const card of [...workflowCards.values(), ...teamCards.values()]) card.stop(); workflowCards.clear(); teamCards.clear(); for (const [id, call] of calls) if (call.name === "bash_output") ctl.clearBackgroundRead?.(id); for (const id of commandCards.keys()) ctl.clearCommandBackground?.(id); }, preview: (): string => {
+  return Object.assign(sink, { close: () => { clearPreview(); reasoning.finish(); pauseTask(); ctl.setTurnActive?.(false); for (const card of [...workflowCards.values(), ...teamCards.values()]) card.stop(); workflowCards.clear(); teamCards.clear(); for (const [id, call] of calls) if (call.name === "bash_output") ctl.clearBackgroundRead?.(id); for (const id of commandCards.keys()) ctl.clearCommandBackground?.(id); }, preview: (): string => {
     reasoning.flush();
     const text = stripToolMarkup(textBuffer).trimEnd();
     return text ? renderAssistantSegment(text, theme, terminalColumns(), { cwd, env },
@@ -2993,34 +3024,6 @@ function renderGobidGroupToolNotice(call: ToolCallPart, output: string, theme: T
     return renderGobidGroupNotice("done", taskActivityLabel(`${where}${task}`, "completed"), theme);
   }
   return null;
-}
-
-function diffForCall(call: ToolCallPart, pre: string | undefined, output: string, theme: TuiTheme, columns: number): RenderedDiff | undefined {
-  if (call.name === "write_file" && call.input.vault_env === undefined && (output.startsWith("scritto:") || output.startsWith("accodato:"))) {
-    const path = typeof call.input["path"] === "string" ? (call.input["path"] as string) : undefined;
-    const append = call.input["append"] === true;
-    const next = String(call.input["content"] ?? "");
-    const existed = (pre ?? "") !== "";
-    const verb = append ? tr("aggiunto", "appended") : existed ? tr("modificato", "modified") : tr("creato", "created");
-    return renderDiffParts(append ? "" : (pre ?? ""), next, theme, { path: path && fileLabel(path), verb, columns: columns - 1, wrapLines: true, maxRows: 100 }) ?? undefined;
-  }
-  if (call.name === "edit_file" && output.startsWith("modificato:")) {
-    const path = typeof call.input["path"] === "string" ? (call.input["path"] as string) : undefined;
-    const { before: oldS, after: newS } = editFragments(call.input);
-    return renderDiffParts(oldS, newS, theme, { path: path && fileLabel(path), verb: tr("modificato", "modified"), context: 2, columns: columns - 1, wrapLines: true, maxRows: 100 }) ?? undefined;
-  }
-  return undefined;
-}
-
-function previewDiff(full: string, theme: TuiTheme, width: number, hiddenRows = 0): string {
-  const lines = full.replace(/\n$/, "").split("\n");
-  const limit = 100;
-  if (lines.length <= limit && hiddenRows === 0) return full;
-  const head = lines.slice(0, limit);
-  const hidden = Math.max(0, lines.length - limit) + hiddenRows;
-  const hint = `  … altre ${hidden} righe · Ctrl+O scegli file`;
-  head.push(theme.dim(fitLine(terminalWidth(hint) <= width ? hint : `  Ctrl+O · +${hidden} righe`, width)));
-  return head.join("\n") + "\n";
 }
 
 function createKingdomLive(

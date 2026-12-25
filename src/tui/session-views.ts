@@ -8,7 +8,8 @@ import { SessionTranscriptLayout } from "./session-transcript-layout.js";
 export const SESSION_CONTROL_METHODS = ["write", "logLength", "setLogLine", "getLogLine", "fold", "openFold", "closeFold", "updateFold", "updateFoldSummary",
   "registerToolRegion", "setLiveRows", "clearLiveRows", "batchTranscript", "setBackgroundRead", "clearBackgroundRead", "registerCommandBackground",
   "appendCommandOutput", "clearCommandBackground", "replayConversation", "isReplayConversation", "refreshReplayConversation", "setReplayFolds",
-  "setReplayToolRegions", "quietDiscovery", "conversationWidth", "refresh"] as const;
+  "setReplayToolRegions", "setReplayChapters", "updateTaskChapters", "setTurnActive", "transcriptPosition", "transcriptWidth",
+  "quietDiscovery", "conversationWidth", "refresh"] as const;
 
 export interface ConversationFolds {
   readonly expandFold: (id?: number) => boolean;
@@ -106,6 +107,7 @@ export class SessionViews {
 function keepReading(from: ConversationState, to: ConversationState): void {
   to.expandedTools = new Set(from.expandedTools);
   to.openRuns = new Set(from.openRuns);
+  to.chapterToggles = new Map(from.chapterToggles);
   to.folds.forEach((fold, index) => { fold.expanded = from.folds[index]?.expanded ?? false; });
   to.scrollOffset = from.scrollOffset;
   to.newActivityCount = from.newActivityCount;
