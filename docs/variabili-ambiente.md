@@ -71,7 +71,7 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | `TALOS_MCP_SAMPLING` | acceso | `0` impedisce ai server di chiedere testo al tuo modello. Da acceso ogni richiesta chiede conferma; senza nessuno che risponde viene rifiutata, a meno di una regola `mcp_sampling(nome-server)`. |
 | `TALOS_MCP_SAMPLING_MAX_TOKENS` | 4096 | Lunghezza massima di ogni risposta data a un server. |
 | `TALOS_MCP_SAMPLING_MAX_REQUESTS` | 10 | Richieste massime per server in una sessione. |
-| `TALOS_MCP_CLIENT_METADATA_URL` | nessuno | Indirizzo pubblico del documento con cui Talos si presenta ai server con accesso OAuth. Per un solo server: `oauth.clientMetadataUrl`. |
+| `TALOS_MCP_CLIENT_METADATA_URL` | quello di Talos | Indirizzo pubblico del documento con cui Talos si presenta ai server con accesso OAuth. `off` lo spegne e usa la registrazione. Per un solo server: `oauth.clientMetadataUrl`. |
 
 Il documento da pubblicare e' pronto in [oauth/talos-mcp-client.json](oauth/talos-mcp-client.json), ma non e' ancora online: finche' non lo e', lascia vuota la variabile. L'indirizzo pubblicato deve essere identico al campo `client_id` del file.
 

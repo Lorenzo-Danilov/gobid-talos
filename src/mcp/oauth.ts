@@ -3,7 +3,7 @@ import { startCallbackServer } from "../providers/oauth-callback-server.js";
 import { type McpConnectionConfig } from "./config.js";
 import { credentialKey, readMcpCredential, writeMcpCredential, replaceMcpCredential, type McpCredential } from "./auth-store.js";
 import { recordOrEmpty } from "../core/values.js";
-import { acceptsClientMetadata, clientMetadataPorts, clientMetadataUrl } from "./client-metadata.js";
+import { acceptsClientMetadata, clientMetadataAddress, clientMetadataPorts, clientMetadataUrl } from "./client-metadata.js";
 
 export class McpAuthRequired extends Error {
   constructor(readonly challenge = "", readonly status = 401) { super(status === 403 ? "MCP richiede ulteriori permessi: apri /mcp e autentica il server" : "Autenticazione richiesta: apri /mcp e autentica il server"); }
@@ -124,8 +124,7 @@ export class McpOAuth {
       if (/^https?:/i.test(oauth.clientId)) clientMetadataUrl(oauth.clientId);
       return [{ ...known, clientId: oauth.clientId, port: oauth.callbackPort ?? priorPort }];
     }
-    const address = oauth?.clientMetadataUrl ?? this.env["TALOS_MCP_CLIENT_METADATA_URL"]?.trim();
-    if (address) clientMetadataUrl(address);
+    const address = clientMetadataAddress(oauth?.clientMetadataUrl, this.env);
     const reusable = stored?.issuer === issuer && (!priorPort || !oauth?.callbackPort || oauth.callbackPort === priorPort)
       && (!/^https:/i.test(stored.clientId) || stored.clientId === address && acceptsClientMetadata(metadata));
     const ports = address && acceptsClientMetadata(metadata) ? await this.documentPorts(address, signal) : [];

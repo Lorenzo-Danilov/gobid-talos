@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { McpOAuth, type McpOAuthUi } from "../src/mcp/oauth.js";
 import { credentialKey, readMcpCredential, writeMcpCredential } from "../src/mcp/auth-store.js";
 import { mcpOAuthConfig, normalizeMcpConfig, type McpConnectionConfig } from "../src/mcp/config.js";
-import { CLIENT_METADATA_PORTS, clientMetadataDocument, clientMetadataPorts, clientMetadataUrl } from "../src/mcp/client-metadata.js";
+import { CLIENT_METADATA_ADDRESS, CLIENT_METADATA_PORTS, clientMetadataDocument, clientMetadataPorts, clientMetadataUrl } from "../src/mcp/client-metadata.js";
 
 const ADDRESS = "https://docs.example/talos/client.json";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -19,7 +19,7 @@ async function signIn(t: { after(fn: () => void): void }, env: NodeJS.ProcessEnv
   t.after(() => { globalThis.fetch = original; });
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const url = String(input);
-    if (url === ADDRESS) { seen.documents++; return scenario.document === undefined ? json({}, 404) : json(scenario.document); }
+    if (url === ADDRESS || url === CLIENT_METADATA_ADDRESS) { seen.documents++; return scenario.document === undefined ? json({}, 404) : json(scenario.document); }
     if (url.includes("oauth-protected-resource")) return json({ authorization_servers: ["https://auth.example"] });
     if (url.includes("well-known")) return json({ issuer: "https://auth.example", authorization_endpoint: "https://auth.example/authorize", token_endpoint: "https://auth.example/token",
       ...(scenario.registration ? { registration_endpoint: "https://auth.example/register" } : {}), ...(scenario.supported ? { client_id_metadata_document_supported: true } : {}),
@@ -42,6 +42,7 @@ test("the ready-to-publish document is exactly what the client presents", () => 
   assert.deepEqual(ready, clientMetadataDocument(String(ready["client_id"])));
   assert.deepEqual(clientMetadataPorts(ready, String(ready["client_id"])), CLIENT_METADATA_PORTS);
   assert.equal(ready["client_secret"], undefined);
+  assert.equal(ready["client_id"], CLIENT_METADATA_ADDRESS);
 });
 
 test("client document addresses and contents are validated", () => {
@@ -77,7 +78,7 @@ test("registration is the fallback when the document cannot be used", async t =>
     assert.deepEqual(seen.registrations[0]?.["redirect_uris"], [seen.redirect]);
   }
   await assert.rejects(signIn(t, environment(), server({ clientMetadataUrl: ADDRESS }), { supported: true }), /Documento client OAuth/);
-  const plain = await signIn(t, environment(), server(), { supported: true, registration: true });
+  const plain = await signIn(t, { ...environment(), TALOS_MCP_CLIENT_METADATA_URL: "off" }, server(), { supported: true, registration: true });
   assert.equal(plain.clientId, "registered-client"); assert.equal(plain.documents, 0);
 });
 
@@ -101,4 +102,13 @@ test("a busy port moves to the next one listed in the document", async t => {
   const document = { ...clientMetadataDocument(ADDRESS), redirect_uris: [`http://localhost:${port}/callback`, `http://localhost:${CLIENT_METADATA_PORTS[2]}/callback`] };
   const seen = await signIn(t, environment(), server({ clientMetadataUrl: ADDRESS }), { supported: true, document });
   assert.equal(seen.redirect, `http://localhost:${CLIENT_METADATA_PORTS[2]}/callback`);
+});
+
+test("without settings Talos presents its own document and registers when it is unreachable", async t => {
+  const published = await signIn(t, environment(), server(), { supported: true, registration: true, document: clientMetadataDocument(CLIENT_METADATA_ADDRESS) });
+  assert.equal(published.clientId, CLIENT_METADATA_ADDRESS); assert.equal(published.registrations.length, 0);
+  const missing = await signIn(t, environment(), server(), { supported: true, registration: true });
+  assert.equal(missing.clientId, "registered-client"); assert.equal(missing.documents, 1);
+  const unsupported = await signIn(t, environment(), server(), { registration: true });
+  assert.equal(unsupported.clientId, "registered-client"); assert.equal(unsupported.documents, 0);
 });

@@ -1,5 +1,6 @@
 import { recordOrEmpty } from "../core/values.js";
 
+export const CLIENT_METADATA_ADDRESS = "https://lorenzo-danilov.github.io/gobid-talos/mcp-client.json";
 export const CLIENT_METADATA_PORTS: readonly number[] = [41571, 41572, 41573];
 
 export function clientMetadataDocument(address: string): Readonly<Record<string, unknown>> {
@@ -22,6 +23,12 @@ export function clientMetadataUrl(raw: string): URL {
   if (url.protocol !== "https:" || url.pathname === "/" || url.username || url.password || /[?#]/.test(raw)
     || url.href !== raw || /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(raw.slice("https://".length))) throw invalid;
   return url;
+}
+
+export function clientMetadataAddress(configured: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  const own = configured ?? env["TALOS_MCP_CLIENT_METADATA_URL"]?.trim();
+  if (/^(?:0|off|false|no)$/i.test(own ?? "")) return undefined;
+  return own ? clientMetadataUrl(own).href : CLIENT_METADATA_ADDRESS;
 }
 
 export function acceptsClientMetadata(metadata: Readonly<Record<string, unknown>>): boolean {

@@ -1,5 +1,5 @@
 {
-  "client_id": "https://gobidgroup.com/talos/mcp-client.json",
+  "client_id": "https://lorenzo-danilov.github.io/gobid-talos/mcp-client.json",
   "client_name": "GobidGroup Talos",
   "client_uri": "https://gobidgroup.com",
   "redirect_uris": [
