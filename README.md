@@ -281,6 +281,7 @@ talos -p "explain src/sdk.ts"  # one-shot answer, no UI
 talos -m <provider>/<model-id> # start with a given model
 talos --thin                   # light client for many parallel sessions
 talos --doctor                 # check providers, model and sessions
+talos completion               # complete commands with Tab in your shell
 talos -p "..." --max-cost 1    # stop at a given spend
 ```
 

@@ -281,6 +281,7 @@ talos -p "explica src/sdk.ts"  # respuesta única, sin interfaz
 talos -m <provider>/<model-id> # arranca con un modelo concreto
 talos --thin                   # cliente ligero para muchas sesiones
 talos --doctor                 # revisa proveedores, modelo y sesiones
+talos completion               # completa los comandos con Tab en tu shell
 talos -p "..." --max-cost 1    # se detiene al gasto indicado
 ```
 
