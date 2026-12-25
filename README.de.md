@@ -281,9 +281,21 @@ talos -p "erkläre src/sdk.ts"  # einzelne Antwort, ohne Oberfläche
 talos -m <provider>/<model-id> # mit einem bestimmten Modell starten
 talos --thin                   # leichter Client für viele Sitzungen
 talos --doctor                 # Provider, Modell und Sitzungen prüfen
+talos -p "..." --max-cost 1    # stoppt bei den angegebenen Kosten
 ```
 
 `talos --help` zeigt alle Optionen.
+
+</details>
+
+<details>
+<summary><b>Unternehmen und Automatisierung</b></summary>
+
+- [Unternehmensregeln](docs/regole-aziendali.md): Eine Datei legt für alle Berechtigungsmodi, Modelle, MCP-Server, Hooks, Sandbox und Ausgabengrenzen fest.
+- [GitHub-Action](docs/azione-github.md): Talos in einem Workflow ausführen, mit Ausgabengrenze.
+- [Umgebungsvariablen](docs/variabili-ambiente.md): interne Zertifikate, Proxy, OpenTelemetry-Traces, Claude auf Amazon Bedrock und Google Vertex.
+
+Diese Anleitungen sind auf Italienisch.
 
 </details>
 

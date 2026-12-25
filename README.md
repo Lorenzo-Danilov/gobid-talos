@@ -281,9 +281,21 @@ talos -p "explain src/sdk.ts"  # one-shot answer, no UI
 talos -m <provider>/<model-id> # start with a given model
 talos --thin                   # light client for many parallel sessions
 talos --doctor                 # check providers, model and sessions
+talos -p "..." --max-cost 1    # stop at a given spend
 ```
 
 `talos --help` lists every option.
+
+</details>
+
+<details>
+<summary><b>Companies and automation</b></summary>
+
+- [Company rules](docs/regole-aziendali.md): one file decides permission modes, models, MCP servers, hooks, sandbox and spending limits for everyone.
+- [GitHub action](docs/azione-github.md): run Talos in a workflow, with a spending limit.
+- [Environment variables](docs/variabili-ambiente.md): internal certificates, proxy, OpenTelemetry traces, Claude on Amazon Bedrock and Google Vertex.
+
+These guides are in Italian.
 
 </details>
 

@@ -281,9 +281,21 @@ talos -p "spiega src/sdk.ts"   # risposta singola, senza interfaccia
 talos -m <provider>/<model-id> # parte con un modello preciso
 talos --thin                   # client leggero per molte sessioni insieme
 talos --doctor                 # controlla provider, modello e sessioni
+talos -p "..." --max-cost 1    # si ferma alla spesa indicata
 ```
 
 `talos --help` elenca tutte le opzioni.
+
+</details>
+
+<details>
+<summary><b>Aziende e automazione</b></summary>
+
+- [Regole aziendali](docs/regole-aziendali.md): un file decide per tutti modalità dei permessi, modelli, server MCP, hook, sandbox e tetti di spesa.
+- [Azione per GitHub](docs/azione-github.md): esegui Talos in un workflow, con un tetto di spesa.
+- [Variabili d'ambiente](docs/variabili-ambiente.md): certificati interni, proxy, tracce OpenTelemetry, Claude su Amazon Bedrock e Google Vertex.
+
+Le tracce sono spente finché non le accendi.
 
 </details>
 
