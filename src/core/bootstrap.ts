@@ -69,7 +69,7 @@ import { loadPermissionState } from "../hooks/permission-state.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
 import { normalizeExecutionTarget, type ExecutionTarget } from "./execution-target.js";
 import { WorkspaceSession } from "./workspace-sessions.js";
-import { relative, isAbsolute } from "node:path";
+import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
 import { estimateTokens } from "./token-estimate.js";
@@ -440,7 +440,7 @@ export async function bootstrap(opts: {
       const replace = (system: string) => workspaceBlock ? system.replace(workspaceBlock, nextBlock) : system + (nextBlock ? "\n\n" + nextBlock : "");
       unextendedSystem = replace(unextendedSystem); appliedSystem = replace(appliedSystem);
       config = { ...config, system: replace(config.system) }; workspaceBlock = nextBlock;
-      for (const directory of next.filter(path => ![config.cwd, ...before].some(root => { const rel = relative(root, path); return rel === "" || !rel.startsWith("..") && !isAbsolute(rel); })))
+      for (const directory of next.filter(path => ![config.cwd, ...before].some(root => insideStrict(root, path))))
         if (source !== "permission_update") void host.emit("lifecycle", { event: "DirectoryAdded", data: { directory, source, cwd: config.cwd, session_id: session.id }, signal }).catch(error => process.stderr.write(`DirectoryAdded: ${String(error)}\n`));
       return fsRoots;
     },

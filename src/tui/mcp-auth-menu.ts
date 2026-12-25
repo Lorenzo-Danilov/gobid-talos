@@ -4,6 +4,7 @@ import type { Harness } from "../core/bootstrap.js";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { askConfirm, showMessage } from "./menu-dialogs.js";
 import { openLinkButton } from "./link-button.js";
 import { plainText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
@@ -40,12 +41,8 @@ export function mcpManagement(opts: Options) {
     commandList: true, wide: true, fullHeight: true, striped: true, coloredRows: true, accentRows: true };
   const runtimes = () => [harness.mcp, harness.plugins?.mcp].filter((runtime): runtime is McpRuntime => !!runtime);
   const owner = (name: string) => runtimes().find(runtime => Object.hasOwn(runtime.configurations(), name));
-  const show = async (title: string, message: string) => { await selectOption({ ...common, title, messageView: true, initialDetails: true,
-    options: [{ label: "", detail: plainText(message), value: "close" }] }); };
-  const confirm = async (title: string, detail: string) => !!(await selectOption({ ...common, title, initialDetails: true, options: [
-    { label: tr("Continua", "Continue"), detail: plainText(detail), value: true },
-    { label: tr("Annulla", "Cancel"), detail: "", value: false },
-  ] }))?.value;
+  const show = (title: string, message: string) => showMessage(common, title, plainText(message));
+  const confirm = (title: string, detail: string) => askConfirm(common, title, plainText(detail), tr("Continua", "Continue"));
   const interaction: McpInteraction = { prompt: (label, secret, bound) => ctl.promptInput(plainText(label), {
     panelTitle: tr("Autenticazione SSH", "SSH authentication"), secret, maxLength: 8000, signal: bound }), notice: message => ctl.setStatus(plainText(message)) };
   const input = (title: string, label: string, initialValue = "", secret = false, field: Pick<PanelInputOptions, "placeholder" | "hint"> = {}) => ctl.promptInput(label, { panelTitle: title, initialValue, secret, maxLength: 32000, signal, ...field });

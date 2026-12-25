@@ -1,5 +1,6 @@
 import { cpSync, existsSync, lstatSync, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { isInside } from "./path-inside.js";
 import { defaultSessionDir } from "./env-paths.js";
 import { withLockSync } from "../gobidgroup/file-lock.js";
 
@@ -14,8 +15,7 @@ export function prepareSessionStorage(
   if (!existsSync(legacy) || existsSync(marker)) return;
   if (lstatSync(join(config.cwd, ".talos")).isSymbolicLink()
     || lstatSync(legacy).isSymbolicLink() || !lstatSync(legacy).isDirectory()) return;
-  const destinationRelative = relative(legacy, destination);
-  if (!destinationRelative || (destinationRelative !== ".." && !destinationRelative.startsWith(`..${sep}`) && !isAbsolute(destinationRelative))) {
+  if (isInside(legacy, destination)) {
     throw new Error("TALOS_CONFIG_DIR non puo' collocare le sessioni dentro lo store storico");
   }
 

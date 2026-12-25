@@ -1,3 +1,5 @@
+import { splitTerms } from "./ascii-terms.js";
+import { MemoryEventSink } from "./memory-event-sink.js";
 import {
   type CodeEvent,
   type CodeEventType,
@@ -19,21 +21,7 @@ export interface CodeEventSink {
 }
 
 
-function codeTerms(...values: (string | undefined)[]): string[] {
-  const out = new Set<string>();
-  const add = (raw: string) => {
-    const t = raw.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
-    if (t.length >= 2) out.add(t);
-  };
-  for (const v of values) {
-    if (!v) continue;
-    for (const whole of v.toLowerCase().match(/[a-z0-9_./#-]{2,}/g) ?? []) {
-      add(whole);
-      for (const part of whole.split(/[-._/#]+/)) add(part);
-    }
-  }
-  return [...out].filter((t) => t.length >= 2);
-}
+const codeTerms = (...values: (string | undefined)[]): string[] => splitTerms(values, /[a-z0-9_./#-]{2,}/g, /[-._/#]+/);
 
 function layoutTerms(type: CodeEventType): string[] {
   const base = ["code", "graph"];
@@ -162,21 +150,7 @@ OUTPUT: ${summary}; richiamabile via recall.`;
 }
 
 
-export class InMemoryCodeEventSink implements CodeEventSink {
-  private readonly events: CodeEvent[] = [];
-
-  emit(event: CodeEvent): void {
-    this.events.push(event);
-  }
-
-  all(): readonly CodeEvent[] {
-    return this.events;
-  }
-
-  ofType(type: CodeEventType): readonly CodeEvent[] {
-    return this.events.filter((e) => e.type === type);
-  }
-}
+export class InMemoryCodeEventSink extends MemoryEventSink<CodeEvent> implements CodeEventSink {}
 
 export function limitCodeEvents(events: readonly CodeEvent[], max: number): readonly CodeEvent[] {
   if (!Number.isFinite(max) || events.length <= max) return events;

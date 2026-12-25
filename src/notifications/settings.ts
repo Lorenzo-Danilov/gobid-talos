@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { globalSettingsPath, saveGlobalSettings } from "../core/settings.js";
+import { saveGlobalSettings } from "../core/settings.js";
 import { isRecord } from "../core/values.js";
 import type { NotificationStyle } from "./platform.js";
+import { globalConfigPath } from "../core/global-config-file.js";
 
 export interface NotificationSettings {
   readonly enabled: boolean;
@@ -21,7 +22,7 @@ function envSwitch(value: string | undefined): boolean | undefined {
 }
 
 function storedBlock(env: NodeJS.ProcessEnv): Record<string, unknown> {
-  const path = globalSettingsPath(env);
+  const path = globalConfigPath(env);
   if (!path) return {};
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));

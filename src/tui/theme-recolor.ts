@@ -1,7 +1,7 @@
 import { DEFAULT_UI } from "../core/config.js";
 import { makeTheme, type TuiTheme } from "./branding.js";
 import { buttonPalette, chatButtonPalette } from "./link-button.js";
-import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
+import { fgRgb, mixRgb, type Rgb, luminance } from "./rgb.js";
 import { themeColors, type ThemeColors } from "./theme-landscape.js";
 import { tokenAnsi, type ThemeSpec, type ThemeToken } from "./theme.js";
 
@@ -37,11 +37,6 @@ function painted(theme: TuiTheme, spec: ThemeSpec): ReadonlyMap<string, string> 
     add("fg:" + token, tokenAnsi(spec, token)); add("bg:" + token, tokenAnsi(spec, token, true));
   }
   return out;
-}
-
-function luminance(color: Rgb): number {
-  const [r, g, b] = color.map(value => { const x = value / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 export function contrastRatio(a: Rgb, b: Rgb): number {

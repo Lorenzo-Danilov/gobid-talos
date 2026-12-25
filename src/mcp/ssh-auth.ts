@@ -1,4 +1,5 @@
 import { createServer, type Socket } from "node:net";
+import { quoteForShell } from "../core/text.js";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,9 +55,8 @@ c.on('end',()=>{clearTimeout(timeout);try{const r=JSON.parse(data);if(r.canceled
 c.on('error',()=>{clearTimeout(timeout);process.exit(1)});
 `, { mode: 0o600 });
     {
-      const quote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
-      const runner = process.versions["bun"] ? `${quote(process.execPath)} run` : quote(process.execPath);
-      writeFileSync(executable, `#!/bin/sh\n${nativeRuntime() ? "export BUN_BE_BUN=1\n" : ""}exec ${runner} ${quote(helper)} "$@"\n`, { mode: 0o700 });
+      const runner = process.versions["bun"] ? `${quoteForShell(process.execPath)} run` : quoteForShell(process.execPath);
+      writeFileSync(executable, `#!/bin/sh\n${nativeRuntime() ? "export BUN_BE_BUN=1\n" : ""}exec ${runner} ${quoteForShell(helper)} "$@"\n`, { mode: 0o700 });
     }
     signal?.addEventListener("abort", close, { once: true });
     server.on("error", close);

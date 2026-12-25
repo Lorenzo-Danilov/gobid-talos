@@ -6,6 +6,7 @@ import type { ContextArchiveBlock } from "./context-meter.js";
 import { formatCost, formatTokenCount, type CostSnapshot } from "./cost-tracker.js";
 import { activeActivity } from "../gobidgroup/activity-status.js";
 import { fitLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { roundTokenCount } from "./token-format.js";
 
 
 export interface StatusData {
@@ -54,11 +55,6 @@ function elapsed(since: number): string {
 function shortModel(model: string): string {
   const slash = model.lastIndexOf("/");
   return (slash >= 0 ? model.slice(slash + 1) : model).replace(/-\d{8}$/, "");
-}
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) { const v = n / 1_000_000; return `${Number.isInteger(v) ? v : v.toFixed(1)}M`; }
-  return n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`;
 }
 
 function findGitEntry(start: string): string | null {
@@ -110,7 +106,7 @@ export const BUILTIN_SEGMENTS: Readonly<Record<string, SegmentRender>> = {
     if (d.contextTokens === undefined || !d.contextWindow) return null;
     const limit = d.contextAutoCompactAt && d.contextAutoCompactAt < d.contextWindow ? d.contextAutoCompactAt : d.contextWindow;
     const pct = Math.min(100, Math.round((d.contextTokens / limit) * 100));
-    return t.muted(`ctx~ ${formatTokenCount(d.contextTokens)}/${fmtTokens(d.contextWindow)}`) + t.dark(` ${pct}%`);
+    return t.muted(`ctx~ ${formatTokenCount(d.contextTokens)}/${roundTokenCount(d.contextWindow)}`) + t.dark(` ${pct}%`);
   },
   regno: (d, t) => {
     if (!d.regno || !d.regno.total) return null;

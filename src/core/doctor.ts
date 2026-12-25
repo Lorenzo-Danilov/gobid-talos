@@ -1,9 +1,10 @@
 import { accessSync, constants, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildConfig } from "./config.js";
-import { applyStoredCredentials, credentialsPath } from "./credentials.js";
+import { applyStoredCredentials } from "./credentials.js";
 import { defaultRegistry, resolveStartupModel, type ProviderRegistry } from "../providers/registry.js";
 import { inItalian, type Translator } from "./translator.js";
+import { globalConfigPath } from "./global-config-file.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 
@@ -74,7 +75,7 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
   }
 
   const env = applyStoredCredentials(input.env);
-  const storedPath = credentialsPath(input.env);
+  const storedPath = globalConfigPath(input.env);
   const stored = storedPath && existsSync(storedPath);
   let providerIds: string[] = [];
   try {

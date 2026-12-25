@@ -3,6 +3,7 @@ import { memberSlug } from "../tools/team-input.js";
 import { agentName } from "./agent-label.js";
 import { tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
+import { stringOrEmpty } from "../core/values.js";
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -16,16 +17,15 @@ const SENDERS: ReadonlySet<string> = new Set(["team_say", "send_message", "kingd
 const READERS: ReadonlySet<string> = new Set(["team_inbox", "team_wait", "kingdom_inbox", "kingdom_wait"]);
 const MESSAGE_START = /^(\S+) -> (\S+): /gm;
 
-const textOf = (value: unknown): string => typeof value === "string" ? value : "";
 const clip = (value: unknown, max: number): string => {
-  const text = oneLine(plainText(textOf(value)));
+  const text = oneLine(plainText(stringOrEmpty(value)));
   return text.length <= max ? text : text.slice(0, max - 1) + "…";
 };
 const membersOf = (input: Input): readonly Input[] => Array.isArray(input["members"]) ? input["members"].filter((member): member is Input => Boolean(member) && typeof member === "object") : [];
 const names = (list: string): string => list.split(/,\s*/).map(name => agentName(name.trim())).filter(Boolean).join(", ");
 
 export function teamSlugs(name: string, input: Input): readonly string[] {
-  return name === "team_engage" ? membersOf(input).map(member => memberSlug(textOf(member["slug"]))).filter(Boolean) : [];
+  return name === "team_engage" ? membersOf(input).map(member => memberSlug(stringOrEmpty(member["slug"]))).filter(Boolean) : [];
 }
 
 export function parseTeamMessages(output: string): readonly TeamMessage[] {
@@ -35,8 +35,8 @@ export function parseTeamMessages(output: string): readonly TeamMessage[] {
 
 export function teamMessagesOf(name: string, input: Input, output: string): readonly TeamMessage[] {
   if (READERS.has(name)) return parseTeamMessages(output);
-  const text = plainText(textOf(input["text"]) || textOf(input["message"])).trim();
-  return SENDERS.has(name) && text ? [{ from: "", to: textOf(input["to"]), text }] : [];
+  const text = plainText(stringOrEmpty(input["text"]) || stringOrEmpty(input["message"])).trim();
+  return SENDERS.has(name) && text ? [{ from: "", to: stringOrEmpty(input["to"]), text }] : [];
 }
 
 export function teamToolLabel(name: string): string | null {
@@ -57,20 +57,20 @@ export function teamToolArg(name: string, input: Input): string | null {
   switch (name) {
     case "team_engage": {
       const members = membersOf(input), why = clip(input["why"], 80);
-      const who = members.length === 1 ? tr("affida il lavoro a {name}", "hands work to {name}", { name: agentName(textOf(members[0]!["slug"])) }) : tr("avvia {count} collaboratori", "starts {count} agents", { count: members.length });
+      const who = members.length === 1 ? tr("affida il lavoro a {name}", "hands work to {name}", { name: agentName(stringOrEmpty(members[0]!["slug"])) }) : tr("avvia {count} collaboratori", "starts {count} agents", { count: members.length });
       return joinDotted([who, why]);
     }
     case "team_say": case "send_message": case "kingdom_send": {
-      const to = textOf(input["to"]), tasks = Array.isArray(input["tasks"]) ? input["tasks"].map(String).join(", ") : "";
+      const to = stringOrEmpty(input["to"]), tasks = Array.isArray(input["tasks"]) ? input["tasks"].map(String).join(", ") : "";
       return joinDotted([to ? tr("a {name}", "to {name}", { name: agentName(to) }) : tr("a tutto il team", "to the whole team"),
-        input["group"] ? tr("nuovo incarico: {work}", "new assignment: {work}", { work: [agentName(textOf(input["group"])), tasks].filter(Boolean).join(" ") }) : ""]);
+        input["group"] ? tr("nuovo incarico: {work}", "new assignment: {work}", { work: [agentName(stringOrEmpty(input["group"])), tasks].filter(Boolean).join(" ") }) : ""]);
     }
-    case "team_wait": case "kingdom_wait": return input["from"] ? tr("un messaggio da {name}", "a message from {name}", { name: agentName(textOf(input["from"])) }) : tr("un messaggio dal team", "a message from the team");
+    case "team_wait": case "kingdom_wait": return input["from"] ? tr("un messaggio da {name}", "a message from {name}", { name: agentName(stringOrEmpty(input["from"])) }) : tr("un messaggio dal team", "a message from the team");
     case "team_inbox": case "kingdom_inbox": return tr("dal team", "from the team");
     case "team_report": return tr("del team", "of the team");
     case "list_agents": return "";
     case "agent": return clip(input["description"], 80);
-    case "agent_stop": return agentName(textOf(input["name"]));
+    case "agent_stop": return agentName(stringOrEmpty(input["name"]));
     default: return null;
   }
 }

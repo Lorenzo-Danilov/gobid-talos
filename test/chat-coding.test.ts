@@ -11,11 +11,11 @@ import { renderDiffParts } from "../src/tui/diff.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { CHAT_TRANSLATIONS } from "../src/tui/i18n-chat-catalog.js";
 import { renderLinkButtons } from "../src/tui/link-button.js";
-import { luminance } from "../src/tui/pet-landscape.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { TextSelection } from "../src/tui/text-selection.js";
 import { BUILTIN_THEMES, GOBIDGROUP_DARK } from "../src/tui/theme.js";
 import { REVIEW_CHANGES_HREF, TurnSummary } from "../src/tui/turn-summary.js";
+import { luminance } from "../src/tui/rgb.js";
 
 const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
 const rgb = (text: string, kind: 38 | 48) => new RegExp(`\\x1b\\[${kind};2;(\\d+);(\\d+);(\\d+)m`).exec(text)!.slice(1).map(Number) as [number, number, number];

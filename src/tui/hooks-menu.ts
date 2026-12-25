@@ -2,6 +2,7 @@ import type { Harness } from "../core/bootstrap.js";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { askConfirm, showMessage } from "./menu-dialogs.js";
 import { tr } from "./i18n.js";
 import { plainText } from "./terminal-text.js";
 import { HOOK_EVENTS, normalizeHook, type HookScope } from "../hooks/definition.js";
@@ -27,11 +28,8 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
   const { harness, ctl, signal } = opts, runtime = harness.hooks;
   const common = { ctl, theme: opts.theme, terminalColumns: opts.terminalColumns, signal,
     commandList: true, wide: true, fullHeight: true, striped: true, coloredRows: true, accentRows: true, labelRatio: .3 };
-  const show = (title: string, detail: string) => selectOption({ ...common, title, messageView: true, initialDetails: true,
-    options: [{ label: "", detail: plainText(detail), value: true }] });
-  const confirm = async (title: string, detail: string) => !!(await selectOption({ ...common, title, initialDetails: true, options: [
-    { label: tr("Conferma", "Confirm"), detail: plainText(detail), value: true }, { label: tr("Annulla", "Cancel"), detail: "", value: false },
-  ] }))?.value;
+  const show = (title: string, detail: string) => showMessage(common, title, plainText(detail));
+  const confirm = (title: string, detail: string) => askConfirm(common, title, plainText(detail), tr("Conferma", "Confirm"));
   const descriptions: Record<string, string> = {
     SessionStart: tr("Avvio, ripresa o nuova chat: aggiungi contesto iniziale", "Start, resume or new chat: add initial context"),
     SessionEnd: tr("Chiusura della sessione: operazioni finali", "Session shutdown: final operations"),

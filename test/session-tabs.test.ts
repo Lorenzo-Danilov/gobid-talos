@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AgentSessions } from "../src/tui/agent-sessions.js";
-import { DEFAULT_PANEL_PALETTE, bgRgb, panelPalette } from "../src/tui/panel-kit.js";
+import { DEFAULT_PANEL_PALETTE, panelPalette } from "../src/tui/panel-kit.js";
 import { chatCloseHref, sessionTabHref, sessionTabId, sessionTabsRow, SESSION_TAB_PICK } from "../src/tui/session-tabs.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { GOBIDGROUP_LIGHT } from "../src/tui/theme.js";
+import { bgRgb } from "../src/tui/rgb.js";
 
 const now = Date.UTC(2026, 11, 16, 12);
 

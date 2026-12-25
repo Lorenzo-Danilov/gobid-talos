@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { globalSettingsPath } from "../core/settings.js";
 import { isRecord } from "../core/values.js";
 import { WINDOWS_POPUP_SOURCE } from "./windows-popup-source.js";
+import { globalConfigPath } from "../core/global-config-file.js";
 
 export const POPUP_THEMES: Readonly<Record<string, string>> = {
   "gobidgroup-dark": "scena=keep;inchiostro=#131412;banda=#131412;titolo=#d8ff2f;testo=#e9ece2;tenue=#969e8c;bordo=#131412",
@@ -31,7 +31,7 @@ export function popupTheme(name: string | undefined): PopupThemeSpec {
 }
 
 export function configuredThemeName(env: NodeJS.ProcessEnv): string | undefined {
-  const path = globalSettingsPath(env);
+  const path = globalConfigPath(env);
   if (!path) return undefined;
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));

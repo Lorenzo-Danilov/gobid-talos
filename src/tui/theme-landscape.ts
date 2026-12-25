@@ -1,5 +1,5 @@
-import { DEFAULT_PALETTE, luminance, type LandscapePalette } from "./pet-landscape.js";
-import { mixRgb, type Rgb } from "./rgb.js";
+import { DEFAULT_PALETTE, type LandscapePalette } from "./pet-landscape.js";
+import { mixRgb, type Rgb, luminance } from "./rgb.js";
 import { colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
 
 const WHITE: Rgb = [255, 255, 255];

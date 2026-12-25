@@ -45,9 +45,20 @@ export function unquote(s: string): string {
   return s;
 }
 
+export function lastPathPart(path: string): string {
+  return path.split(/[\\/]+/).filter(Boolean).at(-1) ?? "";
+}
+
 export function baseName(path: string): string {
-  const parts = path.split(/[\\/]+/).filter(Boolean);
-  return parts.at(-1) ?? path;
+  return lastPathPart(path) || path;
+}
+
+export function quoteForShell(value: string): string {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+export function quoteForPowerShell(value: string): string {
+  return "'" + value.replace(/'/g, "''") + "'";
 }
 
 export function hexMask(value: number): string {

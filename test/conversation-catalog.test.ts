@@ -11,8 +11,8 @@ import { makeTheme } from "../src/tui/branding.js";
 import { GOBIDGROUP_DARK, tokenAnsi } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { bgRgb, panelPalette } from "../src/tui/panel-kit.js";
-import { fgRgb } from "../src/tui/rgb.js";
+import { panelPalette } from "../src/tui/panel-kit.js";
+import { fgRgb, bgRgb } from "../src/tui/rgb.js";
 const lines = (...rows: unknown[]) => rows.map(row => JSON.stringify(row)).join("\n") + "\n";
 
 test("catalog returns at most 50 titles per page with stable, non-overlapping cursors", async () => {

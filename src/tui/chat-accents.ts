@@ -1,4 +1,4 @@
-import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
+import { fgRgb, mixRgb, type Rgb, bgRgb } from "./rgb.js";
 import { terminalWidth } from "./terminal-text.js";
 import { themeColors } from "./theme-landscape.js";
 import type { ThemeSpec } from "./theme.js";
@@ -23,8 +23,6 @@ export interface ChatAccents {
   readonly glow: (light: number, text: string) => string;
   readonly edge: (row: number, frame: number, working: boolean) => string;
 }
-
-export const bgRgb = (c: Rgb): string => `\x1b[48;2;${c[0]};${c[1]};${c[2]}m`;
 
 export function themeChat(theme: { readonly chat?: unknown }): ChatAccents | undefined {
   const chat = theme.chat as ChatAccents | undefined;

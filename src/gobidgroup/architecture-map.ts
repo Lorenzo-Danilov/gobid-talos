@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync, type Stats } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { parseSource } from "./code-parser.js";
+import { relForward } from "../core/path-inside.js";
 
 
 export interface ArchModuleStat {
@@ -508,9 +509,4 @@ function cachedFacts(full: string, path: string, stat: Stats): ArchFileFacts | u
     factsCache.delete(oldest);
   }
   return facts;
-}
-
-function relForward(root: string, abs: string): string {
-  const rel = relative(root, abs);
-  return (rel || abs).split(/[\\/]/).join("/");
 }

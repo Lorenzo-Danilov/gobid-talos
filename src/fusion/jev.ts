@@ -1,4 +1,5 @@
 import { readOpenRouterCreds } from "../providers/openrouter-auth.js";
+import { envText } from "../core/env-paths.js";
 
 export type JevQuestion =
   | { readonly type: "noul"; readonly instructions: string | object }
@@ -41,10 +42,6 @@ const OPENAI_DECISIONS_PREFIX = "openai/";
 export const OPENAI_DECISIONS_MODEL = "openai/gpt-6-luna";
 const MAX_REQUEST_BYTES = 90_000;
 const MAX_RESPONSE_BYTES = 64_000;
-
-function envText(env: NodeJS.ProcessEnv, name: string): string {
-  return String(env[name] ?? "").trim();
-}
 
 export function isOpenAiDecisionModel(model: string | undefined): boolean {
   return String(model ?? "").trim().toLowerCase().startsWith(OPENAI_DECISIONS_PREFIX);

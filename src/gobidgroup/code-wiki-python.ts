@@ -1,5 +1,6 @@
 import type { CodeSymbol } from "./code-graph-types.js";
 import { blank } from "./code-wiki-mask.js";
+import { sharedPathDepth } from "../core/path-inside.js";
 
 export interface PyImport {
   readonly module: string;
@@ -142,19 +143,12 @@ function fileOfModule(index: PythonModuleIndex, module: string): string | undefi
   return undefined;
 }
 
-function commonPrefix(a: string, b: string): number {
-  const x = a.split("/"), y = b.split("/");
-  let n = 0;
-  while (n < x.length && n < y.length && x[n] === y[n]) n++;
-  return n;
-}
-
 function absoluteModule(index: PythonModuleIndex, from: string, dotted: string): string | undefined {
   const path = dotted.replace(/\./g, "/");
   const last = path.split("/").pop() ?? path;
   const matches = (index.byLast.get(last) ?? []).filter((module) => module === path || module.endsWith(`/${path}`));
   if (!matches.length) return undefined;
-  const best = [...matches].sort((a, b) => commonPrefix(b, from) - commonPrefix(a, from) || a.length - b.length)[0]!;
+  const best = [...matches].sort((a, b) => sharedPathDepth(b, from) - sharedPathDepth(a, from) || a.length - b.length)[0]!;
   return fileOfModule(index, best);
 }
 

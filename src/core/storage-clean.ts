@@ -8,6 +8,7 @@ import { hasLegacySessionData, migrateLegacySession } from "./session-migration.
 import { cleanSessionStorage, removeEmptyProjects, storageRetentionPolicy } from "./storage-retention.js";
 import { sweepSessionTemp, talosTempRoot } from "./session-temp.js";
 import { inItalian, type Translator } from "./translator.js";
+import { countFilesDeep } from "./fs-checks.js";
 
 
 const TEST_PROJECT = /^(talos-[a-z0-9-]+-[A-Za-z0-9]{6})-([a-f0-9]{24})$/;
@@ -97,20 +98,6 @@ function testCwdExists(prefix: string, digest: string, roots: readonly string[])
     if (createHash("sha256").update(canonical).digest("hex").slice(0, 24) === digest) return true;
   }
   return false;
-}
-
-function countFilesDeep(dir: string): number {
-  let files = 0;
-  const walk = (path: string) => {
-    for (const name of readdirSync(path)) {
-      const child = join(path, name);
-      const stat = lstatSync(child);
-      if (stat.isDirectory() && !stat.isSymbolicLink()) walk(child);
-      else files++;
-    }
-  };
-  try { walk(dir); } catch { }
-  return files;
 }
 
 function sessionIds(sessionDir: string): string[] {

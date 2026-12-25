@@ -1,4 +1,5 @@
 import { extname } from "node:path";
+import { quoteForShell } from "../core/text.js";
 
 
 const HINTS: Readonly<Record<string, string>> = {
@@ -37,14 +38,10 @@ const HINTS: Readonly<Record<string, string>> = {
   ".tiff": "file FILE; convertila in PNG per guardarla (magick FILE out.png)",
 };
 
-function quote(path: string): string {
-  return "'" + path.replace(/'/g, "'\\''") + "'";
-}
-
 export function binaryReadHint(path: string): string {
   const ext = extname(path).toLowerCase();
   const hint = HINTS[ext] ?? "file FILE per il tipo, poi lo strumento adatto (strings -n 8 FILE | head per il testo contenuto)";
-  return `Per questo formato prova con bash: ${hint.replace(/FILE/g, quote(path))}`;
+  return `Per questo formato prova con bash: ${hint.replace(/FILE/g, quoteForShell(path))}`;
 }
 
 export function binaryReadError(rel: string, abs: string): string {

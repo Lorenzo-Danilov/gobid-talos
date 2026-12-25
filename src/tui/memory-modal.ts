@@ -3,6 +3,7 @@ import { listMemories, readMemory, type MemoryEntry } from "../core/project-memo
 import { tr } from "./i18n.js";
 import { fitLine, oneLine, overlayRow, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
 import { dimBackdropRows } from "./modal-backdrop.js";
+import { insideBox, regionAt, scrolledOffset } from "./modal-region.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 
 export interface MemoryView {
@@ -150,18 +151,15 @@ export class MemoryModalScreen implements TerminalScreen {
   }
 
   scroll(delta: number): void {
-    const limit = Math.max(0, this.total - this.page);
-    this.offset = Math.max(0, Math.min(limit, Number.isFinite(delta) ? this.offset + delta : delta > 0 ? limit : 0));
+    this.offset = scrolledOffset(this.offset, delta, this.total, this.page);
   }
 
   pointer(x: number, y: number, press: boolean): boolean {
-    const column = x - 1, row = y - 1;
-    const region = this.regions.find(item => item.row === row && column >= item.start && column <= item.end);
+    const region = regionAt(this.regions, x, y);
     const changed = region?.key !== this.hover;
     this.hover = region?.key;
     if (!press) return changed;
-    const inside = column >= this.box.left && column < this.box.left + this.box.width && row >= this.box.top && row < this.box.top + this.box.height;
-    if (!region && !inside) { this.options.close?.(); return true; }
+    if (!region && !insideBox(this.box, x, y)) { this.options.close?.(); return true; }
     if (region && this.run(region.action) === "close") this.options.close?.();
     return true;
   }

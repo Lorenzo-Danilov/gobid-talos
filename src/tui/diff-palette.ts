@@ -1,6 +1,5 @@
-import { bgRgb } from "./chat-accents.js";
 import { codePieces, diffLanguage, paintCode, type DiffPainter, type DiffToken } from "./diff-code.js";
-import { mixRgb, type Rgb } from "./rgb.js";
+import { mixRgb, type Rgb, bgRgb } from "./rgb.js";
 import { themeColors } from "./theme-landscape.js";
 import { colorRgb, tokenAnsi, type ThemeSpec, type ThemeToken } from "./theme.js";
 

@@ -1,7 +1,7 @@
 import type { AgentSession } from "./agent-sessions.js";
 import { agentLabel } from "./agent-label.js";
-import { bgRgb, ink, type PanelPalette } from "./panel-kit.js";
-import { fgRgb } from "./rgb.js";
+import { ink, type PanelPalette } from "./panel-kit.js";
+import { fgRgb, bgRgb } from "./rgb.js";
 import { fitLine, hyperlink, oneLine, plainText, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 

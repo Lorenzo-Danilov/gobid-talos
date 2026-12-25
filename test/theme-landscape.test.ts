@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN_THEMES, GOBIDGROUP_ACQUA, GOBIDGROUP_DARK, GOBIDGROUP_WHITE, colorRgb } from "../src/tui/theme.js";
-import { DEFAULT_PALETTE, luminance, panelPixels } from "../src/tui/pet-landscape.js";
+import { DEFAULT_PALETTE, panelPixels } from "../src/tui/pet-landscape.js";
 import { themeLandscapePalette } from "../src/tui/theme-landscape.js";
 import { skySidebarRows } from "../src/tui/sky-sidebar.js";
 import { plainText } from "../src/tui/terminal-text.js";
+import { luminance } from "../src/tui/rgb.js";
 
 const contrast = (a: readonly [number, number, number], b: readonly [number, number, number]): number => {
   const x = luminance(a) + 0.05, y = luminance(b) + 0.05;

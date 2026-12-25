@@ -5,6 +5,7 @@ import { validateTeamGraph } from "../gobidgroup/team-scheduler.js";
 import { planBlockers } from "../gobidgroup/plan-progress.js";
 import type { CastlePlan, PlanTask } from "../gobidgroup/plan-store.js";
 import { AGENT_ASSIGNMENT, type TeamMember } from "../gobidgroup/team-session.js";
+import { memberSettled } from "../gobidgroup/team-member-state.js";
 
 export function memberSlug(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -105,8 +106,6 @@ export function planScope(ctx: ToolContext): string | undefined {
   return ctx.planStoreId ?? ctx.roomStoreId ?? ctx.sessionId;
 }
 
-const finishedMember = (member: TeamMember): boolean => member.status === "completed" || member.status === "failed";
-
 export function mandateStillOpen(ctx: ToolContext, castle?: string, refs?: readonly string[]): boolean {
   const scope = planScope(ctx);
   if (!castle || !ctx.sessionDir || !scope) return true;
@@ -147,7 +146,7 @@ export function planHandoff(ctx: ToolContext, members: readonly TeamMember[], sl
   if (!open.length) throw new Error(`nessun task aperto in ${castle.slug}${refs.length ? ` fra ${refs.join(", ")}` : ""}: sono tutti completati`);
   const ids = open.map((task) => task.id);
   for (const other of members) {
-    if (other.slug === slug || other.castle !== castle.slug || finishedMember(other)) continue;
+    if (other.slug === slug || other.castle !== castle.slug || memberSettled(other)) continue;
     const taken = ids.filter((id) => !other.tasks?.length || other.tasks.some((ref) =>
       castle.tasks.some((task) => task.id === id && (task.id.toLowerCase() === ref.toLowerCase() || String(task.bit) === ref))));
     if (taken.length) throw new Error(`${castle.slug}/${taken.join(",")} e' gia' assegnato a ${other.slug} (ancora al lavoro): un task ha un solo proprietario. Aspetta che finisca o riassegna a lui`);
@@ -157,7 +156,7 @@ export function planHandoff(ctx: ToolContext, members: readonly TeamMember[], sl
     if (blocker.reason !== "incomplete") throw new Error(`${castle.slug} ha un prerequisito inutilizzabile: ${blocker.castle} (${blocker.reason}); correggi il piano`);
     const pending = store.castle(blocker.castle)!.tasks.filter((task) => task.status !== "completed");
     const who = (task: PlanTask): string => {
-      const owner = members.find((m) => m.castle === blocker.castle && !finishedMember(m) && (!m.tasks?.length || m.tasks.some((ref) =>
+      const owner = members.find((m) => m.castle === blocker.castle && !memberSettled(m) && (!m.tasks?.length || m.tasks.some((ref) =>
         task.id.toLowerCase() === ref.toLowerCase() || String(task.bit) === ref)));
       return owner ? `${task.id} in corso da ${owner.slug}` : `${task.id} non assegnato`;
     };

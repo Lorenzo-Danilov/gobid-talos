@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { resolve, relative, isAbsolute, extname } from "node:path";
+import { resolve, extname } from "node:path";
+import { insideStrict } from "../core/path-inside.js";
 import { pathToFileURL } from "node:url";
 import { terminateChildProcess } from "../core/background.js";
 import type { Tool } from "../core/types.js";
@@ -125,7 +126,7 @@ export function lspTool(plugin: string, server: string, client: PluginLsp, confi
       const path = await realpath(resolve(ctx.cwd, String(input["path"] ?? "")));
       const info = await stat(path); if (!info.isFile() || info.size > 2 * 1024 * 1024) return { output: "File LSP non valido o troppo grande", isError: true };
       const roots = await Promise.all([ctx.cwd, ...(ctx.fsRoots ?? [])].map(root => realpath(root)));
-      if (!roots.some(root => { const sub = relative(root, path); return sub === "" || !sub.startsWith("..") && !isAbsolute(sub); })) return { output: "File fuori dalle radici autorizzate", isError: true };
+      if (!roots.some(root => insideStrict(root, path))) return { output: "File fuori dalle radici autorizzate", isError: true };
       const line = Number(input["line"] ?? 1), column = Number(input["column"] ?? 1);
       if (!Number.isInteger(line) || !Number.isInteger(column) || line < 1 || column < 1) return { output: "Posizione LSP non valida", isError: true };
       if (!await ctx.confirm("code_intelligence", `${plugin}/${server} · ${String(config["command"])} ${Array.isArray(config["args"]) ? config["args"].length + " args" : ""}\n${input["operation"]}: ${path}`, signal) || signal.aborted) return { output: "Operazione LSP non autorizzata", isError: true };

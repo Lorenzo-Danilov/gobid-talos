@@ -1,10 +1,10 @@
 import { collectCandidates } from "./candidate-collector.js";
 import { retrieve } from "./context-retriever.js";
 import {
-  scoreCandidate,
   type ScoreContext,
   type ScoreWeights,
   type TierThresholds,
+  scoreCandidates,
 } from "./context-scorer.js";
 import {
   estimateCandidateTokens,
@@ -84,7 +84,7 @@ export function compileDevContext(input: DevCompileInput): DevCompiledContext {
     ...(input.weights ? { weights: input.weights } : {}),
     ...(input.thresholds ? { thresholds: input.thresholds } : {}),
   };
-  const scored = scoreWithNovelty(retrieved, ctx);
+  const scored = scoreCandidates(retrieved, ctx);
 
   const kept = scored.filter((s) => s.tier !== "low");
   const cands = kept.map((s) => s.candidate);
@@ -155,18 +155,4 @@ function renderConstraints(constraints: readonly string[]): string {
   }
   lines.push("", "OUTPUT: questi vincoli sono NON negoziabili; una violazione invalida il lavoro.");
   return lines.join("\n");
-}
-
-function scoreWithNovelty(candidates: readonly ContextCandidate[], ctx: ScoreContext): readonly ContextScore[] {
-  const base = candidates
-    .map((c) => scoreCandidate(c, ctx))
-    .sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id));
-  const seen: Set<string>[] = [];
-  const out: ContextScore[] = [];
-  for (const s of base) {
-    const rescored = scoreCandidate(s.candidate, ctx, { seenTermSets: seen });
-    out.push(rescored);
-    if (rescored.tier !== "low") seen.push(new Set(s.candidate.terms));
-  }
-  return out.sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id));
 }

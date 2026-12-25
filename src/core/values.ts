@@ -43,4 +43,14 @@ export function asString(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
+export function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+export function stringOrEmpty(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+export const isLooseRecord: (value: unknown) => value is Record<string, any> = isRecord;
+
 export const isString = (value: unknown) => typeof value === "string";

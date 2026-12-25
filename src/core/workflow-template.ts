@@ -1,3 +1,5 @@
+import { quoteForPowerShell, quoteForShell } from "./text.js";
+
 export type TemplateScope = Readonly<Record<string, string>>;
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z_][\w.-]*)\s*\}\}/g;
@@ -27,9 +29,9 @@ export function unknownPlaceholders(text: string, known: ReadonlySet<string>): s
 
 export function quoteFor(shell: string | undefined, value: string): string {
   const target = shell && shell !== "auto" ? shell : process.platform === "win32" ? "cmd" : "sh";
-  if (target === "powershell") return "'" + value.replace(/'/g, "''") + "'";
+  if (target === "powershell") return quoteForPowerShell(value);
   if (target === "cmd") return '"' + value.replace(/"/g, '""').replace(/%/g, "%%") + '"';
-  return "'" + value.replace(/'/g, "'\\''") + "'";
+  return quoteForShell(value);
 }
 
 export function fillPlaceholders(text: string, scope: TemplateScope, quote?: (value: string) => string): string {

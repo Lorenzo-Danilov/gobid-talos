@@ -10,6 +10,7 @@ import { modelCompleter, startCommandWorkflow } from "../tools/command-workflow-
 import type { PluginPanelOptions } from "./plugin-editor.js";
 import { selectOption, type SelectOption } from "./selector.js";
 import { tr } from "./i18n.js";
+import { durationLabel } from "../core/duration.js";
 
 type MenuValue =
   | { readonly kind: "new" } | { readonly kind: "scripts" } | { readonly kind: "error" }
@@ -29,10 +30,6 @@ export function stateLabel(state: StepState | RunState): string {
 
 function tone(state: StepState | RunState): SelectOption<unknown>["tone"] {
   return state === "succeeded" ? "success" : state === "failed" || state === "interrupted" || state === "stopped" ? "error" : state === "running" ? "action" : undefined;
-}
-
-function durationLabel(ms: number | undefined): string {
-  return ms === undefined ? "" : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} min ${Math.round(ms % 60000 / 1000)} s`;
 }
 
 function localWhen(iso: string): string {

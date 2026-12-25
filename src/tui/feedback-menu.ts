@@ -1,6 +1,7 @@
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { openLinkButton } from "./link-button.js";
 import { oneLine } from "./terminal-text.js";
 import { tr } from "./i18n.js";
@@ -28,8 +29,7 @@ export async function showFeedbackMenu(opts: {
   if (!initialDescription || signal.aborted) return;
   let description: string = initialDescription;
   let title = oneLine(description).slice(0, 100);
-  const show = (heading: string, detail: string) => selectOption({ ...common, title: heading, messageView: true, initialDetails: true,
-    options: [{ label: "", detail, value: true }] });
+  const show = (title: string, detail: string) => showMessage(common, title, detail);
   if (opts.draft) {
     const cancel = new AbortController(), finished = new AbortController();
     const busy = selectOption({ ...common, signal: AbortSignal.any([signal, finished.signal]), title: "/feedback",

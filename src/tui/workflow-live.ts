@@ -1,6 +1,7 @@
 import type { CommandWorkflowRun, StepRecord } from "../core/command-workflows.js";
 import { getLanguage, tr } from "./i18n.js";
-import { fitLine, plainText } from "./terminal-text.js";
+import { plainText } from "./terminal-text.js";
+import { LiveCard, fitLiveRows, type LiveCardOptions } from "./live-card.js";
 import type { TuiTheme } from "./branding.js";
 
 export type WorkflowLiveStyle = Pick<TuiTheme, "dim" | "green" | "red" | "yellow" | "accent">;
@@ -53,7 +54,7 @@ function endRow(run: CommandWorkflowRun, elapsed: string, style: WorkflowLiveSty
 }
 
 export function workflowLiveRows(run: CommandWorkflowRun, now: number, width: number, style: WorkflowLiveStyle): string[] {
-  const fit = (rows: readonly string[]): string[] => rows.map(row => fitLine(row, Math.max(8, width - 1)));
+  const fit = (rows: readonly string[]): string[] => fitLiveRows(rows, width);
   const started = Date.parse(run.started_at), ended = run.ended_at ? Date.parse(run.ended_at) : now;
   const elapsed = Number.isFinite(started) ? " · " + elapsedText(ended - started) : "";
   if (run.state !== "running") return fit(["   └ " + endRow(run, elapsed, style)]);
@@ -67,54 +68,34 @@ export function workflowLiveRows(run: CommandWorkflowRun, now: number, width: nu
   ]);
 }
 
-export interface WorkflowLiveTarget {
-  setLiveRows?(key: string, index: number, rows: (columns: number) => readonly string[]): void;
-  clearLiveRows?(key: string): void;
-}
-
 export interface WorkflowLiveSource {
   subscribe(listener: (run: CommandWorkflowRun) => void): () => void;
 }
 
-export class WorkflowLiveCard {
+export class WorkflowLiveCard extends LiveCard {
   private run: CommandWorkflowRun | null = null;
-  private timer: ReturnType<typeof setInterval> | undefined;
-  private readonly release: () => void;
-  private finished = false;
   private background = false;
 
-  constructor(private readonly options: {
-    readonly key: string;
-    readonly index: number;
+  constructor(private readonly options: LiveCardOptions & {
     readonly name: string;
-    readonly target: WorkflowLiveTarget;
     readonly source: WorkflowLiveSource;
     readonly style: WorkflowLiveStyle;
     readonly now?: () => number;
-    readonly tickMs?: number;
   }) {
+    super(options);
     this.release = options.source.subscribe(run => {
       if (this.finished || run.workflow !== options.name || this.run && this.run.id !== run.id) return;
       this.run = run;
       this.paint();
       if (run.state !== "running") { if (this.background) this.detach(); return; }
-      if (!this.timer && options.tickMs !== 0) {
-        this.timer = setInterval(() => this.paint(), options.tickMs ?? 1000);
-        this.timer.unref?.();
-      }
+      this.tick();
     });
   }
 
-  private paint(): void {
+  protected paint(): void {
     if (this.finished || !this.run) return;
-    const { key, index, target, style, now = Date.now } = this.options, run = this.run;
-    target.setLiveRows?.(key, index, columns => workflowLiveRows(run, now(), columns, style));
-  }
-
-  private detach(): void {
-    this.finished = true;
-    if (this.timer) { clearInterval(this.timer); this.timer = undefined; }
-    this.release();
+    const { style, now = Date.now } = this.options, run = this.run;
+    this.show(columns => workflowLiveRows(run, now(), columns, style));
   }
 
   get following(): boolean { return this.background; }
@@ -124,12 +105,6 @@ export class WorkflowLiveCard {
     if (!this.run || !startedInBackground(output, this.run.id)) { this.stop(); return; }
     this.background = true;
     if (this.run.state !== "running") this.detach();
-  }
-
-  stop(): void {
-    if (this.finished) return;
-    this.detach();
-    this.options.target.clearLiveRows?.(this.options.key);
   }
 }
 

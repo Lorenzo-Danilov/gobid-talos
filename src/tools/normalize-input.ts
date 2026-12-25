@@ -1,3 +1,5 @@
+import { isRecord } from "../core/values.js";
+
 const WRAPPER_KEYS: readonly string[] = [
   "args",
   "arguments",
@@ -12,10 +14,6 @@ const WRAPPER_KEYS: readonly string[] = [
 
 const MAX_UNWRAP_DEPTH = 3;
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function parseJson(raw: string): unknown {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
@@ -29,11 +27,11 @@ function parseJson(raw: string): unknown {
 
 function schemaProperties(schema?: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const props = schema?.["properties"];
-  return isPlainObject(props) ? props : {};
+  return isRecord(props) ? props : {};
 }
 
 function declaredType(prop: unknown): string {
-  if (!isPlainObject(prop)) return "";
+  if (!isRecord(prop)) return "";
   const t = prop["type"];
   if (typeof t === "string") return t;
   if (Array.isArray(t)) {
@@ -47,7 +45,7 @@ function coerceValue(value: unknown, type: string): unknown {
   if (typeof value !== "string") return value;
   if (type === "object" || type === "array") {
     const parsed = parseJson(value);
-    if (type === "object" && isPlainObject(parsed)) return parsed;
+    if (type === "object" && isRecord(parsed)) return parsed;
     if (type === "array" && Array.isArray(parsed)) return parsed;
     return value;
   }
@@ -75,7 +73,7 @@ function unwrapOnce(
     if (key in known) continue;
     const raw = input[key];
     const value = typeof raw === "string" ? parseJson(raw) : raw;
-    if (!isPlainObject(value)) continue;
+    if (!isRecord(value)) continue;
     const rest = { ...input };
     delete rest[key];
     return { ...rest, ...value };
@@ -91,7 +89,7 @@ export function normalizeToolInput(
 
   let current: unknown = raw;
   if (typeof current === "string") current = parseJson(current);
-  if (!isPlainObject(current)) return {};
+  if (!isRecord(current)) return {};
 
   let out: Record<string, unknown> = current;
   for (let i = 0; i < MAX_UNWRAP_DEPTH; i += 1) {
@@ -114,7 +112,7 @@ export function normalizeToolInput(
 }
 
 export function describeReceivedKeys(input: unknown): string {
-  if (!isPlainObject(input)) return typeof input === "undefined" ? "nessuna" : `valore ${typeof input}`;
+  if (!isRecord(input)) return typeof input === "undefined" ? "nessuna" : `valore ${typeof input}`;
   const keys = Object.keys(input);
   return keys.length ? keys.join(", ") : "nessuna";
 }

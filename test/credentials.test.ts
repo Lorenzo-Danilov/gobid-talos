@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   applyStoredCredentials,
-  credentialsPath,
   deleteCredential,
   getCredential,
   loadCredentials,
   saveCredential,
 } from "../src/core/credentials.js";
 import { saveGlobalSettings } from "../src/core/settings.js";
+import { globalConfigPath } from "../src/core/global-config-file.js";
 
 function withHome(): { env: NodeJS.ProcessEnv; home: string } {
   const home = mkdtempSync(join(tmpdir(), "talos-cred-"));
@@ -21,8 +21,8 @@ function withHome(): { env: NodeJS.ProcessEnv; home: string } {
 
 test("credentials: path rispetta TALOS_NO_GLOBAL_CONFIG", () => {
   const { env, home } = withHome();
-  assert.equal(credentialsPath(env), join(home, ".talos", "config.json"));
-  assert.equal(credentialsPath({ ...env, TALOS_NO_GLOBAL_CONFIG: "1" }), null);
+  assert.equal(globalConfigPath(env), join(home, ".talos", "config.json"));
+  assert.equal(globalConfigPath({ ...env, TALOS_NO_GLOBAL_CONFIG: "1" }), null);
 });
 
 test("credentials: salva e rilegge apiKey + baseUrl per provider", () => {
@@ -70,7 +70,7 @@ test("credentials: preserva le altre chiavi del config (model/ui)", () => {
   saveGlobalSettings(env, { model: "anthropic/claude-sonnet-4-6", ui: { theme: "gobidgroup-dark" } });
   saveCredential(env, "anthropic", { apiKey: "sk-ant-xyz" });
 
-  const path = credentialsPath(env)!;
+  const path = globalConfigPath(env)!;
   const saved = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   assert.equal(saved["model"], "anthropic/claude-sonnet-4-6");
   assert.equal((saved["ui"] as Record<string, unknown>)["theme"], "gobidgroup-dark");
@@ -161,7 +161,7 @@ test("settings: saveGlobalSettings({providers}) fonde il blocco providers", () =
 
 test("credentials: ignora JSON corrotto senza lanciare", () => {
   const { env } = withHome();
-  const path = credentialsPath(env)!;
+  const path = globalConfigPath(env)!;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, "{ non valido", "utf8");
   assert.deepEqual(loadCredentials(env), {});

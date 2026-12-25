@@ -8,6 +8,7 @@ import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { openLinkButton } from "./link-button.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { tr } from "./i18n.js";
 
 interface MemoryMenuOptions { dir: string; cwd: string; env: NodeJS.ProcessEnv; ctl: InputControl; theme: TuiTheme;
@@ -17,8 +18,7 @@ const memoryName = (name: string) => name.replace(/^(?:claude|codex|file)-(.+)-[
 export async function showMemoryMenu(opts: MemoryMenuOptions): Promise<void> {
   const { ctl, theme, terminalColumns, signal } = opts;
   const common = { ctl, theme, terminalColumns, signal, commandList: true, striped: true, coloredRows: true, wide: true, fullHeight: true };
-  const show = async (title: string, detail: string) => { await selectOption({ ...common, title, messageView: true, initialDetails: true,
-    options: [{ label: "", detail, value: "close" }] }); };
+  const show = (title: string, detail: string) => showMessage(common, title, detail);
   if (!opts.dir) { await show(tr("Memoria del progetto", "Project memory"), tr("Memoria disattivata (TALOS_AUTO_MEMORY=0).", "Memory is disabled (TALOS_AUTO_MEMORY=0).")); return; }
 
   const importMenu = async () => {

@@ -6,6 +6,7 @@ import { programCode, programSteps } from "./program-presentation.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
 import { computerAction, isComputerTool } from "./computer-presentation.js";
 import { fitLine, oneLine, plainText, terminalWidth } from "./terminal-text.js";
+import { lastPathPart } from "../core/text.js";
 
 export type TranscriptVerbosity = "low" | "medium" | "high";
 export const VERBOSITY_LEVELS: readonly TranscriptVerbosity[] = ["low", "medium", "high"];
@@ -68,7 +69,6 @@ function counted(kind: Kind, count: number): string {
 }
 
 const MAX_SUBJECTS = 3;
-const baseName = (path: string): string => path.replace(/\\/g, "/").split("/").filter(Boolean).at(-1) ?? "";
 
 interface Subject { readonly text: string; readonly generic: boolean }
 
@@ -88,7 +88,7 @@ function activitySubject(item: ActivityItem): string {
   if (kind === "command" && typeof command === "string") return plainText(fitLine(commandPurposes(command)[0] ?? "", 48));
   if (isWorkflowCheck(innerTool(item), args)) return "Workflow: " + workflowToolArg(args);
   if (kind === "read" || kind === "edit") {
-    const name = typeof path === "string" ? oneLine(plainText(baseName(path))).slice(0, 32) : "";
+    const name = typeof path === "string" ? oneLine(plainText(lastPathPart(path))).slice(0, 32) : "";
     return name ? (kind === "read" ? tr("Legge {name}", "Reads {name}", { name }) : tr("Modifica {name}", "Edits {name}", { name })) : "";
   }
   const call: ToolCallPart = { type: "tool_call", id: "", name: innerTool(item), input: args };

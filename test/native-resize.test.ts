@@ -4,8 +4,9 @@ import { Terminal } from "@xterm/headless";
 import { NativeScrollback } from "../src/tui/native-scrollback.js";
 import { stdout } from "node:process";
 import { BottomInput } from "../src/tui/bottom-input.js";
-import { buildTerminalStartup, permissionLabel } from "../src/tui/startup.js";
+import { buildTerminalStartup } from "../src/tui/startup.js";
 import type { TuiTheme } from "../src/tui/branding.js";
+import { permissionModeLabel } from "../src/tui/status-line.js";
 
 for (const windows of [false, true]) for (const minimum of [1, 2, 3, 6]) {
   test(`repeated resize with a live status, minimum height ${minimum}, windows=${windows}`, async t => {
@@ -82,7 +83,7 @@ test("startup permissions follow Shift+Tab and temporary feedback appears below 
   let mode = 0;
   const ui = new BottomInput({ nativeScroll: true, promptText: () => "> ", footerLines: () => [], hint: () => "", completion: () => null,
     startupLines: () => buildTerminalStartup({ model: "provider/test", cwd: "/workspace", width: 90, permissions: modes[mode]! }, theme),
-    onCycleMode: () => { mode = (mode + 1) % modes.length; ui.setRoomStatus(`Permessi: ${permissionLabel(modes[mode])}`, "done"); },
+    onCycleMode: () => { mode = (mode + 1) % modes.length; ui.setRoomStatus(`Permessi: ${permissionModeLabel(modes[mode])}`, "done"); },
     onSubmit: async () => {}, onQuit: () => {} });
   const probe = ui as unknown as { active: boolean; cols(): number; rows(): number; feed(text: string): void };
   probe.active = true; probe.cols = () => 90; probe.rows = () => 30;
@@ -94,9 +95,9 @@ test("startup permissions follow Shift+Tab and temporary feedback appears below 
     const lines = Array.from({ length: term.buffer.active.length }, (_, row) => term.buffer.active.getLine(row)!.translateToString(true));
     const permissionRows = lines.filter(line => /│\s+Permessi\s+/.test(line));
     assert.equal(permissionRows.length, 1);
-    assert.ok(permissionRows[0]!.includes(permissionLabel(modes[mode])));
+    assert.ok(permissionRows[0]!.includes(permissionModeLabel(modes[mode])));
     const promptRow = lines.findIndex(line => line.includes("bozza"));
-    assert.equal(lines[promptRow + 1]!.trim(), `Permessi: ${permissionLabel(modes[mode])}`);
+    assert.equal(lines[promptRow + 1]!.trim(), `Permessi: ${permissionModeLabel(modes[mode])}`);
     assert.equal(lines.filter(line => line === "WELCOME").length, 1);
   }
   await new Promise(resolve => setTimeout(resolve, 3050));

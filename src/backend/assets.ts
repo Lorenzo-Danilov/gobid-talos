@@ -1,5 +1,4 @@
 import {
-  appendFileSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -7,17 +6,10 @@ import {
   rmSync,
 } from "node:fs";
 import { join } from "node:path";
+import { appendDelete, appendUpsert, loadOpLog } from "./op-log.js";
 import { newId } from "./crypto.js";
 import { HttpError, type Asset, type AssetKind } from "./types.js";
 import type { AssetEvent, AssetEventSink, AssetEventType } from "./asset-events.js";
-
-type AssetEntry =
-  | (Asset & { readonly op?: "upsert" })
-  | { readonly op: "delete"; readonly id: string };
-
-function isAssetDelete(e: AssetEntry): e is { op: "delete"; id: string } {
-  return (e as { op?: string }).op === "delete";
-}
 
 const MAX_BLOB_BYTES = 10 * 1024 * 1024;
 const MAX_SNIPPET_BYTES = 256 * 1024;
@@ -46,17 +38,7 @@ export class AssetStore {
     const blobDir = join(assetsDir, "blobs");
     mkdirSync(blobDir, { recursive: true });
     const store = new AssetStore(join(assetsDir, "assets.jsonl"), blobDir, sink);
-    if (existsSync(store.file)) {
-      const raw = readFileSync(store.file, "utf8");
-      for (const line of raw.split("\n")) {
-        if (!line.trim()) continue;
-        try {
-          const e = JSON.parse(line) as AssetEntry;
-          if (isAssetDelete(e)) store.byId.delete(e.id);
-          else store.byId.set(e.id, assetOf(e as Asset & { op?: string }));
-        } catch { }
-      }
-    }
+    for (const [id, item] of loadOpLog<Asset>(store.file)) store.byId.set(id, item);
     return store;
   }
 
@@ -174,7 +156,7 @@ export class AssetStore {
       const path = this.blobPath(id);
       if (existsSync(path)) rmSync(path, { force: true });
     }
-    appendFileSync(this.file, JSON.stringify({ op: "delete", id }) + "\n", "utf8");
+    appendDelete(this.file, id);
   }
 
   private blobPath(id: string): string {
@@ -183,7 +165,7 @@ export class AssetStore {
 
   private persist(asset: Asset): void {
     this.byId.set(asset.id, asset);
-    appendFileSync(this.file, JSON.stringify({ ...asset, op: "upsert" }) + "\n", "utf8");
+    appendUpsert(this.file, asset);
   }
 
   private emit(
@@ -200,8 +182,3 @@ export class AssetStore {
   }
 }
 
-function assetOf(e: Asset & { op?: string }): Asset {
-  const { op, ...asset } = e as Asset & { op?: string };
-  void op;
-  return asset;
-}

@@ -1,7 +1,7 @@
 import { colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
-import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
+import { fgRgb, mixRgb, type Rgb, bgRgb } from "./rgb.js";
 import { fitLine } from "./terminal-text.js";
-import { bgRgb, paintSpans, spread, type Span } from "./panel-kit.js";
+import { paintSpans, spread, type Span } from "./panel-kit.js";
 import { tr } from "./i18n.js";
 import { skySidebarRows } from "./sky-sidebar.js";
 import { themeColors, themeLandscapePalette } from "./theme-landscape.js";

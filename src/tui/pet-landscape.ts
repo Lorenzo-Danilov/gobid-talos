@@ -1,4 +1,4 @@
-import { mixRgb } from "./rgb.js";
+import { mixRgb, sameRgb, luminance } from "./rgb.js";
 export const PET_STRIP_ROWS = 5;
 export const PET_TICK_MS = 180;
 const STRIP_PIXELS = PET_STRIP_ROWS * 2;
@@ -60,8 +60,6 @@ function fromHsl(h: number, s: number, l: number): Rgb {
   return [r, g, b].map(v => Math.max(0, Math.min(255, Math.round((v + m) * 255)))) as unknown as Rgb;
 }
 
-const linear = (v: number): number => { const u = v / 255; return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; };
-export const luminance = (c: Rgb): number => 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
 
 function tint(c: Rgb, turn: number, strength: number): Rgb {
   const [h, s] = toHsl(c), hue = (h + turn + 360) % 360, sat = Math.min(1, s * strength), want = luminance(c);
@@ -220,8 +218,6 @@ export function panelPixels(width: number, height: number, free?: FreeCell, p: L
 }
 
 export const OPAQUE_SPACE = "\u00a0";
-
-const sameRgb = (a: Rgb, b: Rgb): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 export function renderPixels(pixels: readonly (readonly Rgb[])[], overlay: readonly string[] = [], ink: Rgb = INK): readonly string[] {
   return Array.from({ length: Math.floor(pixels.length / 2) }, (_, row) => {

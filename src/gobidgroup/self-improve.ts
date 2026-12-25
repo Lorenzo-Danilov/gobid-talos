@@ -1,6 +1,7 @@
 import { parseJudgeText, readJudgeReply, type JudgeReply } from "../core/judge-reply.js";
 import type { Harness } from "../core/bootstrap.js";
 import { collapseSpaces } from "../core/text.js";
+import { clampScore } from "../core/values.js";
 
 
 
@@ -104,11 +105,6 @@ export function selfImproveOptions(env: NodeJS.ProcessEnv): SelfImproveOptions {
 }
 
 
-function clamp100(n: number): number {
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.min(100, Math.round(n)));
-}
-
 function normPriority(p?: string): ImprovementPriority {
   const v = (p ?? "").trim().toLowerCase();
   if (v === "must" || v === "should" || v === "could") return v;
@@ -176,14 +172,14 @@ export function aggregateProposals(opts: {
   readonly threshold?: number;
   readonly maxProposals?: number;
 }): SelfImproveReport {
-  const threshold = clamp100(opts.threshold ?? 85);
+  const threshold = clampScore(opts.threshold ?? 85);
   const maxProposals = opts.maxProposals && opts.maxProposals > 0 ? opts.maxProposals : 8;
 
   const ordered = dedupeProposals(sortProposals(opts.proposals)).slice(0, maxProposals);
   const mustCount = ordered.filter((p) => p.priority === "must").length;
 
   const alignment = typeof opts.alignment === "number" && Number.isFinite(opts.alignment)
-    ? clamp100(opts.alignment)
+    ? clampScore(opts.alignment)
     : deriveAlignment(ordered);
 
   const atVision = mustCount === 0 && alignment >= threshold;
@@ -210,9 +206,9 @@ function deriveAlignment(proposals: readonly ImprovementProposal[]): number {
   let penalty = 0;
   for (const p of proposals) {
     const base = p.priority === "must" ? 18 : p.priority === "should" ? 8 : 3;
-    penalty += base * (0.5 + (clamp100(p.impact) / 100) * 0.5);
+    penalty += base * (0.5 + (clampScore(p.impact) / 100) * 0.5);
   }
-  return clamp100(100 - penalty);
+  return clampScore(100 - penalty);
 }
 
 
@@ -299,7 +295,7 @@ export function normalizeProposal(raw: RawProposal): ImprovementProposal | null 
   const impactRaw = Number(raw.impact);
   const priority = normPriority(typeof raw.priority === "string" ? raw.priority : undefined);
   const impact = Number.isFinite(impactRaw)
-    ? clamp100(impactRaw)
+    ? clampScore(impactRaw)
     : priority === "must" ? 90 : priority === "should" ? 60 : 30;
   const effort = normEffort(typeof raw.effort === "string" ? raw.effort : undefined);
   const visionRef = raw.visionRef ? collapseSpaces(String(raw.visionRef)) : "";
@@ -336,7 +332,7 @@ export function parseReport(
 function reportFrom(reply: JudgeReply, opts?: { readonly threshold?: number; readonly maxProposals?: number }): SelfImproveReport {
   if (!reply.value) return unverifiedReport(reply.failure);
   const { alignment: raw } = reply.value, proposals = proposalsOf(reply.value);
-  const alignment = raw !== null && raw !== "" && Number.isFinite(Number(raw)) ? clamp100(Number(raw)) : undefined;
+  const alignment = raw !== null && raw !== "" && Number.isFinite(Number(raw)) ? clampScore(Number(raw)) : undefined;
   if (alignment === undefined && !proposals.length) return unverifiedReport("il modello non ha dato una valutazione");
   return aggregateProposals({ proposals, ...(alignment !== undefined ? { alignment } : {}), ...opts });
 }
@@ -354,7 +350,7 @@ export interface SelfImproveInput {
 
 export async function runSelfImprove(input: SelfImproveInput): Promise<SelfImproveReport> {
   const { harness, evidence, signal } = input;
-  const threshold = clamp100(input.threshold ?? 85);
+  const threshold = clampScore(input.threshold ?? 85);
   const maxProposals = input.maxProposals && input.maxProposals > 0 ? input.maxProposals : 8;
   const opts = { threshold, maxProposals };
 

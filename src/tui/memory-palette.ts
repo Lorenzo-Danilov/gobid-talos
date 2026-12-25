@@ -1,5 +1,5 @@
 import { colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
-import { fgRgb, mixRgb } from "./rgb.js";
+import { isMonochrome, fgRgb, mixRgb, bgRgb } from "./rgb.js";
 
 type Rgb = readonly [number, number, number];
 
@@ -21,8 +21,6 @@ export interface MemoryPalette {
   readonly accent?: string;
 }
 
-const bg = (c: Rgb): string => `\x1b[48;2;${c[0]};${c[1]};${c[2]}m`;
-
 const TYPE_HUES: Readonly<Record<string, Rgb>> = {
   project: [92, 150, 235], feedback: [235, 150, 72], user: [86, 196, 124], reference: [170, 130, 235],
 };
@@ -35,15 +33,15 @@ function memoryPaletteFrom(base: Rgb, text: Rgb, muted: Rgb, accent: Rgb, select
   const panel = mixRgb(base, text, dark ? 0.09 : 0.05);
   const header = mixRgb(base, text, dark ? 0.16 : 0.10);
   const chip = mixRgb(base, text, dark ? 0.24 : 0.16);
-  const button = bg(selectedBg) + fgRgb(selectedText);
+  const button = bgRgb(selectedBg) + fgRgb(selectedText);
   const types = Object.fromEntries(Object.entries(TYPE_HUES).map(([name, hue]) =>
-    [name, bg(mixRgb(header, hue, dark ? 0.32 : 0.22)) + fgRgb(dark ? mixRgb(text, hue, 0.3) : mixRgb(text, hue, 0.55))]));
+    [name, bgRgb(mixRgb(header, hue, dark ? 0.32 : 0.22)) + fgRgb(dark ? mixRgb(text, hue, 0.3) : mixRgb(text, hue, 0.55))]));
   const marks = Object.fromEntries(Object.entries(TYPE_HUES).map(([name, hue]) => [name, fgRgb(mixRgb(text, hue, dark ? 0.8 : 0.7))]));
   return {
     marks, accent: fgRgb(accent),
-    panel: bg(panel), header: bg(header), text: fgRgb(text), muted: fgRgb(muted),
+    panel: bgRgb(panel), header: bgRgb(header), text: fgRgb(text), muted: fgRgb(muted),
     link: fgRgb(accent) + "\x1b[4m", linkOn: button,
-    chip: bg(chip) + fgRgb(text), chipOn: button + "\x1b[1m", chipOff: bg(mixRgb(base, text, dark ? 0.13 : 0.08)) + fgRgb(mixRgb(base, text, 0.42)),
+    chip: bgRgb(chip) + fgRgb(text), chipOn: button + "\x1b[1m", chipOff: bgRgb(mixRgb(base, text, dark ? 0.13 : 0.08)) + fgRgb(mixRgb(base, text, 0.42)),
     button, backdrop: fgRgb(mixRgb(base, text, dark ? 0.3 : 0.35)), error: fgRgb(error), types,
   };
 }
@@ -54,10 +52,9 @@ export function memoryPalette(spec?: ThemeSpec): MemoryPalette {
   const dark = spec.mode === "dark";
   const base = color("background", dark ? [19, 27, 36] : [245, 244, 238]);
   const text = color("text", dark ? [232, 235, 239] : [28, 32, 36]);
-  const monochrome = (c: Rgb): boolean => Math.max(...c) - Math.min(...c) < 24;
   const selectedBg = color("selectedBg", text);
   const selectedText = color("selectedText", base);
-  const accent = [base, text, selectedBg, selectedText].every(monochrome) ? text : color("accent", text);
+  const accent = [base, text, selectedBg, selectedText].every(isMonochrome) ? text : color("accent", text);
   return memoryPaletteFrom(base, text, color("muted", mixRgb(base, text, 0.6)), accent, selectedBg,
     selectedText, color("error", [255, 128, 128]), spec.mode);
 }

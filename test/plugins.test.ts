@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, symlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
-import { scaffoldPlugin, installPlugin, updatePlugin, installedPlugins, uninstallPlugin, pluginsRoot } from "../src/plugins/store.js";
+import { scaffoldPlugin, installPlugin, updatePlugin, installedPlugins, uninstallPlugin } from "../src/plugins/store.js";
 import { inspectPlugin } from "../src/plugins/manifest.js";
 import { pluginCandidates, installedPluginSources, preparePluginSource } from "../src/plugins/sources.js";
 import { PluginRuntime } from "../src/plugins/runtime.js";
@@ -11,6 +11,7 @@ import { ToolRegistry } from "../src/tools/registry.js";
 import { ExtensionHost } from "../src/extensions/loader.js";
 import { loadAgentTypes } from "../src/core/agent-types.js";
 import { runPluginHook } from "../src/plugins/hooks.js";
+import { pluginsRoot } from "../src/plugins/paths.js";
 
 const fixture = () => { const cwd = mkdtempSync(join(tmpdir(), "talos-plugin-test-")); return { cwd, env: { HOME: cwd, TALOS_CONFIG_DIR: join(cwd, "config") } }; };
 const write = (file: string, data: unknown) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, typeof data === "string" ? data : JSON.stringify(data)); };

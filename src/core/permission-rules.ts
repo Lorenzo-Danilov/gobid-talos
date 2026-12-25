@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { quoteForShell } from "./text.js";
 import { dirname, join, relative, resolve } from "node:path";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
 import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
@@ -98,7 +99,7 @@ export function permissionDecision(rules: PermissionRules, call: ToolCallPart, c
     const pattern = match[2]; if (pattern === undefined) return true;
     if (toolName === "command_run") return permissionGlob(pattern, String(call.input["command"] ?? ""));
     if (toolName === "bash") {
-      const command = shellText(["process_run","process_spawn"].includes(call.name) && Array.isArray(call.input.argv) ? call.input.argv.map(arg => "'" + String(arg).replace(/'/g, "'\\''") + "'").join(" ") : String(call.input["command"] ?? ""));
+      const command = shellText(["process_run","process_spawn"].includes(call.name) && Array.isArray(call.input.argv) ? call.input.argv.map(arg => quoteForShell(String(arg))).join(" ") : String(call.input["command"] ?? ""));
       if (command.opaque) return kind === "deny" || kind === "ask";
       const normalized = pattern.replace(/:\*$/, " *"); return normalized.endsWith(" *") && command.text === normalized.slice(0, -2) || permissionGlob(normalized, command.text);
     }

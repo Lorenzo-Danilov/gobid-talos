@@ -1,4 +1,5 @@
 import { ProjectVault, VAULT_ENV_SCHEMA, VaultOutputFilter, vaultDotenv, vaultProcessBindings } from "../core/project-vault.js";
+import { quoteForShell } from "../core/text.js";
 import { vaultGenerateTool, vaultListTool, vaultRequestTool } from "./vault.js";
 import { vaultEnvImportTool } from "./vault-env-import.js";
 import {hookToolContext} from "../hooks/tool-context.js";
@@ -25,7 +26,7 @@ import { spawn } from "node:child_process";
 import { open, readFile, writeFile, readdir, stat, mkdir, realpath, lstat, readlink, chmod } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import {normalizeFsPath, expandHomePath, resolveFsPath} from "../core/fs-path.js";
-import { basename, join, dirname, resolve, relative, isAbsolute, sep, extname } from "node:path";
+import { basename, join, dirname, resolve, isAbsolute, extname } from "node:path";
 import { invokeToolCall } from "../core/tool-executor.js";
 import type { HostFilePolicy, Tool, ToolContext, ToolDef, ToolHandlerOutput } from "../core/types.js";
 import { containsSecret, liveSecretValues, maskSecretFile, secretShape, redactSecrets, secretFileKind, secretMaskEnabled, secretMaskingOn, type SecretFileKind } from "../core/secrets.js";
@@ -64,7 +65,7 @@ import { askUserTool } from "./ask-user.js";
 import { memoryTools } from "./memory-tools.js";
 import { createCodeMapTool } from "./code-map-tool.js";
 import { createCodeSearchTool, createMermaidRenderTool } from "./code-search-tool.js";
-import { listDirectory } from "./code-search.js";
+import { listDirectory, extensionOf } from "./code-search.js";
 import { readSearchText, type SearchText } from "./search-cache.js";
 import { endsMidCharacter, recordWindowCheckpoint, windowCheckpoint } from "./read-window-index.js";
 import { toolSpaceTools } from "./tool-space-tools.js";
@@ -76,6 +77,7 @@ import { isNoMatchExit } from "./search-exit.js";
 import { sleepUnlessAborted } from "../core/abortable-sleep.js";
 import { planScope } from "./team-input.js";
 import { toolFailure } from "./tool-result.js";
+import { isInside, relForward } from "../core/path-inside.js";
 
 function detectBashShell(): string | undefined {
   if (process.platform !== "win32") return undefined;
@@ -135,11 +137,6 @@ async function resolveRealPath(abs: string, seenLinks = new Set<string>()): Prom
   }
 }
 
-function isWithin(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
-}
-
 export class OutsideFsRootsError extends Error {}
 
 export async function safePath(cwd: string, raw: string, fsRoots?: readonly string[], policy?: HostFilePolicy, mode: "read" | "write" = "read"): Promise<string> {
@@ -155,7 +152,7 @@ export async function safePath(cwd: string, raw: string, fsRoots?: readonly stri
 
   const rawRoots = perTurn ? [cwd, ...fsRoots] : [cwd, ...extraRoots()];
   const roots = await Promise.all(rawRoots.map((root) => resolveRealPath(resolve(cwd, normalizeFsPath(expandHomePath(root))))));
-  if (roots.some((root) => isWithin(root, target))) return policy ? target : abs;
+  if (roots.some((root) => isInside(root, target))) return policy ? target : abs;
 
   const hint = perTurn
     ? "La cartella deve essere autorizzata dall'host per questo turno."
@@ -331,8 +328,7 @@ async function runBashSpawn(
   const initial = resolveShell(tracked.command, options.shell);
   const environmentFiles = [hookEnvironmentFile(ctx.env ?? process.env, ctx.sessionId), hookEnvironmentFile(ctx.env ?? process.env, ctx.sessionId, false, "cwd")].filter((file): file is string => Boolean(file));
   const posix = /(?:^|[/\\])(?:ba|da|z|k)?sh(?:\.exe)?$/i.test(initial.shell);
-  const quote = (text: string) => "'" + text.replace(/'/g, "'\\''") + "'";
-  const { shell, args } = environmentFiles.length && posix ? resolveShell(environmentFiles.map(file => `. ${quote(file)};\n`).join("") + tracked.command, options.shell) : initial;
+  const { shell, args } = environmentFiles.length && posix ? resolveShell(environmentFiles.map(file => `. ${quoteForShell(file)};\n`).join("") + tracked.command, options.shell) : initial;
   const literals = !posix && !(options.shell === "powershell" && sandboxPolicy(ctx.env).enabled && !options.unsandboxed) ? environmentFiles.map(readPlainHookEnvironment) : [];
   const literalEnvironment = literals.length && literals.every(Boolean) ? Object.assign({}, ...literals) as NodeJS.ProcessEnv : undefined;
   let sandbox: Awaited<ReturnType<typeof prepareSandboxProcess>>;
@@ -1518,11 +1514,6 @@ const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
   "db", "sqlite", "sqlite3", "bin", "pak", "asar", "lockb", "heic",
 ]);
 
-function estensione(nome: string): string {
-  const dot = nome.lastIndexOf(".");
-  return dot > 0 ? nome.slice(dot + 1).toLowerCase() : "";
-}
-
 const BREATH_EVERY_MS = 15;
 
 function respiro(): Promise<void> {
@@ -1600,11 +1591,6 @@ function globToRegExp(glob: string): RegExp {
     else re += c;
   }
   return new RegExp("^" + re + "$");
-}
-
-function relForward(cwd: string, abs: string): string {
-  const r = relative(cwd, abs);
-  return (r || abs).split(/[\\/]/).join("/");
 }
 
 export const globTool: Tool = {
@@ -1739,7 +1725,7 @@ export const grepTool: Tool = {
         const rel = relForward(root, abs);
         const base = rel.split("/").pop() ?? rel;
         if (fileGlob && !fileGlob.test(base) && !fileGlob.test(rel)) return true;
-        if (BINARY_EXTENSIONS.has(estensione(base))) return true;
+        if (BINARY_EXTENSIONS.has(extensionOf(base))) return true;
         candidati.push(abs);
         return true;
       }, ctx.filePolicy?.visible);

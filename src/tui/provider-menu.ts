@@ -4,6 +4,7 @@ import { tr } from "./i18n.js";
 import { PROVIDER_CATALOG, type ProviderSpec } from "../providers/catalog.js";
 import type { ProviderRegistry } from "../providers/registry.js";
 import { saveCredential, deleteCredential, loadCredentials } from "../core/credentials.js";
+import { scopedEnvName, envText } from "../core/env-paths.js";
 
 export interface ProviderRow {
   readonly id: string;
@@ -25,30 +26,21 @@ const SUBSCRIPTION_ROWS = [
   { id: "gemini-cli", label: "Gemini (account Google)", kind: "openai", login: ["gemini"] },
 ] as const;
 
-export function scopedEnvName(providerId: string, suffix: "API_KEY" | "BASE_URL"): string {
-  const norm = providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_");
-  return `TALOS_${norm}_${suffix}`;
-}
-
-function envValue(env: NodeJS.ProcessEnv, name: string): string {
-  return String(env[name] ?? "").trim();
-}
-
 function keySource(env: NodeJS.ProcessEnv, spec: ProviderSpec, saved: boolean): "env" | "saved" | "local" | null {
   if (!spec.envKey) return "local";
   const scoped = scopedEnvName(spec.id, "API_KEY");
-  const rawKey = envValue(env, spec.envKey);
+  const rawKey = envText(env, spec.envKey);
   if (rawKey) return "env";
   if (saved) return "saved";
-  if (envValue(env, scoped)) return "env";
+  if (envText(env, scoped)) return "env";
   return null;
 }
 
 function currentBaseUrl(env: NodeJS.ProcessEnv, spec: ProviderSpec): string | null {
-  const scoped = envValue(env, scopedEnvName(spec.id, "BASE_URL"));
+  const scoped = envText(env, scopedEnvName(spec.id, "BASE_URL"));
   if (scoped) return scoped;
   if (spec.baseUrlEnv) {
-    const host = envValue(env, spec.baseUrlEnv);
+    const host = envText(env, spec.baseUrlEnv);
     if (host) return /\/v\d+\/?$/.test(host) ? host.replace(/\/$/, "") : `${host.replace(/\/$/, "")}/v1`;
     return spec.defaultBaseUrl ?? null;
   }
@@ -86,7 +78,7 @@ export function providerRows(
   for (const custom of loadCustomProviders(env)) {
     rows.push({ id: custom.id, label: custom.label, kind: "openai", configured: !!registry.get(custom.id), active: custom.id === activeId,
       needsKey: true, source: "saved", modelCount: custom.models.length,
-      baseUrl: envValue(env, scopedEnvName(custom.id, "BASE_URL")) || custom.baseUrl,
+      baseUrl: envText(env, scopedEnvName(custom.id, "BASE_URL")) || custom.baseUrl,
       spec: { id: custom.id, label: custom.label, kind: "openai", envKey: scopedEnvName(custom.id, "API_KEY"), baseUrl: custom.baseUrl, models: custom.models } });
   }
   for (const sub of SUBSCRIPTION_ROWS) {

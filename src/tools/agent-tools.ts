@@ -15,6 +15,7 @@ import { gateSessionSend } from "../core/mod-native-events.js";
 import { toolFailure } from "./tool-result.js";
 import { trimmedField } from "./input-fields.js";
 import { activeSubagents, maxConcurrentSubagents, subagentLimitError } from "../core/subagent-limit.js";
+import { memberSettled } from "../gobidgroup/team-member-state.js";
 
 export function subagentDefaultEffort(env: NodeJS.ProcessEnv): string {
   const value = (env["TALOS_SUBAGENT_EFFORT"] ?? "").trim().toLowerCase();
@@ -23,10 +24,6 @@ export function subagentDefaultEffort(env: NodeJS.ProcessEnv): string {
 
 function sessionTeam(ctx: ToolContext): LiveTeam | null {
   return teamForSession(String(ctx.sessionId || ""));
-}
-
-function finished(member: TeamMember): boolean {
-  return member.status === "completed" || member.status === "failed";
 }
 
 const reservedNames=new Map<string,Set<string>>();
@@ -50,7 +47,7 @@ function forkSession(ctx: ToolContext, id: string): string | null {
 
 export async function messageAgent(ctx: ToolContext, team: LiveTeam, member: TeamMember, message: string, from: string,
   notify: boolean): Promise<ToolHandlerOutput | string> {
-  if (finished(member) && !kingdomLive.reachable(team.id, member.slug)) {
+  if (memberSettled(member) && !kingdomLive.reachable(team.id, member.slug)) {
     if (!ctx.spawnKingdom) return toolFailure(`${member.slug} ha finito e qui non posso riprenderlo`);
     const resume = kingdomLive.beginResume(team.id, member.slug);
     if (!resume) return toolFailure(`${member.slug} sta gia' ripartendo: riprova fra poco`);
@@ -246,7 +243,7 @@ export const agentStopTool: Tool = {
     const matches=teamsForSession(ctx.sessionId??"").flatMap(team=>team.members.filter(member=>member.slug===name).map(member=>({team,member})));
     if(matches.length!==1)return toolFailure(`${matches.length?"agente ambiguo":"agente sconosciuto"}: ${name}`);
     const {team,member}=matches[0]!;
-    if (finished(member)&&!kingdomLive.has(team.id,member.slug)&&!kingdomLive.hasPendingWork(team.id,member.slug)&&!kingdomLive.resuming(team.id,member.slug)) return `${member.slug} ha gia' finito`;
+    if (memberSettled(member)&&!kingdomLive.has(team.id,member.slug)&&!kingdomLive.hasPendingWork(team.id,member.slug)&&!kingdomLive.resuming(team.id,member.slug)) return `${member.slug} ha gia' finito`;
     const outcome = kingdomLive.stop(team.id, member.slug);
     return outcome.ok ? `${member.slug} fermato` : toolFailure(outcome.error ?? "arresto non riuscito");
   },

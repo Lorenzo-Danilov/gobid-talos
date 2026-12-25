@@ -4,7 +4,8 @@ import { settingSegments } from "./setting-segments.js";
 import { fitLine, oneLine, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { panelTitle, plainAction } from "./panel-titles.js";
-import { themePanel, bgRgb, clipSpans, fitKeyHints, paintSpans, spanWidth, spread, toneColor, type Span } from "./panel-kit.js";
+import { themePanel, clipSpans, fitKeyHints, paintSpans, spanWidth, spread, toneColor, type Span } from "./panel-kit.js";
+import { bgRgb } from "./rgb.js";
 
 export function compactLabelWidth(width: number, longest: number, ratio = 0.48): number {
   const content = Math.max(1, width - 4);

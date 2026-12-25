@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync } from "node:fs";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { join } from "node:path";
+import { isInside } from "../core/path-inside.js";
 import { randomUUID } from "node:crypto";
 import { pluginPath } from "../plugins/paths.js";
 import { discoverSkills } from "./skills.js";
@@ -17,8 +18,7 @@ export function installSkill(source: string, cwd: string, env: NodeJS.ProcessEnv
   pluginPath(base, ".talos/skills");
   const root = skillRoot(scope, cwd, homeDirFromEnv(env));
   const plan = planSkill(root, { name: skill.name, description: skill.description, body: skill.body, overwrite });
-  const insideSource = relative(source, root);
-  if (sourceStat.isDirectory() && (!insideSource || !insideSource.startsWith(`..${sep}`) && insideSource !== ".." && !isAbsolute(insideSource)))
+  if (sourceStat.isDirectory() && isInside(source, root))
     throw new Error("La sorgente della skill contiene la destinazione; indica una cartella dedicata o il solo SKILL.md");
   mkdirSync(root, { recursive: true }); pluginPath(root, skill.name);
   const staging = join(root, `.import-${randomUUID()}`), backup = join(root, `.backup-${randomUUID()}`), replaced = existsSync(plan.dir);

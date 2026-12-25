@@ -4,6 +4,7 @@ import { describeVaultSource, type VaultEntry } from "../core/vault-env-links.js
 import type { TuiTheme } from "./branding.js";
 import type { InputControl } from "./repl.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { oneLine } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 
@@ -30,9 +31,7 @@ export async function showVaultMenu(opts:VaultMenuOptions,choose=selectOption):P
   const common={ctl:opts.ctl,theme:opts.theme,signal:opts.signal,terminalColumns:opts.terminalColumns,
     mouse:true,wide:true,commandList:true,striped:true,coloredRows:true,fullHeight:true,labelRatio:.4};
   let notice="";
-  const message=async(title:string,detail:string)=>{
-    await choose({...common,title,initialDetails:true,messageView:true,options:[{label:"",detail,value:"close"}]});
-  };
+  const message = (title: string, detail: string) => showMessage(common, title, detail, choose);
   const edit=async(existing?:string):Promise<void>=>{
     let name=existing??"",error="",value="";
     const title=tr("Vault · {project}","Vault · {project}",{project});

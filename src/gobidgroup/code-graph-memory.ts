@@ -10,6 +10,7 @@ import {
 } from "./code-graph-types.js";
 import { type CodeEventSink, limitCodeEvents } from "./code-events.js";
 import { isTestFile, parseSource, publicApiOf } from "./code-parser.js";
+import { cleanRelPath } from "../core/path-inside.js";
 
 interface FileState {
   readonly file: string;
@@ -48,7 +49,7 @@ export class CodeGraphMemory {
 
 
   indexFile(file: string, source: string, opts: IndexFileOptions = {}): readonly CodeEvent[] {
-    const norm = normPath(file);
+    const norm = cleanRelPath(file);
     const parsed = parseSource(norm, source);
     const prev = this.files.get(norm) ?? this.restoredState(norm);
     const at = this.clock();
@@ -141,13 +142,13 @@ export class CodeGraphMemory {
 
   indexFromDisk(file: string): readonly CodeEvent[] {
     if (!this.reader) return [];
-    const src = this.reader(normPath(file));
+    const src = this.reader(cleanRelPath(file));
     if (src == null) return [];
     return this.indexFile(file, src);
   }
 
   removeFile(file: string): readonly CodeEvent[] {
-    const norm = normPath(file);
+    const norm = cleanRelPath(file);
     const prev = this.files.get(norm);
     if (!prev) return [];
     const at = this.clock();
@@ -187,7 +188,7 @@ export class CodeGraphMemory {
     passed: boolean,
     opts: { readonly message?: string; readonly covers?: readonly string[] } = {},
   ): CodeEvent {
-    const norm = normPath(testFile);
+    const norm = cleanRelPath(testFile);
     const at = this.clock();
     const covers = opts.covers ?? this.coveredBy(norm);
     const area = featureAreaOf(norm);
@@ -214,16 +215,16 @@ export class CodeGraphMemory {
   }
 
   symbolsOf(file: string): readonly CodeSymbol[] {
-    const fs = this.files.get(normPath(file));
+    const fs = this.files.get(cleanRelPath(file));
     return fs ? [...fs.symbols.values()] : [];
   }
 
   apiOf(file: string): readonly string[] {
-    return this.files.get(normPath(file))?.api ?? [];
+    return this.files.get(cleanRelPath(file))?.api ?? [];
   }
 
   importsOf(file: string): readonly CodeImport[] {
-    return this.files.get(normPath(file))?.imports ?? [];
+    return this.files.get(cleanRelPath(file))?.imports ?? [];
   }
 
   indexedFiles(): readonly string[] {
@@ -248,7 +249,7 @@ export class CodeGraphMemory {
   }
 
   dependents(file: string): readonly string[] {
-    const target = normPath(file);
+    const target = cleanRelPath(file);
     const out = new Set<string>();
     for (const e of this.dependencyGraph()) {
       if (e.to === target) out.add(e.from);
@@ -266,13 +267,13 @@ export class CodeGraphMemory {
   }
 
   coveredBy(testFile: string): readonly string[] {
-    const fs = this.files.get(normPath(testFile));
+    const fs = this.files.get(cleanRelPath(testFile));
     if (!fs || !fs.isTest) return [];
     return this.mappingFor(fs).covers;
   }
 
   testsFor(sourceFile: string): readonly string[] {
-    const target = normPath(sourceFile);
+    const target = cleanRelPath(sourceFile);
     const out = new Set<string>();
     for (const m of this.testMappings()) {
       if (m.covers.includes(target)) out.add(m.testFile);
@@ -326,7 +327,7 @@ export class CodeGraphMemory {
     for (const ext of exts) candidates.push(joinPath(rawNoExt, "index" + ext));
     candidates.unshift(rawNoExt);
     for (const c of candidates) {
-      const n = normPath(c);
+      const n = cleanRelPath(c);
       if (this.files.has(n)) return n;
     }
     return null;
@@ -334,19 +335,15 @@ export class CodeGraphMemory {
 }
 
 
-function normPath(p: string): string {
-  return p.replace(/\\/g, "/").replace(/^\.\//, "");
-}
-
 function dirOf(file: string): string {
-  const norm = normPath(file);
+  const norm = cleanRelPath(file);
   const i = norm.lastIndexOf("/");
   return i < 0 ? "" : norm.slice(0, i);
 }
 
 function joinPath(base: string, rel: string): string {
   const parts = (base ? base.split("/") : []).filter(Boolean);
-  for (const seg of normPath(rel).split("/")) {
+  for (const seg of cleanRelPath(rel).split("/")) {
     if (seg === "" || seg === ".") continue;
     if (seg === "..") parts.pop();
     else parts.push(seg);

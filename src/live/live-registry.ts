@@ -1,9 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { processAlive } from "../core/process-alive.js";
+import { unlinkQuiet } from "../core/fs-checks.js";
 
 export interface LiveInstance {
   readonly id: string;
@@ -38,17 +39,13 @@ function prepareDirectory(directory: string): void {
   try { chmodSync(directory, 0o700); } catch { }
 }
 
-function remove(path: string): void {
-  try { unlinkSync(path); } catch { }
-}
-
 export function registerLiveInstance(instance: LiveInstance, env: NodeJS.ProcessEnv): () => void {
   const directory = liveDirectory(env);
   prepareDirectory(directory);
   if (!instance.socket.startsWith("\\\\")) prepareDirectory(dirname(instance.socket));
   const file = join(directory, `${instance.id}.json`);
   writeFileSync(file, JSON.stringify(instance), { encoding: "utf8", mode: 0o600 });
-  return () => { remove(file); if (!instance.socket.startsWith("\\\\")) remove(instance.socket); };
+  return () => { unlinkQuiet(file); if (!instance.socket.startsWith("\\\\")) unlinkQuiet(instance.socket); };
 }
 
 function parseInstance(raw: string): LiveInstance | undefined {
@@ -72,7 +69,7 @@ export function listLiveInstances(env: NodeJS.ProcessEnv, alive: (pid: number) =
     try { raw = readFileSync(file, "utf8"); } catch { continue; }
     const instance = parseInstance(raw);
     if (!instance || instance.id !== name.slice(0, -5)) continue;
-    if (!alive(instance.pid)) { remove(file); if (!instance.socket.startsWith("\\\\")) remove(instance.socket); continue; }
+    if (!alive(instance.pid)) { unlinkQuiet(file); if (!instance.socket.startsWith("\\\\")) unlinkQuiet(instance.socket); continue; }
     instances.push(instance);
   }
   return instances.sort((a, b) => b.startedAt - a.startedAt);

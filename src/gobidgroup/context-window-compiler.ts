@@ -1,9 +1,9 @@
 import { loadContextStoreSnapshot, type ContextStoreSnapshot } from "./context-snapshot.js";
 import {
-  scoreCandidate,
   type ScoreContext,
   type ScoreWeights,
   type TierThresholds,
+  scoreCandidates,
 } from "./context-scorer.js";
 import {
   type ContextCandidate,
@@ -120,7 +120,7 @@ export function compileContext(input: CompileInput): CompiledContext {
   };
   const validity = lintContext({ selected: retrieved });
   const validIds = new Set(validity.cleaned.map((candidate) => candidate.id));
-  const scored = scoreCandidatesWithNovelty(validity.cleaned, ctx);
+  const scored = scoreCandidates(validity.cleaned, ctx);
   const cleanMandatory = mandatory.filter((candidate) => validIds.has(candidate.id));
 
   const control = renderControlLane(cleanMandatory, Math.floor(alloc.memory * 0.35));
@@ -255,16 +255,4 @@ function mergeCandidates(...groups: readonly (readonly ContextCandidate[])[]): r
     }
   }
   return out;
-}
-
-function scoreCandidatesWithNovelty(candidates: readonly ContextCandidate[], ctx: ScoreContext): readonly ContextScore[] {
-  const base = candidates.map((c) => scoreCandidate(c, ctx)).sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id));
-  const seen: Set<string>[] = [];
-  const out: ContextScore[] = [];
-  for (const s of base) {
-    const rescored = scoreCandidate(s.candidate, ctx, { seenTermSets: seen });
-    out.push(rescored);
-    if (rescored.tier !== "low") seen.push(new Set(s.candidate.terms));
-  }
-  return out.sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id));
 }
