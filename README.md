@@ -294,7 +294,8 @@ talos -p "..." --max-cost 1    # stop at a given spend
 
 - [Company rules](docs/regole-aziendali.md): one file decides permission modes, models, MCP servers, hooks, sandbox and spending limits for everyone.
 - [GitHub action](docs/azione-github.md): run Talos in a workflow, with a spending limit.
-- [Environment variables](docs/variabili-ambiente.md): internal certificates, proxy, OpenTelemetry traces, Claude on Amazon Bedrock and Google Vertex.
+- [Environment variables](docs/variabili-ambiente.md): internal certificates, proxy, OpenTelemetry traces, Claude on Amazon Bedrock and Google Vertex, OpenAI on Azure.
+- `/pr`: the branch's GitHub pull request or GitLab merge request, with checks and review. It needs `gh` or `glab`.
 
 These guides are in Italian.
 

@@ -294,7 +294,8 @@ talos -p "..." --max-cost 1    # se detiene al gasto indicado
 
 - [Reglas de empresa](docs/regole-aziendali.md): un archivo decide para todos los modos de permiso, modelos, servidores MCP, hooks, sandbox y límites de gasto.
 - [Acción de GitHub](docs/azione-github.md): ejecuta Talos en un workflow, con un límite de gasto.
-- [Variables de entorno](docs/variabili-ambiente.md): certificados internos, proxy, trazas OpenTelemetry, Claude en Amazon Bedrock y Google Vertex.
+- [Variables de entorno](docs/variabili-ambiente.md): certificados internos, proxy, trazas OpenTelemetry, Claude en Amazon Bedrock y Google Vertex, OpenAI en Azure.
+- `/pr`: la pull request de GitHub o la merge request de GitLab de la rama, con comprobaciones y revisión. Necesita `gh` o `glab`.
 
 Estas guías están en italiano.
 
