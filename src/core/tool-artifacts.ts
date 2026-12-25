@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { effectiveToolName } from "./effort.js";
 import { estimateTokens } from "./token-estimate.js";
 
-const SELF_BOUNDED_PRODUCERS: ReadonlySet<string> = new Set(["output_page", "read_file"]);
+const SELF_BOUNDED_PRODUCERS: ReadonlySet<string> = new Set(["output_page", "read_file", "web_fetch"]);
 
 export function projectToolResult(
   result: ToolResultPart, producer: string, store: ToolOutputStore | null, minTokens: number,

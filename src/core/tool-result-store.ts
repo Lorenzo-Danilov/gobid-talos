@@ -13,6 +13,7 @@ export interface StoredToolOutput {
   readonly chars: number;
   readonly at: number;
   readonly sha256?: string;
+  readonly pageChars?: number;
 }
 
 interface IndexFile {
@@ -35,7 +36,7 @@ export class ToolOutputStore {
     return new ToolOutputStore(sessionArtifactDir(sessionDir, sessionId, "tool-outputs"), sessionId);
   }
 
-  put(callId: string, name: string, output: string, result?: ToolResultPart): StoredToolOutput | null {
+  put(callId: string, name: string, output: string, result?: ToolResultPart, pageChars?: number): StoredToolOutput | null {
     const key = String(callId || "");
     if (!key || !output) return null;
     try {
@@ -52,6 +53,7 @@ export class ToolOutputStore {
           chars: output.length,
           at: Date.now(),
           sha256: createHash("sha256").update(output).digest("hex"),
+          ...(pageChars ? { pageChars } : {}),
         };
         this.index = {
           version: 1,
