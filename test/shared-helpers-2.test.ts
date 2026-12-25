@@ -11,7 +11,7 @@ import { globalConfigFile } from "../src/core/global-config-file.js";
 import { toolError, toolFailure, toolOk } from "../src/tools/tool-result.js";
 import { trimmedField } from "../src/tools/input-fields.js";
 import { fgRgb, mixRgb } from "../src/tui/rgb.js";
-import { flatPlain, hyperlink, padRight, printableText, spreadRow, terminalWidth } from "../src/tui/terminal-text.js";
+import { hyperlink, padRight, printableText, spreadRow, terminalWidth, oneLine } from "../src/tui/terminal-text.js";
 
 test("numeric helpers keep the rounding and clamping of the removed copies", () => {
   assert.equal(round3(1.23456), 1.235);
@@ -83,7 +83,7 @@ test("terminal helpers keep colors, links and widths", () => {
   assert.equal(terminalWidth(spreadRow("ab", "c", 10)), 10);
   assert.equal(spreadRow("abcdef", "gh", 4), "abcdef gh");
   assert.equal(padRight("界", 4), "界  ");
-  assert.equal(flatPlain(" a\n\tb  "), "a b");
+  assert.equal(oneLine(" a\n\tb  "), "a b");
   assert.equal(printableText("a\u0007b\nc"), "ab\nc");
   assert.equal(printableText(3), "");
 });

@@ -1,65 +1,121 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseRegistryQuery, readRegistryPolicy, registryPolicy, useRegistryReader, type RegistryAnswer, type RegistryReader } from "../src/core/managed-policy.js";
-import { loadPermissionRules, permissionDecision } from "../src/core/permission-rules.js";
-import { managedConnectorDecision } from "../src/core/connector-policy.js";
-import { hiddenProblems } from "../src/core/doctor-problems.js";
-import { runConfigDoctor } from "../src/core/config-doctor.js";
-import { pluginPolicy } from "../src/plugins/plugin-policy.js";
-import type { ToolContext } from "../src/core/types.js";
+import { governedConfig, managedPolicy, managedPolicyPath, permitsBypass, permittedHooks, permittedMcpServers, permittedMode, permittedModel, permittedModes } from "../src/core/managed-policy.js";
+import { loadPermissionRules, permissionDecision, setSessionPermissionRules } from "../src/core/permission-rules.js";
+import { sandboxPolicy, sandboxProcess, saveSandboxPolicy } from "../src/core/sandbox.js";
+import { defaultRegistry, resolveStartupModel } from "../src/providers/registry.js";
+import { HookRuntime } from "../src/hooks/runtime.js";
+import { readHooks, removeHook, saveHook } from "../src/hooks/store.js";
+import { normalizeHook } from "../src/hooks/definition.js";
+import { skillHookBindings } from "../src/skills/skill-hooks.js";
+import { ExtensionHost } from "../src/extensions/loader.js";
+import { ToolRegistry } from "../src/tools/registry.js";
+import { nextPermMode } from "../src/tui/perm-mode.js";
 
-const SEP = String.fromCharCode(92), path = (...parts: string[]) => parts.join(SEP);
-const BASE = path("SOFTWARE", "Policies"), PRODUCT = path(BASE, "GobidGroup", "Talos");
-const key = (keys: string[], values: Record<string, [string, string]> = {}): RegistryAnswer => ({ kind: "key", keys, values: new Map(Object.entries(values).map(([name, [type, data]]) => [name, { type, data }])) });
-const reader = (answers: Record<string, RegistryAnswer>): RegistryReader => name => answers[name] ?? { kind: "refused" };
-const hive = (name: string, product: RegistryAnswer): Record<string, RegistryAnswer> => ({ [path(name, BASE)]: key(["GobidGroup"]), [path(name, BASE, "GobidGroup")]: key(["Talos"]), [path(name, PRODUCT)]: product });
-const NONE = { [path("HKLM", BASE)]: key(["Altro"]), [path("HKCU", BASE)]: key([]) };
-const json = (value: unknown) => key([], { settings: ["REG_SZ", JSON.stringify(value)] });
-const call = (name: string, input: Record<string, unknown> = {}) => ({ type: "tool_call" as const, id: "x", name, input });
+function fixture(t: TestContext, policy?: unknown) {
+  const root = mkdtempSync(join(tmpdir(), "managed-policy-")), config = join(root, "config"), file = join(root, "managed.json");
+  mkdirSync(config); t.after(() => rmSync(root, { recursive: true, force: true }));
+  if (policy !== undefined) writeFileSync(file, typeof policy === "string" ? policy : JSON.stringify(policy));
+  const env: NodeJS.ProcessEnv = { HOME: root, PATH: process.env["PATH"], TALOS_CONFIG_DIR: config, TALOS_MANAGED_PERMISSIONS: file };
+  return { root, config, file, env };
+}
+const hook = (id: string) => normalizeHook({ id, event: "PreToolUse", command: process.execPath, args: ["-e", "process.exit(0)"] });
 
-test("legge l'uscita di reg.exe senza dipendere dalla lingua", () => {
-  const text = ["", path("HKEY_LOCAL_MACHINE", PRODUCT), "    (Predefinito)    REG_SZ    (valore non impostato)", '    Settings    REG_SZ    {"deny":["Bash(rm *)"]}', "    Vuoto    REG_SZ    ", "", path("HKEY_LOCAL_MACHINE", PRODUCT, "Figlia"), ""].join("\r\n");
-  const answer = parseRegistryQuery(text, path("HKLM", PRODUCT));
-  assert.equal(answer.kind, "key"); if (answer.kind !== "key") return;
-  assert.deepEqual(answer.keys, ["Figlia"]); assert.equal(answer.values.get("settings")?.data, '{"deny":["Bash(rm *)"]}'); assert.equal(answer.values.get("vuoto")?.data, "");
+test("the system file wins over the variable a user can change", t => {
+  const { root, env } = fixture(t, { permissionModes: ["bypassPermissions"] }), system = join(root, "system.json");
+  assert.equal(managedPolicyPath(env, system), env["TALOS_MANAGED_PERMISSIONS"]);
+  writeFileSync(system, JSON.stringify({ permissionModes: [] }));
+  assert.equal(managedPolicyPath(env, system), system);
+  assert.equal(managedPolicyPath({}, system), system);
+  assert.deepEqual(managedPolicy(env, system).permissionModes, []);
 });
 
-test("la chiave del computer vince su quella dell'utente; assente, vietata e guasta sono casi diversi", () => {
-  const both = reader({ ...hive("HKLM", json({ deny: ["Bash"] })), ...hive("HKCU", json({ deny: ["Read"] })) });
-  const first = readRegistryPolicy(both); assert.equal(first?.state, "ready"); assert.match(first!.source, /^HKLM/);
-  const user = readRegistryPolicy(reader({ ...NONE, ...hive("HKCU", json({ deny: ["Read"] })) })); assert.match(user!.source, /^HKCU/);
-  assert.equal(readRegistryPolicy(reader(NONE)), undefined);
-  assert.equal(readRegistryPolicy(reader({ [path("HKLM", BASE)]: key([]) })), undefined);
-  assert.equal(readRegistryPolicy(reader({ ...NONE, [path("HKLM", BASE)]: key(["GobidGroup"]), [path("HKLM", BASE, "GobidGroup")]: key(["Talos"]) }))?.state, "unreadable");
-  assert.equal(readRegistryPolicy(() => ({ kind: "failed", reason: "ENOENT" }))?.state, "unknown");
-  for (const product of [key([], { settings: ["REG_SZ", "{rotto"] }), key([], { settings: ["REG_DWORD", "0x1"] }), key([], { altro: ["REG_SZ", "x"] }), key([], { settingsfile: ["REG_SZ", "/percorso/assente.json"] })]) assert.equal(readRegistryPolicy(reader({ ...NONE, ...hive("HKLM", product) }))?.state, "unreadable");
+test("without a policy nothing changes", () => {
+  const env = {}, config = { permMode: "bypassPermissions" as const, fusion: null };
+  assert.equal(governedConfig(env, config), config);
+  assert.equal(permitsBypass(env), true);
+  assert.equal(permittedModel(env, "openai/any"), true);
 });
 
-test("le regole valgono ovunque e, se illeggibili, bloccano invece di sparire", t => {
-  const root = mkdtempSync(join(tmpdir(), "talos-policy-")), env = { HOME: root, TALOS_CONFIG_DIR: join(root, "config"), CARTELLA: root }; let restore = () => {};
-  t.after(() => { restore(); rmSync(root, { recursive: true, force: true }); });
-  const install = (product: RegistryAnswer) => { restore(); restore = useRegistryReader({ platform: "win32", read: reader({ ...NONE, ...hive("HKLM", product) }) }); };
-  const decide = (name: string, input?: Record<string, unknown>) => permissionDecision(loadPermissionRules(env, root), call(name, input), root, env);
-  const connector = { cwd: root, env, tools: { get: () => ({ connector: { server: "s", tool: "t" } }) } } as unknown as ToolContext;
-  install(json({ permissions: { deny: ["mcp__s__t", "Bash(npm publish *)"], ask: ["Write"] }, allowManagedModsOnly: true }));
-  assert.equal(decide("bash", { command: "npm publish x" }), "deny"); assert.equal(decide("write_file", { path: "a" }), "ask"); assert.equal(decide("read_file", { path: "a" }), "none");
-  assert.equal(managedConnectorDecision(connector, call("mcp__s__t")), "deny"); assert.equal(pluginPolicy(env, root).managedOnly, true); assert.equal(hiddenProblems(env).policyProblem, undefined);
-  writeFileSync(join(root, "p.json"), JSON.stringify({ deny: ["Edit"] })); install(key([], { settingsfile: ["REG_EXPAND_SZ", "%cartella%/p.json"] })); assert.equal(decide("edit_file", { path: "a" }), "deny");
-  for (const broken of [key([], { settings: ["REG_SZ", "{rotto"] }), json({ deny: "Bash" })]) {
-    install(broken); assert.equal(decide("read_file", { path: "a" }), "deny"); assert.equal(managedConnectorDecision(connector, call("mcp__s__t")), "deny");
-    const problem = hiddenProblems(env).policyProblem; assert.match(problem ?? "", /blocca ogni azione/);
-    assert.ok(runConfigDoctor({ cwd: root, model: "m", providerConfigured: true, hookErrors: [], hookCount: 0, skills: [], instructionFiles: [], policyProblem: problem }).some(item => item.level === "error" && item.area === "permessi"));
+test("blocked modes fall back to asking and are skipped while cycling", t => {
+  const { env } = fixture(t, { permissionModes: ["acceptEdits"] });
+  assert.equal(permittedMode(env, "bypassPermissions"), "normal");
+  assert.equal(permittedMode(env, "plan"), "plan");
+  assert.equal(permitsBypass(env), false);
+  assert.deepEqual(permittedModes(env), ["normal", "acceptEdits", "plan"]);
+  assert.equal(nextPermMode("plan", permittedModes(env)), "normal");
+  assert.equal(governedConfig(env, { permMode: "auto" as const, fusion: undefined }).permMode, "normal");
+});
+
+test("only allowed models resolve and the startup model falls back to one of them", t => {
+  const { env } = fixture(t, { allowedModels: ["anthropic/claude-*"] });
+  const registry = defaultRegistry({ ...env, ANTHROPIC_API_KEY: "test", OPENAI_API_KEY: "test", TALOS_NO_OAUTH: "1" });
+  assert.equal(registry.resolve("openai/gpt-5"), null);
+  assert.equal(registry.resolve("anthropic/claude-sonnet-4-6")?.modelId, "claude-sonnet-4-6");
+  assert.match(resolveStartupModel(registry, "openai/gpt-5").model, /^anthropic\/claude-/);
+  assert.equal(permittedModel(env, "fusion"), false);
+});
+
+test("MCP servers are recognised by address or command, not only by name", t => {
+  const { env } = fixture(t, { allowedMcpServers: ["notes", { name: "git", command: ["npx", "-y", "git-mcp"] }, { url: "https://mcp.example.com/*" }] });
+  const allowed = permittedMcpServers(env, {
+    notes: { command: "anything" },
+    git: { command: "npx", args: ["-y", "git-mcp"] },
+    docs: { url: "https://mcp.example.com/docs" },
+    other: { url: "https://evil.example.net/mcp.example.com/" },
+    mixed: { url: "https://mcp.example.com/docs", command: "sh" },
+  });
+  assert.deepEqual(Object.keys(allowed), ["notes", "git", "docs"]);
+  assert.deepEqual(permittedMcpServers(env, { git: { command: "npx", args: ["-y", "other"] } }), {});
+});
+
+test("the sandbox can only get stricter and commands cannot leave it", t => {
+  const { env, root } = fixture(t, { sandbox: { enabled: true, network: false, protectCredentials: true, allowedDomains: ["Example.com"], denyReadPaths: ["/srv/secret"] } });
+  saveSandboxPolicy({ TALOS_CONFIG_DIR: env["TALOS_CONFIG_DIR"] }, { enabled: false, network: true, protectCredentials: false, writePaths: [], denyReadPaths: ["/mine"], allowedDomains: ["*.other.org"], allowPrivateNetwork: true });
+  const policy = sandboxPolicy({ ...env, TALOS_SANDBOX: "0", TALOS_SANDBOX_NETWORK: "1" });
+  assert.equal(policy.enabled, true); assert.equal(policy.network, false); assert.equal(policy.protectCredentials, true);
+  assert.deepEqual(policy.allowedDomains, ["example.com"]); assert.equal(policy.allowPrivateNetwork, false);
+  assert.deepEqual(policy.denyReadPaths, ["/mine", "/srv/secret"]);
+  assert.throws(() => sandboxProcess("true", [], { cwd: root, env }, { escape: true }), /regole aziendali/);
+});
+
+test("only company allow rules count when requested, while denials always add up", t => {
+  const { env, root, config } = fixture(t, { allowManagedPermissionRulesOnly: true, permissions: { allow: ["Bash(git status)"], deny: ["Read(./secret)"] } });
+  writeFileSync(join(config, "permissions.json"), JSON.stringify({ allow: ["Bash(npm test)"], deny: ["Bash(rm *)"] }));
+  const session = {}; setSessionPermissionRules(session, { allow: ["Bash(make)"], ask: [], deny: [] });
+  const rules = loadPermissionRules(env, root, true, session);
+  assert.deepEqual(rules.allow, ["Bash(git status)"]);
+  assert.deepEqual(rules.deny, ["Bash(rm *)", "Read(./secret)"]);
+  assert.equal(permissionDecision(rules, { type: "tool_call", id: "1", name: "bash", input: { command: "make" } }, root, env), "none");
+});
+
+test("company hooks run first, cannot be edited and can exclude all the others", async t => {
+  const { env, root, file } = fixture(t, { hooks: { audit: { event: "PreToolUse", command: process.execPath, args: ["-e", "process.exit(0)"] } } });
+  saveHook(env, root, "user", hook("mine"));
+  const runtime = new HookRuntime(new ExtensionHost(new ToolRegistry(), root), env, root, true); t.after(() => runtime.close());
+  await runtime.reload();
+  assert.deepEqual(runtime.inventory().map(entry => [entry.key, entry.active]), [["managed:audit", true], ["user:mine", true]]);
+  assert.equal(runtime.bindings().length, 2);
+  assert.throws(() => saveHook(env, root, "managed", hook("audit"), true), /amministratore/);
+  assert.throws(() => removeHook(env, root, "managed", "audit"), /amministratore/);
+  writeFileSync(file, JSON.stringify({ allowManagedHooksOnly: true, hooks: { audit: { event: "PreToolUse", command: "true" } } }));
+  await runtime.reload();
+  assert.deepEqual(runtime.inventory().map(entry => entry.key), ["managed:audit"]);
+  assert.deepEqual(permittedHooks(env, [1, 2]), []);
+  const skill = { name: "s", description: "", path: join(root, "SKILL.md"), hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "true" }] }] } };
+  assert.deepEqual(skillHookBindings(skill as unknown as Parameters<typeof skillHookBindings>[0], { cwd: root, sessionDir: root, sessionId: "s", env, signal: new AbortController().signal }), []);
+});
+
+test("a broken policy stops with the file and field to fix", t => {
+  const broken = fixture(t, "{");
+  assert.throws(() => managedPolicy(broken.env), new RegExp("non leggibili in .*managed\\.json"));
+  for (const [policy, field] of [[{ allowedModels: "all" }, "allowedModels"], [{ sandbox: { enabled: "yes" } }, "enabled"], [{ allowedMcpServers: [{}] }, "allowedMcpServers"], [{ sandbox: { allowedDomains: ["a b"] } }, "sandbox"]] as const) {
+    const { env } = fixture(t, policy);
+    assert.throws(() => managedPolicy(env), new RegExp("controlla " + field));
   }
-  restore(); restore = useRegistryReader({ platform: "win32", read: () => ({ kind: "failed", reason: "ETIMEDOUT" }) }); assert.equal(decide("read_file", { path: "a" }), "ask");
-});
-
-test("fuori da Windows non legge nulla e su Windows non rilegge a ogni azione", t => {
-  let reads = 0, now = 0; const read: RegistryReader = () => { reads++; return key([]); };
-  let restore = useRegistryReader({ platform: "linux", read }); t.after(() => restore());
-  assert.equal(registryPolicy({}), undefined); assert.equal(reads, 0);
-  restore(); restore = useRegistryReader({ platform: "win32", read, now: () => now });
-  registryPolicy({}); const once = reads; registryPolicy({}); assert.equal(reads, once); now = 60_001; registryPolicy({}); assert.equal(reads, once * 2);
+  const { env, root } = fixture(t, { hooks: { "Bad Name": {} } });
+  assert.throws(() => readHooks(env, root, "managed"), /controlla hooks/);
 });

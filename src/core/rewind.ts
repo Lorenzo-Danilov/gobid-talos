@@ -1,6 +1,7 @@
 import { unmarkPasted } from "./pasted-text.js";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { isInside } from "./path-inside.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mutateConfigObject, readConfigObject } from "./config-storage.js";
 
@@ -57,7 +58,7 @@ export class RewindStore {
     const target = resolve(this.cwd, input); let parent = dirname(target);
     while (!existsSync(parent) && dirname(parent) !== parent) parent = dirname(parent);
     const actual = existsSync(target) ? realpathSync(target) : resolve(realpathSync(parent), relative(parent, target));
-    if (![this.cwd, ...this.roots].filter(existsSync).some(root => { const rel = relative(realpathSync(root), actual); return rel === "" || rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel); })) throw new Error("Rewind: file fuori dalle radici autorizzate");
+    if (![this.cwd, ...this.roots].filter(existsSync).some(root => isInside(realpathSync(root), actual))) throw new Error("Rewind: file fuori dalle radici autorizzate");
     if (target.startsWith(this.directory + sep) || existsSync(target) && lstatSync(target).isSymbolicLink()) throw new Error("Rewind: destinazione non supportata");
     return actual;
   }

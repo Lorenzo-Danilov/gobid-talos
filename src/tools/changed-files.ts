@@ -1,24 +1,14 @@
-import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { internalEnvironment } from "../core/internal-env.js";
+import { gitOutput } from "./git-output.js";
 
 
-const GIT_TIMEOUT_MS = 2_000;
 const MAX_ENTRIES = 5_000;
 const MAX_LISTED = 20;
 
 export interface ChangedFilesSnapshot {
   readonly root: string;
   readonly entries: ReadonlyMap<string, string>;
-}
-
-function gitOutput(cwd: string, args: readonly string[]): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    execFile("git", [...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
-      env: internalEnvironment(process.env, { GIT_OPTIONAL_LOCKS: "0" }) },
-      (error, stdout) => resolve(error ? undefined : stdout));
-  });
 }
 
 export function changedFilesEnabled(env: NodeJS.ProcessEnv): boolean {

@@ -1,4 +1,6 @@
 import { mkdirSync } from "node:fs";
+import { talosConfigDir } from "../core/env-paths.js";
+import { permittedHooks } from "../core/managed-policy.js";
 import { runtimeEnvironmentView } from "../core/runtime-environment.js";
 import { dirname, join } from "node:path";
 import type { ExtensionHost } from "../extensions/loader.js";
@@ -23,7 +25,8 @@ export class HookRuntime {
   }
   inventory(): readonly HookStatus[] { return this.entries.map(entry => ({ ...entry, lastRun: this.runs.get(entry.key) })); }
   private options(entry: HookStatus, signal = this.abort.signal): HookBindingOptions {
-    const root = dirname(hooksPath(this.env, this.cwd, entry.scope)), data = join(root, "hook-data", entry.hook.id);
+    const root = dirname(hooksPath(this.env, this.cwd, entry.scope));
+    const data = entry.scope === "managed" ? join(talosConfigDir(this.env), "managed-hook-data", entry.hook.id) : join(root, "hook-data", entry.hook.id);
     mkdirSync(data, { recursive: true, mode: 0o700 });
     return { source: hooksPath(this.env,this.cwd,entry.scope), root, data, cwd: this.cwd, env: runtimeEnvironmentView(this.env, entry.hook.env), options: {}, signal, context: this.context, evaluate: this.evaluate, onSessionStart: this.onSessionStart,
       onRun: run => this.runs.set(entry.key, run) };
@@ -35,7 +38,7 @@ export class HookRuntime {
     this.abort.abort(); this.abort = new AbortController(); this.errors.clear();
     for (const id of this.registrations) await this.host.setBundle(id, null);
     this.registrations.clear(); const entries: HookStatus[] = [];
-    for (const scope of ["user", "project"] as const) {
+    for (const scope of ["managed", ...permittedHooks(this.env, ["user", "project"] as const)] as const) {
       let hooks: readonly CommandHook[];
       try { hooks = readHooks(this.env, this.cwd, scope); } catch { this.errors.set(scope, "Configurazione hook non leggibile o non valida; il file è stato conservato"); continue; }
       for (const hook of hooks) {

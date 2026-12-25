@@ -4,13 +4,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSy
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { dependencyVersionMatches, resolvePluginDependencies } from "../src/plugins/dependencies.js";
-import { installPlugin, updatePlugin, installedPlugins, pluginsRoot } from "../src/plugins/store.js";
+import { installPlugin, updatePlugin, installedPlugins } from "../src/plugins/store.js";
 import { inspectPlugin } from "../src/plugins/manifest.js";
 import { pluginSecretsPath } from "../src/plugins/secrets.js";
 import { PluginRuntime } from "../src/plugins/runtime.js";
 import { ExtensionHost } from "../src/extensions/loader.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { loadAgentTypes } from "../src/core/agent-types.js";
+import { pluginsRoot } from "../src/plugins/paths.js";
 
 function setup() { const cwd = mkdtempSync(join(tmpdir(), "plugin-depth-")); return { cwd, env: { ...process.env, HOME: cwd, TALOS_CONFIG_DIR: join(cwd, "config"), TALOS_NO_GLOBAL_CONFIG: "0" } }; }
 function write(path: string, value: unknown) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value)); }

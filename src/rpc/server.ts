@@ -203,7 +203,7 @@ export function startRpc(
     set: (mode) => {
       if (hostModes.get() === mode) return;
       hostModes.set(mode);
-      emit(queue.runningId, { type: "perm_mode", mode });
+      emit(queue.runningId, { type: "perm_mode", mode: hostModes.get() });
     },
     bypassLevel: () => hostModes.bypassLevel(),
     ...(hostModes.review ? { review: (action: string, detail: string, signal: AbortSignal, goal: string) => hostModes.review!(action, detail, signal, goal) } : {}),

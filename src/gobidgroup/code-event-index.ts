@@ -6,6 +6,8 @@ import type {
   SymbolKind,
 } from "./code-graph-types.js";
 import type { MemoryEvent, MemoryLink } from "./memory-store.js";
+import { stringOrEmpty } from "../core/values.js";
+import { cleanRelPath } from "../core/path-inside.js";
 
 export type IndexedCodeEvent = Pick<MemoryEvent, "id" | "type" | "domain" | "createdAt" | "payload" | "body">;
 
@@ -78,7 +80,7 @@ export class CodeEventIndex {
   }
 
   isRedundant(event: CodeEvent): boolean {
-    const record = this.files.get(normalizePath(event.file));
+    const record = this.files.get(cleanRelPath(event.file));
     switch (event.type) {
       case "code.symbol.changed": {
         if (!event.symbol) return false;
@@ -109,12 +111,12 @@ export class CodeEventIndex {
       }
     };
     if (event.symbol?.id) take(this.bySymbol.get(event.symbol.id), "same-symbol", 4);
-    for (const covered of event.covers ?? []) take(this.byFile.get(normalizePath(covered)), "covers", 3);
+    for (const covered of event.covers ?? []) take(this.byFile.get(cleanRelPath(covered)), "covers", 3);
     if (event.import && !event.import.external) {
       const stem = importStem(event.file, event.import.module);
       if (stem) take(this.byStem.get(stem), "imports", 3);
     }
-    take(this.byFile.get(normalizePath(event.file)), "same-file", 2);
+    take(this.byFile.get(cleanRelPath(event.file)), "same-file", 2);
     return [...picked.values()]
       .sort((a, b) => b.score - a.score || compareRanked(a.entry, b.entry))
       .slice(0, MAX_RELATED)
@@ -122,7 +124,7 @@ export class CodeEventIndex {
   }
 
   snapshotOf(file: string): CodeFileSnapshot | null {
-    const norm = normalizePath(file);
+    const norm = cleanRelPath(file);
     const record = this.files.get(norm);
     if (!record || (record.symbols.size === 0 && record.imports.size === 0)) return null;
     return {
@@ -133,7 +135,7 @@ export class CodeEventIndex {
   }
 
   digestOf(file: string): string {
-    return this.files.get(normalizePath(file))?.digest ?? "";
+    return this.files.get(cleanRelPath(file))?.digest ?? "";
   }
 
   private reset(): void {
@@ -149,7 +151,7 @@ export class CodeEventIndex {
   private keysOf(rawFile: string): FileKeys {
     const known = this.keys.get(rawFile);
     if (known) return known;
-    const file = normalizePath(rawFile);
+    const file = cleanRelPath(rawFile);
     const created: FileKeys = { file, stem: fileStem(file) };
     this.keys.set(rawFile, created);
     return created;
@@ -252,23 +254,15 @@ function bodyList(body: string, label: string): readonly string[] {
   return match ? match[1]!.split(",").filter(Boolean) : [];
 }
 
-function stringOrEmpty(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function normalizePath(value: string): string {
-  return value.replace(/\\/g, "/").replace(/^\.\//, "");
-}
-
 function fileStem(value: string): string {
-  return normalizePath(value)
+  return cleanRelPath(value)
     .replace(/\/[Ii][Nn][Dd][Ee][Xx]\.[cm]?[jt]sx?$/, "")
     .replace(/\.[cm]?[jt]sx?$/i, "");
 }
 
 function importStem(fromFile: string, module: string): string {
-  const base = normalizePath(fromFile).split("/").slice(0, -1);
-  for (const segment of normalizePath(module).split("/")) {
+  const base = cleanRelPath(fromFile).split("/").slice(0, -1);
+  for (const segment of cleanRelPath(module).split("/")) {
     if (!segment || segment === ".") continue;
     if (segment === "..") base.pop();
     else base.push(segment);

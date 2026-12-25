@@ -4,8 +4,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { Session } from "../src/core/session.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { osc8, fileUrl, fileLink } from "../src/tui/branding.js";
+import { fileUrl, fileLink } from "../src/tui/branding.js";
 import type { Message, Tool } from "../src/core/types.js";
+import { hyperlink } from "../src/tui/terminal-text.js";
 
 function userMsg(text: string): Message {
   return { role: "user", content: [{ type: "text", text }] };
@@ -51,7 +52,7 @@ test("ToolRegistry.remove: --exclude-tools toglie lo strumento", () => {
 });
 
 test("osc8: sequenza hyperlink corretta", () => {
-  assert.equal(osc8("file:///x", "etichetta"), "\x1b]8;;file:///x\x1b\\etichetta\x1b]8;;\x1b\\");
+  assert.equal(hyperlink("file:///x", "etichetta"), "\x1b]8;;file:///x\x1b\\etichetta\x1b]8;;\x1b\\");
 });
 
 test("fileUrl: assoluto unix e windows", () => {

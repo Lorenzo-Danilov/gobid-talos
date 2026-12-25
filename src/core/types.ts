@@ -270,6 +270,7 @@ export interface ModelTurn {
   readonly toolCalls: readonly ToolCallPart[];
   readonly stopReason: "end" | "tool_use" | "max_tokens" | "error";
   readonly paused?: boolean;
+  readonly suspended?: import("./sleep-watch.js").SleepSpan;
   readonly usage?: Usage;
   readonly limits?: PlanLimits;
   readonly webSearchRaw?: { readonly format: "gemini"; readonly grounding: Readonly<Record<string, unknown>> } | { readonly format: "responses"; readonly items: readonly Readonly<Record<string, unknown>>[] };
@@ -299,6 +300,7 @@ export interface CompletionRequest {
   }) => void;
   readonly onActivity?: (label: string) => void;
   readonly onLimitWait?: () => Promise<() => Promise<string>>;
+  readonly onSleep?: (span: import("./sleep-watch.js").SleepSpan) => void;
   readonly onReasoning?: (chunk: string) => void;
   readonly sessionId?: string;
   readonly effort?: string;
@@ -401,7 +403,7 @@ export type AgentEvent =
   | { readonly type: "tool_delta"; readonly id: string; readonly name: string; readonly index: number; readonly delta: string }
   | { readonly type: "tool_call"; readonly call: ToolCallPart; readonly parentId?: string }
   | { readonly type: "tool_output"; readonly callId: string; readonly chunk: string }
-  | { readonly type: "status"; readonly label: string; readonly category?: "context" }
+  | { readonly type: "status"; readonly label: string; readonly category?: "context" | "sleep"; readonly sleptMs?: number }
   | ({ readonly type: "advisor"; readonly model: string } & import("../providers/advisor.js").AdvisorEvent)
   | { readonly type: "usage"; readonly record: SessionUsageRecord; readonly persisted: boolean }
   | {

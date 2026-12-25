@@ -4,6 +4,7 @@ import { importSkills, skillImportSources, skillsAtPath, type SkillImportResult 
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { normalizeImportPath } from "./import-path.js";
 import { tr } from "./i18n.js";
 
@@ -30,10 +31,7 @@ export function skillImportSummary(result: SkillImportResult, scope: SkillScope)
 export async function showSkillImportMenu(opts: SkillImportMenuOptions): Promise<SkillImportResult | null> {
   const common = { ctl: opts.ctl, theme: opts.theme, terminalColumns: opts.terminalColumns, signal: opts.signal,
     commandList: true, wide: true, striped: true, fullHeight: true };
-  const notify = async (lines: readonly string[]) => {
-    await selectOption({ ...common, title: tr("Importazione skill", "Skill import"), messageView: true, initialDetails: true,
-      options: [{ label: "", detail: lines.join("\n"), value: "close" }] });
-  };
+  const notify = (lines: readonly string[]) => showMessage(common, tr("Importazione skill", "Skill import"), lines.join("\n"));
   const sources = skillImportSources(opts.env, opts.cwd);
   const source = await selectOption({ ...common, title: tr("Importa skill", "Import skills"),
     hint: tr("Copia le skill di altri assistenti in Talos; gli originali restano dove sono",

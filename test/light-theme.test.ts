@@ -4,13 +4,14 @@ import { DEFAULT_UI } from "../src/core/config.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { buttonPalette, renderLinkButtons } from "../src/tui/link-button.js";
 import { renderPermissionPanel } from "../src/tui/permission-panel.js";
-import { DEFAULT_PALETTE, luminance, panelPixels } from "../src/tui/pet-landscape.js";
+import { DEFAULT_PALETTE, panelPixels } from "../src/tui/pet-landscape.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { rowEdge } from "../src/tui/row-edge.js";
 import { skySidebarTheme } from "../src/tui/sky-sidebar.js";
 import { skyWelcome } from "../src/tui/sky-welcome.js";
 import { themeLandscapePalette, welcomePalette } from "../src/tui/theme-landscape.js";
 import { BUILTIN_THEMES, GOBIDGROUP_DARK, GOBIDGROUP_LIME, GOBIDGROUP_WHITE, colorRgb } from "../src/tui/theme.js";
+import { luminance } from "../src/tui/rgb.js";
 
 const LIGHT = BUILTIN_THEMES.filter(spec => spec.mode === "light");
 const rgb = (text: string, kind: 38 | 48): Rgb => {

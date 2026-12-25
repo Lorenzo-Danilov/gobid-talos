@@ -1,4 +1,5 @@
 import { entryOutput, entryTaskId } from "./entry-facts.js";
+import { VIM_START, vimKey, vimSubmitted, type VimKey, type VimState } from "./vim-keys.js";
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
 import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
@@ -169,6 +170,7 @@ export interface BottomInputHandlers {
   readonly beforeQuit?: () => Promise<boolean>;
   readonly onHotkey?: (name: string) => string | null;
   readonly onShowPlan?: (task?: string) => void;
+  readonly onFind?: () => void;
   readonly onCycleMode?: () => void;
   readonly onCycleEffort?: (busy: boolean) => void;
   readonly onDictate?: () => void;
@@ -304,6 +306,7 @@ export class BottomInput extends ConversationHost {
   private composerSession = "main";
   private readonly sessionDrafts = new Map<string, { buffer: string; cursor: number; history: string[]; histIdx: number; draft: string }>();
   private histIdx = -1;
+  private vim: VimState | undefined;
   private draft = "";
   private clearedDraft: { buffer: string; cursor: number } | null = null;
   private active = false;
@@ -1333,6 +1336,32 @@ export class BottomInput extends ConversationHost {
     if (shown) this.closeScreen();
     return shown;
   }
+  get vimMode(): VimState["mode"] | undefined { return this.vim?.mode; }
+  setVimKeys(enabled: boolean): void { this.vim = enabled ? this.vim ?? VIM_START : undefined; this.render(); }
+  private vimInput(key: VimKey): boolean {
+    if (!this.vim || this.modal || this.queueEditor || this.overlay || this.screenVisible || this.questions.focused) return false;
+    const result = vimKey(this.vim, this.buffer, this.cursor, key);
+    if (!result) return false;
+    this.vim = result.state;
+    if (result.history) { if (result.history === "up") this.onUp(); else this.onDown(); return true; }
+    this.edit(() => { this.buffer = result.text; this.cursor = result.cursor; });
+    return !result.passThrough;
+  }
+  searchableLines(): readonly ScrollbackLine[] {
+    return this.inConversation(this.viewedConversation, () => this.log.map((text, index) => ({ id: this.logIds[index]!, text })));
+  }
+  showLineInChat(id: number): boolean {
+    if (this.nativeScroll) return false;
+    const shown = this.inConversation(this.viewedConversation, () => {
+      const index = this.logIds.indexOf(id);
+      if (index < 0) return false;
+      this.revealChapter(index);
+      this.anchorTo({ id, text: this.log[index]! });
+      return true;
+    });
+    if (shown) this.render();
+    return shown;
+  }
   private revealChapter(index: number): void {
     const chapter = this.chapters.find(item => item.serial === this.chapterOf(index));
     if (!chapter || this.chapterOpen(chapter)) return;
@@ -2313,7 +2342,7 @@ export class BottomInput extends ConversationHost {
       const row = frameRows[index] ?? "";
       out += `\x1b[${index + 1};1H\x1b[2K` + row + LINE_END + (this.h.surfaceStyle ? rowEdge(row, W) : "");
     }
-    out += `\x1b[${cursorRow};${cursorCol}H` + (hideCursor ? "\x1b[?25l" : "\x1b[2 q\x1b[?25h");
+    out += `\x1b[${cursorRow};${cursorCol}H` + (hideCursor ? "\x1b[?25l" : `\x1b[${this.vimMode === "insert" ? 6 : 2} q\x1b[?25h`);
     out += "\x1b[?7h" + SYNC_OFF;
     stdout.write(out+this.nativeGraphics.draw(this.frameImages,W,H));
     this.paintedRows = frameRows;
@@ -2572,7 +2601,7 @@ export class BottomInput extends ConversationHost {
     const warning = action === "stop" ? tr("fermare il lavoro e mettere in pausa la coda", "stop work and pause the queue") : action === "clear" ? tr("svuotare la bozza", "clear the draft") : tr("uscire", "exit");
     const hint = action
       ? tr("  Ctrl+C ancora entro 2s per {warning}. Altro tasto annulla.", "  Ctrl+C again within 2s to {warning}. Any other key cancels.", { warning })
-      : this.capturingImage ? tr("  Lettura immagine dagli appunti...", "  Reading clipboard image...") : this.slashChoices().length ? "" : this.h.hint(this.buffer);
+      : this.capturingImage ? tr("  Lettura immagine dagli appunti...", "  Reading clipboard image...") : this.slashChoices().length ? "" : this.vimMode === "normal" ? `  ${tr("NORMALE", "NORMAL")} ${this.vim!.pending}` : this.h.hint(this.buffer);
     if (hint) {
       const hints = action ? wrapText(hint, Math.max(8, cols - 1)) : [hint];
       for (const row of hints) lines.push(fitLine(this.h.statusStyle ? this.h.statusStyle(row) : row, cols - 1));
@@ -2742,6 +2771,7 @@ export class BottomInput extends ConversationHost {
         else if (this.questions.focused && !this.modal) this.questions.hide();
         else if (this.modal) this.resolveModal(null);
         else if (this.queueEditor) this.finishQueueEdit(false);
+        else if (this.vimInput({ name: "escape" })) {}
         else if (this.vassalOpen) { this.vassalOpen = false; this.render(); }
         else if (this.scrollOffset > 0) this.jumpToBottom();
         else if (this.workerVisible) { this.stopRun(); }
@@ -2930,6 +2960,7 @@ export class BottomInput extends ConversationHost {
     if (k.meta && !k.ctrl && k.name === "d" && !this.modal && !this.overlay && !this.queueEditor && this.h.onDictate) { this.h.onDictate(); return; }
     if (k.meta && !k.ctrl && k.name === "e" && !this.modal && !this.overlay && !this.queueEditor) { this.h.onCycleEffort?.(this.running); return; }
     if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
+    if (k.ctrl && k.name === "f" && !this.modal && this.h.onFind) { this.h.onFind(); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
       if (k.name === "end") this.jumpToBottom(); else { this.scrollOffset = Number.MAX_SAFE_INTEGER; this.render(); }
@@ -2945,6 +2976,7 @@ export class BottomInput extends ConversationHost {
     }
     if (k.shift && k.name === "up") return this.scrollBy(1);
     if (k.shift && k.name === "down") return this.scrollBy(-1);
+    if (!k.ctrl && !k.meta && (k.name === "backspace" || s && !isControlChar(s)) && this.vimInput({ name: k.name, text: s })) return;
     const slash = this.slashChoices();
     if (slash.length && !k.ctrl && !k.meta && !k.shift) {
       if (k.name === "up" || k.name === "down") {
@@ -3585,6 +3617,7 @@ export class BottomInput extends ConversationHost {
       return;
     }
     if (this.queueEditor) { this.finishQueueEdit(true, immediate); return; }
+    if (this.vim) this.vim = vimSubmitted(this.vim);
     const line = this.buffer;
     this.buffer = "";
     this.cursor = 0;

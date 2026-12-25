@@ -4,8 +4,9 @@ import { settingSegments } from "./setting-segments.js";
 import { fitLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { panelTitle, plainAction } from "./panel-titles.js";
-import { themePanel, bgRgb, clipSpans, detailCard, fitKeyHints, paintSpans, scrollMark, spanWidth, spread, toneColor,
+import { themePanel, clipSpans, detailCard, fitKeyHints, paintSpans, scrollMark, spanWidth, spread, toneColor,
   type PanelPalette, type Span } from "./panel-kit.js";
+import { bgRgb } from "./rgb.js";
 
 export interface CommandHit {
   readonly row: number;

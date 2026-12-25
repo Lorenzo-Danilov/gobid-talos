@@ -1,10 +1,10 @@
-import { existsSync, lstatSync, readdirSync, utimesSync } from "node:fs";
+import { existsSync, lstatSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { LEGACY_SIDECARS, legacyArtifactDir, plainScope, removeIfEmpty, sessionArtifactDir, type SessionArtifactKind } from "./session-layout.js";
 import { migrateLegacyFile, parseJsonLines, sessionLogFile, type SessionRecord, type SessionRecordType } from "./session-log.js";
 import { withLockSync } from "../gobidgroup/file-lock.js";
 import { indexFrame } from "../gobidgroup/context-frame-log.js";
-import { isRealDir } from "./fs-checks.js";
+import { countFilesDeep, isRealDir } from "./fs-checks.js";
 
 
 export interface SessionMigrationReport {
@@ -54,20 +54,6 @@ function isRealFile(path: string): boolean {
   try { const stat = lstatSync(path); return stat.isFile() && !stat.isSymbolicLink(); } catch { return false; }
 }
 
-function fileCount(dir: string): { files: number } {
-  let files = 0;
-  const walk = (path: string): void => {
-    for (const name of readdirSync(path)) {
-      const child = join(path, name);
-      const stat = lstatSync(child);
-      if (stat.isDirectory() && !stat.isSymbolicLink()) walk(child);
-      else files++;
-    }
-  };
-  try { walk(dir); } catch { }
-  return { files };
-}
-
 export function hasLegacySessionData(sessionDir: string, id: string): boolean {
   if (!plainScope(id)) return false;
   return fileSources(sessionDir, id).some((source) => isRealFile(source.path))
@@ -106,7 +92,7 @@ export function migrateLegacySession(sessionDir: string, id: string, options: { 
     for (const kind of ["tool-outputs", "attachments"] as SessionArtifactKind[]) {
       const legacy = legacyArtifactDir(sessionDir, scope, kind);
       if (!isRealDir(legacy)) continue;
-      const counted = fileCount(legacy).files;
+      const counted = countFilesDeep(legacy);
       if (!options.dryRun) {
         const target = sessionArtifactDir(sessionDir, scope, kind);
         if (target === legacy || existsSync(legacy)) continue;

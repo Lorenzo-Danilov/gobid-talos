@@ -1,101 +1,209 @@
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { existsSync, statSync } from "node:fs";
 import { readConfigObject } from "./config-storage.js";
-import type { PermissionRules } from "./permission-rules.js";
+import type { PiConfig, TalosPermMode } from "./config.js";
+import { permissionGlob } from "./permission-glob.js";
+import { PERMISSION_MODES } from "./permission-policy.js";
+import { normalizeSandboxNetworkRules, type SandboxNetworkRules } from "./sandbox-network-policy.js";
+import { isRecord } from "./values.js";
 
-export type RegistryAnswer =
-  | { readonly kind: "key"; readonly keys: readonly string[]; readonly values: ReadonlyMap<string, { readonly type: string; readonly data: string }> }
-  | { readonly kind: "refused" }
-  | { readonly kind: "failed"; readonly reason: string };
-export type RegistryReader = (key: string) => RegistryAnswer;
-export type RegistryPolicy =
-  | { readonly state: "ready"; readonly source: string; readonly settings: Readonly<Record<string, unknown>> }
-  | { readonly state: "unreadable"; readonly source: string; readonly reason: string }
-  | { readonly state: "unknown"; readonly source: string; readonly reason: string };
+type Fields = Readonly<Record<string, unknown>>;
 
-const HIVES = ["HKLM", "HKCU"] as const;
-const BASE = "SOFTWARE\\Policies", VENDOR = "GobidGroup", PRODUCT = "Talos";
-const CACHE_MS = 60_000, READ_TIMEOUT_MS = 5_000;
-const VALUE_LINE = /^ {4}(.+?) {4}(REG_[A-Z_]+)(?: {4}(.*))?$/;
-
-export function parseRegistryQuery(output: string, key: string): RegistryAnswer {
-  const keys: string[] = [], values = new Map<string, { type: string; data: string }>();
-  for (const line of output.split(/\r?\n/)) {
-    const value = VALUE_LINE.exec(line);
-    if (value) { values.set(value[1]!.toLowerCase(), { type: value[2]!, data: value[3] ?? "" }); continue; }
-    const name = /^HKEY_[A-Z_]+\\(.+)$/i.exec(line.trim())?.[1];
-    if (name && name.toLowerCase() !== key.slice(key.indexOf("\\") + 1).toLowerCase()) keys.push(name.slice(name.lastIndexOf("\\") + 1));
-  }
-  return { kind: "key", keys, values };
+export interface ManagedSandbox {
+  readonly enabled?: boolean;
+  readonly network?: boolean;
+  readonly protectCredentials?: boolean;
+  readonly networkRules?: SandboxNetworkRules;
+  readonly denyReadPaths: readonly string[];
 }
 
-function regExe(key: string): RegistryAnswer {
-  try {
-    return parseRegistryQuery(execFileSync(join(process.env["SystemRoot"] || "C:\\Windows", "System32", "reg.exe"), ["query", key], { encoding: "utf8", windowsHide: true, timeout: READ_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] }), key);
-  } catch (error) {
-    return (error as { status?: number | null }).status === 1 ? { kind: "refused" } : { kind: "failed", reason: (error as NodeJS.ErrnoException).code ?? "reg.exe" };
-  }
+export class ManagedPolicyError extends Error {
+  override readonly name = "ManagedPolicyError";
 }
 
-const lists = (answer: RegistryAnswer, name: string): boolean => answer.kind === "key" && answer.keys.some(key => key.toLowerCase() === name.toLowerCase());
-
-function settingsOf(answer: Extract<RegistryAnswer, { kind: "key" }>, source: string, env: NodeJS.ProcessEnv): RegistryPolicy | undefined {
-  const inline = answer.values.get("settings"), file = answer.values.get("settingsfile"), chosen = inline ?? file;
-  if (!chosen) return answer.values.size ? { state: "unreadable", source, reason: "mancano i valori Settings o SettingsFile" } : undefined;
-  if (!["REG_SZ", "REG_EXPAND_SZ"].includes(chosen.type)) return { state: "unreadable", source, reason: "tipo di valore non ammesso: " + chosen.type };
-  try {
-    const expanded = chosen.type === "REG_EXPAND_SZ" ? chosen.data.replace(/%([^%]+)%/g, (match, name: string) => Object.entries(env).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1] ?? match) : chosen.data;
-    const settings: unknown = inline ? JSON.parse(chosen.data) : readConfigObject(expanded.trim());
-    if (!settings || typeof settings !== "object" || Array.isArray(settings) || !inline && !Object.keys(settings).length) throw new Error("serve un oggetto JSON non vuoto");
-    return { state: "ready", source, settings: settings as Record<string, unknown> };
-  } catch (error) { return { state: "unreadable", source, reason: error instanceof SyntaxError ? "JSON non valido" : (error as Error).message }; }
+export interface ManagedNetwork {
+  readonly caFile?: string;
+  readonly systemCa?: boolean;
+  readonly clientCert?: string;
+  readonly clientKey?: string;
+  readonly clientCertHosts?: readonly string[];
 }
 
-export function readRegistryPolicy(read: RegistryReader, env: NodeJS.ProcessEnv = {}): RegistryPolicy | undefined {
-  for (const hive of HIVES) {
-    const source = [hive, BASE, VENDOR, PRODUCT].join("\\"), root = read(hive + "\\" + BASE);
-    if (root.kind === "failed" || root.kind === "refused" && hive === "HKLM") return { state: "unknown", source, reason: root.kind === "failed" ? root.reason : "chiave dei criteri non leggibile" };
-    if (!lists(root, VENDOR)) continue;
-    const vendor = read([hive, BASE, VENDOR].join("\\"));
-    if (vendor.kind !== "key") return { state: "unreadable", source, reason: "accesso negato" };
-    if (!lists(vendor, PRODUCT)) continue;
-    const product = read(source);
-    if (product.kind !== "key") return { state: "unreadable", source, reason: "accesso negato" };
-    const policy = settingsOf(product, source, env);
-    if (policy) return policy;
-  }
-  return undefined;
+export interface ManagedMcpRule {
+  readonly name?: string;
+  readonly url?: string;
+  readonly command?: readonly string[];
 }
 
-interface ReaderSetup { readonly platform: NodeJS.Platform; readonly read: RegistryReader; readonly now: () => number }
-const SYSTEM: ReaderSetup = { platform: process.platform, read: regExe, now: Date.now };
-let setup = SYSTEM, cached: { readonly at: number; readonly policy: RegistryPolicy | undefined } | undefined;
-
-export function useRegistryReader(next: Partial<ReaderSetup>): () => void {
-  setup = { ...SYSTEM, ...next }; cached = undefined;
-  return () => { setup = SYSTEM; cached = undefined; };
+export interface ManagedPolicy {
+  readonly source?: string;
+  readonly permissionModes?: readonly string[];
+  readonly allowedModels?: readonly string[];
+  readonly allowedMcpServers?: readonly ManagedMcpRule[];
+  readonly sandbox?: ManagedSandbox;
+  readonly network?: ManagedNetwork;
+  readonly telemetryEndpoint?: string;
+  readonly limits?: { readonly turns?: number; readonly tokens?: number; readonly costUsd?: number };
+  readonly hooks: Fields;
+  readonly managedRulesOnly: boolean;
+  readonly managedHooksOnly: boolean;
 }
 
-export function registryPolicy(env: NodeJS.ProcessEnv): RegistryPolicy | undefined {
-  if (setup.platform !== "win32") return undefined;
-  if (!cached || setup.now() - cached.at >= CACHE_MS) cached = { at: setup.now(), policy: readRegistryPolicy(setup.read, env) };
-  return cached.policy;
+interface McpTarget { readonly url?: string; readonly command?: string; readonly args?: readonly string[] }
+interface SandboxLimits {
+  readonly enabled: boolean;
+  readonly network: boolean;
+  readonly protectCredentials: boolean;
+  readonly allowedDomains?: readonly string[] | null;
+  readonly denyReadPaths: readonly string[];
 }
 
-type Normalize = (value: unknown) => PermissionRules;
+const SYSTEM_FILES: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: "/Library/Application Support/Talos/managed.json",
+  win32: "C:\\ProgramData\\Talos\\managed.json",
+};
+export const MANAGED_SYSTEM_FILE = SYSTEM_FILES[process.platform] ?? "/etc/talos/managed.json";
+const NO_POLICY: ManagedPolicy = { hooks: {}, managedRulesOnly: false, managedHooksOnly: false };
+const ALWAYS_PERMITTED: readonly string[] = ["normal", "plan"];
+const cache = new Map<string, { readonly key: string; readonly policy: ManagedPolicy }>();
 
-export function registryRules(env: NodeJS.ProcessEnv, normalize: Normalize): PermissionRules | undefined {
-  const policy = registryPolicy(env);
-  if (!policy) return undefined;
-  if (policy.state === "ready") { try { return normalize(policy.settings["permissions"] ?? policy.settings); } catch { return { allow: [], ask: [], deny: ["*"] }; } }
-  return policy.state === "unreadable" ? { allow: [], ask: [], deny: ["*"] } : { allow: [], ask: ["*"], deny: [] };
+const invalid = (source: string, field: string): Error => new ManagedPolicyError(`Regole aziendali non valide in ${source}: controlla ${field}`);
+
+export function managedPolicyPath(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): string | undefined {
+  return existsSync(systemFile) ? systemFile : env["TALOS_MANAGED_PERMISSIONS"] || undefined;
 }
 
-export function registryPolicyProblem(env: NodeJS.ProcessEnv, normalize: Normalize): string | undefined {
-  const policy = registryPolicy(env);
-  if (!policy) return undefined;
-  if (policy.state === "unknown") return `criteri di gruppo non controllabili (${policy.reason}): Talos chiede conferma per ogni azione`;
-  let reason = policy.state === "unreadable" ? policy.reason : "";
-  if (policy.state === "ready") { try { normalize(policy.settings["permissions"] ?? policy.settings); } catch (error) { reason = (error as Error).message; } }
-  return reason ? `criteri di gruppo in ${policy.source} non utilizzabili (${reason}): Talos blocca ogni azione finche' l'amministratore non li corregge` : undefined;
+function readFields(source: string): Fields {
+  try { return readConfigObject(source); }
+  catch { throw new ManagedPolicyError(`Regole aziendali non leggibili in ${source}: chiedi all'amministratore di controllare il file`); }
+}
+
+function parsePolicy(source: string): ManagedPolicy {
+  const raw = readFields(source);
+  const texts = (from: Fields, field: string): readonly string[] | undefined => {
+    const value = from[field];
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value) || value.length > 256 || value.some(item => typeof item !== "string" || !item.trim())) throw invalid(source, field);
+    return value as string[];
+  };
+  const flag = (from: Fields, field: string): boolean | undefined => {
+    const value = from[field];
+    if (value !== undefined && typeof value !== "boolean") throw invalid(source, field);
+    return value;
+  };
+  const group = (field: string): Fields | undefined => {
+    const value = raw[field];
+    if (value !== undefined && !isRecord(value)) throw invalid(source, field);
+    return value;
+  };
+  const mcpRules = (): readonly ManagedMcpRule[] | undefined => {
+    const value = raw["allowedMcpServers"];
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value) || value.length > 256) throw invalid(source, "allowedMcpServers");
+    return value.map((item: unknown) => {
+      const rule = typeof item === "string" ? { name: item } : item;
+      if (!isRecord(rule) || !["name", "url", "command"].some(key => rule[key] !== undefined)
+        || ["name", "url"].some(key => rule[key] !== undefined && (typeof rule[key] !== "string" || !rule[key]))) throw invalid(source, "allowedMcpServers");
+      return { ...rule, command: texts(rule, "command") } as ManagedMcpRule;
+    });
+  };
+  const sandboxRules = (from: Fields): ManagedSandbox => {
+    const allowedDomains = texts(from, "allowedDomains");
+    let networkRules: SandboxNetworkRules | undefined;
+    try {
+      networkRules = allowedDomains && normalizeSandboxNetworkRules({ allowedDomains, allowedPorts: from["allowedPorts"] as number[] | undefined,
+        allowPrivateNetwork: flag(from, "allowPrivateNetwork") });
+    } catch { throw invalid(source, "sandbox"); }
+    return { enabled: flag(from, "enabled"), network: flag(from, "network"), protectCredentials: flag(from, "protectCredentials"),
+      ...(networkRules ? { networkRules } : {}), denyReadPaths: texts(from, "denyReadPaths") ?? [] };
+  };
+  const text = (from: Fields, field: string): string | undefined => {
+    const value = from[field];
+    if (value !== undefined && (typeof value !== "string" || !value.trim())) throw invalid(source, field);
+    return value;
+  };
+  const networkRules = (from: Fields): ManagedNetwork => {
+    return { caFile: text(from, "caFile"), systemCa: flag(from, "systemCa"), clientCert: text(from, "clientCert"), clientKey: text(from, "clientKey"), clientCertHosts: texts(from, "clientCertHosts") };
+  };
+  const amounts = (from: Fields): ManagedPolicy["limits"] => Object.fromEntries(["turns", "tokens", "costUsd"].flatMap(field => {
+    const value = from[field];
+    if (value === undefined) return [];
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw invalid(source, `limits.${field}`);
+    return [[field, value]];
+  }));
+  const limits = group("limits"), network = group("network"), sandbox = group("sandbox"), allowedMcpServers = mcpRules();
+  return {
+    source,
+    permissionModes: texts(raw, "permissionModes"),
+    allowedModels: texts(raw, "allowedModels"),
+    ...(allowedMcpServers ? { allowedMcpServers } : {}),
+    ...(sandbox ? { sandbox: sandboxRules(sandbox) } : {}),
+    ...(network ? { network: networkRules(network) } : {}),
+    telemetryEndpoint: text(raw, "telemetryEndpoint"),
+    ...(limits ? { limits: amounts(limits) } : {}),
+    hooks: group("hooks") ?? {},
+    managedRulesOnly: flag(raw, "allowManagedPermissionRulesOnly") === true,
+    managedHooksOnly: flag(raw, "allowManagedHooksOnly") === true,
+  };
+}
+
+export function managedPolicy(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): ManagedPolicy {
+  const source = managedPolicyPath(env, systemFile);
+  if (!source || !existsSync(source)) return NO_POLICY;
+  const stat = statSync(source), key = `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}:${stat.ino}`, hit = cache.get(source);
+  if (hit?.key === key) return hit.policy;
+  const policy = parsePolicy(source);
+  cache.set(source, { key, policy });
+  return policy;
+}
+
+export function permittedMode(env: NodeJS.ProcessEnv, mode: TalosPermMode, policy = managedPolicy(env)): TalosPermMode {
+  return !policy.permissionModes || ALWAYS_PERMITTED.includes(mode) || policy.permissionModes.includes(mode) ? mode : "normal";
+}
+
+export function permittedModes(env: NodeJS.ProcessEnv): readonly TalosPermMode[] {
+  const policy = managedPolicy(env);
+  return PERMISSION_MODES.filter(mode => permittedMode(env, mode, policy) === mode);
+}
+
+export function permitsBypass(env: NodeJS.ProcessEnv): boolean {
+  return permittedMode(env, "bypassPermissions") === "bypassPermissions";
+}
+
+export function permittedModel(env: NodeJS.ProcessEnv, model: string, policy = managedPolicy(env)): boolean {
+  return !policy.allowedModels || policy.allowedModels.some(pattern => permissionGlob(pattern, model));
+}
+
+export function governedConfig<T extends Pick<PiConfig, "permMode" | "fusion">>(env: NodeJS.ProcessEnv, config: T): T {
+  const policy = managedPolicy(env), permMode = permittedMode(env, config.permMode, policy);
+  const dropsFusion = Boolean(config.fusion) && !permittedModel(env, "fusion", policy);
+  if (permMode === config.permMode && !dropsFusion) return config;
+  return { ...config, permMode, ...(dropsFusion ? { fusion: undefined } : {}) };
+}
+
+function matchesMcpRule(rule: ManagedMcpRule, name: string, target: McpTarget): boolean {
+  return (rule.name === undefined || rule.name === name)
+    && (rule.url === undefined || target.command === undefined && typeof target.url === "string" && permissionGlob(rule.url, target.url))
+    && (rule.command === undefined || target.url === undefined && JSON.stringify(rule.command) === JSON.stringify([target.command, ...target.args ?? []]));
+}
+
+export function permittedMcpServers<T extends McpTarget>(env: NodeJS.ProcessEnv, servers: Readonly<Record<string, T>>, policy = managedPolicy(env)): Readonly<Record<string, T>> {
+  const rules = policy.allowedMcpServers;
+  return rules ? Object.fromEntries(Object.entries(servers).filter(([name, target]) => rules.some(rule => matchesMcpRule(rule, name, target)))) : servers;
+}
+
+export function withManagedSandbox<T extends SandboxLimits>(env: NodeJS.ProcessEnv, policy: T, managed = managedPolicy(env).sandbox): T {
+  if (!managed) return policy;
+  return { ...policy, ...managed.networkRules,
+    enabled: managed.enabled === true || policy.enabled,
+    network: managed.network !== false && policy.network,
+    protectCredentials: managed.protectCredentials === true || policy.protectCredentials,
+    denyReadPaths: [...new Set([...policy.denyReadPaths, ...managed.denyReadPaths])] };
+}
+
+export function assertSandboxExit(env: NodeJS.ProcessEnv): void {
+  if (managedPolicy(env).sandbox?.enabled === true) throw new Error("La sandbox è imposta dalle regole aziendali: questo comando non può uscirne");
+}
+
+export function permittedHooks<T>(env: NodeJS.ProcessEnv, hooks: readonly T[]): readonly T[] {
+  return managedPolicy(env).managedHooksOnly ? [] : hooks;
 }

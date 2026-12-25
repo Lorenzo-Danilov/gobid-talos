@@ -1,4 +1,5 @@
 import {closeSync,fsyncSync,lstatSync,openSync,readSync,renameSync,unlinkSync,writeFileSync,fstatSync,constants} from 'node:fs';
+import {nativeContentDigest} from './native-content-digest.js';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {prepareSessionFile,type Session} from './session.js';
@@ -6,14 +7,13 @@ import {ensureSessionDataDir,sessionDataDir} from './session-log.js';
 import {storageHealth} from './storage-health.js';
 import type {PiConfig} from './config.js';
 import type {ToolContext,Message,ModelRequestSnapshot} from './types.js';
+import {isLooseRecord} from './values.js';
 type Context=NonNullable<ToolContext['modelContext']>;
 type Key=Pick<PiConfig,'model'|'system'>;
 export interface SessionModelFrame {runtime:Key;owner:Key;context:Context}
 export const MODEL_FRAME_MAX_BYTES=64*1024*1024;
 const name='model-request.json';
-const record=(value:unknown):value is Record<string,any>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const text=(value:unknown):value is string=>typeof value==='string';
-const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const fail=(code:string)=>Object.assign(Error('Checkpoint del modello non valido'),{code});
 const target=(session:Session)=>({directory:session.directory,sessionId:session.id,kind:'model-context' as const});
 function snapshotPath(session:Session,create:boolean):string{
@@ -23,49 +23,49 @@ function snapshotPath(session:Session,create:boolean):string{
  return join(dir,name);
 }
 function part(value:unknown):boolean{
- if(!record(value))return false;
+ if(!isLooseRecord(value))return false;
  switch(value.type){
   case 'text':return text(value.text);
-  case 'tool_call':return text(value.id)&&text(value.name)&&record(value.input);
+  case 'tool_call':return text(value.id)&&text(value.name)&&isLooseRecord(value.input);
   case 'tool_result':return text(value.callId)&&text(value.output)&&typeof value.isError==='boolean'
-   &&(value.media===undefined||Array.isArray(value.media)&&value.media.every(row=>record(row)&&row.type==='image'&&part(row)));
+   &&(value.media===undefined||Array.isArray(value.media)&&value.media.every(row=>isLooseRecord(row)&&row.type==='image'&&part(row)));
   case 'image':return text(value.data)&&text(value.mime);
   case 'attachment':return ['audio','document'].includes(value.kind)&&text(value.data)&&text(value.mime);
   default:return false;
  }
 }
 function isMessage(value:unknown):value is Message{
- return record(value)&&['user','assistant','system','tool'].includes(value.role)&&Array.isArray(value.content)&&value.content.every(part)
+ return isLooseRecord(value)&&['user','assistant','system','tool'].includes(value.role)&&Array.isArray(value.content)&&value.content.every(part)
   &&(value.modelContent===undefined||Array.isArray(value.modelContent)&&value.modelContent.every(part));
 }
 function isRequestSnapshot(value:unknown):value is ModelRequestSnapshot{
- if(!record(value)||Object.keys(value).some(key=>!['model','system','turnContext','messages','tools','maxTokens','contextWindow','effort','serviceTier','sessionId','cacheBlocks'].includes(key))
+ if(!isLooseRecord(value)||Object.keys(value).some(key=>!['model','system','turnContext','messages','tools','maxTokens','contextWindow','effort','serviceTier','sessionId','cacheBlocks'].includes(key))
   ||!text(value.model)||!text(value.system)||!Number.isInteger(value.maxTokens)||value.maxTokens<0
   ||!Array.isArray(value.messages)||value.messages.length>50000||!value.messages.every(isMessage)
-  ||!Array.isArray(value.tools)||value.tools.length>4096||!value.tools.every(tool=>record(tool)&&text(tool.name)&&text(tool.description)&&record(tool.inputSchema??tool.schema)))return false;
+  ||!Array.isArray(value.tools)||value.tools.length>4096||!value.tools.every(tool=>isLooseRecord(tool)&&text(tool.name)&&text(tool.description)&&isLooseRecord(tool.inputSchema??tool.schema)))return false;
  if(value.turnContext!==undefined&&!text(value.turnContext)||value.effort!==undefined&&!text(value.effort)
   ||value.contextWindow!==undefined&&(!Number.isInteger(value.contextWindow)||value.contextWindow<0)
   ||value.serviceTier!==undefined&&value.serviceTier!=='priority'||value.sessionId!==undefined&&!text(value.sessionId))return false;
  if(value.cacheBlocks!==undefined){
   const blocks=value.cacheBlocks;
-  if(!record(blocks)||!Array.isArray(blocks.system)||!Array.isArray(blocks.prompt)||blocks.system.length+blocks.prompt.length>512
-   ||![...blocks.system,...blocks.prompt].every(block=>record(block)&&text(block.text)&&(block.cache===undefined||typeof block.cache==='boolean')))return false;
+  if(!isLooseRecord(blocks)||!Array.isArray(blocks.system)||!Array.isArray(blocks.prompt)||blocks.system.length+blocks.prompt.length>512
+   ||![...blocks.system,...blocks.prompt].every(block=>isLooseRecord(block)&&text(block.text)&&(block.cache===undefined||typeof block.cache==='boolean')))return false;
  }
  return true;
 }
 function sources(value:unknown):boolean{
- return value===undefined||record(value)&&Array.isArray(value.memoryFiles)&&Array.isArray(value.agents)
-  &&value.memoryFiles.every(row=>record(row)&&text(row.path)&&text(row.text)&&text(row.type))
-  &&value.agents.every(row=>record(row)&&text(row.agentType)&&text(row.source)&&text(row.text));
+ return value===undefined||isLooseRecord(value)&&Array.isArray(value.memoryFiles)&&Array.isArray(value.agents)
+  &&value.memoryFiles.every(row=>isLooseRecord(row)&&text(row.path)&&text(row.text)&&text(row.type))
+  &&value.agents.every(row=>isLooseRecord(row)&&text(row.agentType)&&text(row.source)&&text(row.text));
 }
-function isKey(value:unknown):value is Key{return record(value)&&text(value.model)&&text(value.system);}
+function isKey(value:unknown):value is Key{return isLooseRecord(value)&&text(value.model)&&text(value.system);}
 
 export function persistSessionModelFrame(session:Session,frame:SessionModelFrame):boolean{
  const compiled=frame.context.compiled;
  if(!compiled||compiled.request.sessionId!==session.id)return false;
  try{
   const payload={version:1,sessionId:session.id,runtime:frame.runtime,owner:frame.owner,model:frame.context.model,
-   request:compiled.request,history:{count:compiled.history.length,digest:digest(compiled.history)},...(frame.context.sources?{sources:frame.context.sources}:{})};
+   request:compiled.request,history:{count:compiled.history.length,digest:nativeContentDigest(compiled.history)},...(frame.context.sources?{sources:frame.context.sources}:{})};
   const serialized=JSON.stringify(payload),checksum=createHash('sha256').update(serialized).digest('hex');
   const data='{"checksum":'+JSON.stringify(checksum)+',"payload":'+serialized+'}';
   if(Buffer.byteLength(data)>MODEL_FRAME_MAX_BYTES)throw fail('EFBIG');
@@ -91,13 +91,13 @@ export function restoreSessionModelFrame(session:Session):SessionModelFrame|unde
    const after=fstatSync(fd);if(used!==info.size||info.size!==after.size||info.mtimeMs!==after.mtimeMs)throw fail('EBADMSG');
    value=JSON.parse(bytes.subarray(0,used).toString('utf8'));
   }finally{if(fd!==undefined)closeSync(fd);}
-  if(!record(value)||!record(value.payload)||typeof value.checksum!=='string'||value.checksum!==digest(value.payload))throw fail('EBADMSG');
+  if(!isLooseRecord(value)||!isLooseRecord(value.payload)||typeof value.checksum!=='string'||value.checksum!==nativeContentDigest(value.payload))throw fail('EBADMSG');
   const payload=value.payload;
   if(payload.version!==1||payload.sessionId!==session.id||!isKey(payload.runtime)||!isKey(payload.owner)||!text(payload.model)
-   ||!isRequestSnapshot(payload.request)||payload.request.sessionId!==session.id||!sources(payload.sources)||!record(payload.history)
+   ||!isRequestSnapshot(payload.request)||payload.request.sessionId!==session.id||!sources(payload.sources)||!isLooseRecord(payload.history)
    ||!Number.isInteger(payload.history.count)||payload.history.count<0||typeof payload.history.digest!=='string')throw fail('EBADMSG');
   const history=session.history().slice(0,payload.history.count);
-  if(history.length!==payload.history.count||digest(history)!==payload.history.digest)return;
+  if(history.length!==payload.history.count||nativeContentDigest(history)!==payload.history.digest)return;
   return {runtime:payload.runtime,owner:payload.owner,context:{model:payload.model,system:payload.request.system,
    ...(payload.request.turnContext!==undefined?{turnContext:payload.request.turnContext}:{}),...(payload.sources?{sources:payload.sources}:{}),
    messages:session.history(),compiled:{request:payload.request,history:structuredClone(history)}}};

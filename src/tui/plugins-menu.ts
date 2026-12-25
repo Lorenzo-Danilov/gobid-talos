@@ -13,11 +13,12 @@ import { pathToFileURL } from "node:url";
 import type { Harness } from "../core/bootstrap.js";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
-import { installedPlugins, pluginsRoot, installPlugin, scaffoldPlugin } from "../plugins/store.js";
+import { installedPlugins, installPlugin, scaffoldPlugin } from "../plugins/store.js";
 import { inspectPlugin, type PluginDescriptor } from "../plugins/manifest.js";
-import { pluginPath } from "../plugins/paths.js";
+import { pluginPath, pluginsRoot } from "../plugins/paths.js";
 import { installedPluginSources, pluginCandidates, preparePluginSource, type PluginCandidate } from "../plugins/sources.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { openLinkButton } from "./link-button.js";
 import { editPluginComponent, configurePlugin, type PluginPanelOptions } from "./plugin-editor.js";
 import { tr } from "./i18n.js";
@@ -47,8 +48,7 @@ export function pluginSummary(plugin: PluginDescriptor): string[] {
 export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harness; args?: string }): Promise<void> {
   const { harness, ctl, theme, terminalColumns, signal } = opts, env = harness.env;
   const common = { ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true, coloredRows: true, accentRows: true, labelRatio: .3 };
-  const show = async (title: string, detail: string | readonly string[]) => { await selectOption({ ...common, title, messageView: true, initialDetails: true,
-    options: [{ label: "", detail: typeof detail === "string" ? detail : detail.join("\n"), value: true }] }); };
+  const show = (title: string, detail: string | readonly string[]) => showMessage(common, title, typeof detail === "string" ? detail : detail.join("\n"));
   const refresh = async () => { await harness.plugins.reload(signal); harness.reloadSkills(); ctl.refresh?.(); };
   const input = (label: string, initialValue = "") => ctl.promptInput(label, { panelTitle: "/plugins", initialValue, maxLength: 12000 });
   const toolContext = { cwd: harness.config.cwd, env, signal, sessionId: harness.session?.id, tools: harness.tools,

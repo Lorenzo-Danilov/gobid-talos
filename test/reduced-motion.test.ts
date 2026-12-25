@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, type PiConfig } from "../src/core/config.js";
-import { globalSettingsPath } from "../src/core/settings.js";
+import { globalConfigPath } from "../src/core/global-config-file.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { changeMotion } from "../src/tui/interface-settings.js";
 import { detectReducedMotion, motionStep, parseMotion, reducedMotion, setReducedMotion, type MotionProbe } from "../src/tui/reduced-motion.js";
@@ -64,7 +64,7 @@ test("the command saves the choice, the configuration reads it back and wrong va
   try {
     assert.equal(changeMotion(config, env, "on", ctl).ui.reducedMotion, "on");
     assert.equal(reducedMotion(), true);
-    assert.equal(JSON.parse(readFileSync(globalSettingsPath(env)!, "utf8")).ui.reducedMotion, "on");
+    assert.equal(JSON.parse(readFileSync(globalConfigPath(env)!, "utf8")).ui.reducedMotion, "on");
     assert.equal(changeMotion(config, env, "veloce", ctl), config);
     assert.equal(notices.length, 2);
   } finally { setReducedMotion({ setting: "system", system: false }); }

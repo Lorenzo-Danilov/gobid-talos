@@ -44,6 +44,9 @@ export interface CliArgs {
   readonly workScope?: string;
   readonly workVerify?: string;
   readonly workMax?: number;
+  readonly maxTurns?: number;
+  readonly maxTokens?: number;
+  readonly maxCost?: number;
   readonly workMinutes?: number;
   readonly login?: boolean;
 }
@@ -63,6 +66,9 @@ interface MutableArgs {
   workScope?: string;
   workVerify?: string;
   workMax?: number;
+  maxTurns?: number;
+  maxTokens?: number;
+  maxCost?: number;
   workMinutes?: number;
   setup?: "init" | "maintenance";
   initOnly?: boolean;
@@ -120,11 +126,12 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     if (!value || value.startsWith("-")) throw new CliArgumentError("{flag} richiede un valore", "{flag} needs a value", { flag });
     return value;
   };
-  const requirePositive = (index: number, flag: string): number => {
+  const requireAmount = (index: number, flag: string): number => {
     const raw = Number(requireValue(index, flag));
     if (!Number.isFinite(raw) || raw <= 0) throw new CliArgumentError("{flag} richiede un numero maggiore di zero", "{flag} needs a number greater than zero", { flag });
-    return Math.trunc(raw);
+    return raw;
   };
+  const requirePositive = (index: number, flag: string): number => Math.max(1, Math.trunc(requireAmount(index, flag)));
   const setMode = (mode: CliMode, flag: string): void => {
     if (explicitMode && explicitMode !== mode) {
       throw new CliArgumentError("{flag} e la modalità {mode} non possono essere usati insieme", "{flag} and {mode} mode cannot be used together", { flag, mode: explicitMode ?? "" });
@@ -215,6 +222,18 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       case "-m":
       case "--model":
         args.model = requireValue(i, token);
+        i += 1;
+        break;
+      case "--max-turns":
+        args.maxTurns = requirePositive(i, token);
+        i += 1;
+        break;
+      case "--max-tokens":
+        args.maxTokens = requirePositive(i, token);
+        i += 1;
+        break;
+      case "--max-cost":
+        args.maxCost = requireAmount(i, token);
         i += 1;
         break;
       case "--advisor":

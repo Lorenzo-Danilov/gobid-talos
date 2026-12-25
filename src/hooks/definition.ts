@@ -4,7 +4,7 @@ import type { PluginHook } from "../plugins/manifest.js";
 export { HOOK_EVENTS, type HookEvent } from "./spec.js";
 import { normalizeHookSpec, type HookEvent } from "./spec.js";
 import { recordOrEmpty } from "../core/values.js";
-export type HookScope = "user" | "project";
+export type HookScope = "user" | "project" | "managed";
 export interface CommandHook extends PluginHook {
   readonly id: string;
   readonly description: string;

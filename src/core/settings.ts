@@ -1,9 +1,8 @@
-import { join } from "node:path";
 import { updateConfigObject } from "./config-storage.js";
-import { talosConfigDir } from "./env-paths.js";
 import type { FusionConfig } from "./fusion.js";
 import { userGuideSettings, type UserGuideConfig } from "./user-guide.js";
 import { isRecord } from "./values.js";
+import { globalConfigPath } from "./global-config-file.js";
 
 
 export interface PersistableProvider {
@@ -22,16 +21,13 @@ export interface PersistableSettings {
   readonly permMode?: string;
   readonly bypassLevel?: string;
   readonly vibeMode?: string;
+  readonly keepAwake?: boolean;
+  readonly vimKeys?: boolean;
   readonly autoCompact?: boolean;
   readonly autoCompactTokens?: number;
   readonly contextWindow?: number;
   readonly notifications?: { readonly enabled?: boolean; readonly sound?: boolean; readonly style?: "talos" | "system" };
   readonly providers?: Readonly<Record<string, PersistableProvider>>;
-}
-
-export function globalSettingsPath(env: NodeJS.ProcessEnv): string | null {
-  if (env["TALOS_NO_GLOBAL_CONFIG"] === "1") return null;
-  return join(talosConfigDir(env), "config.json");
 }
 
 function mergeProviders(
@@ -79,6 +75,8 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
   if (patch.permMode !== undefined) next["permMode"] = patch.permMode;
   if (patch.bypassLevel !== undefined) next["bypassLevel"] = patch.bypassLevel;
   if (patch.vibeMode !== undefined) next["vibeMode"] = patch.vibeMode;
+  if (patch.keepAwake !== undefined) next["keepAwake"] = patch.keepAwake;
+  if (patch.vimKeys !== undefined) next["vimKeys"] = patch.vimKeys;
   if (patch.autoCompact !== undefined) {
     next["compaction"] = { ...(isRecord(current["compaction"]) ? current["compaction"] : {}), enabled: patch.autoCompact };
     delete next["autoCompact"];
@@ -111,7 +109,7 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
 }
 
 export function saveGlobalSettings(env: NodeJS.ProcessEnv, patch: PersistableSettings): boolean {
-  const path = globalSettingsPath(env);
+  const path = globalConfigPath(env);
   if (!path) return false;
   try {
     updateConfigObject(path, (current) => mergeSettings(current, patch));

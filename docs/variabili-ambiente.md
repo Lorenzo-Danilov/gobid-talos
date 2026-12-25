@@ -58,3 +58,61 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | `TALOS_TRANSCRIBE_MODEL` | `gpt-transcribe` | Modello OpenAI per trascrivere un file audio. |
 | `TALOS_SPEECH_MODEL` | `elevenlabs/eleven-v4-turbo` | Modello OpenRouter per la voce; con un altro modello va indicata la voce. |
 | `TALOS_VIDEO_MODEL` | `bytedance/seedance-2.6-flash` | Modello OpenRouter per i video. |
+
+## Tetti
+
+Valgono per ogni richiesta, agenti compresi. Al tetto Talos si ferma e lo dice; una nuova richiesta riparte da zero.
+
+| Variabile | Opzione | Effetto |
+|---|---|---|
+| `TALOS_LIMIT_TURNS` | `--max-turns` | Numero massimo di turni. |
+| `TALOS_LIMIT_TOKENS` | `--max-tokens` | Numero massimo di token. |
+| `TALOS_LIMIT_COST` | `--max-cost` | Spesa massima in dollari. Con un modello di cui non si conosce il prezzo viene rifiutata. |
+
+Il controllo avviene alla fine di ogni turno, quindi l'ultimo puo' superare di poco il tetto.
+
+## Rete aziendale
+
+| Variabile | Effetto |
+|---|---|
+| `TALOS_HTTP_PROXY` | Proxy da usare. Senza, valgono `HTTPS_PROXY` e `HTTP_PROXY`. Gli indirizzi locali e quelli in `NO_PROXY` restano diretti. |
+| `TALOS_CA_FILE` | File PEM con le autorita' interne, in aggiunta a quelle normali. |
+| `TALOS_SYSTEM_CA` | Accende le autorita' installate nel sistema. |
+| `TALOS_CLIENT_CERT` | Certificato con cui Talos si presenta ai server che lo chiedono. |
+| `TALOS_CLIENT_KEY` | Chiave del certificato. Senza, si cerca nello stesso file. |
+| `TALOS_CLIENT_KEY_PASSPHRASE` | Password della chiave. |
+| `TALOS_CLIENT_CERT_HOSTS` | Server a cui mostrare il certificato, separati da virgola. Senza, tutti. |
+
+## Tracce OpenTelemetry
+
+Spente finche' non le accendi. Contengono tempi, modello, token, spesa e strumenti usati, mai il testo.
+
+| Variabile | Effetto |
+|---|---|
+| `TALOS_OTEL` | Accende le tracce. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Dove inviarle. Predefinito `http://localhost:4318`. |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Indirizzo completo, al posto di quello sopra. |
+| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | Intestazioni, come `nome=valore,nome=valore`. |
+| `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | Come si presenta Talos. |
+
+## Claude su Amazon Bedrock e Google Vertex
+
+| Variabile | Effetto |
+|---|---|
+| `TALOS_BEDROCK` | Accende Bedrock. I modelli si scrivono `amazon-bedrock/<modello>`. |
+| `AWS_REGION`, `AWS_PROFILE` | Regione e profilo. Le credenziali sono quelle normali di AWS. |
+| `AWS_BEARER_TOKEN_BEDROCK` | Chiave di Bedrock, al posto delle credenziali. Da sola accende il servizio. |
+| `TALOS_VERTEX` | Accende Vertex. I modelli si scrivono `google-vertex-anthropic/<modello>`. |
+| `GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_LOCATION` | Progetto e regione. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | File delle credenziali. Senza, valgono quelle di `gcloud`. |
+
+## Comodita'
+
+Si cambiano anche da `/config`. La variabile, se presente, vince.
+
+| Variabile | Predefinito | Effetto |
+|---|---|---|
+| `TALOS_KEEP_AWAKE` | spento | Il computer non si sospende da solo mentre Talos lavora. |
+| `TALOS_VIM` | spento | Tasti Vim nel campo di scrittura. Si cambia anche con `/vim`. |
+
+Per decidere queste cose su tutti i computer di un'azienda c'e' [un file apposta](regole-aziendali.md).

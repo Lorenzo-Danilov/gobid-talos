@@ -1,8 +1,8 @@
 import type { ToolCallPart, ToolResultPart } from "../core/types.js";
 import type { TuiTheme } from "./branding.js";
-import { detailButton, keyedDetail, plainDetailBody } from "./detail-modal.js";
+import { keyedDetail, plainDetailBody } from "./detail-modal.js";
 import { tr } from "./i18n.js";
-import { fitLine, oneLine, plainText, printableText, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, printableText, wrapText, hyperlink } from "./terminal-text.js";
 
 const PREVIEW_ROWS = 3;
 const ANSWER_LEAD = /^risposta utente: ?/;
@@ -39,7 +39,7 @@ export function userAnswerRows(answer: string, href: string, columns: number, th
     ? tr("Leggi tutta la risposta · +{count} righe", "Read the full answer · +{count} lines", { count: hidden })
     : tr("Leggi la risposta", "Read the answer");
   const face = theme.button ? theme.button(label) : "[ " + label + " ]";
-  const body = [...shown.map(row => theme.dim(row)), ...(rows.length > 1 ? [detailButton(href, face)] : [])];
+  const body = [...shown.map(row => theme.dim(row)), ...(rows.length > 1 ? [hyperlink(href, face)] : [])];
   return body.map((row, index) => fitLine(theme.dark(indent + (index === body.length - 1 ? " └ " : " │ ")) + row, width));
 }
 

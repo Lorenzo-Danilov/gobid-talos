@@ -8,6 +8,14 @@ function nonEmpty(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+export function envText(env: NodeJS.ProcessEnv, name: string): string {
+  return String(env[name] ?? "").trim();
+}
+
+export function scopedEnvName(providerId: string, suffix: "API_KEY" | "BASE_URL"): string {
+  return `TALOS_${providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_${suffix}`;
+}
+
 export function homeDirFromEnv(env: NodeJS.ProcessEnv): string {
   const home = nonEmpty(env["HOME"]);
   const profile = nonEmpty(env["USERPROFILE"]);

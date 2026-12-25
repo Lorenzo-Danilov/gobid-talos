@@ -2,6 +2,7 @@ import type { Harness } from "../core/bootstrap.js";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { askConfirm, showMessage } from "./menu-dialogs.js";
 import { tr } from "./i18n.js";
 import { plainText } from "./terminal-text.js";
 import { HOOK_EVENTS, normalizeHook, type HookScope } from "../hooks/definition.js";
@@ -10,7 +11,7 @@ import type { HookStatus } from "../hooks/runtime.js";
 import type { HookRun } from "../hooks/bind.js";
 import type { PanelInputOptions } from "./input-panel.js";
 
-const scopeLabel = (scope: HookScope) => scope === "user" ? tr("Personale", "User") : tr("Progetto", "Project");
+const scopeLabel = (scope: HookScope) => scope === "managed" ? tr("Aziendale", "Company") : scope === "user" ? tr("Personale", "User") : tr("Progetto", "Project");
 const hookStateLabel = (entry: HookStatus) => !entry.hook.enabled ? tr("Disattivato", "Disabled") : entry.requiresTrust ? tr("Da autorizzare", "Needs approval") : entry.active ? tr("Attivo", "Active") : tr("Errore", "Error");
 const hookRunLabel = (run?: HookRun) => run ? `${run.timeout ? tr("Scaduto", "Timed out") : run.blocked ? tr("Bloccato", "Blocked") : run.ok ? "OK" : tr("Errore", "Error")} · ${run.durationMs} ms` : tr("Mai eseguito", "Not run yet");
 const lastRun = (entry: HookStatus) => hookRunLabel(entry.lastRun);
@@ -27,11 +28,8 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
   const { harness, ctl, signal } = opts, runtime = harness.hooks;
   const common = { ctl, theme: opts.theme, terminalColumns: opts.terminalColumns, signal,
     commandList: true, wide: true, fullHeight: true, striped: true, coloredRows: true, accentRows: true, labelRatio: .3 };
-  const show = (title: string, detail: string) => selectOption({ ...common, title, messageView: true, initialDetails: true,
-    options: [{ label: "", detail: plainText(detail), value: true }] });
-  const confirm = async (title: string, detail: string) => !!(await selectOption({ ...common, title, initialDetails: true, options: [
-    { label: tr("Conferma", "Confirm"), detail: plainText(detail), value: true }, { label: tr("Annulla", "Cancel"), detail: "", value: false },
-  ] }))?.value;
+  const show = (title: string, detail: string) => showMessage(common, title, plainText(detail));
+  const confirm = (title: string, detail: string) => askConfirm(common, title, plainText(detail), tr("Conferma", "Confirm"));
   const descriptions: Record<string, string> = {
     SessionStart: tr("Avvio, ripresa o nuova chat: aggiungi contesto iniziale", "Start, resume or new chat: add initial context"),
     SessionEnd: tr("Chiusura della sessione: operazioni finali", "Session shutdown: final operations"),
@@ -132,7 +130,7 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
           { label: entry.active ? tr("Disattiva", "Disable") : tr("Attiva", "Enable"), detail: tr("Applica subito senza riavvio", "Apply immediately without restart"), value: "toggle" },
           { label: tr("Prova hook", "Test hook"), detail: tr("Esegui con JSON di prova dopo conferma", "Run with test JSON after confirmation"), value: "test" },
           { label: tr("Rimuovi", "Remove"), detail: tr("Elimina la definizione e scollega l'hook", "Delete the definition and unregister the hook"), value: "remove" },
-        ] });
+        ].filter(option => entry.scope !== "managed" || ["details", "test"].includes(option.value)) });
         if (!action) break;
         if (action.value === "details") await show(entry.hook.id, hookDetails(entry));
         if (action.value === "edit") await edit(entry);

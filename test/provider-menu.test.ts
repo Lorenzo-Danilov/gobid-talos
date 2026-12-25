@@ -4,10 +4,10 @@ import {
   providerRows,
   actionsFor,
   rowStatusLabel,
-  scopedEnvName,
   providerKeyHint,
 } from "../src/tui/provider-menu.js";
 import { defaultRegistry } from "../src/providers/registry.js";
+import { scopedEnvName } from "../src/core/env-paths.js";
 
 function baseEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return { TALOS_NO_GLOBAL_CONFIG: "1", ...extra } as NodeJS.ProcessEnv;

@@ -4,12 +4,11 @@ import { randomUUID } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { withLockSync } from "../gobidgroup/file-lock.js";
-import { pluginPath } from "./paths.js";
+import { pluginPath, pluginsRoot } from "./paths.js";
 import { pluginDigest } from "./files.js";
 import { pinnedPluginVersions } from "./version-pins.js";
 import { processAlive } from "../core/process-alive.js";
 import { recordOrEmpty } from "../core/values.js";
-const root = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "plugins");
 const versionCacheFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "plugin-version-cache.json");
 const leaseFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "plugin-version-leases.json");
 export function withPluginCacheLock<T>(env: NodeJS.ProcessEnv, work: () => T): T {
@@ -17,7 +16,7 @@ export function withPluginCacheLock<T>(env: NodeJS.ProcessEnv, work: () => T): T
   return withLockSync(join(talosConfigDir(env), "plugin-cache-operation"), work, { staleMs: 300000, timeoutMs: 5000 });
 }
 export function rememberPluginVersion(env: NodeJS.ProcessEnv, path: string): void {
-  const key = relative(root(env), path).replace(/\\/g, "/"); pluginPath(root(env), key);
+  const key = relative(pluginsRoot(env), path).replace(/\\/g, "/"); pluginPath(pluginsRoot(env), key);
   if (!/^\.versions\/[a-z0-9_-]+\/[a-zA-Z0-9-]+$/.test(key)) throw new Error("Percorso versione cache non valido");
   const digest = pluginDigest(path);
   updateConfigObject(versionCacheFile(env), current => ({ ...current, versions: { ...recordOrEmpty(current["versions"]), [key]: { digest, at: Date.now() } } }));
@@ -35,7 +34,7 @@ export function retainPluginVersions(env: NodeJS.ProcessEnv, paths: readonly str
   if (!paths.length) return () => {};
   const id = randomUUID();
   withPluginCacheLock(env, () => {
-    const versions = [...new Set(paths.map(path => { const key = relative(root(env), path).replace(/\\/g, "/"); const actual = pluginPath(root(env), key); if (!existsSync(actual)) throw new Error("Versione plugin rimossa durante il caricamento"); return key; }))];
+    const versions = [...new Set(paths.map(path => { const key = relative(pluginsRoot(env), path).replace(/\\/g, "/"); const actual = pluginPath(pluginsRoot(env), key); if (!existsSync(actual)) throw new Error("Versione plugin rimossa durante il caricamento"); return key; }))];
     updateConfigObject(leaseFile(env), current => ({ ...current, [id]: { pid: process.pid, processIdentity: linuxProcessStart(process.pid), versions, at: Date.now() } }));
   });
   let released = false;
@@ -50,7 +49,7 @@ export function collectPluginVersions(env: NodeJS.ProcessEnv, remove = false): P
       const row = recordOrEmpty(value); if (!liveLease(row)) { staleLeases++; continue; }
       live[id] = row;
       if (!Array.isArray(row["versions"]) || row["versions"].some(path => typeof path !== "string")) throw new Error("Percorsi lease plugin non validi");
-      for (const path of row["versions"] as string[]) { pluginPath(root(env), path); protectedPaths.add(path); }
+      for (const path of row["versions"] as string[]) { pluginPath(pluginsRoot(env), path); protectedPaths.add(path); }
     }
     for (const [name, value] of Object.entries(recordOrEmpty(readConfigObject(join(talosConfigDir(env), "plugins.json"))["plugins"]))) {
       const row = recordOrEmpty(value); protectedPaths.add(typeof row["root"] === "string" ? row["root"] : name);
@@ -60,7 +59,7 @@ export function collectPluginVersions(env: NodeJS.ProcessEnv, remove = false): P
     for (const [key, value] of Object.entries(versions)) {
       if (protectedPaths.has(key)) continue;
       if (!/^\.versions\/[a-z0-9_-]+\/[a-zA-Z0-9-]+$/.test(key)) throw new Error("Indice cache non valido");
-      const path = pluginPath(root(env), key);
+      const path = pluginPath(pluginsRoot(env), key);
       if (!existsSync(path)) { if (remove) delete versions[key]; continue; }
       if (recordOrEmpty(value)["digest"] !== pluginDigest(path)) { modified.push(key); continue; }
       candidates.push(key);

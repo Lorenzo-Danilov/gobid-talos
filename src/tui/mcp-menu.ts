@@ -3,7 +3,7 @@ import type { ToolRegistry } from "../tools/registry.js";
 import type { TuiTheme } from "./branding.js";
 import { mcpList } from "./capability-lists.js";
 import { tr } from "./i18n.js";
-import { plainText, flatPlain } from "./terminal-text.js";
+import { plainText, oneLine } from "./terminal-text.js";
 import { selectOption } from "./selector.js";
 import { openProjectServer, projectServerLines, projectServerName, projectServerOptions, type ProjectServersView } from "./mcp-project-menu.js";
 import type { McpRuntime } from "../mcp/runtime.js";
@@ -20,7 +20,7 @@ export function mcpServers(registry: ToolRegistry): readonly McpServerItem[] {
     const tool = registry.get(name);
     if (!match || !tool) continue;
     const tools = groups.get(match[1]!) ?? [];
-    tools.push({ name: match[2]!, fullName: name, description: flatPlain(tool.description), schema: tool.inputSchema,
+    tools.push({ name: match[2]!, fullName: name, description: oneLine(tool.description), schema: tool.inputSchema,
       deferred: registry.isDeferred(name) });
     groups.set(match[1]!, tools);
   }
@@ -29,7 +29,7 @@ export function mcpServers(registry: ToolRegistry): readonly McpServerItem[] {
 }
 
 export function mcpToolDetails(server: string, tool: McpServerItem["tools"][number]): string {
-  return [flatPlain(server), flatPlain(tool.fullName), tool.description,
+  return [oneLine(server), oneLine(tool.fullName), tool.description,
     tool.deferred ? tr("Disponibile su richiesta", "Available on demand") : tr("Registrato nella sessione", "Registered in this session"),
     "", tr("Parametri di ingresso", "Input parameters"), plainText(JSON.stringify(tool.schema, null, 2)),
   ].join("\n");
@@ -40,7 +40,7 @@ export interface ManagedMcpServer { readonly name: string; readonly detail: stri
 export function managedServerOption(server: ManagedMcpServer) {
   const mark = server.state === "connected" ? "✓ " : server.state === "disconnected" ? "× " : server.state === "disabled" ? "○ " : "";
   const tone = server.state === "connected" ? "success" as const : server.state === "disconnected" ? "error" as const : undefined;
-  return { key: server.name, label: mark + flatPlain(server.name), detail: flatPlain(server.detail), value: server.name, ...(tone ? { tone } : {}) };
+  return { key: server.name, label: mark + oneLine(server.name), detail: oneLine(server.detail), value: server.name, ...(tone ? { tone } : {}) };
 }
 
 interface McpMenuOptions {
@@ -72,8 +72,8 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
   const requested = opts.server ? servers.find(server => server.name === opts.server)
     ?? (opts.managedServers?.().some(server => server.name === opts.server) ? { name: opts.server, tools: [] } : undefined) : undefined;
   if (opts.server && !requested) {
-    await showMessage("MCP", [tr("Server non trovato: {name}", "Server not found: {name}", { name: flatPlain(opts.server) }),
-      ...servers.map(server => flatPlain(server.name))]);
+    await showMessage("MCP", [tr("Server non trovato: {name}", "Server not found: {name}", { name: oneLine(opts.server) }),
+      ...servers.map(server => oneLine(server.name))]);
     return;
   }
   if ((!servers.length && !opts.onImport && !opts.onAdd && !opts.managedServers?.().length && !opts.project) || !interactive) {
@@ -93,7 +93,7 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
           detail: "Codex · Claude Code · Cursor · VS Code · Gemini · file", value: "\0import", alwaysVisible: true, tone: "action" as const }] : []),
         ...(opts.project ? projectServerOptions(opts.project, opts.managedServers?.().map(server => server.name)) : []),
         ...(opts.managedServers?.() ?? []).map(managedServerOption),
-        ...mcpServers(opts.tools).filter(server => !opts.managedServers?.().some(item => item.name === server.name)).map(server => ({ key: server.name, label: flatPlain(server.name),
+        ...mcpServers(opts.tools).filter(server => !opts.managedServers?.().some(item => item.name === server.name)).map(server => ({ key: server.name, label: oneLine(server.name),
           detail: tr("{count} strumenti", "{count} tools", { count: server.tools.length }), value: server.name, tone: "success" as const })),
         ...[...(opts.connectionErrors ?? [])].filter(([name]) => !opts.managedServers?.().some(item => item.name === name)).map(([name, detail]) => ({ key: `error:${name}`, label: `× ${name}`,
           detail, value: `\0error:${name}`, tone: "error" as const })),
@@ -112,14 +112,14 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
     while (!opts.signal.aborted) {
       const server = mcpServers(opts.tools).find(item => item.name === selected.value);
       if (!server) break;
-      const chosen = await selectOption({ ...common, title: `MCP · ${flatPlain(server.name)}`, filterable: true,
+      const chosen = await selectOption({ ...common, title: `MCP · ${oneLine(server.name)}`, filterable: true,
         searchPlaceholder: tr("Cerca uno strumento", "Search tools"),
-        options: server.tools.map(tool => ({ key: tool.fullName, label: flatPlain(tool.name), detail: tool.description, value: tool.fullName })) });
+        options: server.tools.map(tool => ({ key: tool.fullName, label: oneLine(tool.name), detail: tool.description, value: tool.fullName })) });
       if (!chosen) break;
       const tool = mcpServers(opts.tools).find(item => item.name === server.name)?.tools.find(item => item.fullName === chosen.value);
       if (!tool) continue;
-      await selectOption({ ...common, title: `MCP · ${flatPlain(server.name)} · ${flatPlain(tool.name)}`, initialDetails: true,
-        options: [{ label: flatPlain(tool.name), detail: mcpToolDetails(server.name, tool), value: tool.fullName }] });
+      await selectOption({ ...common, title: `MCP · ${oneLine(server.name)} · ${oneLine(tool.name)}`, initialDetails: true,
+        options: [{ label: oneLine(tool.name), detail: mcpToolDetails(server.name, tool), value: tool.fullName }] });
     }
     if (requested) return;
   }

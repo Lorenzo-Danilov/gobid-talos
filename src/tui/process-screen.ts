@@ -1,7 +1,7 @@
 import { parseBackgroundDuration, type BackgroundManager, type ProcessSnapshot } from "../core/background.js";
 import type { TerminalScreen, ScreenKey } from "./terminal-screen.js";
 import type { TuiTheme } from "./branding.js";
-import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, wrapText, padLine } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { bandRow, focusRow, hintRow, ruleRow, themePanel } from "./panel-kit.js";
 
@@ -9,7 +9,6 @@ const statusLabel = (task: ProcessSnapshot) => task.terminationReason === "timeo
   : task.status === "done" ? tr("Completato", "Done") : task.status === "failed" ? tr("Fallito", "Failed") : tr("Terminato", "Stopped");
 const placementLabel = (task: ProcessSnapshot) => task.placement === "background" ? "background" : tr("primo piano", "foreground");
 const shortDuration = (ms: number) => ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.floor(ms % 60000 / 1000)}s` : `${Math.floor(ms / 1000)}s`;
-const pad = (text: string, width: number) => { const value = fitLine(text, width); return value + " ".repeat(Math.max(0, width - terminalWidth(value))); };
 
 export class ProcessScreen implements TerminalScreen {
   private selected?: string;
@@ -119,12 +118,12 @@ export class ProcessScreen implements TerminalScreen {
       const start = Math.max(0, Math.min(index - Math.floor(room / 2), tasks.length - room));
       const rightWidth = w >= 75 ? 36 : w >= 46 ? 22 : 0;
       const commandWidth = Math.max(1, w - rightWidth - (rightWidth ? 2 : 0) - 2);
-      body.push("  " + t.dim(pad(tr("Processo / comando", "Process / command"), commandWidth))
+      body.push("  " + t.dim(padLine(tr("Processo / comando", "Process / command"), commandWidth))
         + (rightWidth ? t.dim("  " + (rightWidth > 22 ? tr("Stato · posizione · durata", "Status · placement · elapsed") : tr("Stato · durata", "Status · elapsed"))) : ""));
       tasks.slice(start, start + room).forEach(task => {
         const label = `${task.id}  ${oneLine(task.description || task.command)}`;
         const meta = statusLabel(task) + (rightWidth > 22 ? ` · ${placementLabel(task)}` : "") + ` · ${shortDuration(task.elapsedMs)}`;
-        const row = t.silver(pad(label, commandWidth)) + (rightWidth ? "  " + stateColor(task)(fitLine(meta, rightWidth)) : "");
+        const row = t.silver(padLine(label, commandWidth)) + (rightWidth ? "  " + stateColor(task)(fitLine(meta, rightWidth)) : "");
         this.hits.push({ row: 4 + body.length, id: task.id });
         body.push(task.id === this.selected || task.id === this.hovered ? focusRow("› " + row, w, p) : "  " + row);
       });

@@ -1,3 +1,5 @@
+import { splitTerms } from "../gobidgroup/ascii-terms.js";
+import { MemoryEventSink } from "../gobidgroup/memory-event-sink.js";
 import { RoomMemory, type RoomRecord } from "../gobidgroup/room-memory.js";
 import type { Asset } from "./types.js";
 import { quoteSafe } from "../core/text.js";
@@ -32,21 +34,7 @@ function assetActionLabel(type: AssetEventType): string {
   }
 }
 
-function assetTerms(...values: (string | undefined)[]): string[] {
-  const out = new Set<string>();
-  const add = (raw: string) => {
-    const t = raw.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
-    if (t.length >= 2) out.add(t);
-  };
-  for (const v of values) {
-    if (!v) continue;
-    for (const whole of v.toLowerCase().match(/[a-z0-9_./-]{2,}/g) ?? []) {
-      add(whole);
-      for (const part of whole.split(/[-._/]+/)) add(part);
-    }
-  }
-  return [...out].filter((t) => t.length >= 2);
-}
+const assetTerms = (...values: (string | undefined)[]): string[] => splitTerms(values, /[a-z0-9_./-]{2,}/g, /[-._/]+/);
 
 export function formatAssetEventRecord(room: string, event: AssetEvent): RoomRecord {
   const { type, asset } = event;
@@ -130,18 +118,4 @@ export class RoomMemoryAssetSink implements AssetEventSink {
   }
 }
 
-export class InMemoryAssetSink implements AssetEventSink {
-  private readonly events: AssetEvent[] = [];
-
-  emit(event: AssetEvent): void {
-    this.events.push(event);
-  }
-
-  all(): readonly AssetEvent[] {
-    return this.events;
-  }
-
-  ofType(type: AssetEventType): readonly AssetEvent[] {
-    return this.events.filter((e) => e.type === type);
-  }
-}
+export class InMemoryAssetSink extends MemoryEventSink<AssetEvent> implements AssetEventSink {}

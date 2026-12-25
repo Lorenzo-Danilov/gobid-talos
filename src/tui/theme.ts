@@ -49,6 +49,12 @@ export const THEME_TOKENS = [
   "toolDiffContextBg",
   "toolDiffHeaderBg",
   "toolDiffBorder",
+  "toolDiffKeyword",
+  "toolDiffDeclaration",
+  "toolDiffFunction",
+  "toolDiffString",
+  "toolDiffNumber",
+  "toolDiffComment",
   "syntaxComment",
   "syntaxKeyword",
   "syntaxFunction",
@@ -125,14 +131,20 @@ const GOBIDGROUP_DARK_COLORS: Record<ThemeToken, string | number> = {
   mdQuoteBorder: "darkSilver",
   mdHr: "darkSilver",
   mdListBullet: "silver",
-  toolDiffAdded: "#7fb98a",
-  toolDiffAddedBg: "#102117",
-  toolDiffRemoved: "#d98c8c",
-  toolDiffRemovedBg: "#251314",
+  toolDiffAdded: "#51a0c8",
+  toolDiffAddedBg: "#001b29",
+  toolDiffRemoved: "#e17373",
+  toolDiffRemovedBg: "#3d0100",
   toolDiffContext: "darkSilver",
-  toolDiffContextBg: "#0d1015",
+  toolDiffContextBg: "",
   toolDiffHeaderBg: "#151923",
   toolDiffBorder: "#4d5561",
+  toolDiffKeyword: "#fa4687",
+  toolDiffDeclaration: "#66d9ef",
+  toolDiffFunction: "#a6e22e",
+  toolDiffString: "#e6db74",
+  toolDiffNumber: "#be84ff",
+  toolDiffComment: "#9a957d",
   syntaxComment: "darkSilver",
   syntaxKeyword: SILVER,
   syntaxFunction: "#a9c2d9",
@@ -191,13 +203,18 @@ const GOBIDGROUP_LIGHT_COLORS: Record<ThemeToken, string | number> = {
   mdHr: "#7c8779",
   mdListBullet: "#4d641b",
   toolDiffContext: "#6b727a",
-  toolDiffAdded: "#27643b",
-  toolDiffRemoved: "#963e45",
-  toolDiffAddedBg: "#e4f2e7",
-  toolDiffRemovedBg: "#f5e2e3",
-  toolDiffContextBg: "#f4f5f7",
+  toolDiffAdded: "#1f5f93",
+  toolDiffRemoved: "#a8323a",
+  toolDiffAddedBg: "#d6e8fb",
+  toolDiffRemovedBg: "#fbdcdb",
   toolDiffHeaderBg: "#e8ebef",
   toolDiffBorder: "#a9b0b8",
+  toolDiffKeyword: "#a60f49",
+  toolDiffDeclaration: "#0b5c78",
+  toolDiffFunction: "#3c6300",
+  toolDiffString: "#6f5200",
+  toolDiffNumber: "#5d35b5",
+  toolDiffComment: "#566069",
   syntaxKeyword: GRAPHITE,
   syntaxComment: "#606b75",
   syntaxVariable: "#1c2024",
@@ -234,10 +251,7 @@ const GOBIDGROUP_WHITE_COLORS: Record<ThemeToken, string | number> = {
   toolPendingBg: "#f5f6f7",
   toolSuccessBg: "#eef6f0",
   toolErrorBg: "#fbefef",
-  toolDiffContextBg: "#ffffff",
   toolDiffHeaderBg: "#f1f3f5",
-  toolDiffAddedBg: "#e6f4ea",
-  toolDiffRemovedBg: "#fbe9ea",
 };
 
 const GOBIDGROUP_GRAY_COLORS: Record<ThemeToken, string | number> = {
@@ -262,10 +276,7 @@ const GOBIDGROUP_GRAY_COLORS: Record<ThemeToken, string | number> = {
   toolPendingBg: "#1e1e1e",
   toolSuccessBg: "#1b241d",
   toolErrorBg: "#2a1c1d",
-  toolDiffContextBg: "#181818",
   toolDiffHeaderBg: "#222222",
-  toolDiffAddedBg: "#1a2a1e",
-  toolDiffRemovedBg: "#321d1f",
   toolDiffBorder: "#555555",
   mdHeading: "#f4f4f4",
   mdListBullet: "lime",
@@ -331,16 +342,19 @@ export const GOBIDGROUP_LIME: ThemeSpec = {
   colors: GOBIDGROUP_LIME_COLORS,
 };
 
-function accentTheme(name: string, background: string, rowBg: string, composerBg: string, accent: string): ThemeSpec {
+const ADDED_ON_BLUE = "#00263a";
+
+function accentTheme(name: string, background: string, rowBg: string, composerBg: string, accent: string,
+  toolDiffAddedBg = GOBIDGROUP_DARK_COLORS.toolDiffAddedBg): ThemeSpec {
   return { name, mode: "dark", vars: COMMON_VARS, colors: {
     ...GOBIDGROUP_DARK_COLORS, background, rowBg, composerBg, accent, selectedBg: accent, selectedText: "#101820",
     borderAccent: accent, userMessageBg: composerBg, customMessageBg: background, customMessageLabel: accent,
-    mdHeading: accent, mdLink: accent, mdListBullet: accent, thinkingXhigh: accent, syntaxFunction: accent,
+    mdHeading: accent, mdLink: accent, mdListBullet: accent, thinkingXhigh: accent, syntaxFunction: accent, toolDiffAddedBg,
   } };
 }
 
-export const GOBIDGROUP_ACQUA = accentTheme("gobidgroup-acqua", "#111f24", "#1c3038", "#233e47", "#79d4d2");
-export const GOBIDGROUP_DARK_BLUE = accentTheme("gobidgroup-dark-blue", "#111a2a", "#1b2a43", "#243a55", "#a6c6ff");
+export const GOBIDGROUP_ACQUA = accentTheme("gobidgroup-acqua", "#111f24", "#1c3038", "#233e47", "#79d4d2", ADDED_ON_BLUE);
+export const GOBIDGROUP_DARK_BLUE = accentTheme("gobidgroup-dark-blue", "#111a2a", "#1b2a43", "#243a55", "#a6c6ff", ADDED_ON_BLUE);
 export const GOBIDGROUP_AMETHYST = accentTheme("gobidgroup-amethyst", "#1c1928", "#2b253c", "#382f49", "#c7b0ed");
 export const GOBIDGROUP_COPPER = accentTheme("gobidgroup-copper", "#211b19", "#302621", "#413128", "#dfb28e");
 export const GOBIDGROUP_ROSE = accentTheme("gobidgroup-rose", "#221b22", "#322733", "#423142", "#e0b1c7");
@@ -394,12 +408,17 @@ function isThemeSpec(raw: unknown): raw is { name?: unknown; mode?: unknown; var
   return typeof raw === "object" && raw !== null;
 }
 
+const DIFF_INK_SOURCES: Readonly<Partial<Record<ThemeToken, ThemeToken>>> = {
+  toolDiffKeyword: "syntaxKeyword", toolDiffDeclaration: "syntaxKeyword", toolDiffFunction: "syntaxFunction",
+  toolDiffString: "syntaxString", toolDiffNumber: "syntaxNumber", toolDiffComment: "syntaxComment",
+};
+
 function coerceColorMap(raw: unknown, base: Record<ThemeToken, string | number>): Record<ThemeToken, string | number> {
   if (typeof raw !== "object" || raw === null) return { ...base };
   const map = raw as Record<string, unknown>;
   const out: Record<ThemeToken, string | number> = { ...base };
   for (const token of THEME_TOKENS) {
-    const v = map[token];
+    const v = map[token] ?? map[DIFF_INK_SOURCES[token] ?? token];
     if (typeof v === "string" || typeof v === "number") out[token] = v;
   }
   return out;

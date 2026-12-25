@@ -1,6 +1,6 @@
 import { tr } from "./i18n.js";
 import type { TuiTheme } from "./branding.js";
-import { renderDiff } from "./diff.js";
+import { renderDiff, renderDiffParts } from "./diff.js";
 import type { ReviewEntry } from "./review-store.js";
 import { padLine, plainText, wrapText } from "./terminal-text.js";
 import { commandSource, highlightCommand } from "./command-transcript.js";
@@ -21,16 +21,18 @@ export function reviewDetailLines(entry: ReviewEntry, tab: DetailTab, width: num
     const note = change.scope === "fragment" ? "Frammento" : change.scope === "append" ? "Aggiunta"
       : change.scope === "reported" ? "Frammento segnalato" : "Confronto";
     if (change.before === undefined && change.scope !== "append") {
-      return [...wrapText(tr("La versione di prima non è disponibile.", "The previous version is not available."), width).map(t.muted), ...numbered(change.after, width, t)];
+      return [...wrapText(tr("La versione di prima non è disponibile.", "The previous version is not available."), width).map(t.muted), ...fileLines(change.after, entry.target, width, t)];
     }
     const before = plainText(change.before ?? "");
     const after = plainText(change.after);
-    const diff = renderDiff(before, after, t, { columns: width, context: 2, path: entry.target, wrapLines: true });
+    const diff = renderDiff(before, after, t, { columns: width, context: 2, path: entry.target, wrapLines: true, fresh: change.scope === "file" && !before });
     if (!diff) return [t.muted(tr("Nessuna differenza.", "No differences."))];
     const rows = diff.trimEnd().split("\n").slice(1);
     const counts = /\+\d+ −\d+/.exec(plainText(rows[0] ?? ""))?.[0] ?? "";
     return [t.muted(`${note} · ${counts}`), ...rows.slice(1)];
   }
+  const version = tab === "before" ? entry.change?.before : tab === "after" ? entry.change?.after : undefined;
+  if (version) return fileLines(version, entry.target, width, t);
   let body: string;
   if (tab === "input" && entry.input && entry.tool) {
     const source = commandSource({ name: entry.tool, input: entry.input });
@@ -48,6 +50,11 @@ export function reviewDetailLines(entry: ReviewEntry, tab: DetailTab, width: num
   else body = entry.output ?? (entry.state === "running" ? tr("Ancora in corso: il risultato compare qui appena pronto.", "Still running: the result appears here when ready.")
     : entry.state === "stopped" ? tr("Interrotto prima di dare un risultato.", "Stopped before giving a result.") : tr("Nessun testo prodotto.", "No text produced."));
   return numbered(body || tr("(vuoto)", "(empty)"), width, t);
+}
+
+function fileLines(body: string, path: string, width: number, t: TuiTheme): readonly string[] {
+  const file = renderDiffParts("", body, t, { columns: width, path, wrapLines: true, fresh: true });
+  return file ? file.body.trimEnd().split("\n") : numbered(body, width, t);
 }
 
 function numbered(body: string, width: number, t: TuiTheme, code = false): string[] {

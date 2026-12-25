@@ -67,7 +67,7 @@ function usageBar(percent: number, width: number, t: TuiTheme): string {
   return ink("━".repeat(filled)) + t.dark("─".repeat(cells - filled));
 }
 
-function mcpLabel(state: SidebarMcpState): string {
+export function mcpStateLabel(state: SidebarMcpState): string {
   if (state === "connected") return tr("Collegato", "Connected");
   if (state === "failed") return tr("Errore", "Error");
   if (state === "auth") return tr("Accesso richiesto", "Sign-in required");
@@ -180,7 +180,7 @@ function mcpRows(data: SessionSidebarData, width: number, t: TuiTheme, closed: R
   const rows = [sectionHeader("mcp", "MCP", summary, `${active}/${list.length}`, collapsible, open, t, width, MCP_OPEN_HREF)];
   if (!open) return rows;
   for (const item of list.slice(0, SIDEBAR_MCP_VISIBLE)) {
-    const status = item.state === "connected" ? "" : mcpLabel(item.state);
+    const status = item.state === "connected" ? "" : mcpStateLabel(item.state);
     const name = fitLine(oneLine(item.name), Math.max(1, width - 2 - (status ? terminalWidth(status) + 1 : 0)));
     const left = mcpDot(item.state, t) + " " + (item.state === "disabled" ? t.muted : t.silver)(name);
     rows.push(status ? spreadRow(left, (item.state === "failed" ? t.red : t.muted)(status), width) : left);

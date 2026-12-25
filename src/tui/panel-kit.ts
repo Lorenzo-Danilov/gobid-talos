@@ -1,5 +1,5 @@
 import { GOBIDGROUP_DARK, colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
-import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
+import { fgRgb, mixRgb, type Rgb, bgRgb, isMonochrome } from "./rgb.js";
 import { fitLine, terminalWidth, wrapText } from "./terminal-text.js";
 import { themeColors } from "./theme-landscape.js";
 
@@ -32,8 +32,6 @@ export interface Span {
   readonly underline?: boolean;
 }
 
-const monochrome = (c: Rgb): boolean => Math.max(...c) - Math.min(...c) < 24;
-
 export function columnRuleAnsi(spec: ThemeSpec): string {
   return fgRgb(panelPalette(spec).line);
 }
@@ -45,7 +43,7 @@ export function panelPalette(spec: ThemeSpec = GOBIDGROUP_DARK): PanelPalette {
   const text = color("text", light ? [28, 32, 36] : [232, 235, 239]);
   const primary = color("selectedBg", text);
   const onPrimary = color("selectedText", base);
-  const accent = [base, text, primary, onPrimary].every(monochrome) ? text : color("accent", text);
+  const accent = [base, text, primary, onPrimary].every(isMonochrome) ? text : color("accent", text);
   const neutral = Boolean(themeColors(spec).neutral);
   const step = (amount: number): Rgb => mixRgb(base, text, amount);
   return {
@@ -58,8 +56,6 @@ export function panelPalette(spec: ThemeSpec = GOBIDGROUP_DARK): PanelPalette {
 }
 
 export const DEFAULT_PANEL_PALETTE = panelPalette();
-
-export const bgRgb = (c: Rgb): string => `\x1b[48;2;${c[0]};${c[1]};${c[2]}m`;
 
 export function spanWidth(spans: readonly Span[]): number {
   return spans.reduce((sum, span) => sum + terminalWidth(span.text), 0);

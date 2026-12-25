@@ -1,4 +1,6 @@
 import type { CompletionRequest, ModelTurn, PlanLimits, Provider } from "../core/types.js";
+import { sleepWatch, type SleepSpan, type SleepWatch } from "../core/sleep-watch.js";
+import { LOCAL_PROVIDER_IDS } from "./catalog.js";
 import { streamWatchdog } from "./stream-watchdog.js";
 import { cleanProviderText, providerResetAt } from "./provider-reset.js";
 import { quotaLimitsFromError, quotaResetAt, rejectedQuotaWindows } from "./quota-limits.js";
@@ -17,7 +19,11 @@ export interface RetryConfig {
   readonly overloadMaxAttempts?: number;
   readonly overloadBaseDelayMs?: number;
   readonly overloadMaxDelayMs?: number;
+  readonly wakeGraceMs?: number;
 }
+
+const MAX_SLEEP_RESUMES = 3;
+const NETWORK_RETRIES_AFTER_SLEEP = 30;
 
 export const DEFAULT_RETRY: RetryConfig = {
   maxRetries: 2,
@@ -31,6 +37,7 @@ export const DEFAULT_RETRY: RetryConfig = {
   overloadMaxAttempts: 10,
   overloadBaseDelayMs: 3000,
   overloadMaxDelayMs: 60000,
+  wakeGraceMs: 10_000,
 };
 
 function intEnv(env: NodeJS.ProcessEnv, key: string): number | undefined {
@@ -56,6 +63,10 @@ export function retryConfigFromEnv(env: NodeJS.ProcessEnv): RetryConfig {
 
 export function isNetworkError(text: string): boolean {
   return /\b(timeout|timed out|econnreset|etimedout|enotfound|econnrefused|eai_again|epipe|socket hang up|fetch failed|network error|connection (?:reset|refused|closed|timed out))\b/i.test(text);
+}
+
+function isConnectionLoss(text: string): boolean {
+  return isNetworkError(text) || /errore di rete|eof prematuro|\bterminated\b|other side closed|\baborted\b/i.test(text);
 }
 
 export function isUpstreamRouterError(text: string): boolean {
@@ -204,7 +215,7 @@ async function delayWithCountdown(
 }
 
 export class RetryProvider implements Provider {
-  constructor(private readonly inner: Provider, private readonly cfg: RetryConfig) {}
+  constructor(private readonly inner: Provider, private readonly cfg: RetryConfig, private readonly watch: SleepWatch = sleepWatch) {}
   underlyingProvider(): Provider { return this.inner; }
   get listModels():Provider["listModels"]{return this.inner.listModels?.bind(this.inner);}
   get modelsSource():Provider["modelsSource"]{return this.inner.modelsSource;}
@@ -269,7 +280,27 @@ export class RetryProvider implements Provider {
     return notice ? { ...req, turnContext: [req.turnContext, notice].filter(Boolean).join("\n\n") } : req;
   }
 
+  private sleptDuring(started: number): SleepSpan | undefined {
+    this.watch.check();
+    return this.watch.since(started).at(-1);
+  }
+
+  private watchWake(req: CompletionRequest, stream: ReturnType<typeof streamWatchdog>): () => void {
+    const grace = this.cfg.wakeGraceMs ?? DEFAULT_RETRY.wakeGraceMs!;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const release = this.watch.onWake(span => {
+      req.onSleep?.(span);
+      if (LOCAL_PROVIDER_IDS.has(this.id)) return;
+      const woke = Date.now();
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (stream.touchedAt() <= woke + grace / 10) stream.drop(); }, grace);
+    });
+    return () => { clearTimeout(timer); release(); };
+  }
+
   async complete(req: CompletionRequest): Promise<ModelTurn> {
+    this.watch.start();
+    let sleepAttempt = 0;
     let netAttempt = 0;
     let httpAttempt = 0;
     let streamAttempt = 0;
@@ -290,6 +321,17 @@ export class RetryProvider implements Provider {
         req.onActivity?.(`Attesa token${httpAttempt > 1 ? ` · tentativo ${httpAttempt}` : ""}`);
       };
       const waitTimer = setInterval(waiting, 5000);
+      const releaseWake = this.watchWake(req, stream);
+      const netMax = sleepAttempt && this.netMax ? Math.max(this.netMax, NETWORK_RETRIES_AFTER_SLEEP) : this.netMax;
+      const afterSleep = async (suspended: SleepSpan, partial?: ModelTurn): Promise<ModelTurn | undefined> => {
+        if (delivered) return { ...partial, text: "La connessione si e' chiusa durante la sospensione del computer. Output parziale conservato: invia un messaggio per continuare.",
+          toolCalls: [], stopReason: "error", suspended };
+        if (sleepAttempt >= MAX_SLEEP_RESUMES) return { text: "Il computer si e' sospeso piu' volte durante la stessa richiesta: mi fermo per non ripeterla ancora. Invia un messaggio per continuare.",
+          toolCalls: [], stopReason: "error" };
+        sleepAttempt += 1; netAttempt = 0; streamAttempt = 0;
+        await retryDelay(this.netDelay, req.signal);
+        return undefined;
+      };
       try {
         const result = await stream.run(() => this.inner.complete({
           ...req, signal: stream.signal,
@@ -335,6 +377,12 @@ export class RetryProvider implements Provider {
             if (resumed) { req = resumed; continue; }
             return { ...result, toolCalls: [], text: quotaMessage(this.id, result.text, limits), ...(limits ? { limits } : {}) };
           }
+          const suspended = !req.signal.aborted && isConnectionLoss(result.text) ? this.sleptDuring(started) : undefined;
+          if (suspended) {
+            const stopped = await afterSleep(suspended, result);
+            if (stopped) return stopped;
+            continue;
+          }
           if (delivered) return result;
           if (isOverloadError(result.text) && attempt < this.overloadMaxAttempts && !req.signal.aborted) {
             const nextAttempt = attempt + 1;
@@ -344,9 +392,9 @@ export class RetryProvider implements Provider {
             attempt = nextAttempt;
             continue;
           }
-          if (isNetworkError(result.text) && netAttempt < this.netMax && !req.signal.aborted) {
+          if (isNetworkError(result.text) && netAttempt < netMax && !req.signal.aborted) {
             netAttempt += 1;
-            req.onActivity?.(`connessione fallita, riprovo (${netAttempt}/${this.netMax})…`);
+            req.onActivity?.(`connessione fallita, riprovo (${netAttempt}/${netMax})…`);
             await retryDelay(this.netDelay, req.signal);
             continue;
           }
@@ -375,6 +423,12 @@ export class RetryProvider implements Provider {
           if (resumed) { req = resumed; continue; }
           return { text: quotaMessage(this.id, thrownText, limits), toolCalls: [], stopReason: "error", ...(limits ? { limits } : {}) };
         }
+        const suspended = !userAbort && !isOverloadError(thrownText) ? this.sleptDuring(started) : undefined;
+        if (suspended) {
+          const stopped = await afterSleep(suspended);
+          if (stopped) return stopped;
+          continue;
+        }
         if (!userAbort && stream.firstTokenTimedOut()) return {
           text: "Il provider non ha restituito il primo token entro il limite di attesa. La richiesta non viene riavviata automaticamente: verifica lo stato del provider o scegli un altro modello.",
           toolCalls: [], stopReason: "error",
@@ -399,9 +453,9 @@ export class RetryProvider implements Provider {
           attempt = nextAttempt;
           continue;
         }
-        if (!userAbort && (tm.timedOut() || isNetworkThrow(err)) && netAttempt < this.netMax) {
+        if (!userAbort && (tm.timedOut() || isNetworkThrow(err)) && netAttempt < netMax) {
           netAttempt += 1;
-          req.onActivity?.(`connessione fallita, riprovo (${netAttempt}/${this.netMax})…`);
+          req.onActivity?.(`connessione fallita, riprovo (${netAttempt}/${netMax})…`);
           await retryDelay(this.netDelay, req.signal);
           continue;
         }
@@ -413,6 +467,7 @@ export class RetryProvider implements Provider {
         throw err;
       } finally {
         clearInterval(waitTimer);
+        releaseWake();
         active = false;
         stream.cleanup();
         tm.cleanup();

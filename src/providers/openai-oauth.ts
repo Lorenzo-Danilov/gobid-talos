@@ -1,3 +1,4 @@
+import { prematureTurn } from "./premature-turn.js";
 import { liveOAuthCredentials } from "./live-oauth-credentials.js";
 import {ResponsesContentCollector,nativeResponsesReplay} from "./responses-native-content.js";
 import {refreshCliModels} from "./cli-models.js";
@@ -385,35 +386,13 @@ export async function parseResponsesStream(
   if (buffer) for (const line of buffer.split("\n")) processLine(line);
 
   if (streamError) return { text: streamError, toolCalls: [], stopReason: "error", usage };
-  if (!sawTerminal) return prematureResponsesTurn(text, readError, usage);
+  if (!sawTerminal) return prematureTurn({ subject: "ChatGPT", name: "ChatGPT" }, text, readError, usage);
   if (toolCalls.length > 0 && stopReason !== "max_tokens") stopReason = "tool_use";
   nativeRequest?.signal.throwIfAborted();
   const normalized:import("../core/types.js").ContentPart[]=[...(text?[{type:'text' as const,text}]:[]),...toolCalls];
   const nativeContent=refusal||stopReason==='max_tokens'?undefined:nativeCollector.finish(nativeRequest,normalized,nativeScope,account);
   return { ...(nativeContent?{nativeContent}:{}),text, toolCalls: refusal ? [] : toolCalls, stopReason: refusal ? "end" : stopReason ?? "end", usage, ...(refusal ? { refusal } : {}),
     ...(searchItems.length ? { webSearchRaw: { format: "responses" as const, items: searchItems } } : {}) };
-}
-
-function prematureResponsesTurn(
-  streamedText: string,
-  readError?: unknown,
-  usage?: ModelTurn["usage"],
-): ModelTurn {
-  if (!streamedText) {
-    const detail = readError instanceof Error && readError.message ? ` (${readError.message})` : "";
-    return {
-      text: `Errore di rete: connection closed prima che ChatGPT completasse la risposta${detail}.`,
-      toolCalls: [],
-      stopReason: "error",
-      usage,
-    };
-  }
-  return {
-    text: `Risposta ChatGPT incompleta: EOF prematuro dopo ${streamedText.length} caratteri; nessuna tool call e' stata eseguita.`,
-    toolCalls: [],
-    stopReason: "error",
-    usage,
-  };
 }
 
 function readResponsesUsage(response: Record<string, unknown> | undefined): ModelTurn["usage"] | undefined {

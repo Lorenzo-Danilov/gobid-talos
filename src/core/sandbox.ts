@@ -1,4 +1,5 @@
 import { normalizeSandboxNetworkRules } from "./sandbox-network-policy.js";
+import { assertSandboxExit, withManagedSandbox } from "./managed-policy.js";
 import { processEnvironment } from "./runtime-environment.js";
 import { existsSync, lstatSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join, resolve, dirname, sep } from "node:path";
@@ -13,12 +14,12 @@ const sandboxFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "sandb
 export function sandboxPolicy(env: NodeJS.ProcessEnv = process.env): SandboxPolicy {
   const stored = env["TALOS_NO_GLOBAL_CONFIG"] === "1" ? {} : readConfigObject(sandboxFile(env));
   const network = stored["allowedDomains"] == null ? {} : normalizeSandboxNetworkRules({ allowedDomains: stored["allowedDomains"] as string[], ...(stored["allowedPorts"] !== undefined ? { allowedPorts: stored["allowedPorts"] as number[] } : {}), ...(stored["allowPrivateNetwork"] !== undefined ? { allowPrivateNetwork: stored["allowPrivateNetwork"] as boolean } : {}) });
-  return { ...network, enabled: env["TALOS_SANDBOX"] !== undefined ? /^(1|true|on)$/.test(env["TALOS_SANDBOX"]!) : stored["enabled"] === true,
+  return withManagedSandbox<SandboxPolicy>(env, { ...network, enabled: env["TALOS_SANDBOX"] !== undefined ? /^(1|true|on)$/.test(env["TALOS_SANDBOX"]!) : stored["enabled"] === true,
     network: env["TALOS_SANDBOX_NETWORK"] !== undefined ? /^(1|true|on)$/.test(env["TALOS_SANDBOX_NETWORK"]!) : stored["network"] === true,
     protectCredentials: stored["protectCredentials"] !== false,
     writePaths: Array.isArray(stored["writePaths"]) ? (stored["writePaths"] as unknown[]).filter((value): value is string => typeof value === "string") : [],
     denyReadPaths: Array.isArray(stored["denyReadPaths"]) ? (stored["denyReadPaths"] as unknown[]).filter((value): value is string => typeof value === "string") : [],
-    ...(Array.isArray(stored["askReadPaths"]) && stored["askReadPaths"].length ? { askReadPaths: (stored["askReadPaths"] as unknown[]).filter((value): value is string => typeof value === "string") } : {}) };
+    ...(Array.isArray(stored["askReadPaths"]) && stored["askReadPaths"].length ? { askReadPaths: (stored["askReadPaths"] as unknown[]).filter((value): value is string => typeof value === "string") } : {}) });
 }
 export function saveSandboxPolicy(env: NodeJS.ProcessEnv, policy: SandboxPolicy): void {
   if (typeof policy.enabled !== "boolean" || typeof policy.network !== "boolean" || typeof policy.protectCredentials !== "boolean"
@@ -44,6 +45,7 @@ export function sandboxBackend(env: NodeJS.ProcessEnv = process.env): string | u
 export function sandboxProcess(command: string, args: readonly string[], ctx: Pick<ToolContext, "cwd" | "env" | "fsRoots" | "isolatedEnvironment" | "readOnlyFsRoots">,
   options: { escape?: boolean; force?: boolean; readOnlyPaths?: readonly string[]; readWriteFiles?: readonly string[]; networkBridge?: boolean; grantReadPaths?: readonly string[] } = {}): { command: string; args: readonly string[]; env: NodeJS.ProcessEnv; cleanup(): void } {
   const env = processEnvironment(ctx.env, {}, ctx.isolatedEnvironment), policy = sandboxPolicy(ctx.env);
+  if (options.escape) assertSandboxExit(ctx.env ?? process.env);
   if ((!policy.enabled && !options.force) || options.escape) return { command, args, env, cleanup: () => {} };
   if (policy.network && policy.allowedDomains != null && !options.force && !options.networkBridge) throw new Error("Allowlist di rete richiesta: usa la preparazione asincrona del sandbox");
   const backend = sandboxBackend(env); if (!backend) throw new Error("Sandbox richiesta ma backend non disponibile: installa bubblewrap su Linux/WSL oppure usa sandbox-exec su macOS. Nessuna esecuzione senza isolamento.");

@@ -53,10 +53,7 @@ export class LexicalIndex<T> {
   scoreSubset(query: readonly WeightedTerm[], ids: Iterable<string>, params: Bm25Params = DEFAULT_BM25): readonly ScoredDoc<T>[] {
     const n = this.documents.size || 1;
     const avgdl = this.tokenCount / n || 1;
-    const idf = (term: string) => {
-      const df = this.postings.get(term)?.size ?? 0;
-      return Math.log(1 + (n - df + 0.5) / (df + 0.5));
-    };
+    const idf = (term: string) => this.inverseFrequency(term, n);
     const terms = query.map(({ term, weight }) => ({ term, weight, idf: idf(term), similar: this.similar(term).map((word) => ({ word, idf: idf(word) })) }));
     const out: ScoredDoc<T>[] = [];
     for (const id of ids) {
@@ -85,6 +82,11 @@ export class LexicalIndex<T> {
     return posting && posting.size <= max ? [...posting.keys()] : [];
   }
 
+  private inverseFrequency(term: string, documents: number): number {
+    const df = this.postings.get(term)?.size ?? 0;
+    return Math.log(1 + (documents - df + 0.5) / (df + 0.5));
+  }
+
   private similar(term: string): readonly string[] {
     let similar = this.fuzzy.get(term);
     if (!similar) {
@@ -99,10 +101,7 @@ export class LexicalIndex<T> {
     const n = this.documents.size || 1;
     const avgdl = this.tokenCount / n || 1;
     const scores = new Map<string, number>();
-    const idf = (term: string) => {
-      const df = this.postings.get(term)?.size ?? 0;
-      return Math.log(1 + (n - df + 0.5) / (df + 0.5));
-    };
+    const idf = (term: string) => this.inverseFrequency(term, n);
     const add = (id: string, posting: Posting, weight: number, term: string) => {
       const doc = this.documents.get(id)!;
       const norm = params.k1 * (1 - params.b + params.b * ((doc.tokens.length || 1) / avgdl));

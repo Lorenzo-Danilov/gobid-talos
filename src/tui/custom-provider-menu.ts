@@ -6,6 +6,7 @@ import { loadCustomProviders, normalizeProviderEndpoint, saveCustomProvider } fr
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { tr } from "./i18n.js";
 import { gatewayPreset, GATEWAY_PRESETS } from "../providers/gateway-presets.js";
 import { promptGatewayHeaders } from "./gateway-headers.js";
@@ -13,8 +14,7 @@ import { promptGatewayHeaders } from "./gateway-headers.js";
 export async function showCustomProviderMenu(opts: { harness: Harness; ctl: InputControl; theme: TuiTheme; terminalColumns(): number; discover?: typeof discoverProviderModels; initialLabel?: string }): Promise<boolean> {
   const { harness, ctl, theme, terminalColumns } = opts;
   const common = { ctl, theme, terminalColumns, commandList: true, wide: true, fullHeight: true };
-  const show = (title: string, detail: string) => selectOption({ ...common, title, messageView: true, initialDetails: true,
-    options: [{ label: "", detail, value: true }] });
+  const show = (title: string, detail: string) => showMessage(common, title, detail);
   const panelTitle = tr("Collega servizio API o rete aziendale", "Connect API service or company network");
   let label = opts.initialLabel ?? "", baseUrl = "";
   let id = "";

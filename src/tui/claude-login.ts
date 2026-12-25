@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { terminateChildProcess } from "../core/background.js";
+import { quoteForShell } from "../core/text.js";
 import { openUrl } from "../providers/open-browser.js";
 import { copyText } from "./clipboard-text.js";
 import { ClaudeLoginScreen } from "./claude-login-screen.js";
@@ -11,8 +12,7 @@ export function claudeLoginLaunch(command:readonly string[],platform=process.pla
   const script=["/usr/bin/script","/bin/script"].find(path=>existsSync(path));
   if(!script||!command.length)return;
   if(platform==="linux") {
-    const quote=(value:string)=>"'"+value.replace(/'/g,"'\\''")+"'";
-    return {command:script,args:["-q","-e","-c","stty -echo; exec "+command.map(quote).join(" "),"/dev/null"]};
+    return {command:script,args:["-q","-e","-c","stty -echo; exec "+command.map(quoteForShell).join(" "),"/dev/null"]};
   }
   if(platform==="darwin")return {command:script,args:["-q","/dev/null",...command]};
   return;

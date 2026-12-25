@@ -1,4 +1,5 @@
 import { promoteRoomDecisions, promoteRoomContracts, MAX_COMPACTION_ANCHORS, PLAN_COMPLETION_TOOLS, isStrictPlanContinuationRequest, unresolvedPlanTasks, openContractSymbols, archivedIdOf, recordGroundedTaskEvidence, maxCompletionRepairs, plannedCollaboratorSpecs } from "./plan-grounding.js";
+import type { RunBudget } from "./run-budget.js";
 import { contextTokens, projectedContextTokens, pendingCompaction, takeCompactSessionContext, sessionContextFrames, autoCompactAt, maybeCompact, compactNow, withKeepRecentTokens } from "./session-compaction.js";
 import { runtimeEvents, runtimeEventContext } from "./runtime-events.js";
 import { GoalStore } from "./goals.js";
@@ -10,6 +11,8 @@ import { hookPromptAttachments } from "../hooks/prompt-attachments.js";
 import { interruptedToolResults } from "./interrupted-tools.js";
 import { callsAfterQuestion, skippedAfterQuestion } from "./question-batch.js";
 import { anchoredTurnContext, turnContextAnchorsFor } from "./turn-context-anchors.js";
+import { sleepsDuring } from "./sleep-watch.js";
+import { sleepContext, sleepContinuation, sleepLength } from "./sleep-context.js";
 import { sessionScratchpad, withSessionTempRoot } from "./session-temp.js";
 import { ProgressiveTools } from "./progressive-tools.js";
 import { resolveFsPath } from "./fs-path.js";
@@ -28,6 +31,8 @@ import { interceptEngineSuggestion, promptSuggestionOffered } from "./prompt-sug
 import { promptMessage, appendPluginContext, appendPluginOutput, type PromptOrigin } from "./prompt-origin.js";
 import type { SessionExecution } from "./session-execution.js";
 import { readPlainSettings } from "./settings-view.js";
+import { traceTurn } from "./turn-traces.js";
+import { awakeLock } from "./keep-awake.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
 import { confirmWithHooks } from "../hooks/permission-request.js";
 import { guardPermissionMode } from "./permission-policy.js";
@@ -126,6 +131,7 @@ export interface AgentDeps {
   readonly startPluginMonitors?: (ctx: ToolContext, skill?: string) => Promise<void>;
   readonly activateSkillRuntime?: (skill: import("../skills/skills.js").Skill) => Promise<Pick<AgentDeps, "provider" | "config" | "host">>;
   readonly maxTurns?: number;
+  readonly budget?: RunBudget;
   readonly suggestPrompt?: (prompt: string | null) => void;
   readonly fusionHarness?: import("./bootstrap.js").Harness;
   readonly stepPolicy?: StepPolicy;
@@ -167,6 +173,8 @@ export interface AgentDeps {
   readonly inbox?: UserInbox;
 }
 
+const MAX_SLEEP_RESUMES = 3;
+
 function maxAutoContinue(env: NodeJS.ProcessEnv): number {
   const raw = env["TALOS_MAX_AUTOCONTINUE"];
   if (raw === undefined || raw === "") return 4;
@@ -183,6 +191,11 @@ export { MEMORY_RECALL_POINTER, shouldIncludeContextPack } from "./context-pack.
 export { compactNow, contextTokens, projectedContextTokens, takeCompactSessionContext } from "./session-compaction.js";
 export { parseTextToolCalls } from "./text-tool-calls.js";
 
+function startedByUser(deps: AgentDeps): boolean {
+  return deps.runtimeEventOnly ? runtimeEvents.some(deps.session.id, event => event.source === "goal" && (event.data as { resumed?: boolean }).resumed === true)
+    : deps.promptOrigin?.kind !== "system";
+}
+
 export async function runTurn(
   deps: AgentDeps,
   userInput: string | readonly ContentPart[],
@@ -190,9 +203,12 @@ export async function runTurn(
   signal: AbortSignal,
 ): Promise<void> {
   if (deps.execution) return deps.execution.run(() => runTurn({ ...deps, execution: undefined }, userInput, sink, signal), signal);
+  const trace = traceTurn(deps.env ?? process.env, { sessionId: deps.session.id, model: deps.config.model, agent: deps.kingdom?.self }, sink); sink = trace.sink;
+  const letSleep = awakeLock.hold(deps.env ?? process.env);
   const nextStepDisplay = nextStepEventSink(sink, deps.session.id); sink = nextStepDisplay.sink;
   const stop = new AbortController(), turnSignal = AbortSignal.any([signal, stop.signal]);
   const modTurn = new ModTurn(deps.host, deps.config.model, deps.kingdom?.self, deps.createExtensionToolContext);
+  if (deps.budget && !deps.kingdom && startedByUser(deps)) deps.budget.restart();
   let threw = false;
   let scoped: Awaited<ReturnType<typeof scopedHookHost>> | undefined;
   try {
@@ -200,8 +216,8 @@ export async function runTurn(
       { session_id: deps.session.id, transcript_path: skillJoin(deps.config.sessionDir, deps.session.id + ".jsonl") }, deps.config.cwd, { setSessionName: name => deps.session.setName(name) }) : undefined;
     await runPreparedTurn({ ...deps, modTurn, ...(scoped ? { host: scoped.host, hookBindings: [] } : {}),
       interruptTurn: () => stop.abort(Object.assign(new Error("Interruzione richiesta da un hook"), { name: "PermissionHookInterrupt" })) }, userInput, event => { modTurn.observe(event); sink(event); }, turnSignal);
-  } catch (error) { threw = true; throw error; }
-  finally { try { await modTurn.finish(turnSignal.aborted, threw); } finally { nextStepDisplay.finish(); scoped?.close(); } }
+  } catch (error) { threw = true; trace.finish(error); throw error; }
+  finally { letSleep(); trace.finish(); try { await modTurn.finish(turnSignal.aborted, threw); } finally { nextStepDisplay.finish(); scoped?.close(); } }
 }
 
 async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly ContentPart[], sink: EventSink, signal: AbortSignal): Promise<void> {
@@ -412,6 +428,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   } finally {
     runtimeEvents.settle(deps.session.id, completed && !failed && !signal.aborted);
     if (signal.aborted && !deps.kingdom) new GoalStore(deps.config.sessionDir, deps.session.id).pause(signal.reason?.name === "PermissionHookInterrupt" ? "Interruzione richiesta da un hook" : "Turno interrotto dall’utente");
+    else if ((failed || !completed) && !deps.kingdom && deps.budget?.reached()) new GoalStore(deps.config.sessionDir, deps.session.id).pause(deps.budget.reached());
     else if ((failed || !completed) && !deps.kingdom) new GoalStore(deps.config.sessionDir, deps.session.id).fail("Il turno è terminato senza un esito completo; serve riprendere esplicitamente l’obiettivo");
     if (failed || signal.aborted || !completed) await lifecycle("StopFailure", { interrupted: signal.aborted, failed });
     if (signal.aborted) {
@@ -605,6 +622,15 @@ async function runAgentLoop(
   let packStats: ContextPackStats | undefined;
   let turnContext = "";
   const contextAnchors = turnContextAnchorsFor(session);
+  let announcedSleeps = sleepsDuring(session).length;
+  let sleepResumes = 0;
+  const announceSleeps = (): void => {
+    const spans = sleepsDuring(session), fresh = spans.slice(announcedSleeps);
+    announcedSleeps = spans.length;
+    for (const { from, to } of fresh) sink({ type: "status", category: "sleep", sleptMs: to - from,
+      label: `Il PC è stato sospeso per ${sleepLength(to - from)}: riprendo da dove ero` });
+    if (fresh.length) contextDirty = true;
+  };
   let latestUserText = userText;
   let contextSignature = "";
   let steeringPending = false;
@@ -642,6 +668,7 @@ async function runAgentLoop(
       turnBlockRecords.push({ key: "host-live", label: "Stato corrente dell'host", text: liveSystem, cacheable: false });
     }
     for (const update of prefixUpdates) addTurnBlock(update.text, update);
+    addTurnBlock(sleepContext(sleepsDuring(session)), { key: "sleep", label: "Sospensioni del computer" });
     if (persistenceReminder) addTurnBlock(persistenceReminder, { key: "nudge", label: "Promemoria di persistenza" });
     const hostEphemeralContext = renderEphemeralContext(hostText(deps.ephemeralContext));
     if (hostEphemeralContext) {
@@ -867,6 +894,13 @@ async function runAgentLoop(
       sink({ type: "status", label: `Risultato parziale: limite di ${deps.maxTurns} turni raggiunto; puoi riprendere l’agente.` });
       sink({ type: "turn_end", stopReason: "max_tokens" }); return;
     }
+    const spent = signal.aborted ? undefined : deps.budget?.takeTurn();
+    if (spent) {
+      await archiveCurrentRoom();
+      sink({ type: "error", message: spent });
+      await host?.emit("agent_end", {});
+      return;
+    }
     if (signal.aborted) {
       await archiveCurrentRoom();
       sink({ type: "error", message: "interrotto" });
@@ -892,6 +926,7 @@ async function runAgentLoop(
       return;
     }
     await consumeInbox();
+    announceSleeps();
     if (session.lastCompaction && session.lastCompaction.ts !== lastKnownCompactionTs) {
       lastKnownCompactionTs = session.lastCompaction.ts;
       contextDirty = true;
@@ -1211,6 +1246,7 @@ async function runAgentLoop(
       onToolReady: call => progressive.ready(call),
       onActivity: (label) => sink({ type: "status", label }),
       onLimitWait: () => watchFilesDuringWait(config.cwd),
+      onSleep: announceSleeps,
       onReasoning: (delta) => sink({ type: "reasoning", delta }),
     }, effectiveLedgerInput);
     sessionContextFrames.set(session, { ...effectiveLedgerInput, messages: undefined, now: undefined });
@@ -1266,6 +1302,20 @@ async function runAgentLoop(
       restoreReminders();
       continue;
     }
+    if (result.suspended && !signal.aborted && sleepResumes < MAX_SLEEP_RESUMES) {
+      sleepResumes += 1;
+      announceSleeps();
+      await display?.finish();
+      if (!progressive.journal().calls.length && streamedText.trim()) {
+        await append({ role: "assistant", content: [{ type: "text", text: streamedText }] });
+        await append(sleepContinuation());
+      }
+      await host?.emit("turn_end", { stopReason: "interrupted" });
+      turn -= 1;
+      restoreReminders();
+      continue;
+    }
+    if (result.stopReason !== "error") sleepResumes = 0;
     requestBudget.observe(result.usage, requestPlan.ledger.tokens);
 
     let toolCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);

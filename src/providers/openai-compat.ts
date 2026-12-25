@@ -1,3 +1,4 @@
+import { prematureTurn } from "./premature-turn.js";
 import { parseResponsesStream, toResponsesInput } from "./openai-oauth.js";
 import {countOpenAITokens} from "./count-openai-tokens.js";
 import {fetchProviderModels} from "./provider-models.js";
@@ -434,7 +435,7 @@ export async function parseOpenAiStream(
   if (buffer) for (const line of buffer.split("\n")) processLine(line);
 
   if (streamError) return { text: streamError, toolCalls: [], stopReason: "error", usage, ...(refusal ? { refusal } : {}) };
-  if (!sawTerminal) return prematureOpenAiTurn(text, readError, usage);
+  if (!sawTerminal) return prematureTurn({ subject: "il provider", name: "provider" }, text, readError, usage);
 
   const toolCalls: ToolCallPart[] = [];
   for (const c of calls.values()) {
@@ -454,28 +455,6 @@ export async function parseOpenAiStream(
   }
   if (toolCalls.length > 0 && stopReason !== "max_tokens") stopReason = "tool_use";
   return { text, toolCalls: refusal ? [] : toolCalls, stopReason: refusal ? "end" : stopReason ?? "end", usage, ...(refusal ? { refusal } : {}) };
-}
-
-function prematureOpenAiTurn(
-  streamedText: string,
-  readError?: unknown,
-  usage?: ModelTurn["usage"],
-): ModelTurn {
-  if (!streamedText) {
-    const detail = readError instanceof Error && readError.message ? ` (${readError.message})` : "";
-    return {
-      text: `Errore di rete: connection closed prima che il provider completasse la risposta${detail}.`,
-      toolCalls: [],
-      stopReason: "error",
-      usage,
-    };
-  }
-  return {
-    text: `Risposta provider incompleta: EOF prematuro dopo ${streamedText.length} caratteri; nessuna tool call e' stata eseguita.`,
-    toolCalls: [],
-    stopReason: "error",
-    usage,
-  };
 }
 
 export function routerFailureMessage(

@@ -1,4 +1,5 @@
 import { reportAgent } from "../core/mod-native-events.js";
+import { permittedHooks } from "../core/managed-policy.js";
 import {customWorktreeDirectoryOffset,worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots,isolatedFilePolicy} from "./agent-worktree-directory.js";
 import {delegationContext,nestedAgentSpawner,type DelegationContext,type WorkerTurnReport} from "./agent-delegation.js";
 import {agentDirectory} from "../core/agent-directory.js";
@@ -865,7 +866,7 @@ async function runVassal(
     if (!resolved) throw new Error("Modello hook del sub agent non disponibile");
     return evaluateHook(hook, payload, { provider: resolved.provider, model: resolved.modelId, tools: workerTools, cwd: runConfig.cwd, env: workerEnv, signal });
   };
-  const hookBindings = [...(harness.hooks?.bindings() ?? []), ...(harness.plugins?.hookBindings() ?? []), ...(castle.hooks ?? []).map(hook => ({ hook, options: {
+  const hookBindings = [...(harness.hooks?.bindings() ?? []), ...(harness.plugins?.hookBindings() ?? []), ...permittedHooks(harness.env ?? process.env, castle.hooks ?? []).map(hook => ({ hook, options: {
       root: runConfig.cwd, data: runConfig.sessionDir, cwd: runConfig.cwd, env: workerEnv,
       options: {}, signal: runtimeSignal, context: () => ({ session_id: session.id }), evaluate: hookEvaluator,
     } }))];
@@ -927,6 +928,7 @@ async function runVassal(
     },
     actorType: castle.role ?? "general-purpose",
     rewindParents: castle.rewindParents,
+    budget: harness.providers.budget,
     maxTurns: castle.maxTurns ?? workerStepCap(harness.env), guardToolCall: (call: import("../core/types.js").ToolCallPart) => { scopedRuntime.guard(call); if (!workerTools.get(call.name)) throw new Error("Tool fuori dallo scope del sub agent"); },
     evaluateHook: hookEvaluator,
     resolveSkillModel: (model: string) => harness.providers.resolve(model) ?? undefined,

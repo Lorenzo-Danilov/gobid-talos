@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Harness } from "../src/core/bootstrap.js";
-import { globalSettingsPath } from "../src/core/settings.js";
+import { globalConfigPath } from "../src/core/global-config-file.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { cycleEffort, nextEffort } from "../src/tui/effort-cycle.js";
 import { PALETTE_ACTIONS, paletteOptions, paletteShortcut } from "../src/tui/palette-actions.js";
@@ -28,7 +28,7 @@ test("the shortcut saves the level, refuses during a turn and explains models wi
   assert.equal(harness.config.effort, "");
   cycleEffort(harness, ctl, false);
   assert.equal(harness.config.effort, "low");
-  assert.match(readFileSync(globalSettingsPath(harness.env)!, "utf8"), /"effort": "low"/);
+  assert.match(readFileSync(globalConfigPath(harness.env)!, "utf8"), /"effort": "low"/);
   harness.config = { ...harness.config, model: "ollama/locale" };
   cycleEffort(harness, ctl, false);
   assert.equal(harness.config.effort, "low");

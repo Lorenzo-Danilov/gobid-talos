@@ -1,4 +1,4 @@
-import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
+import { fgRgb, mixRgb, type Rgb, bgRgb } from "./rgb.js";
 
 const TOKEN = /\x1b\][\s\S]*?(?:\x07|\x1b\\)|\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b[@-_]?|[^\x1b]+/g;
 const SGR = /^\x1b\[([0-9;:]*)m$/;
@@ -7,7 +7,6 @@ const FADE = 0.62;
 const BLACK: Rgb = [0, 0, 0];
 const GREY: Rgb = [110, 116, 124];
 
-const bgRgb = (c: Rgb): string => `\x1b[48;2;${c[0]};${c[1]};${c[2]}m`;
 const clampRgb = (values: readonly string[]): Rgb | null => {
   const rgb = values.map(Number);
   return rgb.length === 3 && rgb.every(v => Number.isInteger(v) && v >= 0 && v <= 255) ? rgb as unknown as Rgb : null;

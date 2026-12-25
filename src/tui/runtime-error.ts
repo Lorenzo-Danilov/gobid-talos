@@ -5,6 +5,8 @@ export function isUserInterruption(message: string): boolean {
 }
 
 export function runtimeError(message: string): string {
+  const limit = budgetError(message);
+  if (limit) return limit;
   switch (message) {
     case "interrotto": return tr("interrotto", "Interrupted");
     case "Il contesto supera la finestra del modello anche dopo la compattazione. La sessione resta recuperabile.": return tr("Il contesto supera la finestra del modello anche dopo la compattazione. La sessione resta recuperabile.", "The context exceeds the model window even after compaction. The session can still be recovered.");
@@ -20,4 +22,16 @@ export function runtimeError(message: string): string {
   const tasks = /^Task incompleto: restano (.+)\. Il turno e' stato fermato senza dichiarare un falso completamento; riprendilo nella stessa sessione\.$/.exec(message);
   if (tasks) return tr("Task incompleto: restano {tasks}. Il turno è stato fermato senza dichiarare un falso completamento; riprendilo nella stessa sessione.", "Incomplete task: {tasks} remain. The turn stopped without claiming completion; resume in the same session.", { tasks: tasks[1]! });
   return message;
+}
+
+export function budgetError(message: string): string | undefined {
+  const reached = /^Tetto di (turni|token|spesa) raggiunto: (\S+) su (\S+)$/.exec(message);
+  if (reached) {
+    const values = { used: reached[2]!, limit: reached[3]! };
+    if (reached[1] === "turni") return tr("Mi sono fermato dopo {used} turni: il tetto è {limit}.", "I stopped after {used} turns: the limit is {limit}.", values);
+    if (reached[1] === "token") return tr("Mi sono fermato dopo {used} token: il tetto è {limit}.", "I stopped after {used} tokens: the limit is {limit}.", values);
+    return tr("Mi sono fermato a {used} $ di spesa: il tetto è {limit} $.", "I stopped at ${used} spent: the limit is ${limit}.", values);
+  }
+  const unknown = /^Tetto di spesa non applicabile: prezzo di (\S+) sconosciuto$/.exec(message);
+  return unknown ? tr("Non conosco il prezzo di {model}, quindi non posso rispettare il tetto di spesa. Usa un tetto di token o un altro modello.", "I do not know the price of {model}, so I cannot keep to the spending limit. Use a token limit or another model.", { model: unknown[1]! }) : undefined;
 }

@@ -14,7 +14,8 @@ import {
   statSync,
 } from "node:fs";
 import { readFile as readFilePromise } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve, sep, posix, win32 } from "node:path";
+import { dirname, resolve, posix, win32 } from "node:path";
+import { isInside } from "./path-inside.js";
 import { randomUUID } from "node:crypto";
 import type { Message } from "./types.js";
 import { sessionTitle } from "./session-title.js";
@@ -71,8 +72,7 @@ export function validateSessionId(id: string): string {
 }
 
 function assertContained(baseDir: string, target: string, id: string): void {
-  const rel = relative(baseDir, target);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+  if (!isInside(baseDir, target)) {
     throw new SessionIdError(id, "il file risolto uscirebbe dalla directory delle sessioni");
   }
 }

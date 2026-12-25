@@ -1,14 +1,12 @@
 import type { TuiTheme } from "./branding.js";
 import { DEFAULT_PALETTE, PET_INK, panelPixels, textBands, type LandscapePalette } from "./pet-landscape.js";
-import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
+import { fgRgb, mixRgb, type Rgb, bgRgb, sameRgb } from "./rgb.js";
 import { plainText, terminalWidth } from "./terminal-text.js";
 
 const TOKEN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;:?]*[ -/]*[@-~]|[^\x1b]+|\x1b/g;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const paint = (rgb: Rgb) => (text: string): string => `${fgRgb(rgb)}${text}\x1b[39m`;
-const bgRgb = (rgb: Rgb): string => `\x1b[48;2;${rgb[0]};${rgb[1]};${rgb[2]}m`;
-const sameRgb = (a: Rgb, b: Rgb): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 const inkParams = (ink: Rgb): string => `38;2;${ink.join(";")}`;
 
 function nextStyle(style: string, token: string, ink: Rgb = PET_INK): string {

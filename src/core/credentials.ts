@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { cloneRuntimeEnvironment } from "./runtime-environment.js";
-import { join } from "node:path";
 import { updateConfigObject } from "./config-storage.js";
 import { readOpenRouterCreds } from "../providers/openrouter-auth.js";
-import { talosConfigDir } from "./env-paths.js";
+import { scopedEnvName } from "./env-paths.js";
 import { isRecord } from "./values.js";
 import { readJsonObject } from "./json-file.js";
+import { globalConfigPath } from "./global-config-file.js";
 
 
 export interface ProviderCredential {
@@ -14,11 +14,6 @@ export interface ProviderCredential {
 }
 
 export type CredentialStore = Readonly<Record<string, ProviderCredential>>;
-
-export function credentialsPath(env: NodeJS.ProcessEnv): string | null {
-  if (env["TALOS_NO_GLOBAL_CONFIG"] === "1") return null;
-  return join(talosConfigDir(env), "config.json");
-}
 
 function trimmedString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
@@ -46,7 +41,7 @@ function parseStore(raw: unknown): CredentialStore {
 }
 
 export function loadCredentials(env: NodeJS.ProcessEnv): CredentialStore {
-  const path = credentialsPath(env);
+  const path = globalConfigPath(env);
   if (!path) return {};
   return parseStore((readJsonObject(path) ?? {})["providers"]);
 }
@@ -70,7 +65,7 @@ function mergeCredential(current: ProviderCredential | undefined, patch: Provide
 }
 
 export function saveCredential(env: NodeJS.ProcessEnv, providerId: string, patch: ProviderCredential): boolean {
-  const path = credentialsPath(env);
+  const path = globalConfigPath(env);
   if (!path || !providerId.trim()) return false;
   try {
     updateConfigObject(path, (current) => {
@@ -91,7 +86,7 @@ export function saveCredential(env: NodeJS.ProcessEnv, providerId: string, patch
 }
 
 export function deleteCredential(env: NodeJS.ProcessEnv, providerId: string): boolean {
-  const path = credentialsPath(env);
+  const path = globalConfigPath(env);
   if (!path || !providerId.trim()) return false;
   try {
     updateConfigObject(path, (current) => {
@@ -109,21 +104,16 @@ export function deleteCredential(env: NodeJS.ProcessEnv, providerId: string): bo
   }
 }
 
-function envVarName(providerId: string, suffix: "API_KEY" | "BASE_URL"): string {
-  const norm = providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_");
-  return `TALOS_${norm}_${suffix}`;
-}
-
 export function applyStoredCredentials(env: NodeJS.ProcessEnv, store?: CredentialStore): NodeJS.ProcessEnv {
   const credentials = store ?? loadCredentials(env);
   const next: NodeJS.ProcessEnv = cloneRuntimeEnvironment(env);
   for (const [id, cred] of Object.entries(credentials)) {
     if (cred.apiKey) {
-      const name = envVarName(id, "API_KEY");
+      const name = scopedEnvName(id, "API_KEY");
       if (!trimmedString(next[name])) next[name] = cred.apiKey;
     }
     if (cred.baseUrl) {
-      const name = envVarName(id, "BASE_URL");
+      const name = scopedEnvName(id, "BASE_URL");
       if (!trimmedString(next[name])) next[name] = cred.baseUrl;
     }
   }

@@ -2,6 +2,7 @@ import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js"
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { fitLine, overlayRow, terminalWidth, wrapText } from "./terminal-text.js";
 import { dimBackdropRows } from "./modal-backdrop.js";
+import { insideBox, regionAt } from "./modal-region.js";
 
 const RESET = "\x1b[0m";
 
@@ -85,13 +86,11 @@ export class ChoiceModalScreen implements TerminalScreen {
   }
 
   pointer(x: number, y: number, press: boolean): boolean {
-    const column = x - 1, row = y - 1;
-    const region = this.regions.find(item => item.row === row && column >= item.start && column <= item.end);
+    const region = regionAt(this.regions, x, y);
     const changed = region?.key !== this.hover;
     this.hover = region?.key;
     if (!press) return changed;
-    const inside = column >= this.box.left && column < this.box.left + this.box.width && row >= this.box.top && row < this.box.top + this.box.height;
-    if (!region && !inside) { this.options.close?.(); return true; }
+    if (!region && !insideBox(this.box, x, y)) { this.options.close?.(); return true; }
     if (!region) return true;
     if (region.key.startsWith("choice:") && region.command) {
       this.focus = Number(region.key.slice("choice:".length));

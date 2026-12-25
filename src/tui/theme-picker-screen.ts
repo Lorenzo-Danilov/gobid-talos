@@ -3,6 +3,7 @@ import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { mixRgb, type Rgb } from "./rgb.js";
 import { tr } from "./i18n.js";
 import { terminalWidth } from "./terminal-text.js";
+import { regionAt } from "./modal-region.js";
 import { themeColors } from "./theme-landscape.js";
 import { themePreviewRows, themeTone } from "./theme-preview.js";
 import { paintSpans, spread, type Span } from "./panel-kit.js";
@@ -144,8 +145,7 @@ export class ThemePickerScreen implements TerminalScreen {
   scroll(delta: number): void { this.move(Math.sign(delta)); }
 
   pointer(x: number, y: number, press: boolean): boolean {
-    const column = x - 1, row = y - 1;
-    const region = this.regions.find(item => item.row === row && column >= item.start && column <= item.end);
+    const region = regionAt(this.regions, x, y);
     const changed = region?.key !== this.hover;
     this.hover = region?.key;
     if (!press || !region) return changed;

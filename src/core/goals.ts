@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { RunBudgetError } from "./run-budget.js";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
@@ -24,7 +25,7 @@ export class GoalStore {
     const goal = this.read(); if (!goal) throw new Error("Nessun obiettivo da riprendere"); if (goal.state === "active") return;
     const maxRounds = goal.maxRounds && goal.rounds >= goal.maxRounds ? goal.maxRounds + (goal.roundBudget ?? goal.maxRounds) : goal.maxRounds;
     if (maxRounds > 10000) throw new Error("Budget massimo del goal raggiunto: imposta un nuovo obiettivo");
-    this.save({ ...goal, maxRounds, state: "active", reason: undefined }); runtimeEvents.publish(this.sessionId, "goal", { goalId: goal.id, condition: goal.condition });
+    this.save({ ...goal, maxRounds, state: "active", reason: undefined }); runtimeEvents.publish(this.sessionId, "goal", { goalId: goal.id, condition: goal.condition, resumed: true });
   }
   clear(): void { updateConfigObject(this.file, data => ({ ...data, goal: null })); runtimeEvents.discard(this.sessionId, event => event.source === "goal"); }
   fail(reason: string): void { const goal = this.read(); if (goal?.state === "active") this.save({ ...goal, state: "failed", reason }); runtimeEvents.discard(this.sessionId, event => event.source === "goal"); }
@@ -44,6 +45,7 @@ export class GoalStore {
       if (actual?.id === next.id && actual.state === "active" && actual.rounds === next.rounds) runtimeEvents.publish(this.sessionId, "goal", { goalId: next.id, condition: goal.condition, feedback: next.reason });
       return actual;
     } catch (error) {
+      if (error instanceof RunBudgetError) { this.save({ ...goal, state: "paused", reason: error.message }, true); return this.read(); }
       const next = { ...goal, state: signal.aborted ? "paused" as const : "failed" as const, reason: signal.aborted ? "Verifica interrotta" : "Verifica goal non disponibile: " + (error as Error).message.slice(0, 1000) };
       this.save(next, true); return this.read();
     }

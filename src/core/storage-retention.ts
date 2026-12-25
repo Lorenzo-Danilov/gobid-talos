@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 import { withLockSync } from "../gobidgroup/file-lock.js";
 import { LEGACY_CATEGORY_DIRS } from "./session-layout.js";
+import { isRealDir } from "./fs-checks.js";
 
 const DAY = 86_400_000;
 const PROJECT = /^[a-zA-Z0-9._-]+-[a-f0-9]{24}$/;
@@ -55,21 +56,17 @@ function contained(root: string, path: string): boolean {
   return Boolean(rel) && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-function regularDirectory(path: string): boolean {
-  try { const stat = lstatSync(path); return stat.isDirectory() && !stat.isSymbolicLink(); } catch { return false; }
-}
-
 function managedStore(store: string, projects: string): boolean {
   const rel = relative(projects, resolve(store)).split(sep);
   return rel.length === 2 && PROJECT.test(rel[0]!) && rel[1] === "sessions"
-    && regularDirectory(projects) && regularDirectory(dirname(store)) && regularDirectory(store);
+    && isRealDir(projects) && isRealDir(dirname(store)) && isRealDir(store);
 }
 
 function ownerOf(name: string): string { return name.split(".")[0] || name; }
 
 function scanProjects(projects: string, exclude?: ReadonlySet<string>): Group[] {
   const groups = new Map<string, Group>();
-  if (!regularDirectory(projects)) return [];
+  if (!isRealDir(projects)) return [];
   for (const project of readdirSync(projects)) {
     if (exclude?.has(project)) continue;
     const store = join(projects, project, "sessions");
@@ -98,7 +95,7 @@ function scanProjects(projects: string, exclude?: ReadonlySet<string>): Group[] 
 }
 
 function readLeases(directory: string, dryRun = false): Lease[] {
-  if (!regularDirectory(directory)) return [];
+  if (!isRealDir(directory)) return [];
   const leases: Lease[] = [];
   for (const name of readdirSync(directory)) {
     if (!/^[a-f0-9-]{36}\.json$/.test(name)) continue;
@@ -151,7 +148,7 @@ function removeGroup(group: Group, projects: string): { bytes: number; files: nu
 
 export function projectActivity(projects: string): Map<string, number> {
   const out = new Map<string, number>();
-  if (!regularDirectory(projects)) return out;
+  if (!isRealDir(projects)) return out;
   for (const project of readdirSync(projects)) {
     try {
       const dir = join(projects, project);
@@ -170,18 +167,18 @@ export function removeEmptyProjects(projects: string, options: {
   const dryRun = options.dryRun === true;
   const now = options.now ?? Date.now();
   const removed: string[] = [];
-  if (!regularDirectory(projects)) return removed;
+  if (!isRealDir(projects)) return removed;
   const leased = new Set((options.leases ?? []).map(lease => resolve(lease.store)));
   for (const project of readdirSync(projects)) {
     const dir = join(projects, project);
-    if (!PROJECT.test(project) || !regularDirectory(dir)) continue;
+    if (!PROJECT.test(project) || !isRealDir(dir)) continue;
     try {
       const sessions = join(dir, "sessions");
       if (leased.has(resolve(sessions))) continue;
       const active = options.activity?.get(project)
-        ?? Math.max(lstatSync(dir).mtimeMs, regularDirectory(sessions) ? lstatSync(sessions).mtimeMs : 0);
+        ?? Math.max(lstatSync(dir).mtimeMs, isRealDir(sessions) ? lstatSync(sessions).mtimeMs : 0);
       if (now - active < DAY) continue;
-      if (regularDirectory(sessions)) {
+      if (isRealDir(sessions)) {
         const names = readdirSync(sessions);
         if (names.some(name => !PROJECT_METADATA.has(name))) continue;
         if (!dryRun) {
@@ -207,7 +204,7 @@ export function cleanSessionStorage(env: NodeJS.ProcessEnv, options: {
 } = {}): RetentionReport | null {
   if (env.TALOS_STORAGE_CLEANUP === "0") return null;
   const path = paths(env, options.cwd);
-  if (!regularDirectory(path.projects)) return null;
+  if (!isRealDir(path.projects)) return null;
   const now = options.now ?? Date.now();
   const policy = storageRetentionPolicy(env);
   const locked = <T>(fn: () => T): T => options.dryRun ? fn() : withLockSync(path.state, fn, { timeoutMs: 5_000, staleMs: 300_000 });
@@ -245,7 +242,7 @@ export function protectSessionStorage(store: string, owners: readonly string[], 
   if (!managedStore(store, path.projects)) return () => {};
   const file = join(path.leases, `${randomUUID()}.json`);
   withLockSync(path.state, () => {
-    if (existsSync(path.leases) && !regularDirectory(path.leases)) throw new Error("Directory lease sessioni non valida");
+    if (existsSync(path.leases) && !isRealDir(path.leases)) throw new Error("Directory lease sessioni non valida");
     mkdirSync(path.leases, { recursive: true, mode: 0o700 });
     writeFileSync(file, JSON.stringify({ pid: process.pid, store: resolve(store), owners }), { flag: "wx", mode: 0o600 });
   });

@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { backgroundCompletionContext } from "./background-events.js";
 import { omittedMiddle } from "../tools/head-tail.js";
+import { awakeTimeout, sleepWatch, type AwakeTimer } from "./sleep-watch.js";
 
 export const PROCESS_TAG_ENV = "TALOS_PROCESS_TAG";
 
@@ -154,7 +155,7 @@ export class BackgroundManager {
   private readonly children = new Map<string, ChildProcess>();
   private readonly processGroups = new Set<string>();
   private readonly trees = new Map<string, ProcessTree>();
-  private readonly deadlines = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly deadlines = new Map<string, AwakeTimer>();
   private readonly completions = new Map<string, readonly BackgroundCompletion[]>();
   private readonly completionChannels = new Map<string, CompletionDelivery>();
   private readonly waiters = new Map<string, number>();
@@ -218,7 +219,7 @@ export class BackgroundManager {
     this.children.delete(id);
     this.processGroups.delete(id);
     this.trees.delete(id);
-    clearTimeout(this.deadlines.get(id)); this.deadlines.delete(id);
+    this.deadlines.get(id)?.clear(); this.deadlines.delete(id);
     if (t.detached && t.sessionId && !this.waiters.get(id)) {
       const item: BackgroundCompletion = { id, command: t.command.slice(0, 2000), description: t.description, status, exitCode,
         terminationReason: t.terminationReason, backgroundTimeoutMs: t.backgroundTimeoutMs, endedAt: t.endedAt };
@@ -276,11 +277,12 @@ export class BackgroundManager {
     id = this.get(id)?.id ?? id;
     const task = this.tasks.get(id);
     if (!task?.detached || task.status !== "running" || !Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_BACKGROUND_TIMEOUT_MS) return false;
-    clearTimeout(this.deadlines.get(id)); this.deadlines.delete(id);
+    this.deadlines.get(id)?.clear(); this.deadlines.delete(id);
     task.backgroundTimeoutMs = timeoutMs === 0 ? 0 : Math.max(1, Math.round(timeoutMs));
-    task.deadlineAt = task.backgroundTimeoutMs ? (task.backgroundStartedAt ?? Date.now()) + task.backgroundTimeoutMs : undefined;
+    const countedFrom = task.backgroundStartedAt ?? Date.now();
+    task.deadlineAt = task.backgroundTimeoutMs ? countedFrom + sleepWatch.sleptSince(countedFrom) + task.backgroundTimeoutMs : undefined;
     if (task.deadlineAt !== undefined) {
-      const timer = setTimeout(() => { task.timeoutPhase = "background"; this.kill(id, "timeout"); }, Math.max(0, task.deadlineAt - Date.now()));
+      const timer = awakeTimeout(() => { task.timeoutPhase = "background"; this.kill(id, "timeout"); }, Math.max(0, task.deadlineAt - Date.now()));
       timer.unref(); this.deadlines.set(id, timer);
     }
     this.emitChange(); return true;
