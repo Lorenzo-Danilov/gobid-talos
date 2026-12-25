@@ -1,5 +1,7 @@
 import {vaultReferences} from "../core/project-vault.js";
+import {isRecord} from "../core/values.js";
 import {secretFileKind} from "../core/secrets.js";
+import {completeCellEdit, isNotebook} from "./notebook.js";
 import {expectedFields, normalizeToolInput} from "./normalize-input.js";
 
 export function fileMutationInput(name: string, raw: Record<string, unknown>, schema?: Readonly<Record<string, unknown>>): Record<string, unknown> & {path: string} {
@@ -12,7 +14,8 @@ export function fileMutationInput(name: string, raw: Record<string, unknown>, sc
   }
   if (name === "edit_file") {
     const edits = Array.isArray(input.edits) && input.edits.length ? input.edits : [input];
-    if (edits.some(edit => !edit || typeof edit !== "object" || typeof edit.old_string !== "string" || typeof edit.new_string !== "string")) {
+    const wholeCell = (edit: unknown): boolean => isNotebook(String(input.path).trim()) && isRecord(edit) && completeCellEdit(edit);
+    if (edits.some(edit => !wholeCell(edit) && (!edit || typeof edit !== "object" || typeof edit.old_string !== "string" || typeof edit.new_string !== "string"))) {
       throw new Error("Input non valido: old_string e new_string sono obbligatorie in ogni modifica. " + expectedFields(input, schema));
     }
   }

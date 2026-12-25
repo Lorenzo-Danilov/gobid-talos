@@ -7,13 +7,19 @@ export interface PullRequestCheck { readonly name: string; readonly state: Check
 export interface PullRequest {
   readonly number: number; readonly title: string; readonly url: string; readonly state: string; readonly draft: boolean;
   readonly branch: string; readonly base: string; readonly review: string; readonly conflicts: boolean;
-  readonly additions: number; readonly deletions: number; readonly changedFiles: number; readonly checks: readonly PullRequestCheck[];
+  readonly additions?: number; readonly deletions?: number; readonly changedFiles: number; readonly checks: readonly PullRequestCheck[];
 }
-export type PullRequestProblem = "no-gh" | "signed-out" | "no-repository" | "none" | "failed";
-export type RunGh = (args: readonly string[], cwd: string, signal: AbortSignal) => Promise<string>;
+export type PullRequestProblem = "no-tool" | "signed-out" | "no-repository" | "none" | "failed";
+export type RunForge = (args: readonly string[], cwd: string, signal: AbortSignal) => Promise<string>;
+export interface Forge {
+  readonly id: "github" | "gitlab"; readonly tool: string; readonly service: string; readonly sign: string; readonly site: string;
+  branch(cwd: string, signal: AbortSignal, target?: number): Promise<PullRequest | undefined>;
+  open(cwd: string, signal: AbortSignal): Promise<readonly PullRequest[]>;
+}
 
 const FIELDS = "number,title,url,state,isDraft,reviewDecision,mergeable,headRefName,baseRefName,statusCheckRollup,additions,deletions,changedFiles";
-const LIST_LIMIT = 30, TIMEOUT_MS = 30_000;
+export const FORGE_TIMEOUT_MS = 30_000;
+const LIST_LIMIT = 30;
 const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
 const SKIPPED = new Set(["SKIPPED", "NEUTRAL", "STALE"]);
 
@@ -21,11 +27,11 @@ export class PullRequestError extends Error {
   constructor(readonly problem: PullRequestProblem, message: string) { super(message); }
 }
 
-export const runGh: RunGh = (args, cwd, signal) => new Promise((resolve, reject) => {
-  execFile("gh", [...args], { cwd, signal, timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024, env: internalEnvironment(process.env, { GH_PROMPT_DISABLED: "1", NO_COLOR: "1" }, { remote: true }) }, (error, stdout, stderr) => {
+export const runGh: RunForge = (args, cwd, signal) => new Promise((resolve, reject) => {
+  execFile("gh", [...args], { cwd, signal, timeout: FORGE_TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024, env: internalEnvironment(process.env, { GH_PROMPT_DISABLED: "1", NO_COLOR: "1" }, { remote: true }) }, (error, stdout, stderr) => {
     if (!error) return resolve(stdout);
     const text = `${stderr}`.trim();
-    const problem: PullRequestProblem = (error as NodeJS.ErrnoException).code === "ENOENT" ? "no-gh" : /auth login|not logged|authentication|HTTP 401/i.test(text) ? "signed-out"
+    const problem: PullRequestProblem = (error as NodeJS.ErrnoException).code === "ENOENT" ? "no-tool" : /auth login|not logged|authentication|HTTP 401/i.test(text) ? "signed-out"
       : /no pull requests found/i.test(text) ? "none" : /not a git repository|no git remotes|none of the git remotes/i.test(text) ? "no-repository" : "failed";
     reject(new PullRequestError(problem, text.split("\n")[0] || error.message));
   });
@@ -45,12 +51,17 @@ export function parsePullRequest(raw: unknown): PullRequest {
     additions: Number(item["additions"] ?? 0), deletions: Number(item["deletions"] ?? 0), changedFiles: Number(item["changedFiles"] ?? 0), checks };
 }
 
-export async function branchPullRequest(cwd: string, signal: AbortSignal, run: RunGh = runGh, target?: number): Promise<PullRequest | undefined> {
+export async function branchPullRequest(cwd: string, signal: AbortSignal, run: RunForge = runGh, target?: number): Promise<PullRequest | undefined> {
   try { return parsePullRequest(JSON.parse(await run(["pr", "view", ...(target ? [String(target)] : []), "--json", FIELDS], cwd, signal))); }
   catch (error) { if (error instanceof PullRequestError && error.problem === "none") return undefined; throw error; }
 }
 
-export async function openPullRequests(cwd: string, signal: AbortSignal, run: RunGh = runGh): Promise<readonly PullRequest[]> {
+export async function openPullRequests(cwd: string, signal: AbortSignal, run: RunForge = runGh): Promise<readonly PullRequest[]> {
   const rows: unknown = JSON.parse(await run(["pr", "list", "--limit", String(LIST_LIMIT), "--json", FIELDS], cwd, signal));
   return Array.isArray(rows) ? rows.map(parsePullRequest) : [];
+}
+
+export function githubForge(run: RunForge = runGh): Forge {
+  return { id: "github", tool: "gh", service: "GitHub", sign: "#", site: "cli.github.com",
+    branch: (cwd, signal, target) => branchPullRequest(cwd, signal, run, target), open: (cwd, signal) => openPullRequests(cwd, signal, run) };
 }

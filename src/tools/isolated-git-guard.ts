@@ -49,7 +49,7 @@ function otherBranch(own: GitTree | undefined, name: string): boolean {
   return existsSync(loose) && statSync(loose).isFile() || (readTrimmed(join(own.common, "packed-refs")) ?? "").split("\n").some(line => line.endsWith(" refs/heads/" + short));
 }
 
-function gitCall(call: ShellCall, env?: NodeJS.ProcessEnv): GitCall {
+export function gitCall(call: ShellCall, env?: NodeJS.ProcessEnv): GitCall {
   let dir = call.cwd, explicitTree = false, at = 0;
   const overrides: string[] = [];
   for (; at < call.args.length && call.args[at]!.text.startsWith("-"); at++) {

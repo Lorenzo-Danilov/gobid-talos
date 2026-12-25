@@ -13,6 +13,10 @@ local M = {}
 
 local WIDTH, HEIGHT, LEAST_W, LEAST_H = 760, 760, 420, 360
 local GONE_AFTER = 10000
+local CLOSED_TOGETHER = 1000
+
+local closing = ui.shared("app.closing", false)
+local just_closed: { detached.Item } = {}
 
 local function slot_of(id: string): string
 	return `window-{id}`
@@ -96,6 +100,26 @@ function M.close(id: string)
 		closed_tabs.remember_chat(id)
 	end)
 end
+
+local function closed_by_the_system_or_hand(item: detached.Item)
+	if closing:peek() == true then
+		return
+	end
+	M.close(item.id)
+	table.insert(just_closed, item)
+	ui.after(CLOSED_TOGETHER, function()
+		local at = table.find(just_closed, item)
+		if at then
+			table.remove(just_closed, at)
+		end
+	end)
+end
+
+ui.effect(function()
+	if closing:get() == true and #just_closed > 0 then
+		detached.reopen_next_launch(just_closed)
+	end
+end)
 
 function M.dock(id: string)
 	ui.batch(function()
@@ -279,9 +303,7 @@ end, {
 	key = function(item: detached.Item): string
 		return item.id
 	end,
-	on_close = function(item: detached.Item)
-		M.close(item.id)
-	end,
+	on_close = closed_by_the_system_or_hand,
 })
 
 return M

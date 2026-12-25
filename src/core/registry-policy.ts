@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { win32 } from "node:path";
 import { readConfigObject } from "./config-storage.js";
 import type { PermissionRules } from "./permission-rules.js";
 
@@ -29,9 +30,14 @@ export function parseRegistryQuery(output: string, key: string): RegistryAnswer 
   return { kind: "key", keys, values };
 }
 
+export function registryCommand(env: NodeJS.ProcessEnv, exists: (path: string) => boolean = existsSync): string {
+  const usual = "C:\\Windows\\System32\\reg.exe";
+  return exists(usual) ? usual : win32.join(env["SystemRoot"] || "C:\\Windows", "System32", "reg.exe");
+}
+
 function regExe(key: string): RegistryAnswer {
   try {
-    return parseRegistryQuery(execFileSync(join(process.env["SystemRoot"] || "C:\\Windows", "System32", "reg.exe"), ["query", key], { encoding: "utf8", windowsHide: true, timeout: READ_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] }), key);
+    return parseRegistryQuery(execFileSync(registryCommand(process.env), ["query", key], { encoding: "utf8", windowsHide: true, timeout: READ_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] }), key);
   } catch (error) {
     return (error as { status?: number | null }).status === 1 ? { kind: "refused" } : { kind: "failed", reason: (error as NodeJS.ErrnoException).code ?? "reg.exe" };
   }

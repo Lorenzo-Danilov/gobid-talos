@@ -606,12 +606,22 @@ fn typing_with_inline_chips_in_a_long_draft_costs_what_a_short_one_does() {
         }
 
         const KEYS: u64 = 20;
-        let before_calls = app.calls();
-        let t0 = Instant::now();
-        for _ in 0..KEYS {
+        let press = |app: &mut TestApp| {
+            let before = app.calls();
             app.ui.dispatch(InputEvent::Text("x".into()));
             app.settle();
             app.frames(3);
+            app.calls() - before
+        };
+        let first = press(&mut app);
+        assert!(
+            first <= lines as u64 + 60,
+            "the first key highlights each of {lines} lines once at most: {first} script calls"
+        );
+        let before_calls = app.calls();
+        let t0 = Instant::now();
+        for _ in 0..KEYS {
+            press(&mut app);
         }
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let calls_per_key = (app.calls() - before_calls) / KEYS;

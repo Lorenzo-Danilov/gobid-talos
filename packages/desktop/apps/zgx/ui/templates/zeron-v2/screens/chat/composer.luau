@@ -27,6 +27,7 @@ local Appshots = require("@app/screens/chat/appshots")
 local Carried = require("@app/screens/chat/carried")
 local ComposerAtoms = require("@ds/composer_atoms")
 local Completions = require("@app/screens/chat/completions")
+local DiveChat = require("@app/screens/chat/dive_chat")
 
 local DOCK: SpringOptions = { stiffness = 730, damping = 54 }
 local Dock = require("@app/screens/chat/dock")
@@ -147,7 +148,7 @@ local function Composer(): Node
 					local d = defaults:peek()
 					for _, k in FIELDS do
 						local v = (d :: any)[k]
-						if v == nil then
+						if v == nil or (k == "options" and DiveChat.is_dive(v)) then
 							v = NONE[k]
 						end
 						if not equal(locals[k]:peek(), v) then
@@ -275,11 +276,14 @@ local function Composer(): Node
 			end
 			local d = table.clone(defaults:peek()) :: any
 			local changed = false
-			for _, k in FIELDS do
-				local v = picked[k]
-				if not equal(d[k], v) then
-					d[k] = v
-					changed = true
+			-- A Gobid Dive chat's model and profile are its own: the next plain new chat keeps the usual defaults.
+			if not DiveChat.is_dive(picked.options) then
+				for _, k in FIELDS do
+					local v = picked[k]
+					if not equal(d[k], v) then
+						d[k] = v
+						changed = true
+					end
 				end
 			end
 			for _, k in WHERE do
@@ -459,6 +463,57 @@ local function Composer(): Node
 		return s ~= nil and s.running == true
 	end)
 	local own_notice = ui.state("chat_own_notice", nil :: any)
+	-- The sidebar's Gobid Dive button: this new chat goes to Talos on Haiku 5.5 (low effort), full access, profile dive.
+	-- Without Haiku 5.5 in the catalog the user is told and the model picker opens on a Talos model to change.
+	-- Talos's models reach the catalog after it says ready: until they are in (or DiveChat.WAIT_MS passed) it waits.
+	local dive_seen = ui.state("chat_dive_seen", 0)
+	ui.effect(function()
+		local asked = DiveChat.asked:get()
+		local cat = store.catalog:get()
+		local n = if type(asked) == "table" then tonumber(asked.seq) or 0 else 0
+		if n <= dive_seen:peek() or session_id:get() ~= nil or cat.state ~= "ready" then
+			return
+		end
+		local haiku = DiveChat.model_in(cat.models)
+		local chosen = haiku or DiveChat.talos_model(cat.models)
+		if chosen == nil and not asked.waited then
+			ui.batch(function()
+				options:set(table.clone(DiveChat.OPTIONS))
+				access:set("full")
+				if not (own_notice:peek() and own_notice:peek().key == "chat.dive_chat.loading") then
+					own_notice:set { tone = "info", key = "chat.dive_chat.loading" }
+				end
+			end)
+			return
+		end
+		dive_seen:set(n)
+		if haiku then
+			ui.batch(function()
+				model:set(haiku.value)
+				effort:set(DiveChat.EFFORT)
+				options:set(table.clone(DiveChat.OPTIONS))
+				access:set("full")
+				plan:set(false)
+				if own_notice:peek() and own_notice:peek().key == "chat.dive_chat.loading" then
+					own_notice:set(nil)
+				end
+			end)
+			shared.focus:add(1)
+			return
+		end
+		ui.batch(function()
+			if chosen then
+				model:set(chosen.value)
+				effort:set(chosen.effort)
+			end
+			options:set(table.clone(DiveChat.OPTIONS))
+			access:set("full")
+			plan:set(false)
+			own_notice:set { tone = "warning", key = "chat.dive_chat.no_model", dismissable = true }
+			model_open:set(true)
+		end)
+		shared.focus:add(1)
+	end)
 	local asks = Asks.bind {
 		id = function(): string?
 			return session_id:peek()
@@ -670,6 +725,9 @@ local function Composer(): Node
 	end
 	local function invocation_target(): Invocations.Target?
 		local id = session_id:get()
+		if id and string.sub(id, 1, 11) == "talos-live:" then
+			return nil
+		end
 		if id then
 			local s = store.session:get()
 			return { chat = id, device = if s and s.id == id then s.device else nil }
@@ -1277,6 +1335,11 @@ local function Composer(): Node
 				end
 			end,
 			todos = asks.todos,
+			-- A Talos terminal's workflow: a Workflow tab next to Todo in the pill.
+			workflow = ui.computed(function(): any
+				local s = store.session:get()
+				return if s then (s :: any).workflow else nil
+			end),
 			tasks = tasks,
 			on_open_task = function(ref: string)
 				local id = session_id:peek()
@@ -1534,6 +1597,29 @@ local function Composer(): Node
 				on_drag_leave = composer_zone.on_drag_leave,
 				on_hover = composer_zone.on_hover,
 				on_drop = composer_zone.on_drop,
+				-- GobidGroup: the logo above a new chat's composer, black text on light themes, white on dark.
+				ui.show(function(): boolean
+					return new_chat() and not route.needs_project:get() and route.current:get().name ~= "plugin"
+				end, ui.row {
+					id = "gobidgroup-logo",
+					absolute = true,
+					left = 0,
+					right = 0,
+					top = ui.raw(-84, "the logo's height and its gap above the composer"),
+					justify = "center",
+					pointer_events = "none",
+					ui.image {
+						src = function(): string
+							local kind = ui.theme.kind()
+							local light = kind == "light" or kind == "high-contrast-light"
+							return if light then "assets/brand/gobidgroup-dark-text.png" else "assets/brand/gobidgroup-light-text.png"
+						end,
+						w = ui.raw(366, "GobidGroup logo, 1165x153"),
+						h = ui.raw(48, "GobidGroup logo, 1165x153"),
+						fit = "contain",
+						aria_hidden = true,
+					},
+				}),
 				ui.show(function(): boolean
 					return not route.needs_project:get() and route.current:get().name ~= "plugin"
 				end, composer()),

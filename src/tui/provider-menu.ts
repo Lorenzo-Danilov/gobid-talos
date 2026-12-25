@@ -3,6 +3,7 @@ import { tr } from "./i18n.js";
 
 import { PROVIDER_CATALOG, type ProviderSpec } from "../providers/catalog.js";
 import { BEDROCK_ID, VERTEX_ID } from "../providers/anthropic-cloud.js";
+import { AZURE_ID } from "../providers/azure-openai.js";
 import type { ProviderRegistry } from "../providers/registry.js";
 import { saveCredential, deleteCredential, loadCredentials } from "../core/credentials.js";
 import { scopedEnvName, envText } from "../core/env-paths.js";
@@ -82,10 +83,10 @@ export function providerRows(
       baseUrl: envText(env, scopedEnvName(custom.id, "BASE_URL")) || custom.baseUrl,
       spec: { id: custom.id, label: custom.label, kind: "openai", envKey: scopedEnvName(custom.id, "API_KEY"), baseUrl: custom.baseUrl, models: custom.models } });
   }
-  for (const id of [BEDROCK_ID, VERTEX_ID]) {
-    const provider = registry.get(id);
-    if (provider) rows.push({ id, label: provider.label ?? id, kind: "anthropic", configured: true, active: id === activeId, needsKey: false, source: "env",
-      modelCount: provider.models.length, baseUrl: null, spec: { id, label: provider.label ?? id, kind: "anthropic", envKey: "", models: [] } });
+  for (const id of [BEDROCK_ID, VERTEX_ID, AZURE_ID]) {
+    const provider = registry.get(id), kind = id === AZURE_ID ? "openai" : "anthropic";
+    if (provider) rows.push({ id, label: provider.label ?? id, kind, configured: true, active: id === activeId, needsKey: false, source: "env",
+      modelCount: provider.models.length, baseUrl: null, spec: { id, label: provider.label ?? id, kind, envKey: "", models: [] } });
   }
   for (const sub of SUBSCRIPTION_ROWS) {
     const configured = Boolean(registry.get(sub.id));

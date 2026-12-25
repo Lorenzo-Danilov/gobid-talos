@@ -8,6 +8,7 @@ import { BEDROCK_ID, bedrockCloud, ClaudeCloudProvider, usesBedrock, usesVertex,
 import { AnthropicOAuthProvider } from "./anthropic-oauth.js";
 import { OpenAIOAuthProvider } from "./openai-oauth.js";
 import { OpenAICompatProvider } from "./openai-compat.js";
+import { AZURE_ID, azureProvider } from "./azure-openai.js";
 import { readClaudeCreds, readCodexCreds } from "./oauth-store.js";
 import { GeminiOAuthProvider, readGeminiCreds } from "./gemini-oauth.js";
 import { cachedCliModels } from "./cli-models.js";
@@ -208,6 +209,8 @@ export function defaultRegistry(
   const cloud = (service: ClaudeCloud): void => add(new ClaudeCloudProvider(service, env, customModels.get(service.id)));
   if (usesBedrock(env)) cloud(bedrockCloud(env, providerEnvBaseUrl(env, BEDROCK_ID)));
   if (usesVertex(env)) cloud(vertexCloud(env, providerEnvBaseUrl(env, VERTEX_ID)));
+  const azure = azureProvider(env, { key: providerEnvKey(env, AZURE_ID), baseUrl: providerEnvBaseUrl(env, AZURE_ID), models: customModels.get(AZURE_ID) });
+  if (azure) add(azure);
   for (const provider of loadCustomProviders(env)) {
     add(new OpenAICompatProvider(provider.id, provider.label, providerEnvBaseUrl(env, provider.id) || provider.baseUrl,
       providerEnvKey(env, provider.id) || provider.apiKey, provider.models, { keyHeader: provider.keyHeader, headers: provider.headers }));

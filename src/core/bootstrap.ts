@@ -1,5 +1,5 @@
 import {registerBrowserTools} from "../tools/browser.js";
-import { runBudget } from "./run-budget.js";
+import { runBudget, type RunBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
 import {cliModelAccountStamp} from "../providers/cli-models.js";
 import { sessionModelContext } from "./session-model-context.js";
@@ -81,7 +81,7 @@ import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
 import { sessionSamplingModel } from "./sampling-model.js";
-import { governedConfig, ManagedPolicyError, permittedModel } from "./managed-policy.js";
+import { governedConfig, refusedModel } from "./managed-policy.js";
 import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
 
@@ -95,6 +95,7 @@ export interface Harness {
   readonly hooks: HookRuntime;
   config: PiConfig;
   readonly env: NodeJS.ProcessEnv;
+  readonly budget: RunBudget;
   readonly tools: ToolRegistry;
   readonly providers: ProviderRegistry;
   readonly host: ExtensionHost;
@@ -419,6 +420,7 @@ export async function bootstrap(opts: {
   const stopMarketplaceUpdates = startMarketplaceUpdates(env, config.cwd);
   const execution = new SessionExecution(); let stopCommands = () => {}; let pluginWatcher: PluginChangeWatcher | undefined;
   const harness: Harness = {
+    budget,
     mcpStartup,
     get config() {
       return config;
@@ -561,7 +563,8 @@ export async function bootstrap(opts: {
       const defaultAgent = plugins.defaultAgent();
       const resolved = providers.resolve(defaultAgent?.model ?? config.model);
       if (!resolved) {
-        if (!permittedModel(env, config.model)) throw new ManagedPolicyError(`Le regole aziendali non permettono il modello ${config.model} e con gli account collegati non ce n'è uno permesso`);
+        const refused = refusedModel(env, config.model);
+        if (refused) throw refused;
         const configured = providers.list().map((p) => p.id).join(", ") || "nessuno";
         throw new Error(
           `impossibile risolvere il modello "${config.model}". ` +
@@ -574,7 +577,7 @@ export async function bootstrap(opts: {
       return {
         execution,
         provider: resolved.provider,
-        ...(budget ? { budget } : {}),
+        budget,
         projectTrusted,
         permissionState: {
           get: () => ({ mode: config.permMode, roots: fsRoots }),

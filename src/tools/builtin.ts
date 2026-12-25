@@ -20,6 +20,7 @@ import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { structuredHttpRequest } from "./http-request.js";
 import { hookEnvironmentFile, readPlainHookEnvironment, resetCwdHookEnvironment } from "../hooks/environment.js";
 import { sandboxPolicy } from "../core/sandbox.js";
+import { readBanned } from "../core/permission-rules.js";
 import { suggestPromptTool } from "./suggest-prompt.js";
 import { sessionActionsTool } from "./session-actions-tool.js";
 import { processStopTool } from "./process-stop.js";
@@ -52,6 +53,7 @@ import { fitLines, readCharBudget, readRangeNote } from "./read-budget.js";
 import { expectedFields, missingFieldError, missingParamError, normalizeToolInput } from "./normalize-input.js";
 import { collapseProgress } from "./progress-lines.js";
 import { editDiff, type EditStep } from "./edit-diff.js";
+import { CELL_SCHEMA, completeCellEdit, editNotebook, isNotebook, notebookText } from "./notebook.js";
 import { teamTools } from "./team-tools.js";
 import { ramificationTools } from "./ramification-tools.js";
 import { kingdomBus } from "../gobidgroup/kingdom-bus.js";
@@ -641,7 +643,8 @@ export const readTool: Tool = {
     "Leggi il file intero invece di tante porzioni piccole; usa `offset` (riga di partenza, 1-based) e `limit` " +
     "solo per file molto grandi o quando ti serve davvero un intervallo. `allow_large` legge fino a circa 100k token. " +
     "NON serve bash/head/cat. " +
-    "Un'immagine (png, jpg, gif, webp) viene mostrata come input visivo: puoi guardarla davvero.",
+    "Un'immagine (png, jpg, gif, webp) viene mostrata come input visivo: puoi guardarla davvero. " +
+    "Un notebook .ipynb viene mostrato cella per cella, con i risultati.",
   schema: {
     type: "object",
     properties: {
@@ -698,9 +701,10 @@ export const readTool: Tool = {
       }
       const segreto = secretKindFor(ctx, abs);
       if (segreto && taglia > READ_FINESTRA_BYTES) return toolFailure(`errore lettura: ${rel} e' un file di segreti troppo grande per essere mostrato mascherato`);
-      if (taglia > READ_FINESTRA_BYTES) return await leggiFinestra(abs, rel, taglia, offset, limit, ctx, budget) + notaPresenza;
-      const inEditor = segreto ? undefined : await editorFile(ctx, abs, "read");
-      const full = agentView(ctx, abs, inEditor?.text ?? await readFile(abs, "utf8"));
+      const notebook = input["structured"] === true ? undefined : await notebookText(abs, taglia);
+      if (notebook === undefined && taglia > READ_FINESTRA_BYTES) return await leggiFinestra(abs, rel, taglia, offset, limit, ctx, budget) + notaPresenza;
+      const inEditor = segreto || notebook !== undefined ? undefined : await editorFile(ctx, abs, "read");
+      const full = agentView(ctx, abs, notebook ?? inEditor?.text ?? await readFile(abs, "utf8"));
       const notaEditor = inEditor?.unsaved ? UNSAVED_NOTE : "";
       if (full.includes("\0")) return toolFailure(`errore lettura: ${binaryReadError(rel, abs)}`);
       if (input["structured"] === true) {
@@ -894,6 +898,7 @@ function stripTrailingWs(text: string): string {
 export interface EditMatch {
   readonly result: string;
   readonly via: "exact" | "eol" | "whitespace";
+  readonly note?: string;
 }
 
 function lfIndexToOriginal(orig: string): number[] {
@@ -983,7 +988,8 @@ export const editTool: Tool = {
   name: "edit_file",
   description:
     "Sostituisce una stringa esatta in un file. La stringa deve essere unica. Per piu' modifiche allo stesso file " +
-    "passa edits (applicate in ordine, tutte o nessuna). Piu' edit_file su file DIVERSI nella stessa risposta girano in parallelo.",
+    "passa edits (applicate in ordine, tutte o nessuna). Piu' edit_file su file DIVERSI nella stessa risposta girano in parallelo. " +
+    "In un notebook .ipynb scrivi il testo della cella come lo mostra read_file: il resto del file non cambia.",
   execution: "per-file",
   schema: {
     type: "object",
@@ -991,13 +997,13 @@ export const editTool: Tool = {
       path: { type: "string" },
       old_string: { type: "string" },
       new_string: { type: "string" },
+      ...CELL_SCHEMA,
       edits: {
         type: "array",
         description: "piu' sostituzioni nello stesso file, in ordine; ognuna vede il risultato delle precedenti",
         items: {
           type: "object",
-          properties: { old_string: { type: "string" }, new_string: { type: "string" } },
-          required: ["old_string", "new_string"],
+          properties: { old_string: { type: "string" }, new_string: { type: "string" }, cell: { type: "string" }, cell_action: { type: "string" }, cell_type: { type: "string" } },
         },
       },
     },
@@ -1010,8 +1016,9 @@ export const editTool: Tool = {
       if (!rel) return toolFailure(missingFieldError("path", input, editTool.schema));
       const edits = Array.isArray(input["edits"]) && input["edits"].length
         ? (input["edits"] as readonly unknown[]).map((item) => (item && typeof item === "object" ? item : {}) as Record<string, unknown>)
-        : [{ old_string: input["old_string"], new_string: input["new_string"] }];
-      if (edits.some((item) => item["old_string"] == null || item["new_string"] == null)) {
+        : [input];
+      const notebook = isNotebook(rel), cellNotes: string[] = [];
+      if (edits.some((item) => (item["old_string"] == null || item["new_string"] == null) && !(notebook && completeCellEdit(item)))) {
         return toolFailure("errore: old_string e new_string sono obbligatorie (anche in ogni elemento di edits). " + expectedFields(input, editTool.schema));
       }
       const abs = await safeToolPath(ctx, rel, "write");
@@ -1022,7 +1029,7 @@ export const editTool: Tool = {
       const segreto = secretKindFor(ctx, abs);
       if (segreto && !await ctx.confirm("edit_file", rel)) return toolFailure("modifica rifiutata dall'utente");
       ctx.signal.throwIfAborted();
-      const pulite = edits.map((item) => ({ old: senzaByteNul(String(item["old_string"])), next: senzaByteNul(String(item["new_string"])) }));
+      const pulite = edits.map((item) => ({ old: senzaByteNul(String(item["old_string"] ?? "")), next: senzaByteNul(String(item["new_string"] ?? "")) }));
       const inEditor = segreto ? undefined : await editorFile(ctx, abs, "edit");
       const cur = inEditor?.text ?? await readFile(abs, "utf8");
       if (cur.includes("\u0000")) {
@@ -1032,7 +1039,7 @@ export const editTool: Tool = {
       let result = cur;
       const vie: EditMatch["via"][] = [], steps: EditStep[] = [];
       for (const [index, { old, next }] of pulite.entries()) {
-        const match = findEditMatch(result, old.testo, next.testo);
+        const match = notebook ? editNotebook(result, { ...edits[index], old_string: old.testo, new_string: next.testo }, findEditMatch) : findEditMatch(result, old.testo, next.testo);
         if (typeof match === "string") {
           const reason = segreto ? "errore: old_string non applicabile a questo file di segreti (i valori non sono leggibili: per cambiare un valore che non conosci chiedi all'utente)" : match;
           return toolFailure(pulite.length > 1 ? `edits[${index}]: ${reason}` : reason);
@@ -1040,6 +1047,7 @@ export const editTool: Tool = {
         steps.push({ before: result, after: match.result });
         result = match.result;
         vie.push(match.via);
+        if (match.note) cellNotes.push(match.note);
       }
       ctx.signal.throwIfAborted();
       const ok = segreto ? true : await ctx.confirm("edit_file", rel);
@@ -1060,7 +1068,7 @@ export const editTool: Tool = {
       const notaNul = pulite.some(({ old, next }) => old.rimossi || next.rimossi)
         ? " [prevenzione: byte NUL rimossi dagli argomenti]"
         : "";
-      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${hint}${notaNul}${notaEditor}${diff ? "\n" + diff : ""}`;
+      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${cellNotes.length ? ` (${cellNotes.join("; ")})` : ""}${hint}${notaNul}${notaEditor}${diff ? "\n" + diff : ""}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }
@@ -1723,11 +1731,13 @@ export const grepTool: Tool = {
         const text = searchView(ctx, abs, cached as SearchText & { readonly text: string });
         if (prefilter && !prefilter.test(text)) return;
         const rel = relForward(ctx.cwd, abs);
+        let banned: boolean | undefined;
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i += 1) {
           const riga = lines[i] ?? "";
           const sonda = riga.length > MAX_LINE_SCAN ? riga.slice(0, MAX_LINE_SCAN) : riga;
           if (re.test(sonda)) {
+            if (banned ??= readBanned(ctx.permissionDecision, abs)) return;
             out.push(`${rel}:${i + 1}: ${truncateLine(riga, 200)}`);
             if (out.length >= limit) { stop = true; return; }
           }
