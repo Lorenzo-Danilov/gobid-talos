@@ -20,8 +20,8 @@ function painted(theme: TuiTheme, spec: ThemeSpec): ReadonlyMap<string, string> 
   if (chat) {
     add("inlineCode", chat.inlineCode("x")); add("codeHeader", chat.codeHeader("x")); add("quoteBar", chat.quoteBar());
     add("thoughtTitle", chat.thoughtTitle("x")); add("thought", chat.thought("x")); add("thoughtBar", chat.thoughtBar("x"));
-    add("diffMark:add", chat.diffMark("add", "x")); add("diffMark:del", chat.diffMark("del", "x"));
   }
+  for (const kind of ["add", "del"] as const) add("diffMark:" + kind, theme.diff?.mark(kind, "x"));
   add("chatText", theme.chatText("x"));
   for (const kind of CODE_KINDS) add("code:" + kind, theme.codeToken?.(kind, "x"));
   for (const file of FILES) add("file:" + file, theme.fileReference?.("x", file));

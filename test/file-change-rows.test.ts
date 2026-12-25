@@ -100,7 +100,7 @@ test("a rewritten file shows what was written without inventing a comparison", (
     { call: direct("a", "write_file", { path: "note.md", content: "tre\n", append: true }), output: "accodato: note.md" },
   ]);
   try {
-    assert.match(f.view(), /\[ scritto \] note\.md {3}\+2\n[^\n]*1 \+ uno\n[^\n]*2 \+ due/);
+    assert.match(f.view(), /\[ scritto \] note\.md {3}\+2\n[^\n]*1 {3}uno\n[^\n]*2 {3}due/);
     assert.match(f.view(), /\[ aggiunto \] note\.md {3}\+1 −0\n[^\n]*1 \+ tre/);
     assert.doesNotMatch(f.view(), /creato/);
   } finally { f.close(); }

@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { makeTheme, renderAssistantSegment } from "../src/tui/branding.js";
-import { chatAccents } from "../src/tui/chat-accents.js";
 import { codeBlocks, copiedCode, copyCodeHref, requestedCode } from "../src/tui/code-copy.js";
 import { composerHints } from "../src/tui/composer-hints.js";
 import { hideDetailsLabel, isMoreLinesLabel, moreLinesLabel, showDetailsLabel } from "../src/tui/details-label.js";
 import { changedRanges, diffLanguage, pairedChanges } from "../src/tui/diff-code.js";
+import { diffPalette } from "../src/tui/diff-palette.js";
 import { renderDiffParts } from "../src/tui/diff.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { CHAT_TRANSLATIONS } from "../src/tui/i18n-chat-catalog.js";
@@ -50,7 +50,7 @@ test("highlighted diffs keep the exact text at every width, wrapped or cut", () 
 
 test("changed words stay readable on their marker in every theme", () => {
   for (const spec of BUILTIN_THEMES) for (const kind of ["add", "del"] as const) {
-    const levels = [luminance(rgb(makeTheme(DEFAULT_UI, spec).silver("x"), 38)), luminance(rgb(chatAccents(spec).diffMark(kind, "x"), 48))].sort((a, b) => b - a);
+    const levels = [luminance(rgb(makeTheme(DEFAULT_UI, spec).silver("x"), 38)), luminance(rgb(diffPalette(spec).mark(kind, "x"), 48))].sort((a, b) => b - a);
     assert.ok((levels[0]! + 0.05) / (levels[1]! + 0.05) >= 4.5, `${spec.name} ${kind}`);
   }
 });

@@ -19,6 +19,7 @@ import { buttonFace, buttonPalette } from "./link-button.js";
 import { clamp01 } from "../core/values.js";
 import { fgRgb } from "./rgb.js";
 import { bgRgb, chatAccents, type ChatAccents } from "./chat-accents.js";
+import { diffPalette, type DiffPalette } from "./diff-palette.js";
 
 const RESET = "\x1b[0m";
 const QUESTION_PANEL_DARK = "\x1b[48;5;236m";
@@ -95,6 +96,7 @@ export interface TuiTheme {
   readonly panel?: PanelPalette;
   readonly contextInks?: ContextInks;
   readonly chat?: ChatAccents;
+  readonly diff?: DiffPalette;
   readonly codeToken?: CodePainter;
 }
 
@@ -222,7 +224,7 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       dark: (s) => wrap(fg("muted"), s),
       diffAdded: (s) => filled(`${bg("toolDiffAddedBg")}${fg("toolDiffAdded")}`, s),
       diffBorder: (s) => wrap(fg("toolDiffBorder"), s),
-      diffContext: (s) => wrap(`${bg("toolDiffContextBg")}${fg("toolDiffContext")}`, s),
+      diffContext: (s) => filled(`${bg("toolDiffContextBg")}${fg("toolDiffContext")}`, s),
       diffHeader: (s) => wrap(`${bg("toolDiffHeaderBg")}${fg("toolTitle")}`, s),
       diffRemoved: (s) => filled(`${bg("toolDiffRemovedBg")}${fg("toolDiffRemoved")}`, s),
       dim: (s) => wrap(fg("dim"), s),
@@ -244,6 +246,7 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       panel: panelPalette(spec),
       contextInks: contextInks(spec),
       chat,
+      diff: diffPalette(spec),
       codeToken: (kind, s) => kind === "text" ? s : wrap((kind === "keyword" ? "\x1b[1m" : "") + fg(CODE_TOKEN_COLORS[kind]), s),
     };
   }
@@ -268,11 +271,11 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       return `${code}${s.replace(/\x1b\[0m/g, RESET + code)}${RESET}`;
     },
     dark: (s) => `${DARK_SILVER}${s}${RESET}`,
-    diffAdded: (s) => `\x1b[48;2;16;33;23m\x1b[38;2;127;185;138m${s}${RESET}`,
+    diffAdded: (s) => `\x1b[48;2;0;27;41m\x1b[38;2;81;160;200m${s}${RESET}`,
     diffBorder: (s) => `\x1b[38;2;77;85;97m${s}${RESET}`,
-    diffContext: (s) => `\x1b[48;2;13;16;21m${DARK_SILVER}${s}${RESET}`,
+    diffContext: (s) => `${DARK_SILVER}${s}${RESET}`,
     diffHeader: (s) => `\x1b[48;2;21;25;35m${SILVER}${s}${RESET}`,
-    diffRemoved: (s) => `\x1b[48;2;37;19;20m\x1b[38;2;217;140;140m${s}${RESET}`,
+    diffRemoved: (s) => `\x1b[48;2;61;1;0m\x1b[38;2;225;115;115m${s}${RESET}`,
     dim: (s) => paintColor("dim", s),
     frame: (s) => `${SILVER}${s}${RESET}`,
     green: (s) => paintColor("green", s),

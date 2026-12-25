@@ -89,7 +89,7 @@ import { contextSettingsSummary, parseAutoCompactArg, parseWindowArg, shortToken
 import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromptText } from "./shell-mode.js";
 import { writeCollapsibleOutput } from "./collapsible-command.js";
 import type { AgentEvent, CompactionReason, ContentPart, Provider, SpawnAgentSpec, SpawnKingdomOptions, ToolCallPart, Usage } from "../core/types.js";
-import { codePieces, diffLanguage, paintCode } from "./diff-code.js";
+import { paintFileLine } from "./diff-palette.js";
 import { fileLabel } from "./file-label.js";
 import { renderMarkdown, wrapPlain } from "./markdown.js";
 import { IdleCacheCompaction } from "./idle-cache-compaction.js";
@@ -1155,8 +1155,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const card = memoryCard(memory, columns, theme, memoryDetails(callId, memory));
         return card ? memoryCardRows(card) : undefined;
       },
-      codeLine: (line, path) => paintCode(codePieces(line, diffLanguage(path)), { start: 0, end: line.length },
-        (kind, value) => kind === "text" || !theme.codeToken ? theme.silver(value) : theme.codeToken(kind, value)),
+      codeLine: (line, path) => paintFileLine(line, path, theme),
       operationRow: (state, label, width, old, trailing) => paintOperation(label, state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running", width, theme, old, trailing),
       statusMetric: (kind, s) => kind === "time" ? theme.accent(s) : kind === "tokens" ? theme.green(s) : theme.yellow(s),
       statusSpinner: (frame, columns, mood) => statusWave(frame, columns < 100 ? COMPACT_WAVE_WIDTH : WAVE_WIDTH, mood, chapterInk(theme).rail),

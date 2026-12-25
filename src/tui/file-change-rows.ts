@@ -23,7 +23,7 @@ export function fileChangeDiff(call: Pick<ToolCallPart, "name" | "input">, befor
   if (call.name === "write_file" && input["vault_env"] === undefined && /^(?:scritto|accodato):/.test(output)) {
     const append = input["append"] === true, unknown = !append && before === null;
     const verb = append ? tr("aggiunto", "appended") : unknown ? tr("scritto", "written") : before ? tr("modificato", "modified") : tr("creato", "created");
-    return renderDiffParts(append ? "" : before ?? "", String(input["content"] ?? ""), theme, { ...options, verb, addedOnly: unknown }) ?? undefined;
+    return renderDiffParts(append ? "" : before ?? "", String(input["content"] ?? ""), theme, { ...options, verb, addedOnly: unknown, fresh: !append && !before }) ?? undefined;
   }
   if (call.name !== "edit_file" || !output.startsWith("modificato:")) return undefined;
   const fragments = editFragments(input);
