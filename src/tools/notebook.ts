@@ -3,10 +3,11 @@ import { readFile } from "node:fs/promises";
 import { stripVTControlCharacters } from "node:util";
 import { jsonSpans, type JsonSpan } from "../core/json-spans.js";
 import { recordOrEmpty, stringOrEmpty } from "../core/values.js";
+import type { EditMatch } from "./edit-match.js";
 import { keepEnds } from "./head-tail.js";
 
 type Fields = Readonly<Record<string, unknown>>;
-export interface NotebookEdit { readonly result: string; readonly via: "exact" | "eol" | "whitespace"; readonly note?: string }
+export type NotebookEdit = EditMatch;
 export type MatchText = (current: string, old: string, next: string) => NotebookEdit | string;
 interface Layout {
   readonly text: string; readonly cells: readonly Fields[]; readonly list: JsonSpan;

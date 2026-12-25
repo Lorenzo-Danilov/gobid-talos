@@ -16,6 +16,7 @@ import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from '.
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
+import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
 import { startInEditor } from "./editor-process.js";
 import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { structuredHttpRequest } from "./http-request.js";
@@ -888,106 +889,7 @@ export const writeTool: Tool = {
   },
 };
 
-function dominantEol(text: string): "\r\n" | "\n" {
-  let crlf = 0;
-  let lf = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] === "\n") {
-      if (text[i - 1] === "\r") crlf += 1;
-      else lf += 1;
-    }
-  }
-  return crlf > lf ? "\r\n" : "\n";
-}
-
-function toLF(text: string): string {
-  return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-}
-
-function stripTrailingWs(text: string): string {
-  return toLF(text).replace(/[ \t]+(?=\n)/g, "").replace(/[ \t]+$/, "");
-}
-
-export interface EditMatch {
-  readonly result: string;
-  readonly via: "exact" | "eol" | "whitespace";
-  readonly note?: string;
-}
-
-function lfIndexToOriginal(orig: string): number[] {
-  const map: number[] = [];
-  for (let i = 0; i < orig.length; i += 1) {
-    if (orig[i] === "\r" && orig[i + 1] === "\n") continue;
-    map.push(i);
-  }
-  map.push(orig.length);
-  return map;
-}
-
-function strippedIndexToOriginal(orig: string): number[] {
-  const map: number[] = [];
-  for (let i = 0; i < orig.length; i += 1) {
-    const c = orig[i]!;
-    if (c === "\r" && orig[i + 1] === "\n") continue;
-    if (c === " " || c === "\t") {
-      let j = i;
-      while (orig[j] === " " || orig[j] === "\t") j += 1;
-      const atLineEnd = j >= orig.length || orig[j] === "\n" || (orig[j] === "\r" && orig[j + 1] === "\n");
-      if (atLineEnd) continue;
-    }
-    map.push(i);
-  }
-  map.push(orig.length);
-  return map;
-}
-
-export function findEditMatch(cur: string, old: string, next: string): EditMatch | string {
-  if (old === "") return "errore: old_string vuota";
-  {
-    const count = cur.split(old).length - 1;
-    if (count === 1) {
-      const idx = cur.indexOf(old);
-      const result = cur.slice(0, idx) + next + cur.slice(idx + old.length);
-      return { result, via: "exact" };
-    }
-    if (count > 1) return `errore: old_string presente ${count} volte, deve essere unica`;
-  }
-  const fileEol = dominantEol(cur);
-  const nextEolFixed = toLF(next).replace(/\n/g, fileEol);
-  {
-    const curLF = toLF(cur);
-    const oldLF = toLF(old);
-    const count = curLF.split(oldLF).length - 1;
-    if (count === 1) {
-      const idxLF = curLF.indexOf(oldLF);
-      const map = lfIndexToOriginal(cur);
-      const startOrig = map[idxLF]!;
-      const endOrig = map[idxLF + oldLF.length]!;
-      const result = cur.slice(0, startOrig) + nextEolFixed + cur.slice(endOrig);
-      return { result, via: "eol" };
-    }
-    if (count > 1) return `errore: old_string presente ${count} volte (ignorando CRLF/LF), deve essere unica`;
-  }
-  {
-    const curWs = stripTrailingWs(cur);
-    const oldWs = stripTrailingWs(old);
-    const count = oldWs ? curWs.split(oldWs).length - 1 : 0;
-    if (count === 1) {
-      const idxWs = curWs.indexOf(oldWs);
-      const map = strippedIndexToOriginal(cur);
-      const startOrig = map[idxWs]!;
-      const endOrig = map[idxWs + oldWs.length]!;
-      const result = cur.slice(0, startOrig) + nextEolFixed + cur.slice(endOrig);
-      return { result, via: "whitespace" };
-    }
-    if (count > 1) return `errore: old_string presente ${count} volte (ignorando spazi a fine riga), deve essere unica`;
-  }
-  return (
-    "errore: old_string non trovata. Verifica di aver copiato il testo ESATTO dal file " +
-    "(inclusa l'indentazione). Questo tool tollera gia' CRLF/LF e spazi a fine riga: " +
-    "se ancora non trova, la stringa differisce nel contenuto, non solo negli a-capo."
-  );
-}
+export { findEditMatch };
 
 export function editFragments(input: Readonly<Record<string, unknown>>): { readonly before: string; readonly after: string } {
   const edits = Array.isArray(input["edits"]) && input["edits"].length
@@ -1000,7 +902,7 @@ export function editFragments(input: Readonly<Record<string, unknown>>): { reado
 export const editTool: Tool = {
   name: "edit_file",
   description:
-    "Sostituisce una stringa esatta in un file. La stringa deve essere unica. Per piu' modifiche allo stesso file " +
+    "Sostituisce una stringa esatta in un file. La stringa deve essere unica, salvo replace_all. Per piu' modifiche allo stesso file " +
     "passa edits (applicate in ordine, tutte o nessuna). Piu' edit_file su file DIVERSI nella stessa risposta girano in parallelo. " +
     "In un notebook .ipynb scrivi il testo della cella come lo mostra read_file: il resto del file non cambia.",
   execution: "per-file",
@@ -1010,13 +912,14 @@ export const editTool: Tool = {
       path: { type: "string" },
       old_string: { type: "string" },
       new_string: { type: "string" },
+      replace_all: { type: "boolean", description: "sostituisce tutte le occorrenze di old_string (default false)" },
       ...CELL_SCHEMA,
       edits: {
         type: "array",
         description: "piu' sostituzioni nello stesso file, in ordine; ognuna vede il risultato delle precedenti",
         items: {
           type: "object",
-          properties: { old_string: { type: "string" }, new_string: { type: "string" }, cell: { type: "string" }, cell_action: { type: "string" }, cell_type: { type: "string" } },
+          properties: { old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" }, cell: { type: "string" }, cell_action: { type: "string" }, cell_type: { type: "string" } },
         },
       },
     },
@@ -1050,14 +953,19 @@ export const editTool: Tool = {
           + "Risana il file rimuovendo i NUL (o riscrivilo con write_file).");
       }
       let result = cur;
-      const vie: EditMatch["via"][] = [], steps: EditStep[] = [];
+      const vie: EditVia[] = [], steps: EditStep[] = [];
+      let replaced = 0;
       for (const [index, { old, next }] of pulite.entries()) {
-        const match = notebook ? editNotebook(result, { ...edits[index], old_string: old.testo, new_string: next.testo }, findEditMatch) : findEditMatch(result, old.testo, next.testo);
+        const all = [edits[index]!["replace_all"], input["replace_all"]].some((value) => value === true || value === "true");
+        const find = (text: string, wanted: string, written: string) => findEditMatch(text, wanted, written, all);
+        const match = notebook ? editNotebook(result, { ...edits[index], old_string: old.testo, new_string: next.testo }, find) : find(result, old.testo, next.testo);
         if (typeof match === "string") {
-          const reason = segreto ? "errore: old_string non applicabile a questo file di segreti (i valori non sono leggibili: per cambiare un valore che non conosci chiedi all'utente)" : match;
+          const near = segreto || notebook || isTalosSettings(abs, ctx.env) || !match.startsWith("errore: old_string non trovata") ? undefined : closestText(result, old.testo);
+          const reason = segreto ? "errore: old_string non applicabile a questo file di segreti (i valori non sono leggibili: per cambiare un valore che non conosci chiedi all'utente)" : match + (near ? "\n" + agentView(ctx, abs, near) : "");
           return toolFailure(pulite.length > 1 ? `edits[${index}]: ${reason}` : reason);
         }
-        steps.push({ before: result, after: match.result });
+        steps.push(...match.steps ?? [{ before: result, after: match.result }]);
+        replaced += match.count ?? 0;
         result = match.result;
         vie.push(match.via);
         if (match.note) cellNotes.push(match.note);
@@ -1076,7 +984,7 @@ export const editTool: Tool = {
       let notaEditor = "";
       if (inEditor) notaEditor = await inEditor.write(result);
       else await writeFile(abs, result, "utf8");
-      const hint = vie.includes("eol") ? " (match tollerante CRLF/LF)" : vie.includes("whitespace") ? " (match ignorando spazi a fine riga)" : "";
+      const hint = (replaced ? ` (${replaced} occorrenze sostituite)` : "") + [...new Set(vie.map((via) => EDIT_HINTS[via]))].join("");
       const diff = segreto || isTalosSettings(abs, ctx.env) ? "" : agentView(ctx, abs, editDiff(steps));
       const notaNul = pulite.some(({ old, next }) => old.rimossi || next.rimossi)
         ? " [prevenzione: byte NUL rimossi dagli argomenti]"
