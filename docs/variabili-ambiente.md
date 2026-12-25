@@ -111,6 +111,20 @@ Spente finche' non le accendi. Contengono tempi, modello, token, spesa e strumen
 | `GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_LOCATION` | Progetto e regione. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | File delle credenziali. Senza, valgono quelle di `gcloud`. |
 
+## OpenAI su Azure
+
+| Variabile | Effetto |
+|---|---|
+| `AZURE_OPENAI_ENDPOINT` | Indirizzo della risorsa, per esempio `https://ditta.openai.azure.com`. Basta anche il nome in `AZURE_RESOURCE_NAME`. Accende il servizio. |
+| `AZURE_OPENAI_DEPLOYMENTS` | Nomi delle distribuzioni, separati da virgole. I modelli si scrivono `azure/<distribuzione>`. |
+| `AZURE_OPENAI_API_KEY` | Chiave della risorsa. Senza, si usa l'accesso aziendale. |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | Accesso con un'applicazione registrata in Entra ID. Al posto del segreto vale `AZURE_FEDERATED_TOKEN_FILE`. |
+| `AZURE_OPENAI_AD_TOKEN` | Gettone di accesso gia' pronto. |
+| `AZURE_OPENAI_SCOPE`, `AZURE_AUTHORITY_HOST` | Ambito e indirizzo di accesso, per i cloud nazionali. |
+
+Senza chiave e senza applicazione vale l'accesso di `az login`. All'identita' serve il ruolo `Cognitive Services OpenAI User`.
+Si usa l'indirizzo `/openai/v1` della risorsa: le versioni con `api-version` non servono.
+
 ## Comodita'
 
 Si cambiano anche da `/config`. La variabile, se presente, vince.
