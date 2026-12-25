@@ -262,12 +262,16 @@ def arguments(parts, out=None):
     return out
 
 
+GENERATED = {os.path.join("demos", "files_snapshot.luau")}
+
+
 def scripts():
     for dirpath, dirnames, filenames in os.walk(SCRIPTS):
         dirnames[:] = [d for d in dirnames if d not in (".zgx", "locales")]
         for n in filenames:
-            if n.endswith(".luau"):
-                yield os.path.join(dirpath, n)
+            path = os.path.join(dirpath, n)
+            if n.endswith(".luau") and os.path.relpath(path, SCRIPTS) not in GENERATED:
+                yield path
 
 
 T_CALL = re.compile(r"""(?:ui\.t|locale\.[ts]|zeron\.[ts])\(\s*(["'`])([^"'`]+)\1""")

@@ -5,9 +5,9 @@ local function shows(app: any, scope: string, text: string): boolean
 	return app:tree(scope):find(text, 1, true) ~= nil
 end
 
-local function asked(app: any, entry: string): boolean
+local function asked(app: any, method: string): boolean
 	for _, c in (app:state("settings_stub_calls") :: any) or {} do
-		if c == entry then
+		if c == method or string.sub(c, 1, #method + 1) == `{method}:` then
 			return true
 		end
 	end
