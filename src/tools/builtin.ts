@@ -18,6 +18,7 @@ import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { structuredHttpRequest } from "./http-request.js";
 import { hookEnvironmentFile, readPlainHookEnvironment, resetCwdHookEnvironment } from "../hooks/environment.js";
 import { sandboxPolicy } from "../core/sandbox.js";
+import { readBanned } from "../core/permission-rules.js";
 import { suggestPromptTool } from "./suggest-prompt.js";
 import { sessionActionsTool } from "./session-actions-tool.js";
 import { processStopTool } from "./process-stop.js";
@@ -1715,11 +1716,13 @@ export const grepTool: Tool = {
         const text = searchView(ctx, abs, cached as SearchText & { readonly text: string });
         if (prefilter && !prefilter.test(text)) return;
         const rel = relForward(ctx.cwd, abs);
+        let banned: boolean | undefined;
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i += 1) {
           const riga = lines[i] ?? "";
           const sonda = riga.length > MAX_LINE_SCAN ? riga.slice(0, MAX_LINE_SCAN) : riga;
           if (re.test(sonda)) {
+            if (banned ??= readBanned(ctx.permissionDecision, abs)) return;
             out.push(`${rel}:${i + 1}: ${truncateLine(riga, 200)}`);
             if (out.length >= limit) { stop = true; return; }
           }
