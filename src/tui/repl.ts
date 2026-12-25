@@ -55,6 +55,7 @@ import { providerPanelControl } from "./provider-panel-control.js";
 import { ActivityLifecycle } from "./activity-lifecycle.js";
 import { saveActivityArchive, readActivityArchive, activityArchiveLink } from "./activity-history.js";
 import { ActivityScreen, activityRows } from "./activity-screen.js";
+import { storedPlanReader } from "./stored-plan.js";
 import { SessionSidebarSource } from "./session-sidebar-source.js";
 import { ProcessScreen } from "./process-screen.js";
 import { BackgroundCompletionCards, backgroundNoticeText } from "./background-notice.js";
@@ -355,6 +356,7 @@ export interface InputControl {
   setTurnActive?(active: boolean): void;
   quietDiscovery?(): boolean;
   showReview?(section?: string): void;
+  showPlan?(): void;
   showScreen?(screen: TerminalScreen): void;
   dismissScreen?(screen: TerminalScreen): void;
   showAgents?(): void;
@@ -1102,7 +1104,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onOpenActivityArchive: href => {
         try {
           const archive = readActivityArchive(harness.config.sessionDir, href);
-          input.showScreen(new ActivityScreen(() => archive.groups, () => theme));
+          input.showScreen(new ActivityScreen(() => archive.groups, () => theme, undefined, { working: () => false, copy: text => copyText(text), refresh: () => input.refresh() }));
         } catch { input.setRoomStatus(tr("Piano archiviato non disponibile", "Archived plan unavailable"), "failed"); }
       },
       createProcessScreen: id => new ProcessScreen(backgroundManager, processTasks, () => theme, id),
@@ -1196,8 +1198,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       boxStyle: (s) => theme.chatBorder(s),
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
       onShowPlan: task => {
-        gobidgroup.loadPlan(harness.config.sessionDir, harness.session.id);
-        input.showScreen(new ActivityScreen(activityGroups, () => theme, task));
+        const viewed = viewedHarness(), main = viewed === harness, chat = input.viewedSession;
+        input.showScreen(new ActivityScreen(main ? activityGroups : storedPlanReader(() => viewed), () => theme, task, {
+          working: () => main ? input.isWorking || review.sessions.list().some(session => session.id !== "main" && !session.chat && session.running) : parallelChats.chats.busy(chat),
+          chapters: () => input.viewedChapters(), jump: (group, id) => input.showTaskInChat(group, id), copy: text => copyText(text), refresh: () => input.refresh(),
+          ...(main ? { clear: () => { if (input.isWorking) return false; gobidgroup.resetPlan(harness.config.sessionDir, harness.session.id); return true; } } : {}),
+        }));
       },
       onCycleMode: () => {
         const permMode = nextPermMode(getPermMode()); harness.config = { ...harness.config, permMode };
@@ -3991,6 +3997,7 @@ async function handleSlashCommand(
     case "tasks":
     case "attivita":
     case "piano": {
+      if (ctl.showPlan && stdin.isTTY && stdout.isTTY) { ctl.showPlan(); return null; }
       gobidgroup.loadPlan(harness.config.sessionDir, harness.session.id);
       const castles = gobidgroup.state().kingdom.castles;
       if (!castles.length) {
@@ -4002,67 +4009,12 @@ async function handleSlashCommand(
       }
       const total = castles.flatMap((c) => c.tasks).length;
       const done = castles.flatMap((c) => c.tasks).filter((t) => t.status === "completed").length;
-      if (!stdin.isTTY || !stdout.isTTY) {
-        ctl.write(theme.bold(`\n  ${tr("Attività · {p2}/{p3} completate · gruppi: {p0}", "Tasks · {p2}/{p3} completed · groups: {p0}", { p0: castles.length, p2: done, p3: total })}\n`));
-        for (const c of castles) {
-          ctl.write(theme.silver(`    ◆ ${c.title || c.slug} [${c.slug}]\n`));
-          for (const t of c.tasks) ctl.write(theme.dim(`      ${gobidgroupRoomGlyph(t.status)} ${t.title} · ${TASK_STATUS_LABELS[t.status]}\n`));
-        }
-        ctl.write("\n");
-        return null;
+      ctl.write(theme.bold(`\n  ${tr("Attività · {p2}/{p3} completate · gruppi: {p0}", "Tasks · {p2}/{p3} completed · groups: {p0}", { p0: castles.length, p2: done, p3: total })}\n`));
+      for (const c of castles) {
+        ctl.write(theme.silver(`    ◆ ${c.title || c.slug} [${c.slug}]\n`));
+        for (const t of c.tasks) ctl.write(theme.dim(`      ${gobidgroupRoomGlyph(t.status)} ${t.title} · ${TASK_STATUS_LABELS[t.status]}\n`));
       }
-      for (;;) {
-        const fresh = gobidgroup.state().kingdom.castles;
-        if (!fresh.length) break;
-        const tot = fresh.flatMap((c) => c.tasks).length;
-        const dn = fresh.flatMap((c) => c.tasks).filter((t) => t.status === "completed").length;
-        const castleOpts: SelectOption<string>[] = fresh.map((c) => {
-          const cd = c.tasks.filter((t) => t.status === "completed").length;
-          const cf = c.tasks.filter((t) => t.status === "failed").length;
-          return {
-            key: `c:${c.slug}`,
-            label: `◆ ${c.title || c.slug}`,
-            detail: tr("{p0}/{p1} completate{p2}", "{p0}/{p1} completed{p2}", { p0: cd, p1: c.tasks.length, p2: (cf ? ` ${tr("· {p0} non riuscite", "· {p0} failed", { p0: cf })}` : "") }),
-            value: `c:${c.slug}`,
-          };
-        });
-        castleOpts.push({ key: "__clear__", label: tr("Svuota la lista", "Clear the list"), detail: tr("Toglie tutti i gruppi e le attività", "Removes all groups and tasks"), value: "__clear__" });
-        const pick = await selectOption<string>({
-          title: tr("Attività · {p2}/{p3} completate · gruppi: {p0}", "Tasks · {p2}/{p3} completed · groups: {p0}", { p0: fresh.length, p2: dn, p3: tot }),
-          hint: tr("↑/↓ · Invio apre il gruppo · Esc chiudi", "↑/↓ · Enter opens the group · Esc close"),
-          options: castleOpts,
-          ctl, theme, terminalColumns,
-        });
-        if (!pick) break;
-        if (pick.value === "__clear__") {
-          gobidgroup.resetPlan(harness.config.sessionDir, harness.session.id);
-          ctl.write(theme.green(`\n  ${tr("Lista delle attività svuotata.", "Task list cleared.")}\n`));
-          break;
-        }
-        const slug = pick.value.slice(2);
-        const castle = fresh.find((c) => c.slug === slug);
-        if (!castle) break;
-        const roomOpts: SelectOption<string>[] = castle.tasks.map((t) => {
-          const extra = [
-            t.tokens !== undefined ? `↓ ${fmtTok(t.tokens)}` : "",
-            t.skills?.length ? `@skill:${t.skills.join(",")}` : "",
-            t.notes?.length ? `${t.notes.length} note` : "",
-          ].filter(Boolean).join(" · ");
-          return {
-            key: t.id,
-            label: `${gobidgroupRoomGlyph(t.status)} ${t.title}`,
-            detail: `${TASK_STATUS_LABELS[t.status]}${extra ? ` · ${extra}` : ""}`,
-            value: t.id,
-          };
-        });
-        roomOpts.push({ key: "__back__", label: tr("← Indietro", "← Back"), detail: tr("Torna alla lista", "Back to the list"), value: "__back__" });
-        await selectOption<string>({
-          title: `${castle.title || castle.slug} — ${castle.tasks.filter((t) => t.status === "completed").length}/${castle.tasks.length}`,
-          hint: tr("↑/↓ attività · Esc torna alla lista", "↑/↓ tasks · Esc back to the list"),
-          options: roomOpts,
-          ctl, theme, terminalColumns,
-        });
-      }
+      ctl.write("\n");
       return null;
     }
     case "bg":

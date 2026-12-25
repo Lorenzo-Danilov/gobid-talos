@@ -1,4 +1,4 @@
-import type { ActivityGroup } from "./activity-screen.js";
+import type { ActivityGroup } from "./activity-facts.js";
 
 export class ActivityLifecycle {
   private baseline = "";

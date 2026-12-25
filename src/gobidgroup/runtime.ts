@@ -188,6 +188,7 @@ export class GobidGroupRuntime {
   resetPlan(sessionDir: string, sessionId: string): void {
     GobidGroupPlanStore.open(sessionDir, sessionId).clear();
     this.customPlan = false;
+    this.stateValue = { ...this.stateValue, kingdom: { castles: [] } };
   }
 
   handleCommand(args: string): GobidGroupCommandResult {

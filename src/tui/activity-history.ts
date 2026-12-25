@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync } from 
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { validateSessionId, type Session } from "../core/session.js";
-import type { ActivityGroup } from "./activity-screen.js";
+import type { ActivityGroup } from "./activity-facts.js";
 import { tr } from "./i18n.js";
 
 export interface ActivityArchive { readonly id: string; readonly sessionId: string; readonly afterNodeId: string; readonly groups: readonly ActivityGroup[]; readonly at: number }

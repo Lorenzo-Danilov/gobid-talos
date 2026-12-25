@@ -6,6 +6,7 @@ import { PANEL_TRANSLATIONS } from "./i18n-panels-catalog.js";
 import { WORKSPACE_TRANSLATIONS } from "./i18n-workspace-catalog.js";
 import { PLUGIN_TRANSLATIONS } from "./i18n-plugins-catalog.js";
 import { ACTIVITY_TRANSLATIONS } from "./i18n-activity-catalog.js";
+import { ACTIVITY_SCREEN_TRANSLATIONS } from "./i18n-activity-screen-catalog.js";
 import { CONNECTION_TRANSLATIONS } from "./i18n-connections-catalog.js";
 import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
 import { WORDS_TRANSLATIONS } from "./i18n-words-catalog.js";
@@ -28,7 +29,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...ACP_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,
-  ...ACTIVITY_TRANSLATIONS,
+  ...ACTIVITY_TRANSLATIONS, ...ACTIVITY_SCREEN_TRANSLATIONS,
   ...PLUGIN_TRANSLATIONS,
   ...WORKSPACE_TRANSLATIONS,
   ...PANEL_TRANSLATIONS,

@@ -10,7 +10,6 @@ import { resumeReplay } from "../src/tui/session-replay.js";
 import { ActivityScreen, activityRows, type ActivityGroup } from "../src/tui/activity-screen.js";
 import type { TuiTheme } from "../src/tui/branding.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { renderActivityCard } from "../src/tui/activity-card.js";
 const theme = new Proxy({}, { get: () => (s: string) => s }) as TuiTheme;
 
 test("activity links persist at the correct turn while model history remains untouched", () => {
@@ -49,18 +48,6 @@ test("multiple lists remain separate and expand independently with stable group 
   view = plainText(shifted.render(100, 50).join("\n"));
   assert.match(view, /ONE-TASK/);
 });
-test("compact task cards have no checkbox frame and preserve narrow layout and hover", () => {
-  const task = { id: "T1", title: "A task with a longer title", status: "completed" };
-  for (const width of [24, 40, 100]) {
-    const rows = renderActivityCard(task, width, { key: "one:T1", index: 0 });
-    assert.ok(rows.length <= 3);
-    assert.ok(rows.every(row => terminalWidth(row) <= width));
-    assert.doesNotMatch(plainText(rows.join("\n")), /╭|╰|☐|☑/);
-    assert.match(plainText(rows.join("\n")), /✓/);
-  }
-  assert.match(renderActivityCard(task, 40, { key: "one:T1", index: 0, hovered: true }).join(""), /48;2;255;255;255/);
-});
-
 test("activity sidebar survives turn completion and hides exactly when the next turn begins", () => {
   const state = new ActivityLifecycle();
   const old = [{ slug: "old", title: "Old goal", tasks: [{ id: "T1", title: "Old task", status: "completed" }] }];

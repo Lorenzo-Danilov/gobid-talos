@@ -597,6 +597,8 @@ export class BottomInput extends ConversationHost {
     this.render();
   }
 
+  showPlan(): void { this.h.onShowPlan?.(); }
+
   showReview(section?: string): void {
     if (!this.h.createReviewScreen || this.modal || this.overlay || this.queueEditor || this.queue.held) return;
     this.inputGeneration++;
@@ -1293,14 +1295,31 @@ export class BottomInput extends ConversationHost {
     const chapter = this.chapters.find(item => item.serial === entry.chapter);
     if (!chapter) return;
     const open = !this.chapterOpen(chapter), top = this.transcriptRows.values().next().value;
+    this.setChapterOpen(chapter, open);
+    if (open || this.scrollOffset > 0) this.anchorTo(this.scrollOffset > 0 && top && top.railed !== chapter.serial ? top : { id: chapterHeaderId(chapter.serial), text: "" });
+    this.render();
+  }
+  private setChapterOpen(chapter: TaskChapter, open: boolean): void {
     this.chapterToggles.set(chapter.serial, open);
     this.chaptersHeld.delete(chapter.serial);
     this.chapterCache = undefined;
-    if (open || this.scrollOffset > 0) {
-      this.scrollAnchor = this.scrollOffset > 0 && top && top.railed !== chapter.serial ? top : { id: chapterHeaderId(chapter.serial), text: "" };
-      this.scrollOffset = Math.max(1, this.scrollOffset);
-    }
-    this.render();
+  }
+  private anchorTo(entry: ScrollbackLine): void {
+    this.scrollAnchor = entry;
+    this.scrollOffset = Math.max(1, this.scrollOffset);
+  }
+  viewedChapters(): Chapters { return this.viewedConversation.chapters; }
+  showTaskInChat(group: string, id: string): boolean {
+    if (this.nativeScroll) return false;
+    const shown = this.inConversation(this.viewedConversation, () => {
+      const chapter = this.chapters.findLast(item => item.group === group && item.id === id);
+      if (!chapter) return false;
+      this.setChapterOpen(chapter, true);
+      this.anchorTo({ id: chapterHeaderId(chapter.serial), text: "" });
+      return true;
+    });
+    if (shown) this.closeScreen();
+    return shown;
   }
   private revealChapter(index: number): void {
     const chapter = this.chapters.find(item => item.serial === this.chapterOf(index));

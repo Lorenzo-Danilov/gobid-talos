@@ -1,4 +1,4 @@
-import type { ActivityGroup } from "./activity-screen.js";
+import type { ActivityGroup } from "./activity-facts.js";
 import { frostPaint, type TuiTheme } from "./branding.js";
 import type { StepState } from "./status-wave.js";
 import type { ChapterInk } from "./task-chapters.js";

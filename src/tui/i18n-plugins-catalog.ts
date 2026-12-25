@@ -78,7 +78,6 @@ export const PLUGIN_TRANSLATIONS: readonly (readonly [string, string, string])[]
   ["Complete", "Completado", "Abgeschlossen"],
   ["Failed", "Fallido", "Fehlgeschlagen"],
   ["To do", "Pendiente", "Offen"],
-  ["No additional notes", "Sin notas adicionales", "Keine weiteren Hinweise"],
   ["New collaboration", "Nueva colaboración", "Neue Zusammenarbeit"],
   ["Assign a goal or multiple tasks to subagents", "Asignar un objetivo o varias tareas a subagentes", "Unteragenten ein Ziel oder mehrere Aufgaben zuweisen"],
   ["Subagent chats", "Chats de subagentes", "Unteragenten-Chats"],

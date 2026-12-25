@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TuiTheme } from "./branding.js";
-import type { ActivityGroup } from "./activity-screen.js";
+import type { ActivityGroup } from "./activity-facts.js";
 import { sessionSidebarRows, type SessionSidebarData, type SidebarMcpState, type SidebarSection } from "./session-sidebar.js";
 import type { SidebarChats, SidebarView } from "./chat-sidebar.js";
 
