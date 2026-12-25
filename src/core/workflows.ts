@@ -57,7 +57,7 @@ export function discoverWorkflows(cwd: string, env: NodeJS.ProcessEnv, trusted =
   }
   return { workflows, errors };
 }
-interface CachedCall { key: string; result?: unknown; state: "running" | "completed" | "failed" }
+interface CachedCall { key: string; result?: unknown; state: "running" | "completed" | "failed" | "stopped"; label?: string }
 export interface WorkflowRun { id: string; sessionId: string; name: string; file: string; args: string; state: "running" | "completed" | "failed" | "paused"; calls: CachedCall[]; phase: string; logs: string[]; result?: unknown; error?: string }
 export class WorkflowStore {
   constructor(private readonly env: NodeJS.ProcessEnv) {}
@@ -75,7 +75,7 @@ function nodeRuntime(): { executable: string; flag: string } {
   const major = Number(/^v(\d+)/.exec(version)?.[1]); if (major < 20 || !Number.isFinite(major)) throw new Error("Workflow richiede Node >=20");
   return runtime = { executable, flag: major >= 23 ? "--permission" : "--experimental-permission" };
 }
-export async function runWorkflow(workflow: SavedWorkflow, args: string, ctx: ToolContext, executeAgent: (prompt: string, options: Record<string, unknown>, signal: AbortSignal) => Promise<unknown>, options: { resumeId?: string; runId?: string; concurrency?: number; timeoutMs?: number } = {}): Promise<WorkflowRun> {
+export async function runWorkflow(workflow: SavedWorkflow, args: string, ctx: ToolContext, executeAgent: (prompt: string, options: Record<string, unknown>, signal: AbortSignal) => Promise<unknown>, options: { resumeId?: string; runId?: string; concurrency?: number; timeoutMs?: number; agents?: Map<number, AbortController> } = {}): Promise<WorkflowRun> {
   if (!ctx.sessionId) throw new Error("Workflow senza sessione");
   const store = new WorkflowStore(ctx.env ?? process.env), previous = options.resumeId ? store.read(options.resumeId, ctx.sessionId) : undefined;
   const run: WorkflowRun = { id: previous?.id ?? options.runId ?? randomUUID(), sessionId: ctx.sessionId, name: workflow.name, file: workflow.file, args, state: "running", calls: [], phase: "", logs: [] };
@@ -93,7 +93,12 @@ export async function runWorkflow(workflow: SavedWorkflow, args: string, ctx: To
   store.save(run);
   let active = 0, order = 0, reuse = !!previous && previous.args === args, settled = false, stderr = "", bytes = 0;
   const queue: Array<() => void> = [];
-  const acquire = () => new Promise<void>((done, reject) => { if (signal.aborted) { reject(signal.reason); return; } const start = () => { active++; done(); }; if (active < concurrency) start(); else queue.push(start); });
+  const acquire = (own: AbortSignal) => new Promise<void>((done, reject) => {
+    if (own.aborted) { reject(own.reason); return; }
+    const leave = () => { const at = queue.indexOf(start); if (at >= 0) queue.splice(at, 1); reject(own.reason); };
+    const start = () => { own.removeEventListener("abort", leave); active++; done(); };
+    if (active < concurrency) start(); else { queue.push(start); own.addEventListener("abort", leave, { once: true }); }
+  });
   const release = () => { active--; queue.shift()?.(); };
   return await new Promise<WorkflowRun>((done, reject) => {
     const finish = (error?: Error, result?: unknown) => {
@@ -127,11 +132,18 @@ export async function runWorkflow(workflow: SavedWorkflow, args: string, ctx: To
       if (!prompt || prompt.length > 128000 || !settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("Chiamata agent non valida");
       const key = createHash("sha256").update(JSON.stringify({ prompt, settings })).digest("hex"), cached = previous?.calls[index];
       if (reuse && cached?.key === key && cached.state === "completed") { run.calls[index] = cached; store.save(run); reply(message.id, cached.result); return; }
-      reuse = false; run.calls[index] = { key, state: "running" }; store.save(run);
-      await acquire();
-      try { signal.throwIfAborted(); const result = await executeAgent(prompt, settings, signal); if (settled) return; run.calls[index] = { key, result, state: "completed" }; store.save(run); reply(message.id, result); }
-      catch (error) { if (!settled) { run.calls[index] = { key, state: "failed" }; store.save(run); reply(message.id, null, String(error)); } }
-      finally { release(); }
+      const label = String(settings["label"] ?? prompt).trim().split("\n")[0]!.slice(0, 100);
+      reuse = false; run.calls[index] = { key, state: "running", label }; store.save(run);
+      const own = new AbortController(), agentSignal = AbortSignal.any([signal, own.signal]);
+      let held = false;
+      options.agents?.set(index, own);
+      try {
+        await acquire(agentSignal); held = true;
+        agentSignal.throwIfAborted(); const result = await executeAgent(prompt, settings, agentSignal); if (settled) return;
+        agentSignal.throwIfAborted(); run.calls[index] = { key, result, state: "completed", label }; store.save(run); reply(message.id, result);
+      } catch (error) {
+        if (!settled) { const stopped = own.signal.aborted; run.calls[index] = { key, state: stopped ? "stopped" : "failed", label }; store.save(run); reply(message.id, null, stopped ? undefined : String(error)); }
+      } finally { options.agents?.delete(index); if (held) release(); }
     })().catch(error => finish(error instanceof Error ? error : new Error(String(error)))); });
     child.stdin.write(JSON.stringify({ type: "start", body: workflow.body, args }) + "\n");
   });

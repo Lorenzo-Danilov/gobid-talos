@@ -1,4 +1,5 @@
 import { pendingText } from "../core/user-inbox.js";
+import { unmarkPasted } from "../core/pasted-text.js";
 import { findImageRefs, type ImageRegistry } from "./image-attachments.js";
 import type { QueuedPrompt } from "./prompt-queue.js";
 import { IMAGE_REF } from "./attachment-refs.js";
@@ -14,6 +15,6 @@ export function restoreQueuedInput(entry: QueuedPrompt, images: ImageRegistry): 
     else extra.push(restored.ref);
     return { ...part, source: restored.ref };
   });
-  const text = [pendingText(entry).replace(new RegExp(IMAGE_REF, "gi"), (ref, id: string) => replacements.get(Number(id)) ?? ref), ...extra].join(" ");
+  const text = [unmarkPasted(pendingText(entry)).replace(new RegExp(IMAGE_REF, "gi"), (ref, id: string) => replacements.get(Number(id)) ?? ref), ...extra].join(" ");
   return { ...entry, text, parts: [{ type: "text", text }, ...restoredImages] };
 }

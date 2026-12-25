@@ -195,7 +195,7 @@ export function defaultRegistry(
   }
   for (const provider of loadCustomProviders(env)) {
     add(new OpenAICompatProvider(provider.id, provider.label, providerEnvBaseUrl(env, provider.id) || provider.baseUrl,
-      providerEnvKey(env, provider.id) || provider.apiKey, provider.models));
+      providerEnvKey(env, provider.id) || provider.apiKey, provider.models, { keyHeader: provider.keyHeader, headers: provider.headers }));
   }
   if (opts.detectOAuth !== false) {
     const claude = readClaudeCreds(env);

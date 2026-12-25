@@ -101,6 +101,7 @@ local TITLE_KEYS: { [string]: { string } } = {
 	appshots = { "Appshots", "settings.appshots.title" },
 	providers = { "Providers", "settings.providers.title" },
 	mcp = { "MCP", "settings.mcp.title" },
+	automations = { "Automations", "settings.automations.title" },
 	devices = { "Devices", "settings.devices.title" },
 	projects = { "Projects", "settings.projects.title" },
 	members = { "Members", "settings.members.title" },

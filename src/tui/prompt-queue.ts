@@ -2,6 +2,7 @@ import { tr } from "./i18n.js";
 import type { ContentPart } from "../core/types.js";
 import { randomUUID } from "node:crypto";
 import type { QueuePersistence } from "./prompt-queue-store.js";
+import { unmarkPasted } from "../core/pasted-text.js";
 import { pendingText, type PendingUserMessage, type UserInbox } from "../core/user-inbox.js";
 import { groupTeamPrompts, teamPrompt } from "./queue-team.js";
 
@@ -46,7 +47,7 @@ export class PromptQueue {
     this.inbox = {
       push(input, id) {
         const parts = typeof input === "string" ? queue.prepare(input) : input;
-        return queue.add(pendingText({ id: "", parts, queuedAt: 0 }), "during-turn", parts, id).id;
+        return queue.add(unmarkPasted(pendingText({ id: "", parts, queuedAt: 0 })), "during-turn", parts, id).id;
       },
       promote: id => queue.sendNow(id),
       get pending() { return queue.entries.filter(e => queue.ready(e)).length; },

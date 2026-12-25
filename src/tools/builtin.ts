@@ -42,7 +42,7 @@ import { GobidGroupPlanStore, type PlanTaskStatus } from "../gobidgroup/plan-sto
 import { discoverSkills, findSkill } from "../skills/skills.js";
 import { backgroundManager, DEFAULT_BACKGROUND_TIMEOUT_MS, MAX_BACKGROUND_TIMEOUT_MS, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
 import { discardCwdFile, settleAuthorizedCwd, SHELL_CWD_ENV, shellCwd, shellKindOf, startIn, trackCwd } from "./shell-cwd.js";
-import { pageOf, paginate, pageStore } from "./pagination.js";
+import { pageOf, paginate, paginateEnds, pageStore } from "./pagination.js";
 import { fitLines, readCharBudget, readRangeNote } from "./read-budget.js";
 import { missingParamError, normalizeToolInput } from "./normalize-input.js";
 import { teamTools } from "./team-tools.js";
@@ -57,6 +57,11 @@ import { LEGACY_DISCOVERY_TOOL_NAMES, toolInventory, toolListTool } from "./disc
 import { BUILTIN_CAPABILITIES, BUILTIN_CONTINUATIONS } from "./capabilities.js";
 import { runProgramTool } from "./program.js";
 import { shellEnvironment } from "./shell-env.js";
+import { unattendedEnvironment } from "./unattended-env.js";
+import { checkCommand } from "./command-checks.js";
+import { checkExitCode } from "./check-exit-code.js";
+import { requestProtectedReads } from "./sandbox-read-request.js";
+import { EndsBuffer, keepEnds } from "./head-tail.js";
 import { workspaceSessionsTool } from "./workspace-sessions.js";
 import { agentStopTool, agentTool, listAgentsTool, sendMessageTool } from "./agent-tools.js";
 import { gobidgroupStatusTool } from "./plan-status.js";
@@ -74,8 +79,10 @@ import { freshGroupSlug, hasTaskEvidence, isCastleDone, isConcreteTaskEvidence, 
 import { fileActor, formatFileConflicts, type FileLease, type FilePresence } from "../core/file-coordination.js";
 import { isNoMatchExit } from "./search-exit.js";
 import { sleepUnlessAborted } from "../core/abortable-sleep.js";
+import { ADVANCED_IMAGE_PROPERTIES, generateAdvancedImage, wantsAdvancedImage } from "../media/image-advanced.js";
 import { planScope } from "./team-input.js";
 import { toolFailure } from "./tool-result.js";
+import { credentialClassifier, guardCredentialPath, isTalosSettings, maskTalosSettings } from "../core/credential-files.js";
 
 function detectBashShell(): string | undefined {
   if (process.platform !== "win32") return undefined;
@@ -163,8 +170,9 @@ export async function safePath(cwd: string, raw: string, fsRoots?: readonly stri
   throw new OutsideFsRootsError(`percorso fuori dalle radici consentite: ${p}. ${hint}`);
 }
 
-export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" | "write" = "read"): Promise<string> {
+export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" | "write" = "read", allowSettings = false): Promise<string> {
   const absolute = resolveFsPath(ctx.cwd, raw);
+  guardCredentialPath(absolute, mode, ctx.env, allowSettings);
   const revalidate = (): void => {ctx.signal.throwIfAborted(); hookToolContext.getStore()?.revalidatePermissionCall?.();};
   revalidate();
   await ctx.ensureFsAccess?.(absolute, mode, ctx.signal, revalidate);
@@ -184,12 +192,14 @@ export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" |
 type SecretView = Pick<ToolContext, "filePolicy" | "env"> | undefined;
 
 function secretKindFor(ctx: SecretView, abs: string): SecretFileKind | null {
+  if (isTalosSettings(abs, ctx?.env)) return "env";
   const host = ctx?.filePolicy?.secret;
   if (host) return host(abs) ? secretFileKind(abs) ?? "env" : null;
   return secretMaskEnabled(ctx?.env) ? secretFileKind(abs) : null;
 }
 
 function agentView(ctx: SecretView, abs: string, text: string): string {
+  if (isTalosSettings(abs, ctx?.env)) return maskTalosSettings(text);
   const kind = secretKindFor(ctx, abs);
   if (kind) return maskSecretFile(kind, text);
   return secretMaskingOn(ctx) && containsSecret(text) ? redactSecrets(text) : text;
@@ -273,11 +283,15 @@ export const bashTool: Tool = {
         "(git status/diff/log/show sono ok.)"
       );
     }
+    const checked = checkCommand(command, ctx, shellCwd(ctx.sessionId, ctx.cwd), shellKindOf(resolveShell("", shell).shell));
+    if (checked.refusal) return toolFailure(checked.refusal);
     const requestedBackground = input["background_timeout_seconds"] ?? Number((ctx.env ?? process.env)["TALOS_BACKGROUND_TIMEOUT_SECONDS"] ?? DEFAULT_BACKGROUND_TIMEOUT_MS / 1000);
     if (typeof requestedBackground !== "number" || !Number.isFinite(requestedBackground) || requestedBackground < 0 || requestedBackground * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolFailure("background_timeout_seconds deve essere tra 0 e 86400");
-    const ok = await ctx.confirm(input["unsandboxed"] === true ? "sandbox_escape" : "bash", command + (input["vault_env"] ? "\nVault: " + Object.entries(input["vault_env"] as object).map(([key,name])=>`${key} ← ${String(name)}`).join(", ") : ""));
+    const ok = await ctx.confirm(input["unsandboxed"] === true ? "sandbox_escape" : "bash", command + (input["vault_env"] ? "\nVault: " + Object.entries(input["vault_env"] as object).map(([key,name])=>`${key} ← ${String(name)}`).join(", ") : ""), ctx.signal, checked.origin);
     ctx.signal.throwIfAborted();
     if (!ok) return toolFailure("comando rifiutato dall'utente");
+    const grantReadPaths = input["unsandboxed"] === true ? [] : await requestProtectedReads(command, shellCwd(ctx.sessionId, ctx.cwd), ctx);
+    if (!grantReadPaths) return toolFailure("lettura dei percorsi protetti non autorizzata: il comando non e' partito");
     const requestedTimeout = Number(input["timeout_seconds"]);
     const timeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0
       ? Math.min(3_600_000, Math.max(1_000, Math.round(requestedTimeout * 1000)))
@@ -287,7 +301,7 @@ export const bashTool: Tool = {
     const bindings = input["vault_env"] === undefined ? {} : vaultProcessBindings(vault.resolve(input["vault_env"]));
     return runBashSpawn(command, ctx, {
       vaultValues:live.vault, secretValues:live.other, vaultEnvironment:bindings,
-      unsandboxed: input["unsandboxed"] === true,
+      unsandboxed: input["unsandboxed"] === true, grantReadPaths,
       structured: input["structured"] === true,
       background: input["background"] === true,
       shell,
@@ -319,7 +333,7 @@ export function spawnFailure(error: unknown, shell: string): string {
 async function runBashSpawn(
   command: string,
   ctx: ToolContext,
-  options: { readonly structured?: boolean; readonly unsandboxed?: boolean; readonly background: boolean; readonly timeoutMs: number; readonly yieldMs: number; readonly shell?: string; readonly backgroundTimeoutMs: number; readonly description?: string; readonly vaultValues?: readonly string[]; readonly secretValues?: readonly string[]; readonly vaultEnvironment?: Readonly<Record<string,string>> },
+  options: { readonly structured?: boolean; readonly grantReadPaths?: readonly string[]; readonly unsandboxed?: boolean; readonly background: boolean; readonly timeoutMs: number; readonly yieldMs: number; readonly shell?: string; readonly backgroundTimeoutMs: number; readonly description?: string; readonly vaultValues?: readonly string[]; readonly secretValues?: readonly string[]; readonly vaultEnvironment?: Readonly<Record<string,string>> },
 ): Promise<string | ToolHandlerOutput> {
   ctx.signal.throwIfAborted();
   const mgr = backgroundManager;
@@ -338,7 +352,7 @@ async function runBashSpawn(
   let sandbox: Awaited<ReturnType<typeof prepareSandboxProcess>>;
   try {
     sandbox = await prepareSandboxProcess(shell, args, literalEnvironment ? { ...ctx, env: cloneRuntimeEnvironment(ctx.env ?? process.env, literalEnvironment) } : ctx,
-      { escape: options.unsandboxed, ...(tracked.file ? { readWriteFiles: [tracked.file] } : {}), ...(environmentFiles.length && posix ? { readOnlyPaths: environmentFiles } : {}) });
+      { escape: options.unsandboxed, grantReadPaths: options.grantReadPaths, ...(tracked.file ? { readWriteFiles: [tracked.file] } : {}), ...(environmentFiles.length && posix ? { readOnlyPaths: environmentFiles } : {}) });
   } catch (error) { discardCwdFile(tracked.file); throw error; }
   const changedBefore = !options.background && changedFilesEnabled(ctx.env ?? process.env)
     ? await snapshotChangedFiles(from).catch(() => undefined) : undefined;
@@ -347,7 +361,7 @@ async function runBashSpawn(
 
   return new Promise<string | ToolHandlerOutput>((resolvePromise) => {
     let settled = false;
-    let capturedOut = "", capturedErr = "", captureTruncated = false;
+    const captured = { stdout: new EndsBuffer(MAX_OUTPUT), stderr: new EndsBuffer(MAX_OUTPUT) };
     let completedCode: number | null = null, completedSignal: string | null = null;
     let yieldTimer: ReturnType<typeof setTimeout> | undefined;
     let steeringTimer: ReturnType<typeof setInterval> | undefined;
@@ -355,7 +369,7 @@ async function runBashSpawn(
     const tree = newProcessTree(shell);
     let child: import("node:child_process").ChildProcessWithoutNullStreams;
     try {
-      child = spawn(sandbox.command, sandbox.args, { cwd: ctx.cwd, windowsHide: true, env: shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) }), stdio: ["pipe", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
+      child = spawn(sandbox.command, sandbox.args, { cwd: ctx.cwd, windowsHide: true, env: unattendedEnvironment(shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) })), stdio: [options.background ? "pipe" : "ignore", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
     } catch (error) {
       sandbox.cleanup();
       discardCwdFile(tracked.file);
@@ -392,7 +406,7 @@ async function runBashSpawn(
       settled = true;
       cleanup();
       mgr.clearForeground(task.id);
-      resolvePromise(options.structured ? { output: msg, ...(isError ? { isError: true } : {}), structuredContent: { stdout: capturedOut, stderr: capturedErr, exitCode: completedCode, signal: completedSignal, truncated: captureTruncated, taskId: task.id, status: mgr.get(task.id)?.status ?? "unknown" } } : isError ? toolFailure(msg) : msg);
+      resolvePromise(options.structured ? { output: msg, ...(isError ? { isError: true } : {}), structuredContent: { stdout: captured.stdout.text(), stderr: captured.stderr.text(), exitCode: completedCode, signal: completedSignal, truncated: captured.stdout.truncated || captured.stderr.truncated, taskId: task.id, status: mgr.get(task.id)?.status ?? "unknown" } } : isError ? toolFailure(msg) : msg);
     };
 
     child.stdout?.setEncoding("utf8");
@@ -406,12 +420,7 @@ async function runBashSpawn(
       if (stream === "stderr" && text.trim()) stderrSeen = true;
       mgr.appendOutput(task.id,text);
       if (!settled) ctx.onToolOutput?.(text);
-      if (options.structured) {
-        const old = stream === "stdout" ? capturedOut : capturedErr;
-        captureTruncated ||= old.length + text.length > MAX_OUTPUT;
-        if (stream === "stdout") capturedOut = (old + text).slice(0,MAX_OUTPUT);
-        else capturedErr = (old + text).slice(0,MAX_OUTPUT);
-      }
+      if (options.structured) captured[stream].push(text);
     };
     child.stdout?.on("data", (text:string)=>outputChunk("stdout",text));
     child.stderr?.on("data", (text:string)=>outputChunk("stderr",text));
@@ -431,7 +440,7 @@ async function runBashSpawn(
       mgr.finishTask(task.id, status, code ?? undefined, sig ? "signal" : undefined);
       const t = mgr.get(task.id);
       const resetNote = cwdChange.reset ? `\n[la cartella ${cwdChange.reset} e' fuori dalle cartelle autorizzate: la shell riparte da ${ctx.cwd}]` : "";
-      const body = paginate(t?.output ?? "", "output bash", ctx);
+      const body = paginateEnds(mgr.outputEnds(task.id), "output bash", ctx);
       const stopped = t?.status === "killed";
       const exit = noMatch ? "(nessun risultato: uscita 1)" : status === "done" ? "" : `(uscita ${code ?? sig})`;
       if (cwdChange.changed && !ctx.signal.aborted) {
@@ -544,7 +553,7 @@ export const bashOutputTool: Tool = {
     const reason = t.terminationReason === "timeout" ? `\nInterrotto per limite di tempo ${t.timeoutPhase === "background" ? `in background (${(t.backgroundTimeoutMs ?? 0) / 1000}s)` : "in primo piano"}.` : t.terminationReason === "user" ? "\nInterrotto su richiesta dell'utente." : "";
     const limit = t.detached ? `\nLimite background: ${t.backgroundTimeoutMs ? `${t.backgroundTimeoutMs / 1000}s` : "nessuno"}${t.deadlineAt && t.status === "running" ? ` · scade ${new Date(t.deadlineAt).toISOString()}` : ""}` : "";
     const head = `${t.id} [${t.status}${t.exitCode != null ? ` · uscita ${t.exitCode}` : ""}] ${t.command}${reason}${limit}`;
-    const output = `${head}\n${capOutput(t.output) || "(nessun output)"}${still}`;
+    const output = `${head}\n${keepEnds(t.status === "running" ? t.output : mgr.outputEnds(t.id), MAX_OUTPUT) || "(nessun output)"}${still}`;
     if (t.status !== "running") mgr.acknowledgeCompletion(t.id);
     return t.status === "failed" || t.status === "killed" ? toolFailure(output) : output;
   },
@@ -651,7 +660,7 @@ export const readTool: Tool = {
     try {
       const rel = String(input["path"] ?? "").trim();
       if (!rel) return toolFailure("errore: campo 'path' mancante o vuoto");
-      const abs = await safeToolPath(ctx, rel);
+      const abs = await safeToolPath(ctx, rel, "read", true);
       const conflicts = ctx.fileCoordination?.hub.observe(abs, ctx.fileCoordination.actor) ?? [];
       if (conflicts.length) {
         ctx.fileCoordination?.emit?.({
@@ -1325,6 +1334,7 @@ export const imageGenerateTool: Tool = {
       prompt: { type: "string", description: "Descrizione dell'immagine da generare" },
       path: { type: "string", description: "File di output (default: generated-<ts>.png)" },
       size: { type: "string", description: "Dimensione es. 1024x1024 (default)" },
+      ...ADVANCED_IMAGE_PROPERTIES,
     },
     required: ["prompt"],
   },
@@ -1332,6 +1342,7 @@ export const imageGenerateTool: Tool = {
     ctx.signal.throwIfAborted();
     const prompt = String(input["prompt"] ?? "");
     if (!prompt) return toolFailure("errore: prompt vuoto");
+    if (wantsAdvancedImage(input, ctx.env ?? process.env)) return generateAdvancedImage(input, ctx, safeToolPath);
     const env = process.env;
     const key = String(env["TALOS_OPENAI_API_KEY"] ?? env["OPENAI_API_KEY"] ?? "").trim();
     if (!key) return toolFailure("errore: nessuna chiave (imposta OPENAI_API_KEY o TALOS_OPENAI_API_KEY)");
@@ -1702,8 +1713,10 @@ export const grepTool: Tool = {
     let stop = false;
     let scaduto = false;
 
+    const credential = credentialClassifier(ctx.env);
     const scanFile = async (abs: string): Promise<void> => {
       try {
+        if (credential(abs)) return;
         ctx.filePolicy?.access?.(abs, "read");
         const st = await stat(abs);
         if (st.size > 2_000_000) return;
@@ -1954,19 +1967,6 @@ function clampNum(v: unknown, def: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.floor(n)));
 }
 
-function runExitCode(command: string, ctx: ToolContext): Promise<number> {
-  ctx.signal.throwIfAborted();
-  const { shell, args } = resolveShell(command);
-  return new Promise<number>((resolve) => {
-    const child = spawn(shell, args, { cwd: ctx.cwd, windowsHide: true, env: shellEnvironment() });
-    const onAbort = (): void => { try { child.kill(); } catch { } };
-    ctx.signal.addEventListener("abort", onAbort, { once: true });
-    const done = (code: number): void => { ctx.signal.removeEventListener("abort", onAbort); resolve(code); };
-    child.on("error", () => done(1));
-    child.on("exit", (code) => done(code ?? 1));
-  });
-}
-
 export const waitTool: Tool = {
   name: "wait",
   description:
@@ -1990,13 +1990,15 @@ export const waitTool: Tool = {
       try { await sleepUnlessAborted(secs * 1000, ctx.signal); return `atteso ${secs}s`; }
       catch { return toolFailure("attesa interrotta"); }
     }
-    const ok = await ctx.confirm("bash", `wait until: ${until}`);
+    const checked = checkCommand(until, ctx, ctx.cwd, shellKindOf(resolveShell("").shell));
+    if (checked.refusal) return toolFailure(checked.refusal);
+    const ok = await ctx.confirm("bash", `wait until: ${until}`, ctx.signal, checked.origin);
     ctx.signal.throwIfAborted();
     if (!ok) return toolFailure("attesa con check rifiutata dall'utente");
     const interval = clampNum(input["interval"], 10, 1, 300);
     const attempts = clampNum(input["attempts"], 12, 1, 120);
     for (let i = 1; i <= attempts; i += 1) {
-      const code = await runExitCode(until, ctx);
+      const code = await checkExitCode(resolveShell(until), ctx);
       ctx.signal.throwIfAborted();
       if (code === 0) return `pronto al tentativo ${i}/${attempts} (check OK dopo ~${(i - 1) * interval}s)`;
       if (i < attempts) {

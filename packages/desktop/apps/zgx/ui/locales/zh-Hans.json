@@ -1023,6 +1023,7 @@
       "key_provider": "提供方",
       "key_body": "{agent} 会用这个密钥调用 {name} 的模型。",
       "key_field": "API 密钥",
+      "key_base_url": "Base URL（可选）",
       "key_kept": "保存在此电脑上 {agent} 的设置中。",
       "key_name_label": "名称",
       "key_name_placeholder": "工作、个人…",
@@ -1030,7 +1031,7 @@
       "rename_title": "重命名 API 密钥",
       "rename_hint": "留空则使用默认名称。",
       "key_name_optional": "名称（可选）",
-      "key_base_url": "Base URL（可选）"
+      "credit": "已用额度"
     },
     "command_palette": {
       "scope": {
@@ -1153,6 +1154,32 @@
         "attachments": "没有与“{q}”匹配的附件"
       },
       "placeholder": "搜索文件、对话和附件"
+    },
+    "doc_preview": {
+      "loading": "正在准备预览…",
+      "document": "文档",
+      "slides": "幻灯片",
+      "sheets": "工作表",
+      "empty": "其中没有可显示的内容。",
+      "picture": "[图片]",
+      "picture_named": "[图片：{alt}]",
+      "slide": "第 {n} 张幻灯片",
+      "slide_hidden": "第 {n} 张幻灯片（已隐藏）",
+      "sheet_hidden": "{name}（已隐藏）",
+      "truncated": "仅显示开头部分。",
+      "simplified": {
+        "layout": "简化预览：仅显示文字、列表和表格，不含原始版式。",
+        "sheets": "简化预览：显示上次保存的值，不含原始格式和图表。",
+        "page": "静态预览：不运行脚本，不显示样式和图片，也不从网络加载任何内容。"
+      },
+      "failed": {
+        "title": "无法预览 {name}",
+        "broken": "文件已损坏，或其内容与文件名不符。",
+        "too_large": "文件过大，无法安全预览。",
+        "protected": "文件受密码保护，或采用较旧的 Office 格式。",
+        "unsupported": "Zeron 无法预览此格式。",
+        "elsewhere": "文件在另一台设备上。Office 文件只能在其所在的设备上预览。"
+      }
     }
   },
   "settings": {
@@ -2689,6 +2716,105 @@
         "notice_enable": "一个智能体请求开启 {name}",
         "notice_disable": "一个智能体请求关闭 {name}"
       }
+    },
+    "automations": {
+      "title": "自动化",
+      "description": "Talos 会在你选定的时间自动执行的请求和命令。只有当 Talos 打开着该对话时才会运行：关闭后会暂停，直到你再次打开该对话。",
+      "terms": "自动化 定时 计划 重复 automation schedule scheduled cron timer repeat loop workflow talos",
+      "workflow": "命令：{name}",
+      "new": "新建自动化",
+      "none": "此对话中没有自动化",
+      "none_hint": "新建一个，让 Talos 在指定时间做事。",
+      "next": "下次：{time}，有效期至 {until}",
+      "stopped_why": "工作流已更改：请检查后重新启用",
+      "expired_on": "已于 {time} 过期",
+      "done_why": "已运行",
+      "status": {
+        "active": "启用",
+        "stopped": "已停止",
+        "expired": "已过期",
+        "done": "已完成"
+      },
+      "last": {
+        "none": "尚未运行",
+        "completed": "上次运行成功（{time}）",
+        "failed": "上次运行失败（{time}）",
+        "failed_why": "上次运行失败（{time}）：{error}",
+        "running": "正在运行",
+        "queued": "即将开始"
+      },
+      "when": {
+        "days": "{n, plural, other {每 # 天}}",
+        "hours": "{n, plural, other {每 # 小时}}",
+        "minutes": "{n, plural, other {每 # 分钟}}",
+        "seconds": "{n, plural, other {每 # 秒}}",
+        "daily": "每天 {time}",
+        "weekdays": "周一至周五 {time}",
+        "weekly": "每{day} {time}",
+        "once": "一次",
+        "cron": "Cron 计划 {cron}"
+      },
+      "retry": "重试“{name}”失败的运行",
+      "renew": "检查并重新启用“{name}”",
+      "edit": "编辑“{name}”",
+      "delete": "删除“{name}”",
+      "delete_title": "删除此自动化？",
+      "delete_body": "“{name}”将不再启动，等待中的运行也会取消。你需要在 Talos 终端中确认。",
+      "pending": "此终端中已有另一个请求在等待答复。",
+      "unread": "无法读取此对话的自动化",
+      "old": {
+        "title": "此版本的 Talos 不支持在这里管理自动化",
+        "body": "请更新 Talos 并重新打开对话，以便在 Zeron 中管理其自动化。"
+      },
+      "empty": {
+        "title": "没有打开的 Talos 对话",
+        "body": "在终端中打开 Talos：其对话的自动化会显示在这里。只有 Talos 打开时才会运行。"
+      },
+      "request": {
+        "waiting": "正在等待终端",
+        "waiting_body": "终端空闲后，Talos 会立即请你确认。",
+        "asking": "请在 Talos 终端中确认",
+        "asking_body": "请求已显示在 Talos 中。在你确认之前不会有任何更改。",
+        "done": "已确认",
+        "done_body": "更改已生效。",
+        "refused": "未确认",
+        "refused_body": "你在终端中拒绝了：没有任何更改。",
+        "unanswered": "无人答复",
+        "unanswered_body": "没有人在规定时间内于终端中确认：没有任何更改。",
+        "failed": "未成功",
+        "failed_body": "没有任何更改。"
+      },
+      "form": {
+        "new_title": "新建自动化",
+        "edit_title": "编辑自动化",
+        "what": "要启动的内容",
+        "prompt_kind": "给 Talos 的请求",
+        "prompt": "Talos 应该做什么？",
+        "prompt_hint": "例如：运行测试并告诉我哪些失败了",
+        "when": "时间",
+        "amount": "每隔",
+        "unit": "单位",
+        "date": "日期（年-月-日）",
+        "time": "时间（24 小时制）",
+        "cron": "Cron 计划",
+        "cron_hint": "分钟、小时、日、月、星期",
+        "send": "请求 Talos",
+        "invalid": "请检查时间：必须有效且在将来。",
+        "confirm_there": "在任何更改之前，你需要在 Talos 终端中确认。",
+        "kind": {
+          "interval": "按间隔",
+          "daily": "每天",
+          "weekdays": "周一至周五",
+          "once": "一次",
+          "cron": "自定义（cron）"
+        },
+        "units": {
+          "seconds": "秒",
+          "minutes": "分钟",
+          "hours": "小时",
+          "days": "天"
+        }
+      }
     }
   },
   "common": {
@@ -2905,7 +3031,8 @@
         "shell_reload": "重新启动 Zeron",
         "shell_reload_interface": "重新加载界面",
         "shell_dictate": "按住听写",
-        "shell_focus_composer": "聚焦输入框"
+        "shell_focus_composer": "聚焦输入框",
+        "shell_reopen_tab": "重新打开关闭的标签页"
       },
       "group": {
         "sessions": "会话",
@@ -3078,6 +3205,12 @@
       "waiting_on_chat": "另一个对话",
       "stop_delegated": "停止子代理",
       "stop_delegated_failed": "无法停止子代理"
+    },
+    "windows": {
+      "open": "在新窗口中打开",
+      "reopen_tab": "重新打开关闭的标签页",
+      "back": "返回主窗口",
+      "chat": "聊天"
     }
   },
   "onboarding": {
@@ -3498,7 +3631,12 @@
       "bar": "按部分划分的上下文用量",
       "details_show": "上下文详情",
       "details_hide": "隐藏详情",
-      "part": { "system": "系统提示词", "tools": "系统工具", "mcp": "MCP 工具", "messages": "消息" },
+      "part": {
+        "system": "系统提示词",
+        "tools": "系统工具",
+        "mcp": "MCP 工具",
+        "messages": "消息"
+      },
       "buffer": "压缩缓冲区",
       "free": "可用空间",
       "compaction": "自动压缩",
@@ -3510,13 +3648,34 @@
       "mcp_active": "{count} 个可用",
       "mcp_failed": "{count} 个出错",
       "mcp_more": "还有 {count} 个 · 全部显示",
-      "mcp_state": { "connected": "已连接", "failed": "错误", "auth": "需要登录", "pending": "未连接", "disabled": "已停用" },
+      "mcp_state": {
+        "connected": "已连接",
+        "failed": "错误",
+        "auth": "需要登录",
+        "pending": "未连接",
+        "disabled": "已停用"
+      },
       "todo": "待办",
       "todo_remaining": "剩余 {count} 项",
       "todo_done": "已完成",
-      "status": { "pending": "待处理", "running": "进行中", "completed": "已完成", "failed": "失败", "suspended": "已暂停" },
+      "status": {
+        "pending": "待处理",
+        "running": "进行中",
+        "completed": "已完成",
+        "failed": "失败",
+        "suspended": "已暂停"
+      },
       "model": "更换模型",
-      "permission": { "normal": "操作前询问", "acceptEdits": "自动接受修改", "plan": "计划模式", "dontAsk": "不询问直接拒绝", "bypassPermissions": "跳过权限检查", "auto": "自动审查" }
+      "permission": {
+        "normal": "操作前询问",
+        "acceptEdits": "自动接受修改",
+        "plan": "计划模式",
+        "dontAsk": "不询问直接拒绝",
+        "bypassPermissions": "跳过权限检查",
+        "auto": "自动审查"
+      },
+      "export": "复制为 JSON",
+      "export_done": "已复制"
     },
     "talos_live": {
       "title": "Talos 终端",

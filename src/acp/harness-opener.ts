@@ -34,6 +34,7 @@ export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
     if (!await hasConfiguredProvider(defaults.env)) throw new AcpAuthRequiredError();
     const { bootstrap } = await import("../core/bootstrap.js");
     const { attachHarnessRpc } = await import("../rpc/harness-rpc.js");
+    const { announceSessionNotices } = await import("../rpc/session-notices.js");
     const roots = [...new Set([...(defaults.fsRoots ?? []), ...(request.additionalDirectories ?? [])])];
     const harness = await bootstrap({
       clientMode: "rpc",
@@ -57,6 +58,7 @@ export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
     };
     attachHarnessRpc(harness, { yolo: defaults.yolo, io, onClose: close });
     await harness.host.emit("session_start", { reason: "startup" });
+    if (request.sessionId) announceSessionNotices(harness);
     return { sessionId: harness.session.id, close };
   };
 }

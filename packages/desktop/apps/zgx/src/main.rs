@@ -9,9 +9,13 @@ mod appshots;
 mod auth;
 mod carried_settings;
 mod chat;
+mod chat_windows;
+#[cfg(test)]
+mod chat_windows_tests;
 mod cloud;
 mod dev;
 mod dictation;
+mod doc_preview;
 mod completion;
 mod desktop_blur;
 mod engine;
@@ -476,6 +480,7 @@ fn open_main(cx: &mut WindowContext, inspect: bool) {
     let host = script_host_at(cx, prepared.entry, "app.luau");
     host.shared("window", "main");
     plugins::install(cx, &host, prepared.uses_live);
+    chat_windows::install(cx, &host, inspect);
     let chrome = plugins::host_bar::view(cx, host.shared("zeron.locale", "en").signal());
     let floor = host.shared("toast_floor", 16.);
     let view = serve_with(cx, host, "app.luau", inspect, Some(chrome), menu_bar::Role::Bar);
@@ -647,13 +652,13 @@ fn script_host_at(cx: &mut WindowContext, path: PathBuf, entry: &str) -> ScriptH
         }
     });
     let selection = host.shared("selection", Value::Nil);
-    let ui = cx.ui.downgrade();
+    let ui = chat_windows::Focused::or(cx.ui.downgrade());
     host.action("read_selection", move |_| {
         if let Some(ui) = ui.upgrade() {
             selection.set(selected(&ui));
         }
     });
-    let ui = cx.ui.downgrade();
+    let ui = chat_windows::Focused::or(cx.ui.downgrade());
     host.action("clear_selection", move |_| {
         if let Some(ui) = ui.upgrade() {
             ui.clear_text_selection();
@@ -687,6 +692,7 @@ fn script_host_at(cx: &mut WindowContext, path: PathBuf, entry: &str) -> ScriptH
         updates::install(&host);
         projects::install(&host);
         files::install(cx, &host);
+        doc_preview::install(&host);
         completion::install(&host);
         tool_details::install(&host);
         appshots::install(cx, &host);
@@ -775,19 +781,19 @@ fn set_appearance(window: &zgx_desktop::WindowHandle, dark: Option<bool>) {
 
 fn selection_platform(cx: &mut WindowContext, host: &ScriptHost) -> Rc<RefCell<Option<PlatformService>>> {
     let platform: Rc<RefCell<Option<PlatformService>>> = Rc::default();
-    let (ui, service) = (cx.ui.downgrade(), platform.clone());
+    let (ui, service) = (chat_windows::Focused::or(cx.ui.downgrade()), platform.clone());
     host.action("copy_selection", move |_| {
         if let (Some(ui), Some(service)) = (ui.upgrade(), &*service.borrow()) {
             service.0.set_clipboard_rich_text(ui.selected_text(), ui.selected_html());
         }
     });
-    let (ui, service) = (cx.ui.downgrade(), platform.clone());
+    let (ui, service) = (chat_windows::Focused::or(cx.ui.downgrade()), platform.clone());
     host.action("look_up_selection", move |_| {
         if let (Some(ui), Some(service)) = (ui.upgrade(), &*service.borrow()) {
             ui.look_up_selection(service);
         }
     });
-    let ui = cx.ui.downgrade();
+    let ui = chat_windows::Focused::or(cx.ui.downgrade());
     host.action("select_all", move |_| {
         if let Some(ui) = ui.upgrade()
             && let Some((anchor, _)) = ui.text_selection()

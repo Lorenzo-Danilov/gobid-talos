@@ -41,6 +41,9 @@ export function wordLabel(name: string): string | null {
     case "skill_load": return tr("Usa la skill", "Uses the skill");
     case "skill_create": return tr("Crea la skill", "Creates the skill");
     case "image_generate": return tr("Crea un'immagine", "Creates an image");
+    case "video_generate": return tr("Crea un video", "Creates a video");
+    case "speech_generate": return tr("Crea una voce", "Creates speech");
+    case "audio_transcribe": return tr("Trascrive un audio", "Transcribes audio");
     case "mermaid_render": return tr("Disegna un diagramma", "Draws a diagram");
     case "code_search": return tr("Cerca nel codice", "Searches the code");
     case "code_map": case "architecture_map": return tr("Mappa del codice", "Code map");
@@ -107,7 +110,8 @@ export function wordArg(name: string, input: Input): string | null {
     case "vault_request": return joinDotted([clip(input["name"], 40), clip(input["reason"], 60)]);
     case "process_run": return processPhrase(input["argv"]);
     case "gobidgroup_mark": return joinDotted([clip(input["task"], 12).toUpperCase() + " " + taskState(input["status"]), clip(input["next"], 12) ? tr("poi {task}", "then {task}", { task: clip(input["next"], 12).toUpperCase() }) : ""]);
-    case "image_generate": return clip(input["prompt"], 70);
+    case "image_generate": case "video_generate": return clip(input["prompt"] ?? input["job_id"], 70);
+    case "speech_generate": return clip(input["text"], 70);
     case "suggest_prompt": return clip(input["text"] ?? input["prompt"], 70);
     case "wait": {
       const until = clip(input["until"], 44);

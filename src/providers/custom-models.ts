@@ -1,10 +1,11 @@
 import { normalizeProviderEndpoint } from "../core/custom-providers.js";
+import { gatewayHeaders, type GatewayAuth } from "./gateway-presets.js";
 
-export async function discoverProviderModels(endpoint: string, apiKey: string, fetcher: typeof fetch = fetch): Promise<readonly string[]> {
+export async function discoverProviderModels(endpoint: string, apiKey: string, fetcher: typeof fetch = fetch, auth: GatewayAuth = {}): Promise<readonly string[]> {
   try {
     const base = normalizeProviderEndpoint(endpoint);
     const response = await fetcher(`${base}/models`, { method: "GET", redirect: "error", signal: AbortSignal.timeout(6000),
-      headers: { accept: "application/json", ...(apiKey.trim() ? { authorization: `Bearer ${apiKey.trim()}` } : {}) } });
+      headers: { accept: "application/json", ...gatewayHeaders(apiKey.trim(), auth) } });
     if (!response.ok || !response.body) { await response.body?.cancel(); return []; }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();

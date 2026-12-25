@@ -7,12 +7,14 @@ import { isAbsolute, resolve } from "node:path";
 import { wrapInline } from "./markdown-inline.js";
 import { isFileReference } from "./file-references.js";
 import { isTableSeparator, renderTable, tableCells } from "./markdown-table.js";
+import { isWide, wideBlockHref, wideBlockLabel, wideTableHref } from "./wide-block.js";
 import { fitLine, hyperlink, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { highlightCode } from "./code-highlight.js";
 import { themeChat, type ChatAccents } from "./chat-accents.js";
 import { copyCodeHref } from "./code-copy.js";
 import { renderMermaidTerminal, renderMermaidTree } from "../mermaid/index.js";
 import { tr } from "./i18n.js";
+import { showInvisibles } from "./visible-invisibles.js";
 
 const HEADING_RULE_TAIL = 8;
 
@@ -62,11 +64,13 @@ export function renderMarkdown(text: string, opts: MarkdownRenderOptions): reado
         while (lines[index + 1]?.trim() && lines[index + 1]!.includes("|")) {
           rows.push(tableCells(lines[++index]!));
         }
-        out.push(...renderTable(header, separator, rows, opts.width, opts.theme));
+        out.push(...renderTable(header.map(showInvisibles), separator, rows.map(row => row.map(showInvisibles)), opts.width, opts.theme));
+        const wide = opts.copyButtons ? wideTableHref([header, ...rows], opts.width) : undefined;
+        if (wide && terminalWidth(wideBlockLabel()) <= opts.width) out.push(hyperlink(wide, opts.theme.muted(wideBlockLabel())));
         continue;
       }
     }
-    out.push(...renderMarkdownLine(raw, opts));
+    out.push(...renderMarkdownLine(showInvisibles(raw), opts));
   }
   if (codeLang === "mermaid") out.push(...mermaidPending(codeLines, opts));
   else flushCode();
@@ -162,7 +166,7 @@ function renderCodeBlock(lines: readonly string[], lang: string, opts: MarkdownR
   if ((["text", "plain", "path"].includes(lang.toLowerCase()) || /^(?:cd|pushd)\s+/.test(path))
     && /^(?:(?:cd|pushd)\s+)?(?:\/(?!\/)|~[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|\\\\)/.test(path)
     && !/[|;&<>]/.test(path)) {
-    return wrapText(path, Math.max(1, opts.width), true).map(part =>
+    return wrapText(showInvisibles(path), Math.max(1, opts.width), true).map(part =>
       shell ? highlightCommand(part,opts.theme) : (opts.theme.markdownCode ?? opts.theme.silver)(part));
   }
   const width = opts.width;
@@ -173,7 +177,7 @@ function renderCodeBlock(lines: readonly string[], lang: string, opts: MarkdownR
   const chat = panel ? themeChat(opts.theme) : undefined;
   const rows = [
     ...(header && !chat ? [opts.theme.dark(header)] : []),
-    ...body.flatMap(line => shell
+    ...body.map(showInvisibles).flatMap(line => shell
       ? wrapStyledLine(highlightCommand(line || " ",opts.theme),Math.max(1,width))
       : paint ? wrapStyledLine(highlightCode(line || " ", lang, paint), Math.max(8, width))
         : wrapPlain(line || " ", Math.max(8, width)).map(part=>opts.theme.silver(part))),
@@ -188,9 +192,11 @@ function renderCodeBlock(lines: readonly string[], lang: string, opts: MarkdownR
 function codeHeaderRow(label: string, body: readonly string[], width: number, chat: ChatAccents, copyButton: boolean): readonly string[] {
   const button = "[ " + tr("copia", "copy") + " ]";
   const lead = label ? label + "  " : "";
-  const room = width - terminalWidth(lead) - terminalWidth(button);
+  const free = width - terminalWidth(lead) - terminalWidth(button), open = "  " + wideBlockLabel();
+  const wide = copyButton && isWide(body, width) && free >= terminalWidth(open) ? chat.codeHeader("  ") + hyperlink(wideBlockHref(body.join("\n")), chat.codeHeader(wideBlockLabel())) : "";
+  const room = free - (wide ? terminalWidth(open) : 0);
   if (copyButton && room >= 0 && body.some(line => line.trim()))
-    return [chat.codeHeader(lead) + hyperlink(copyCodeHref(body.join("\n")), chat.codeHeader(button)) + chat.codeHeader(" ".repeat(room))];
+    return [chat.codeHeader(lead) + hyperlink(copyCodeHref(body.join("\n")), chat.codeHeader(button)) + wide + chat.codeHeader(" ".repeat(room))];
   return label ? [chat.codeHeader(padLine(fitLine(label, width), width))] : [];
 }
 

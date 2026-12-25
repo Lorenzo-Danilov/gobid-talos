@@ -1,4 +1,5 @@
 import { compactSessionObserved } from "./session-append.js";
+import { shortenedSkillsNote } from "./compaction-skills.js";
 import { trackSessionUsage } from "./session-usage.js";
 import { maxInputFor, resolveMaxTokens } from "./model-limits.js";
 import type { EventSink, Message, CompactionReason } from "./types.js";
@@ -208,6 +209,8 @@ async function performCompaction(
       || !session.nodeChain(snapshotHead ?? undefined).some(node => node.id === snapshotHead)) return false;
     const checkpoint = compactionCheckpoint(checkpointTasks(config, session.id, deps.kingdom?.self), messages, plan.cutIndex);
     if (checkpoint) summary += `\n\n${checkpoint}`;
+    const shortenedSkills = shortenedSkillsNote(plan.toSummarize, plan.toKeep, previousCompaction?.summary);
+    if (shortenedSkills) summary += `\n\n${shortenedSkills}`;
 
     await compactSessionObserved(session,summary,firstKept.id,tokensBefore,deps.createExtensionToolContext?.(signal)??{cwd:config.cwd,tools:deps.tools,signal,sessionId:session.id,confirm:deps.confirm});
     const tokensAfter = projectedContextTokens(deps);

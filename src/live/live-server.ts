@@ -255,6 +255,16 @@ export class LiveControlServer {
         if (!this.host.runWorkflow) throw new Error("workflows not supported by this terminal");
         return { tab, ...(await this.host.runWorkflow(tab, line)) };
       }
+      case "schedules": {
+        const tab = this.tab(params["tab"]), found = this.host.schedules?.(tab);
+        if (!found) throw new Error("schedules not supported by this terminal");
+        return { tab, ...found };
+      }
+      case "schedule_request": {
+        const tab = this.tab(params["tab"]);
+        if (!this.host.requestSchedule) throw new Error("schedules not supported by this terminal");
+        return { tab, request: this.host.requestSchedule(tab, params) };
+      }
       case "side": {
         const side = this.host.side?.(this.tab(params["tab"]));
         if (!side) throw new Error("side panel not supported by this terminal");

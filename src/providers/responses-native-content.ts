@@ -25,7 +25,7 @@ export class ResponsesContentCollector{
    }
   }
  }
- finish(request:CompletionRequest|undefined,content:readonly ContentPart[],scope?:"chatgpt"):NativeModelContent|undefined{
+ finish(request:CompletionRequest|undefined,content:readonly ContentPart[],scope?:"chatgpt",account?:string):NativeModelContent|undefined{
   if(!request||scope!=="chatgpt"||this.invalid||!this.terminal)return;
   const entries=[...this.done].sort(([a],[b])=>a-b);
   if(!this.final&&entries.some(([index],i)=>index!==i))return;
@@ -50,13 +50,13 @@ export class ResponsesContentCollector{
   }catch{return;}
   const normalized:ContentPart[]=[...(text?[{type:'text' as const,text}]:[]),...calls];
   if(nativeContentDigest(normalized)!==nativeContentDigest(content))return;
-  return {format:'responses',scope,model:request.model,contentDigest:nativeContentDigest(content),requestDigest:requestDigest(request,request.messages),blocks:structuredClone(items)};
+  return {format:'responses',scope,...(account?{account}:{}),model:request.model,contentDigest:nativeContentDigest(content),requestDigest:requestDigest(request,request.messages),blocks:structuredClone(items)};
  }
 }
 
-export function nativeResponsesReplay(message:Message,request:CompletionRequest,index:number,scope?:"chatgpt"):readonly Item[]|undefined{
+export function nativeResponsesReplay(message:Message,request:CompletionRequest,index:number,scope?:"chatgpt",account?:string):readonly Item[]|undefined{
  const native=message.nativeContent;
- if(message.role!=='assistant'||!native||native.format!=='responses'||scope!=='chatgpt'||native.scope!==scope||native.model!==request.model||native.contentDigest!==nativeContentDigest(message.content)
+ if(message.role!=='assistant'||!native||native.format!=='responses'||scope!=='chatgpt'||native.scope!==scope||(native.account&&account&&native.account!==account)||native.model!==request.model||native.contentDigest!==nativeContentDigest(message.content)
   ||native.requestDigest!==requestDigest(request,request.messages.slice(0,index))||!Array.isArray(native.blocks)||native.blocks.length>1024)return;
  for(const item of native.blocks){
   if(!record(item)||item.status!==undefined&&item.status!==null&&item.status!=='completed')return;

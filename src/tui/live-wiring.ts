@@ -4,9 +4,12 @@ import { liveMessages } from "../live/live-conversation.js";
 import { newLiveInstance, registerLiveInstance } from "../live/live-registry.js";
 import { LiveControlServer } from "../live/live-server.js";
 import type { LiveCommand, LiveHost, LivePlanGroup, LiveResult, LiveTab, LiveWorkflow, LiveWorkflowRun } from "../live/live-protocol.js";
+import { LiveScheduleQueue, schedulableWorkflows, scheduleRequestInput, scheduleViews } from "../live/live-schedules.js";
+import { ScheduledPrompts } from "../core/scheduled-prompts.js";
+import { runLiveSchedule, type LivePerson } from "./live-schedule-consent.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
 import { planGroups } from "../rpc/plan-watch.js";
-import { commandWorkflowJobs } from "../core/command-workflows.js";
+import { CommandWorkflowStore, commandWorkflowJobs } from "../core/command-workflows.js";
 import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
 import type { ToolContext } from "../core/types.js";
 import { modelCompleter, startCommandWorkflow } from "../tools/command-workflow-tool.js";
@@ -45,6 +48,7 @@ export interface LiveWiring {
   readonly model: () => string;
   readonly permissions: () => string;
   readonly extensionCommands?: () => readonly LiveCommand[];
+  readonly person?: LivePerson;
   readonly sidebar?: () => Pick<SessionSidebarSource, "data">;
   readonly colors: () => { readonly background: readonly number[]; readonly foreground: readonly number[] };
 }
@@ -73,6 +77,13 @@ export function liveHost(w: LiveWiring): LiveHost {
   const busy = (): LiveResult => ({ ok: false, error: "the terminal is not ready" });
   const harnessOf = (tab: string): Harness | undefined => tab === "main" ? w.harness() : w.nav.host().harnessFor(tab) ?? undefined;
   const liveRuns = new Map<string, string[]>();
+  const answering = (): boolean => tabs().some(tab => tab.running);
+  const requests = new LiveScheduleQueue({
+    free: () => { const input = w.input(); return Boolean(input && !input.panelOpen && !input.waitingForUser && !answering()); },
+    interrupted: answering,
+    run: (job, signal) => runLiveSchedule(job, { harness: harnessOf(job.tab), chat: tabs().find(tab => tab.id === job.tab)?.title ?? job.tab,
+      permissions: w.permissions, person: w.person ?? (async () => undefined) }, signal),
+  });
   return {
     state: () => ({ cwd: w.harness().config.cwd, title: w.harness().session.name || "", model: w.model(), permissions: w.permissions(),
       viewed: viewed(), waitingForUser: w.input()?.waitingForUser ?? false, panelOpen: w.input()?.panelOpen ?? false, tabs: tabs() }),
@@ -143,6 +154,18 @@ export function liveHost(w: LiveWiring): LiveHost {
           steps: run.steps.map(step => ({ name: step.name, command: step.command, state: step.state, output: step.output,
             ...(step.duration_ms !== undefined ? { duration_ms: step.duration_ms } : {}), ...(step.exit_code !== undefined ? { exit_code: step.exit_code } : {}), ...(step.reason ? { reason: step.reason } : {}) })) }));
       return { workflows, runs, plan };
+    },
+    schedules: tab => {
+      const harness = harnessOf(tab);
+      if (!harness || !w.person) return undefined;
+      const scheduler = new ScheduledPrompts(harness.env), sessionId = harness.session.id, request = requests.request(sessionId);
+      return { schedules: scheduleViews(scheduler.list(sessionId), scheduler.deliveries(sessionId)),
+        workflows: schedulableWorkflows(new CommandWorkflowStore(harness.config.cwd, harness.env).list().workflows), ...(request ? { request } : {}) };
+    },
+    requestSchedule: (tab, params) => {
+      const harness = harnessOf(tab);
+      if (!harness || !w.person) throw new Error("schedules not supported by this terminal");
+      return requests.submit({ tab, sessionId: harness.session.id, ...scheduleRequestInput(params) });
     },
     runWorkflow: async (tab, line) => {
       const harness = harnessOf(tab);

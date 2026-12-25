@@ -18,6 +18,7 @@ import type {
   ImagePart,
 } from "../core/types.js";
 import { compatReasoningField } from "./effort.js";
+import { gatewayHeaders, hasGatewayHeaders, type GatewayAuth } from "./gateway-presets.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 
 
@@ -37,6 +38,7 @@ export class OpenAICompatProvider implements Provider {
     private readonly baseUrl: string,
     private readonly apiKey: string | readonly string[],
     readonly models: readonly string[] = [],
+    private readonly auth: GatewayAuth = {},
   ) {}
 
   get tokenCountFormat(): Provider['tokenCountFormat'] { return this.countTokens ? 'responses' : undefined; }
@@ -48,7 +50,7 @@ export class OpenAICompatProvider implements Provider {
 
   listModels(signal:AbortSignal){
     const key=Array.isArray(this.apiKey)?this.apiKey[0]??'':this.apiKey as string;
-    return fetchProviderModels(this.baseUrl,key?{authorization:'Bearer '+key}:{},signal);
+    return fetchProviderModels(this.baseUrl,gatewayHeaders(key,this.auth),signal);
   }
 
   private async completeResponses(req: CompletionRequest, key: string): Promise<ModelTurn> {
@@ -56,7 +58,8 @@ export class OpenAICompatProvider implements Provider {
     const res = await fetch(`${this.baseUrl}/responses`, {
       method: "POST",
       signal: req.signal,
-      headers: { "content-type": "application/json", accept: "text/event-stream", ...(key ? { authorization: `Bearer ${key}` } : {}) },
+      ...(hasGatewayHeaders(this.auth) ? { redirect: "error" as const } : {}),
+      headers: { "content-type": "application/json", accept: "text/event-stream", ...gatewayHeaders(key, this.auth) },
       body: JSON.stringify({
         model: req.model,
         ...(req.serviceTier ? { service_tier: req.serviceTier } : {}),
@@ -120,7 +123,7 @@ export class OpenAICompatProvider implements Provider {
       const index = keys.length ? (startCursor + offset) % keys.length : 0;
       const key = keys[index] ?? "";
       const headers: Record<string, string> = { "content-type": "application/json" };
-      if (key) headers["authorization"] = `Bearer ${key}`;
+      Object.assign(headers, gatewayHeaders(key, this.auth));
       if (/openrouter\.ai|gateway\.ai|vercel/i.test(this.baseUrl)) {
         headers["http-referer"] = "https://gobidgroup.dev";
         headers["x-title"] = "GobidGroup Talos";
@@ -137,6 +140,7 @@ export class OpenAICompatProvider implements Provider {
             method: "POST",
             signal: req.signal,
             headers,
+            ...(hasGatewayHeaders(this.auth) ? { redirect: "error" as const } : {}),
             body: JSON.stringify(body),
           });
         } catch (err) {

@@ -89,6 +89,8 @@ export function retryAfterMs(text: string): number | undefined {
   return undefined;
 }
 
+const QUOTA_HEAD = "Limite raggiunto";
+
 export function isQuotaError(text: string): boolean {
   const t = cleanProviderText(text).toLowerCase();
   if (/\(402\)/.test(text)) return true;
@@ -107,9 +109,13 @@ export function isQuotaError(text: string): boolean {
   );
 }
 
+export function quotaExhausted(text: string): boolean {
+  return text.startsWith(QUOTA_HEAD + ".") || isQuotaError(text);
+}
+
 export function quotaMessage(providerId: string, original: string, limits?: PlanLimits): string {
   const detail = cleanProviderText(original).replace(/\s+/g, " ").trim().slice(0, 400);
-  const head = "Limite raggiunto";
+  const head = QUOTA_HEAD;
   const resetAt = quotaResetAt(limits) ?? providerResetAt(original);
   const reset = resetAt ? ` Reset: ${new Date(resetAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })} (${new Date(resetAt).toISOString()}).` : "";
   const subscription = providerId === "anthropic" && limits?.windows.some(w => w.id === "5h" || w.id === "7d" || w.id === "unified");
@@ -243,21 +249,24 @@ export class RetryProvider implements Provider {
     });
   }
 
-  private async waitForSessionReset(req: CompletionRequest, limits?: PlanLimits): Promise<boolean> {
-    if (this.cfg.autoResumeSession === false) return false;
+  private async waitForSessionReset(req: CompletionRequest, limits?: PlanLimits): Promise<CompletionRequest | undefined> {
+    if (this.cfg.autoResumeSession === false) return undefined;
     const rejected = rejectedQuotaWindows(limits);
     const resetAt = quotaResetAt(limits);
     const session = rejected.find(w => w.id === "5h");
-    if (!session || rejected.some(w => w.id !== "5h" && w.id !== "unified") || resetAt === undefined || resetAt <= Date.now()) return false;
-    if (req.signal.aborted) return true;
+    if (!session || rejected.some(w => w.id !== "5h" && w.id !== "unified") || resetAt === undefined || resetAt <= Date.now()) return undefined;
+    if (req.signal.aborted) return req;
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const time = new Date(resetAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: zone });
     req.onActivity?.(`Limite sessione di 5 ore raggiunto · reset alle ${time} (${zone}) · riprendo automaticamente al reset · Esc per annullare`);
+    const resumed = await req.onLimitWait?.().catch(() => undefined);
     while (!req.signal.aborted && Date.now() < resetAt) {
       await retryDelay(Math.min(60_000, resetAt - Date.now()), req.signal);
     }
-    if (!req.signal.aborted) req.onActivity?.("Limite sessione reimpostato · riprendo automaticamente il lavoro");
-    return true;
+    if (req.signal.aborted) return req;
+    const notice = await resumed?.().catch(() => "");
+    req.onActivity?.("Limite sessione reimpostato · riprendo automaticamente il lavoro");
+    return notice ? { ...req, turnContext: [req.turnContext, notice].filter(Boolean).join("\n\n") } : req;
   }
 
   async complete(req: CompletionRequest): Promise<ModelTurn> {
@@ -322,7 +331,8 @@ export class RetryProvider implements Provider {
         if (result.stopReason === "error") {
           if (isQuotaError(result.text) || rejectedQuotaWindows(result.limits).length > 0) {
             const limits = quotaLimitsFromError(this.id, result.text, result.limits);
-            if (!delivered && await this.waitForSessionReset(req, limits)) continue;
+            const resumed = delivered ? undefined : await this.waitForSessionReset(req, limits);
+            if (resumed) { req = resumed; continue; }
             return { ...result, toolCalls: [], text: quotaMessage(this.id, result.text, limits), ...(limits ? { limits } : {}) };
           }
           if (delivered) return result;
@@ -361,7 +371,8 @@ export class RetryProvider implements Provider {
         const thrownText = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         if (!userAbort && isQuotaError(thrownText)) {
           const limits = quotaLimitsFromError(this.id, thrownText);
-          if (!delivered && await this.waitForSessionReset(req, limits)) continue;
+          const resumed = delivered ? undefined : await this.waitForSessionReset(req, limits);
+          if (resumed) { req = resumed; continue; }
           return { text: quotaMessage(this.id, thrownText, limits), toolCalls: [], stopReason: "error", ...(limits ? { limits } : {}) };
         }
         if (!userAbort && stream.firstTokenTimedOut()) return {

@@ -1,4 +1,5 @@
 import type { AgentSession, AgentSessions } from "./agent-sessions.js";
+import { formatCost } from "./cost-tracker.js";
 import { tr } from "./i18n.js";
 import type { QueueStyle } from "./queue-screen.js";
 import { PLAIN_QUEUE_STYLE } from "./queue-screen.js";
@@ -15,9 +16,14 @@ export function sessionDuration(ms: number): string {
 function tokenCount(n: number): string {
   return n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}m`;
 }
+function costText(session: AgentSession): string {
+  const { cost } = session;
+  if (!cost) return "";
+  return ` · ${cost.partial || session.usageMissing ? "≥" : ""}${cost.estimated ? "~" : ""}${formatCost(cost.usd)}`;
+}
 function metrics(session: AgentSession): string {
   const total = session.inputTokens + session.outputTokens;
-  return `${sessionDuration(session.elapsedMs)} · ${session.usageMissing ? "≥" : ""}${session.usageKnown ? tokenCount(total) : "—"} tokens`;
+  return `${sessionDuration(session.elapsedMs)} · ${session.usageMissing ? "≥" : ""}${session.usageKnown ? tokenCount(total) : "—"} tokens${costText(session)}`;
 }
 
 export class AgentSessionsScreen implements TerminalScreen {

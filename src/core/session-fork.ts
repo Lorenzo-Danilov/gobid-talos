@@ -21,6 +21,7 @@ export function forkSession(baseDir: string, sourceId: string, targetId = newSes
   }
   const forked = Session.load(baseDir, target.id, { cold: true });
   if (forked.archived) forked.setArchived(false);
+  if (forked.pinned) forked.setPinned(false);
   return target.id;
 }
 

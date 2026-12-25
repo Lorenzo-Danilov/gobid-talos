@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { NATIVE_TARGETS as targets, archiveName } from "./native-targets.mjs";
 
 try {
   const args = process.argv.slice(2);
@@ -8,9 +9,8 @@ try {
   const file = resolve(args[0]), root = dirname(file);
   if (statSync(file).size > 16384) throw new Error("Manifest too large");
   const bytes = readFileSync(file), manifest = JSON.parse(bytes.toString("utf8"));
-  const targets = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "windows-x64", "windows-arm64"];
   if (manifest.format !== 1 || manifest.name !== "talos" || !/^\d+\.\d+\.\d+$/.test(manifest.version) || !targets.includes(manifest.target)) throw new Error("Invalid native manifest");
-  if (manifest.archive?.file !== `talos-v${manifest.version}-${manifest.target}.tar.gz`
+  if (manifest.archive?.file !== archiveName(manifest.version, manifest.target)
     || manifest.executable?.file !== (manifest.target.startsWith("windows-") ? "talos.exe" : "talos")) throw new Error("Invalid archive or executable identity");
   function check(path, expected) {
     if (!/^[a-f0-9]{64}$/.test(expected.sha256) || !Number.isSafeInteger(expected.size) || expected.size < 1 || expected.size > 2_147_483_648) throw new Error("Invalid native digest metadata");

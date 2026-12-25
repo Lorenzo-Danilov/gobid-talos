@@ -108,6 +108,7 @@ export interface SessionSummary {
   readonly messages: number;
   readonly preview: string;
   readonly archived?: boolean;
+  readonly pinned?: boolean;
 }
 
 function goalPreview(history: readonly Message[]): string {
@@ -221,6 +222,7 @@ function cachedSummary(baseDir: string, fileName: string, id: string, disk?: Sum
     messages: chain.length,
     preview: goalPreview(chain.map(node => node.message)),
     ...(s.archived ? { archived: true } : {}),
+    ...(s.pinned ? { pinned: true } : {}),
   } : null;
   summaryCache.set(path, { size: st.size, mtimeMs: st.mtimeMs, summary });
   disk?.set(fileName, { size: st.size, mtimeMs: st.mtimeMs, summary });
@@ -248,6 +250,7 @@ export interface MetaEntry {
   readonly name: string | null;
   readonly headId?: string | null;
   readonly archived?: boolean;
+  readonly pinned?: boolean;
   readonly ts: number;
 }
 
@@ -308,6 +311,7 @@ export class Session {
   private compaction: CompactionEntry | null = null;
   private nameValue: string | null = null;
   private archivedValue = false;
+  private pinnedValue = false;
   private historyCache: readonly Message[] | null = null;
 
   private constructor(
@@ -385,6 +389,7 @@ export class Session {
       const meta = parsed as MetaEntry;
       this.nameValue = meta.name;
       if (typeof meta.archived === "boolean") this.archivedValue = meta.archived;
+      if (typeof meta.pinned === "boolean") this.pinnedValue = meta.pinned;
       if (meta.headId === null || meta.headId && this.nodes.has(meta.headId)) this.headId = meta.headId;
       return next;
     }
@@ -494,6 +499,12 @@ export class Session {
   setArchived(value: boolean): void {
     this.write({ type: "meta", name: this.nameValue, archived: value, ts: Date.now() });
     this.archivedValue = value;
+  }
+
+  get pinned(): boolean { return this.pinnedValue; }
+  setPinned(value: boolean): void {
+    this.write({ type: "meta", name: this.nameValue, pinned: value, ts: Date.now() });
+    this.pinnedValue = value;
   }
 
   append(message: Message, id = nodeId()): SessionNode {

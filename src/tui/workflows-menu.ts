@@ -1,9 +1,13 @@
 import { tr } from "./i18n.js";
 import { workflowJobs } from "../core/workflow-jobs.js";
 import type { Harness } from "../core/bootstrap.js";
-import { discoverWorkflows, WorkflowStore } from "../core/workflows.js";
+import { discoverWorkflows, WorkflowStore, type WorkflowRun } from "../core/workflows.js";
 import type { PluginPanelOptions } from "./plugin-editor.js";
 import { selectOption } from "./selector.js";
+export function workflowAgentOptions(run: Pick<WorkflowRun, "state" | "calls">): { key: string; label: string; detail: string; value: string }[] {
+  return run.state !== "running" ? [] : run.calls.flatMap((call, index) => call.state === "running"
+    ? [{ key: "agent:" + index, label: tr("Ferma solo: {name}", "Stop only: {name}", { name: call.label || String(index + 1) }), detail: tr("Gli altri agenti continuano", "The other agents continue"), value: "agent:" + index }] : []);
+}
 export async function showWorkflowsMenu(harness: Harness, opts: PluginPanelOptions): Promise<string | null> {
   const inventory = discoverWorkflows(harness.config.cwd, harness.env, harness.projectTrusted), store = new WorkflowStore(harness.env);
   const listOptions = () => [...inventory.workflows.map(workflow => ({ key: "script:" + workflow.name, label: workflow.name, detail: workflow.description, value: { name: workflow.name } as Record<string, string> })),
@@ -17,11 +21,17 @@ export async function showWorkflowsMenu(harness: Harness, opts: PluginPanelOptio
     const run = store.read(choice.value["run_id"], harness.session.id);
     const actions = () => {
       const current = store.read(run.id, harness.session.id);
-      return [...(current.state === "running" ? [{ key: "stop", label: tr("Ferma il workflow", "Stop the workflow"), detail: `${current.calls.filter(call => call.state === "completed").length}/${current.calls.length} agenti · ${current.phase} · interrompe anche i sottoagenti`, value: "stop" }] : [{ key: "resume", label: "Riprendi", detail: tr("Non ripete i passi già riusciti", "Does not repeat the steps already done"), value: "resume" }]),
+      return [...workflowAgentOptions(current), ...(current.state === "running" ? [{ key: "stop", label: tr("Ferma il workflow", "Stop the workflow"), detail: `${current.calls.filter(call => call.state === "completed").length}/${current.calls.length} agenti · ${current.phase} · interrompe anche i sottoagenti`, value: "stop" }] : [{ key: "resume", label: "Riprendi", detail: tr("Non ripete i passi già riusciti", "Does not repeat the steps already done"), value: "resume" }]),
         { key: "back", label: tr("Indietro", "Back"), detail: tr("Lo storico resta salvato", "The history stays saved"), value: "back" }];
     };
     const action = await selectOption({ ...common, title: "/workflows · " + run.name, hint: run.error ?? run.logs.join("\n"),
       options: actions(), refreshOptions: actions });
+    const agent = /^agent:(\d+)$/.exec(action?.value ?? "");
+    if (agent) {
+      try { workflowJobs.stopAgent(run.id, Number(agent[1]), harness.session.id); opts.ctl.write(tr("Agente fermato: gli altri continuano", "Agent stopped: the others continue") + "\n"); }
+      catch { opts.ctl.write(tr("Questo agente ha già finito", "This agent has already finished") + "\n"); }
+      return null;
+    }
     if (action?.value === "stop") { workflowJobs.stop(run.id, harness.session.id); return null; }
     return action?.value === "resume" ? `Esegui workflow action=resume run_id=${JSON.stringify(run.id)}. Mostra il risultato finale.` : null;
   }

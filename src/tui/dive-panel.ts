@@ -12,6 +12,7 @@ import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption, type SelectOption } from "./selector.js";
 import { getLanguage, tr } from "./i18n.js";
+import { microphoneLease } from "./dictation.js";
 
 type Row = "listen" | "talk" | "mode" | "speech" | "key" | "language" | "decision" | "decisionKey" | "microphone" | "help";
 
@@ -67,6 +68,7 @@ function sessionFor(harness: Harness, ctl: InputControl): DiveSession {
     env: () => harness.env,
     language: () => getLanguage(),
     submit: diveSubmitter(ctl),
+    lease: microphoneLease("dive"),
     status: status => {
       // While Dive listens, what Talos does on the desktop shows (cursor and keys) and what it hears is in the island at the top.
       showDiveVoice(status);

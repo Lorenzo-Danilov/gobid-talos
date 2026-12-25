@@ -4,6 +4,8 @@ import type { TuiTheme } from "./branding.js";
 import { highlightCommand } from "./command-transcript.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { showInvisibles } from "./visible-invisibles.js";
+import { removalFolderText } from "./permission-folders.js";
 import { themePanel, chipFace, filledRow, ink } from "./panel-kit.js";
 
 export interface PermissionOptionRange { start: number; end: number; index: number; x0?: number; x1?: number }
@@ -12,7 +14,7 @@ export function renderPermissionPanel(opts: {
   readonly plainText?: boolean;
   prompt?: HookPermissionPrompt;
   title: string; command: string; options: readonly { label: string; detail: string }[];
-  index: number; columns: number; rows: number; theme: TuiTheme; details?: boolean; offset?: number;
+  index: number; columns: number; rows: number; theme: TuiTheme; details?: boolean; offset?: number; folders?: readonly string[];
 }) {
   if(opts.prompt)return renderHookPermissionPanel({...opts,prompt:opts.prompt});
   const t = opts.theme, p = themePanel(t);
@@ -28,15 +30,17 @@ export function renderPermissionPanel(opts: {
   const labels = opts.options.map((option, index) => ` ${index + 1}. ${plainText(option.label)} `);
   const horizontal = labels.reduce((sum, label) => sum + terminalWidth(label) + 1, 1) <= width - 2;
   const spaced = opts.rows >= 18;
+  const folder = removalFolderText(opts.folders), folderRows = folder ? wrapText(folder, Math.max(1, inner - 2), true, spaced ? 3 : 1) : [];
   const lines = [
     ...(spaced ? [body("")] : []),
     body(" " + ink(p.warning, "△") + " " + t.bold(tr("Permesso richiesto", "Permission required"))),
     body("   " + opts.title),
+    ...folderRows.map(row => body("   " + ink(p.warning, row))),
     ...(spaced ? [body("")] : []),
   ];
   const choiceRows = horizontal ? 1 : labels.length;
   const selectedDetail = opts.options[opts.index]?.detail ? 1 : 0;
-  const source = wrapText(plainText(opts.command).trim() || tr("Nessun dettaglio", "No details"), Math.max(1, inner - 2), true);
+  const source = wrapText(showInvisibles(plainText(opts.command)).trim() || tr("Nessun dettaglio", "No details"), Math.max(1, inner - 2), true);
   const reserved = choiceRows + selectedDetail + 3 + (spaced ? 1 : 0);
   const capacity = Math.max(1, Math.min(spaced ? 7 : 2, limit - lines.length - reserved));
   const maxOffset = Math.max(0, source.length - capacity);

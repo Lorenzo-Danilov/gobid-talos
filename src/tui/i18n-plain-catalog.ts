@@ -404,7 +404,7 @@ export const PLAIN_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Talos closed because of an unexpected error: {reason}", "Talos se cerró por un error inesperado: {reason}", "Talos wurde wegen eines unerwarteten Fehlers beendet: {reason}"],
   ["The details to report it are in {path}", "Los detalles para informar del error están en {path}", "Die Details für eine Meldung stehen in {path}"],
   ["[create|name]", "[create|nombre]", "[create|Name]"],
-  ["[comparison] [--include-nits] [--include-pre-existing]", "[comparación] [--include-nits] [--include-pre-existing]", "[Vergleich] [--include-nits] [--include-pre-existing]"],
+  ["[comparison|PR] [--stack] [--comment] [--fix] [--include-nits] [--include-pre-existing]", "[comparación|PR] [--stack] [--comment] [--fix] [--include-nits] [--include-pre-existing]", "[Vergleich|PR] [--stack] [--comment] [--fix] [--include-nits] [--include-pre-existing]"],
   ["<question>", "<pregunta>", "<Frage>"],
   ["[code [n] | text]", "[code [n] | texto]", "[code [n] | Text]"],
   ["[condition|pause|resume|clear]", "[condición|pause|resume|clear]", "[Bedingung|pause|resume|clear]"],

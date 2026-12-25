@@ -20,6 +20,7 @@ local files = require("@app/screens/settings/files")
 local browser = require("@app/screens/settings/browser")
 local browser_history = require("@app/screens/settings/browser_history")
 local shortcuts = require("@app/screens/settings/shortcuts")
+local automations = require("@app/screens/settings/automations")
 local voice = require("@app/screens/settings/voice")
 local appshots = require("@app/screens/settings/appshots")
 local members = require("@app/screens/settings/members")
@@ -67,6 +68,7 @@ add(mcp_page, "remote-server", "Devices", true)
 add(devices, "laptop", "Devices")
 add(projects_page, "folder-with-files", "Devices")
 add(members, "users-group-rounded", "Organization")
+settings.add { id = automations.ID, title = automations.TITLE, icon = "calendar", group = "Workspace", view = automations.view }
 settings.add {
 	id = about.ID,
 	title = about.TITLE,

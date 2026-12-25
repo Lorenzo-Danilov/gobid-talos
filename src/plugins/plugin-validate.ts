@@ -6,6 +6,7 @@ import { modSourceTokens, type SourceToken } from "./mod-source-tokens.js";
 import { LOCAL_MOD_EVENTS } from "./mod-ui.js";
 import { MOD_CLASSIC_EVENTS } from "./mods.js";
 import { pluginRegisterInput } from "./plugin-register.js";
+import { typecheckModules, type TypeCompiler } from "./plugin-typecheck.js";
 
 export interface PluginValidateFinding { readonly path: string; readonly message: string; readonly code: null }
 export interface PluginValidateFile {
@@ -68,7 +69,23 @@ function moduleFindings(root: string, entry: string, into: PluginValidateFile[],
   }
 }
 
-export function validatePlugin(target: string, options: { readonly strict?: boolean } = {}): PluginValidateReport {
+function typeFindings(root: string, contents: readonly PluginValidateFile[], compiler: TypeCompiler | null | undefined): void {
+  const modules = contents.filter(entry => entry.type === "hooks" && !entry.errors.length && /\.(?:[cm]?ts|tsx)$/.test(entry.file));
+  if (!modules.length) return;
+  const outcome = typecheckModules(root, modules.map(entry => join(root, entry.file)), { compiler });
+  if (outcome.status !== "checked") {
+    modules[0]!.warnings.push(finding("types", outcome.status === "unavailable" ? "Tipi non controllati: TypeScript (tsc) non trovato. Installalo con npm install -g typescript"
+      : "Tipi non controllati: tsc non ha completato la verifica"));
+    return;
+  }
+  for (const item of outcome.findings) {
+    const report = contents.find(entry => entry.file === item.file) ?? modules[0]!;
+    report.errors.push(finding("types", `${item.file}:${item.line}:${item.column} ${item.code} ${item.message}`));
+  }
+  if (!outcome.findings.length) modules[0]!.notes.push("tipi: nessun errore");
+}
+
+export function validatePlugin(target: string, options: { readonly strict?: boolean; readonly compiler?: TypeCompiler | null } = {}): PluginValidateReport {
   const root = resolve(target), manifestPath = join(root, ".claude-plugin/plugin.json");
   const manifest = existsSync(manifestPath) ? emptyReport(".claude-plugin/plugin.json", "plugin") : null;
   const contents: PluginValidateFile[] = [];
@@ -80,6 +97,7 @@ export function validatePlugin(target: string, options: { readonly strict?: bool
     for (const warning of plugin.warnings) (manifest ?? contents[0] ?? contents[contents.push(emptyReport(".", "plugin")) - 1]!).warnings.push(finding("root", warning));
     const seen = new Set<string>();
     for (const module of plugin.modules ?? []) moduleFindings(root, module, contents, seen);
+    typeFindings(root, contents, options.compiler);
     if (plugin.modules?.length) manifest?.notes.push("moduli: " + plugin.modules.map(path => relative(root, path).replaceAll("\\", "/")).join(", "));
   }
   const all = [...(manifest ? [manifest] : []), ...contents];

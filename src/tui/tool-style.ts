@@ -45,6 +45,7 @@ const CATEGORY: Readonly<Record<string, ToolCategory>> = {
   ask_user: "ask",
   wait: "ask",
   image_generate: "image",
+  video_generate: "image",
 };
 
 export function toolCategory(name: string): ToolCategory {

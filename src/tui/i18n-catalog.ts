@@ -6,6 +6,9 @@ import { PANEL_TRANSLATIONS } from "./i18n-panels-catalog.js";
 import { WORKSPACE_TRANSLATIONS } from "./i18n-workspace-catalog.js";
 import { PLUGIN_TRANSLATIONS } from "./i18n-plugins-catalog.js";
 import { ACTIVITY_TRANSLATIONS } from "./i18n-activity-catalog.js";
+import { PARITY_TRANSLATIONS } from "./i18n-parity-catalog.js";
+import { PARITY_SECURITY_TRANSLATIONS } from "./i18n-parity-sicurezza-catalog.js";
+import { PARITY_INTERFACE_TRANSLATIONS } from "./i18n-parity-interfaccia-catalog.js";
 import { ACTIVITY_SCREEN_TRANSLATIONS } from "./i18n-activity-screen-catalog.js";
 import { CONNECTION_TRANSLATIONS } from "./i18n-connections-catalog.js";
 import { RUNTIME_TRANSLATIONS } from "./i18n-runtime-catalog.js";
@@ -24,12 +27,18 @@ import { COMPUTER_TRANSLATIONS } from "./i18n-computer-catalog.js";
 import { CHAT_TRANSLATIONS } from "./i18n-chat-catalog.js";
 import { DIVE_TRANSLATIONS } from "./i18n-dive-catalog.js";
 import { ACP_TRANSLATIONS } from "./i18n-acp-catalog.js";
+import { PARITY_EXTENSIONS_TRANSLATIONS } from "./i18n-parity-estensioni-catalog.js";
+import { PARITY_SESSION_TRANSLATIONS } from "./i18n-parity-sessioni-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
+  ...PARITY_INTERFACE_TRANSLATIONS,
   ...SETUP_TRANSLATIONS,
   ...ACP_TRANSLATIONS,
+  ...PARITY_EXTENSIONS_TRANSLATIONS,
+  ...PARITY_SESSION_TRANSLATIONS,
   ...UPDATE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,
-  ...ACTIVITY_TRANSLATIONS, ...ACTIVITY_SCREEN_TRANSLATIONS,
+  ...ACTIVITY_TRANSLATIONS, ...ACTIVITY_SCREEN_TRANSLATIONS, ...PARITY_TRANSLATIONS,
+  ...PARITY_SECURITY_TRANSLATIONS,
   ...PLUGIN_TRANSLATIONS,
   ...WORKSPACE_TRANSLATIONS,
   ...PANEL_TRANSLATIONS,

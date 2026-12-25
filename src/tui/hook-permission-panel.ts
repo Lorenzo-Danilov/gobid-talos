@@ -4,13 +4,14 @@ import {highlightCommand} from './command-transcript.js';
 import {fitLine,padLine,plainText,wrapText} from './terminal-text.js';
 import {themePanel, filledRow} from "./panel-kit.js";
 import {tr} from './i18n.js';
+import {showInvisibles} from './visible-invisibles.js';
 interface Row {text:string;tone?:'command'|'warning'|'muted'}
 const toolName=(name:string)=>({bash:'Bash',write_file:'Write',edit_file:'Edit',read_file:'Read'} as Record<string,string>)[name]??name;
 export function renderHookPermissionPanel(opts:{prompt:HookPermissionPrompt;options:readonly {label:string;detail:string}[];index:number;columns:number;rows:number;theme:TuiTheme;details?:boolean;offset?:number}){
   const {theme:t,prompt}=opts,width=Math.max(4,opts.columns-2),inner=Math.max(1,width-4),limit=Math.max(1,opts.rows-1);
   const palette=themePanel(t);
   const paint=(text:string,selected=false)=>' '+filledRow(text,width,selected?palette.focus:palette.card,palette.text);
-  const wrap=(text:string)=>wrapText(plainText(text),inner,true,10000);
+  const wrap=(text:string)=>wrapText(showInvisibles(plainText(text)),inner,true,10000);
   const label=toolName(prompt.tool);
   const title=(prompt.tool==='bash'?tr('Comando Bash','Bash command'):tr('Operazione {tool}','{tool} operation',{tool:label}))+(prompt.agent?' · '+plainText(prompt.agent):'');
   const footer=wrap(tr('↑↓ / click · Invio conferma · Esc annulla · Tab dettagli','↑↓ / click · Enter confirm · Esc cancel · Tab details')).slice(0,2);

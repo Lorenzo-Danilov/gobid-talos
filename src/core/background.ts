@@ -1,6 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { backgroundCompletionContext } from "./background-events.js";
+import { omittedMiddle } from "../tools/head-tail.js";
 
 export const PROCESS_TAG_ENV = "TALOS_PROCESS_TAG";
 
@@ -109,20 +110,34 @@ interface Foreground {
 
 const MAX_BG_OUTPUT = 50_000;
 const MAX_COMPLETED_BACKGROUND = 20;
+const KEPT_HEAD = 20_000;
 
 export type BackgroundChange = "state" | "output";
 
 class OutputBuffer {
   private parts: string[] = [];
   private length = 0;
+  private head = "";
+  private total = 0;
   push(chunk: string): void {
     if (!chunk) return;
-    if (chunk.length >= MAX_BG_OUTPUT) { this.set(chunk); return; }
+    this.total += chunk.length;
+    if (this.head.length < KEPT_HEAD) this.head += chunk.slice(0, KEPT_HEAD - this.head.length);
+    if (chunk.length >= MAX_BG_OUTPUT) { this.keep(chunk); return; }
     this.parts.push(chunk);
     this.length += chunk.length;
     if (this.length > MAX_BG_OUTPUT * 2) this.compact();
   }
-  set(text: string): void { this.parts = text ? [text.slice(-MAX_BG_OUTPUT)] : []; this.length = this.parts[0]?.length ?? 0; }
+  set(text: string): void { this.head = text.slice(0, KEPT_HEAD); this.total = text.length; this.keep(text); }
+  ends(): string {
+    const all = this.text();
+    if (this.total <= all.length) return all;
+    const head = this.head.replace(/[\u{D800}-\u{DBFF}]$/u, "");
+    const tail = all.slice(Math.max(all.length - (MAX_BG_OUTPUT - head.length), all.length - (this.total - head.length))).replace(/^[\u{DC00}-\u{DFFF}]/u, "");
+    const omitted = this.total - head.length - tail.length;
+    return omitted > 0 ? head + omittedMiddle(omitted) + tail : head + tail;
+  }
+  private keep(text: string): void { this.parts = text ? [text.slice(-MAX_BG_OUTPUT)] : []; this.length = this.parts[0]?.length ?? 0; }
   text(): string {
     if (this.parts.length > 1 || this.length > MAX_BG_OUTPUT) this.compact();
     return this.parts[0] ?? "";
@@ -185,6 +200,11 @@ export class BackgroundManager {
     if (buffer) buffer.push(chunk); else t.output = (t.output + chunk).slice(-MAX_BG_OUTPUT);
     for (const callback of this.outputCallbacks) { try { callback(t, chunk); } catch {} }
     this.emitChange("output");
+  }
+
+  outputEnds(id: string): string {
+    const task = this.get(id);
+    return task ? this.buffers.get(task)?.ends() ?? task.output : "";
   }
 
   finishTask(id: string, status: BgStatus, exitCode?: number, reason?: BgTask["terminationReason"]): void {

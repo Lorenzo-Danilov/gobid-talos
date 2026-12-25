@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ToolOutputStore } from "../core/tool-result-store.js";
 import type { ToolContext } from "../core/types.js";
+import { keepEnds } from "./head-tail.js";
 
 const PAGE_CHARS = 8_000;
 const MAX_STORED = 5_000_000;
@@ -79,6 +80,15 @@ export function paginate(text: string, label = "output", ctx?: ToolContext): str
   const head = text.slice(0, PAGE_CHARS);
   const partial = text.length > MAX_STORED ? "\n[archivio temporaneo parziale: il testo oltre 5 milioni di caratteri non e' conservato]" : "";
   return partial + `${head}\n[${label} lungo: ${text.length} char, pagina 1/${total} · altro con output_page id="${id}" page=2]`;
+}
+
+export function paginateEnds(text: string, label = "output", ctx?: ToolContext): string {
+  if (text.length <= PAGE_CHARS) return text;
+  const entry = ctx?.sessionDir && ctx.sessionId
+    ? ToolOutputStore.open(ctx.sessionDir, ctx.roomStoreId ?? ctx.sessionId).put("page-" + randomUUID(), label, text) : undefined;
+  const id = entry?.id ?? pageStore.store(text, label);
+  const total = Math.ceil(text.length / PAGE_CHARS);
+  return `${keepEnds(text, PAGE_CHARS)}\n[${label} lungo: ${text.length} char, mostrati inizio e fine · parte centrale con output_page id="${id}" page=1..${total}]`;
 }
 
 export function isPaginated(output: string): boolean {

@@ -2,6 +2,7 @@
 
 local sessions = require("@account/sessions")
 local look = require("@app/screens/shell/project_look")
+local detached = require("@app/screens/shell/detached")
 
 local M = {}
 
@@ -295,6 +296,10 @@ end)
 M.opening = nil :: ((id: string) -> ())?
 
 function M.open_session(id: string)
+	if detached.has(id) then
+		detached.raise(id)
+		return
+	end
 	local r = at()
 	if r.name == "session" and r.params.id == id then
 		return
@@ -364,7 +369,7 @@ ui.effect(function()
 	M.launched:set(true)
 	local latest: sessions.Chat? = nil
 	for _, c in now.chats do
-		if latest == nil or c.updated > (latest :: sessions.Chat).updated then
+		if not detached.has(c.id) and (latest == nil or c.updated > (latest :: sessions.Chat).updated) then
 			latest = c
 		end
 	end

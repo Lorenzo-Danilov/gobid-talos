@@ -208,3 +208,14 @@ test("talos side: tasks close to what is left, and without tasks the details are
 	expect(app:has("#talos-side-details")).to_be(true)
 	expect(app:has("#talos-side-mcp-toggle")).to_be(false)
 end)
+
+test("talos side: the context numbers are copied as JSON", function()
+	local app = show_side(sample())
+	press(app, "#talos-side-details-toggle")
+	press(app, "#talos-side-export")
+	expect(app:has('#talos-side-export >> "Copied"')).to_be(true)
+	local out = app:clipboard()
+	for _, piece in { '"version":1', '"tokens":60000', '"window":200000', '"key":"messages"', '"archived":12000' } do
+		expect(out).to_contain(piece)
+	end
+end)

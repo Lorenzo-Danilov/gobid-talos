@@ -11,6 +11,8 @@ import { McpOAuth, type McpOAuthUi } from "../mcp/oauth.js";
 import { mcpAuthStatus } from "../mcp/auth-store.js";
 import { normalizeMcpConfig, setMcpServer, mcpOAuthConfig, type McpConnectionConfig } from "../mcp/config.js";
 import type { McpRuntime } from "../mcp/runtime.js";
+import { approvedProjectServers, globallyConfigured } from "../mcp/project-servers.js";
+import { openProjectServer } from "./mcp-project-menu.js";
 import type { McpInteraction } from "../mcp/ssh-auth.js";
 import { interactiveTerminalEnv } from "../mcp/terminal-prompt.js";
 import { homeDirFromEnv } from "../core/env-paths.js";
@@ -118,7 +120,8 @@ export function mcpManagement(opts: Options) {
     while (!signal.aborted) {
       const runtime = owner(name); if (!runtime) return;
       const config = runtime.configurations()[name]!;
-      const global = runtime === harness.mcp;
+      const fromProject = runtime === harness.mcp && !globallyConfigured(harness.env, name) && Object.hasOwn(approvedProjectServers(harness.env, harness.config.cwd), name);
+      const global = runtime === harness.mcp && !fromProject;
       const authConfig = mcpOAuthConfig(config, harness.env);
       const auth = config.url ? new McpOAuth(name, authConfig, harness.env) : undefined;
       const status = config.url ? mcpAuthStatus(harness.env, name, authConfig) : "none";
@@ -139,7 +142,8 @@ export function mcpManagement(opts: Options) {
             { label: tr("Configurazione e autenticazione", "Configuration and authentication"), detail: "JSON · OAuth · headers · headersHelper · authCommand", value: "edit" },
             { label: config.enabled === false ? tr("Attiva", "Enable") : tr("Disattiva", "Disable"), detail: tr("Mantiene la configurazione", "Keep configuration"), value: "toggle" },
             { label: tr("Rimuovi server", "Remove server"), detail: tr("Elimina configurazione e credenziali Talos", "Remove Talos configuration and credentials"), value: "remove" },
-          ] : [{ label: tr("Configurazione dal plugin", "Configured by plugin"), detail: tr("Modifica il pacchetto da /plugins", "Edit the package in /plugins"), value: "plugin" }]),
+          ] : fromProject ? [{ label: tr("Approvazione del progetto", "Project approval"), detail: tr("Il server viene da .mcp.json: rivedi o ritira l'approvazione", "The server comes from .mcp.json: review or withdraw the approval"), value: "project" }]
+            : [{ label: tr("Configurazione dal plugin", "Configured by plugin"), detail: tr("Modifica il pacchetto da /plugins", "Edit the package in /plugins"), value: "plugin" }]),
         ] });
       if (!action) return;
       try {
@@ -178,6 +182,7 @@ export function mcpManagement(opts: Options) {
             await runMcpAuthCommand({ ...config, authCommand: { command: "ssh-add", args: path ? [path] : [] } }, harness.env, harness.config.cwd, ctl, signal); await reconnect(name, runtime);
           }
         }
+        if (action.value === "project") { await openProjectServer(name, { ...common, env: harness.env, cwd: harness.config.cwd, runtime }); continue; }
         if (action.value === "plugin") await show(name, tr("Apri /plugins per modificare il pacchetto che fornisce questo server.", "Open /plugins to edit the package providing this server."));
       } catch (error) { if (!signal.aborted) await show(name, error instanceof SyntaxError ? tr("Il testo non è un JSON valido", "The text is not valid JSON") : (error as Error).message); }
     }

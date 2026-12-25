@@ -11,6 +11,7 @@ import { pluginScopeEnvironment } from "../plugins/scopes.js";
 import { registerPluginEvalTools } from "../tools/plugin-evals.js";
 import { registerModServices } from "../tools/mod-services.js";
 import { registerWebSearch } from "../web-access/web-search-tool.js";
+import { registerMediaTools } from "../media/register.js";
 import { registerCoreConfiguration } from "./configuration-rows.js";
 import { readPlainSettings } from "./settings-view.js";
 import { registerWorkflowTools } from "../tools/workflows.js";
@@ -18,6 +19,7 @@ import { modelCompleter } from "../tools/command-workflow-tool.js";
 import { registerSecurityTools } from "../tools/security.js";
 import { registerAutomationTools } from "../tools/automation.js";
 import { startScheduledPrompts } from "./scheduled-prompts.js";
+import { scheduledWorkflowStarter } from "../tools/scheduled-workflows.js";
 import { registerMarketplaceTools } from "../tools/marketplaces.js";
 import { startMarketplaceUpdates } from "../plugins/update.js";
 import { monitorTool } from "../tools/monitor.js";
@@ -38,6 +40,7 @@ import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js";
+import { approvedProjectServers } from "../mcp/project-servers.js";
 import type { PiConfig } from "./config.js";
 import { Session, listSessions, latestSessionId } from "./session.js";
 import { sessionLogFile } from "./session-log.js";
@@ -195,7 +198,7 @@ export async function bootstrap(opts: {
 
   const host = new ExtensionHost(tools, config.cwd, env);
   const sessionMcpServers = opts.mcpServers;
-  const mcp = new McpRuntime(tools, env, config.cwd, sessionMcpServers ? () => ({ ...configuredMcpServers(env), ...sessionMcpServers }) : undefined);
+  const mcp = new McpRuntime(tools, env, config.cwd, () => ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
   if (fsRoots.length) await mcp.setRoots(fsRoots);
   const waitMcp = opts.clientMode !== "tui";
   const mcpReady = mcp.reload();
@@ -277,7 +280,8 @@ export async function bootstrap(opts: {
   registerMcpEventsTool(tools, [mcp, plugins.mcp]);
   registerModServices(tools, () => providers, () => config);
   registerWebSearch(tools, () => providers, () => config);
-  registerAutomationTools(tools, env);
+  registerMediaTools(tools, env);
+  registerAutomationTools(tools, env, { trusted: projectTrusted, personAnswers: () => host.currentMode === "tui" });
   registerPluginEvalTools(tools, env, (model?: string) => { const resolved = providers.resolve(model ?? config.model); if (!resolved) throw new Error("Modello eval non disponibile"); return { provider: resolved.provider, config: { ...config, model: resolved.modelId } }; });
   registerWorkflowTools(tools, env, projectTrusted, modelCompleter(providers, () => config));
   registerSecurityTools(tools, env);
@@ -389,7 +393,9 @@ export async function bootstrap(opts: {
     source: trust.source,
   });
 
-  const stopScheduledPrompts = startScheduledPrompts(env, () => session.id);
+  const scheduledWorkflows = scheduledWorkflowStarter({ env, trusted: projectTrusted, cwd: () => config.cwd, mode: () => host.currentMode, permMode: () => config.permMode,
+    context: signal => host.currentContext().createToolContext?.(signal), notify: (text, level) => host.currentContext().ui.notify(text, level) });
+  const stopScheduledPrompts = startScheduledPrompts(env, () => session.id, scheduledWorkflows.start);
   const stopMarketplaceUpdates = startMarketplaceUpdates(env, config.cwd);
   const execution = new SessionExecution(); let stopCommands = () => {}; let pluginWatcher: PluginChangeWatcher | undefined;
   const harness: Harness = {
@@ -472,7 +478,7 @@ export async function bootstrap(opts: {
     },
     mcp, plugins, hooks,
     workSessionIds: () => [...new Set([...workSessions, session.id])],
-    dispose() { void browser?.close().catch(() => {});modelDiscoveryLifetime.abort();pluginWatcher?.close();stopCommands(); sessionEffects?.close(); stopScheduledPrompts(); stopMarketplaceUpdates(); for (const id of new Set([...workSessions, session.id])) { workflowJobs.stopSession(id); monitors.stopSession(id); } hooks.close(); mcp.close(); plugins.close(); closeWorkspaceSession(); workspaceSession = undefined; releaseStorage(); clearTimeout(firstMaintenance); clearInterval(maintenanceTimer); },
+    dispose() { void browser?.close().catch(() => {});modelDiscoveryLifetime.abort();pluginWatcher?.close();stopCommands(); sessionEffects?.close(); scheduledWorkflows.close(); stopScheduledPrompts(); stopMarketplaceUpdates(); for (const id of new Set([...workSessions, session.id])) { workflowJobs.stopSession(id); monitors.stopSession(id); } hooks.close(); mcp.close(); plugins.close(); closeWorkspaceSession(); workspaceSession = undefined; releaseStorage(); clearTimeout(firstMaintenance); clearInterval(maintenanceTimer); },
     setModel(model: string) {
       const previous = config.model;
       void host.emit("lifecycle", { event: "PreModelSwitch", data: { model, previous } });

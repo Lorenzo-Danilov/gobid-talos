@@ -181,6 +181,7 @@ end)
 test("a key typed straight after ⌘N goes to the new chat, never the one left", function()
 	for _, had_keys in { true, false } do
 		local app = shell()
+		app:fill(BOX, "")
 		app:type(BOX, "Left as it was")
 		settle(app)
 		if not had_keys then

@@ -23,6 +23,7 @@ export interface DiveSessionDeps {
   readonly transcriber?: typeof openTranscriber;
   readonly retryMs?: number;
   readonly maxTalkMs?: number;
+  readonly lease?: { claim(): string | undefined; release(): void };
 }
 
 const PREROLL_MS = 300;
@@ -51,6 +52,8 @@ export class DiveSession {
 
   async start(): Promise<string | undefined> {
     if (this.current !== "idle") return undefined;
+    const taken = this.deps.lease?.claim();
+    if (taken) { this.deps.status({ kind: "error", message: taken }); return taken; }
     this.current = "starting";
     const controller = new AbortController();
     this.controller = controller;
@@ -132,6 +135,7 @@ export class DiveSession {
     this.controller?.abort();
     this.controller = undefined;
     this.mic?.stop(); this.mic = undefined;
+    this.deps.lease?.release();
     this.stt?.close(); this.stt = undefined;
     if (this.timer) clearTimeout(this.timer);
     if (this.talkLimit) clearTimeout(this.talkLimit);

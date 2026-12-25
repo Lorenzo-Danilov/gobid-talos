@@ -60,10 +60,10 @@ export class McpClient {
     } else response = { error: { code: -32601, message: "Method not supported" } };
     await this.send({ jsonrpc: "2.0", id: message["id"], ...response }, signal);
   }
-  async list(kind: "tools" | "resources" | "prompts" | "resourceTemplates", signal?: AbortSignal): Promise<readonly Record<string, unknown>[]> {
+  async list(kind: "tools" | "resources" | "prompts" | "resourceTemplates" | "skills", signal?: AbortSignal): Promise<readonly Record<string, unknown>[]> {
     const method = kind === "resourceTemplates" ? "resources/templates/list" : `${kind}/list`;
     const capability = kind === "resourceTemplates" ? "resources" : kind;
-    if (!this.supports(capability)) return [];
+    if (kind === "skills" ? !this.offersSkills() : !this.supports(capability)) return [];
     const items: Record<string, unknown>[] = []; const cursors = new Set<string>(); let cursor: string | undefined;
     for (let page = 0; page < 20; page++) {
       const result = recordOrEmpty(await this.request(method, cursor ? { cursor } : {}, signal));
@@ -79,6 +79,11 @@ export class McpClient {
   async readResource(uri: string, signal: AbortSignal): Promise<unknown> {
     if (!this.supports("resources")) throw new Error("Risorse MCP non supportate dal server");
     return this.request("resources/read", { uri }, signal);
+  }
+  offersSkills(): boolean { return offersSkills(this.capabilities); }
+  async skill(uri: string, signal: AbortSignal): Promise<unknown> {
+    if (!this.offersSkills()) throw new Error("Skill MCP non supportate dal server");
+    return this.request("skills/get", { uri }, signal);
   }
   async getPrompt(name: string, args: Record<string, string>, signal: AbortSignal): Promise<unknown> {
     if (!this.supports("prompts")) throw new Error("Prompt MCP non supportati dal server");
@@ -320,3 +325,4 @@ export class McpClient {
 import { boundedResponseText } from "../core/bounded-response.js";
 import { recordOrEmpty } from "../core/values.js";
 import { McpEvents, mcpServerOffersEvents } from "./events.js";
+import { offersSkills } from "./skill-catalog.js";

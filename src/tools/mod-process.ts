@@ -8,6 +8,10 @@ import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { backgroundManager, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
 import type { Tool, ToolHandlerOutput } from "../core/types.js";
 import { hookToolContext } from "../hooks/tool-context.js";
+import { checkArguments } from "./command-checks.js";
+import { requestProtectedReads } from "./sandbox-read-request.js";
+import { quoteArguments } from "./shell-walk.js";
+import { unattendedEnvironment } from "./unattended-env.js";
 
 export const modProcessRun: Tool = {
   name: "process_run", execution: "serial", description: "Esegue argv senza shell, con consenso, sandbox, cwd confinata e output separato.",
@@ -28,14 +32,18 @@ export const modProcessRun: Tool = {
     const isGit = /^(?:git|git\.exe)$/i.test(basename(argv[0]));
     if (isGit && argv.slice(1).some(arg => /^-c|^--config-env(?:=|$)/.test(arg))) throw new Error("Override Git non consentito: gli hook del repository restano disattivati");
     if (isGit && ctx.kingdom && !ctx.kingdom.isolated && !["status", "diff", "log", "show", "rev-parse"].includes(argv[1])) throw new Error("Git mutante bloccato nel worker condiviso");
+    const checked = checkArguments(argv, ctx, cwd);
+    if (checked.refusal) throw new Error(checked.refusal);
     const detail = JSON.stringify({ argv, cwd, environmentNames: Object.keys(extra ?? {}), stdinBytes: Buffer.byteLength(String(input.stdin ?? "")) });
-    if (!await ctx.confirm("bash", detail, ctx.signal)) throw new Error("Processo non autorizzato");
+    if (!await ctx.confirm("bash", detail, ctx.signal, checked.origin)) throw new Error("Processo non autorizzato");
+    const grantReadPaths = await requestProtectedReads(quoteArguments(argv), cwd, ctx);
+    if (!grantReadPaths) throw new Error("Lettura dei percorsi protetti non autorizzata");
     ctx.signal.throwIfAborted();
     hookToolContext.getStore()?.revalidatePermissionCall?.();
     (ctx.guardNestedToolCall ?? ctx.guardToolCall)?.({ type: "tool_call", id: "mod-process-start", name: "process_run", input });
     if (input.cwd !== undefined && await safeToolPath(ctx, String(input.cwd)) !== cwd) throw new Error("cwd cambiata durante la conferma");
     const args = isGit ? ["-c", "core.hooksPath=/dev/null", ...argv.slice(1)] : argv.slice(1);
-    const sandbox = await prepareSandboxProcess(argv[0], args, { ...ctx, cwd, env: environment });
+    const sandbox = await prepareSandboxProcess(argv[0], args, { ...ctx, cwd, env: environment }, { grantReadPaths });
     try {
       ctx.signal.throwIfAborted();
       hookToolContext.getStore()?.revalidatePermissionCall?.();
@@ -45,7 +53,7 @@ export const modProcessRun: Tool = {
     const task = backgroundManager.createTask(JSON.stringify(argv), { cwd, sessionId: ctx.sessionId }), tree = newProcessTree(sandbox.command);
     return await new Promise<ToolHandlerOutput>((resolve, reject) => {
       let child: ReturnType<typeof spawn>;
-      try { child = spawn(sandbox.command, sandbox.args, { cwd, env: { ...(sandbox.env ?? environment), [PROCESS_TAG_ENV]: tree.tag },
+      try { child = spawn(sandbox.command, sandbox.args, { cwd, env: { ...(ctx.processStream?.interactive ? sandbox.env ?? environment : unattendedEnvironment(sandbox.env ?? environment)), [PROCESS_TAG_ENV]: tree.tag },
         stdio: ["pipe", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32", windowsHide: true }); }
       catch (error) { sandbox.cleanup(); backgroundManager.finishTask(task.id, "failed"); reject(error); return; }
       backgroundManager.setChild(task.id, child, process.platform !== "win32", tree);

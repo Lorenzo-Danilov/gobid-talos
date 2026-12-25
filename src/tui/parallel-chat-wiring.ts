@@ -32,7 +32,7 @@ export function chatPermissionGate(o: ChatPermissionOptions) {
     const name = oneLine(chat.title) || tr("Nuova chat", "New chat");
     const choice = await selectOption<boolean>({
       signal, permission: true, ...(origin?.permission ? { permissionPrompt: origin.permission } : {}),
-      permissionText: !isCommandPermission(action),
+      permissionText: !isCommandPermission(action), permissionFolders: origin?.folders,
       title: `Chat «${name}» · ${permissionQuestion(action)}`,
       hint: detail,
       options: [

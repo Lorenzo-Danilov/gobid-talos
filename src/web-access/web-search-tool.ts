@@ -4,6 +4,7 @@ import { trackSessionUsage } from "../core/session-usage.js";
 import type { ProviderRegistry, Resolved } from "../providers/registry.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import { formatWebSearchAnswer, webSearchTrace } from "./sources.js";
+import { perplexitySearch, usesPerplexity } from "./perplexity-search.js";
 
 export const WEB_SEARCH_PROVIDERS: readonly string[] = ["claude-code", "anthropic", "chatgpt", "gemini-cli"];
 export const WEB_SEARCH_TIMEOUT_MS = 120_000;
@@ -40,7 +41,7 @@ export function webSearchModel(providers: ProviderRegistry, current: string, env
     if (model) return { name: `${provider.id}/${model}`, resolved: { provider, modelId: model } };
   }
   return { error: "Nessun provider con ricerca web nativa: serve un accesso Anthropic, account Claude, account ChatGPT/Codex o account Gemini. " +
-    "In alternativa usa web_fetch su un URL noto." };
+    "In alternativa imposta PERPLEXITY_API_KEY, oppure usa web_fetch su un URL noto." };
 }
 
 function searchPrompt(query: string, urls: readonly string[]): string {
@@ -66,7 +67,7 @@ export function webSearchTool(providers: () => ProviderRegistry, config: () => P
   return {
     name: "web_search",
     description: "Cerca sul web con una query e restituisce una risposta sintetica con le fonti (titolo e URL). Usa la ricerca nativa del modello " +
-      "(Anthropic, account Claude, ChatGPT/Codex, Gemini). Usala per notizie, versioni, documentazione e fatti recenti quando non conosci l'URL; " +
+      "(Anthropic, account Claude, ChatGPT/Codex, Gemini) oppure, se manca, Perplexity con la sua chiave. Usala per notizie, versioni, documentazione e fatti recenti quando non conosci l'URL; " +
       "poi leggi le pagine che servono con web_fetch.",
     capabilities: ["web.search"],
     continuations: ["web_fetch"],
@@ -83,7 +84,8 @@ export function webSearchTool(providers: () => ProviderRegistry, config: () => P
       const query = String(input["query"] ?? "").trim();
       if (!query) throw new Error("Query di ricerca vuota");
       const urls = inputUrls(input["urls"]);
-      const choice = webSearchModel(providers(), ctx.modelContext?.model ?? config().model, ctx.env ?? process.env);
+      const env = ctx.env ?? process.env, choice = webSearchModel(providers(), ctx.modelContext?.model ?? config().model, env);
+      if (usesPerplexity(env, !("error" in choice))) return perplexitySearch(query, urls, ctx);
       if ("error" in choice) throw new Error(choice.error);
       const provider = ctx.sessionId ? trackSessionUsage(choice.resolved.provider, ctx.sessionDir ?? config().sessionDir, ctx.sessionId, () => {}, "auxiliary") : choice.resolved.provider;
       const turn = await provider.complete({

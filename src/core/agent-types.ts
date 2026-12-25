@@ -20,7 +20,7 @@ export interface AgentType extends AgentOptions {
 }
 
 const READ_ONLY_DENY = [
-  "vault_request", "write_file", "edit_file", "agent", "team_engage", "image_generate", "memory_save", "memory_delete",
+  "vault_request", "write_file", "edit_file", "agent", "team_engage", "image_generate", "audio_transcribe", "speech_generate", "video_generate", "memory_save", "memory_delete",
   "skill_create", "gobidgroup_plan", "gobidgroup_mark", "gobidgroup_addtasks", "gobidgroup_note",
   "extensions_create", "extensions_load", "extensions_promote", "extensions_set",
   "skill_install", "plugin_create", "plugin_install", "plugin_manage", "mcp_add", "mcp_manage",

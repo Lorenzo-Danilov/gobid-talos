@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { motionClock } from "./reduced-motion.js";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { TuiTheme } from "./branding.js";
@@ -40,7 +41,7 @@ export const DEFAULT_ORDER: readonly string[] = ["usage", "ctx", "cost", "improv
 
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 function spinGlyph(): string {
-  return SPIN[Math.floor(Date.now() / 90) % SPIN.length]!;
+  return SPIN[Math.floor(motionClock() / 90) % SPIN.length]!;
 }
 
 function elapsed(since: number): string {

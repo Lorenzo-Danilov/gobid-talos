@@ -58,6 +58,7 @@ export interface NativeModelContent {
   readonly format: 'anthropic' | 'gemini' | 'responses'; readonly model: string; readonly contentDigest: string;
   readonly requestDigest?: string;
   readonly scope?: "chatgpt";
+  readonly account?: string;
   readonly blocks: readonly Readonly<Record<string,unknown>>[];
 }
 export interface Message {
@@ -111,6 +112,7 @@ export interface ConfirmOrigin {
   readonly permission?: HookPermissionPrompt;
   readonly agent: string;
   readonly action: string;
+  readonly folders?: readonly string[];
 }
 
 export interface ToolContext {
@@ -296,6 +298,7 @@ export interface CompletionRequest {
     readonly delta: string;
   }) => void;
   readonly onActivity?: (label: string) => void;
+  readonly onLimitWait?: () => Promise<() => Promise<string>>;
   readonly onReasoning?: (chunk: string) => void;
   readonly sessionId?: string;
   readonly effort?: string;
@@ -534,7 +537,7 @@ export type AgentEvent =
   | { readonly type: "session_naming"; readonly phase: "start" | "end"; readonly title: string }
   | { readonly type: "compaction_end" }
   | { readonly type: "user_message"; readonly id: string; readonly text: string; readonly at: number; readonly immediate?: boolean }
-  | { readonly type: "error"; readonly message: string; readonly providerId?: string; readonly resetAt?: number }
+  | { readonly type: "error"; readonly message: string; readonly providerId?: string; readonly resetAt?: number; readonly quota?: true }
   | { readonly type: "prompt_suggestion"; readonly sessionId: string; readonly prompt: string }
   | { readonly type: "done" };
 

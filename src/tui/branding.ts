@@ -1,3 +1,4 @@
+import { showInvisibles } from "./visible-invisibles.js";
 import {projectNextStepsMarkdown} from "./next-step.js";
 import type { PiConfig, TalosColor, TalosUiConfig } from "../core/config.js";
 import type { GobidGroupState, GobidGroupTaskStatus } from "../gobidgroup/runtime.js";
@@ -475,7 +476,7 @@ export function renderUserMessage(
   label?: string,
 ): string {
   const width = Math.max(1, columns - 2);
-  const source = plainText(text.trimEnd());
+  const source = showInvisibles(plainText(text.trimEnd()));
   const paint = theme.composerText ?? theme.chatText;
   const highlight = createAttachmentHighlighter(source, theme.attachmentRef);
   const badge = label ? "[" + plainText(fitLine(plainText(label).replace(/\s+/g," "),Math.max(1,Math.min(14,width-8)))) + "]" : "";

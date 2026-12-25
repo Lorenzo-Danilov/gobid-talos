@@ -3,6 +3,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
 import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
 import type { ToolCallPart } from "./types.js";
+import { registryRules } from "./managed-policy.js";
+import { inputParameterMatch, mcpRuleMatch, type RuleMatch } from "./mcp-rule-params.js";
 
 export interface PermissionRules { readonly allow: readonly string[]; readonly ask: readonly string[]; readonly deny: readonly string[] }
 const sessionRules = new WeakMap<object, PermissionRules>();
@@ -78,6 +80,8 @@ function cachedRuleFile(file: string): PermissionRules | undefined {
 export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted = false, session?: object): PermissionRules {
   const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...(env["TALOS_MANAGED_PERMISSIONS"] ? [env["TALOS_MANAGED_PERMISSIONS"]] : [])];
   const sets = files.flatMap(file => { const rules = cachedRuleFile(file); return rules ? [rules] : []; });
+  const registry = registryRules(env, normalizePermissionRules);
+  if (registry) sets.push(registry);
   if (session) sets.push(sessionPermissionRules(session));
   return { allow: sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
@@ -91,11 +95,12 @@ export function personalPermissionRules(env: NodeJS.ProcessEnv): PermissionRules
   return normalizePermissionRules(readConfigObject(join(talosConfigDir(env), "permissions.json")));
 }
 export function permissionDecision(rules: PermissionRules, call: ToolCallPart, cwd: string, env: NodeJS.ProcessEnv): RuleDecision {
-  const matches = (rule: string, kind: RuleDecision) => {
+  const matches = (rule: string, kind: "allow" | "ask" | "deny"): RuleMatch => {
     const match = parseRule(rule)!; const name = aliases[match[1]!] ?? match[1]!;
     const toolName = call.name === "file_stat" ? "read_file" : ["process_run","process_spawn"].includes(call.name) || call.name === "monitor" && call.input["command"] ? "bash" : call.name;
     if (!permissionGlob(name, toolName)) return false;
     const pattern = match[2]; if (pattern === undefined) return true;
+    if (toolName.startsWith("mcp__")) return mcpRuleMatch(pattern, call.input, kind);
     if (toolName === "command_run") return permissionGlob(pattern, String(call.input["command"] ?? ""));
     if (toolName === "bash") {
       const command = shellText(["process_run","process_spawn"].includes(call.name) && Array.isArray(call.input.argv) ? call.input.argv.map(arg => "'" + String(arg).replace(/'/g, "'\\''") + "'").join(" ") : String(call.input["command"] ?? ""));
@@ -111,8 +116,14 @@ export function permissionDecision(rules: PermissionRules, call: ToolCallPart, c
       const actual = canonicalRulePath(path);
       return kind === "allow" ? matchesPath(path) && matchesPath(actual) : matchesPath(path) || matchesPath(actual);
     }
-    return permissionGlob(pattern, String(call.input["subagent_type"] ?? call.input["name"] ?? ""));
+    return permissionGlob(pattern, String(call.input["subagent_type"] ?? call.input["name"] ?? "")) || kind !== "allow" && inputParameterMatch(pattern, call.input);
   };
-  for (const kind of ["deny", "ask", "allow"] as const) if (rules[kind].some(rule => matches(rule, kind))) return kind;
+  let unsure = false;
+  for (const kind of ["deny", "ask", "allow"] as const) {
+    const results = rules[kind].map(rule => matches(rule, kind));
+    if (results.includes(true)) return kind;
+    unsure ||= results.includes("unsure");
+    if (kind === "ask" && unsure) return "ask";
+  }
   return "none";
 }

@@ -1,3 +1,4 @@
+import { unmarkPasted } from "../core/pasted-text.js";
 import type { AgentEvent, ConfirmOrigin, ContentPart, EventSink } from "../core/types.js";
 import { oneLine, plainText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
@@ -59,7 +60,7 @@ export function isChatId(id: string): boolean {
 
 function inputTitle(input: string | readonly ContentPart[]): string {
   const text = typeof input === "string" ? input : input.map(part => part.type === "text" ? part.text : "").join(" ");
-  return oneLine(plainText(text)).slice(0, 80);
+  return oneLine(plainText(unmarkPasted(text))).slice(0, 80);
 }
 
 function lastLine(text: string): string {

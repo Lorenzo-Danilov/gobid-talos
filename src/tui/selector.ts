@@ -16,8 +16,9 @@ import { renderSessionPicker, sessionPickerLayout, type SessionPickerHit } from 
 import { renderModelPicker, type ModelPickerHit } from "./model-picker.js";
 import { commandDetailPage, renderCommandPanel, type CommandHit } from "./command-panel.js";
 import { renderCompactPanel } from "./compact-panel.js";
+import { draftHoldsPermission, TypeAheadGuard, waitForDraft, type DraftControl } from "./permission-hold.js";
+import { linearSelect, type LinearDialog } from "./linear-select.js";
 
-const TYPE_AHEAD_MS = 400;
 const LONG_LIST = 8;
 
 export interface SelectOption<T> {
@@ -40,16 +41,17 @@ export interface SelectOption<T> {
   };
 }
 
-interface SelectorControl {
+interface SelectorControl extends DraftControl {
   pause(): void;
   resume(): void;
   write(text: string): void;
   setOverlay(lines: string[] | null): void;
   reserveOverlay?(reserved: boolean): void;
   redraw?(): void;
+  readonly linear?: LinearDialog;
 }
 
-interface SelectorOptions<T> {
+export interface SelectorOptions<T> {
   readonly banner?: (columns: number, rows: number) => readonly string[];
   readonly onHighlight?: (option: SelectOption<T> | undefined) => void;
   readonly signal?: AbortSignal;
@@ -68,6 +70,7 @@ interface SelectorOptions<T> {
   readonly permission?: boolean;
   readonly permissionPrompt?: HookPermissionPrompt;
   readonly permissionText?: boolean;
+  readonly permissionFolders?: readonly string[];
   readonly selectedDetailsOnly?: boolean;
   readonly striped?: boolean;
   readonly coloredRows?: boolean;
@@ -83,6 +86,7 @@ interface SelectorOptions<T> {
   readonly sessionControls?: {
     readonly buttons: readonly { label: string; option?: SelectOption<T> }[];
     readonly archive: (option: SelectOption<T>) => SelectOption<T> | undefined;
+    readonly pin?: (option: SelectOption<T>) => SelectOption<T> | undefined;
     readonly preview?: (option: SelectOption<T>) => readonly string[];
     readonly subscribe?: (redraw: () => void) => () => void;
   };
@@ -202,6 +206,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   readonly fullHeight?: boolean;
 }): Promise<SelectOption<T> | null> {
   if (opts.signal?.aborted) return null;
+  if (opts.ctl.linear) return linearSelect(opts, opts.ctl.linear);
   if (!stdin.isTTY || !stdout.isTTY || typeof stdin.setRawMode !== "function") {
     opts.ctl.write(opts.theme.bold(`\n ${opts.title}\n`));
     if (opts.hint) opts.ctl.write(` ${opts.hint}\n`);
@@ -212,6 +217,10 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
     return null;
   }
 
+  if (opts.permission && draftHoldsPermission(opts.ctl)) {
+    await waitForDraft(opts.ctl, opts.signal);
+    if (opts.signal?.aborted) return null;
+  }
   claimSelector(opts.ctl);
   const filterable = opts.filterable ?? Boolean(opts.commandList && !opts.messageView && opts.options.length > LONG_LIST);
   const keys = new PassThrough();
@@ -232,7 +241,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
   let sessionFocus = -1, sessionComfy = false;
   const modelLayout = { headerRows: 3 };
   let permissionView: ReturnType<typeof renderPermissionPanel> | undefined;
-  const openedAt = Date.now();
+  const typeAhead = new TypeAheadGuard();
   let renderedRows = 0;
   let controlError = "";
   const wasRaw = stdin.isRaw;
@@ -268,7 +277,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       return;
     }
     if (opts.permission) {
-      permissionView = renderPermissionPanel({ title: opts.title, command: opts.hint ?? "", plainText: opts.permissionText, prompt: opts.permissionPrompt, options: filtered,
+      permissionView = renderPermissionPanel({ title: opts.title, command: opts.hint ?? "", plainText: opts.permissionText, prompt: opts.permissionPrompt, folders: opts.permissionFolders, options: filtered,
         index, columns: opts.terminalColumns(), rows: stdout.rows || 24, theme: opts.theme, details, offset: detailOffset });
       detailOffset = Math.min(detailOffset, permissionView.maxOffset);
       renderedRows = permissionView.lines.length;
@@ -444,6 +453,10 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         if (["escape", "return", "enter"].includes(key.name ?? "") || chunk === "q" || key.ctrl && key.name === "c") { cleanup(null); return; }
         if (key.name === "tab") return;
       }
+      if (opts.permission && typeAhead.active && !key.ctrl && (key.name === "return" || key.name === "enter" || key.name === "tab" || chunk?.length === 1 && chunk >= " " && chunk !== "\x7f")) {
+        if (key.name !== "return" && key.name !== "enter" && key.name !== "tab") typeAhead.typed();
+        return;
+      }
       if (key.shift && key.name === "tab" && opts.onCycleMode) {
         const selected = opts.onCycleMode();
         if (selected) cleanup(selected);
@@ -469,6 +482,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       }
       if (opts.sessionList && opts.sessionControls) {
         if (key.ctrl && key.name === "a" && filtered[index]) { const target = opts.sessionControls.archive(filtered[index]!); if (target) cleanup(target); return; }
+        if (key.ctrl && key.name === "f" && filtered[index] && opts.sessionControls.pin) { const target = opts.sessionControls.pin(filtered[index]!); if (target) cleanup(target); return; }
         if (key.ctrl && key.name === "t") { details = !details; detailOffset = 0; sessionFocus = -1; draw(); return; }
         if (key.ctrl && key.name === "o") { sessionComfy = !sessionComfy; draw(); return; }
         const buttons = opts.sessionControls.buttons;
@@ -493,7 +507,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
       }
       if (opts.permission && !opts.permissionPrompt && !key.ctrl && !key.meta && /^[1-9]$/.test(chunk ?? "")) {
         const option = filtered[Number(chunk) - 1];
-        if (!option || Date.now() - openedAt < TYPE_AHEAD_MS) return;
+        if (!option) return;
         if (option.enterOnly) { index = Number(chunk) - 1; details = false; draw(); }
         else cleanup(option);
         return;
@@ -558,6 +572,7 @@ export async function selectOption<T>(opts: SelectorOptions<T> & {
         opts.onQueryChange?.(query);
         draw();
       } else if (key.name === "q") cleanup(null);
+      else if (opts.permission && chunk?.length === 1 && chunk >= " " && !key.ctrl && !key.meta) typeAhead.typed();
     };
 
     const abort = (): void => cleanup(null);

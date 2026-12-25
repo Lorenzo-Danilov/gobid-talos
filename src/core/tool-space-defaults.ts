@@ -125,6 +125,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   mcp_get_prompt: { estensioni: 0.9, rete: 0.5, lettura: 0.8 },
   mcp_list_resources: { estensioni: 0.9, rete: 0.5, lettura: 0.6, ricerca: 0.3, file: 0.3 },
   mcp_read_resource: { estensioni: 0.9, rete: 0.5, lettura: 0.8, file: 0.3 },
+  mcp_read_skill: { estensioni: 1, rete: 0.5, lettura: 0.8 },
   mcp_tasks: { estensioni: 0.8, rete: 0.4, automazione: 0.5 },
   mcp_events: { estensioni: 0.8, rete: 0.5, automazione: 0.7 },
   hooks_list: { estensioni: 1, automazione: 0.5, lettura: 0.6 },
@@ -161,6 +162,9 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   mermaid_render: { media: 1, codice: 0.4 },
   market_compare: { ricerca: 0.6, rete: 0.4, lettura: 0.3 },
   image_generate: { media: 1, scrittura: 0.5 },
+  speech_generate: { media: 1, scrittura: 0.5, rete: 0.2 },
+  video_generate: { media: 1, scrittura: 0.5, rete: 0.3 },
+  audio_transcribe: { media: 1, lettura: 0.7 },
 };
 
 const FAMILY_AXES: Readonly<Record<string, AxisCoords>> = {

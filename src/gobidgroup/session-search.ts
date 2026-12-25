@@ -1,3 +1,4 @@
+import { unmarkPasted } from "../core/pasted-text.js";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import { redactSecrets } from "../core/secrets.js";
@@ -71,7 +72,7 @@ function lineText(line: string): { readonly role: string; readonly text: string;
     if (String(item.type ?? "") === "text" && typeof item.text === "string") parts.push(item.text);
   }
   if (typeof message.content === "string") parts.push(message.content);
-  const text = parts.join(" ").replace(/\s+/g, " ").trim();
+  const text = unmarkPasted(parts.join(" ")).replace(/\s+/g, " ").trim();
   if (!text) return null;
   return { role, text, ts: Number(row["ts"]) || 0 };
 }

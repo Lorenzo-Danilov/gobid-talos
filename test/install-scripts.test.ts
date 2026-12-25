@@ -5,15 +5,19 @@ import { resolve } from "node:path";
 const root = resolve(import.meta.dir, "..");
 const read = (file: string) => readFileSync(resolve(root, file), "utf8");
 
-test("install.sh scarica l'archivio Linux della release e ne verifica il checksum", () => {
+test("install.sh scarica l'archivio della release per Linux e macOS e ne verifica il checksum", () => {
   const script = read("install.sh");
   expect(script.startsWith("#!/bin/sh\nset -eu\n")).toBe(true);
   expect(script).toContain('repo="Lorenzo-Danilov/gobid-talos"');
-  expect(script).toContain('archive="talos-v$version-linux-$arch.tar.gz"');
-  expect(script).toContain("sha256sum -c");
+  expect(script).toContain('target="$platform-$arch$libc"');
+  expect(script).toContain('archive="talos-v$version-$target.tar.gz"');
+  expect(script).toContain("sha256sum -c -");
+  expect(script).toContain("shasum -a 256 -c -");
   expect(script).toContain('dir="${TALOS_INSTALL_DIR:-$HOME/.local/bin}"');
   expect(script).not.toContain("sudo");
-  expect(read("scripts/build-native.mjs")).toContain("`talos-v${pkg.version}-${target}.tar.gz`");
+  expect(read("scripts/native-targets.mjs")).toContain("`talos-v${version}-${target}.tar.gz`");
+  expect(read("scripts/build-native.mjs")).toContain("nativeArchive(pkg.version, target)");
+  expect(read("scripts/verify-native-release.mjs")).toContain("archiveName(manifest.version, manifest.target)");
 });
 
 test("install.ps1 scarica lo zip Windows della release, verifica il checksum e aggiorna il PATH utente", () => {

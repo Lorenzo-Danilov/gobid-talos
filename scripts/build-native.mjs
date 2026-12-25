@@ -3,11 +3,11 @@ import { createHash, createPrivateKey, sign } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NATIVE_TARGETS as targets, archiveName as nativeArchive, hostUsesMusl, nativeTarget } from "./native-targets.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
-const targets = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "windows-x64", "windows-arm64"];
-const host = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
+const host = nativeTarget(process.platform, process.arch, hostUsesMusl());
 const args = process.argv.slice(2).filter(arg => arg !== "--");
 let selected = [host];
 if (args[0] === "--all" && args.length === 1) selected = targets;
@@ -24,7 +24,7 @@ function run(command, argv, options = {}) {
 }
 const bunVersion = run(bun, ["--version"]).trim();
 if (bunVersion !== "1.4.2") throw new Error("Native build is pinned to Bun 1.4.2; update the compiler and bundled notices together");
-const release = join(repo, "output", "native", `v${pkg.version}`);
+const release = join(process.env.TALOS_NATIVE_OUTPUT ? resolve(process.env.TALOS_NATIVE_OUTPUT) : join(repo, "output", "native"), `v${pkg.version}`);
 mkdirSync(release, { recursive: true });
 const stage = mkdtempSync(join(release, ".build-"));
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -59,10 +59,10 @@ try {
     const commit = run("git", ["rev-parse", "HEAD"]).trim();
     const dirty = Boolean(run("git", ["status", "--porcelain"]).trim());
     writeFileSync(join(directory, "BUILD.json"), JSON.stringify({ name: "talos", version: pkg.version, target, bunVersion, commit, dirty, sourceMaps: false }, null, 2) + "\n");
-    const archiveName = `talos-v${pkg.version}-${target}.tar.gz`, archive = join(release, archiveName);
+    const archiveName = nativeArchive(pkg.version, target), archive = join(release, archiveName);
     run("tar", ["-czf", archive, "-C", directory, executable, "LICENSE", "THIRD_PARTY_NOTICES.md", "BUILD.json"]);
-    const [platform, arch] = target.split("-");
-    const manifest = Buffer.from(JSON.stringify({ format: 1, name: "talos", version: pkg.version, target, platform, arch, bunVersion,
+    const [platform, arch, libc] = target.split("-");
+    const manifest = Buffer.from(JSON.stringify({ format: 1, name: "talos", version: pkg.version, target, platform, arch, ...(libc ? { libc } : {}), bunVersion,
       archive: { file: archiveName, sha256: digest(readFileSync(archive)), size: readFileSync(archive).length },
       executable: { file: executable, sha256: digest(readFileSync(binary)), size: readFileSync(binary).length } }, null, 2) + "\n");
     const manifestFile = join(release, `talos-v${pkg.version}-${target}.manifest.json`);

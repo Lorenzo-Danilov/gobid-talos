@@ -1,5 +1,6 @@
 import { shimmerText } from "./compaction-status.js";
 import { tr } from "./i18n.js";
+import { reducedMotion } from "./reduced-motion.js";
 
 const namingLabel = (): string => tr("Do un titolo alla chat", "Naming this chat");
 
@@ -43,7 +44,7 @@ export class SessionNamingNotice {
     const elapsed = Math.max(0, now - this.startedAt);
     if (!this.pending && elapsed >= 5900) return [];
     if (!this.pending && elapsed >= 900) return [this.title];
-    const frame = Math.floor(elapsed / 100);
+    const frame = reducedMotion() ? 0 : Math.floor(elapsed / 100);
     return [shimmerText(namingLabel(), frame)];
   }
 

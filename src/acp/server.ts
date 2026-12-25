@@ -1,6 +1,6 @@
 import * as readline from "node:readline";
 import { TALOS_VERSION } from "../core/version.js";
-import { AcpAuthRequiredError, AcpPromptError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
+import { AcpAuthRequiredError, AcpPromptError, AcpQuotaError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
 import { ACP_PROTOCOL_VERSION, mcpConnections, promptAttachments, promptImages, promptText, sessionModes, type AcpContentBlock, type AcpStopReason } from "./translate.js";
 import { AcpV2Translator, isV2Request, supportsFormElicitation, v1AuthMethods, v1Update, wantsPromptSuggestions, v2AuthMethods, v2ConfigOptions, v2PermissionParams, type AcpAuthMethod } from "./v2.js";
 
@@ -38,12 +38,13 @@ export const ACP_ERRORS = Object.freeze({
   invalidParams: -32602,
   internal: -32603,
   authRequired: -32000,
+  quotaExhausted: -32003,
 });
 
 export const ACP_CLOSE_WAIT_MS = 8000;
 
 class AcpRequestError extends Error {
-  constructor(readonly code: number, message: string) {
+  constructor(readonly code: number, message: string, readonly data?: Readonly<Record<string, unknown>>) {
     super(message);
   }
 }
@@ -217,12 +218,14 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
       touched();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      const code = err instanceof AcpQuotaError ? ACP_ERRORS.quotaExhausted : ACP_ERRORS.internal;
+      const data = err instanceof AcpQuotaError ? err.data : undefined;
       touched();
       if (v2) {
-        notify(session.id, { sessionUpdate: "state_update", state: "idle", stopReason: "error", error: { code: ACP_ERRORS.internal, message } });
+        notify(session.id, { sessionUpdate: "state_update", state: "idle", stopReason: "error", error: { code, message, ...(data ? { data } : {}) } });
         return {};
       }
-      if (err instanceof AcpPromptError) throw new AcpRequestError(ACP_ERRORS.internal, message);
+      if (err instanceof AcpPromptError) throw new AcpRequestError(code, message, data);
       throw err;
     } finally {
       entry.running = null;
@@ -391,7 +394,8 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
       (result) => send({ id, result: result ?? null }),
       (err: unknown) => {
         const code = err instanceof AcpRequestError ? err.code : ACP_ERRORS.internal;
-        send({ id, error: { code, message: err instanceof Error ? err.message : String(err) } });
+        const data = err instanceof AcpRequestError ? err.data : undefined;
+        send({ id, error: { code, message: err instanceof Error ? err.message : String(err), ...(data ? { data } : {}) } });
       },
     );
   };

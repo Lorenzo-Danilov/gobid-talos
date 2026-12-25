@@ -11,7 +11,7 @@ const MAIN_ONLY = new Set(["loop", "monitor", "collab", "collaboratori", "kingdo
 const SHARED = new Set(["voult", "vault", "workspace", "add-dir", "remove-dir", "cd", "cwd", "setup", "onboarding", "sandbox", "permissions",
   "mcp", "memory", "memoria", "feedback", "changelog", "release-notes", "doctor", "checkup", "remote", "remoto", "dive", "model", "models",
   "theme", "themes", "login", "arch", "architettura", "settings", "config", "vibe", "profile", "reload", "reload-ext", "hook", "hooks",
-  "reload-plugins", "plugins", "plugin", "extensions", "ext", "finestra", "window", "verbosity", "autocompact", "language", "lang", "lingua",
+  "reload-plugins", "plugins", "plugin", "extensions", "ext", "finestra", "window", "verbosity", "reduced-motion", "screen-reader", "autocompact", "language", "lang", "lingua",
   "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "effort", "quit", "exit"]);
 const SIGN_IN = new Set(["login", "setup", "onboarding", "model", "models", "config", "settings"]);
 const OPENS_ELSEWHERE = new Set(["new", "resume", "chats", "sessions"]);

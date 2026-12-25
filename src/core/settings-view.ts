@@ -1,3 +1,4 @@
+import { registryRules } from "./managed-policy.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { PiConfig } from "./config.js";
@@ -36,6 +37,8 @@ export function readPlainSettings(config: PiConfig, input: Record<string, unknow
     const raw = readConfigObject(path), rules = normalizePermissionRules(raw["permissions"] ?? raw);
     for (const key of ["allow", "ask", "deny"] as const) permissions[key].push(...rules[key]);
   }
+  const registry = source === undefined || source === "policy" ? registryRules(options.env, normalizePermissionRules) : undefined;
+  if (registry) for (const key of ["allow", "ask", "deny"] as const) permissions[key].push(...registry[key]);
   if (source === undefined && options.session) {
     const rules = sessionPermissionRules(options.session);
     for (const key of ["allow", "ask", "deny"] as const) permissions[key].push(...rules[key]);

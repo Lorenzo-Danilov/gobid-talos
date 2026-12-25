@@ -81,10 +81,12 @@ export async function showSecurityMenu(kind: "sandbox" | "permissions", harness:
       if (text === null) continue; name = "permissions_manage"; values = { action: "set", rules: JSON.parse(text) };
     }
     const result = await invokeToolCall({ type: "tool_call", id: "security-ui-" + Date.now(), name, input: values }, {
-      cwd: harness.config.cwd, env: harness.env, tools: harness.tools, signal: opts.signal,
+      cwd: harness.config.cwd, env: harness.env, tools: harness.tools, signal: opts.signal, liveSession: () => harness.session,
       confirm: async (_action, detail) => !!(await selectOption({ ...common, title: "/" + kind, hint: detail,
         options: [{ label: "Applica", detail: tr("Confermi la modifica?", "Confirm the change?"), value: true }, { label: tr("Annulla", "Cancel"), detail: tr("Lascia le regole di adesso", "Keep the current rules"), value: false }] }))?.value,
     });
+    const notice = result.isError || name !== "permissions_manage" ? undefined : (JSON.parse(result.output) as { notice?: string }).notice;
+    if (notice) await selectOption({ ...common, title: "/" + kind, messageView: true, initialDetails: true, options: [{ label: tr("Regole valide solo per questa sessione", "Rules valid for this session only"), detail: notice, value: true }] });
     if (result.isError) await selectOption({ ...common, title: "/" + kind, messageView: true, initialDetails: true, options: [{ label: tr("Modifica non applicata", "Change not applied"), detail: result.output, value: true }] });
   }
 }

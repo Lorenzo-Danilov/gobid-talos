@@ -429,6 +429,8 @@ local function context_details(context: () -> Context?, on_compaction: (() -> ()
 	else
 		chooser = small { value, id = "talos-side-compaction", shrink = 0, color = "$text.secondary" }
 	end
+	local copied = ui.use_state(false)
+	local stop: (() -> ())? = nil
 	return ui.column {
 		id = "talos-side-details",
 		w_full = true,
@@ -474,6 +476,34 @@ local function context_details(context: () -> Context?, on_compaction: (() -> ()
 			small { ui.t("chat.talos_side.compaction"), grow = 1, min_w = 0, truncate = true },
 			chooser,
 		}),
+		ui.div {
+			px = "$space.1",
+			pt = "$space.1",
+			ds.Button {
+				id = "talos-side-export",
+				tone = "secondary",
+				size = "xs",
+				on_click = function()
+					local c = context()
+					if c then
+						ui.clipboard.write(ui.json.encode({ version = 1, context = c }))
+						copied:set(true)
+						if stop then
+							stop()
+						end
+						stop = ui.after(1400, function()
+							copied:set(false)
+						end)
+					end
+				end,
+				ui.text {
+					function(): string
+						return locale.s(if copied:get() then "chat.talos_side.export_done" else "chat.talos_side.export")
+					end,
+					literal = true,
+				},
+			},
+		},
 	}
 end
 

@@ -18,6 +18,7 @@ import { DISCOVERY_TOOL_NAMES } from "./discovery.js";
 import { normalizeToolInput } from "./normalize-input.js";
 import { programSyntaxError } from "./program-input.js";
 import { planTraceRows } from "./plan-trace.js";
+import { unattendedEnvironment } from "./unattended-env.js";
 
 const DEFAULT_TIMEOUT_S = 120;
 const MAX_TIMEOUT_S = 600;
@@ -286,7 +287,7 @@ class ProgramKernel {
     if (process.versions["electron"]) env["ELECTRON_RUN_AS_NODE"] = "1";
     const sandbox = await prepareSandboxProcess(process.execPath, [script], { ...ctx, env }, { readOnlyPaths: [script] });
     if (ctx.signal.aborted || generation !== this.generation) { sandbox.cleanup(); throw new Error("Kernel startup cancelled"); }
-    const child = spawn(sandbox.command, sandbox.args, { cwd, windowsHide: true, env: sandbox.env, stdio: ["pipe", "pipe", "pipe", ...sandbox.extraFds] }) as import("node:child_process").ChildProcessWithoutNullStreams;
+    const child = spawn(sandbox.command, sandbox.args, { cwd, windowsHide: true, env: unattendedEnvironment(sandbox.env ?? env), stdio: ["pipe", "pipe", "pipe", ...sandbox.extraFds] }) as import("node:child_process").ChildProcessWithoutNullStreams;
     child.stdout?.setEncoding("utf8");
     child.stderr?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => { if (this.child === child) this.onStdout(chunk); });

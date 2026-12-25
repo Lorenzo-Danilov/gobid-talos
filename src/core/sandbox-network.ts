@@ -10,7 +10,7 @@ import { helperRuntimeEnv } from "../distribution/native-runtime.js";
 import { recordDeniedSandboxHost, sessionSandboxHosts } from "./sandbox-network-requests.js";
 
 export async function prepareSandboxProcess(command: string, args: readonly string[], ctx: Pick<ToolContext, "cwd" | "env" | "fsRoots" | "isolatedEnvironment" | "readOnlyFsRoots"> & { signal?: AbortSignal },
-  options: { escape?: boolean; force?: boolean; readOnlyPaths?: readonly string[]; readWriteFiles?: readonly string[] } = {}): Promise<ReturnType<typeof sandboxProcess> & { extraFds: readonly number[] }> {
+  options: { escape?: boolean; force?: boolean; readOnlyPaths?: readonly string[]; readWriteFiles?: readonly string[]; grantReadPaths?: readonly string[] } = {}): Promise<ReturnType<typeof sandboxProcess> & { extraFds: readonly number[] }> {
   const policy = sandboxPolicy(ctx.env);
   if (!policy.enabled || policy.allowedDomains == null || options.force || options.escape) return { ...sandboxProcess(command, args, ctx, options), extraFds: [] };
   if (!policy.network && process.platform !== "linux") return { ...sandboxProcess(command, args, ctx, options), extraFds: [] };

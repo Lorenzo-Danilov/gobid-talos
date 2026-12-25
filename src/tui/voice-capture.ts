@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { motionStep } from "./reduced-motion.js";
 
 const PULSE = ["●", "◉", "○", "◉"] as const;
 const RED = [255, 92, 92] as const;
@@ -24,7 +25,7 @@ export class VoiceCaptureIndicator {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     if (active) {
-      this.timer = setInterval(() => { this.frame = (this.frame + 1) % PULSE.length; this.repaint(); }, this.intervalMs);
+      this.timer = setInterval(() => { this.frame = (this.frame + motionStep()) % PULSE.length; this.repaint(); }, this.intervalMs);
       this.timer.unref?.();
     }
     this.repaint();
@@ -34,8 +35,8 @@ export class VoiceCaptureIndicator {
     return rgb(this.frame % 2 === 0 ? RED : DIM_RED, "▌");
   }
 
-  placeholder(key: string): string {
-    return rgb(RED, `${PULSE[this.frame]} ${tr("Ti ascolto… parla ora · {key} per inviare", "Listening… speak now · {key} to send", { key })}`);
+  placeholder(key: string, insert = false): string {
+    return rgb(RED, insert ? `${PULSE[this.frame]} ${tr("Ti ascolto… parla ora · {key} per inserire il testo", "Listening… speak now · {key} to insert the text", { key })}` : `${PULSE[this.frame]} ${tr("Ti ascolto… parla ora · {key} per inviare", "Listening… speak now · {key} to send", { key })}`);
   }
 
   dispose(): void {

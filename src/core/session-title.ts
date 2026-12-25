@@ -1,5 +1,6 @@
 import {continuationSummary} from "./message-visibility.js";
 import { stripVTControlCharacters } from "node:util";
+import { unmarkPasted } from "./pasted-text.js";
 
 export function titleSource(prompt: string): string {
   const match = /^\/(?:skill:)?([A-Za-z0-9_.:-]+)(?:\s+([\s\S]*))?$/.exec(prompt.trim());
@@ -8,7 +9,7 @@ export function titleSource(prompt: string): string {
 }
 
 export function sessionTitle(source: string): string {
-  const lines = stripVTControlCharacters(source).split(/\r?\n/).map(line => line.trim().replace(/^#{1,6}\s+/, ""));
+  const lines = stripVTControlCharacters(unmarkPasted(source)).split(/\r?\n/).map(line => line.trim().replace(/^#{1,6}\s+/, ""));
   if(continuationSummary(lines.join("\n")))return "";
   const goal = /^(?:GOAL|OBIETTIVO(?:_ATTIVITA|_CASTELLO)?)\s*[:=]\s*(.*)$/i;
   const clean = (line: string): string => line.replace(/\s+(?:MODE|CHECKPOINT(?:_PRECEDENTE)?|INDICE|OUTPUT)\s*[:=].*$/i, "").replace(/\s+/g, " ").trim().slice(0, 100);

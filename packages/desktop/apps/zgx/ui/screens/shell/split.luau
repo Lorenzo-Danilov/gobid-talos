@@ -477,14 +477,33 @@ function M.current_key(): string?
 	return if t then key_of(t) else nil
 end
 
+M.on_closed = nil :: ((closed: { { tree: Node, at: number, focus: string? } }) -> ())?
+
 function M.close_tabs(keys: { string })
 	local list: { Node } = {}
-	for _, t in trees:peek() do
+	local closed: { { tree: Node, at: number, focus: string? } } = {}
+	local focused = M.focused:peek()
+	for i, t in trees:peek() do
 		if not table.find(keys, key_of(t)) then
 			table.insert(list, t)
+		else
+			table.insert(closed, { tree = t, at = i, focus = if focused and holds(t, focused) then focused else nil })
 		end
 	end
 	trees:set(list)
+	if M.on_closed and #closed > 0 then
+		M.on_closed(closed)
+	end
+end
+
+function M.restore(tree: Node, at: number)
+	local list = table.clone(trees:peek())
+	table.insert(list, math.clamp(at, 1, #list + 1), keyed(tree, fresh_key(leaves(tree)[1] or "", list)))
+	trees:set(list)
+end
+
+function M.take_out(id: string)
+	trees:set(taken_out(trees:peek(), id))
 end
 
 function M.move_tab(key: string, onto: string)

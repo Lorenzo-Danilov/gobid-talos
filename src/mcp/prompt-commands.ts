@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { invokeToolCall } from "../core/tool-executor.js";
 import type { ToolContext } from "../core/types.js";
+import { expandMcpSkill } from "./skill-catalog.js";
 
 export interface McpPromptCommand {
   readonly server: string;
   readonly name: string;
   readonly description: string;
   readonly arguments: readonly { readonly name: string; readonly required: boolean }[];
+  readonly skill?: string;
 }
-export interface McpPromptRequest { readonly server: string; readonly name: string; readonly arguments: Readonly<Record<string, string>> }
+export interface McpPromptRequest { readonly server: string; readonly name: string; readonly arguments: Readonly<Record<string, string>>; readonly skill?: string; readonly text?: string }
 export function normalizePromptCatalog(server: string, rows: readonly Record<string, unknown>[]): readonly McpPromptCommand[] {
   const names = new Set<string>();
   return Object.freeze(rows.map(row => {
@@ -33,6 +35,7 @@ export function findPromptCommand(prompts: readonly McpPromptCommand[], command:
 }
 export function resolvePromptCommand(prompts: readonly McpPromptCommand[], command: string, rawArgs: string): McpPromptRequest | undefined {
   const prompt = findPromptCommand(prompts, command); if (!prompt) return;
+  if (prompt.skill) return { server: prompt.server, name: prompt.name, arguments: {}, skill: prompt.skill, ...(rawArgs.trim() ? { text: rawArgs.trim() } : {}) };
   const values = rawArgs.trim() ? rawArgs.trim().split(/\s+/) : [];
   if (values.length > prompt.arguments.length) throw new Error("Troppi argomenti per il prompt MCP");
   const args = Object.fromEntries(prompt.arguments.flatMap((argument, index) => {
@@ -42,6 +45,7 @@ export function resolvePromptCommand(prompts: readonly McpPromptCommand[], comma
   return { server: prompt.server, name: prompt.name, arguments: args };
 }
 export async function expandMcpPrompt(request: McpPromptRequest, ctx: ToolContext): Promise<string> {
+  if (request.skill) return expandMcpSkill({ server: request.server, skill: request.skill, text: request.text }, ctx);
   const result = await invokeToolCall({ type: "tool_call", id: randomUUID(), name: "mcp_get_prompt", input: { ...request } }, ctx);
   if (result.isError) throw new Error("Prompt MCP non disponibile: " + result.output.slice(0, 2000));
   if (Buffer.byteLength(result.output, "utf8") > 128000) throw new Error("Prompt MCP oltre 128 KiB");

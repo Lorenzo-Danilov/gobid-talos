@@ -3,6 +3,7 @@
 local host = require("@app/screens/settings/host")
 local sessions = require("@account/sessions")
 local prefs = require("@app/screens/settings/prefs")
+local detached = require("@app/screens/shell/detached")
 
 local M = {}
 
@@ -115,7 +116,7 @@ local function tell(focused: boolean)
 		:after(function() end, function() end)
 end
 ui.effect(function()
-	local active = ui.window.active:get()
+	local active = ui.window.active:get() or detached.active:get() ~= ""
 	if active ~= told:peek() then
 		tell(active)
 	end

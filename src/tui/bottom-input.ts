@@ -1,6 +1,13 @@
 import { entryOutput, entryTaskId } from "./entry-facts.js";
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
+import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
+import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
+import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
+import { horizontalWheel } from "./horizontal-scroll.js";
+import { SelectionScreen } from "./selection-screen.js";
+import { entryIndex, rangeText } from "./selection-text.js";
+import { WIDE_BLOCK_HREF, WideBlockScreen, wideBlockText } from "./wide-block.js";
 import { suggestionRows } from "./suggestion-list.js";
 import { StringDecoder } from "node:string_decoder";
 import { isPartialLegacyMouse, parseLegacyMouse } from "./legacy-mouse.js";
@@ -36,7 +43,7 @@ import { MEMORY_ACTIVITY_TOOLS, emptyMemoryActivity, recordMemoryActivity, memor
 import { disclosureRow } from "./disclosure.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
 import { TextSelection } from "./text-selection.js";
-import { copyText, readClipboardText } from "./clipboard-text.js";
+import { copyPrimary, copyText, primaryAvailable, readClipboardText, readPrimaryText } from "./clipboard-text.js";
 import { waitingTip, renderWaitingTip } from "./waiting-tip.js";
 import { stdin, stdout } from "node:process";
 import type { ReviewEntry, ReviewStore } from "./review-store.js";
@@ -163,6 +170,8 @@ export interface BottomInputHandlers {
   readonly onHotkey?: (name: string) => string | null;
   readonly onShowPlan?: (task?: string) => void;
   readonly onCycleMode?: () => void;
+  readonly onCycleEffort?: (busy: boolean) => void;
+  readonly onDictate?: () => void;
   readonly onBackground?: () => void;
   readonly onBackgroundCompletion?: (id:string)=>boolean;
   readonly backgroundReadTask?: (id: string) => BackgroundReadTask | undefined;
@@ -175,6 +184,7 @@ export interface BottomInputHandlers {
   readonly onReady?: () => void;
   readonly openLink?: (href: string) => Promise<boolean>;
   readonly readClipboard?: () => Promise<string | null>;
+  readonly primarySelection?: { readonly copy: (text: string) => Promise<boolean>; readonly read: () => Promise<string | null> };
   readonly onPaste?: (text: string) => string | null;
   readonly onCaptureImage?: () => string | null | Promise<string | null>;
   readonly onBackspaceToken?: (buffer: string, cursor: number) => { start: number; end: number } | null;
@@ -304,6 +314,7 @@ export class BottomInput extends ConversationHost {
   private terminalFocused = true;
   private running = false;
   private lastInteractionAt = Date.now();
+  private lastEditAt = 0;
   private commandPending = false;
   private readonly questions = new QueuedQuestions(() => this.refresh());
   private runAbort?: AbortController;
@@ -927,7 +938,7 @@ export class BottomInput extends ConversationHost {
     } : null;
     if (this.sessionLimitNotice) this.namingNotice.clear();
     if (label !== null) {
-      if (!this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame += 1; this.render(); }, STATUS_FRAME_MS);
+      if (!this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame += motionStep(); this.render(); }, STATUS_FRAME_MS);
     } else if (this.spinnerTimer) {
       clearInterval(this.spinnerTimer);
       this.spinnerTimer = undefined;
@@ -1066,11 +1077,12 @@ export class BottomInput extends ConversationHost {
     this.updateTitle();
   }
 
-  setVoiceCapture(active: boolean, key = "Ctrl+Space"): void {
-    this.voiceCaptureKey = key;
+  setVoiceCapture(active: boolean, key = "Ctrl+Space", insert = false): void {
+    this.voiceCaptureKey = key; this.voiceCaptureInserts = insert;
     this.voiceCapture.set(active);
   }
   private voiceCaptureKey = "Ctrl+Space";
+  private voiceCaptureInserts = false;
 
   setRoomStatus(label: string | null, state: "running" | "done" | "failed" = "running", durationMs = 3000): void {
     if (this.roomTimer) { clearTimeout(this.roomTimer); this.roomTimer = undefined; }
@@ -1876,12 +1888,34 @@ export class BottomInput extends ConversationHost {
   }
 
   cyclePermissionMode(): void { this.h.onCycleMode?.(); }
+  draftActivity(): { pending: boolean; idleMs: number } {
+    return { pending: this.active && !this.paused && !this.modal && !this.overlay && this.buffer.trim().length > 0, idleMs: Date.now() - this.lastEditAt };
+  }
+
+  pressShortcut(key: ShortcutKey, attempts = 50): void {
+    setTimeout(() => {
+      if (!this.overlay && !this.modal) this.dispatchKey(key.text, key);
+      else if (this.active && attempts > 0) this.pressShortcut(key, attempts - 1);
+    }, attempts === 50 ? 0 : 10);
+  }
+
+  private openPalette(): void {
+    const session = this.workerVisible ? this.agentSessions!.session : undefined, { onSessionCommand } = this.h;
+    if (session && !(session.chat && onSessionCommand)) return;
+    if (session) {
+      const state = this.viewedConversation;
+      const folds: ConversationFolds = { expandFold: id => this.inConversation(state, () => this.expandFold(id)), expandAllFolds: () => this.inConversation(state, () => this.expandAllFolds()) };
+      this.runLiveCommand(PALETTE_LINE, (command, signal) => onSessionCommand!(session, command, signal, folds));
+    } else if (this.running || this.commandPending) this.runLiveCommand(PALETTE_LINE);
+    else this.runLine(PALETTE_LINE);
+  }
 
   pause(): void {
     stdout.write(this.nativeGraphics.clear().commands);
     if (this.paused) return;
     this.paused = true;
     stdout.write(FOCUS_OFF);
+    this.pointerShape.set(false);
     this.trackHover(false);
     this.textSelection.clear();
     this.inputGeneration++;
@@ -1910,7 +1944,7 @@ export class BottomInput extends ConversationHost {
     stdout.write((this.nativeScroll ? NATIVE_SCROLL_MODE : INTERACTIVE_MOUSE_MODE) + FOCUS_ON);
     stdin.resume();
     if (this.statusLabel !== null && !this.spinnerTimer) {
-      this.spinnerTimer = setInterval(() => { this.frame += 1; this.render(); }, STATUS_FRAME_MS);
+      this.spinnerTimer = setInterval(() => { this.frame += motionStep(); this.render(); }, STATUS_FRAME_MS);
     }
     this.render(true);
   }
@@ -2140,6 +2174,7 @@ export class BottomInput extends ConversationHost {
     const pending = this.tailInChapter(streaming.length ? streaming : commandEntries, preparing, chatW);
     const prepared = narrow ? this.wrapEntries(pending, chatW - 1) : pending;
     const displayEntries = streamed.length || prepared.length ? [...base, ...streamed, ...prepared] : base;
+    this.selectable = displayEntries;
     const view = this.promptViewport.view(displayEntries, chatRows, this.scrollOffset, this.scrollAnchor, this.expandedPrompt !== undefined && this.expandedPrompt === this.promptTarget?.id);
     this.scrollAnchor = undefined;
     const maxOffset = view.maxOffset;
@@ -2157,8 +2192,8 @@ export class BottomInput extends ConversationHost {
         if (this.paused || this.screenVisible || this.workerVisible && !this.viewingChat) {
           clearInterval(this.welcomeTimer); this.welcomeTimer = undefined; return;
         }
-        this.welcomeFrame++;
-        this.render(this.welcomeFrame % 10 === 0);
+        this.welcomeFrame += motionStep();
+        this.render(!reducedMotion() && this.welcomeFrame % 10 === 0);
       }, 100);
       this.welcomeTimer.unref();
     } else if (!welcome && this.welcomeTimer) {
@@ -2198,7 +2233,7 @@ export class BottomInput extends ConversationHost {
     if (this.viewTimer || !moving()) return;
     this.viewTimer = setInterval(() => {
       if (!moving()) { clearInterval(this.viewTimer); this.viewTimer = undefined; return; }
-      this.frame += 1;
+      this.frame += motionStep();
       this.render();
     }, STATUS_FRAME_MS);
     this.viewTimer.unref();
@@ -2254,14 +2289,17 @@ export class BottomInput extends ConversationHost {
         || !this.textSelection.dragging && !this.textSelection.matches(frameRows)) this.textSelection.clear();
       else frameRows = [...this.textSelection.render(this.textSelection.dragging ? undefined : frameRows)];
     }
-    if (this.copyNotice && !this.overlay && !this.screenVisible && frameRows.length) {
-      const label = fitLine(" " + this.copyNotice + " ", Math.max(1, W - 2));
+    const pointed = this.overlay || this.modal || this.screenVisible ? undefined : linkUnder(this.linkButtons, this.linkPointer);
+    this.pointerShape.set(pointed !== undefined);
+    const notice = this.copyNotice ?? hoverAddress(pointed?.href), noticeRow = !this.copyNotice && pointed?.row === 1 ? 1 : 0;
+    if (notice && !this.overlay && !this.screenVisible && frameRows.length > noticeRow) {
+      const label = fitLine(" " + notice + " ", Math.max(1, W - 2));
       const width = terminalWidth(label);
       const left = Math.max(0, W - width - 2);
-      const existing = fitLine(frameRows[0] ?? "", left);
+      const existing = fitLine(frameRows[noticeRow] ?? "", left);
       const badge = this.h.queueStyle?.selected(label) ?? "\x1b[48;2;255;255;255m\x1b[38;2;13;20;28m" + label + "\x1b[0m";
       frameRows = [...frameRows];
-      (frameRows as string[])[0] = existing + " ".repeat(Math.max(0, left - terminalWidth(existing))) + badge + (this.h.surfaceStyle?.(" ") ?? "");
+      (frameRows as string[])[noticeRow] = existing + " ".repeat(Math.max(0, left - terminalWidth(existing))) + badge + (this.h.surfaceStyle?.(" ") ?? "");
     }
     const dimensionsChanged = W !== this.paintedColumns || H !== this.paintedHeight;
     const full = force || dimensionsChanged || this.paintedRows.length !== frameRows.length;
@@ -2482,7 +2520,7 @@ export class BottomInput extends ConversationHost {
       const suggestion = this.modal ? null : this.visiblePromptSuggestion();
       const placeholder = suggestion ? `\x1b[2m${suggestion}  [Tab]\x1b[22m`
         : !this.buffer && this.modal?.options?.placeholder ? `\x1b[2m${this.modal.options.placeholder}\x1b[22m`
-        : !this.buffer && !this.modal && !this.queueEditor ? (this.voiceCapture.active ? this.voiceCapture.placeholder(this.voiceCaptureKey) : this.h.placeholder?.()) : undefined;
+        : !this.buffer && !this.modal && !this.queueEditor ? (this.voiceCapture.active ? this.voiceCapture.placeholder(this.voiceCaptureKey, this.voiceCaptureInserts) : this.h.placeholder?.()) : undefined;
       const highlighted = placeholder ? fitLine(placeholder, tw) : this.modal?.options?.secret
         ? "•".repeat(terminalWidth(row)) : highlight(row, starts[rowOffset + k]!);
       const content = pre + padEnd(highlighted, tw) + (k === 0 ? badgeSuffix : " ".repeat(badgeCols));
@@ -2575,7 +2613,7 @@ export class BottomInput extends ConversationHost {
     let bullet = "•";
     const waiting = WAITING_TOKENS.exec(oneLine(plainText(label)).trim());
     if (waiting) {
-      const phrase = this.waitingPhrase.at(Date.now(), this.frame);
+      const phrase = this.waitingPhrase.at(motionClock(), this.frame);
       label = phrase.text + (waiting[1] ? " · " + waiting[1] : "");
       bullet = (this.h.queueStyle?.heading ?? ((text: string) => text))(phrase.glyph);
     }
@@ -2633,7 +2671,7 @@ export class BottomInput extends ConversationHost {
     if (!this.active) return;
     this.lastInteractionAt = Date.now();
     s = this.escapePending + s;
-    if (!s.startsWith("\x1b[<")) { this.textSelection.clear(); this.lastTextClick = undefined; }
+    if (!s.startsWith("\x1b[<")) { this.textSelection.clear(); this.lastTextClick = undefined; this.linkPointer = undefined; }
     this.clearPendingEscape();
     if (s !== "\x03") this.cancelCtrlC();
     if (this.pasteBuffer !== null) {
@@ -2887,6 +2925,10 @@ export class BottomInput extends ConversationHost {
       } else this.h.onBackground?.();
       return;
     }
+    if (k.ctrl && !k.meta && k.name === "p" && !this.modal && !this.overlay && !this.queueEditor) { this.openPalette(); return; }
+    if (k.meta && !k.ctrl && k.name === "m" && !this.modal && !this.overlay && !this.queueEditor) { this.openSelection(); return; }
+    if (k.meta && !k.ctrl && k.name === "d" && !this.modal && !this.overlay && !this.queueEditor && this.h.onDictate) { this.h.onDictate(); return; }
+    if (k.meta && !k.ctrl && k.name === "e" && !this.modal && !this.overlay && !this.queueEditor) { this.h.onCycleEffort?.(this.running); return; }
     if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
@@ -3037,6 +3079,40 @@ export class BottomInput extends ConversationHost {
     void (this.h.copySelection ?? copyText)(code).then(ok => this.showCopyNotice(code, ok));
   }
 
+  private openWideBlock(href: string): void {
+    const text = wideBlockText(href);
+    if (text === undefined) { this.reportFailure(tr("Questo blocco non è più disponibile.", "This block is no longer available.")); return; }
+    this.textSelection.clear(); this.selectionEntry = undefined;
+    this.showScreen(new WideBlockScreen(text, { copy: copied => this.copySelected(copied), muted: this.h.queueStyle?.muted }));
+  }
+
+  private openSelection(): void {
+    const rows = this.selectable.map(entry => entry.text), first = this.transcriptRows.values().next().value, last = [...this.transcriptRows.values()].at(-1);
+    if (!rows.length) { this.setRoomStatus(tr("Non c'è ancora testo da selezionare.", "There is no text to select yet."), "done"); return; }
+    this.textSelection.clear(); this.selectionEntry = undefined;
+    const bottom = this.selectableIndex(last), end = rows.findLastIndex((row, index) => (bottom < 0 || index <= bottom) && plainText(row).trim() !== "");
+    this.showScreen(new SelectionScreen(rows, Math.max(0, this.selectableIndex(first)), { start: end, copy: text => this.copySelected(text), muted: this.h.queueStyle?.muted }));
+  }
+
+  private selectableIndex(entry: ScrollbackLine | undefined): number { return entryIndex(this.selectable, entry); }
+
+  private extendSelection(x: number, y: number): boolean {
+    const mark = this.selectionMark, target = this.transcriptRows.get(y), from = this.selectableIndex(mark?.entry), to = this.selectableIndex(target);
+    if (!mark || from < 0 || to < 0) return false;
+    const text = rangeText(this.selectable.map(entry => entry.text), { row: from, cell: mark.x - 1 }, { row: to, cell: x - 1 });
+    const rows = [...this.transcriptRows], visible = rows.find(([, entry]) => entry === mark.entry || entry.id === mark.entry.id && entry.text === mark.entry.text)?.[0];
+    this.textSelection.begin(visible ? mark.x : from < to ? 1 : this.displayCols(), visible ?? (from < to ? rows[0]![0] : rows.at(-1)![0]), this.paintedRows, this.sidebarActive ? this.displayCols() : Infinity);
+    this.textSelection.move(x, y); this.textSelection.finish();
+    if (text.trim()) this.copySelected(text);
+    this.render();
+    return true;
+  }
+
+  private copySelected(text: string): void {
+    void this.primary()?.copy(text).catch(() => false);
+    void (this.h.copySelection ?? copyText)(text).then(ok => { this.showCopyNotice(text, ok); });
+  }
+
   private showCopyNotice(text: string, ok: boolean): void {
     if (!this.active) return;
     if (this.copyNoticeTimer) clearTimeout(this.copyNoticeTimer);
@@ -3055,7 +3131,12 @@ export class BottomInput extends ConversationHost {
   }
 
   private linkButtons: readonly LinkButton[] = [];
+  private selectable: readonly ScrollbackLine[] = [];
+  private selectionMark?: { readonly entry: ScrollbackLine; readonly x: number };
   private linkPointer?: { x: number; y: number };
+  private readonly pointerShape = new PointerShape(text => stdout.write(text), !["linux", "dumb"].includes(process.env["TERM"] ?? ""));
+  private readonly primary = (): BottomInputHandlers["primarySelection"] => this.h.primarySelection
+    ?? (!this.h.copySelection && !this.h.readClipboard && primaryAvailable() ? { copy: copyPrimary, read: readPrimaryText } : undefined);
   private pastingClipboard = false;
   private lastNativePaste?: { readonly text: string; readonly at: number };
   private lastClipboardPaste?: { readonly text: string; readonly at: number };
@@ -3066,7 +3147,7 @@ export class BottomInput extends ConversationHost {
     if (own && own.text === text && now - own.at < PASTE_ECHO_MS) { this.lastClipboardPaste = undefined; return; }
     this.handlePaste(text);
   }
-  private async pasteClipboard(fromKey = false): Promise<void> {
+  private async pasteClipboard(fromKey = false, primary?: () => Promise<string | null>): Promise<void> {
     if (!this.active || this.overlay || this.screenVisible || this.pastingClipboard) return;
     const clickedAt = Date.now();
     if (this.lastNativePaste && clickedAt - this.lastNativePaste.at < PASTE_ECHO_MS) return;
@@ -3074,7 +3155,8 @@ export class BottomInput extends ConversationHost {
     const generation = this.inputGeneration;
     const editor = this.queueEditor;
     try {
-      const text = await (this.h.readClipboard ?? readClipboardText)();
+      const text = await (primary ?? this.h.readClipboard ?? readClipboardText)();
+      if (primary && !text) return;
       if (!this.active || this.overlay || this.screenVisible || generation !== this.inputGeneration || editor !== this.queueEditor) return;
       if (this.lastNativePaste && this.lastNativePaste.at >= clickedAt) return;
       if (text?.length) { this.lastClipboardPaste = { text, at: Date.now() }; this.handlePaste(text); }
@@ -3116,6 +3198,8 @@ export class BottomInput extends ConversationHost {
       if (press) void this.pasteClipboard();
       return;
     }
+    const primary = button === 1 ? this.primary() : undefined;
+    if (primary) { if (press) void this.pasteClipboard(false, primary.read); return; }
     if ((button & 32) && (button & 3) === 3) {
       const before = this.linkButtons.find(link => link.row === this.linkPointer?.y && this.linkPointer.x >= link.start && this.linkPointer.x <= link.end);
       const after = this.linkButtons.find(link => link.row === y && x >= link.start && x <= link.end);
@@ -3188,6 +3272,7 @@ export class BottomInput extends ConversationHost {
         if (link.href === LIVE_FILE_HREF) { this.liveFileExpanded = !this.liveFileExpanded; this.render(); return; }
         if (link.href.startsWith(QUEUE_LINK)) { this.openQueueLink(link.href.slice(QUEUE_LINK.length)); return; }
         if (link.href.startsWith(COPY_CODE_HREF)) { this.copyCodeBlock(link.href); return; }
+        if (link.href.startsWith(WIDE_BLOCK_HREF)) { this.openWideBlock(link.href); return; }
         if (link.href === "talos-error:details") { this.showReview("errors"); return; }
         if (link.href === "talos-error:resume") {
           if (!this.running && !this.commandPending && !this.buffer.trim() && this.composerSession === "main")
@@ -3228,7 +3313,7 @@ export class BottomInput extends ConversationHost {
         return;
       }
     }
-    if (this.textSelection.active && !this.textSelection.dragging && press) this.textSelection.clear();
+    if (this.textSelection.active && !this.textSelection.dragging && press && button !== 36) this.textSelection.clear();
     if (this.textSelection.dragging) {
       if (!(button & 64) && (button & 3) === 0) {
         if (press || !this.textSelection.wordSelected) this.textSelection.move(x, y);
@@ -3240,18 +3325,18 @@ export class BottomInput extends ConversationHost {
             if (this.selectionEntry) this.clickTranscript(this.selectionEntry);
           }
           this.selectionEntry = undefined;
-          if (text.trim()) void (this.h.copySelection ?? copyText)(text).then(ok => {
-            this.showCopyNotice(text, ok);
-          });
+          if (text.trim()) this.copySelected(text);
         }
         this.render();
         return;
       }
       if (button & 64) this.textSelection.clear();
     }
+    if (press && button === 4 && !this.screenVisible && !this.overlay && !this.modal && y < this.liveStartRow && x <= this.displayCols() && this.extendSelection(x, y)) return;
     if (press && button === 0 && !this.screenVisible && !this.overlay && y > 0 && y < this.liveStartRow && x > 0 && x <= this.displayCols()) {
       this.selectionEntry = this.transcriptRows.get(y);
       const entry = this.selectionEntry;
+      this.selectionMark = entry ? { entry, x } : undefined;
       const isControl = entry?.through !== undefined || entry && this.toolRegions.some(region => entry.id >= region.start && entry.id <= region.end);
       const previous = this.lastTextClick;
       const doubleClick = !isControl && previous && Date.now() - previous.at <= 400 && previous.y === y && Math.abs(previous.x - x) <= 1;
@@ -3262,9 +3347,12 @@ export class BottomInput extends ConversationHost {
       return;
     }
     if (this.screenVisible) {
+      const sideways = press ? horizontalWheel(button) : 0;
+      if (sideways && (this.screen!.scrollHorizontal || button & 2)) { this.screen!.scrollHorizontal?.(sideways); this.queueScrollRender(); return; }
       if (press && (button & 0b1000000)) { this.screen!.scroll(button & 1 ? WHEEL_MOUSE_LINES : -WHEEL_MOUSE_LINES); this.queueScrollRender(); }
       return;
     }
+    if ((button & 0b1000010) === 0b1000010) return;
     if (button & 0b1000000) { if (press) this.scrollBy(button & 1 ? -WHEEL_MOUSE_LINES : WHEEL_MOUSE_LINES); return; }
     if (!press) return;
     if (button & 0b0100000) return;
@@ -3322,6 +3410,7 @@ export class BottomInput extends ConversationHost {
   }
 
   private edit(mutate: () => void): void {
+    this.lastEditAt = Date.now();
     const text=this.buffer,cursor=this.cursor,generation=this.inputGeneration,session=this.agentSessions?.activeId;
     mutate();this.render();
     if(!this.h.onPromptEdit || this.queueEditor || this.overlay || this.screenVisible || session&&session!=="main" || text===this.buffer)return;
@@ -3605,7 +3694,7 @@ export class BottomInput extends ConversationHost {
       this.setRoomStatus(tr("Comando non disponibile durante il lavoro. Riprova a fine turno.", "Command unavailable while working. Retry after the turn."), "done");
       return;
     }
-    this.history.push(line);
+    if (line !== PALETTE_LINE) this.history.push(line);
     this.commandPending = true;
     const signal = new AbortController().signal;
     Promise.resolve().then(() => run(line, signal))
@@ -3658,10 +3747,10 @@ export class BottomInput extends ConversationHost {
   private beginRun(line: string, fromQueue: boolean, queued?: QueuedPrompt): void {
     this.promptSuggestion = null;
     this.setRoomStatus(null);
-    if(line!==RUNTIME_EVENT_WAKE)(this.composerSession === "main" ? this.history : this.sessionDrafts.get("main")?.history)?.push(line);
+    if(line!==RUNTIME_EVENT_WAKE&&line!==PALETTE_LINE)(this.composerSession === "main" ? this.history : this.sessionDrafts.get("main")?.history)?.push(line);
     this.running = true;
     this.awaitingFirstOutput = line !== RUNTIME_EVENT_WAKE && !line.trimStart().startsWith("/");
-    if (this.active && !this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame++; this.render(); }, STATUS_FRAME_MS);
+    if (this.active && !this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame += motionStep(); this.render(); }, STATUS_FRAME_MS);
     this.startedAt = Date.now();
     this.generationProgress = null;
     this.tokensNew = 0;
@@ -3717,6 +3806,7 @@ export class BottomInput extends ConversationHost {
     if (!this.active) return;
     this.screen?.dispose?.();
     this.title.restore();
+    this.pointerShape.set(false);
     this.active = false;
     this.runAbort?.abort();
     this.namingNotice.clear();

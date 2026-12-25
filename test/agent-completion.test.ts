@@ -278,3 +278,12 @@ test("una attivita sospesa con motivo chiude il turno senza errore e senza altri
   assert.ok(h.events.some(event => event.type === "done"));
   assert.ok(!h.events.some(event => event.type === "error"));
 });
+
+test("un turno chiuso per quota esaurita lo dice nell'evento di errore, un errore qualunque no", async () => {
+  const quota = harness([{ text: "You exceeded your current quota, please check your plan and billing details.", toolCalls: [], stopReason: "error" }]);
+  await quota.run();
+  assert.equal(quota.events.flatMap((event) => event.type === "error" ? [event.quota] : [])[0], true);
+  const other = harness([{ text: "Errore interno del servizio", toolCalls: [], stopReason: "error" }]);
+  await other.run();
+  assert.deepEqual(other.events.flatMap((event) => event.type === "error" ? [event.quota] : []), [undefined]);
+});

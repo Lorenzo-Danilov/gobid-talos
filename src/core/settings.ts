@@ -15,7 +15,7 @@ export interface PersistableSettings {
   readonly fusion?: FusionConfig | null;
   readonly userGuide?: UserGuideConfig;
   readonly model?: string;
-  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high" };
+  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high"; readonly reducedMotion?: "system" | "on" | "off"; readonly screenReader?: boolean };
   readonly effort?: string;
   readonly fast?: boolean;
   readonly advisorModel?: string;

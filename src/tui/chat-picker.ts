@@ -3,6 +3,7 @@ import { ChoiceModalScreen, type ChoiceModalContent, type ModalSection } from ".
 import type { MemoryPalette } from "./memory-palette.js";
 import { oneLine } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { pinnedLabel } from "../core/session-order.js";
 
 export const CHAT_PICKER_SAVED_VISIBLE = 10;
 
@@ -13,7 +14,7 @@ export function chatPickerContent(chats: Omit<SidebarChats, "view">, now = chats
   }];
   if (saved.length) sections.push({
     heading: tr("Riprendi una sessione di questa cartella", "Resume a session from this folder"),
-    choices: saved.map(chat => ({ label: oneLine(chat.title) || tr("Senza titolo", "Untitled"), detail: relativeAge(chat.updatedAt, now), command: chatResumeHref(chat.id), current: false })),
+    choices: saved.map(chat => ({ label: pinnedLabel(oneLine(chat.title) || tr("Senza titolo", "Untitled"), chat.pinned), detail: relativeAge(chat.updatedAt, now), command: chatResumeHref(chat.id), current: false })),
   });
   return {
     title: tr("Apri una chat", "Open a chat"),

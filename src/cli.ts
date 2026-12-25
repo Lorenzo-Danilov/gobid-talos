@@ -50,6 +50,20 @@ async function main(): Promise<void> {
     await runLiveMcp(process.env);
     return;
   }
+  if (raw[0] === "code-review" && raw[1] === "eval") {
+    const { runReviewEvalCommand } = await import("./tui/review-eval-command.js");
+    const controller = new AbortController(), interrupt = () => controller.abort();
+    process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
+    try { process.exitCode = await runReviewEvalCommand(raw.slice(2), { cwd: process.cwd(), env: process.env, tr: await cliTranslator(), write: text => process.stdout.write(text + "\n"), signal: controller.signal }); }
+    finally { process.removeListener("SIGINT", interrupt); process.removeListener("SIGTERM", interrupt); }
+    return;
+  }
+  if (raw[0] === "mcp" && raw[1] === "add-json") {
+    const { runMcpAddCommand, readPipedText } = await import("./tui/mcp-add-command.js");
+    process.exitCode = await runMcpAddCommand(raw.slice(2), { env: process.env, tr: await cliTranslator(),
+      write: text => process.stdout.write(text + "\n"), read: () => readPipedText(process.stdin) });
+    return;
+  }
   if (raw[0] === "update") {
     const { runTalosUpdateCommand } = await import("./tui/talos-update.js");
     const { updatePaint } = await import("./tui/update-prompt.js");
@@ -242,6 +256,7 @@ async function main(): Promise<void> {
         },
       } });
     await harness.host.emit("session_start", { reason: "startup" });
+    if (args.sessionId || args.continueLast) (await import("./rpc/session-notices.js")).announceSessionNotices(harness);
     return;
   }
 
@@ -252,6 +267,17 @@ async function main(): Promise<void> {
       process.stderr.write(tr("Manca la richiesta: scrivi talos -p \"richiesta\"", "The request is missing: type talos -p \"request\"") + "\n");
       process.exit(1);
     }
+    const { requestedSkill, skillAvailable } = await import("./core/print-skill.js");
+    const skillName = requestedSkill(prompt);
+    if (skillName !== undefined && !skillAvailable(skillName, harness)) {
+      const message = tr("Skill non trovata: {name}", "Skill not found: {name}", { name: skillName });
+      if (args.json) process.stdout.write(JSON.stringify({ type: "error", message } satisfies AgentEvent) + "\n");
+      else process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: message }) + "\n");
+      process.exitCode = 1;
+      return finishOneShot(harness);
+    }
+    for (const notice of (await import("./tui/session-notices.js")).sessionNotices(harness)) process.stderr.write(notice + "\n");
+    const seenNodes = new Set(harness.session.nodeChain().map((node) => node.id));
     const controller = new AbortController();
     let finalText = "";
     let failed = false;
@@ -267,7 +293,10 @@ async function main(): Promise<void> {
     };
     const deps = harness.deps(async () => args.yolo);
     const { runTurn } = await import("./core/agent.js");
-    await runTurn(deps, prompt, sink, controller.signal);
+    await runTurn(deps, prompt, sink, controller.signal).catch((error: unknown) => {
+      if (skillName === undefined) throw error;
+      sink({ type: "error", message: error instanceof Error ? error.message : String(error) });
+    });
     if (!failed) {
       const { finishPrintedWork } = await import("./gobidgroup/print-end-of-work.js");
       await finishPrintedWork({ harness, prompt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
@@ -278,6 +307,7 @@ async function main(): Promise<void> {
         } });
     }
     if (!args.json && finalText.trim()) process.stdout.write(finalText.trim() + "\n");
+    if (args.json) process.stdout.write(JSON.stringify((await import("./core/print-result.js")).printResult(harness.session, seenNodes, !failed)) + "\n");
     if (failed) process.exitCode = 1;
     await finishOneShot(harness);
     return;

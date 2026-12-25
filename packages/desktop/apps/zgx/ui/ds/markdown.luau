@@ -23,6 +23,7 @@ export type Props = {
 	veil_seed: boolean?,
 	text: string | () -> string,
 	key: string?,
+	blocks: { MarkdownBlock }?,
 	breaks: boolean?,
 	track: ((block: Ref) -> () -> ())?,
 	image: ((src: string) -> string?)?,
@@ -2043,7 +2044,7 @@ return function(props: Props): Node
 		end
 		column[1] = out
 	else
-		local list = parse(text, opts)
+		local list = props.blocks or parse(text, opts)
 		if ctx and ctx.task then
 			number_tasks(list, ctx.tasks)
 		end

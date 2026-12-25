@@ -5,6 +5,8 @@ import { mcpList } from "./capability-lists.js";
 import { tr } from "./i18n.js";
 import { plainText, flatPlain } from "./terminal-text.js";
 import { selectOption } from "./selector.js";
+import { openProjectServer, projectServerLines, projectServerName, projectServerOptions, type ProjectServersView } from "./mcp-project-menu.js";
+import type { McpRuntime } from "../mcp/runtime.js";
 
 export interface McpServerItem {
   readonly name: string;
@@ -42,6 +44,7 @@ export function managedServerOption(server: ManagedMcpServer) {
 }
 
 interface McpMenuOptions {
+  readonly project?: ProjectServersView & { readonly runtime?: McpRuntime };
   readonly onAdd?: () => Promise<void>;
   readonly managedServers?: () => readonly ManagedMcpServer[];
   readonly onManageServer?: (name: string) => Promise<void>;
@@ -73,9 +76,9 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
       ...servers.map(server => flatPlain(server.name))]);
     return;
   }
-  if ((!servers.length && !opts.onImport && !opts.onAdd && !opts.managedServers?.().length) || !interactive) {
+  if ((!servers.length && !opts.onImport && !opts.onAdd && !opts.managedServers?.().length && !opts.project) || !interactive) {
     const inventory = mcpList(opts.tools);
-    await showMessage(inventory.title, requested ? requested.tools.map(tool => mcpToolDetails(requested.name, tool)) : inventory.lines);
+    await showMessage(inventory.title, requested ? requested.tools.map(tool => mcpToolDetails(requested.name, tool)) : [...inventory.lines, ...(opts.project ? projectServerLines(opts.project) : [])]);
     return;
   }
   while (!opts.signal.aborted) {
@@ -88,6 +91,7 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
         ...(opts.onAdd ? [{ label: tr("[ Aggiungi server MCP ]", "[ Add MCP server ]"), detail: tr("Collega un servizio web o un programma del computer", "Connect a web service or a program on this computer"), value: "\0add", alwaysVisible: true }] : []),
         ...(opts.onImport ? [{ key: "import", label: tr("[ Importa server MCP ]", "[ Import MCP servers ]"),
           detail: "Codex · Claude Code · Cursor · VS Code · Gemini · file", value: "\0import", alwaysVisible: true, tone: "action" as const }] : []),
+        ...(opts.project ? projectServerOptions(opts.project, opts.managedServers?.().map(server => server.name)) : []),
         ...(opts.managedServers?.() ?? []).map(managedServerOption),
         ...mcpServers(opts.tools).filter(server => !opts.managedServers?.().some(item => item.name === server.name)).map(server => ({ key: server.name, label: flatPlain(server.name),
           detail: tr("{count} strumenti", "{count} tools", { count: server.tools.length }), value: server.name, tone: "success" as const })),
@@ -97,6 +101,8 @@ export async function showMcpMenu(opts: McpMenuOptions): Promise<void> {
     if (!selected) return;
     if (selected.value === "\0add") { await opts.onAdd?.(); continue; }
     if (selected.value === "\0import") { await opts.onImport?.(); continue; }
+    const projectName = opts.project && projectServerName(selected.value);
+    if (projectName !== undefined && opts.project) { await openProjectServer(projectName, { ...opts, ...opts.project }); continue; }
     if (opts.onManageServer && opts.managedServers?.().some(server => server.name === selected.value)) {
       await opts.onManageServer(selected.value); if (requested) return; continue;
     }

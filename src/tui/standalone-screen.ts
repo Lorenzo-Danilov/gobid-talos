@@ -3,13 +3,14 @@ import { stdin, stdout } from "node:process";
 import { PassThrough } from "node:stream";
 import { SelectorMouseInput } from "./selector-mouse.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
+import { screenReaderWanted } from "./screen-reader-env.js";
 
 const ENTER = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1003h\x1b[?1006h\x1b[2J";
 const LEAVE = "\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?1000l\x1b[?25h\x1b[?1049l";
 
 export function standaloneScreenSupported(env: NodeJS.ProcessEnv): boolean {
   return Boolean(stdin.isTTY && stdout.isTTY) && typeof stdin.setRawMode === "function"
-    && env["TALOS_CLASSIC_INPUT"] !== "1" && env["TERM"] !== "dumb";
+    && env["TALOS_CLASSIC_INPUT"] !== "1" && env["TERM"] !== "dumb" && !screenReaderWanted(env);
 }
 
 export function runStandaloneScreen(create: (close: () => void) => TerminalScreen): Promise<void> {

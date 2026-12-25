@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { buildConfig } from "./config.js";
 import { applyStoredCredentials, credentialsPath } from "./credentials.js";
 import { defaultRegistry, resolveStartupModel, type ProviderRegistry } from "../providers/registry.js";
+import { auditConfigFiles } from "./config-file-audit.js";
 import { inItalian, type Translator } from "./translator.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
@@ -138,6 +139,9 @@ export function runDoctor(input: DoctorInput, deps: DoctorDeps = {}): DoctorRepo
   } else {
     push("local", tr("file progetto", "project files"), "ok", tr("nessuna impostazione o estensione propria", "no settings or extensions of its own"));
   }
+
+  const brokenFiles = auditConfigFiles({ cwd, env: input.env, trusted: true, tr });
+  if (brokenFiles.length) push("files", tr("file rotti", "broken files"), "warn", brokenFiles.map((file) => `${file.path}: ${file.reason}`).join("\n" + " ".repeat(21)));
 
   const status = checks.reduce<DoctorStatus>((acc, check) => worst(acc, check.status), "ok");
   return { cwd, checks, status };

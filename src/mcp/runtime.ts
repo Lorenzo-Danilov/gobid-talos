@@ -16,6 +16,7 @@ import type { McpInteraction } from "./ssh-auth.js";
 import { normalizePromptCatalog, type McpPromptCommand } from "./prompt-commands.js";
 import { recordOrEmpty } from "../core/values.js";
 import { offerMcpSignIn } from "./sign-in-offer.js";
+import { McpSkillReader, parseSkillCatalog, skillCommands, type McpSkillEntry, type McpSkillText } from "./skill-catalog.js";
 
 export class McpRuntime {
   private rootPaths: readonly string[];
@@ -32,7 +33,26 @@ export class McpRuntime {
   private readonly promptCatalogs = new Map<string, readonly McpPromptCommand[]>();
   private readonly promptRefreshes = new Map<string, { client: McpClient; promise: Promise<void>; dirty: boolean }>();
   readonly promptErrors = new Map<string, string>();
-  prompts(): readonly McpPromptCommand[] { return [...this.promptCatalogs.values()].flat(); }
+  prompts(): readonly McpPromptCommand[] { return [...[...this.promptCatalogs.values()].flat(), ...this.skillPrompts()]; }
+  private readonly skillCatalogs = new Map<string, { readonly client: McpClient; readonly skills: readonly McpSkillEntry[]; readonly reader: McpSkillReader }>();
+  readonly skillErrors = new Map<string, string>();
+  private skillPrompts(): readonly McpPromptCommand[] {
+    return [...this.skillCatalogs].flatMap(([name, { skills }]) => skillCommands(name, skills, (this.promptCatalogs.get(name) ?? []).map(prompt => prompt.name)));
+  }
+  private async refreshSkills(name: string, client: McpClient, signal?: AbortSignal): Promise<void> {
+    if (!client.offersSkills() || this.env["TALOS_NO_SKILLS"] === "1" || this.env["TALOS_SKILL_COMMANDS"] === "0") return;
+    try {
+      const deadline = AbortSignal.timeout(10000), { skills, skipped } = parseSkillCatalog(await client.list("skills", signal ? AbortSignal.any([signal, deadline]) : deadline));
+      if (this.clients.get(name) !== client || signal?.aborted) return;
+      this.skillCatalogs.set(name, { client, skills, reader: new McpSkillReader() });
+      if (skipped) this.skillErrors.set(name, `${skipped} skill del server ignorate perché non valide`); else this.skillErrors.delete(name);
+    } catch { if (this.clients.get(name) === client) this.skillErrors.set(name, "Elenco delle skill MCP non disponibile"); }
+  }
+  async readSkill(name: string, uri: string, file: string | undefined, signal: AbortSignal): Promise<McpSkillText> {
+    const client = this.clients.get(name), catalog = this.skillCatalogs.get(name);
+    if (!client || catalog?.client !== client) throw new Error("Il server MCP non offre skill");
+    return file === undefined ? catalog.reader.load(client, uri, signal) : catalog.reader.file(client, uri, file, signal);
+  }
   private refreshPrompts(name: string, client: McpClient, signal?: AbortSignal): Promise<void> {
     if (!client.supports("prompts")) return Promise.resolve();
     const prior = this.promptRefreshes.get(name); if (prior?.client === client) { prior.dirty = true; return prior.promise; }
@@ -99,7 +119,7 @@ export class McpRuntime {
   }
   eventSubscriptions(sessionId: string): readonly import("./events.js").McpEventSubscription[] { return [...this.clients.values()].flatMap(client => client.events.listSubscriptions(sessionId)); }
   disconnect(name: string): void {
-    this.promptCatalogs.delete(name); this.promptRefreshes.delete(name); this.promptErrors.delete(name);
+    this.promptCatalogs.delete(name); this.skillCatalogs.delete(name); this.skillErrors.delete(name); this.promptRefreshes.delete(name); this.promptErrors.delete(name);
     this.serverEpoch.set(name, (this.serverEpoch.get(name) ?? 0) + 1);
     const client = this.clients.get(name); this.clients.delete(name); client?.close();
     const pending = this.connectingClients.get(name); this.connectingClients.delete(name); pending?.close();
@@ -227,6 +247,7 @@ export class McpRuntime {
         this.clients.set(name, client); this.errors.delete(name); this.authRequired.delete(name);
         if (rootsAtStart !== this.rootRevision) { try { await client.notifyRootsChanged(signal); } catch { if (this.clients.get(name) === client) this.errors.set(name, "Notifica root MCP non inviata; elenco aggiornato al prossimo roots/list"); } }
         await this.refreshPrompts(name, client, signal);
+        await this.refreshSkills(name, client, signal);
       } catch (error) { client.close();
         if (epoch !== this.epoch || generation !== this.serverEpoch.get(name) || signal?.aborted) continue;
         if (error instanceof McpAuthRequired) { this.authRequired.set(name, error.challenge); this.errors.set(name, error.message); }
@@ -235,7 +256,7 @@ export class McpRuntime {
     }
   }
   close(): void {
-    this.promptCatalogs.clear(); this.promptRefreshes.clear(); this.promptErrors.clear();
+    this.promptCatalogs.clear(); this.skillCatalogs.clear(); this.skillErrors.clear(); this.promptRefreshes.clear(); this.promptErrors.clear();
     this.epoch++; this.serverEpoch.clear(); this.channels.clear(); for (const timer of this.reconnecting.values()) clearTimeout(timer); this.reconnecting.clear();
     for (const client of this.connectingClients.values()) client.close(); this.connectingClients.clear();
     for (const client of this.clients.values()) client.close();

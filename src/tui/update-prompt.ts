@@ -5,6 +5,7 @@ import { TALOS_RELEASES_URL, TALOS_UPDATE_BRANCH, type TalosUpdate } from "../co
 import type { InstallMethod } from "../core/update-policy.js";
 import { padLine, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { screenReaderWanted } from "./screen-reader-env.js";
 
 export type UpdateChoice = "skip" | "update" | "dismiss" | "cancel";
 
@@ -99,7 +100,7 @@ export function promptForUpdate(update: TalosUpdate, input: Readable = stdin, ou
   readonly columns?: number;
 } = {}): Promise<UpdateChoice> {
   const keys = input as KeyInput;
-  if (!keys.isTTY || typeof keys.setRawMode !== "function") {
+  if (!keys.isTTY || typeof keys.setRawMode !== "function" || screenReaderWanted(process.env)) {
     output.write(updatePromptText(update, options.method, options.columns ?? 80));
     return askWithNumbers(update, input, output);
   }

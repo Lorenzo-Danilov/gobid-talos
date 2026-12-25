@@ -26,14 +26,15 @@ import {
 import { CHATGPT_MODELS } from "./catalog.js";
 import { responsesReasoningEffort } from "./effort.js";
 import { INTERRUPTED_TOOL_RESULT } from "../core/interrupted-tools.js";
+import { accountFingerprint } from "../core/account-fingerprint.js";
 
 
 const RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses";
 const TOKEN_URL = "https://auth.openai.com/oauth/token";
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 
-export function toResponsesInput(req: CompletionRequest,nativeScope?:"chatgpt",keepLatest=true): unknown[] {
-  const fork=forkRequestParts(req);if(fork)return [...toResponsesInput(fork.prefix,nativeScope,false),...toResponsesInput(fork.suffix,nativeScope)];
+export function toResponsesInput(req: CompletionRequest,nativeScope?:"chatgpt",keepLatest=true,account?:string): unknown[] {
+  const fork=forkRequestParts(req);if(fork)return [...toResponsesInput(fork.prefix,nativeScope,false,account),...toResponsesInput(fork.suffix,nativeScope,true,account)];
   req={...req,messages:retireStaleAttachments(req.messages,part=>part.kind==="audio",keepLatest)};
   const blocks=explicitModelBlocks(req);
   const items: unknown[] = [];
@@ -82,7 +83,7 @@ export function toResponsesInput(req: CompletionRequest,nativeScope?:"chatgpt",k
       continue;
     }
     closeMissingCalls();
-    const native=nativeResponsesReplay(m,req,index,nativeScope);
+    const native=nativeResponsesReplay(m,req,index,nativeScope,account);
     if(native){
       items.push(...native);
       for(const item of native)if(item.type==='function_call')pendingCalls.add(String(item.call_id));
@@ -199,6 +200,7 @@ export class OpenAIOAuthProvider implements Provider {
     }
 
     const effort = responsesReasoningEffort(req.model, req.effort, this.env);
+    const account = accountFingerprint(this.id, this.creds.accountId);
     const body = {
       model: req.model,
       ...(req.serviceTier ? { service_tier: req.serviceTier } : {}),
@@ -206,7 +208,7 @@ export class OpenAIOAuthProvider implements Provider {
       instructions: req.system,
       ...(req.sessionId ? { prompt_cache_key: createHash("sha256")
         .update(`talos:${req.sessionId}:${req.model}`).digest("hex") } : {}),
-      input: toResponsesInput(req,"chatgpt"),
+      input: toResponsesInput(req,"chatgpt",true,account),
       stream: true,
       store: false,
       include: ["reasoning.encrypted_content", ...(req.webSearch ? ["web_search_call.action.sources"] : [])],
@@ -245,7 +247,7 @@ export class OpenAIOAuthProvider implements Provider {
         ...(limits ? { limits } : {}),
       };
     }
-    const turn = await parseResponsesStream(res.body, req.onDelta, req.onToolDelta,req,"chatgpt");
+    const turn = await parseResponsesStream(res.body, req.onDelta, req.onToolDelta,req,"chatgpt",account);
     return limits ? { ...turn, limits } : turn;
   }
 }
@@ -256,6 +258,7 @@ export async function parseResponsesStream(
   onToolDelta?: CompletionRequest["onToolDelta"],
   nativeRequest?: CompletionRequest,
   nativeScope?: "chatgpt",
+  account?: string,
 ): Promise<ModelTurn> {
   nativeRequest?.onTransport?.({ phase: "connected" });
   const reader = body.getReader();
@@ -386,7 +389,7 @@ export async function parseResponsesStream(
   if (toolCalls.length > 0 && stopReason !== "max_tokens") stopReason = "tool_use";
   nativeRequest?.signal.throwIfAborted();
   const normalized:import("../core/types.js").ContentPart[]=[...(text?[{type:'text' as const,text}]:[]),...toolCalls];
-  const nativeContent=refusal||stopReason==='max_tokens'?undefined:nativeCollector.finish(nativeRequest,normalized,nativeScope);
+  const nativeContent=refusal||stopReason==='max_tokens'?undefined:nativeCollector.finish(nativeRequest,normalized,nativeScope,account);
   return { ...(nativeContent?{nativeContent}:{}),text, toolCalls: refusal ? [] : toolCalls, stopReason: refusal ? "end" : stopReason ?? "end", usage, ...(refusal ? { refusal } : {}),
     ...(searchItems.length ? { webSearchRaw: { format: "responses" as const, items: searchItems } } : {}) };
 }

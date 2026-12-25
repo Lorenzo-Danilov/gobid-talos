@@ -10,6 +10,9 @@ local look = require("@app/screens/shell/project_look")
 local route = require("@app/screens/shell/route")
 local sessions = require("@account/sessions")
 local splits = require("@app/screens/shell/split")
+local closed_tabs = require("@app/screens/shell/closed_tabs")
+local chat_windows = require("@app/screens/shell/chat_windows")
+local keys = require("@app/screens/shell/keys")
 
 local M = {}
 
@@ -331,6 +334,22 @@ local Tab = ui.component(function(props: { chat: string, strip: any }): Node
 				{ label = ui.t("panel.tab.close_right"):get(), on_select = function()
 					close_many(others(id, "right"), id)
 				end },
+				{ separator = true },
+				{
+					label = ui.t("shell.windows.open"):get(),
+					icon = "arrow-up-right",
+					on_select = function()
+						chat_windows.open(face(id))
+					end,
+				},
+				{
+					label = ui.t("shell.windows.reopen_tab"):get(),
+					shortcut = keys.combo("shell.reopen_tab"),
+					disabled = not closed_tabs.any(),
+					on_select = function()
+						closed_tabs.reopen()
+					end,
+				},
 			}
 		end,
 		ui.row {
@@ -389,6 +408,11 @@ local Tab = ui.component(function(props: { chat: string, strip: any }): Node
 			on_drag_end = function(payload: any, accepted: boolean)
 				splits.dragging:set(false)
 				strip.ended(payload, accepted)
+			end,
+			on_drag_outside = function(payload: any, e: any)
+				if type(payload) == "table" and type(payload.session) == "string" then
+					chat_windows.open(payload.session, { e.grab_x, e.grab_y })
+				end
 			end,
 			drag_preview = function(): Node
 				return strip.preview(id)

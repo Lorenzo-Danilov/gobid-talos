@@ -4,6 +4,7 @@ export function harnessOpener(baseEnv: NodeJS.ProcessEnv): SessionOpener {
   return async (request, io) => {
     const { bootstrap } = await import("../core/bootstrap.js");
     const { attachHarnessRpc } = await import("../rpc/harness-rpc.js");
+    const { announceSessionNotices } = await import("../rpc/session-notices.js");
     const env: NodeJS.ProcessEnv = { ...baseEnv, ...request.env };
     const harness = await bootstrap({
       clientMode: "rpc",
@@ -20,6 +21,7 @@ export function harnessOpener(baseEnv: NodeJS.ProcessEnv): SessionOpener {
       try { harness.dispose?.(); } catch { }
     };
     attachHarnessRpc(harness, { yolo: request.yolo === true, io, onClose: close });
+    if (request.sessionId || request.continueLast) announceSessionNotices(harness);
     return { sessionId: harness.session.id, cwd: harness.config.cwd, model: harness.config.model, close };
   };
 }

@@ -1,3 +1,4 @@
+import { unmarkPasted } from "./pasted-text.js";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -23,7 +24,7 @@ export class RewindStore {
   list(): readonly RewindCheckpoint[] { return checkpointsOf(readConfigObject(this.manifest)); }
   begin(head: string | null, prompt: string): void {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    const item: RewindCheckpoint = { id: randomUUID(), at: Date.now(), prompt: prompt.slice(0, 400), head, files: {} };
+    const item: RewindCheckpoint = { id: randomUUID(), at: Date.now(), prompt: unmarkPasted(prompt).slice(0, 400), head, files: {} };
     let kept: RewindCheckpoint[] = [], dropped = false, fresh = false;
     mutateConfigObject(this.manifest, data => {
       const all = [...checkpointsOf(data), item]; kept = all.slice(-MAX_CHECKPOINTS);

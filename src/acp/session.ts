@@ -66,6 +66,27 @@ export interface AcpModelInfo {
 
 export class AcpPromptError extends Error {}
 
+export class AcpQuotaError extends AcpPromptError {
+  constructor(message: string, readonly providerId?: string, readonly resetAt?: number) {
+    super(message);
+  }
+
+  get data(): Readonly<Record<string, unknown>> {
+    return {
+      kind: "quota_exhausted",
+      ...(this.providerId ? { providerId: this.providerId } : {}),
+      ...(this.resetAt !== undefined ? { resetAt: new Date(this.resetAt).toISOString() } : {}),
+    };
+  }
+}
+
+function promptError(event: Readonly<Record<string, unknown>>): AcpPromptError {
+  const message = String(event["message"] ?? "errore"), providerId = event["providerId"], resetAt = event["resetAt"];
+  if (event["quota"] !== true) return new AcpPromptError(message);
+  return new AcpQuotaError(message, typeof providerId === "string" ? providerId : undefined,
+    typeof resetAt === "number" && !Number.isNaN(new Date(resetAt).getTime()) ? resetAt : undefined);
+}
+
 export class AcpAuthRequiredError extends Error {
   constructor() {
     super("autenticazione richiesta: nessun provider con credenziali, accedi con Talos");
@@ -210,7 +231,7 @@ export class AcpTalosSession {
               resolve("cancelled");
             } else {
               this.settleTools("failed");
-              reject(new AcpPromptError(String(event["message"] ?? "errore")));
+              reject(promptError(event));
             }
             return true;
           default:

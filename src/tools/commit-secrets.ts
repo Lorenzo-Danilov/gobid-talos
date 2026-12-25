@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { secretFileKind } from "../core/secrets.js";
+import { internalEnvironment } from "../core/internal-env.js";
 
 
 const GIT_TIMEOUT_MS = 2_000;
@@ -21,7 +22,7 @@ export function gitStagingCommand(command: string): "add" | "commit" | undefined
 function gitStdout(cwd: string, args: readonly string[]): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile("git", [...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }, (error, stdout) => resolve(error ? undefined : stdout));
+      env: internalEnvironment(process.env, { GIT_OPTIONAL_LOCKS: "0" }) }, (error, stdout) => resolve(error ? undefined : stdout));
   });
 }
 

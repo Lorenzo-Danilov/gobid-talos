@@ -50,6 +50,9 @@ import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
 import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
 import { trackSessionUsage } from "./session-usage.js";
+import { rememberSessionAccount } from "./session-account.js";
+import { watchFilesDuringWait } from "./resumed-files-notice.js";
+import { quotaExhausted } from "../providers/retry.js";
 import { nameSession } from "./session-naming.js";
 import { titleSource } from "./session-title.js";
 import { quotaResetAt } from "../providers/quota-limits.js";
@@ -76,6 +79,7 @@ import { contextPolicy, workingContextLimits, type ContextPolicy } from "./conte
 import { isContextOverflowError } from "./context-overflow.js";
 import { checkpointTasks, completedWaypoints } from "./compaction-checkpoint.js";
 import { pendingText, type UserInbox } from "./user-inbox.js";
+import { unmarkPasted } from "./pasted-text.js";
 import { completeWithSteering } from "./interruptible-completion.js";
 import { reviewContinuation } from "./continuation-review.js";
 import { parseTextToolCalls } from "./text-tool-calls.js";
@@ -334,6 +338,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   const text = typeof userInput === "string" ? userInput
     : userInput.filter((part) => part.type === "text").map((part) => part.text).join(" ");
   channel?.update({ state: "busy", task: text });
+  if (!deps.kingdom && !deps.runtimeEventOnly) rememberSessionAccount(deps.config.sessionDir, deps.session.id, deps.provider.id, deps.env ?? process.env);
   if (channel) backgroundManager.setCompletionChannel(deps.session.id, report => {
     const message = channel.notify("shell", report);
     return message ? () => channel.acknowledge(message.id) : false;
@@ -758,7 +763,7 @@ async function runAgentLoop(
     }
     for (const message of arrivals) {
       await append({ role: "user", content: message.parts });
-      sink({ type: "user_message", id: message.id, text: pendingText(message), at: Date.now(),
+      sink({ type: "user_message", id: message.id, text: unmarkPasted(pendingText(message)), at: Date.now(),
         ...(message.immediate ? { immediate: true } : {}) });
     }
     let peerArrivals = 0;
@@ -1205,6 +1210,7 @@ async function runAgentLoop(
       onToolDelta: (event) => sink({ type: "tool_delta", ...event }),
       onToolReady: call => progressive.ready(call),
       onActivity: (label) => sink({ type: "status", label }),
+      onLimitWait: () => watchFilesDuringWait(config.cwd),
       onReasoning: (delta) => sink({ type: "reasoning", delta }),
     }, effectiveLedgerInput);
     sessionContextFrames.set(session, { ...effectiveLedgerInput, messages: undefined, now: undefined });
@@ -1299,7 +1305,7 @@ async function runAgentLoop(
     if (result.stopReason === "error") {
       const resetAt = quotaResetAt(result.limits);
       sink({ type: "error", message: text.trim() || "Il provider ha interrotto il turno senza fornire dettagli.",
-        providerId: provider.id, ...(resetAt !== undefined ? { resetAt } : {}) });
+        providerId: provider.id, ...(resetAt !== undefined ? { resetAt } : {}), ...(quotaExhausted(text) ? { quota: true as const } : {}) });
       await host?.emit("agent_end", {});
       return;
     }
