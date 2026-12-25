@@ -86,6 +86,19 @@ local function read_side(id: string)
 	end)
 end
 
+function M.set_limit(id: string, kind: string, value: number?)
+	M.call(id, "limit", { kind = kind, value = value }):after(function(reply: any)
+		local side = M.sides:peek()[id]
+		if side and type(reply) == "table" and type(reply.limits) == "table" then
+			local next_side = table.clone(side)
+			next_side.limits = reply.limits
+			M.sides:set_key(id, next_side)
+		end
+	end, function(err: any)
+		ds.toast.show { title = locale.s("chat.talos_side.limits.failed"), body = tostring(if type(err) == "table" then err.message else err), tone = "danger" }
+	end)
+end
+
 local function read_commands(id: string)
 	local instance = M.parse(id)
 	if not instance or M.commands:peek()[instance] then

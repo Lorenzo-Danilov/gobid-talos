@@ -3675,7 +3675,19 @@
         "auto": "Auto review"
       },
       "export": "Copy as JSON",
-      "export_done": "Copied"
+      "export_done": "Copied",
+      "limits": {
+        "title": "Limits per request",
+        "costUsd": "Spending ($)",
+        "tokens": "Tokens",
+        "turns": "Turns",
+        "none": "No limit",
+        "left": "{left} left of {limit}",
+        "company": "company maximum",
+        "wrong_cost": "Enter an amount, such as 2.50",
+        "wrong_whole": "Enter a whole number",
+        "failed": "The limit wasn't changed"
+      }
     },
     "talos_live": {
       "title": "Talos terminals",

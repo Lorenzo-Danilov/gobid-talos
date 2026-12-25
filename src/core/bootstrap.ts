@@ -1,5 +1,5 @@
 import {registerBrowserTools} from "../tools/browser.js";
-import { runBudget } from "./run-budget.js";
+import { runBudget, type RunBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
 import {cliModelAccountStamp} from "../providers/cli-models.js";
 import { sessionModelContext } from "./session-model-context.js";
@@ -91,6 +91,7 @@ export interface Harness {
   readonly hooks: HookRuntime;
   config: PiConfig;
   readonly env: NodeJS.ProcessEnv;
+  readonly budget: RunBudget;
   readonly tools: ToolRegistry;
   readonly providers: ProviderRegistry;
   readonly host: ExtensionHost;
@@ -407,6 +408,7 @@ export async function bootstrap(opts: {
   const stopMarketplaceUpdates = startMarketplaceUpdates(env, config.cwd);
   const execution = new SessionExecution(); let stopCommands = () => {}; let pluginWatcher: PluginChangeWatcher | undefined;
   const harness: Harness = {
+    budget,
     mcpStartup,
     get config() {
       return config;
@@ -562,7 +564,7 @@ export async function bootstrap(opts: {
       return {
         execution,
         provider: resolved.provider,
-        ...(budget ? { budget } : {}),
+        budget,
         projectTrusted,
         permissionState: {
           get: () => ({ mode: config.permMode, roots: fsRoots }),

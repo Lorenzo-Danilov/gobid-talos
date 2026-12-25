@@ -71,6 +71,11 @@ Valgono per ogni richiesta, agenti compresi. Al tetto Talos si ferma e lo dice; 
 
 Il controllo avviene alla fine di ogni turno, quindi l'ultimo puo' superare di poco il tetto.
 
+Si impostano anche senza variabili: con `/limits` nelle chat dell'app desktop e degli editor (`/limits cost 5`,
+`/limits tokens 500000`, `/limits turns 20`, `off` per togliere), oppure nella barra laterale dell'app quando mostra un
+terminale Talos. In entrambi i casi si vede quanto resta. La scelta e' salvata in `limits` della configurazione e vale per
+tutte le sessioni dalla richiesta successiva. Variabili e opzioni vincono sul valore salvato finche' non lo si cambia da li'.
+
 ## Rete aziendale
 
 | Variabile | Effetto |

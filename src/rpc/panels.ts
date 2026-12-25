@@ -11,12 +11,14 @@ import type { RpcModelControl } from "./model-control.js";
 import type { RpcPermModeHost } from "./perm-modes.js";
 import { workflowRunLine, workflowRunsText, type RpcWorkflowCatalog } from "./slash-commands.js";
 import type { RpcAsk } from "./user-ask.js";
+import type { RunBudget } from "../core/run-budget.js";
+import { runLimitsPanel } from "./limits-panel.js";
 import type { RpcPlanGroup } from "./plan-watch.js";
 import type { PlanTaskStatus } from "../gobidgroup/plan-store.js";
 import { durationLabel } from "../core/duration.js";
 
 /** The terminal's setting panels over ACP: each is a choice the client shows as a question (an elicitation). */
-export const RPC_PANEL_COMMANDS: ReadonlySet<string> = new Set(["model", "effort", "permissions"]);
+export const RPC_PANEL_COMMANDS: ReadonlySet<string> = new Set(["model", "effort", "permissions", "limits"]);
 
 type Emit = (event: { readonly type: string } & Record<string, unknown>) => void;
 
@@ -26,6 +28,7 @@ export interface RpcPanelHost {
   readonly signal: AbortSignal;
   readonly models?: RpcModelControl;
   readonly permModes?: RpcPermModeHost;
+  readonly budget?: RunBudget;
 }
 
 function say(emit: Emit, command: string, text: string): void {
@@ -35,6 +38,7 @@ function say(emit: Emit, command: string, text: string): void {
 /** `/model`, `/effort`, `/permissions`: with an argument they apply it, without they ask. */
 export async function runSettingPanel(command: string, args: string, host: RpcPanelHost): Promise<void> {
   const value = args.trim();
+  if (command === "limits") return runLimitsPanel(value, { ask: host.ask, signal: host.signal, say: (text) => say(host.emit, command, text), ...(host.budget ? { budget: host.budget } : {}) });
   if (command === "permissions") {
     if (!host.permModes) return say(host.emit, command, "Modalita' dei permessi non disponibile in questa sessione.");
     const current = host.permModes.get();

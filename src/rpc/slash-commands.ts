@@ -64,6 +64,7 @@ export const RPC_BUILTIN_COMMANDS: readonly RpcCommandEntry[] = Object.freeze([
   { name: "model", hint: "[provider/modello]", description: "Pannello del modello di Talos", source: "builtin" },
   { name: "effort", hint: "[livello]", description: "Pannello dello sforzo di ragionamento", source: "builtin" },
   { name: "permissions", hint: "[modalita']", description: "Pannello della modalita' dei permessi", source: "builtin" },
+  { name: "limits", hint: "[cost|tokens|turns] [numero|off]", description: "Tetti di spesa, token e turni per ogni richiesta, con quanto resta", source: "builtin" },
 ]);
 
 const WORKFLOW_COMMAND = /^workflows?(?::(.+))?$/;
