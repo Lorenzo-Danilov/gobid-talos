@@ -81,6 +81,7 @@ export interface BgTask {
   deadlineAt?: number;
   terminationReason?: "timeout" | "user" | "aborted" | "signal";
   timeoutPhase?: "foreground" | "background";
+  foregroundLimitMs?: number;
   readonly cwd?: string;
   readonly sessionId?: string;
   readonly startedAt: number;

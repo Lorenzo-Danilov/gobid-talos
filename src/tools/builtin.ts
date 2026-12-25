@@ -2,6 +2,7 @@ import { ProjectVault, VAULT_ENV_SCHEMA, VaultOutputFilter, vaultDotenv, vaultPr
 import { assertSandboxExit } from "../core/managed-policy.js";
 import { quoteForShell } from "../core/text.js";
 import { awakeTimeout, sleepWatch } from "../core/sleep-watch.js";
+import { autoBackgroundMs, overtimeNote, remainingForegroundMs } from "../core/foreground-limit.js";
 import { vaultGenerateTool, vaultListTool, vaultRequestTool } from "./vault.js";
 import { vaultEnvImportTool } from "./vault-env-import.js";
 import {hookToolContext} from "../hooks/tool-context.js";
@@ -219,7 +220,7 @@ export const bashTool: Tool = {
   description:
     "Esegue comandi nel workspace (rg, rg --files, git diff, build). Richiede conferma dell'utente. " +
     `Shell predefinita: ${BASH_SHELL ? "bash" : process.platform === "win32" ? "cmd" : "sh"}; shell ne sceglie un'altra. ` +
-    "Primo piano per i controlli brevi: dopo 10 s passa da solo in background con la stessa scadenza. " +
+    "Primo piano per i controlli brevi: dopo 10 s, o allo scadere di timeout_seconds, continua da solo in background. " +
     "background=true restituisce l'esito entro yield_time_ms, altrimenti un ID da seguire o fermare con bash_output. " +
     "In background il limite e' background_timeout_seconds (default 30 min), valido anche dopo Ctrl+B dell'utente.",
   schema: {
@@ -241,7 +242,7 @@ export const bashTool: Tool = {
         type: "number",
         minimum: 1,
         maximum: 3600,
-        description: "Timeout in primo piano",
+        description: "Tempo massimo in primo piano; poi il comando continua in background",
       },
     },
     required: ["command"],
@@ -277,6 +278,8 @@ export const bashTool: Tool = {
     const timeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0
       ? Math.min(3_600_000, Math.max(1_000, Math.round(requestedTimeout * 1000)))
       : bashTimeout();
+    const backgroundLimitMs = requestedBackground * 1000;
+    const outlastsForeground = input["background_timeout_seconds"] === undefined && input["background"] !== true && backgroundLimitMs > 0;
     const vault = new ProjectVault(ctx.cwd, ctx.env ?? process.env);
     const live = liveSecretValues(ctx);
     const bindings = input["vault_env"] === undefined ? {} : vaultProcessBindings(vault.resolve(input["vault_env"]));
@@ -289,7 +292,7 @@ export const bashTool: Tool = {
       yieldMs: typeof input["yield_time_ms"] === "number" && Number.isFinite(input["yield_time_ms"])
         ? Math.max(0, Math.min(10_000, Math.floor(input["yield_time_ms"]))) : 1000,
       timeoutMs,
-      backgroundTimeoutMs: requestedBackground * 1000,
+      backgroundTimeoutMs: outlastsForeground ? Math.max(backgroundLimitMs, timeoutMs) : backgroundLimitMs,
       description: typeof input["description"] === "string" ? input["description"].trim().slice(0, 200) : undefined,
     });
   },
@@ -334,7 +337,7 @@ async function runBashSpawn(
       localOnly: Boolean(options.background || options.structured || options.unsandboxed || Object.keys(options.vaultEnvironment ?? {}).length) });
   } catch (error) { sandbox.cleanup(); discardCwdFile(tracked.file); ctx.signal.throwIfAborted(); return toolFailure(`errore: ${(error as Error).message}`); }
   const task = mgr.createTask(command, { cwd: ctx.cwd, description: options.description, ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}) });
-  const timeoutMs = options.timeoutMs;
+  const timeoutMs = options.timeoutMs, moveAfterMs = autoBackgroundMs(ctx.env ?? process.env);
 
   return new Promise<string | ToolHandlerOutput>((resolvePromise) => {
     let settled = false, released = false;
@@ -367,6 +370,7 @@ async function runBashSpawn(
     };
     const timer = awakeTimeout(() => {
       if (options.background) { detach(); return; }
+      if (moveAfterMs > 0) { moveToBackground(true); return; }
       task.timeoutPhase = "foreground";
       mgr.kill(task.id, "timeout");
       expiry = setTimeout(finishExpired, TIMEOUT_FLUSH_MS);
@@ -459,27 +463,32 @@ async function runBashSpawn(
         + (stopped ? `\nShell ${task.id} interrotta.` : "") + resetNote + changedNote, stopped || status !== "done");
     });
 
-    const detach = (backgroundTimeoutMs = options.backgroundTimeoutMs): void => {
+    const moveToBackground = (expired = false): void => {
+      task.foregroundLimitMs = timeoutMs;
+      detach(expired);
+    };
+    const printedSoFar = (): string => {
+      const partial = paginateEnds(collapseProgress(mgr.outputEnds(task)), "output bash", ctx).trimEnd();
+      return `\n${overtimeNote(task)}` + (partial ? ` Output finora:\n${partial}` : "");
+    };
+    const detach = (expired = false): void => {
+        const backgroundTimeoutMs = options.backgroundTimeoutMs;
         if (settled || task.status !== "running") return;
         mgr.markDetached(task.id, backgroundTimeoutMs);
         cleanup();
         finish(
           `comando in background [${task.id}]: ${command.length > 60 ? command.slice(0, 57) + "..." : command}\n` +
-            `Continua a girare. Limite background: ${backgroundTimeoutMs ? `${backgroundTimeoutMs / 1000}s` : "nessuno"}. Quando termina, leggi l'output con bash_output id="${task.id}"; interrompilo con process_stop id="${task.id}".`,
+            `Continua a girare. Limite background: ${backgroundTimeoutMs ? `${backgroundTimeoutMs / 1000}s` : "nessuno"}. Quando termina, leggi l'output con bash_output id="${task.id}"; interrompilo con process_stop id="${task.id}".`
+            + (expired ? printedSoFar() : ""),
         );
     };
-    mgr.setForeground({ taskId: task.id, sessionId: ctx.sessionId, background: detach });
+    mgr.setForeground({ taskId: task.id, sessionId: ctx.sessionId, background: () => detach() });
 
     if (options.background) {
       if (options.yieldMs === 0) { detach(); return; }
-      yieldTimer = setTimeout(detach, options.yieldMs);
-    } else {
-      const configured = Number((ctx.env ?? process.env)["TALOS_BASH_AUTO_BACKGROUND_MS"] ?? 10_000);
-      const after = Number.isFinite(configured) && configured >= 0 ? configured : 10_000;
-      if (after > 0 && after < timeoutMs) autoBackgroundTimer = setTimeout(() => {
-        const remaining = Math.max(1, timeoutMs - sleepWatch.awakeSince(task.startedAt));
-        detach(Math.min(options.backgroundTimeoutMs || Infinity, remaining));
-      }, after);
+      yieldTimer = setTimeout(() => detach(), options.yieldMs);
+    } else if (moveAfterMs > 0 && moveAfterMs < timeoutMs) {
+      autoBackgroundTimer = setTimeout(() => moveToBackground(), moveAfterMs);
     }
 
     if (ctx.waitInterrupted) {
@@ -493,6 +502,7 @@ async function runBashSpawn(
 }
 
 const BASH_OUTPUT_MAX_WAIT_S = 600;
+const OVERTIME_MARGIN_MS = 50;
 
 function bashOutputMaxWaitMs(env: NodeJS.ProcessEnv | undefined): number {
   const value = Number((env ?? process.env)["TALOS_BASH_OUTPUT_MAX_WAIT_S"]);
@@ -542,7 +552,9 @@ export const bashOutputTool: Tool = {
     if (input["wait"] !== false && (input["background_timeout_seconds"] === undefined || input["wait"] === true) && t.status === "running") {
       const timeout = input["timeout_seconds"];
       const explicit = typeof timeout === "number" && Number.isFinite(timeout);
-      const timeoutMs = explicit ? Math.min(3600, Math.max(0, timeout)) * 1000 : bashOutputMaxWaitMs(ctx.env);
+      const planned = remainingForegroundMs(t);
+      const timeoutMs = explicit ? Math.min(3600, Math.max(0, timeout)) * 1000
+        : Math.min(bashOutputMaxWaitMs(ctx.env), planned ? planned + OVERTIME_MARGIN_MS : Infinity);
       await mgr.waitForTask(id, ctx.signal, { timeoutMs, interrupted: ctx.waitInterrupted });
       ctx.signal.throwIfAborted();
       if (!explicit && t.status === "running" && !ctx.waitInterrupted?.()) capped = timeoutMs;
@@ -552,7 +564,8 @@ export const bashOutputTool: Tool = {
       : "";
     const reason = t.terminationReason === "timeout" ? `\nInterrotto per limite di tempo ${t.timeoutPhase === "background" ? `in background (${(t.backgroundTimeoutMs ?? 0) / 1000}s)` : "in primo piano"}.${survivorsNote(t)}` : t.terminationReason === "user" ? "\nInterrotto su richiesta dell'utente." : "";
     const limit = t.detached ? `\nLimite background: ${t.backgroundTimeoutMs ? `${t.backgroundTimeoutMs / 1000}s` : "nessuno"}${t.deadlineAt && t.status === "running" ? ` · scade ${new Date(t.deadlineAt).toISOString()}` : ""}` : "";
-    const head = `${t.id} [${t.status}${t.exitCode != null ? ` · uscita ${t.exitCode}` : ""}] ${t.command}${reason}${limit}`;
+    const overtime = t.status === "running" && remainingForegroundMs(t) === 0 ? `\n${overtimeNote(t)} Se e' bloccato fermalo con process_stop.` : "";
+    const head = `${t.id} [${t.status}${t.exitCode != null ? ` · uscita ${t.exitCode}` : ""}] ${t.command}${reason}${limit}${overtime}`;
     const output = `${head}\n${keepEnds(collapseProgress(t.status === "running" ? t.output : mgr.outputEnds(t.id)), MAX_OUTPUT) || "(nessun output)"}${still}`;
     if (t.status !== "running") mgr.acknowledgeCompletion(t.id);
     return t.status === "failed" || t.status === "killed" ? toolFailure(output) : output;

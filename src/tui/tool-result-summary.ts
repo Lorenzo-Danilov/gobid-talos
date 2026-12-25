@@ -58,7 +58,7 @@ function vaultSummary(value: unknown): string | null {
 
 function backgroundSummary(output: string): string {
   const outcome = processOutcome(output, false).text, rows = plainText(output).trim().split("\n").slice(1);
-  const last = rows.filter(row => row.trim() && !/^(?:Limite background: |Interrotto |\(nessun output\)$)/.test(row)).at(-1);
+  const last = rows.filter(row => row.trim() && !/^(?:Limite background: |Interrotto |Ha superato il tempo massimo |\(nessun output\)$)/.test(row)).at(-1);
   return joinDotted([outcome, last ? truncateCells(oneLine(last).trim(), 70) : ""]);
 }
 

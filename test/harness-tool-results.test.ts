@@ -13,9 +13,10 @@ import { canonicalToolCall } from "../src/tools/input-aliases.js";
 import { collapseProgress } from "../src/tools/progress-lines.js";
 
 let calls = 0;
-function workspace(hooks: ToolExecutionHooks = {}) {
+const stopping: NodeJS.ProcessEnv = { TALOS_BASH_AUTO_BACKGROUND_MS: "0" };
+function workspace(hooks: ToolExecutionHooks = {}, extra: NodeJS.ProcessEnv = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "talos-harness-"));
-  const env = { ...process.env, TALOS_CONFIG_DIR: join(cwd, "config"), TALOS_SANDBOX: "0" };
+  const env = { ...process.env, TALOS_CONFIG_DIR: join(cwd, "config"), TALOS_SANDBOX: "0", ...extra };
   const tools = createToolRegistry(env);
   const ctx = { cwd, env, sessionId: "harness-" + cwd, signal: new AbortController().signal, tools, confirm: async () => true } as unknown as ToolContext;
   const execute = createToolExecutor(ctx, hooks);
@@ -26,8 +27,8 @@ const alive = (pid: number): boolean => { try { process.kill(pid, 0); return !/^
 const pidIn = (cwd: string, name: string): number => Number(readFileSync(join(cwd, name), "utf8"));
 const linux = { skip: process.platform !== "linux" };
 
-test("a timed-out command returns what it had already printed", { skip: process.platform === "win32" }, async () => {
-  const result = await workspace().run("bash", { command: "echo prima; echo errore-utile >&2; sleep 30", timeout_seconds: 1 });
+test("a command stopped at its time returns what it had already printed", { skip: process.platform === "win32" }, async () => {
+  const result = await workspace({}, stopping).run("bash", { command: "echo prima; echo errore-utile >&2; sleep 30", timeout_seconds: 1 });
   assert.equal(result.isError, true);
   assert.match(result.output, /^errore: comando interrotto dopo 1s \(timeout\)\./);
   assert.match(result.output, /prima/); assert.match(result.output, /errore-utile/);
@@ -35,7 +36,7 @@ test("a timed-out command returns what it had already printed", { skip: process.
 });
 
 test("a timeout stops the main command and spares what it started in background", linux, async t => {
-  const { cwd, run } = workspace();
+  const { cwd, run } = workspace({}, stopping);
   const result = await run("bash", { timeout_seconds: 1,
     command: "sleep 71 & echo $! > server; (sleep 72 & echo $! > nested; sleep 73); sh -c 'echo $$ > main; exec sleep 74' | cat; echo mai" });
   const server = pidIn(cwd, "server"), nested = pidIn(cwd, "nested");
@@ -47,7 +48,7 @@ test("a timeout stops the main command and spares what it started in background"
 });
 
 test("a timeout stops every member of the main pipeline and its children", linux, async t => {
-  const { cwd, run } = workspace();
+  const { cwd, run } = workspace({}, stopping);
   await run("bash", { timeout_seconds: 1,
     command: "sleep 81 & echo $! > server; node -e 'const c=require(\"node:child_process\").spawn(\"sleep\",[\"82\"]);require(\"node:fs\").writeFileSync(\"child\",String(c.pid));require(\"node:fs\").writeFileSync(\"main\",String(process.pid));setInterval(()=>{},1000)' | cat" });
   const server = pidIn(cwd, "server");
@@ -57,7 +58,7 @@ test("a timeout stops every member of the main pipeline and its children", linux
 });
 
 test("a timeout stops the background jobs the command was waiting for", linux, async () => {
-  const { cwd, run } = workspace();
+  const { cwd, run } = workspace({}, stopping);
   const result = await run("bash", { command: "sleep 61 & echo $! > a; sleep 62 & echo $! > b; wait", timeout_seconds: 1 });
   await delay(700);
   assert.equal(alive(pidIn(cwd, "a")), false); assert.equal(alive(pidIn(cwd, "b")), false);
@@ -69,7 +70,7 @@ test("the limit after the automatic move to background also spares background pr
   t.after(() => { if (previous === undefined) delete process.env["TALOS_BASH_AUTO_BACKGROUND_MS"]; else process.env["TALOS_BASH_AUTO_BACKGROUND_MS"] = previous; });
   process.env["TALOS_BASH_AUTO_BACKGROUND_MS"] = "200";
   const { cwd, run } = workspace();
-  const id = async (seconds: number, name: string) => /\[(shell\d+)\]/.exec((await run("bash", { command: `sleep 91 & echo $! > ${name}; echo avviato; sleep 92`, timeout_seconds: seconds })).output)![1]!;
+  const id = async (seconds: number, name: string) => /\[(shell\d+)\]/.exec((await run("bash", { command: `sleep 91 & echo $! > ${name}; echo avviato; sleep 92`, background_timeout_seconds: seconds })).output)![1]!;
   const limited = await id(1, "spared");
   const read = await run("bash_output", { id: limited });
   const spared = pidIn(cwd, "spared");

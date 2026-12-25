@@ -103,11 +103,11 @@ test("long foreground commands move to background automatically without restarti
  const task=backgroundManager.get(id)!;assert.equal(task.status,'done');assert.match(task.output,/67890/);assert.equal((task.output.match(/12345/g)??[]).length,1);
 });
 
-test("automatic background keeps the original timeout deadline",async t=>{
+test("automatic background stops at the background limit",async t=>{
  const ctx={...context(),env:{...process.env,TALOS_BASH_AUTO_BACKGROUND_MS:'25'}};
- const result=await run({command:'node -e "setInterval(()=>{},1000)"',timeout_seconds:1,background_timeout_seconds:0},ctx);
+ const result=await run({command:'node -e "setInterval(()=>{},1000)"',timeout_seconds:60,background_timeout_seconds:1},ctx);
  const id=/\[(shell\d+)\]/.exec(textFromMcpToolResult(result))?.[1];assert.ok(id);t.after(()=>{backgroundManager.kill(id);});
- const task=backgroundManager.get(id)!;assert.ok(task.deadlineAt&&task.deadlineAt<=task.startedAt+1050);
+ const task=backgroundManager.get(id)!;assert.ok(task.deadlineAt&&task.deadlineAt<=task.startedAt+1500);
  await backgroundManager.waitForTask(id,ctx.signal,{timeoutMs:4000});
  assert.equal(task.status,'killed');assert.equal(task.terminationReason,'timeout');
 });

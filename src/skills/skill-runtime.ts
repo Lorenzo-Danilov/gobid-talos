@@ -5,6 +5,7 @@ import type { Skill } from "./skills.js";
 import { expandSkillArguments } from "./skill-arguments.js";
 import type { ToolContext } from "../core/types.js";
 import { invokeToolCall } from "../core/tool-executor.js";
+import { withFinalResult } from "../core/foreground-limit.js";
 
 export async function prepareSkill(skill: Skill, args: string, ctx: ToolContext): Promise<string> {
   await ctx.onSkillInvoke?.(skill.name);
@@ -19,8 +20,8 @@ export async function prepareSkill(skill: Skill, args: string, ctx: ToolContext)
       matcher: skill.name }, ctx.signal) ?? []) {
       if (outcome?.block) throw new Error(`Comando della skill ${skill.name} rifiutato da un hook: ${outcome.reason ?? command}`);
     }
-    const result = await invokeToolCall({ type: "tool_call", id: randomUUID(), name: "bash",
-      input: { command, timeout_seconds: 30, background: false } }, ctx);
+    const result = await withFinalResult(() => invokeToolCall({ type: "tool_call", id: randomUUID(), name: "bash",
+      input: { command, timeout_seconds: 30, background: false } }, ctx));
     if (result.isError) throw new Error(`Contesto dinamico della skill non disponibile: ${result.output.slice(0, 2000)}`);
     expanded += body.slice(position, match.index) + result.output.slice(0, 64000); position = match.index! + match[0].length;
   }

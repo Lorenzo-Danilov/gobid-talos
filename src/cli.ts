@@ -405,6 +405,7 @@ async function finishOneShot(harness: Pick<Harness, "host" | "dispose">): Promis
   await Promise.race([harness.host?.emit("session_shutdown", { reason: "other" }) ?? Promise.resolve(),
     new Promise(resolve => setTimeout(resolve, 2500).unref())]).catch(() => {});
   await (await import("./core/turn-traces.js")).flushTraces();
+  (await import("./core/foreground-limit.js")).stopMovedCommands((await import("./core/background.js")).backgroundManager);
   try { harness.dispose?.(); } catch { }
   const code = typeof process.exitCode === "number" ? process.exitCode : 0;
   await new Promise<void>(resolve => process.stdout.write("", () => resolve()));
