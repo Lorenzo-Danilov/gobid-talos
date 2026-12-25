@@ -1,6 +1,8 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { chmodSync } from "node:fs";
+import { liveBridgeRequest } from "./live-bridge.js";
 import { lastReply } from "./live-conversation.js";
+import { renderFrame } from "./live-frame.js";
 import { liveInputRefusal, liveKeySequence, type LiveHost, type LiveRequest, type LiveResponse, type LiveTurnEnd } from "./live-protocol.js";
 
 const MAX_LINE = 1_000_000;
@@ -248,8 +250,19 @@ export class LiveControlServer {
       case "workflow_run": {
         const tab = this.tab(params["tab"]), line = text(params["text"])?.trim();
         if (!line) throw new Error("text required: /workflow:<nome> [input=valore…]");
+        const bridged = liveBridgeRequest(request.id, line, tab, Boolean(this.host.state().panelOpen));
+        if (bridged) return this.handle(bridged);
         if (!this.host.runWorkflow) throw new Error("workflows not supported by this terminal");
         return { tab, ...(await this.host.runWorkflow(tab, line)) };
+      }
+      case "side": {
+        const side = this.host.side?.(this.tab(params["tab"]));
+        if (!side) throw new Error("side panel not supported by this terminal");
+        return side;
+      }
+      case "panel": {
+        const state = this.host.state();
+        return { ...renderFrame(this.host.frame()), panel_open: Boolean(state.panelOpen), waiting: state.waitingForUser };
       }
       case "memories": return this.host.memories(text(params["name"])?.trim() || undefined, text(params["query"])?.trim() || undefined);
       case "models": return this.host.models(params["refresh"] === true);

@@ -15,6 +15,9 @@ local messages = ui.shared("chat.messages", {} :: { any })
 local current = ui.state("talos_live_current", nil :: string?)
 -- Per live chat: the terminal project's workflows and the tab's runs (`talos_live.workflows`).
 M.catalogs = ui.state("talos_live_workflows", {} :: { [string]: any })
+M.sides = ui.state("talos_live_side", {} :: { [string]: any })
+M.commands = ui.state("talos_live_commands", {} :: { [string]: { any } })
+local without_side: { [string]: boolean } = {}
 -- Per live chat, what Zeron itself put in the transcript (a `/workflow` typed here, its card, a list), at the
 -- position the transcript had then: the terminal doesn't keep them as messages.
 local placed: { [string]: { any } } = {}
@@ -59,6 +62,49 @@ end
 
 function M.is_live(id: string?): boolean
 	return (M.parse(id)) ~= nil
+end
+
+function M.call(id: string, method: string, params: { [string]: any }?): any
+	local instance, tab = M.parse(id)
+	local text = if params then `live:{method} {ui.json.encode(params)}` else `live:{method}`
+	return ui.call("talos_live.workflow_run", { instance = instance, tab = tab, text = text })
+end
+
+local function read_side(id: string)
+	local instance = M.parse(id)
+	if not instance or without_side[instance] then
+		return
+	end
+	M.call(id, "side"):after(function(side: any)
+		if type(side) == "table" and side.tab then
+			M.sides:set_key(id, side)
+		end
+	end, function()
+		if M.sides:peek()[id] == nil then
+			without_side[instance] = true
+		end
+	end)
+end
+
+local function read_commands(id: string)
+	local instance = M.parse(id)
+	if not instance or M.commands:peek()[instance] then
+		return
+	end
+	M.call(id, "commands"):after(function(reply: any)
+		if type(reply) == "table" and type(reply.commands) == "table" then
+			M.commands:set_key(instance, reply.commands)
+		end
+	end, function() end)
+end
+
+function M.current_side(): any
+	local id = current:get()
+	return if id then M.sides:get()[id] else nil
+end
+
+function M.current_id(): string?
+	return current:get()
 end
 
 local function tabs_of(t: any): { any }
@@ -286,6 +332,8 @@ local function read(id: string)
 	if not instance then
 		return
 	end
+	read_side(id)
+	read_commands(id)
 	ui.call("talos_live.read", { instance = instance, tab = tab, limit = LIMIT }):after(function(r: any)
 		if current:peek() ~= id then
 			return
@@ -326,17 +374,29 @@ local function read(id: string)
 end
 
 -- What `/` offers in a live chat: the terminal project's workflows.
+local ONLY_THERE: { [string]: boolean } = { permissions = true, sandbox = true }
+local PICKS: { [string]: string } = { model = "model", models = "model", effort = "effort", resume = "resume" }
+
 function M.command_rows(id: string?): { any }
 	local w = if id then M.catalogs:get()[id] else nil
 	local rows = {
 		{ value = "workflow", label = "workflow", detail = locale.s("chat.talos_live.workflow_list"), icon = "command" },
 	}
+	local taken: { [string]: boolean } = { workflow = true, workflows = true }
 	for _, wf in (if type(w) == "table" then w.workflows else nil) or {} do
 		local detail = wf.description or ""
 		if wf.last then
 			detail = `{detail} · {wf.last}`
 		end
 		table.insert(rows, { value = `workflow:{wf.name}`, label = `workflow:{wf.name}`, detail = if detail ~= "" then detail else nil, icon = "command" })
+	end
+	local instance = M.parse(id)
+	for _, command in (if instance then M.commands:get()[instance] else nil) or {} do
+		if not taken[command.name] then
+			taken[command.name] = true
+			local detail = if ONLY_THERE[command.name] then locale.s("chat.talos_panel.only_there") else command.description
+			table.insert(rows, { value = command.name, label = command.name, detail = if detail ~= "" then detail else nil, icon = "command" })
+		end
 	end
 	return rows
 end
@@ -451,11 +511,59 @@ function M.send(req: any): any
 		end)
 		return p
 	end
-	local p = ui.call("talos_live.send", { instance = instance, tab = tab, text = req.text or "" })
-	p:after(function()
+	local command, rest = string.match(typed, "^/([%w][%w%.:_-]*)%s*(.*)$")
+	if command and ONLY_THERE[command] then
+		place(id, { user = typed })
+		place(id, { text = locale.s("chat.talos_panel.only_there_note", { command = `/{command}` }) })
 		M.refresh()
-	end, function() end)
+		return ui.call("talos_live.list", {})
+	end
+	if command and rest == "" and PICKS[command] then
+		(require :: any)("@app/screens/chat/talos_pick").open(PICKS[command], id)
+		return ui.call("talos_live.list", {})
+	end
+	local p = ui.call("talos_live.send", { instance = instance, tab = tab, text = req.text or "" })
+	p:after(function(r: any)
+		if command and type(r) == "table" and r.panelOpen then
+			(require :: any)("@app/screens/chat/talos_panel").open(id)
+		end
+		M.refresh()
+	end, function(err: any)
+		if string.find(tostring(err), "panel is open", 1, true) then
+			(require :: any)("@app/screens/chat/talos_panel").open(id)
+		end
+	end)
 	return p
+end
+
+function M.run(id: string, line: string)
+	M.send({ session = id, text = line })
+end
+
+local function go_to(id: string, reply: any)
+	local instance = M.parse(id)
+	if instance and type(reply) == "table" and type(reply.tab) == "string" then
+		ui.call("talos_live.list", {}):after(function(list: any)
+			M.terminals:set(list or {});
+			(require :: any)("@app/screens/shell/route").open_session(M.id_of(instance, reply.tab))
+		end, function() end)
+	end
+end
+
+function M.resume(id: string, session_id: string)
+	M.call(id, "resume", { session_id = session_id }):after(function(reply: any)
+		go_to(id, reply)
+	end, function(err: any)
+		place(id, { text = locale.s("chat.talos_panel.failed", { error = tostring(err) }) })
+		M.refresh()
+	end)
+end
+
+function M.new_chat(instance: string)
+	local id = M.id_of(instance, "main")
+	M.call(id, "new_chat"):after(function(reply: any)
+		go_to(id, reply)
+	end, function() end)
 end
 
 function M.stop(id: string)

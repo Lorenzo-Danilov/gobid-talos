@@ -929,6 +929,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       confirm: chatPermissionGate({ ctl: () => activeInput, theme: () => theme, terminalColumns, mode: () => getPermMode(), bypassLevel: () => harness.config.bypassLevel }),
       turnDeps: turn => ({ ...turn, guardToolCall: call => guardPermissionMode(getPermMode(), call) }),
       refresh: () => activeInput?.refresh(),
+      onTeamEvent: event => review.record(event),
+      onWorkerEvent: (actor, event) => { if (event.type !== "kingdom" && event.type !== "usage") review.recordActor(actor, event); },
       replay: (session, control, width) => replaySession(session, control, theme, width),
       prepare: bindCommandCatalog,
     });
@@ -940,7 +942,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       viewed: () => activeInput?.viewedSession ?? "main",
       notify: (text, failed) => activeInput?.setRoomStatus(text, failed ? "failed" : "done"),
     };
-    void startLiveControl({ harness: () => harness, input: () => activeInput, sessions: () => review.sessions, nav: chatNav,
+    void startLiveControl({ harness: () => harness, input: () => activeInput, sessions: () => review.sessions, nav: chatNav, sidebar: () => sessionSidebar,
       model: () => harness.config.model, permissions: () => getPermMode(),
       colors: () => { const palette = themePanel(theme); return { background: palette.base, foreground: palette.text }; },
       extensionCommands: () => [...harness.host.commands.values()].map(command => ({ name: command.name, description: command.description ?? "" })) }, process.env)

@@ -16,7 +16,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function fakeHarness(id: string, name: string | null, extra: Record<string, unknown> = {}): Harness {
   let disposed = 0;
   return {
-    session: { id, name }, config: { cwd: "/p", model: "anthropic/claude", sessionDir: "/sessions", permMode: "normal" },
+    session: { id, name, nodeChain: () => [] }, config: { cwd: "/p", model: "anthropic/claude", sessionDir: "/sessions", permMode: "normal" },
     env: {}, fsRoots: [], projectTrusted: true, setModel() {}, deps: (confirm: unknown) => ({ confirm }),
     dispose: () => { disposed++; }, get disposed() { return disposed; }, ...extra,
   } as unknown as Harness;

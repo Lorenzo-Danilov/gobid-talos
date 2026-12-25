@@ -1,3 +1,4 @@
+import type { SessionSidebarData } from "../tui/session-sidebar.js";
 import type { LiveFrame } from "./live-frame.js";
 
 export type LiveTabKind = "main" | "chat" | "agent";
@@ -83,6 +84,24 @@ export interface LivePlanGroup {
   readonly tasks: readonly { readonly id: string; readonly title: string; readonly status: string }[];
 }
 
+export interface LiveSide {
+  readonly tab: string;
+  readonly title: string;
+  readonly location: string;
+  readonly project: string;
+  readonly permissions?: string;
+  readonly model: string;
+  readonly effort?: string;
+  readonly running: boolean;
+  readonly activity: string;
+  readonly waiting: boolean;
+  readonly panel_open: boolean;
+  readonly cost: number;
+  readonly context?: SessionSidebarData["context"];
+  readonly mcp: SessionSidebarData["mcp"];
+  readonly groups: readonly LivePlanGroup[];
+}
+
 export interface LiveMemory {
   readonly name: string;
   readonly description: string;
@@ -114,6 +133,7 @@ export interface LiveHost {
   workflows?(tab: string): { readonly workflows: readonly LiveWorkflow[]; readonly runs: readonly LiveWorkflowRun[]; readonly plan?: readonly LivePlanGroup[] };
   /** `/workflow:<nome> input=valore…` started in the tab like the terminal's panel, without a model turn. */
   runWorkflow?(tab: string, line: string): Promise<{ readonly run?: string; readonly workflow: string; readonly sent?: boolean }>;
+  side?(tab: string): LiveSide | undefined;
   memories(name?: string, query?: string): { readonly index: string; readonly memories: readonly LiveMemory[] };
   models(refresh: boolean): Promise<LiveModels>;
   vault(): readonly string[];
