@@ -54,6 +54,7 @@ import { maintainSessionStorage, protectSessionStorage } from "./storage-retenti
 import { applyStoredCredentials } from "./credentials.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { builtinTools, resolveShell } from "../tools/builtin.js";
+import { applyPatchTool } from "../tools/apply-patch.js";
 import { registerComputerUse } from "../tools/computer-use.js";
 import { resolveTool } from "../tools/resolve.js";
 import { executeTool } from "../tools/execute.js";
@@ -137,7 +138,7 @@ export function createToolRegistry(env: NodeJS.ProcessEnv): ToolRegistry {
   const directTools = new Set(CLI_DIRECT_TOOL_NAMES);
   if (excluded.includes("bash")) for (const name of FILE_DISCOVERY_TOOL_NAMES) directTools.add(name);
   const tools = new ToolRegistry(compact ? { compact: true } : deferTools ? { directTools } : undefined);
-  for (const tool of builtinTools) {
+  for (const tool of [...builtinTools, applyPatchTool]) {
     tools.register(tool);
   }
   tools.register(toolListTool, deferTools);

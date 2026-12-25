@@ -9,7 +9,8 @@ const MAX_TIMEOUT_SECONDS = 3600;
 const FILE_ALIASES: Readonly<Record<string, string>> = { file_path: "path" };
 const ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   bash: { cmd: "command", timeout: "timeout_seconds" },
-  read_file: FILE_ALIASES, write_file: FILE_ALIASES, edit_file: FILE_ALIASES,
+  read_file: FILE_ALIASES, write_file: FILE_ALIASES, edit_file: { ...FILE_ALIASES, replaceAll: "replace_all" },
+  apply_patch: { patch: "input", patchText: "input" },
 };
 
 export function canonicalToolCall(call: ToolCallPart, schemaOf: (name: string) => Schema | undefined): ToolCallPart {

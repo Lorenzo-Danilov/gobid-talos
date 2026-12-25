@@ -18,7 +18,7 @@ function verb(name: string): string | undefined {
     case "bash": return tr("Esegue", "Running");
     case "read_file": return tr("Legge", "Reading");
     case "list_dir": return tr("Guarda la cartella", "Looking in folder");
-    case "edit_file": return tr("Modifica il file", "Editing file");
+    case "edit_file": case "apply_patch": return tr("Modifica il file", "Editing file");
     case "write_file": return tr("Scrive il file", "Writing file");
     case "grep": case "glob": case "recall": return tr("Cerca", "Searching");
     case "web_search": return tr("Cerca sul web", "Searching the web");

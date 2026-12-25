@@ -18,6 +18,7 @@ import { sessionScratchpad, withSessionTempRoot } from "./session-temp.js";
 import { ProgressiveTools } from "./progressive-tools.js";
 import { resolveFsPath } from "./fs-path.js";
 import { fileMutationInput } from "../tools/file-mutation-input.js";
+import { withPatchTool } from "../tools/apply-patch.js";
 import { WorkspaceWriteConsent, blockReadsOutsideWorkspace, blockWritesOutsideWorkspace } from "./workspace-write-consent.js";
 import { TeamMailbox } from "./team-mailbox.js";
 import { nextStepEventSink } from "./next-step.js";
@@ -1037,8 +1038,8 @@ async function runAgentLoop(
     const historyMessages = messages;
     const scopeGuidance = config.planStoreId ? "" : smallChangeGuidance(fabric?.rawUserText ?? latestUserText);
 
-    const describedTools = await describeModelTools(tools, signal, deps.createExtensionToolContext?.(signal),
-      { sessionId: session.id, cwd: config.cwd, env, fsRoots: deps.fsRoots, filePolicy: deps.filePolicy });
+    const describedTools = withPatchTool(await describeModelTools(tools, signal, deps.createExtensionToolContext?.(signal),
+      { sessionId: session.id, cwd: config.cwd, env, fsRoots: deps.fsRoots, filePolicy: deps.filePolicy }), tools.get("apply_patch"), config.model, env);
     const requestTools = await offerTools(tools.middleware, describedTools, name => {
       const owner = describedTools.find(tool => tool.name === name)?._meta?.["talos.modOwner"];
       return typeof owner === "string" ? owner : undefined;

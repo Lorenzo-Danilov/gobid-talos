@@ -99,6 +99,7 @@ function ownSummary(call: Call, out: string): string | null {
     case "write_file": {
       const names = / · Vault: (.+?) \(valori nascosti\)/.exec(out)?.[1];
       if (names) return tr("Salvato con i segreti {names}, valori nascosti", "Saved with the secrets {names}, values hidden", { names });
+      if (/^eliminato: /m.test(out)) return tr("Eliminato", "Deleted");
       return /^(?:scritto|accodato): /m.test(out) ? tr("Salvato", "Saved") : null;
     }
     case "grep": case "glob": return foundSummary(out);

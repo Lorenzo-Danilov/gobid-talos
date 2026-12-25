@@ -22,6 +22,7 @@ export const PLAIN_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["· {p2}/{p3} completed · groups: {p0}", "· {p2}/{p3} completadas · grupos: {p0}", "· {p2}/{p3} erledigt · Gruppen: {p0}"],
   ["→ in progress:", "→ en curso:", "→ läuft:"],
   ["✓ All tasks completed", "✓ Todas las tareas completadas", "✓ Alle Aufgaben erledigt"],
+  ["file deleted", "archivo eliminado", "Datei gelöscht"],
   ["No commands in background.", "Ningún comando en segundo plano.", "Keine Befehle im Hintergrund."],
   ["Background commands · {p0}", "Comandos en segundo plano · {p0}", "Hintergrundbefehle · {p0}"],
   ["Background commands", "Comandos en segundo plano", "Hintergrundbefehle"],

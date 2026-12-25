@@ -32,8 +32,8 @@ const ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r", '
 
 const isBlank = (char: string | undefined): boolean => char === " " || char === "\t";
 const isBreak = (char: string | undefined): boolean => char === "\n" || char === "\r";
-const plain = (text: string): string => text.replace(/[\u00a0\u2002\u2003\u2009\u2010-\u2015\u2018-\u201f\u202f\u2212\u3000]/g, char => PLAIN[char] ?? char);
-const lineKey = (line: string): string => plain(line).trim().replace(/[ \t]+/g, " ");
+export const plain = (text: string): string => text.replace(/[\u00a0\u2002\u2003\u2009\u2010-\u2015\u2018-\u201f\u202f\u2212\u3000]/g, char => PLAIN[char] ?? char);
+export const lineKey = (line: string): string => plain(line).trim().replace(/[ \t]+/g, " ");
 
 export function toLF(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");

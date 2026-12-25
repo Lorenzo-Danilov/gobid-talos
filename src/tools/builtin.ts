@@ -30,7 +30,7 @@ import { processMonitorTool } from "./process-monitor.js";
 import { findPromptMemories, readPromptMemories } from "../core/prompt-memories.js";
 import { outputArtifact } from "./output-artifact.js";
 import { spawn } from "node:child_process";
-import { open, readFile, writeFile, readdir, stat, mkdir, realpath, lstat, readlink, chmod } from "node:fs/promises";
+import { open, readFile, writeFile, readdir, stat, mkdir, realpath, lstat, readlink, chmod, unlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import {normalizeFsPath, expandHomePath, resolveFsPath} from "../core/fs-path.js";
 import { basename, join, dirname, resolve, isAbsolute, extname } from "node:path";
@@ -184,14 +184,14 @@ export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" |
 
 type SecretView = Pick<ToolContext, "filePolicy" | "env"> | undefined;
 
-function secretKindFor(ctx: SecretView, abs: string): SecretFileKind | null {
+export function secretKindFor(ctx: SecretView, abs: string): SecretFileKind | null {
   if (isTalosSettings(abs, ctx?.env)) return "env";
   const host = ctx?.filePolicy?.secret;
   if (host) return host(abs) ? secretFileKind(abs) ?? "env" : null;
   return secretMaskEnabled(ctx?.env) ? secretFileKind(abs) : null;
 }
 
-function agentView(ctx: SecretView, abs: string, text: string): string {
+export function agentView(ctx: SecretView, abs: string, text: string): string {
   if (isTalosSettings(abs, ctx?.env)) return maskTalosSettings(text);
   const kind = secretKindFor(ctx, abs);
   if (kind) return maskSecretFile(kind, text);
@@ -826,9 +826,10 @@ export const writeTool: Tool = {
       content: { type: "string" },
       vault_env: VAULT_ENV_SCHEMA,
       append: { type: "boolean", description: "se true accoda invece di sovrascrivere (default false)" },
+      delete: { type: "boolean", description: "se true elimina il file, senza content (annullabile come le altre modifiche)" },
     },
     required: ["path"],
-    anyOf: [{required:["content"]},{required:["vault_env"]}],
+    anyOf: [{required:["content"]},{required:["vault_env"]},{required:["delete"]}],
   },
   handler: async (input, ctx) => {
     try {
@@ -841,7 +842,9 @@ export const writeTool: Tool = {
       }
       const fromVault = input["vault_env"] !== undefined;
       if (fromVault && (input["content"] !== undefined || input["append"] === true || secretFileKind(rel) !== "env")) return toolFailure("vault_env richiede un file .env, senza content e senza append.");
-      if (!fromVault && (input["content"] === undefined || input["content"] === null)) {
+      const removing = input["delete"] === true;
+      if (removing && (fromVault || input["append"] === true || input["content"])) return toolFailure("errore: delete elimina il file intero: va usato senza content, append e vault_env");
+      if (!removing && !fromVault && (input["content"] === undefined || input["content"] === null)) {
         return toolFailure("errore: campo 'content' mancante (passa il contenuto del file)");
       }
       const abs = await safeToolPath(ctx, rel, "write");
@@ -851,9 +854,11 @@ export const writeTool: Tool = {
       const append = input["append"] === true;
       try {
         const before = await fileVersion(abs);
-        const inEditor = fromVault || secretKindFor(ctx, abs) ? undefined : await editorFile(ctx, abs, append ? "edit" : "overwrite");
+        if (removing && !(await lstat(abs).catch(() => undefined))?.isFile()) return toolFailure("errore: niente da eliminare: il file non esiste o non e' un file normale");
+        const inEditor = fromVault || secretKindFor(ctx, abs) ? undefined : await editorFile(ctx, abs, append || removing ? "edit" : "overwrite");
+        if (removing && inEditor?.unsaved) return toolFailure("errore: il file ha modifiche non salvate nell'editor: salvale o annullale prima di eliminarlo");
         ctx.signal.throwIfAborted();
-        const ok = await ctx.confirm("write_file", `${append ? "append " : ""}${rel}`);
+        const ok = await ctx.confirm("write_file", `${append ? "append " : removing ? "elimina " : ""}${rel}`);
         ctx.signal.throwIfAborted();
         if (!ok) return toolFailure("scrittura rifiutata dall'utente");
         await safeToolPath(ctx, rel, "write");
@@ -863,6 +868,7 @@ export const writeTool: Tool = {
           return { output: diskConflict(ctx, abs), isError: true };
         }
         ctx.signal.throwIfAborted();
+        if (removing) { await unlink(abs); return `eliminato: ${rel}`; }
         await mkdir(dirname(abs), { recursive: true });
         ctx.signal.throwIfAborted();
         if (fromVault && before.exists) await safeToolPath(ctx,rel,"read");

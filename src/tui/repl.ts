@@ -2352,7 +2352,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ctl.setStatus(tr("Controllo comando", "Checking command"));
           break;
         }
-        if (event.call.name === "execute" || event.call.name === "tool_invoke" || event.call.name === "run_program") {
+        if (event.call.name === "execute" || event.call.name === "tool_invoke" || event.call.name === "run_program" || event.call.name === "apply_patch") {
           if (textBuffer.trim()) { flushText(); }
           wrappers.set(event.call.id, { child: false });
           ctl.setStatus(activities.start(event.call));
@@ -2869,7 +2869,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         group.pending.add(event.call.id);
         const label = code ? codeActivityLabel(event.call.name, event.call.input) : memory ? String(event.call.input["name"] ?? event.call.input["query"] ?? tr("indice", "index")) : event.call.name === "bash" ? String(event.call.input["command"] ?? "") : toolLabel(event.call.name);
         group.labels.push(label);
-      } else if (!["execute", "tool_invoke", "run_program"].includes(event.call.name)) finishActivityGroup();
+      } else if (!["execute", "tool_invoke", "run_program", "apply_patch"].includes(event.call.name)) finishActivityGroup();
     }
     if(event.type==='tool_result'&&group?.pending.has(event.result.callId))group.title=groupTitle;
     if (event.type === "tool_call") toolStarts.set(event.call.id, { start: ctl.logLength(), end: ctl.logLength() });
