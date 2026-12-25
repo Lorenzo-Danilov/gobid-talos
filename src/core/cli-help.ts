@@ -1,9 +1,9 @@
-type Language = "it" | "en" | "es" | "de";
+export type HelpLanguage = "it" | "en" | "es" | "de";
 type Words = readonly [it: string, en: string, es: string, de: string];
 type Row = readonly [left: string | Words, words: Words];
-interface Section { readonly title: Words; readonly rows: readonly Row[] }
+export interface HelpSection { readonly title: Words; readonly rows: readonly Row[] }
 
-const COLUMN: Readonly<Record<Language, 0 | 1 | 2 | 3>> = { it: 0, en: 1, es: 2, de: 3 };
+export const HELP_COLUMN: Readonly<Record<HelpLanguage, 0 | 1 | 2 | 3>> = { it: 0, en: 1, es: 2, de: 3 };
 const LEFT_WIDTH = 32;
 
 const INTRO: Words = [
@@ -20,7 +20,7 @@ const CLOSING: Words = [
   "Erweiterungen können weitere Optionen ergänzen: schreibe sie als --name=wert.",
 ];
 
-const SECTIONS: readonly Section[] = [
+export const HELP_SECTIONS: readonly HelpSection[] = [
   { title: ["USO", "USAGE", "USO", "VERWENDUNG"], rows: [
     ["talos", ["apre Talos nella cartella corrente", "opens Talos in the current folder", "abre Talos en la carpeta actual", "öffnet Talos im aktuellen Ordner"]],
     [["talos -p \"richiesta\"", "talos -p \"request\"", "talos -p \"petición\"", "talos -p \"Anfrage\""], ["risponde a una sola richiesta ed esce", "answers a single request and exits", "responde a una sola petición y termina", "beantwortet eine einzelne Anfrage und beendet sich"]],
@@ -31,6 +31,9 @@ const SECTIONS: readonly Section[] = [
     ["talos mcp", ["fa comandare i Talos aperti da Claude Desktop", "lets Claude Desktop control the open Talos windows", "permite controlar los Talos abiertos desde Claude Desktop", "lässt Claude Desktop die offenen Talos steuern"]],
     [["talos mcp add-json <nome>", "talos mcp add-json <name>", "talos mcp add-json <nombre>", "talos mcp add-json <Name>"], ["aggiunge un server MCP leggendo il JSON in ingresso", "adds an MCP server, reading its JSON from standard input", "añade un servidor MCP leyendo el JSON de la entrada", "fügt einen MCP-Server hinzu, JSON von der Standardeingabe"]],
     [["talos code-review eval <PR>", "talos code-review eval <PR>", "talos code-review eval <PR>", "talos code-review eval <PR>"], ["prova su vecchie pull request se REVIEW.md migliora le review", "tests on old pull requests whether REVIEW.md improves reviews", "prueba en PR antiguas si REVIEW.md mejora las revisiones", "testet an alten PRs, ob REVIEW.md die Reviews verbessert"]],
+    [["talos plugin validate|test|eval <cartella>", "talos plugin validate|test|eval <folder>", "talos plugin validate|test|eval <carpeta>", "talos plugin validate|test|eval <Ordner>"], ["controlla, prova o valuta un plugin che scrivi tu", "checks, tests or evaluates a plugin you are writing", "comprueba, prueba o evalúa un plugin que escribes", "prüft, testet oder bewertet dein eigenes Plugin"]],
+    [["talos plugin eval-report <file>", "talos plugin eval-report <file>", "talos plugin eval-report <archivo>", "talos plugin eval-report <Datei>"], ["mostra il risultato di una valutazione salvata", "shows the result of a saved evaluation", "muestra el resultado de una evaluación guardada", "zeigt das Ergebnis einer gespeicherten Bewertung"]],
+    ["talos completion bash|zsh|fish|powershell", ["completa i comandi con Tab nella tua shell", "completes commands with Tab in your shell", "completa los comandos con Tab en tu shell", "vervollständigt Befehle mit Tab in deiner Shell"]],
   ] },
   { title: ["MODALITÀ", "MODES", "MODOS", "MODI"], rows: [
     ["-p, --print", ["risponde a una sola richiesta ed esce", "answers a single request and exits", "responde a una sola petición y termina", "beantwortet eine einzelne Anfrage und beendet sich"]],
@@ -87,11 +90,11 @@ const SECTIONS: readonly Section[] = [
   ] },
 ];
 
-export function cliHelp(language: Language = "it"): string {
-  const column = COLUMN[language];
+export function cliHelp(language: HelpLanguage = "it"): string {
+  const column = HELP_COLUMN[language];
   const row = ([left, words]: Row): string => {
     const name = typeof left === "string" ? left : left[column];
     return `  ${name.padEnd(LEFT_WIDTH)} ${words[column]}`;
   };
-  return [INTRO[column], ...SECTIONS.map(section => [section.title[column], ...section.rows.map(row)].join("\n")), CLOSING[column]].join("\n\n");
+  return [INTRO[column], ...HELP_SECTIONS.map(section => [section.title[column], ...section.rows.map(row)].join("\n")), CLOSING[column]].join("\n\n");
 }

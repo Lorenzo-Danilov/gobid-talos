@@ -58,6 +58,36 @@ Le regole possono solo stringere quelle dell'utente, mai allargarle, tranne `all
 | `allowedPorts`, `allowPrivateNetwork` | Porte e rete interna. Contano solo insieme ad `allowedDomains`. |
 | `denyReadPaths` | Percorsi che i comandi non possono leggere, in aggiunta a quelli dell'utente. |
 
+## Registro di Windows
+
+Su Windows le stesse regole si possono distribuire con i criteri di gruppo. Talos legge la chiave `HKLM\SOFTWARE\Policies\GobidGroup\Talos` e, se manca, la stessa sotto `HKCU`.
+
+| Valore | Tipo | Contenuto |
+|---|---|---|
+| `Settings` | `REG_SZ` | Le regole in JSON, con i campi di questa pagina. |
+| `SettingsFile` | `REG_SZ` o `REG_EXPAND_SZ` | Percorso di un file con le regole. Conta solo se manca `Settings`. |
+
+Talos rilegge il registro al massimo una volta al minuto.
+
+### Se ci sono sia il registro sia il file
+
+Valgono entrambi, e dove dicono cose diverse vince la regola più severa.
+
+| Campo | Risultato |
+|---|---|
+| `permissionModes`, `allowedModels`, `allowedMcpServers` | Passa solo ciò che è permesso da tutti e due. |
+| `limits` | Il tetto più basso. |
+| `sandbox` | Accesa se la chiede uno dei due; siti e porte in comune; percorsi vietati sommati. |
+| `permissions` | I divieti si sommano e vincono sui permessi. |
+| `hooks` | Funzionano quelli di entrambi. |
+| `allowManagedPermissionRulesOnly`, `allowManagedHooksOnly` | Attivi se lo chiede uno dei due. |
+| `network` | `systemCa` e `clientCertHosts` si restringono. Per i certificati, che non hanno un valore più severo, vince il registro. |
+| `telemetryEndpoint` | Vince il registro. |
+
+Se il registro chiede solo regole o hook aziendali, i permessi e gli hook del file indicato da `TALOS_MANAGED_PERMISSIONS` non contano: quel file lo sceglie l'utente, quindi può solo aggiungere divieti.
+
+Se il contenuto del registro è illeggibile, Talos blocca modelli, server MCP e azioni. Se invece non riesce a controllare il registro, chiede conferma per ogni azione.
+
 ## Cosa contengono le tracce
 
 Tempi, modello, token, spesa e strumenti usati. Mai il testo delle richieste, delle risposte o dei file.

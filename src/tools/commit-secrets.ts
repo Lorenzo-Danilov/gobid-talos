@@ -1,8 +1,7 @@
 import { secretFileKind } from "../core/secrets.js";
 import { gitOutput } from "./git-output.js";
-
-
-const GIT_STAGING = /\bgit\s+(?:-[Cc]\s+\S+\s+|--(?:git-dir|work-tree|namespace)[=\s]\S+\s+|-[^\s]+\s+)*(add|commit)\b/i;
+import { gitCall } from "./isolated-git-guard.js";
+import { walkShell } from "./shell-walk.js";
 
 export function commitSecretCheckEnabled(env: NodeJS.ProcessEnv): boolean {
   return !/^(0|off|false|no)$/i.test((env["TALOS_COMMIT_SECRET_CHECK"] ?? "").trim());
@@ -10,10 +9,12 @@ export function commitSecretCheckEnabled(env: NodeJS.ProcessEnv): boolean {
 
 export function gitStagingCommand(command: string): "add" | "commit" | undefined {
   let found: "add" | "commit" | undefined;
-  for (const match of command.matchAll(new RegExp(GIT_STAGING, "gi"))) {
-    const verb = match[1]!.toLowerCase() as "add" | "commit";
-    if (verb === "commit" || !found) found = verb;
-  }
+  walkShell(command, undefined, call => {
+    if (!/^git(?:\.exe)?$/i.test(call.program)) return;
+    const { sub } = gitCall(call);
+    if (sub === "commit") found = "commit";
+    else if (sub === "add" || sub === "stage") found ??= "add";
+  });
   return found;
 }
 
@@ -23,8 +24,8 @@ export function secretPaths(paths: readonly string[]): string[] {
 
 export async function stagedSecretFiles(cwd: string, verb: "add" | "commit"): Promise<string[]> {
   const args = verb === "commit"
-    ? ["diff-tree", "--no-commit-id", "--name-only", "-r", "--diff-filter=AM", "-z", "HEAD"]
-    : ["diff", "--cached", "--name-only", "--diff-filter=AM", "-z"];
+    ? ["diff-tree", "--no-commit-id", "--no-renames", "--name-only", "-r", "--diff-filter=AM", "-z", "HEAD"]
+    : ["diff", "--cached", "--no-renames", "--name-only", "--diff-filter=AM", "-z"];
   const raw = await gitOutput(cwd, args);
   if (!raw) return [];
   return secretPaths(raw.split("\0").filter(Boolean));

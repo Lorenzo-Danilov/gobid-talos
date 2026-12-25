@@ -492,7 +492,7 @@ export function startRpc(
               emit(id, { type: "done" });
               return;
             }
-            const panel: RpcPanelHost = { ask, emit: (event) => emit(id, event as RpcEvent), signal, ...(opts.models ? { models: opts.models } : {}), ...(permModes ? { permModes } : {}) };
+            const panel: RpcPanelHost = { ask, emit: (event) => emit(id, event as RpcEvent), signal, ...(opts.models ? { models: opts.models } : {}), ...(permModes ? { permModes } : {}), ...(turnAgent.budget ? { budget: turnAgent.budget } : {}) };
             if (RPC_PANEL_COMMANDS.has(slash.command)) {
               try { await runSettingPanel(slash.command, slash.args, panel); }
               catch (err) { emit(id, { type: "error", message: (err as Error).message, code: "RPC_COMMAND" }); return; }

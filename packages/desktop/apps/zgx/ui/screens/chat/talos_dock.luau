@@ -112,6 +112,12 @@ function M.Dock(props: { roomy: () -> boolean }): Node
 				on_model = with_chat(function(id: string)
 					TalosPick.open("model", id)
 				end),
+				on_limit = function(kind: any, value: number?)
+					local id = TalosLive.current_id()
+					if id then
+						TalosLive.set_limit(id, kind, value)
+					end
+				end,
 			},
 		}),
 	})

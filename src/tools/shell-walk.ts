@@ -8,15 +8,19 @@ export interface ShellWord {
   readonly unquoted: string;
 }
 
+export interface ShellRedirect { readonly word: ShellWord; readonly writes: boolean }
+
 export interface ShellCall {
   readonly program: string;
+  readonly word: ShellWord | undefined;
+  readonly redirects: readonly ShellRedirect[];
   readonly args: readonly ShellWord[];
   readonly assignments: readonly ShellWord[];
   readonly cwd: string | undefined;
   readonly viaXargs: boolean;
 }
 
-type Piece = { readonly kind: "command"; readonly words: readonly ShellWord[] } | { readonly kind: "nested"; readonly source: string };
+type Piece = { readonly kind: "command"; readonly words: readonly ShellWord[]; readonly redirects: readonly ShellRedirect[] } | { readonly kind: "nested"; readonly source: string };
 
 const MAX_DEPTH = 6;
 const NAME = /^\$(?:\{[#!]?)?([A-Za-z_]\w*)/;
@@ -52,16 +56,17 @@ function skipHeredocs(source: string, from: number, marks: readonly string[]): n
 
 function pieces(source: string): readonly Piece[] {
   const out: Piece[] = [];
-  let words: ShellWord[] = [], text = "", unquoted = "", refs: string[] = [], dynamic = false, started = false, skipNext = false, heredocs: string[] = [], heredocNext = false;
+  let words: ShellWord[] = [], redirects: ShellRedirect[] = [], redirectWrites = false, text = "", unquoted = "", refs: string[] = [], dynamic = false, started = false, skipNext = false, heredocs: string[] = [], heredocNext = false;
   const endWord = (): void => {
     if (started) {
       if (heredocNext) heredocs = [...heredocs, text];
-      else if (!skipNext) words.push({ text, refs, dynamic, unquoted });
+      else if (skipNext) redirects = [...redirects, { word: { text, refs, dynamic, unquoted }, writes: redirectWrites }];
+      else words.push({ text, refs, dynamic, unquoted });
       heredocNext = false; skipNext = false;
     }
     text = ""; unquoted = ""; refs = []; dynamic = false; started = false;
   };
-  const endCommand = (): void => { endWord(); if (words.length) out.push({ kind: "command", words }); words = []; };
+  const endCommand = (): void => { endWord(); if (words.length || redirects.length) out.push({ kind: "command", words, redirects }); words = []; redirects = []; };
   const add = (value: string, quoted: boolean): void => { text += value; unquoted += quoted ? "x".repeat(value.length) : value; started = true; };
   const expansion = (at: number, quoted: boolean): number => {
     if (source[at] === "`") {
@@ -104,7 +109,7 @@ function pieces(source: string): readonly Piece[] {
       if (/^\d+$/.test(text)) { text = ""; unquoted = ""; started = false; } else endWord();
       const operator = /^(?:<<-?(?!<)|<<<|&?>{1,2}[&|]?|<[&>]?)/.exec(source.slice(at, at + 4))![0];
       if (source[at + operator.length] === "(") { at += operator.length - 1; continue; }
-      heredocNext = operator.startsWith("<<") && operator !== "<<<"; skipNext = !heredocNext;
+      heredocNext = operator.startsWith("<<") && operator !== "<<<"; skipNext = !heredocNext; redirectWrites = operator.includes(">");
       at += operator.length - 1;
     }
     else if (/[;&|)\r]/.test(char)) endCommand();
@@ -148,8 +153,9 @@ export function walkShell(source: string, cwd: string | undefined, visit: (call:
   for (const piece of pieces(source)) {
     if (piece.kind === "nested") { walkShell(piece.source, current, visit, env, depth + 1); continue; }
     const { start, assignments, viaXargs, chdir } = unwrap(piece.words), program = basename(piece.words[start]?.text ?? ""), args = piece.words.slice(start + 1);
+    const word = piece.words[start], redirects = piece.redirects;
     const here = chdir ? resolveWord(chdir, current, env) : current;
-    visit({ program, args, assignments, cwd: here, viaXargs });
+    visit({ program, word, redirects, args, assignments, cwd: here, viaXargs });
     if (SHELLS.has(program)) {
       const inline = args.findIndex(word => /^-[a-z]*c[a-z]*$/.test(word.text));
       if (inline >= 0 && args[inline + 1]) walkShell(args[inline + 1]!.text, here, visit, env, depth + 1);

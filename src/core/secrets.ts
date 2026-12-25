@@ -1,4 +1,4 @@
-import { ProjectVault, maskVault } from "./project-vault.js";
+import { ProjectVault, maskVault, vaultRedactions } from "./project-vault.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { ToolContext, ToolResultPart } from "./types.js";
@@ -93,7 +93,7 @@ export function looksSecretValue(value: string): boolean {
 
 export function envSecretValues(text: string): string[] {
   const values: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.split(/\r\n|\r|\n/)) {
     if (/^\s*#/.test(line)) continue;
     const value = (ENV_LINE.exec(line)?.[2] ?? "").trim().replace(/^(['"`])([\s\S]*)\1$/, "$2");
     if (looksSecretValue(value)) values.push(value);
@@ -155,12 +155,25 @@ export function projectSecretValues(roots: readonly string[]): readonly string[]
   return [...out];
 }
 
+interface CoveredForm { readonly form: string; readonly shape: string }
+const MAX_KNOWN_FORMS = 1000;
+const knownForms = new Map<string, readonly CoveredForm[]>();
+
+function coveredForms(values: readonly string[]): readonly CoveredForm[] {
+  return values.flatMap(value => {
+    const known = knownForms.get(value);
+    if (known) return known;
+    const shape = secretShape(value), forms = vaultRedactions([value]).map(form => ({ form, shape }));
+    if (knownForms.size >= MAX_KNOWN_FORMS) knownForms.delete(knownForms.keys().next().value!);
+    knownForms.set(value, forms);
+    return forms;
+  }).sort((first, second) => second.form.length - first.form.length);
+}
+
 export function redactText(text: string, values: readonly string[]): string {
-  let out = containsSecret(text) ? redactSecrets(text) : text;
-  for (const value of [...values].sort((a, b) => b.length - a.length)) {
-    if (out.includes(value)) out = out.split(value).join(secretShape(value));
-  }
-  return out;
+  let out = text;
+  for (const { form, shape } of coveredForms(values)) if (out.includes(form)) out = out.split(form).join(shape);
+  return containsSecret(out) ? redactSecrets(out) : out;
 }
 
 function redactDeep(value: unknown, cover: (text: string) => string): unknown {

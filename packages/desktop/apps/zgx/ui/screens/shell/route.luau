@@ -538,8 +538,13 @@ ui.effect(function()
 		return
 	end
 	followed:set(l.seq)
-	if l.chat then
-		M.open_session(l.chat)
+	local chat = l.chat
+	if chat and detached.waits_for_its_window(chat) then
+		ui.after(0, function()
+			M.open_session(chat)
+		end)
+	elseif chat then
+		M.open_session(chat)
 	elseif l.settings then
 		M.settings(l.settings)
 	end

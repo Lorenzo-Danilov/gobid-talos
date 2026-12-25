@@ -132,7 +132,14 @@ export function liveHost(w: LiveWiring): LiveHost {
         running: entry.running, activity: entry.activity, waiting: input?.waitingForUser ?? false, panel_open: input?.panelOpen ?? false,
         cost: described ? data.cost ?? 0 : 0, ...(described && data.context ? { context: data.context } : {}), mcp: data.mcp,
         groups: livePlan(described && tab === "main" ? data.groups : harness ? currentActivityGroups(storedPlan(harness)) : []),
+        limits: harness?.budget.status() ?? [],
       };
+    },
+    limit: async (tab, kind, value) => {
+      const budget = harnessOf(tab)?.budget;
+      if (!budget) throw new Error("limits not available in this tab");
+      await budget.change(kind, value);
+      return budget.status();
     },
     workflows: tab => {
       const harness = harnessOf(tab);

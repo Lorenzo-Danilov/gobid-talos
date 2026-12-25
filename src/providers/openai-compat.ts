@@ -40,7 +40,11 @@ export class OpenAICompatProvider implements Provider {
     private readonly apiKey: string | readonly string[],
     readonly models: readonly string[] = [],
     private readonly auth: GatewayAuth = {},
+    private readonly dialect: "compatible" | "openai" = "compatible",
   ) {}
+
+  private get openaiApi(): boolean { return this.dialect === "openai" || this.supportsFastMode; }
+  private get reasoningBase(): string { return this.dialect === "openai" ? "https://api.openai.com/v1" : this.baseUrl; }
 
   get tokenCountFormat(): Provider['tokenCountFormat'] { return this.countTokens ? 'responses' : undefined; }
   get countTokens(): Provider['countTokens'] {
@@ -55,7 +59,7 @@ export class OpenAICompatProvider implements Provider {
   }
 
   private async completeResponses(req: CompletionRequest, key: string): Promise<ModelTurn> {
-    const reasoning = compatReasoningField(this.baseUrl, req.effort, process.env, req.model);
+    const reasoning = compatReasoningField(this.reasoningBase, req.effort, process.env, req.model);
     const res = await fetch(`${this.baseUrl}/responses`, {
       method: "POST",
       signal: req.signal,
@@ -84,11 +88,11 @@ export class OpenAICompatProvider implements Provider {
 
   async complete(req: CompletionRequest): Promise<ModelTurn> {
     const responsesKey = (Array.isArray(this.apiKey) ? this.apiKey : [this.apiKey]).find((value) => value.trim())?.trim() ?? "";
-    if (this.supportsFastMode && RESPONSES_ONLY_MODELS.has(req.model)) return this.completeResponses(req, responsesKey);
+    if (this.openaiApi && RESPONSES_ONLY_MODELS.has(req.model)) return this.completeResponses(req, responsesKey);
     const body: Record<string, unknown> = {
       model: req.model,
       ...(this.supportsFastMode && req.serviceTier ? { service_tier: req.serviceTier } : {}),
-      [this.supportsFastMode ? "max_completion_tokens" : "max_tokens"]: resolveMaxTokens(req.maxTokens, `${this.id}/${req.model}`),
+      [this.openaiApi ? "max_completion_tokens" : "max_tokens"]: resolveMaxTokens(req.maxTokens, `${this.id}/${req.model}`),
       stream: true,
       stream_options: { include_usage: true },
       messages: this.messages(req,{gemini:this.id==='google'}),
@@ -112,7 +116,7 @@ export class OpenAICompatProvider implements Provider {
       const routing = String(process.env.TALOS_OPENROUTER_PROVIDER || "").trim();
       if (routing) body["provider"] = { order: [routing], allow_fallbacks: false };
     }
-    const reasoning = compatReasoningField(this.baseUrl, req.effort, process.env, req.model);
+    const reasoning = compatReasoningField(this.reasoningBase, req.effort, process.env, req.model);
     if (reasoning) body[reasoning.key] = reasoning.value;
 
     const keys = (Array.isArray(this.apiKey) ? this.apiKey : [this.apiKey])
@@ -159,7 +163,7 @@ export class OpenAICompatProvider implements Provider {
           return limits ? { ...turn, limits } : turn;
         }
         const detail = await res.text().catch(() => res.statusText);
-        if (this.supportsFastMode && res.status === 400 && detail.includes("/v1/responses")) {
+        if (this.openaiApi && res.status === 400 && detail.includes("/v1/responses")) {
           RESPONSES_ONLY_MODELS.add(req.model);
           return this.completeResponses(req, responsesKey);
         }

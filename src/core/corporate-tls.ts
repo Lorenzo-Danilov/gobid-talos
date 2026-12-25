@@ -27,12 +27,12 @@ export function corporateTls(env: NodeJS.ProcessEnv): CorporateTls | undefined {
   const managed = managedPolicy(env).network ?? {};
   const caFile = managed.caFile ?? env["TALOS_CA_FILE"], certFile = managed.clientCert ?? env["TALOS_CLIENT_CERT"], keyFile = managed.clientKey ?? env["TALOS_CLIENT_KEY"] ?? certFile;
   const systemCa = managed.systemCa ?? /^(1|true|yes|on)$/i.test(env["TALOS_SYSTEM_CA"] ?? "");
-  const hosts = managed.clientCertHosts ?? env["TALOS_CLIENT_CERT_HOSTS"]?.split(",").map(host => host.trim()).filter(Boolean);
+  const ownHosts = env["TALOS_CLIENT_CERT_HOSTS"]?.split(",").map(host => host.trim()).filter(Boolean), hosts = managed.clientCertHosts ?? (ownHosts?.length ? ownHosts : undefined);
   if (!caFile && !certFile && !systemCa) return undefined;
   const passphrase = env["TALOS_CLIENT_KEY_PASSPHRASE"];
   return { ca: caFile ? [readPem(caFile)] : [], systemCa,
     ...(certFile && keyFile ? { identity: { cert: readPem(certFile), key: readPem(keyFile), ...(passphrase ? { passphrase } : {}) } } : {}),
-    ...(hosts?.length ? { identityHosts: hosts } : {}) };
+    ...(hosts ? { identityHosts: hosts } : {}) };
 }
 
 export function presentsIdentity(settings: CorporateTls, host: string | undefined): boolean {

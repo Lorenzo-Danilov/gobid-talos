@@ -65,6 +65,7 @@ describe("listRpcCommands", () => {
       "builtin:model",
       "builtin:effort",
       "builtin:permissions",
+      "builtin:limits",
       "skill:review",
       "template:spiega",
       "plugin:deploy",
@@ -124,7 +125,7 @@ describe("modalita' workflow", () => {
 
   test("annuncia /goal, /workflow e un comando per ogni workflow", () => {
     const names = listRpcCommands(withWorkflows()).map((entry) => entry.name);
-    expect(names.slice(0, 9)).toEqual(["compact", "goal", "workflow", "model", "effort", "permissions", "workflow:deploy", "workflow:pulizia", "workflow:revisione"]);
+    expect(names.slice(0, 10)).toEqual(["compact", "goal", "workflow", "model", "effort", "permissions", "limits", "workflow:deploy", "workflow:pulizia", "workflow:revisione"]);
     expect(listRpcCommands(withWorkflows()).find((entry) => entry.name === "workflow:pulizia")?.hint).toBe("a=… [b=…]");
     expect(isRpcCommand(withWorkflows(), "workflow:deploy")).toBe(true);
   });

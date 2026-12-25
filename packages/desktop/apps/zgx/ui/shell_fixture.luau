@@ -1,3 +1,7 @@
+local launch_link = ui.persist("fixture_launch_link", "")
+if launch_link:peek() ~= "" then
+	ui.shared("app.link", { seq = 0 } :: any):set({ seq = 1, chat = launch_link:peek() })
+end
 ui.theme.strict("warn")
 local ds = require("@ds")
 ds.setup()
