@@ -1,0 +1,19 @@
+{
+  "client_id": "https://lorenzo-danilov.github.io/gobid-talos/mcp-client.json",
+  "client_name": "GobidGroup Talos",
+  "client_uri": "https://gobidgroup.com",
+  "redirect_uris": [
+    "http://localhost:41571/callback",
+    "http://localhost:41572/callback",
+    "http://localhost:41573/callback"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none",
+  "application_type": "native"
+}
