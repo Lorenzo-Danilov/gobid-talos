@@ -39,6 +39,7 @@ import { commandWorkflowJobs } from "../core/command-workflows.js";
 import { WorkflowLiveCard } from "./workflow-live.js";
 import { memoryCard, memoryCardRows, savedMemoryInput, writeMemoryCard } from "./memory-card.js";
 import { memoryDetailsOf, themedMemorySource } from "./memory-source.js";
+import { sleepNotice } from "./sleep-notice.js";
 import { currentActivityGroups } from "./activity-focus.js";
 import { McpOverviewScreen, mcpOverviewEntries } from "./mcp-overview.js";
 import { CompactionModalScreen } from "./compaction-modal.js";
@@ -2229,6 +2230,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "status":
         if(display!==undefined){if(display)ctl.write("\n"+display+"\n");break;}
         if (event.category === "context") break;
+        if (event.category === "sleep") { flushText(); ctl.write(sleepNotice(event.sleptMs ?? 0, terminalColumns(), theme.dim)); break; }
         ctl.setStatus(event.label);
         {
           const limit = event.label.match(/^Limite sessione di 5 ore raggiunto · reset alle (.+?) · riprendo automaticamente al reset · Esc per annullare$/);

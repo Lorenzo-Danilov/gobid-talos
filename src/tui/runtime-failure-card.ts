@@ -27,6 +27,9 @@ export function unavailableModel(text: string): string | undefined {
 export function runtimeFailure(message: string): RuntimeFailure {
   const text = plainText(message).replace(/^\s*(?:[×✗!]\s*)?(?:Error|Errore):\s*/i, "").trim();
   const hint = tr("Le operazioni già eseguite restano conservate.", "Operations already completed are preserved.");
+  if (/sospensione del computer|computer si e' sospeso/i.test(text)) return {
+    title: tr("Il PC si è sospeso più volte", "Your computer kept going to sleep"),
+    detail: tr("Ho già ripreso da solo più volte; mi sono fermato per non ripetere ancora la stessa richiesta.", "I already resumed several times; I stopped so the same request is not repeated again."), hint, resumable: true };
   if (/EOF prematuro|premature EOF|connection (?:closed|reset)|ECONNRESET|socket hang up/i.test(text))
     return { title: tr("Risposta interrotta", "Response interrupted"),
       detail: tr("La connessione al provider si è chiusa prima della fine della risposta.", "The provider connection closed before the response finished."), hint, resumable: true };

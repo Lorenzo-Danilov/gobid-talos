@@ -69,4 +69,7 @@ export const CHAT_TRANSLATIONS: readonly (readonly [string, string, string])[] =
   ["{count} more before", "{count} más antes", "{count} weitere davor"],
   ["Can I go ahead?", "¿Puedo continuar?", "Darf ich fortfahren?"],
   ["Can I leave the sandbox for this action?", "¿Puedo salir del sandbox para esta acción?", "Darf ich für diese Aktion die Sandbox verlassen?"],
+  ["Your computer kept going to sleep", "El equipo se ha suspendido varias veces", "Der Computer ist mehrmals in den Ruhezustand gegangen"],
+  ["I already resumed several times; I stopped so the same request is not repeated again.", "Ya he retomado varias veces; me he detenido para no repetir otra vez la misma solicitud.", "Ich habe bereits mehrmals weitergemacht und angehalten, um dieselbe Anfrage nicht noch einmal zu wiederholen."],
+  ["Your computer was asleep for {time} · picking up where I left off", "El equipo ha estado suspendido {time} · retomo donde lo dejé", "Der Computer war {time} im Ruhezustand · ich mache dort weiter, wo ich war"],
 ];

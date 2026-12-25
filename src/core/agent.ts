@@ -10,6 +10,8 @@ import { hookPromptAttachments } from "../hooks/prompt-attachments.js";
 import { interruptedToolResults } from "./interrupted-tools.js";
 import { callsAfterQuestion, skippedAfterQuestion } from "./question-batch.js";
 import { anchoredTurnContext, turnContextAnchorsFor } from "./turn-context-anchors.js";
+import { sleepsDuring } from "./sleep-watch.js";
+import { sleepContext, sleepContinuation, sleepLength } from "./sleep-context.js";
 import { sessionScratchpad, withSessionTempRoot } from "./session-temp.js";
 import { ProgressiveTools } from "./progressive-tools.js";
 import { resolveFsPath } from "./fs-path.js";
@@ -162,6 +164,8 @@ export interface AgentDeps {
   readonly currentSkills?: () => readonly import("../skills/skills.js").Skill[] | undefined;
   readonly inbox?: UserInbox;
 }
+
+const MAX_SLEEP_RESUMES = 3;
 
 function maxAutoContinue(env: NodeJS.ProcessEnv): number {
   const raw = env["TALOS_MAX_AUTOCONTINUE"];
@@ -600,6 +604,15 @@ async function runAgentLoop(
   let packStats: ContextPackStats | undefined;
   let turnContext = "";
   const contextAnchors = turnContextAnchorsFor(session);
+  let announcedSleeps = sleepsDuring(session).length;
+  let sleepResumes = 0;
+  const announceSleeps = (): void => {
+    const spans = sleepsDuring(session), fresh = spans.slice(announcedSleeps);
+    announcedSleeps = spans.length;
+    for (const { from, to } of fresh) sink({ type: "status", category: "sleep", sleptMs: to - from,
+      label: `Il PC è stato sospeso per ${sleepLength(to - from)}: riprendo da dove ero` });
+    if (fresh.length) contextDirty = true;
+  };
   let latestUserText = userText;
   let contextSignature = "";
   let steeringPending = false;
@@ -637,6 +650,7 @@ async function runAgentLoop(
       turnBlockRecords.push({ key: "host-live", label: "Stato corrente dell'host", text: liveSystem, cacheable: false });
     }
     for (const update of prefixUpdates) addTurnBlock(update.text, update);
+    addTurnBlock(sleepContext(sleepsDuring(session)), { key: "sleep", label: "Sospensioni del computer" });
     if (persistenceReminder) addTurnBlock(persistenceReminder, { key: "nudge", label: "Promemoria di persistenza" });
     const hostEphemeralContext = renderEphemeralContext(hostText(deps.ephemeralContext));
     if (hostEphemeralContext) {
@@ -887,6 +901,7 @@ async function runAgentLoop(
       return;
     }
     await consumeInbox();
+    announceSleeps();
     if (session.lastCompaction && session.lastCompaction.ts !== lastKnownCompactionTs) {
       lastKnownCompactionTs = session.lastCompaction.ts;
       contextDirty = true;
@@ -1205,6 +1220,7 @@ async function runAgentLoop(
       onToolDelta: (event) => sink({ type: "tool_delta", ...event }),
       onToolReady: call => progressive.ready(call),
       onActivity: (label) => sink({ type: "status", label }),
+      onSleep: announceSleeps,
       onReasoning: (delta) => sink({ type: "reasoning", delta }),
     }, effectiveLedgerInput);
     sessionContextFrames.set(session, { ...effectiveLedgerInput, messages: undefined, now: undefined });
@@ -1260,6 +1276,20 @@ async function runAgentLoop(
       restoreReminders();
       continue;
     }
+    if (result.suspended && !signal.aborted && sleepResumes < MAX_SLEEP_RESUMES) {
+      sleepResumes += 1;
+      announceSleeps();
+      await display?.finish();
+      if (!progressive.journal().calls.length && streamedText.trim()) {
+        await append({ role: "assistant", content: [{ type: "text", text: streamedText }] });
+        await append(sleepContinuation());
+      }
+      await host?.emit("turn_end", { stopReason: "interrupted" });
+      turn -= 1;
+      restoreReminders();
+      continue;
+    }
+    if (result.stopReason !== "error") sleepResumes = 0;
     requestBudget.observe(result.usage, requestPlan.ledger.tokens);
 
     let toolCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);

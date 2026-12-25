@@ -1,5 +1,6 @@
 import { ProjectVault, VAULT_ENV_SCHEMA, VaultOutputFilter, vaultDotenv, vaultProcessBindings } from "../core/project-vault.js";
 import { quoteForShell } from "../core/text.js";
+import { awakeTimeout, sleepWatch } from "../core/sleep-watch.js";
 import { vaultGenerateTool, vaultListTool, vaultRequestTool } from "./vault.js";
 import { vaultEnvImportTool } from "./vault-env-import.js";
 import {hookToolContext} from "../hooks/tool-context.js";
@@ -348,6 +349,7 @@ async function runBashSpawn(
     let yieldTimer: ReturnType<typeof setTimeout> | undefined;
     let steeringTimer: ReturnType<typeof setInterval> | undefined;
     let autoBackgroundTimer: ReturnType<typeof setTimeout> | undefined;
+    sleepWatch.start();
     const tree = newProcessTree(shell);
     let child: import("node:child_process").ChildProcessWithoutNullStreams;
     try {
@@ -367,7 +369,7 @@ async function runBashSpawn(
       mgr.kill(task.id, "aborted");
       finish("comando interrotto", true);
     };
-    const timer = setTimeout(() => {
+    const timer = awakeTimeout(() => {
       if (options.background) { detach(); return; }
       task.timeoutPhase = "foreground";
       mgr.kill(task.id, "timeout");
@@ -377,7 +379,7 @@ async function runBashSpawn(
     }, timeoutMs);
 
     const cleanup = (): void => {
-      clearTimeout(timer);
+      timer.clear();
       if (yieldTimer) clearTimeout(yieldTimer);
       if (autoBackgroundTimer) clearTimeout(autoBackgroundTimer);
       if (steeringTimer) clearInterval(steeringTimer);
@@ -465,7 +467,7 @@ async function runBashSpawn(
       const configured = Number((ctx.env ?? process.env)["TALOS_BASH_AUTO_BACKGROUND_MS"] ?? 10_000);
       const after = Number.isFinite(configured) && configured >= 0 ? configured : 10_000;
       if (after > 0 && after < timeoutMs) autoBackgroundTimer = setTimeout(() => {
-        const remaining = Math.max(1, timeoutMs - (Date.now() - task.startedAt));
+        const remaining = Math.max(1, timeoutMs - sleepWatch.awakeSince(task.startedAt));
         detach(Math.min(options.backgroundTimeoutMs || Infinity, remaining));
       }, after);
     }
