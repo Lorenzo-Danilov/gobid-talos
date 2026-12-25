@@ -9,6 +9,7 @@ import { redactToolResult } from "./secrets.js";
 import type { ToolCallPart, ToolContext, ToolResultPart } from "./types.js";
 import { normalizeMcpToolResult, textFromMcpToolResult } from "../mcp/protocol.js";
 import { normalizeToolInput } from "../tools/normalize-input.js";
+import { canonicalToolCall } from "../tools/input-aliases.js";
 import { runToolMiddleware } from "./tool-middleware.js";
 import { brokenToolArgsMessage } from "./tool-args-integrity.js";
 
@@ -27,6 +28,8 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
   const execute = async (call: ToolCallPart, parentId?: string, depth = 0, signal = ctx.signal,
     guards: readonly ((call: ToolCallPart) => void)[] = ctx.guardToolCall ? [ctx.guardToolCall] : [], middlewareCore = false,agentSpawnCore=false): Promise<ToolResultPart> => hookToolContext.run({ ...ctx, signal, currentToolCall: () => call,
       revalidatePermissionCall: () => { for (const guard of guards) guard(call); if (toolRuleDecision(ctx, call) === "deny") throw new Error("Permessi aggiornati: azione ora negata"); signal.throwIfAborted(); } }, async () => {
+    const canonical = (target: ToolCallPart): ToolCallPart => canonicalToolCall(target, name => ctx.tools?.get(name)?.inputSchema);
+    call = canonical(call);
     const pinned = (ctx.tools?.get(call.name)?.pinnedInputKeys ?? []).map(key => [key, structuredClone(call.input[key])] as const);
     if (!middlewareCore && ctx.tools?.middleware?.has("tool.call")) return runToolMiddleware(call, { ...ctx, signal }, hooks, guards, parentId,
       (updated, bound) => execute(updated, parentId, depth, AbortSignal.any([signal, bound]), guards, true,agentSpawnCore));
@@ -54,6 +57,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
       if (call.inputTruncatedChars) { argsRetry = true; throw new Error(brokenToolArgsMessage(call)); }
       const tool = ctx.tools?.get(call.name);
       if (!tool) throw new Error("strumento sconosciuto: " + call.name);
+      call = canonical(call);
       call = { ...call, input: normalizeToolInput(call.input, tool.inputSchema) };
       for (const [key, value] of pinned) if (!isDeepStrictEqual(value, call.input[key])) throw new Error("Identità del tool immutabile: " + key);
       for (const guard of guards) guard(call);

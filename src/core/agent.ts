@@ -6,6 +6,7 @@ import { GoalStore } from "./goals.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
 import { ADVISOR_PROVIDERS, advisorDisabled, advisorFor, type AdvisorEvent } from "../providers/advisor.js";
 import { classifyBrokenToolArgs } from "./tool-args-integrity.js";
+import { canonicalToolCall } from "../tools/input-aliases.js";
 import { estimateTokens } from "./token-estimate.js";
 import { hookPromptAttachments } from "../hooks/prompt-attachments.js";
 import { interruptedToolResults } from "./interrupted-tools.js";
@@ -510,6 +511,7 @@ async function runAgentLoop(
     permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), call, config.cwd, env) });
 
 
+  const canonicalCall = (call: ToolCallPart): ToolCallPart => canonicalToolCall(call, name => tools.get(name)?.inputSchema);
   const append = (message:Message,id?:string)=>appendSessionObserved(session,message,
     deps.createExtensionToolContext?.(signal)??{cwd:config.cwd,tools,signal,sessionId:session.id,confirm:deps.confirm},
     {id,model:config.model,agentId:deps.kingdom?.self});
@@ -1254,7 +1256,7 @@ async function runAgentLoop(
         if (display) display.push(delta); else sink({ type: "text", delta });
       },
       onToolDelta: (event) => sink({ type: "tool_delta", ...event }),
-      onToolReady: call => progressive.ready(call),
+      onToolReady: call => progressive.ready(canonicalCall(call)),
       onActivity: (label) => sink({ type: "status", label }),
       onLimitWait: () => watchFilesDuringWait(config.cwd),
       onSleep: announceSleeps,
@@ -1302,7 +1304,7 @@ async function runAgentLoop(
         await persistProgressive();
         throw new Error("Stream incompleto dopo scritture progressive: risultati salvati, nessuna scrittura ripetuta.");
       }
-      try { for (const call of result.toolCalls) progressive.result(call); }
+      try { for (const call of result.toolCalls) progressive.result(canonicalCall(call)); }
       catch (error) { await persistProgressive(); throw error; }
     }
     if (result === null) {
@@ -1330,12 +1332,13 @@ async function runAgentLoop(
     if (result.stopReason !== "error") sleepResumes = 0;
     requestBudget.observe(result.usage, requestPlan.ledger.tokens);
 
-    let toolCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
+    const receivedCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
+    let toolCalls = receivedCalls.map(canonicalCall);
     let text = result.text || (result.refusal ? "Il provider ha rifiutato la richiesta." : "");
     if (!result.refusal && toolCalls.length === 0 && text && result.stopReason !== "error") {
       const recovered = parseTextToolCalls(text, turn, name => requestTools.some(tool => tool.name === name) || Boolean(tools.get(name)));
       if (recovered.calls.length) {
-        toolCalls = recovered.calls;
+        toolCalls = recovered.calls.map(canonicalCall);
         text = recovered.cleaned;
       }
     }
@@ -1441,7 +1444,8 @@ async function runAgentLoop(
 
     const assistantParts: ContentPart[] = [];
     if (text) assistantParts.push({ type: "text", text });
-    for (const call of toolCalls) assistantParts.push(call);
+    const signedCalls = result.nativeContent && result.nativeContent.format !== "compat" && receivedCalls.length;
+    for (const call of signedCalls ? receivedCalls : toolCalls) assistantParts.push(call);
     await append({ role: "assistant", content: assistantParts, ...(result.nativeContent?{nativeContent:result.nativeContent}:{}) });
 
     if (toolCalls.length === 0) {

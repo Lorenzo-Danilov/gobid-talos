@@ -1,7 +1,7 @@
 import {AnthropicOAuthProvider} from '../src/providers/anthropic-oauth.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseAnthropicStream,toAnthropicMessages,applyMessageCache,AnthropicProvider} from '../src/providers/anthropic.js';
@@ -72,4 +72,20 @@ test('API-key and OAuth providers both collect and replay complete known native 
   assert.deepEqual((toAnthropicMessages(req([{role:'assistant',content,nativeContent:turn.nativeContent}]))[0] as any).content,turn.nativeContent.blocks);
  }
  assert.equal(calls,2);
+});
+
+test('a call with an alternative field name runs and keeps its signed thinking for the next request',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'native-alias-')),life=new AbortController();writeFileSync(join(root,'a.txt'),'contenuto letto');
+ const h=await bootstrap({cwd:root,env:{...process.env,HOME:root,TALOS_CONFIG_DIR:join(root,'config'),TALOS_NO_GLOBAL_CONFIG:'1',TALOS_MODELS_DEV:'0',TALOS_WORKSPACE_SESSIONS:'0',TALOS_COMPUTER_USE:'0',TALOS_CTX_LEARN:'0',TALOS_AUTO_TITLE:'0'}});
+ t.after(()=>{life.abort();h.dispose();rmSync(root,{recursive:true,force:true});});
+ const requests:CompletionRequest[]=[];
+ const reading=[start(0,{type:'thinking',thinking:'',signature:''}),delta(0,'thinking_delta',{thinking:'leggo'}),delta(0,'signature_delta',{signature:'firma'}),stop(0),
+  start(1,{type:'tool_use',id:'call',name:'read_file',input:{}}),delta(1,'input_json_delta',{partial_json:'{"file_path":"a.txt"}'}),stop(1),{type:'message_delta',delta:{stop_reason:'tool_use'}},{type:'message_stop'}];
+ h.providers.register({id:'fixture',models:['claude-fixture'],complete:async request=>{requests.push(request);return parse(requests.length===1?reading:knownEvents());}});h.setModel('fixture/claude-fixture');
+ await runTurn(h.deps(async()=>true),'Read a.txt',()=>{},life.signal);
+ assert.ok(requests.length>=2);
+ const wire=toAnthropicMessages({...requests[1]!,model:'claude-fixture'}) as {role:string;content:Record<string,unknown>[]}[];
+ const assistant=wire.find(message=>message.role==='assistant')!;
+ assert.deepEqual(assistant.content[0],{type:'thinking',thinking:'leggo',signature:'firma'});
+ assert.match(JSON.stringify(wire),/contenuto letto/);
 });

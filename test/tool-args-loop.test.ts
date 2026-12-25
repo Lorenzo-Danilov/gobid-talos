@@ -75,13 +75,13 @@ test("loop: read_file con argomenti piatti dentro un wrapper legge il file", asy
 
 test("loop: argomento davvero mancante produce un errore diagnostico", async () => {
   const { provider, lastOutput } = retryingProvider(
-    { type: "tool_call", id: "c0", name: "bash", input: { cmd: "echo x" } },
+    { type: "tool_call", id: "c0", name: "bash", input: { comando: "echo x" } },
     1,
   );
   const { deps } = setup(provider);
   await runTurn(deps, "esegui", () => {}, new AbortController().signal);
   assert.match(lastOutput(), /command/);
-  assert.match(lastOutput(), /cmd/);
+  assert.match(lastOutput(), /Chiavi ricevute: comando/);
 });
 
 test("argomenti troncati: il tool non viene eseguito e il modello sa perche'", async () => {

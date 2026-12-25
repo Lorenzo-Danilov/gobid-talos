@@ -1,6 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { backgroundCompletionContext } from "./background-events.js";
+import { stopForegroundProcesses, type SurvivingProcess } from "./foreground-processes.js";
 import { omittedMiddle } from "../tools/head-tail.js";
 import { awakeTimeout, sleepWatch, type AwakeTimer } from "./sleep-watch.js";
 
@@ -89,6 +90,7 @@ export interface BgTask {
   exitCode?: number;
   output: string;
   detached?: boolean;
+  survivors?: readonly SurvivingProcess[];
 }
 export type CompletionDelivery = (text: string) => boolean | (() => void);
 export interface BackgroundCompletion {
@@ -154,6 +156,7 @@ export class BackgroundManager {
   private readonly tasks = new Map<string, BgTask>();
   private readonly children = new Map<string, ChildProcess>();
   private readonly processGroups = new Set<string>();
+  private readonly sparing = new Set<string>();
   private readonly trees = new Map<string, ProcessTree>();
   private readonly deadlines = new Map<string, AwakeTimer>();
   private readonly completions = new Map<string, readonly BackgroundCompletion[]>();
@@ -194,6 +197,8 @@ export class BackgroundManager {
     this.emitChange();
   }
 
+  spareBackgroundOnTimeout(id: string): void { this.sparing.add(id); }
+
   appendOutput(id: string, chunk: string): void {
     const t = this.tasks.get(id);
     if (!t) return;
@@ -203,8 +208,8 @@ export class BackgroundManager {
     this.emitChange("output");
   }
 
-  outputEnds(id: string): string {
-    const task = this.get(id);
+  outputEnds(target: string | BgTask): string {
+    const task = typeof target === "string" ? this.get(target) : target;
     return task ? this.buffers.get(task)?.ends() ?? task.output : "";
   }
 
@@ -219,6 +224,7 @@ export class BackgroundManager {
     this.children.delete(id);
     this.processGroups.delete(id);
     this.trees.delete(id);
+    this.sparing.delete(id);
     this.deadlines.get(id)?.clear(); this.deadlines.delete(id);
     if (t.detached && t.sessionId && !this.waiters.get(id)) {
       const item: BackgroundCompletion = { id, command: t.command.slice(0, 2000), description: t.description, status, exitCode,
@@ -314,7 +320,10 @@ export class BackgroundManager {
     id = this.get(id)?.id ?? id;
     const child = this.children.get(id);
     if (!child) return false;
-    terminateChildProcess(child, this.processGroups.has(id), this.trees.get(id));
+    const survivors = reason === "timeout" && this.sparing.has(id) && child.pid ? stopForegroundProcesses(child.pid) : undefined;
+    const task = this.tasks.get(id);
+    if (survivors && task) task.survivors = survivors;
+    else terminateChildProcess(child, this.processGroups.has(id), this.trees.get(id));
     this.finishTask(id, "killed", undefined, reason);
     return true;
   }

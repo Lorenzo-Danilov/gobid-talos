@@ -55,9 +55,9 @@ export interface ImagePart {
 export type ContentPart = TextPart | ToolCallPart | ToolResultPart | ImagePart | AttachmentPart;
 
 export interface NativeModelContent {
-  readonly format: 'anthropic' | 'gemini' | 'responses'; readonly model: string; readonly contentDigest: string;
+  readonly format: 'anthropic' | 'gemini' | 'responses' | 'compat'; readonly model: string; readonly contentDigest: string;
   readonly requestDigest?: string;
-  readonly scope?: "chatgpt";
+  readonly scope?: string;
   readonly account?: string;
   readonly blocks: readonly Readonly<Record<string,unknown>>[];
 }

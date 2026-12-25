@@ -45,11 +45,13 @@ import { DecisionStore, decisionToRoomRecord } from "../gobidgroup/decision-prom
 import { ContractStore, contractToRoomRecord } from "../gobidgroup/contract-memory.js";
 import { GobidGroupPlanStore, type PlanTaskStatus } from "../gobidgroup/plan-store.js";
 import { discoverSkills, findSkill } from "../skills/skills.js";
-import { backgroundManager, DEFAULT_BACKGROUND_TIMEOUT_MS, MAX_BACKGROUND_TIMEOUT_MS, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
+import { backgroundManager, type BgTask, DEFAULT_BACKGROUND_TIMEOUT_MS, MAX_BACKGROUND_TIMEOUT_MS, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
 import { discardCwdFile, settleAuthorizedCwd, SHELL_CWD_ENV, shellCwd, shellKindOf, startIn, trackCwd } from "./shell-cwd.js";
 import { pageOf, paginate, paginateEnds, pageStore } from "./pagination.js";
 import { fitLines, readCharBudget, readRangeNote } from "./read-budget.js";
-import { missingParamError, normalizeToolInput } from "./normalize-input.js";
+import { expectedFields, missingFieldError, missingParamError, normalizeToolInput } from "./normalize-input.js";
+import { collapseProgress } from "./progress-lines.js";
+import { editDiff, type EditStep } from "./edit-diff.js";
 import { teamTools } from "./team-tools.js";
 import { ramificationTools } from "./ramification-tools.js";
 import { kingdomBus } from "../gobidgroup/kingdom-bus.js";
@@ -291,6 +293,14 @@ export const bashTool: Tool = {
   },
 };
 
+const TIMEOUT_FLUSH_MS = 400;
+
+function survivorsNote(task: BgTask): string {
+  return task.survivors?.length
+    ? `\nRestano attivi i processi avviati in background dal comando: ${task.survivors.map(({ pid, name }) => `${name} (PID ${pid})`).join(", ")}. Per fermarli usa kill.`
+    : "";
+}
+
 async function runBashSpawn(
   command: string,
   ctx: ToolContext,
@@ -325,7 +335,8 @@ async function runBashSpawn(
   const timeoutMs = options.timeoutMs;
 
   return new Promise<string | ToolHandlerOutput>((resolvePromise) => {
-    let settled = false;
+    let settled = false, released = false;
+    let expiry: ReturnType<typeof setTimeout> | undefined;
     const captured = { stdout: new EndsBuffer(MAX_OUTPUT), stderr: new EndsBuffer(MAX_OUTPUT) };
     let completedCode: number | null = null, completedSignal: string | null = null;
     let yieldTimer: ReturnType<typeof setTimeout> | undefined;
@@ -344,6 +355,7 @@ async function runBashSpawn(
       return;
     }
     mgr.setChild(task.id, child, process.platform !== "win32", tree);
+    if (!options.background && !hosted && posix && sandbox.command === shell) mgr.spareBackgroundOnTimeout(task.id);
 
     const onAbort = (): void => {
       if (task.detached) return;
@@ -355,10 +367,22 @@ async function runBashSpawn(
       if (options.background) { detach(); return; }
       task.timeoutPhase = "foreground";
       mgr.kill(task.id, "timeout");
-      finish(
-        `errore: comando interrotto dopo ${Math.round(timeoutMs / 1000)}s (timeout).`, true,
-      );
+      expiry = setTimeout(finishExpired, TIMEOUT_FLUSH_MS);
     }, timeoutMs);
+    const finishExpired = (): void => {
+      if (settled) return;
+      if (expiry) clearTimeout(expiry);
+      outputChunk("stdout","",true); outputChunk("stderr","",true);
+      const partial = paginateEnds(collapseProgress(mgr.outputEnds(task)), "output bash", ctx).trimEnd();
+      finish(`errore: comando interrotto dopo ${Math.round(timeoutMs / 1000)}s (timeout).`
+        + (partial ? `\nOutput fino all'interruzione:\n${partial}` : "") + survivorsNote(task), true);
+      releaseSurvivors();
+    };
+    const releaseSurvivors = (): void => {
+      if (!task.survivors?.length) return;
+      released = true;
+      for (const stream of [child.stdout, child.stderr]) (stream as unknown as { unref?(): void } | null)?.unref?.();
+    };
 
     const cleanup = (): void => {
       timer.clear();
@@ -381,6 +405,7 @@ async function runBashSpawn(
     const shapes = {stdout:new VaultOutputFilter(options.secretValues ?? [],secretShape),stderr:new VaultOutputFilter(options.secretValues ?? [],secretShape)};
     let stderrSeen = false;
     const outputChunk = (stream:"stdout"|"stderr", raw:string, final=false):void => {
+      if (released) return;
       const text = shapes[stream].push(filters[stream].push(raw,final),final);
       if (!text) return;
       if (stream === "stderr" && text.trim()) stderrSeen = true;
@@ -396,7 +421,13 @@ async function runBashSpawn(
       mgr.finishTask(task.id, "failed");
       finish(spawnFailure(err, shell), true);
     });
+    child.on("exit", () => {
+      if (task.status !== "killed") return;
+      discardCwdFile(tracked.file);
+      if (task.detached) setTimeout(releaseSurvivors, TIMEOUT_FLUSH_MS).unref();
+    });
     child.on("close", async (code, sig) => {
+      if (expiry && !settled) finishExpired();
       outputChunk("stdout","",true); outputChunk("stderr","",true);
       completedCode = code; completedSignal = sig;
       const noMatch = !sig && isNoMatchExit(command, code, stderrSeen);
@@ -406,7 +437,7 @@ async function runBashSpawn(
       mgr.finishTask(task.id, status, code ?? undefined, sig ? "signal" : undefined);
       const t = mgr.get(task.id);
       const resetNote = cwdChange.reset ? `\n[la cartella ${cwdChange.reset} e' fuori dalle cartelle autorizzate: la shell riparte da ${ctx.cwd}]` : "";
-      const body = paginateEnds(mgr.outputEnds(task.id), "output bash", ctx);
+      const body = paginateEnds(collapseProgress(mgr.outputEnds(task)), "output bash", ctx);
       const stopped = t?.status === "killed";
       const exit = noMatch ? "(nessun risultato: uscita 1)" : status === "done" ? "" : `(uscita ${code ?? sig})`;
       if (cwdChange.changed && !ctx.signal.aborted) {
@@ -517,10 +548,10 @@ export const bashOutputTool: Tool = {
     const still = capped
       ? `\n[ancora in esecuzione dopo ${Math.round(capped / 1000)}s di attesa: richiama bash_output per attendere ancora, wait=false per leggere subito, kill=true per fermarlo]`
       : "";
-    const reason = t.terminationReason === "timeout" ? `\nInterrotto per limite di tempo ${t.timeoutPhase === "background" ? `in background (${(t.backgroundTimeoutMs ?? 0) / 1000}s)` : "in primo piano"}.` : t.terminationReason === "user" ? "\nInterrotto su richiesta dell'utente." : "";
+    const reason = t.terminationReason === "timeout" ? `\nInterrotto per limite di tempo ${t.timeoutPhase === "background" ? `in background (${(t.backgroundTimeoutMs ?? 0) / 1000}s)` : "in primo piano"}.${survivorsNote(t)}` : t.terminationReason === "user" ? "\nInterrotto su richiesta dell'utente." : "";
     const limit = t.detached ? `\nLimite background: ${t.backgroundTimeoutMs ? `${t.backgroundTimeoutMs / 1000}s` : "nessuno"}${t.deadlineAt && t.status === "running" ? ` · scade ${new Date(t.deadlineAt).toISOString()}` : ""}` : "";
     const head = `${t.id} [${t.status}${t.exitCode != null ? ` · uscita ${t.exitCode}` : ""}] ${t.command}${reason}${limit}`;
-    const output = `${head}\n${keepEnds(t.status === "running" ? t.output : mgr.outputEnds(t.id), MAX_OUTPUT) || "(nessun output)"}${still}`;
+    const output = `${head}\n${keepEnds(collapseProgress(t.status === "running" ? t.output : mgr.outputEnds(t.id)), MAX_OUTPUT) || "(nessun output)"}${still}`;
     if (t.status !== "running") mgr.acknowledgeCompletion(t.id);
     return t.status === "failed" || t.status === "killed" ? toolFailure(output) : output;
   },
@@ -626,7 +657,7 @@ export const readTool: Tool = {
   handler: async (input, ctx) => {
     try {
       const rel = String(input["path"] ?? "").trim();
-      if (!rel) return toolFailure("errore: campo 'path' mancante o vuoto");
+      if (!rel) return toolFailure(missingFieldError("path", input, readTool.schema));
       const abs = await safeToolPath(ctx, rel, "read", true);
       const conflicts = ctx.fileCoordination?.hub.observe(abs, ctx.fileCoordination.actor) ?? [];
       if (conflicts.length) {
@@ -976,12 +1007,12 @@ export const editTool: Tool = {
     try {
       const rel = String(input["path"] ?? "").trim();
       ctx.signal.throwIfAborted();
-      if (!rel) return toolFailure("errore: campo 'path' mancante o vuoto");
+      if (!rel) return toolFailure(missingFieldError("path", input, editTool.schema));
       const edits = Array.isArray(input["edits"]) && input["edits"].length
         ? (input["edits"] as readonly unknown[]).map((item) => (item && typeof item === "object" ? item : {}) as Record<string, unknown>)
         : [{ old_string: input["old_string"], new_string: input["new_string"] }];
       if (edits.some((item) => item["old_string"] == null || item["new_string"] == null)) {
-        return toolFailure("errore: old_string e new_string sono obbligatorie (anche in ogni elemento di edits)");
+        return toolFailure("errore: old_string e new_string sono obbligatorie (anche in ogni elemento di edits). " + expectedFields(input, editTool.schema));
       }
       const abs = await safeToolPath(ctx, rel, "write");
       ctx.signal.throwIfAborted();
@@ -999,13 +1030,14 @@ export const editTool: Tool = {
           + "Risana il file rimuovendo i NUL (o riscrivilo con write_file).");
       }
       let result = cur;
-      const vie: EditMatch["via"][] = [];
+      const vie: EditMatch["via"][] = [], steps: EditStep[] = [];
       for (const [index, { old, next }] of pulite.entries()) {
         const match = findEditMatch(result, old.testo, next.testo);
         if (typeof match === "string") {
           const reason = segreto ? "errore: old_string non applicabile a questo file di segreti (i valori non sono leggibili: per cambiare un valore che non conosci chiedi all'utente)" : match;
           return toolFailure(pulite.length > 1 ? `edits[${index}]: ${reason}` : reason);
         }
+        steps.push({ before: result, after: match.result });
         result = match.result;
         vie.push(match.via);
       }
@@ -1024,10 +1056,11 @@ export const editTool: Tool = {
       if (inEditor) notaEditor = await inEditor.write(result);
       else await writeFile(abs, result, "utf8");
       const hint = vie.includes("eol") ? " (match tollerante CRLF/LF)" : vie.includes("whitespace") ? " (match ignorando spazi a fine riga)" : "";
+      const diff = segreto || isTalosSettings(abs, ctx.env) ? "" : agentView(ctx, abs, editDiff(steps));
       const notaNul = pulite.some(({ old, next }) => old.rimossi || next.rimossi)
         ? " [prevenzione: byte NUL rimossi dagli argomenti]"
         : "";
-      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${hint}${notaNul}${notaEditor}`;
+      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${hint}${notaNul}${notaEditor}${diff ? "\n" + diff : ""}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }

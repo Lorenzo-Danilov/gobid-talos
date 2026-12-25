@@ -19,6 +19,7 @@ import type {
   ImagePart,
 } from "../core/types.js";
 import { compatReasoningField } from "./effort.js";
+import { CompatReasoningCollector, compatScope, carriesReasoning, nextReasoningReplay, reasoningReplay, rememberReasoningReplay, replayedReasoning, type ReasoningReplay } from "./compat-reasoning.js";
 import { gatewayHeaders, hasGatewayHeaders, type GatewayAuth } from "./gateway-presets.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 
@@ -131,10 +132,12 @@ export class OpenAICompatProvider implements Provider {
       }
       if (req.sessionId && /mistral\.ai/i.test(this.baseUrl)) headers["x-session-id"] = req.sessionId;
 
+      const scope = compatScope(this.baseUrl);
+      let replay = reasoningReplay(scope, req.model);
       let retrySameEndpoint = true;
       while (retrySameEndpoint) {
         retrySameEndpoint = false;
-        body["messages"] = this.messages(req,{includeImages:!omitImages,gemini:this.id==='google'});
+        body["messages"] = this.messages(req,{includeImages:!omitImages,scope,replay,gemini:this.id==='google'});
         let res: Response;
         try {
           res = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -155,7 +158,12 @@ export class OpenAICompatProvider implements Provider {
         const limits = planLimitsFromHeaders(this.id, res.headers);
         if (res.ok && res.body) {
           this.keyCursor = index;
-          const turn = await parseOpenAiStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta, req.onTransport);
+          rememberReasoningReplay(scope, req.model, replay);
+          const collector = new CompatReasoningCollector();
+          const parsed = await parseOpenAiStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta, req.onTransport, collector);
+          const nativeContent = parsed.stopReason === "error" || parsed.refusal ? undefined
+            : collector.finish(scope, req.model, [...(parsed.text ? [{ type: "text" as const, text: parsed.text }] : []), ...parsed.toolCalls]);
+          const turn = nativeContent ? { ...parsed, nativeContent } : parsed;
           return limits ? { ...turn, limits } : turn;
         }
         const detail = await res.text().catch(() => res.statusText);
@@ -166,6 +174,12 @@ export class OpenAICompatProvider implements Provider {
         if (!omitImages && requestHasImages(req) && rejectsImageInput(res.status, detail)) {
           omitImages = true;
           req.onActivity?.("Il modello non supporta immagini: continuo con controlli e stato testuale");
+          retrySameEndpoint = true;
+          continue;
+        }
+        const nextReplay = nextReasoningReplay(replay, res.status, detail, carriesReasoning(body["messages"] as unknown[]));
+        if (nextReplay && req.messages.some(message => message.role === "assistant")) {
+          replay = nextReplay;
           retrySameEndpoint = true;
           continue;
         }
@@ -187,7 +201,7 @@ export class OpenAICompatProvider implements Provider {
     }
     return { text: `Errore provider ${this.id}: nessuna chiave disponibile`, toolCalls: [], stopReason: "error" };
   }
-  private messages(req:CompletionRequest,options:{includeImages?:boolean;gemini?:boolean}):unknown[]{
+  private messages(req:CompletionRequest,options:{includeImages?:boolean;gemini?:boolean;scope?:string;replay?:ReasoningReplay}):unknown[]{
     const fork=forkRequestParts(req);
     if(fork)return [...compatModelBlocks(fork.prefix,toOpenAiMessages(fork.prefix,{...options,history:true}),this.baseUrl),...toOpenAiMessages(fork.suffix,options)];
     return compatModelBlocks(req,toOpenAiMessages(req,options),this.baseUrl);
@@ -206,7 +220,7 @@ function rejectsImageInput(status: number, detail: string): boolean {
     && /(?:not support|unsupported|no endpoints|cannot|can't|does not|invalid)/.test(message);
 }
 
-function toOpenAiMessages(req: CompletionRequest, options: { includeImages?: boolean; gemini?: boolean; history?: boolean } = {}): unknown[] {
+function toOpenAiMessages(req: CompletionRequest, options: { includeImages?: boolean; gemini?: boolean; history?: boolean; scope?: string; replay?: ReasoningReplay } = {}): unknown[] {
   req = { ...req, messages: retireStaleAttachments(req.messages, (part) => part.kind === "document" ? part.mime !== "application/pdf" : !["audio/wav", "audio/mpeg", "audio/mp3"].includes(part.mime), !options.history) };
   const includeImages = options.includeImages !== false;
   const out: unknown[] = [];
@@ -277,7 +291,7 @@ function toOpenAiMessages(req: CompletionRequest, options: { includeImages?: boo
       const msg: Record<string, unknown> = { role: "assistant" };
       msg["content"] = text || null;
       if (toolCalls.length) msg["tool_calls"] = toolCalls;
-      out.push(msg);
+      out.push(options.scope ? { ...msg, ...replayedReasoning(m, options.scope, req.model, options.replay ?? "sent") } : msg);
     } else {
       const images = m.content.filter((p) => p.type === "image");
       const attachments=m.content.filter(p=>p.type === "attachment");
@@ -325,6 +339,7 @@ export async function parseOpenAiStream(
   onReasoning?: (chunk: string) => void,
   onToolDelta?: CompletionRequest["onToolDelta"],
   onTransport?: CompletionRequest["onTransport"],
+  collector?: CompatReasoningCollector,
 ): Promise<ModelTurn> {
   onTransport?.({ phase: "connected" });
   const reader = body.getReader();
@@ -382,6 +397,7 @@ export async function parseOpenAiStream(
     const choice = choices?.[0];
     if (!choice) return;
     const delta = choice["delta"] as Record<string, unknown> | undefined;
+    collector?.push(delta);
     const pensiero = delta?.["reasoning"] ?? delta?.["reasoning_content"];
     if (typeof pensiero === "string" && pensiero) onReasoning?.(pensiero);
     else if (pensiero && typeof pensiero === "object") {

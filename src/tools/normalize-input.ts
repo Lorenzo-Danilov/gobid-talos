@@ -124,3 +124,13 @@ export function missingParamError(param: string, input: unknown, example: string
     `Passa gli argomenti come oggetto piatto, es. ${example}`
   );
 }
+
+export function expectedFields(input: unknown, schema?: Readonly<Record<string, unknown>>): string {
+  const required = Array.isArray(schema?.["required"]) ? schema["required"] : [];
+  const fields = Object.keys(schemaProperties(schema)).map(name => required.includes(name) ? `${name} (obbligatorio)` : name);
+  return `Chiavi ricevute: ${describeReceivedKeys(input)}. Campi attesi: ${fields.join(", ")}.`;
+}
+
+export function missingFieldError(field: string, input: unknown, schema?: Readonly<Record<string, unknown>>): string {
+  return `errore: campo '${field}' mancante o vuoto. ${expectedFields(input, schema)}`;
+}
