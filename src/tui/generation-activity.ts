@@ -2,12 +2,21 @@ import {tr} from './i18n.js';
 import {fileLabel} from './file-label.js';
 import {oneLine,plainText} from './terminal-text.js';
 
+export type PreparedScriptKind='command'|'program';
+const ALIASES:Readonly<Record<string,string>>={'process.run':'bash','process.observe':'process_monitor','files.read':'read_file','files.search':'grep','files.find':'glob','files.write':'write_file','files.edit':'edit_file','web.fetch':'web_fetch','web.search':'web_search','program.run':'run_program'};
+const COMMAND_TOOLS:ReadonlySet<string>=new Set(['bash','process_run','process_spawn','exec_command']);
+const toolName=(tool:string):string=>{const raw=tool.replace(/^(?:functions|tools)\./,'');return ALIASES[raw]??raw;};
+
+export function preparedScriptKind(tool:string):PreparedScriptKind|undefined {
+  const name=toolName(tool);
+  return COMMAND_TOOLS.has(name)?'command':name==='run_program'?'program':undefined;
+}
+
 export function generationActivity(tool:string,path?:string):string {
-  const aliases:Record<string,string>={'process.run':'bash','process.observe':'process_monitor','files.read':'read_file','files.search':'grep','files.find':'glob','files.write':'write_file','files.edit':'edit_file','web.fetch':'web_fetch','web.search':'web_search','program.run':'run_program'};
-  const raw=tool.replace(/^(?:functions|tools)\./,''),name=aliases[raw]??raw;
+  const name=toolName(tool);
   let label:string,showPath=false;
   if(['write_file','edit_file','image_generate'].includes(name)){label=tr('Prepara file','Preparing file');showPath=true;}
-  else if(['bash','process_run','process_spawn','exec_command'].includes(name))label=tr('Prepara comando','Preparing command');
+  else if(COMMAND_TOOLS.has(name))label=tr('Prepara comando','Preparing command');
   else if(name==='run_program')label=tr('Prepara programma','Preparing program');
   else if(['read_file','file_stat','file_activity'].includes(name)){label=tr('Prepara lettura','Preparing read');showPath=true;}
   else if(name==='list_dir'){label=tr('Prepara elenco file','Preparing file listing');showPath=true;}

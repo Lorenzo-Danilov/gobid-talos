@@ -13,7 +13,7 @@ test('program writes are discovered before content strings and the JSON program 
  const rest=JSON.stringify('"}); await tools.edit_file({path: "src/two.ts",old_string: "x",new_string: "y"});').slice(1,-1);
  const next=tracker.observe({type:'tool_delta',id:'program',name:'execute',index:0,delta:rest});
  assert.ok(next);assert.deepEqual(next.files?.map(file=>[file.path,file.operation]),[['src/one.ts','write'],['src/two.ts','edit']]);
- const card=preparationCard(next,80).join('\n');assert.match(card,/one.ts/);assert.match(card,/two.ts/);assert.doesNotMatch(card,/PRIVATE_CONTENT|old_string/);
+ const card=preparationCard(next,80);assert.ok(card.some(row=>/◇.*one\.ts/.test(plainText(row))));assert.ok(card.some(row=>/◇.*two\.ts/.test(plainText(row))));assert.match(plainText(card.at(-1)!),/old_string: "x",new_string:$/);assert.ok(card.length<=9);
 });
 test('split JSON escapes, quoted path keys and bracket calls are recognized without evaluating source',()=>{
  const program=new ProgramPreparation();
