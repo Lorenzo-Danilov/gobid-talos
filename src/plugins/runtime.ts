@@ -1,4 +1,5 @@
 import {raisePluginRegister} from "./plugin-register.js";
+import { permittedHooks } from "../core/managed-policy.js";
 import {pluginPolicy} from "./plugin-policy.js";
 import {loadNativePluginEntry} from "./native-entry.js";
 import {settleModEngines} from "./mod-engine.js";
@@ -111,14 +112,14 @@ export class PluginRuntime {
       try {
         const loaded = this.loaded.find(item => item.record.name === record.name), plugin = loaded?.plugin ?? inspectPlugin(installedPluginRoot(this.env, record.name));
         return plugin.hooks.map((hook, index) => { const key = `plugin:${record.name}:${index}`; return {
-          key, plugin: record.name, name: `${record.name} · ${index + 1}`, hook, active: !!loaded,
+          key, plugin: record.name, name: `${record.name} · ${index + 1}`, hook, active: !!loaded && permittedHooks(this.env, plugin.hooks).length > 0,
           lastRun: this.hookRuns.get(key),
         }; });
       } catch { return []; }
     });
   }
   hookBindings(): readonly import("../hooks/scoped.js").ScopedHook[] {
-    return this.loaded.flatMap(({ record, plugin }) => plugin.hooks.map(hook => ({ hook, options: {
+    return this.loaded.flatMap(({ record, plugin }) => permittedHooks(this.env, plugin.hooks).map(hook => ({ hook, options: {
       root: plugin.root, data: join(pluginsRoot(this.env), ".data", plugin.name), cwd: this.cwd, env: this.environment(),
       options: { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => recordOrEmpty(raw)["default"] === undefined ? [] : [[key, String(recordOrEmpty(raw)["default"])]])), ...record.options }, signal: this.hookAbort.signal, context: this.context, evaluate: this.evaluate,
     } })));
@@ -227,7 +228,7 @@ export class PluginRuntime {
             const workflow = parseWorkflow(readFileSync(file, "utf8"), file), name = `${plugin.name}:${workflow.name}`;
             api.registerCommand({ name, description: workflow.description, run: async args => `Usa il tool workflow action=run name=${JSON.stringify(name)} args=${JSON.stringify(args)}. Attendi la notifica del risultato se gira in background.` });
           }
-          for (const [index, hook] of plugin.hooks.entries()) bindCommandHook(api, hook, { source: `plugin:${plugin.name}`, root: plugin.root, data, cwd: this.cwd, env: processEnv,
+          for (const [index, hook] of permittedHooks(this.env, plugin.hooks).entries()) bindCommandHook(api, hook, { source: `plugin:${plugin.name}`, root: plugin.root, data, cwd: this.cwd, env: processEnv,
             options, signal: hookSignal, context: this.context, evaluate: this.evaluate, onSessionStart: this.onSessionStart, onRun: run => this.hookRuns.set(`plugin:${plugin.name}:${index}`, run) });
           registerPluginConfiguration(api, plugin.name, plugin.userConfig, options,
             next => updatePlugin(this.env, plugin.name, { options: next }));

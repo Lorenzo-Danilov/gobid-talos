@@ -119,7 +119,12 @@ async function main(): Promise<void> {
     }
   }
   if (args.vibeMode) env.TALOS_VIBE_MODE = args.vibeMode;
-  if (args.yolo) env.TALOS_PERM_MODE = "bypassPermissions";
+  const yolo = args.yolo && (await import("./core/managed-policy.js")).permitsBypass(env);
+  if (yolo) env.TALOS_PERM_MODE = "bypassPermissions";
+  else if (args.yolo) process.stderr.write((await cliTranslator())("Le regole aziendali non permettono --yolo: le conferme restano attive", "Company rules do not allow --yolo: confirmations stay on") + "\n");
+  if (args.maxTurns) env.TALOS_LIMIT_TURNS = String(args.maxTurns);
+  if (args.maxTokens) env.TALOS_LIMIT_TOKENS = String(args.maxTokens);
+  if (args.maxCost) env.TALOS_LIMIT_COST = String(args.maxCost);
   if (args.dev) env.TALOS_NO_ONBOARDING = "1";
   if (args.advisor !== undefined) env.TALOS_ADVISOR_MODEL = args.advisor;
   if (args.excludeTools.length) {
@@ -130,6 +135,7 @@ async function main(): Promise<void> {
     env.HTTPS_PROXY = env.HTTPS_PROXY || proxy;
     env.HTTP_PROXY = env.HTTP_PROXY || proxy;
   }
+  (await import("./core/network.js")).applyNetworkSettings(env);
   if (args.approve) env.TALOS_DEFAULT_TRUST = "trust";
   else if (args.noApprove) env.TALOS_DEFAULT_TRUST = "deny";
 
@@ -158,7 +164,7 @@ async function main(): Promise<void> {
     const { acpAuthMethods, acpHarnessOpener, acpSessionForker, acpSessionLister, acpSessionRemover } = await import("./acp/harness-opener.js");
     startAcpServer({
       io: { input: process.stdin, write: (line) => { process.stdout.write(line); } },
-      open: acpHarnessOpener({ env, yolo: args.yolo, ...(args.model ? { model: args.model } : {}), fsRoots: args.addDirs }),
+      open: acpHarnessOpener({ env, yolo, ...(args.model ? { model: args.model } : {}), fsRoots: args.addDirs }),
       list: acpSessionLister(env),
       fork: acpSessionForker(env),
       remove: acpSessionRemover(env),
@@ -227,7 +233,7 @@ async function main(): Promise<void> {
     const { startRpc } = await import("./rpc/server.js");
     const { createModelControl } = await import("./rpc/model-control.js");
     const { commandSourcesFrom } = await import("./rpc/slash-commands.js");
-    startRpc(harness.deps(async () => args.yolo), { autoApprove: args.yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host,
+    startRpc(harness.deps(async () => yolo), { autoApprove: yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host,
       onClose: () => { void finishOneShot(harness); },
       permModes: {
         get: () => harness.config.permMode,
@@ -247,6 +253,7 @@ async function main(): Promise<void> {
 
   if (args.mode === "print") {
     const tr = await cliTranslator();
+    const { runtimeError } = await import("./tui/runtime-error.js");
     const prompt = args.prompt || readStdin();
     if (!prompt) {
       process.stderr.write(tr("Manca la richiesta: scrivi talos -p \"richiesta\"", "The request is missing: type talos -p \"request\"") + "\n");
@@ -261,11 +268,11 @@ async function main(): Promise<void> {
       } else if (event.type === "text") {
         finalText += event.delta;
       } else if (event.type === "error") {
-        process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: event.message }) + "\n");
+        process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: runtimeError(event.message) }) + "\n");
       }
       if (event.type === "error") failed = true;
     };
-    const deps = harness.deps(async () => args.yolo);
+    const deps = harness.deps(async () => yolo);
     const { runTurn } = await import("./core/agent.js");
     await runTurn(deps, prompt, sink, controller.signal);
     if (!failed) {
@@ -273,7 +280,7 @@ async function main(): Promise<void> {
       await finishPrintedWork({ harness, prompt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
         resume: async (steer) => {
           if (finalText) finalText += "\n\n";
-          await runTurn({ ...harness.deps(async () => args.yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
+          await runTurn({ ...harness.deps(async () => yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
           return !failed;
         } });
     }
@@ -302,7 +309,7 @@ async function main(): Promise<void> {
     const report = await runWorkLoop({
       queue,
       owner: `cli-${process.pid}`,
-      runItem: createFreshAgentRunner(harness.deps(async () => args.yolo), {
+      runItem: createFreshAgentRunner(harness.deps(async () => yolo), {
         memoryScopeId: args.workScope ?? "default",
       }),
       ...(gate ? {
@@ -348,6 +355,7 @@ async function main(): Promise<void> {
 async function finishOneShot(harness: Pick<Harness, "host" | "dispose">): Promise<never> {
   await Promise.race([harness.host?.emit("session_shutdown", { reason: "other" }) ?? Promise.resolve(),
     new Promise(resolve => setTimeout(resolve, 2500).unref())]).catch(() => {});
+  await (await import("./core/turn-traces.js")).flushTraces();
   try { harness.dispose?.(); } catch { }
   const code = typeof process.exitCode === "number" ? process.exitCode : 0;
   await new Promise<void>(resolve => process.stdout.write("", () => resolve()));
@@ -360,6 +368,11 @@ main().catch(async (err) => {
     return;
   }
   const tr = await cliTranslator();
+  if (err instanceof Error && ["ManagedPolicyError", "RunBudgetError"].includes(err.name)) {
+    process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: err.message }) + "\n");
+    process.exitCode = 2;
+    return;
+  }
   if (err instanceof InvalidConfigError) {
     process.stderr.write(
       tr("Errore: {reason}", "Error: {reason}", { reason: err.message }) + "\n" +

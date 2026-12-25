@@ -5,6 +5,7 @@ import type { AgentOptions } from "./agent-frontmatter.js";
 import type { PiConfig, TalosPermMode } from "./config.js";
 import { talosConfigDir } from "./env-paths.js";
 import { guardPermissionMode } from "./permission-policy.js";
+import { permittedMode } from "./managed-policy.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import { workerMcpWorkspace } from "./worker-mcp.js";
 import type { McpConnectionConfig } from "../mcp/config.js";
@@ -20,7 +21,7 @@ export async function prepareAgentRuntime(options: AgentOptions, name: string, c
   const safe = sanitized === name ? name : sanitized + "-" + createHash("sha256").update(name).digest("hex").slice(0, 8);
   const memoryDir = options.memory ? options.memory === "user" ? join(talosConfigDir(ctx.env ?? process.env), "agent-memory", safe) : join(config.cwd, ".talos", options.memory === "local" ? "agent-memory-local" : "agent-memory", safe) : config.memoryDir;
   let permissionMode: TalosPermMode | undefined = options.permissionMode;
-  const mode = (): TalosPermMode => { const parent = authorization.parentMode?.() ?? config.permMode; return parent === "plan" ? "plan" : permissionMode ?? parent; };
+  const mode = (): TalosPermMode => { const parent = authorization.parentMode?.() ?? config.permMode; return parent === "plan" ? "plan" : permittedMode(ctx.env ?? process.env, permissionMode ?? parent); };
   const effectiveMode = mode(), confirm = workerConfirmation({ mode, bypassLevel: () => config.bypassLevel, parent: ctx.confirm, signal: ctx.signal, label: name, review: authorization.review,
     denyInsteadOfPrompting: () => /^(1|true|yes|on)$/i.test(((ctx.env ?? process.env)["TALOS_SUBAGENT_DENY_INSTEAD_OF_PROMPT"] ?? "").trim()) });
   let system = options.omitClaudeMd ? config.system.replace(/\[PROJECT_INSTRUCTIONS\][\s\S]*?\[\/PROJECT_INSTRUCTIONS\]/g, "") : config.system;

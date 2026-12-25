@@ -11,7 +11,7 @@ import type { HookStatus } from "../hooks/runtime.js";
 import type { HookRun } from "../hooks/bind.js";
 import type { PanelInputOptions } from "./input-panel.js";
 
-const scopeLabel = (scope: HookScope) => scope === "user" ? tr("Personale", "User") : tr("Progetto", "Project");
+const scopeLabel = (scope: HookScope) => scope === "managed" ? tr("Aziendale", "Company") : scope === "user" ? tr("Personale", "User") : tr("Progetto", "Project");
 const hookStateLabel = (entry: HookStatus) => !entry.hook.enabled ? tr("Disattivato", "Disabled") : entry.requiresTrust ? tr("Da autorizzare", "Needs approval") : entry.active ? tr("Attivo", "Active") : tr("Errore", "Error");
 const hookRunLabel = (run?: HookRun) => run ? `${run.timeout ? tr("Scaduto", "Timed out") : run.blocked ? tr("Bloccato", "Blocked") : run.ok ? "OK" : tr("Errore", "Error")} · ${run.durationMs} ms` : tr("Mai eseguito", "Not run yet");
 const lastRun = (entry: HookStatus) => hookRunLabel(entry.lastRun);
@@ -130,7 +130,7 @@ export async function showHooksMenu(opts: { harness: Harness; ctl: InputControl;
           { label: entry.active ? tr("Disattiva", "Disable") : tr("Attiva", "Enable"), detail: tr("Applica subito senza riavvio", "Apply immediately without restart"), value: "toggle" },
           { label: tr("Prova hook", "Test hook"), detail: tr("Esegui con JSON di prova dopo conferma", "Run with test JSON after confirmation"), value: "test" },
           { label: tr("Rimuovi", "Remove"), detail: tr("Elimina la definizione e scollega l'hook", "Delete the definition and unregister the hook"), value: "remove" },
-        ] });
+        ].filter(option => entry.scope !== "managed" || ["details", "test"].includes(option.value)) });
         if (!action) break;
         if (action.value === "details") await show(entry.hook.id, hookDetails(entry));
         if (action.value === "edit") await edit(entry);

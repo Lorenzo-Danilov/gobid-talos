@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { managedPolicyPath } from "./managed-policy.js";
 import { join } from "node:path";
 import type { PiConfig } from "./config.js";
 import { talosConfigDir } from "./env-paths.js";
@@ -28,7 +29,7 @@ export function readPlainSettings(config: PiConfig, input: Record<string, unknow
   const paths: Partial<Record<SettingsSource, string>> = {
     ...(options.env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? { user: join(talosConfigDir(options.env), "permissions.json") } : {}),
     ...(options.trusted ? { project: join(config.cwd, ".talos/permissions.json"), local: join(config.cwd, ".talos/permissions.local.json") } : {}),
-    ...(options.env["TALOS_MANAGED_PERMISSIONS"] ? { policy: options.env["TALOS_MANAGED_PERMISSIONS"] } : {}),
+    ...(managedPolicyPath(options.env) ? { policy: managedPolicyPath(options.env) } : {}),
   };
   const permissions = { allow: [] as string[], ask: [] as string[], deny: [] as string[] };
   for (const [kind, path] of Object.entries(paths)) {

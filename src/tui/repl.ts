@@ -248,6 +248,9 @@ import { saveGlobalSettings } from "../core/settings.js";
 import { findPromptMemories, promptMemoryIndex } from "../core/prompt-memories.js";
 import { schedulePromptMemoryPrewarm } from "../core/prompt-memory-prewarm.js";
 import { bypassAccepts, guardPermissionMode, PERMISSION_MODES } from "../core/permission-policy.js";
+import { canonicalProviderId } from "../providers/canonical-provider.js";
+import { switchEnabled, VIM_KEYS } from "../core/saved-switch.js";
+import { managedPolicy, permittedModel, permittedModes } from "../core/managed-policy.js";
 import { trackSessionUsage } from "../core/session-usage.js";
 import { askSideQuestion } from "../core/side-question.js";
 import { doctorLines, runConfigDoctor as runConfigDoctor } from "../core/config-doctor.js";
@@ -382,6 +385,9 @@ export interface InputControl {
   batchTranscript?(update:()=>void):void;
   setOverlay(lines: string[] | null): void;
   promptInput(label: string, options?: PanelInputOptions): Promise<string | null>;
+  searchableLines?(): readonly import("./native-scrollback.js").ScrollbackLine[];
+  showLineInChat?(id: number): boolean;
+  setVimKeys?(enabled: boolean): void;
   logLength(): number;
   fold(start: number, end: number, summary: string): number;
   openFold(start: number, summary: string): number;
@@ -1198,6 +1204,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       statusStyle: (s) => theme.dark(s),
       boxStyle: (s) => theme.chatBorder(s),
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
+      onFind: () => { void import("./chat-search.js").then(({ showChatSearch }) => showChatSearch(input, { ctl: input, theme: liveTheme, terminalColumns })).catch(() => {}); },
       onShowPlan: task => {
         const viewed = viewedHarness(), main = viewed === harness, chat = input.viewedSession;
         input.showScreen(new ActivityScreen(main ? activityGroups : storedPlanReader(() => viewed), () => theme, task, {
@@ -1207,7 +1214,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         }));
       },
       onCycleMode: () => {
-        const permMode = nextPermMode(getPermMode()); harness.config = { ...harness.config, permMode };
+        const permMode = nextPermMode(getPermMode(), permittedModes(harness.env)); harness.config = { ...harness.config, permMode };
         saveGlobalSettings(env, { permMode });
         input.setRoomStatus(tr("Permessi: {mode}", "Permissions: {mode}", { mode: permissionModeLabel(permMode) }), "done");
       },
@@ -1358,6 +1365,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
     });
     activeInput = input;
+    input.setVimKeys(switchEnabled(harness.env, VIM_KEYS));
     deps = { ...deps, switchWorkspace: async (path, ctl, signal) => {
       if (sessioneRemota() || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
         || (harness.workSessionIds?.() ?? [harness.session.id]).some(id => workflowJobs.list(id).some(job => job.status === "running") || monitors.list(id).some(item => item.status === "running")
@@ -1773,7 +1781,7 @@ async function drive(
             detail: tr("non chiede più conferme: usalo solo se ti fidi del progetto", "never asks again: use it only in projects you trust"), value: "bypassPermissions" as const, enterOnly: true },
         ] : []),
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
-      ],
+      ].filter(option => typeof option.value !== "string" || permittedModes(deps.harness.env).includes(option.value)),
       currentKey: "yes",
       ctl,
       theme,
@@ -3386,6 +3394,23 @@ async function handleSlashCommand(
         draft: (description, bound) => composeFeedbackDraft(harness, description, bound) });
       return null;
     }
+    case "vim": {
+      const enabled = !switchEnabled(harness.env, VIM_KEYS);
+      saveGlobalSettings(harness.env, { vimKeys: enabled });
+      ctl.setVimKeys?.(switchEnabled(harness.env, VIM_KEYS));
+      notifyStatus(ctl, switchEnabled(harness.env, VIM_KEYS) ? tr("Tasti Vim accesi: Esc per i comandi, i per scrivere", "Vim keys on: Esc for commands, i to type") : tr("Tasti Vim spenti", "Vim keys off"));
+      return null;
+    }
+    case "find": {
+      const { showChatSearch } = await import("./chat-search.js");
+      await showChatSearch(ctl, { ctl, theme, terminalColumns, signal }, args);
+      return null;
+    }
+    case "pr": {
+      const { pullRequestPanel } = await import("./pull-request-panel.js");
+      const request = await pullRequestPanel(harness.config.cwd, { ctl, theme, terminalColumns, signal });
+      return request ? { input: request } : null;
+    }
     case "code-review": {
       const { codeReviewInput } = await import("./code-review-command.js");
       const outcome = await codeReviewInput(args, harness.config.cwd);
@@ -3402,7 +3427,7 @@ async function handleSlashCommand(
     case "checkup": {
       const hookErrors: { scope: string; error: string }[] = [];
       let hookCount = 0;
-      for (const scope of ["user", "project"] as const) {
+      for (const scope of ["managed", "user", "project"] as const) {
         try { hookCount += readHooks(harness.env, harness.config.cwd, scope).length; }
         catch (error) { hookErrors.push({ scope, error: (error as Error).message }); }
       }
@@ -3755,6 +3780,8 @@ async function handleSlashCommand(
           { key: "usage", label: tr("Utilizzo e contesto", "Usage and context"), detail: tr("Quanti token hai usato e quanto spazio resta", "How many tokens you used and how much space is left"), value: "usage" },
           { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassume da solo le parti vecchie della chat", "Summarizes the older parts of the chat by itself"), value: "autocompact" },
           { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: ti avvisa e chiede · auto: installa alla chiusura", "disable: never · notify: tells you and asks · auto: installs when you quit"), value: "updates" },
+          { key: "vimKeys", label: tr("Tasti Vim", "Vim keys"), detail: tr("Nel campo di scrittura: Esc per i comandi, i per scrivere", "In the message field: Esc for commands, i to type"), value: "vimKeys" },
+          { key: "keepAwake", label: tr("PC sveglio", "Keep awake"), detail: tr("Mentre Talos lavora il computer non si sospende da solo", "While Talos works the computer does not go to sleep by itself"), value: "keepAwake" },
           { key: "details", label: tr("Dettagli tecnici", "Technical details"), detail: tr("Valori in uso e file da cui arrivano", "Values in use and the files they come from"), value: "config details" },
         ];
         const configKey = (value: string) => value === "autocompact" ? "autoCompact" : value;
@@ -3777,6 +3804,7 @@ async function handleSlashCommand(
           if (option.value === "language") return ["system", ...LANGUAGES.map(language => language.id)];
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
+          if (option.value === "keepAwake" || option.value === "vimKeys") return row?.isLocked ? [] : ["off", "on"];
           if (option.value === "updates") return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
@@ -3791,6 +3819,7 @@ async function handleSlashCommand(
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
           if (option.value === "updates") return String(row?.value ?? "");
+          if (option.value === "keepAwake" || option.value === "vimKeys") return row?.value ? "on" : "off";
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
         };
@@ -3801,6 +3830,7 @@ async function handleSlashCommand(
             const result = await harness.host.configuration.set({ key, value: key === "autoCompact" || describedByKey.get(key)?.kind === "boolean" ? value === "on" : value }, {
               signal: changeSignal, origin: { kind: "composer" }, confirm: async () => true });
             if (result.deny) throw new Error(String(result.deny));
+            if (key === "vimKeys") ctl.setVimKeys?.(value === "on");
             const row = describedByKey.get(key); if (row && Object.hasOwn(result, "value")) describedByKey.set(key, { ...row, value: result.value as typeof row.value });
             ctl.refresh?.(); return;
           }
@@ -5210,7 +5240,9 @@ async function pickModel(
   const pinned = preferences;
   const build = (): readonly SelectOption<ModelChoice>[] => {
     const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
-    return sectionedModelOptions([fusion, ...modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)], pinned);
+    const policy = managedPolicy(harness.env);
+    return sectionedModelOptions([fusion, ...modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)]
+      .filter(option => permittedModel(harness.env, option.value.fullModel, policy)), pinned);
   };
   let options = build();
   let open = true;
@@ -5441,13 +5473,6 @@ function canonicalModel(model: string): ModelChoice | undefined {
   const providerId = canonicalProviderId(model.slice(0, slash));
   const modelId = model.slice(slash + 1);
   return { providerId, modelId, fullModel: `${providerId}/${modelId}` };
-}
-
-function canonicalProviderId(providerId: string): string {
-  if (providerId === "claude-code") return "anthropic";
-  if (providerId === "chatgpt") return "openai";
-  if (providerId === "gemini-cli") return "google";
-  return providerId;
 }
 
 function authHint(providerId: string): string {

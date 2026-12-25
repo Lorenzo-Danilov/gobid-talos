@@ -1,4 +1,5 @@
 import { authorizeConnector } from "../core/connector-policy.js";
+import { managedPolicyPath, permittedMcpServers } from "../core/managed-policy.js";
 import { mcpRootPaths, mcpRoots } from "./roots.js";
 import { McpTasks } from "./tasks.js";
 import { join } from "node:path";
@@ -89,7 +90,7 @@ export class McpRuntime {
   }
   constructor(private readonly registry: ToolRegistry, private readonly env: NodeJS.ProcessEnv, private readonly cwd: string,
     private readonly source?: () => ReturnType<typeof configuredMcpServers>, private readonly persistentChannels = true) { this.rootPaths = Object.freeze([cwd]); }
-  configurations(): Readonly<Record<string, McpConnectionConfig>> { return this.source ? this.source() : configuredMcpServers(this.env); }
+  configurations(): Readonly<Record<string, McpConnectionConfig>> { return permittedMcpServers(this.env, this.source ? this.source() : configuredMcpServers(this.env)); }
   connected(name: string): boolean { return this.clients.has(name); }
   eventsFor(name: string): import("./events.js").McpEvents {
     const client = this.clients.get(name);
@@ -160,7 +161,7 @@ export class McpRuntime {
     for (const id of [...this.registered]) if (id.startsWith(`mcp__${name}__`)) { this.registry.remove(id); this.registered.delete(id); }
     for (const tool of entries) {
       const id = `mcp__${name}__${tool.name}`;
-      this.registry.register({ name: id, connector: { server: name, tool: tool.name, managedPermissions: () => this.env.TALOS_MANAGED_PERMISSIONS }, description: tool.description ?? "", inputSchema: tool.inputSchema,
+      this.registry.register({ name: id, connector: { server: name, tool: tool.name, managedPermissions: () => managedPolicyPath(this.env) }, description: tool.description ?? "", inputSchema: tool.inputSchema,
         handler: async (args, ctx) => {
           if (!await ctx.confirm(id, `${name} · ${tool.name}\n${JSON.stringify(args)}`, ctx.signal))
             return { content: [{ type: "text" as const, text: "Azione MCP non autorizzata" }], isError: true };

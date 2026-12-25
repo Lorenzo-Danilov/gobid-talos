@@ -1,4 +1,5 @@
 import { ProjectVault, VAULT_ENV_SCHEMA, VaultOutputFilter, vaultDotenv, vaultProcessBindings } from "../core/project-vault.js";
+import { assertSandboxExit } from "../core/managed-policy.js";
 import { quoteForShell } from "../core/text.js";
 import { awakeTimeout, sleepWatch } from "../core/sleep-watch.js";
 import { vaultGenerateTool, vaultListTool, vaultRequestTool } from "./vault.js";
@@ -273,6 +274,7 @@ export const bashTool: Tool = {
     }
     const requestedBackground = input["background_timeout_seconds"] ?? Number((ctx.env ?? process.env)["TALOS_BACKGROUND_TIMEOUT_SECONDS"] ?? DEFAULT_BACKGROUND_TIMEOUT_MS / 1000);
     if (typeof requestedBackground !== "number" || !Number.isFinite(requestedBackground) || requestedBackground < 0 || requestedBackground * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolFailure("background_timeout_seconds deve essere tra 0 e 86400");
+    if (input["unsandboxed"] === true) assertSandboxExit(ctx.env ?? process.env);
     const ok = await ctx.confirm(input["unsandboxed"] === true ? "sandbox_escape" : "bash", command + (input["vault_env"] ? "\nVault: " + Object.entries(input["vault_env"] as object).map(([key,name])=>`${key} ← ${String(name)}`).join(", ") : ""));
     ctx.signal.throwIfAborted();
     if (!ok) return toolFailure("comando rifiutato dall'utente");

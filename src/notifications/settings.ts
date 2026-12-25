@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { envSwitch } from "../core/saved-switch.js";
 import { saveGlobalSettings } from "../core/settings.js";
 import { isRecord } from "../core/values.js";
 import type { NotificationStyle } from "./platform.js";
@@ -12,14 +13,6 @@ export interface NotificationSettings {
 }
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = { enabled: true, sound: true, style: "talos", forcedByEnv: false };
-
-function envSwitch(value: string | undefined): boolean | undefined {
-  const normalized = value?.trim().toLowerCase();
-  if (!normalized) return undefined;
-  if (["1", "true", "on", "yes"].includes(normalized)) return true;
-  if (["0", "false", "off", "no"].includes(normalized)) return false;
-  return undefined;
-}
 
 function storedBlock(env: NodeJS.ProcessEnv): Record<string, unknown> {
   const path = globalConfigPath(env);

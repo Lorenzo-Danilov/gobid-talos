@@ -21,6 +21,8 @@ export interface PersistableSettings {
   readonly permMode?: string;
   readonly bypassLevel?: string;
   readonly vibeMode?: string;
+  readonly keepAwake?: boolean;
+  readonly vimKeys?: boolean;
   readonly autoCompact?: boolean;
   readonly autoCompactTokens?: number;
   readonly contextWindow?: number;
@@ -73,6 +75,8 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
   if (patch.permMode !== undefined) next["permMode"] = patch.permMode;
   if (patch.bypassLevel !== undefined) next["bypassLevel"] = patch.bypassLevel;
   if (patch.vibeMode !== undefined) next["vibeMode"] = patch.vibeMode;
+  if (patch.keepAwake !== undefined) next["keepAwake"] = patch.keepAwake;
+  if (patch.vimKeys !== undefined) next["vimKeys"] = patch.vimKeys;
   if (patch.autoCompact !== undefined) {
     next["compaction"] = { ...(isRecord(current["compaction"]) ? current["compaction"] : {}), enabled: patch.autoCompact };
     delete next["autoCompact"];

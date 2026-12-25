@@ -47,7 +47,7 @@ export async function runSettingPanel(command: string, args: string, host: RpcPa
     }
     if (!mode) return;
     host.permModes.set(mode as TalosPermMode);
-    return say(host.emit, command, `Permessi: **${permModeLabel(mode)}**`);
+    return say(host.emit, command, `Permessi: **${permModeLabel(host.permModes.get())}**`);
   }
   if (!host.models) return say(host.emit, command, "Modello non modificabile in questa sessione.");
   const state = await host.models.describe(false);

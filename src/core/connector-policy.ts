@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
+import { managedPolicyPath } from "./managed-policy.js";
 import { normalizePermissionRules, permissionDecision, type RuleDecision } from "./permission-rules.js";
 import type { ToolCallPart, ToolContext } from "./types.js";
 
 export function managedConnectorDecision(ctx: ToolContext, call: ToolCallPart): RuleDecision {
   const connector = ctx.tools?.get(call.name)?.connector;
   if (!connector) return "none";
-  const env = ctx.env ?? process.env, path = connector.managedPermissions ? connector.managedPermissions() : env.TALOS_MANAGED_PERMISSIONS;
+  const env = ctx.env ?? process.env, path = connector.managedPermissions ? connector.managedPermissions() : managedPolicyPath(env);
   if (!path) return "none";
   try {
     const text = readFileSync(path, "utf8");

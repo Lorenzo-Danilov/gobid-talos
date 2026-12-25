@@ -1,4 +1,5 @@
 import type { Harness } from "../core/bootstrap.js";
+import { permitsBypass } from "../core/managed-policy.js";
 import { startRpc, type RpcIo } from "./server.js";
 import { createModelControl } from "./model-control.js";
 import { commandSourcesFrom } from "./slash-commands.js";
@@ -10,8 +11,9 @@ export interface HarnessRpcOptions {
 }
 
 export function attachHarnessRpc(harness: Harness, options: HarnessRpcOptions): void {
-  startRpc(harness.deps(async () => options.yolo), {
-    autoApprove: options.yolo,
+  const yolo = options.yolo && permitsBypass(harness.env);
+  startRpc(harness.deps(async () => yolo), {
+    autoApprove: yolo,
     models: createModelControl(harness),
     commands: commandSourcesFrom(harness),
     extensionHost: harness.host,

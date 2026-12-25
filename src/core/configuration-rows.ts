@@ -6,6 +6,7 @@ import { modelEfforts } from "../providers/model-effort.js";
 import { listVibeModes, parseVibeMode } from "./vibe-modes.js";
 import { saveUpdatePolicy, UPDATE_POLICIES, updatePolicyState, type UpdatePolicy } from "./update-policy.js";
 import { globalConfigPath } from "./global-config-file.js";
+import { KEEP_AWAKE, switchEnabled, switchForced, VIM_KEYS } from "./saved-switch.js";
 
 export function registerCoreConfiguration(registry: ConfigurationRegistry, options: {
   get(): PiConfig; set(config: PiConfig): void; model(value: string): void; providers(): ProviderRegistry; env: NodeJS.ProcessEnv;
@@ -32,6 +33,10 @@ export function registerCoreConfiguration(registry: ConfigurationRegistry, optio
       read: () => updatePolicyState(options.env, [options.get().cwd]).policy,
       isLocked: () => ["environment", "project"].includes(updatePolicyState(options.env, [options.get().cwd]).source),
       write: (value, signal) => { signal.throwIfAborted(); saveUpdatePolicy(options.env, String(value) as UpdatePolicy); } },
+    { key: "keepAwake", label: "Keep awake", kind: "boolean", provider: owner, read: () => switchEnabled(options.env, KEEP_AWAKE), isLocked: () => switchForced(options.env, KEEP_AWAKE),
+      write: (value, signal) => save({ keepAwake: value === true }, signal) },
+    { key: "vimKeys", label: "Vim keys", kind: "boolean", provider: owner, read: () => switchEnabled(options.env, VIM_KEYS), isLocked: () => switchForced(options.env, VIM_KEYS),
+      write: (value, signal) => save({ vimKeys: value === true }, signal) },
     { key: "theme", label: "Theme", kind: "text", provider: owner, read: () => options.get().ui.theme ?? "", isLocked: true },
   ];
   for (const row of rows) registry.register(row);

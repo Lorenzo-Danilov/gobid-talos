@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { managedPolicyPath } from "../core/managed-policy.js";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { readConfigObject } from "../core/config-storage.js";
 import type { ModTier } from "./mod-engine.js";
@@ -43,7 +44,7 @@ function pluginConfigs(settings: Record<string, unknown>, into: Map<string, Reco
 }
 
 export function pluginPolicy(env: NodeJS.ProcessEnv, cwd = process.cwd()): PluginPolicy {
-  const managedPath = env["TALOS_MANAGED_PERMISSIONS"];
+  const managedPath = managedPolicyPath(env);
   const managed = readPolicy(managedPath), user = readPolicy(globalConfigPath(env));
   const hasManaged = Boolean(managedPath && existsSync(managedPath));
   const tiers = new Map<string, ModTier>(managedModTiers(env));

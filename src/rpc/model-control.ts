@@ -45,7 +45,7 @@ export function createModelControl(
   const state = (): RpcModelState => {
     const model = fullModelId(host, host.config.model) ?? host.config.model;
     const levels = efforts(model);
-    const models = [...new Set(host.providers.list().flatMap((provider) => provider.models.map((id) => `${provider.id}/${id}`)))].sort();
+    const models = [...new Set(host.providers.list().flatMap((provider) => provider.models.map((id) => `${provider.id}/${id}`)))].filter((id) => host.providers.resolve(id) !== null).sort();
     return { model, effort: levels.includes(host.config.effort) ? host.config.effort : "", efforts: levels, models };
   };
   return {

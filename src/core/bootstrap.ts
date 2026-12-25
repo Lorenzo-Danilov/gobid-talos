@@ -1,4 +1,5 @@
 import {registerBrowserTools} from "../tools/browser.js";
+import { runBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
 import {cliModelAccountStamp} from "../providers/cli-models.js";
 import { sessionModelContext } from "./session-model-context.js";
@@ -28,6 +29,7 @@ import { lastSessionModel } from "./session-model-restore.js";
 import { clientPresentationGuidance } from "./prompt-suggestion.js";
 import { registerPluginTools } from "../tools/plugin-tools.js";
 import { HookRuntime } from "../hooks/runtime.js";
+import { managedHooks } from "../hooks/store.js";
 import { SessionStartEffects } from "../hooks/session-start.js";
 import { registerHookTools } from "../tools/hook-tools.js";
 import { registerMcpTools } from "../tools/mcp-tools.js";
@@ -72,6 +74,8 @@ import { WorkspaceSession } from "./workspace-sessions.js";
 import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { governedConfig, ManagedPolicyError, permittedModel } from "./managed-policy.js";
+import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
 
 export const STARTUP_MAINTENANCE_DELAY_MS = 5_000;
@@ -167,7 +171,8 @@ export async function bootstrap(opts: {
   const accountStamp=()=>cliModelAccountStamp("claude",env)+":"+cliModelAccountStamp("codex",env);
   let modelAccountStamp=accountStamp();
   const modelDiscoveryLifetime=new AbortController();
-  let providers = defaultRegistry(env);
+  const budget = runBudget(env);
+  let providers = defaultRegistry(env, { budget });
 
   let preferredModel = config.model;
   let sessionModel: string | undefined;
@@ -187,6 +192,9 @@ export async function bootstrap(opts: {
   const projectTrusted = trust.trusted;
   const permissionState = loadPermissionState(env, config.cwd, projectTrusted);
   if (permissionState.mode && !env["TALOS_PERM_MODE"] && config.permMode !== "plan") config = { ...config, permMode: permissionState.mode };
+  managedHooks(env);
+  applyNetworkSettings(env);
+  config = governedConfig(env, config);
   if (permissionState.roots?.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: [...fsRoots, ...permissionState.roots], env: {} }); rootsConfigured = true; }
   env = pluginScopeEnvironment(env, config.cwd, projectTrusted);
   if (trust.persist) writeTrustDecision(env, config.cwd, projectTrusted ? "trust" : "deny");
@@ -397,7 +405,8 @@ export async function bootstrap(opts: {
     get config() {
       return config;
     },
-    set config(next: PiConfig) {
+    set config(requested: PiConfig) {
+      const next = governedConfig(env, requested);
       const changedWorkspace = config.cwd !== next.cwd;
       if (changedWorkspace) throw new Error("Usa openWorkspace per cambiare progetto e ricreare trust, plugin e MCP");
       const changedStorage = config.sessionDir !== next.sessionDir || config.roomStoreId !== next.roomStoreId || config.planStoreId !== next.planStoreId;
@@ -494,7 +503,7 @@ export async function bootstrap(opts: {
     },
     reloadProviders() {
       const fresh = applyStoredCredentials(env);modelAccountStamp=accountStamp();
-      providers = defaultRegistry(fresh);
+      providers = defaultRegistry(fresh, { budget });
       for (const [name, cfg] of host.providerDefinitions) {
         providers.register(new OpenAICompatProvider(name, cfg.label ?? name, cfg.baseUrl ?? "", cfg.apiKey ?? "", cfg.models ?? []));
       }
@@ -533,6 +542,7 @@ export async function bootstrap(opts: {
       const defaultAgent = plugins.defaultAgent();
       const resolved = providers.resolve(defaultAgent?.model ?? config.model);
       if (!resolved) {
+        if (!permittedModel(env, config.model)) throw new ManagedPolicyError(`Le regole aziendali non permettono il modello ${config.model} e con gli account collegati non ce n'è uno permesso`);
         const configured = providers.list().map((p) => p.id).join(", ") || "nessuno";
         throw new Error(
           `impossibile risolvere il modello "${config.model}". ` +
@@ -545,6 +555,7 @@ export async function bootstrap(opts: {
       return {
         execution,
         provider: resolved.provider,
+        ...(budget ? { budget } : {}),
         projectTrusted,
         permissionState: {
           get: () => ({ mode: config.permMode, roots: fsRoots }),

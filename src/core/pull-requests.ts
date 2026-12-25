@@ -1,0 +1,55 @@
+import { execFile } from "node:child_process";
+import { recordOrEmpty } from "./values.js";
+
+export type CheckState = "passed" | "failed" | "running" | "skipped";
+export interface PullRequestCheck { readonly name: string; readonly state: CheckState; readonly url?: string }
+export interface PullRequest {
+  readonly number: number; readonly title: string; readonly url: string; readonly state: string; readonly draft: boolean;
+  readonly branch: string; readonly base: string; readonly review: string; readonly conflicts: boolean;
+  readonly additions: number; readonly deletions: number; readonly changedFiles: number; readonly checks: readonly PullRequestCheck[];
+}
+export type PullRequestProblem = "no-gh" | "signed-out" | "no-repository" | "none" | "failed";
+export type RunGh = (args: readonly string[], cwd: string, signal: AbortSignal) => Promise<string>;
+
+const FIELDS = "number,title,url,state,isDraft,reviewDecision,mergeable,headRefName,baseRefName,statusCheckRollup,additions,deletions,changedFiles";
+const LIST_LIMIT = 30, TIMEOUT_MS = 30_000;
+const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
+const SKIPPED = new Set(["SKIPPED", "NEUTRAL", "STALE"]);
+
+export class PullRequestError extends Error {
+  constructor(readonly problem: PullRequestProblem, message: string) { super(message); }
+}
+
+export const runGh: RunGh = (args, cwd, signal) => new Promise((resolve, reject) => {
+  execFile("gh", [...args], { cwd, signal, timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } }, (error, stdout, stderr) => {
+    if (!error) return resolve(stdout);
+    const text = `${stderr}`.trim();
+    const problem: PullRequestProblem = (error as NodeJS.ErrnoException).code === "ENOENT" ? "no-gh" : /auth login|not logged|authentication|HTTP 401/i.test(text) ? "signed-out"
+      : /no pull requests found/i.test(text) ? "none" : /not a git repository|no git remotes|none of the git remotes/i.test(text) ? "no-repository" : "failed";
+    reject(new PullRequestError(problem, text.split("\n")[0] || error.message));
+  });
+});
+
+function checkOf(raw: unknown): PullRequestCheck & { readonly key: string } {
+  const item = recordOrEmpty(raw), name = String(item["name"] ?? item["context"] ?? "check"), url = item["detailsUrl"] ?? item["targetUrl"];
+  const outcome = String(item["conclusion"] || item["state"] || ""), running = item["status"] !== undefined && item["status"] !== "COMPLETED" || ["PENDING", "EXPECTED"].includes(outcome);
+  return { key: `${String(item["workflowName"] ?? "")}/${name}`, name, state: running ? "running" : FAILED.has(outcome) ? "failed" : SKIPPED.has(outcome) ? "skipped" : "passed", ...(typeof url === "string" && url ? { url } : {}) };
+}
+
+export function parsePullRequest(raw: unknown): PullRequest {
+  const item = recordOrEmpty(raw), rollup = Array.isArray(item["statusCheckRollup"]) ? item["statusCheckRollup"] : [];
+  const checks = [...new Map(rollup.map(checkOf).map(check => [check.key, check])).values()].map(({ key: _key, ...check }) => check);
+  return { number: Number(item["number"]), title: String(item["title"] ?? ""), url: String(item["url"] ?? ""), state: String(item["state"] ?? "OPEN"), draft: item["isDraft"] === true,
+    branch: String(item["headRefName"] ?? ""), base: String(item["baseRefName"] ?? ""), review: String(item["reviewDecision"] ?? ""), conflicts: item["mergeable"] === "CONFLICTING",
+    additions: Number(item["additions"] ?? 0), deletions: Number(item["deletions"] ?? 0), changedFiles: Number(item["changedFiles"] ?? 0), checks };
+}
+
+export async function branchPullRequest(cwd: string, signal: AbortSignal, run: RunGh = runGh, target?: number): Promise<PullRequest | undefined> {
+  try { return parsePullRequest(JSON.parse(await run(["pr", "view", ...(target ? [String(target)] : []), "--json", FIELDS], cwd, signal))); }
+  catch (error) { if (error instanceof PullRequestError && error.problem === "none") return undefined; throw error; }
+}
+
+export async function openPullRequests(cwd: string, signal: AbortSignal, run: RunGh = runGh): Promise<readonly PullRequest[]> {
+  const rows: unknown = JSON.parse(await run(["pr", "list", "--limit", String(LIST_LIMIT), "--json", FIELDS], cwd, signal));
+  return Array.isArray(rows) ? rows.map(parsePullRequest) : [];
+}
