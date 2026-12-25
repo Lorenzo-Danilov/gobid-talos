@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AwakeLock, awakeCommand } from "../src/core/keep-awake.js";
 import { KEEP_AWAKE, switchEnabled } from "../src/core/saved-switch.js";
-import { branchPullRequest, parsePullRequest, PullRequestError, type RunGh } from "../src/core/pull-requests.js";
+import { branchPullRequest, githubForge, parsePullRequest, PullRequestError, type RunForge } from "../src/core/pull-requests.js";
 import { saveGlobalSettings } from "../src/core/settings.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { searchChat, showChatSearch } from "../src/tui/chat-search.js";
@@ -64,13 +64,13 @@ test("checks keep only their latest outcome", () => {
 });
 
 test("the panel hands failed checks to Talos and explains what is missing", async () => {
-  const run: RunGh = async args => JSON.stringify(args[1] === "view" ? RAW : [RAW, { ...RAW, number: 13, title: "Other" }]);
+  const run: RunForge = async args => JSON.stringify(args[1] === "view" ? RAW : [RAW, { ...RAW, number: 13, title: "Other" }]);
   const seen: string[][] = [];
   const pick = (match: RegExp) => (async (options: { options: { label: string; value: unknown }[] }) => { seen.push(options.options.map(option => option.label)); return options.options.find(option => match.test(option.label)); }) as never;
-  const prompt = await pullRequestPanel("/x", frame, run, pick(/non superati|failed checks/));
+  const prompt = await pullRequestPanel("/x", frame, githubForge(run), pick(/non superati|failed checks/));
   assert.match(prompt ?? "", /#12.*test/); assert.ok(seen[0]!.some(label => label.startsWith("#13"))); assert.ok(!seen[0]!.some(label => label.startsWith("#12")));
   assert.equal(await branchPullRequest("/x", frame.signal!, async () => { throw new PullRequestError("none", "no pull requests found"); }), undefined);
   let message = "";
-  await pullRequestPanel("/x", frame, async () => { throw new PullRequestError("signed-out", ""); }, (async (options: { options: { detail: string }[] }) => { message = options.options[0]!.detail; return undefined; }) as never);
+  await pullRequestPanel("/x", frame, githubForge(async () => { throw new PullRequestError("signed-out", ""); }), (async (options: { options: { detail: string }[] }) => { message = options.options[0]!.detail; return undefined; }) as never);
   assert.match(message, /gh auth login/);
 });
