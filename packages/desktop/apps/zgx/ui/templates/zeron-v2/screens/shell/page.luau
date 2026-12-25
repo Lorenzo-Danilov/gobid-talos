@@ -8,6 +8,10 @@ local sessions = require("@account/sessions")
 local appearance = require("@app/screens/shell/appearance")
 local art = require("@app/screens/shell/art")
 local boundary = require("@app/screens/shell/boundary")
+local remote = require("@app/screens/settings/remote")
+local talos_dock = require("@app/screens/chat/talos_dock")
+local talos_panel = require("@app/screens/chat/talos_panel")
+local talos_pick = require("@app/screens/chat/talos_pick")
 
 export type Props = {
 	files: State<boolean>,
@@ -17,6 +21,7 @@ export type Props = {
 local TITLE_H = 38
 local TITLE_TOP, TITLE_RIGHT = 4, 64
 local FILES_MIN, FILES_W = fit.RIGHT_PANE_MIN, 660
+local DOCK_ROOM = 1180
 
 return function(props: Props): Node
 	local box = ui.ref()
@@ -598,7 +603,23 @@ return function(props: Props): Node
 		grow = 1,
 		min_w = 0,
 		h_full = true,
+		relative = true,
 		ui.column(pane),
+		ui.column {
+			shrink = 0,
+			h_full = true,
+			pt = ui.raw(TITLE_H, "room for the title bar"),
+			ui.show(function(): boolean
+				return route.current:get().name ~= "settings" and not expanded()
+			end, talos_dock.Dock {
+				roomy = function(): boolean
+					return props.width() >= DOCK_ROOM and not shown:get()
+				end,
+			}),
+		},
 		beside,
+		remote.Dialog(),
+		talos_panel.Overlay(),
+		talos_pick.Overlay(),
 	}
 end
