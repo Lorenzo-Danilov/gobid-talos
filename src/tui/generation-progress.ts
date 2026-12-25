@@ -1,10 +1,11 @@
 import {ProgramPreparation,type PreparedFile} from "./program-preparation.js";
-import {FileContentStream} from './file-content-stream.js';
+import {FileContentStream,type LiveScriptText} from './file-content-stream.js';
 import type {AgentEvent} from '../core/types.js';
 import {tr} from './i18n.js';
-import {generationActivity} from './generation-activity.js';
+import {generationActivity,preparedScriptKind,type PreparedScriptKind} from './generation-activity.js';
 
-export interface GenerationProgress {tokens:number;estimated:boolean;activity?:string;active:boolean;files?:readonly PreparedFile[];phase?:'waiting'|'reasoning'|'text'|'tool'}
+export interface PreparedScript {readonly kind:PreparedScriptKind;readonly live?:LiveScriptText}
+export interface GenerationProgress {tokens:number;estimated:boolean;activity?:string;active:boolean;files?:readonly PreparedFile[];scripts?:readonly PreparedScript[];phase?:'waiting'|'reasoning'|'text'|'tool'}
 const FILE_TOOLS:ReadonlySet<string>=new Set(['write_file','edit_file','execute','tool_invoke','run_program']);
 export class GenerationProgressTracker {
   private characters=0;
@@ -24,7 +25,11 @@ export class GenerationProgressTracker {
       if(['write_file','edit_file','image_generate'].includes(operation)&&entry.path)files.set(entry.path,{path:entry.path,operation:operation==='edit_file'?'edit':'write'});
       if(operation==='run_program')for(const file of entry.program?.files??[])if(files.size<64)files.set(file.path,file);
     }
-    return {phase:this.phase,files:[...files.values()].map(file=>live.has(file.path)?{...file,live:live.get(file.path)!}:file),tokens:this.completed+Math.ceil(this.characters/4),estimated:this.approximate||this.characters>0,active:this.active,activity:this.activity};}
+    const scripts=[...this.tools.values()].flatMap(entry=>{
+      const kind=preparedScriptKind(entry.operation??entry.name),live=kind&&entry.content?.script();
+      return kind?[{kind,...(live?{live}:{})}]:[];
+    });
+    return {...(scripts.length?{scripts}:{}),phase:this.phase,files:[...files.values()].map(file=>live.has(file.path)?{...file,live:live.get(file.path)!}:file),tokens:this.completed+Math.ceil(this.characters/4),estimated:this.approximate||this.characters>0,active:this.active,activity:this.activity};}
   observe(event:AgentEvent):GenerationProgress|null|undefined{
     if(event.type==='turn_start'){this.phase='waiting';this.characters=0;this.tools.clear();this.active=true;this.activity=undefined;return this.snapshot();}
     if(event.type==='text'||event.type==='reasoning'){
@@ -58,7 +63,7 @@ export class GenerationProgressTracker {
         if(!entry.program){entry.program=new ProgramPreparation(entry.name!=='run_program');entry.program.push(scan);}
         else entry.program.push(event.delta);
       }
-      if(FILE_TOOLS.has(entry.name.replace(/^(?:functions|tools)\./,''))){
+      if(FILE_TOOLS.has(entry.name.replace(/^(?:functions|tools)\./,''))||preparedScriptKind(entry.name)){
         if(!entry.content){entry.content=new FileContentStream();entry.content.push(scan);}
         else entry.content.push(event.delta);
       }

@@ -1,8 +1,7 @@
 import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, terminalWidth, wrapText, hyperlink, spreadRow } from "./terminal-text.js";
 import { tr } from "./i18n.js";
-import type { ActivityGroup } from "./activity-screen.js";
-import type { ActivityTask } from "./activity-card.js";
+import type { ActivityGroup, ActivityTask } from "./activity-facts.js";
 
 export interface ActivitySidebarOptions {
   readonly fill?: string;

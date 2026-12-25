@@ -54,3 +54,20 @@ test("running commands expose complete expandable source and explicit Escape hin
     assert.doesNotMatch(text(), /hidden-source-20/);
   } finally { sink.close(); input.setStatus(null); probe.active = false; }
 });
+
+test("a narrow window drops the Escape hint instead of breaking the actions row", () => {
+  const command = "npm test";
+  const input = new BottomInput({ promptText: () => ">", footerLines: () => [], hint: () => "", completion: () => null,
+    onSubmit: async () => {}, onQuit: () => {}, foregroundProcesses: () => [{ id: "shell", command }] });
+  const probe = input as unknown as { active: boolean; alternateScreen: boolean; render(): void; renderedLog(): void; commandActionEntries(columns: number): readonly { text: string }[] };
+  probe.active = true; probe.alternateScreen = true; probe.render = () => {};
+  const sink = makeSink(theme, () => 100, process.cwd(), {}, input);
+  try {
+    sink({ type: "tool_call", call: { type: "tool_call", id: "running", name: "bash", input: { command } } });
+    probe.renderedLog();
+    const actions = (columns: number) => probe.commandActionEntries(columns).map(entry => plainText(entry.text)).filter(text => /└|Esc/.test(text));
+    assert.match(actions(100).join(), /Esc (?:to stop|interrompe)/);
+    assert.equal(actions(50).length, 1);
+    assert.match(actions(50)[0]!, /Ctrl\+B (?:move to background|sposta in background)$/);
+  } finally { sink.close(); input.setStatus(null); probe.active = false; }
+});

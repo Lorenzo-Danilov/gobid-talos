@@ -1,6 +1,6 @@
 import type { TuiTheme } from "./branding.js";
 import type { ActivityGroup } from "./activity-screen.js";
-import type { ActivityTask } from "./activity-card.js";
+import type { ActivityTask } from "./activity-facts.js";
 import { fitLine, oneLine, terminalWidth, wrapText, hyperlink, spreadRow } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { BRAND_NAME, paintPermissionMode } from "./status-line.js";

@@ -3,13 +3,16 @@ import { bootstrap, type Harness } from "../core/bootstrap.js";
 import { compactNow, runTurn } from "../core/agent.js";
 import { listSessions, type Session, type SessionSummary } from "../core/session.js";
 import type { AgentDeps } from "../core/agent.js";
-import type { ConfirmOrigin } from "../core/types.js";
+import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
+import type { AgentEvent, ConfirmOrigin, EventSink } from "../core/types.js";
 import type { AgentSessions } from "./agent-sessions.js";
 import type { SidebarChats } from "./chat-sidebar.js";
 import type { TranscriptControl } from "./repl.js";
 import { commandTurnDeps } from "./chat-commands.js";
+import { chatTeamSpawner } from "./chat-team.js";
+import { watchChatWork } from "./chat-wake.js";
 import { tr } from "./i18n.js";
-import { ParallelChats, chatIdFor, isChatId, type ChatEngine, type ParallelChat } from "./parallel-chats.js";
+import { ParallelChats, chatIdFor, isChatId, type ChatConfirm, type ChatEngine, type ParallelChat } from "./parallel-chats.js";
 
 export interface ParallelChatHostOptions {
   readonly main: () => Harness;
@@ -19,6 +22,8 @@ export interface ParallelChatHostOptions {
   readonly confirm: (chat: ParallelChat, action: string, detail: string, signal: AbortSignal, origin?: ConfirmOrigin) => Promise<boolean>;
   readonly turnDeps?: (deps: AgentDeps) => AgentDeps;
   readonly refresh: () => void;
+  readonly onTeamEvent?: (event: AgentEvent) => void;
+  readonly onWorkerEvent?: (actor: string, event: AgentEvent) => void;
   readonly factory?: typeof bootstrap;
   readonly runTurn?: typeof runTurn;
   readonly compactNow?: typeof compactNow;
@@ -42,7 +47,8 @@ export class ParallelChatHost {
       confirm: (chat, action, detail, signal, origin) => this.serialConfirm(chat, action, detail, signal, origin),
       onEvent: (chat, event) => {
         this.ensure(chat);
-        this.o.sessions().record(event, this.now(), chat.id);
+        if (event.type === "kingdom") this.recordTeam(chat, event);
+        else this.o.sessions().record(event, this.now(), chat.id);
       },
       onChange: () => this.changed(),
       ...(o.now ? { now: o.now } : {}),
@@ -64,17 +70,39 @@ export class ParallelChatHost {
     const id = chatIdFor(harness.session.id);
     this.harnesses = new Map(this.harnesses).set(id, harness);
     this.showHistory(id, harness.session);
+    const life = new AbortController();
+    const watch = watchChatWork({ harness, busy: () => this.chats.busy(id), wake: () => this.chats.wake(id) });
+    const turnDeps = (sink: EventSink, signal: AbortSignal, confirm: ChatConfirm): AgentDeps => {
+      const onWorkerEvent = this.o.onWorkerEvent;
+      const deps: AgentDeps = { ...harness.deps(confirm), ...(onWorkerEvent ? { onWorkerEvent } : {}),
+        spawnKingdom: chatTeamSpawner({ harness, turn: signal, life: life.signal, sink, confirm, ...(onWorkerEvent ? { onWorkerEvent } : {}) }) };
+      return this.o.turnDeps ? this.o.turnDeps(deps) : deps;
+    };
     return {
       sessionId: harness.session.id,
       title: () => harness.session.name,
       run: async (input, sink, signal, confirm, turn) => {
         this.shareSettings(harness);
-        const deps: AgentDeps = turn ? commandTurnDeps(harness.deps(confirm), turn) : { ...harness.deps(confirm), inputMessage: { id: randomUUID() } };
+        watch.humanTurn();
+        const base = turnDeps(sink, signal, confirm);
+        const deps: AgentDeps = turn ? commandTurnDeps(base, turn) : { ...base, inputMessage: { id: randomUUID() } };
         if (turn) sink({ type: "user_message", id: randomUUID(), text: turn.line, at: this.now() });
-        await (this.o.runTurn ?? runTurn)(this.o.turnDeps ? this.o.turnDeps(deps) : deps, input, sink, signal);
+        await (this.o.runTurn ?? runTurn)(deps, input, sink, signal);
       },
-      dispose: () => { const next = new Map(this.harnesses); next.delete(id); this.harnesses = next; harness.dispose?.(); },
+      wake: async (sink, signal, confirm) => {
+        this.shareSettings(harness);
+        const deps: AgentDeps = { ...turnDeps(sink, signal, confirm), runtimeEventOnly: true, env: cloneRuntimeEnvironment(harness.env, { TALOS_AUTO_TITLE: "0" }) };
+        await (this.o.runTurn ?? runTurn)(deps, "", sink, signal);
+      },
+      dispose: () => { life.abort(); watch.dispose(); const next = new Map(this.harnesses); next.delete(id); this.harnesses = next; harness.dispose?.(); },
     };
+  }
+
+  private recordTeam(chat: ParallelChat, event: AgentEvent): void {
+    const sessions = this.o.sessions(), at = this.now();
+    if (this.o.onTeamEvent) this.o.onTeamEvent(event);
+    else sessions.record(event, at);
+    sessions.conversations.record(chat.id, event, at);
   }
 
   private shareSettings(harness: Harness): void {

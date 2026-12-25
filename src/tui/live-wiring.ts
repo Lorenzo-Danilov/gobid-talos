@@ -20,6 +20,8 @@ import { createModelControl } from "../rpc/model-control.js";
 import { tr } from "./i18n.js";
 import { closeChat, handleChatLink, newParallelChat, type ChatNavigation } from "./parallel-chat-wiring.js";
 import { isChatId } from "./parallel-chats.js";
+import { currentActivityGroups } from "./activity-focus.js";
+import type { SessionSidebarSource } from "./session-sidebar-source.js";
 import { rgbHex } from "../live/live-frame.js";
 
 export interface LiveInput {
@@ -43,11 +45,20 @@ export interface LiveWiring {
   readonly model: () => string;
   readonly permissions: () => string;
   readonly extensionCommands?: () => readonly LiveCommand[];
+  readonly sidebar?: () => Pick<SessionSidebarSource, "data">;
   readonly colors: () => { readonly background: readonly number[]; readonly foreground: readonly number[] };
 }
 
 function tabKind(id: string): LiveTab["kind"] {
   return id === "main" ? "main" : isChatId(id) ? "chat" : "agent";
+}
+
+function storedPlan(harness: Harness): ReturnType<typeof planGroups> {
+  try { return planGroups(GobidGroupPlanStore.open(harness.config.sessionDir, harness.session.id).castles()); } catch { return []; }
+}
+
+function livePlan(groups: readonly LivePlanGroup[]): LivePlanGroup[] {
+  return groups.map(group => ({ title: group.title, tasks: group.tasks.map(task => ({ id: task.id, title: task.title, status: task.status })) }));
 }
 
 export function liveHost(w: LiveWiring): LiveHost {
@@ -98,12 +109,25 @@ export function liveHost(w: LiveWiring): LiveHost {
       }
       return out;
     },
+    side: tab => {
+      const source = w.sidebar?.(), entry = tabs().find(each => each.id === tab);
+      if (!source || !entry) return undefined;
+      const data = source.data(), harness = harnessOf(tab), input = w.input();
+      const described = entry.viewed && harness !== undefined;
+      const permissions = data.brand?.permissions, effort = harness?.config.effort;
+      return {
+        tab, title: (described && data.title) || entry.title, location: data.location ?? "", project: data.brand?.project ?? "",
+        ...(permissions ? { permissions } : {}), model: harness?.config.model ?? "", ...(effort ? { effort } : {}),
+        running: entry.running, activity: entry.activity, waiting: input?.waitingForUser ?? false, panel_open: input?.panelOpen ?? false,
+        cost: described ? data.cost ?? 0 : 0, ...(described && data.context ? { context: data.context } : {}), mcp: data.mcp,
+        groups: livePlan(described && tab === "main" ? data.groups : harness ? currentActivityGroups(storedPlan(harness)) : []),
+      };
+    },
     workflows: tab => {
       const harness = harnessOf(tab);
       const catalog = harness ? commandSourcesFrom(harness).workflows?.() : undefined;
       if (!harness) return { workflows: [], runs: [] };
-      let plan: LivePlanGroup[] = [];
-      try { plan = planGroups(GobidGroupPlanStore.open(harness.config.sessionDir, harness.session.id).castles()).map(group => ({ title: group.title, tasks: group.tasks.map(task => ({ id: task.id, title: task.title, status: task.status })) })); } catch { plan = []; }
+      const plan = livePlan(storedPlan(harness));
       if (!catalog) return { workflows: [], runs: [], plan };
       const workflows: LiveWorkflow[] = [
         ...catalog.commands.map(workflow => {

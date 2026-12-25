@@ -1,6 +1,12 @@
 import { stripVTControlCharacters } from "node:util";
 
+const CONTROL = /[\x00-\x09\x0b-\x1f\x7f-\x9f]/;
+const COLOURS = /\x1b\[(?:\d{1,4}(?:;\d{0,4})*)?m/g;
+
 export function plainText(value: string): string {
+  if (!CONTROL.test(value)) return value;
+  const uncoloured = value.replace(COLOURS, "");
+  if (!CONTROL.test(uncoloured)) return uncoloured;
   return stripVTControlCharacters(value).replace(/\r\n?/g, "\n")
     .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\t/g, "    ");
 }
@@ -20,7 +26,7 @@ export function overlayRow(backdrop: string, left: number, box: string, boxWidth
   const right = left + boxWidth, end = Math.max(right, width - 1);
   let before = "", after = "", style = "", column = 0, beforeWidth = 0, opened = false;
   const open = (): void => { if (!opened) { after += style; opened = true; } };
-  outer: for (const part of backdrop.split(new RegExp(`(${ansi.source})`, "g"))) {
+  outer: for (const part of backdrop.split(ansiParts)) {
     if (!part) continue;
     if (part.startsWith("\x1b")) {
       if (!part.startsWith("\x1b[")) continue;
@@ -43,7 +49,9 @@ export function overlayRow(backdrop: string, left: number, box: string, boxWidth
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const printableAscii = /^[\x20-\x7e]*$/;
+const singleCells = /^[\x20-\x7e\xa0-\xac\xae-\xff\u2026\u2212\u2500-\u257f]*$/;
 const ansi = /\x1b\[[0-9;]*m|\x1b\][\s\S]*?(?:\x07|\x1b\\)/g;
+const ansiParts = new RegExp(`(${ansi.source})`, "g");
 
 function cellWidth(s: string): number {
   const cp = s.codePointAt(0) ?? 0;
@@ -58,9 +66,11 @@ function cellWidth(s: string): number {
     (cp >= 0x20000 && cp <= 0x3fffd)) ? 2 : 1;
 }
 
+export function hasSingleCells(value: string): boolean { return singleCells.test(value); }
+
 export function terminalWidth(value: string): number {
   const clean = plainText(value);
-  if (printableAscii.test(clean)) return clean.length;
+  if (singleCells.test(clean)) return clean.length;
   let width = 0;
   for (const { segment } of graphemes.segment(clean)) width += cellWidth(segment);
   return width;
@@ -68,7 +78,7 @@ export function terminalWidth(value: string): number {
 
 export function exceedsTerminalWidth(value: string, width: number): boolean {
   const clean = plainText(value);
-  if (printableAscii.test(clean)) return clean.length > 0 && clean.length > width;
+  if (singleCells.test(clean)) return clean.length > 0 && clean.length > width;
   let used = 0;
   for (const { segment } of graphemes.segment(clean)) {
     used += cellWidth(segment);
@@ -89,9 +99,15 @@ export function fitLine(value: string, width: number, ellipsis = true): string {
   const limit = Math.max(0, max - (ellipsis ? 1 : 0));
   let used = 0;
   let out = "";
-  const parts = value.split(new RegExp(`(${ansi.source})`, "g"));
+  const parts = value.split(ansiParts);
   outer: for (const part of parts) {
     if (part.startsWith("\x1b")) { out += part; continue; }
+    if (singleCells.test(part)) {
+      if (used + part.length > limit) { out += part.slice(0, limit - used); break; }
+      out += part;
+      used += part.length;
+      continue;
+    }
     for (const { segment } of graphemes.segment(part)) {
       const size = cellWidth(segment);
       if (used + size > limit) break outer;
@@ -109,8 +125,14 @@ export function truncateCells(value: string, max: number): string {
   const room = limit > 1 ? limit - 1 : limit;
   let used = 0;
   let out = "";
-  outer: for (const part of value.split(new RegExp(`(${ansi.source})`, "g"))) {
+  outer: for (const part of value.split(ansiParts)) {
     if (part.startsWith("\x1b")) { out += part; continue; }
+    if (singleCells.test(part)) {
+      if (used + part.length > room) { out += part.slice(0, room - used); break; }
+      out += part;
+      used += part.length;
+      continue;
+    }
     for (const { segment } of graphemes.segment(part)) {
       const size = cellWidth(segment);
       if (used + size > room) break outer;

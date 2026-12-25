@@ -13,6 +13,9 @@ local art = require("@app/screens/shell/art")
 local boundary = require("@app/screens/shell/boundary")
 local updates = require("@app/screens/shell/updates")
 local remote = require("@app/screens/settings/remote")
+local talos_dock = require("@app/screens/chat/talos_dock")
+local talos_panel = require("@app/screens/chat/talos_panel")
+local talos_pick = require("@app/screens/chat/talos_pick")
 local splits = require("@app/screens/shell/split")
 local session_tabs = require("@app/screens/shell/session_tabs")
 local lanes = require("@app/screens/chat/lanes")
@@ -43,6 +46,7 @@ local FILES_MIN, FILES_W = fit.RIGHT_PANE_MIN, 660
 local INSET = (ui.theme.get("zeron.inset.gap") :: number?) or 4
 local CLOSE = 22
 local COMPOSER_ROOM = 130
+local DOCK_ROOM = 1180
 fit.page_holds(function(): number
 	return fit.floor_of(splits.across:get(), splits.GAP)
 end)
@@ -1520,6 +1524,13 @@ return function(props: Props): Node
 		pointer_events = "none",
 		ui.div { id = "shell-drag", absolute = true, left = 0, right = 0, top = 0, h = TITLE_H, window_drag = true },
 		split_area,
+		ui.show(function(): boolean
+			return not away() and not expanded()
+		end, talos_dock.Dock {
+			roomy = function(): boolean
+				return props.width() >= DOCK_ROOM and not shown:get()
+			end,
+		}),
 		if props.settings
 			then ui.column {
 				grow = 1,
@@ -1568,6 +1579,8 @@ return function(props: Props): Node
 			updates.Button {},
 		}),
 		remote.Dialog(),
+		talos_panel.Overlay(),
+		talos_pick.Overlay(),
 		ui.show(function(): boolean
 			return shown:get()
 		end, ui.div {

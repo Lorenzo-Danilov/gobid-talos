@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { TuiTheme } from "./branding.js";
-import { plainText, terminalWidth } from "./terminal-text.js";
+import { hasSingleCells, plainText, terminalWidth } from "./terminal-text.js";
 import { themeChat } from "./chat-accents.js";
 import { FILE_TOKEN, isFileReference } from "./file-references.js";
 
@@ -94,27 +94,41 @@ function buttonSpans(text: string): Span[] {
 
 export function inlineText(text: string): string { return buttonSpans(text).map(span => span.text).join(""); }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+interface RowEnd { readonly end: number; readonly space: number }
+
+function simpleRow(content: string, start: number, available: number): RowEnd {
+  const end = Math.min(content.length, start + Math.floor(available));
+  let space = end - 1;
+  while (space >= start && content[space] !== " " && content[space] !== "\xa0") space--;
+  return { end, space: space < start ? -1 : space };
+}
+
+function measuredRow(content: string, start: number, available: number): RowEnd {
+  let end = start, cells = 0, space = -1;
+  for (const { segment } of graphemes.segment(content.slice(start))) {
+    const size = terminalWidth(segment);
+    if (cells + size > available) break;
+    if (/\s/.test(segment)) space = end;
+    cells += size;
+    end += segment.length;
+  }
+  return { end, space };
+}
+
 export function wrapInline(text: string, width: number, theme: TuiTheme, hangingIndent = 0,
   textStyle: (s: string) => string = theme.silver, linkButtons = true): readonly string[] {
   const parts = linkButtons ? buttonSpans(text) : readingSpans(spans(plainText(text)));
   const content = parts.map(span => span.text).join("");
   if (!content) return [""];
-  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const simple = hasSingleCells(content);
   const out: string[] = [];
   let start = 0;
   while (start < content.length) {
     const indent = out.length ? Math.min(hangingIndent, Math.max(0, width - 2)) : 0;
     const available = Math.max(2, width - indent);
-    let end = start;
-    let cells = 0;
-    let space = -1;
-    for (const { segment } of graphemes.segment(content.slice(start))) {
-      const size = terminalWidth(segment);
-      if (cells + size > available) break;
-      if (/\s/.test(segment)) space = end;
-      cells += size;
-      end += segment.length;
-    }
+    let { end, space } = simple ? simpleRow(content, start, available) : measuredRow(content, start, available);
     if (end < content.length && space > start) end = space;
     if (end === start) end = start + 1;
     const limit = start + content.slice(start, end).trimEnd().length;

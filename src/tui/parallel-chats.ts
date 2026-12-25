@@ -15,6 +15,7 @@ export interface ChatEngine {
   readonly sessionId: string;
   title(): string | null;
   run(input: string | readonly ContentPart[], sink: EventSink, signal: AbortSignal, confirm: ChatConfirm, turn?: ChatTurn): Promise<void>;
+  wake?(sink: EventSink, signal: AbortSignal, confirm: ChatConfirm): Promise<void>;
   dispose?(): void;
 }
 
@@ -119,6 +120,13 @@ export class ParallelChats {
     return { ok: true };
   }
 
+  wake(id: string): boolean {
+    const entry = this.entries.get(id);
+    if (!entry?.engine.wake || entry.controller) return false;
+    void this.occupy(id, { preview: entry.chat.preview }, (engine, sink, signal, confirm) => engine.wake!(sink, signal, confirm)).catch(() => {});
+    return true;
+  }
+
   stop(id: string): { ok: boolean; error?: string } {
     const entry = this.entries.get(id);
     if (!entry?.controller) return { ok: false, error: "idle" };
@@ -179,7 +187,7 @@ export class ParallelChats {
         return await this.deps.confirm(this.entries.get(id)?.chat ?? current.chat, action, detail, signal ?? controller.signal, origin);
       } finally {
         const after = this.entries.get(id);
-        if (after) this.update(id, { waiting: Math.max(0, after.waiting - 1) }, after.waiting <= 1 && after.chat.state === "waiting" ? { state: "running" } : {});
+        if (after) this.update(id, { waiting: Math.max(0, after.waiting - 1) }, after.waiting <= 1 && after.chat.state === "waiting" ? { state: after.controller ? "running" : "idle" } : {});
       }
     };
     try {

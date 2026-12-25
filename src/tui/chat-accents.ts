@@ -8,8 +8,8 @@ import { clamp01 } from "../core/values.js";
 const RESET = "\x1b[0m";
 const EDGE = "▌";
 const HEADING_RULE = "━";
-const EDGE_PERIOD = 14;
-const EDGE_ROW_DELAY = 2;
+const EDGE_PERIOD = 20;
+const EDGE_ROW_DELAY = 3;
 
 export interface ChatAccents {
   readonly card: Rgb;

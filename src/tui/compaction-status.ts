@@ -13,15 +13,21 @@ function elapsedLabel(seconds: number): string {
 
 export type GlowPaint = (light: number, text: string) => string;
 
+const REST_LIGHT = 0.24;
+const GLOW_SPREAD = 2.4;
+const GLOW_STEPS = 8;
+const GLOW_MARGIN = 8;
+
+function glowLight(distance: number): number {
+  const near = Math.exp(-(distance * distance) / (2 * GLOW_SPREAD * GLOW_SPREAD));
+  return REST_LIGHT + (1 - REST_LIGHT) * Math.round(near * GLOW_STEPS) / GLOW_STEPS;
+}
+
 export function shimmerText(text: string, frame: number, paint: GlowPaint = frostPaint): string {
   const chars = Array.from(plainText(text));
-  const travel = chars.length + 10;
-  const head = ((frame % travel) + travel) % travel - 5;
-  return chars.map((char, index) => {
-    const distance = Math.abs(index - head);
-    const light = distance < 0.75 ? 1 : distance < 1.75 ? 0.82 : distance < 3.25 ? 0.55 : 0.24;
-    return paint(light, char);
-  }).join("");
+  const travel = chars.length + GLOW_MARGIN * 2;
+  const head = ((frame % travel) + travel) % travel - GLOW_MARGIN;
+  return chars.map((char, index) => paint(glowLight(index - head), char)).join("");
 }
 
 export function compactionCopy(reason?: CompactionReason): { readonly title: string; readonly detail: string } {

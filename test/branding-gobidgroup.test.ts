@@ -109,7 +109,7 @@ test("piano creato: riepilogo compatto e terminologia orientata all'utente", () 
     kingdomCount: 2,
   }, plain, 120);
   assert.match(line, /10 attività/);
-  assert.match(line, /2 gruppi/);
+  assert.match(line, /2 liste/);
   assert.doesNotMatch(line, /castell|stanz|regno/i);
   assert.ok(line.trim().split("\n").length <= 1);
 });

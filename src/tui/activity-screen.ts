@@ -1,134 +1,332 @@
-import type { TerminalScreen, ScreenKey } from "./terminal-screen.js";
 import type { TuiTheme } from "./branding.js";
-import { fitLine, oneLine, wrapText, terminalWidth } from "./terminal-text.js";
-import { tr } from "./i18n.js";
-import { renderActivityCard, type ActivityTask } from "./activity-card.js";
+import { ACTIVITY_FILTERS, activityChecklist, activityItems, currentItem, groupToken, isDone, matchesFilter, needsAttention, taskChapters, taskTime, type ActivityFilter, type ActivityGroup,
+  type ActivityItem, type ActivityTask, type TaskTime } from "./activity-facts.js";
+import { JUMP_ACTION, detailRows, listRows, shownStatus, statusLabel, statusLook, totalTime, type PaneRow, type PaneView } from "./activity-panes.js";
 import { activitySidebarRows } from "./activity-sidebar.js";
-import { bandRow, hintRow, ruleRow, themePanel } from "./panel-kit.js";
+import { tr } from "./i18n.js";
+import { bandRow, clipSpans, hintRow, paintSpans, ruleRow, scrollMark, spanWidth, spread, themePanel, type PanelPalette, type Span } from "./panel-kit.js";
+import type { Chapters } from "./task-chapters.js";
+import { oneLine, wrapText } from "./terminal-text.js";
+import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
+import { duration } from "./turn-summary.js";
 
-export interface ActivityGroup { readonly key?: string; readonly slug?: string; readonly after?: string; readonly title: string; readonly tasks: readonly ActivityTask[] }
-const groupToken = (group: ActivityGroup, index: number) => encodeURIComponent(group.key ?? group.slug ?? String(index));
-interface ActivityRegion { readonly key: string; readonly start: number; readonly end: number }
-export function activityRows(groups: readonly ActivityGroup[], width: number, t: TuiTheme, options: {
-  hovered?: string; selected?: string; expanded?: string; regions?: ActivityRegion[]; openGroups?: ReadonlySet<string>;
-  fill?: string; highlight?: string;
-} = {}): readonly string[] {
-  if (!options.regions) return activitySidebarRows(groups, width, t, { fill: options.fill, highlight: options.highlight, groupToken });
-  const tasks = groups.flatMap(group => group.tasks);
-  const done = tasks.filter(task => task.status === "completed").length;
-  const running = tasks.filter(task => task.status === "running").length;
-  const w = Math.max(1, width), cells = Math.min(20, Math.max(4, w - 12));
-  const filled = tasks.length ? Math.round(done / tasks.length * cells) : 0;
-  const rows = [t.bold(t.silver(tr("ATTIVITÀ", "ACTIVITIES"))) + t.accent(`  ${done}/${tasks.length}`),
-    t.accent("━".repeat(filled)) + t.dark("━".repeat(cells - filled)) + t.muted(`  ${tasks.length ? Math.round(done / tasks.length * 100) : 0}%`)];
-  rows.push(t.muted(tr("{running} in corso · {pending} da fare", "{running} running · {pending} to do", { running, pending: tasks.filter(task => task.status === "pending").length })));
-  if (!tasks.length) return [...rows, "", t.muted(tr("Nessuna attività pianificata", "No planned activities"))];
-  let index = 0;
-  for (const [groupIndex, group] of groups.entries()) {
-    const token = groupToken(group, groupIndex), groupKey = `group:${token}`;
-    const open = options.openGroups?.has(token) ?? groups.length === 1;
-    const groupDone = group.tasks.filter(task => task.status === "completed").length;
-    const runningIndex = group.tasks.findIndex(task => task.status === "running");
-    const phase = runningIndex >= 0 ? runningIndex : group.tasks.findIndex(task => task.status === "pending");
-    const groupFill = group.tasks.length ? Math.round(groupDone / group.tasks.length * Math.min(12, cells)) : 0;
-    const groupBar = t.accent("━".repeat(groupFill)) + t.dark("━".repeat(Math.min(12, cells) - groupFill));
-    const heading = `${open ? "▾" : "▸"} ${tr("Lista", "List")} ${groupIndex + 1} · ${oneLine(group.title)}`;
-    rows.push("");
-    const start = rows.length;
-    const marker = /^[▸▾] /.test(heading) ? 2 : 0;
-    const lines = wrapText(heading.slice(marker), w - marker, true).map((line, i) => (i ? " ".repeat(marker) : heading.slice(0, marker)) + line);
-    for (const [i, line] of lines.entries()) {
-      const text = options.hovered === groupKey ? t.selected(line + " ".repeat(Math.max(0, w - terminalWidth(line)))) : t.bold(t.silver(line));
-      rows.push(text);
-    }
-    rows.push(groupBar + t.muted(`  ${groupDone}/${group.tasks.length}`));
-    const phaseText = phase >= 0 ? tr("Fase {phase}/{total} · {title}", "Phase {phase}/{total} · {title}",
-      { phase: phase + 1, total: group.tasks.length, title: oneLine(group.tasks[phase]!.title) })
-      : groupDone === group.tasks.length ? tr("Tutte le fasi completate", "All phases complete") : tr("Fasi da verificare", "Phases need attention");
-    rows.push(...wrapText(phaseText, w, true).slice(0, 2).map(runningIndex >= 0 ? t.accent : t.muted));
-    if (group.after) rows.push(t.muted(fitLine(tr("Dopo: {group}", "After: {group}", { group: group.after }), w)));
-    options.regions?.push({ key: groupKey, start, end: rows.length });
-    if (!open) { rows.push(t.dark("─".repeat(w))); continue; }
-    rows.push("");
-    for (const task of group.tasks) {
-      const key = `${token}:${task.id}`;
-      const start = rows.length;
-      rows.push(...renderActivityCard(task, w, { key, index: index++, hovered: options.hovered === key,
-        selected: options.selected === key, expanded: options.expanded === key, inverted: Boolean(options.fill), ...(options.fill ? {} : { palette: themePanel(t) }) }));
-      options.regions?.push({ key, start, end: rows.length });
-      rows.push("");
-    }
-  }
-  const fill = options.fill;
-  return rows.map(row => {
-    const fitted = fitLine(row, w);
-    return fill ? fill + fitted.replace(/\x1b\[0m/g, "\x1b[0m" + fill) + " ".repeat(Math.max(0, w - terminalWidth(fitted))) + "\x1b[0m" : fitted;
-  });
+export type { ActivityGroup } from "./activity-facts.js";
+
+export interface ActivityLinks {
+  readonly working?: () => boolean;
+  readonly chapters?: () => Chapters;
+  readonly jump?: (group: string, task: string) => boolean;
+  readonly copy?: (text: string) => Promise<boolean>;
+  readonly clear?: () => boolean;
+  readonly refresh?: () => void;
 }
+
+interface Region { readonly y: number; readonly from: number; readonly to: number; readonly action: string }
+interface Notice { readonly text: string; readonly tone: "success" | "warning"; readonly until: number }
+
+const MAX_WIDTH = 160;
+const SPLIT_WIDTH = 96;
+const FRAME_ROWS = 7;
+const BODY_TOP = 5;
+const NOTICE_MS = 3000;
+const SEARCHABLE = 8;
+const NOW_ACTION = "now";
+
+export function activityRows(groups: readonly ActivityGroup[], width: number, t: TuiTheme, options: { fill?: string; highlight?: string } = {}): readonly string[] {
+  return activitySidebarRows(groups, width, t, { ...options, groupToken });
+}
+
 export class ActivityScreen implements TerminalScreen {
-  private offset = 0;
-  private max = 0;
   private selected?: string;
+  private following = true;
   private hovered?: string;
-  private expanded?: string;
-  private openGroups?: Set<string>;
-  private followSelection = false;
-  private regions: ActivityRegion[] = [];
-  private inset = 2;
-  private width = 0;
-  constructor(private readonly groups: () => readonly ActivityGroup[], private readonly theme: () => TuiTheme, selected?: string) {
-    this.selected = selected; this.followSelection = !!selected;
-    if (selected) this.openGroups = new Set([selected.startsWith("group:") ? selected.slice(6) : selected.split(":")[0]!]);
+  private page = false;
+  private filter: ActivityFilter = "all";
+  private query = "";
+  private searching = false;
+  private clearing = false;
+  private toggled: ReadonlyMap<string, boolean> = new Map();
+  private offset = 0;
+  private detailOffset = 0;
+  private maxOffset = 0;
+  private maxDetail = 0;
+  private bodyHeight = 1;
+  private overDetail = false;
+  private split = false;
+  private detailFrom = Infinity;
+  private reveal = true;
+  private regions: readonly Region[] = [];
+  private notice?: Notice;
+
+  constructor(private readonly groups: () => readonly ActivityGroup[], private readonly theme: () => TuiTheme, selected?: string, private readonly links: ActivityLinks = {}) {
+    if (!selected) return;
+    this.selected = selected; this.following = false;
+    this.toggled = new Map([[selected.startsWith("group:") ? selected.slice(6) : selected.split(":")[0]!, true]]);
   }
-  private toggle(key: string): void {
-    if (key.startsWith("group:")) {
-      const token = key.slice(6);
-      const groups = this.groups();
-      this.openGroups ??= new Set(groups.length === 1 ? [groupToken(groups[0]!, 0)] : []);
-      if (this.openGroups.has(token)) this.openGroups.delete(token); else this.openGroups.add(token);
-      this.followSelection = true;
-    } else this.expanded = this.expanded === key ? undefined : key;
+
+  private items(): readonly ActivityItem[] {
+    return activityItems(this.groups(), { filter: this.filter, text: this.query, toggled: this.toggled });
   }
+
+  private current(items = this.items()): ActivityItem | undefined {
+    const kept = this.following ? undefined : items.find(item => item.key === this.selected);
+    const next = kept ?? currentItem(items);
+    if (next?.key !== this.selected) { this.reveal = true; this.detailOffset = 0; }
+    this.selected = next?.key;
+    return next;
+  }
+
+  private select(key: string | undefined): void {
+    if (!key) return;
+    if (key !== this.selected) this.detailOffset = 0;
+    this.selected = key; this.following = false; this.reveal = true;
+  }
+
+  private move(step: number, tasksOnly = false): void {
+    const items = this.items().filter(item => !tasksOnly || item.task), at = items.findIndex(item => item.key === this.current()?.key);
+    this.select(items[Math.max(0, Math.min(items.length - 1, at + step))]?.key);
+  }
+
+  private toggle(item: ActivityItem, open = !item.open): void {
+    this.toggled = new Map([...this.toggled, [item.token, open]]);
+    this.select(`group:${item.token}`);
+  }
+
+  private toggleAll(): void {
+    const items = this.items().filter(item => !item.task), open = items.some(item => !item.open), at = this.current();
+    this.toggled = new Map([...this.toggled, ...items.map(item => [item.token, open] as const)]);
+    if (!open && at) this.select(`group:${at.token}`);
+    this.reveal = true;
+  }
+
+  private showFilter(filter: ActivityFilter): void {
+    this.filter = filter; this.offset = 0; this.detailOffset = 0; this.reveal = true;
+  }
+
+  private get idle(): boolean { return this.links.working?.() === false; }
+
+  private filters(): readonly { readonly filter: ActivityFilter; readonly count: number }[] {
+    const tasks = this.groups().flatMap(group => group.tasks);
+    return ACTIVITY_FILTERS.map(filter => ({ filter, count: tasks.filter(task => matchesFilter(task, filter)).length }))
+      .filter(({ filter, count }) => filter !== "attention" || count > 0 || this.filter === filter);
+  }
+
+  private tell(text: string, tone: Notice["tone"] = "success"): void {
+    this.notice = { text, tone, until: Date.now() + NOTICE_MS };
+    this.links.refresh?.();
+  }
+
+  private jump(): boolean {
+    const item = this.current();
+    return Boolean(item?.task && this.canJump(item) && this.links.jump!(item.group.slug!, item.task.id));
+  }
+
+  private canJump(item: ActivityItem | undefined): boolean {
+    return Boolean(this.links.jump && item?.task && taskChapters(this.links.chapters?.() ?? [], item.group, item.task).length);
+  }
+
+  private copy(): void {
+    const item = this.current();
+    if (!item || !this.links.copy) return;
+    void this.links.copy(activityChecklist(item.group, task => statusLabel(shownStatus(task.status, this.idle)).toLocaleLowerCase())).catch(() => false)
+      .then(done => this.tell(done ? tr("Lista copiata negli appunti", "List copied to the clipboard") : tr("Appunti non disponibili", "Clipboard unavailable"), done ? "success" : "warning"));
+  }
+
+  private confirmClear(): void {
+    this.clearing = false;
+    if (this.links.clear?.()) { this.selected = undefined; this.following = true; this.page = false; this.tell(tr("Liste svuotate", "Lists cleared")); }
+    else this.tell(tr("Talos sta lavorando: riprova quando ha finito", "Talos is working: try again when it has finished"), "warning");
+  }
+
+  private run(action: string): void {
+    if (action === JUMP_ACTION) { this.jump(); return; }
+    if (action === NOW_ACTION) { this.query = ""; this.showFilter("all"); this.following = true; this.toggled = new Map(); return; }
+    if (action.startsWith("filter:")) { this.showFilter(action.slice(7) as ActivityFilter); return; }
+    const item = this.items().find(entry => entry.key === action);
+    if (!item) return;
+    if (!item.task) { this.toggle(item); return; }
+    if (this.selected === action || !this.split) this.page = true;
+    this.select(action);
+  }
+
   pointer(x: number, y: number, press: boolean): boolean {
-    const key = x > this.inset && x <= this.inset + this.width
-      ? this.regions.find(region => y >= region.start && y < region.end)?.key : undefined;
-    const changed = this.hovered !== key;
-    this.hovered = key;
-    if (press && key) { this.selected = key; this.toggle(key); return true; }
-    return changed;
+    const action = this.regions.find(region => region.y === y && x >= region.from && x <= region.to)?.action, changed = this.hovered !== action;
+    this.hovered = action;
+    this.overDetail = this.page || this.split && x > this.detailFrom;
+    if (!press || !action) return changed;
+    this.run(action);
+    return true;
   }
+
+  private searchKey(text: string, key: ScreenKey): boolean {
+    if (key.name === "escape") { this.searching = false; this.query = ""; }
+    else if (key.name === "return" || key.name === "enter") this.searching = false;
+    else if (key.name === "backspace") this.query = Array.from(this.query).slice(0, -1).join("");
+    else if (key.ctrl && key.name === "u") this.query = "";
+    else if (text && !key.ctrl && !key.meta && !/[\x00-\x1f\x7f]/.test(text)) this.query += text;
+    else return false;
+    this.offset = 0; this.reveal = true;
+    return true;
+  }
+
   key(text: string, key: ScreenKey): "close" | void {
-    if (key.name === "escape" || text === "q" || key.ctrl && key.name === "g") return "close";
-    const keys = this.regions.map(region => region.key);
-    if (key.name === "up" || key.name === "down") {
-      const index = keys.indexOf(this.selected ?? "");
-      this.selected = keys[Math.max(0, Math.min(keys.length - 1, index + (key.name === "up" ? -1 : 1)))];
-      this.followSelection = true;
+    if (key.ctrl && (key.name === "g" || key.name === "c")) return "close";
+    const enter = key.name === "return" || key.name === "enter";
+    if (!this.groups().length) return key.name === "escape" || text === "q" ? "close" : undefined;
+    if (this.clearing) { if (enter) this.confirmClear(); else if (key.name === "escape" || text) this.clearing = false; return; }
+    if (this.searching && this.searchKey(text, key)) return;
+    if (key.name === "escape") {
+      if (this.page) { this.page = false; this.detailOffset = 0; this.reveal = true; return; }
+      if (this.query || this.filter !== "all") { this.query = ""; this.showFilter("all"); return; }
+      return "close";
     }
-    if (key.name === "return" || key.name === "enter") { this.selected ??= keys[0]; if (this.selected) this.toggle(this.selected); }
-    if (key.name === "pageup") this.scroll(-10);
-    if (key.name === "pagedown") this.scroll(10);
-    if (key.name === "home") this.offset = 0;
-    if (key.name === "end") this.offset = this.max;
+    if (key.name === "tab") {
+      const filters = this.filters(), at = filters.findIndex(item => item.filter === this.filter);
+      this.showFilter(filters[(at + (key.shift ? filters.length - 1 : 1)) % filters.length]!.filter);
+      return;
+    }
+    if (this.page) { if (this.pageKey(key)) return; }
+    else if (this.listKey(key, enter)) return;
+    if (key.ctrl || key.meta) return;
+    const letter = text.toLocaleLowerCase();
+    if (letter === "q") return "close";
+    if (letter === "/") { this.page = false; this.searching = true; }
+    else if (letter === "v") this.jump();
+    else if (letter === "c") this.copy();
+    else if (letter === "a") { this.page = false; this.toggleAll(); }
+    else if (key.name === "delete" && this.links.clear) this.clearing = true;
+    else if (/^[1-4]$/.test(letter)) { const chosen = this.filters()[Number(letter) - 1]; if (chosen) this.showFilter(chosen.filter); }
   }
-  scroll(delta: number): void { this.offset = Math.max(0, Math.min(this.max, this.offset + delta)); }
+
+  private pageKey(key: ScreenKey): boolean {
+    const name = key.name ?? "";
+    if (name === "left" || name === "right") this.move(name === "left" ? -1 : 1, true);
+    else if (name === "up" || name === "down") this.scrollDetail(name === "up" ? -1 : 1);
+    else if (name === "pageup" || name === "pagedown") this.scrollDetail((name === "pageup" ? -1 : 1) * this.bodyHeight);
+    else if (name === "home" || name === "end") this.detailOffset = name === "home" ? 0 : this.maxDetail;
+    else return false;
+    return true;
+  }
+
+  private listKey(key: ScreenKey, enter: boolean): boolean {
+    const name = key.name ?? "", item = this.current();
+    if (name === "up" || name === "down") this.move(name === "up" ? -1 : 1);
+    else if (name === "pageup" || name === "pagedown") this.move((name === "pageup" ? -1 : 1) * Math.max(1, this.bodyHeight - 2));
+    else if (name === "home" || name === "end") this.move(name === "home" ? -Infinity : Infinity);
+    else if (name === "left" && item) { if (item.task) this.select(`group:${item.token}`); else this.toggle(item, false); }
+    else if (name === "right" && item) { if (item.task) this.page = true; else if (item.open) this.move(1); else this.toggle(item, true); }
+    else if (enter && item) { if (item.task) this.page = true; else this.toggle(item); }
+    else return false;
+    return true;
+  }
+
+  private scrollDetail(delta: number): void { this.detailOffset = Math.max(0, Math.min(this.maxDetail, this.detailOffset + delta)); }
+
+  scroll(delta: number): void {
+    if (this.page || this.overDetail && this.maxDetail) this.scrollDetail(delta);
+    else this.offset = Math.max(0, Math.min(this.maxOffset, this.offset + delta));
+  }
+
+  private nowSpans(p: PanelPalette, now: number, time: PaneView["time"]): { readonly spans: readonly Span[]; readonly right: readonly Span[] } {
+    if (this.clearing) return { spans: [{ text: tr("Svuotare tutte le liste?", "Clear every list?"), fg: p.warning, bold: true }, { text: "  " + tr("Non si può annullare", "This cannot be undone"), fg: p.muted }], right: [] };
+    if (this.notice && this.notice.until > now) return { spans: [{ text: this.notice.text, fg: p[this.notice.tone], bold: true }], right: [] };
+    const groups = this.groups(), tasks = groups.flatMap(group => group.tasks.map(task => ({ group, task })));
+    const spent = groups.reduce((sum, group) => sum + totalTime(group, { time }), 0);
+    const worked: readonly Span[] = spent >= 1000 ? [{ text: tr("{time} di lavoro", "{time} of work", { time: duration(spent) }), fg: p.muted }] : [];
+    const lead = (label: string, entry: { group: ActivityGroup; task: ActivityTask }) => {
+      const look = statusLook(shownStatus(entry.task.status, this.idle), p, now, time(entry.group, entry.task)?.live);
+      return { spans: [{ text: `${look.glyph} ${label}  `, fg: look.color, bold: true }, { text: oneLine(entry.task.title) }], right: worked };
+    };
+    const running = tasks.find(({ task }) => task.status === "running"), held = tasks.find(({ task }) => needsAttention(task)), next = tasks.find(({ task }) => !isDone(task));
+    if (running) return lead(this.idle ? tr("In pausa", "Paused") : tr("Adesso", "Now"), running);
+    if (held) return lead(held.task.status === "failed" ? tr("Non riuscita", "Did not work") : tr("In attesa", "On hold"), held);
+    if (next) return lead(tr("Prossima", "Next"), next);
+    return { spans: [{ text: "✓ " + tr("Tutto concluso", "Everything is done"), fg: p.success, bold: true }], right: worked };
+  }
+
+  private filterLabel(filter: ActivityFilter): string {
+    return filter === "all" ? tr("Tutte", "All tasks") : filter === "open" ? tr("Da finire", "To finish") : filter === "done" ? tr("Concluse", "Finished") : tr("Da guardare", "Needs a look");
+  }
+
+  private filterSpans(p: PanelPalette): readonly (Span & { readonly action?: string })[] {
+    const chips = this.filters().flatMap(({ filter, count }) => {
+      const on = this.filter === filter, action = `filter:${filter}`, hover = this.hovered === action;
+      return [{ text: ` ${this.filterLabel(filter)} ${count} `, bg: on ? p.primary : p.chip, fg: on ? p.onPrimary : filter === "attention" ? p.warning : hover ? p.accent : p.text, bold: on || hover, action }, { text: " " }];
+    });
+    if (!this.searching && !this.query) return chips;
+    const found = this.items().filter(item => item.task).length;
+    return [{ text: tr("Cerca", "Looking for") + "  ", fg: p.accent, bold: true }, { text: this.query + (this.searching ? "▏" : "") },
+      { text: "  " + (found === 1 ? tr("1 trovata", "1 found") : tr("{count} trovate", "{count} found", { count: found })), fg: p.muted }];
+  }
+
+  private hints(item: ActivityItem | undefined, tasks: number): string {
+    if (this.clearing) return tr("Invio svuota · Esc annulla", "Enter clear · Esc cancel");
+    if (this.searching) return tr("Invio conferma · Esc annulla", "Enter confirm · Esc cancel");
+    const jump = this.canJump(item) ? " · " + tr("V vai in chat", "V go to chat") : "", copy = this.links.copy && item ? " · " + tr("C copia lista", "C copy list") : "";
+    if (this.page) return tr("←→ altra attività · ↑↓ scorri · Esc indietro", "←→ other task · ↑↓ scroll · Esc back") + jump + copy;
+    if (!item) return this.groups().length ? tr("Esc mostra tutte", "Esc show all") : tr("Esc chiudi", "Esc close");
+    return tr("↑↓ scegli", "↑↓ choose") + " · " + (item.task ? tr("Invio dettagli", "Enter details") : item.open ? tr("Invio riduci", "Enter collapse") : tr("Invio apri", "Enter open"))
+      + " · " + (this.filter === "all" && !this.query ? tr("Esc chiudi", "Esc close") : tr("Esc mostra tutte", "Esc show all")) + jump + " · " + tr("Tab filtra", "Tab filter")
+      + (tasks >= SEARCHABLE ? " · " + tr("/ cerca", "/ search") : "") + copy + (this.links.clear ? " · " + tr("Canc svuota", "Del clear") : "");
+  }
+
+  private emptyRows(p: PanelPalette, width: number): readonly PaneRow[] {
+    const say = (text: string, style: Omit<Span, "text">): readonly PaneRow[] => wrapText(text, Math.max(2, width - 2), true).map(line => ({ spans: [{ text: " " }, { ...style, text: line }] }));
+    if (this.groups().length) return say(this.query ? tr("Nessuna attività contiene questo testo", "No task contains this text") : tr("Nessuna attività in questo elenco", "No tasks in this view"), { fg: p.muted });
+    return [...say(tr("Ancora nessuna attività", "No tasks yet"), { bold: true }),
+      ...say(tr("Talos crea la lista da solo quando il lavoro ha più passi, e qui ne segui l'avanzamento.", "Talos makes the list by itself when the work has several steps, and you follow it here."), { fg: p.muted }),
+      ...say(tr("Puoi anche chiederla: «prima di iniziare prepara una lista».", "You can also ask for it: “make a list before you start”."), { fg: p.muted })];
+  }
+
   render(width: number, height: number): readonly string[] {
-    const t = this.theme();
-    const w = Math.max(1, Math.min(110, width - 4)), h = Math.max(0, height - 4);
-    this.inset = Math.max(1, Math.floor((width - w) / 2)); this.width = w;
-    const regions: ActivityRegion[] = [];
-    const rows = activityRows(this.groups(), w, t, { regions, hovered: this.hovered, selected: this.selected, expanded: this.expanded, openGroups: this.openGroups });
-    this.max = Math.max(0, rows.length - h); this.offset = Math.min(this.offset, this.max);
-    if (this.followSelection) {
-      const target = regions.find(region => region.key === this.selected);
-      if (target && target.end > this.offset + h) this.offset = Math.min(this.max, Math.max(0, target.end - h));
-      else if (target && target.start < this.offset) this.offset = target.start;
-      this.followSelection = false;
+    const p = themePanel(this.theme()), w = Math.max(1, Math.min(MAX_WIDTH, width - 4)), inset = Math.max(1, Math.floor((width - w) / 2)), pad = " ".repeat(inset), now = Date.now();
+    const chapters = this.links.chapters?.() ?? [], times = new Map<ActivityTask, TaskTime | undefined>();
+    const time = (group: ActivityGroup, task: ActivityTask): TaskTime | undefined => {
+      if (!times.has(task)) times.set(task, taskTime(chapters, group, task, now));
+      return times.get(task);
+    };
+    const items = this.items(), item = this.current(items), groups = this.groups(), tasks = groups.flatMap(group => group.tasks), h = this.bodyHeight = Math.max(1, height - FRAME_ROWS);
+    if (!item) this.page = false;
+    this.split = !this.page && w >= SPLIT_WIDTH && Boolean(item);
+    const listWidth = this.split ? Math.floor(w * 0.52) : w, detailWidth = this.split ? w - listWidth - 1 : w, regions: Region[] = [];
+    const view = { palette: p, now, time, hovered: this.hovered, selected: this.selected, canJump: this.canJump(item), idle: this.idle };
+    const list = this.page ? [] : item ? listRows(items, { ...view, width: listWidth - 1, reasons: !this.split }) : this.emptyRows(p, w);
+    const detail = item && (this.page || this.split) ? detailRows(item, groups, { ...view, width: Math.max(4, detailWidth - 4) }) : [];
+    this.maxOffset = Math.max(0, list.length - h);
+    this.maxDetail = Math.max(0, detail.length - h);
+    this.detailOffset = Math.min(this.detailOffset, this.maxDetail);
+    if (this.reveal && list.length) {
+      const first = list.findIndex(row => row.key === this.selected), last = list.findLastIndex(row => row.key === this.selected);
+      if (first >= 0) this.offset = first < this.offset ? (first <= 1 ? 0 : first) : last >= this.offset + h ? last - h + 1 : this.offset;
+      this.reveal = false;
     }
-    this.regions = regions.map(region => ({ ...region, start: region.start - this.offset + 2, end: region.end - this.offset + 2 }));
-    const pad = " ".repeat(this.inset), p = themePanel(t);
-    const position = this.max ? `${Math.round(this.offset / this.max * 100)}%` : "";
-    return [pad + bandRow(p, w, tr("Attività", "Activities"), position), ...Array.from({ length: h }, (_, i) => pad + (rows[this.offset + i] ?? "")), pad + ruleRow(p, w),
-      pad + hintRow(p, w, tr("↑↓ seleziona · Invio / click dettagli · Ctrl+G / Esc chiudi", "↑↓ select · Enter / click details · Ctrl+G / Esc close")), ""].slice(0, height);
+    this.offset = Math.min(this.offset, this.maxOffset);
+    this.detailFrom = this.split ? inset + listWidth : Infinity;
+    const region = (y: number, from: number, size: number, action?: string): void => { if (action) regions.push({ y, from: inset + from + 1, to: inset + from + size, action }); };
+    const line = this.nowSpans(p, now, time), done = tasks.filter(isDone).length;
+    const status = tasks.length ? clipSpans(line.spans, Math.max(1, w - spanWidth(line.right) - 3)) : [];
+    if (tasks.length && !this.clearing) region(2, 0, w, NOW_ACTION);
+    let at = 1;
+    const chips = tasks.length ? this.filterSpans(p) : [];
+    for (const span of chips) { const size = spanWidth([span]); if (at + size <= w) region(3, at, size, span.action); at += size; }
+    const listPane = (index: number): string => {
+      const row = list[this.offset + index], mark = scrollMark(index, h, this.offset, list.length, p);
+      if (row) region(index + BODY_TOP, 0, listWidth - 1, row.action);
+      return paintSpans(row?.spans ?? [], listWidth - 1, row?.fill ?? p.base, p.text) + paintSpans([mark], 1, p.base, p.text);
+    };
+    const detailPane = (index: number): string => {
+      const row = detail[this.detailOffset + index], from = this.split ? listWidth + 3 : 2;
+      if (row?.action) region(index + BODY_TOP, from, spanWidth(row.spans), row.action);
+      const more = this.split && this.maxDetail > this.detailOffset && index === h - 1;
+      const spans: readonly Span[] = more ? [{ text: tr("… Invio per leggere tutto", "… Enter to read it all"), fg: p.accent }] : row?.spans ?? [];
+      return paintSpans([{ text: "  " }, ...clipSpans(spans, Math.max(1, detailWidth - 4))], detailWidth - 1, p.card, p.text) + paintSpans([scrollMark(index, h, this.detailOffset, detail.length, p)], 1, p.card, p.text);
+    };
+    const body = Array.from({ length: h }, (_, index) => pad + (this.page ? detailPane(index) : this.split ? listPane(index) + paintSpans([], 1, p.base, p.text) + detailPane(index) : listPane(index)));
+    this.regions = regions;
+    const title = this.page ? tr("Attività", "Activities") + " › " + oneLine(item!.group.title) : tr("Attività", "Activities");
+    const count = !tasks.length ? "" : done === 1 ? tr("1 di {total} conclusa", "1 of {total} finished", { total: tasks.length }) : tr("{done} di {total} concluse", "{done} of {total} finished", { done, total: tasks.length });
+    const heading = clipSpans([{ text: title }], Math.max(1, w - spanWidth([{ text: count }]) - 6)).map(span => span.text).join("");
+    return [pad + bandRow(p, w, heading, count), pad + paintSpans(spread([{ text: " " }, ...status], [...line.right, { text: " " }], w), w, p.base, p.text),
+      pad + paintSpans([{ text: " " }, ...chips], w, p.base, p.text), pad + paintSpans([], w, p.base, p.text), ...body, pad + ruleRow(p, w), pad + hintRow(p, w, this.hints(item, tasks.length)), ""].slice(0, Math.max(0, height));
   }
 }

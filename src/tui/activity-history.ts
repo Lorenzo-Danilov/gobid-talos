@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync } from 
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { validateSessionId, type Session } from "../core/session.js";
-import type { ActivityGroup } from "./activity-screen.js";
+import type { ActivityGroup } from "./activity-facts.js";
 import { tr } from "./i18n.js";
 
 export interface ActivityArchive { readonly id: string; readonly sessionId: string; readonly afterNodeId: string; readonly groups: readonly ActivityGroup[]; readonly at: number }
@@ -37,6 +37,7 @@ export function activityArchives(session: Session): readonly ActivityArchive[] {
 export function activityArchiveLink(archive: ActivityArchive): string {
   const tasks = archive.groups.flatMap(group => group.tasks);
   const completed = tasks.filter(task => task.status === "completed").length;
-  const label = tr("Attività", "Activities") + ` · ${archive.groups.length} ${tr("liste", "lists")} · ${completed}/${tasks.length}`;
+  const lists = archive.groups.length > 1 ? ` · ${archive.groups.length} ${tr("liste", "lists")}` : "";
+  const label = tr("Attività", "Activities") + `${lists} · ${completed}/${tasks.length}`;
   return `[${label}](talos-activities:${archive.sessionId}/${archive.id})`;
 }

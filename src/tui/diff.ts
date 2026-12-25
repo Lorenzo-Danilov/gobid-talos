@@ -1,4 +1,5 @@
 import { fitPath } from "./file-label.js";
+import { tr } from "./i18n.js";
 import type { TuiTheme } from "./branding.js";
 import { buttonFace } from "./link-button.js";
 import { themeChat } from "./chat-accents.js";
@@ -13,6 +14,7 @@ export interface DiffOptions {
   readonly columns?: number;
   readonly wrapLines?: boolean;
   readonly maxRows?: number;
+  readonly addedOnly?: boolean;
 }
 
 export interface RenderedDiff {
@@ -94,8 +96,8 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
   const verb = opts.verb ?? "modificato";
   const path = plainText(opts.path ?? "file").replace(/[\r\n]/g, " ");
   const bodyWidth = Math.max(1, cols - numW - 6);
-  const pad = (s: string): string => padLine(fitLine(s, cols), cols);
-  const counts = `+${added} −${deleted}`;
+  const pad = (s: string): string => padLine(s, cols);
+  const counts = opts.addedOnly ? `+${added}` : `+${added} −${deleted}`;
   const displayVerb = terminalWidth(`  ${verb}   ${counts}`) <= cols ? verb : `${verb.slice(0, 3)}.`;
   const chip = theme.bold("x") !== "x";
   const fixedHeader = ` ● ${chip ? "[ " + displayVerb + " ]" : displayVerb}    ${counts}`;
@@ -114,7 +116,7 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
   rows.forEach((r, i) => {
     if (!keep[i]) { gap += 1; return; }
     if (gap > 0) {
-      if (out.length < maxRows) out.push(theme.diffBorder(fitLine(`  ${" ".repeat(numW)}  ⋯ ${gap} righe invariate`, cols)));
+      if (out.length < maxRows) out.push(theme.diffBorder(fitLine(`  ${" ".repeat(numW)}  ⋯ ${gap === 1 ? tr("1 riga invariata", "1 unchanged line") : tr("{count} righe invariate", "{count} unchanged lines", { count: gap })}`, cols)));
       else hiddenRows++;
       gap = 0;
     }

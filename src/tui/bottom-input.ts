@@ -1,3 +1,4 @@
+import { entryOutput, entryTaskId } from "./entry-facts.js";
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
 import { suggestionRows } from "./suggestion-list.js";
@@ -5,7 +6,6 @@ import { StringDecoder } from "node:string_decoder";
 import { isPartialLegacyMouse, parseLegacyMouse } from "./legacy-mouse.js";
 import { runtimeFailureCard } from "./runtime-failure-card.js";
 import { backgroundReadStatus, backgroundReadCard, backgroundReadParts, type BackgroundReadTask } from "./background-read-card.js";
-import { userQuestionOutput } from "./live-output.js";
 import { commandLabel } from "./command-title.js";
 import { entryLabel, groupedLabel, toolHeadline } from "./tool-result-summary.js";
 import { readableFailure } from "./readable-tool-presentation.js";
@@ -20,7 +20,6 @@ import {TerminalGraphics,imageProtocol,type TerminalImage} from "./terminal-grap
 import { normalizePromptSuggestion } from "../core/prompt-suggestion.js";
 import { interruptionNotice } from "./interruption-notice.js";
 import { PromptViewport, PROMPT_TOGGLE_HREF, PROMPT_ATTACHMENT_ROW } from "./prompt-viewport.js";
-import { ageCommandRow } from "./shell-mode.js";
 import { renderInputPanel, type PanelInputOptions } from "./input-panel.js";
 import { wrapStyledLine } from "./sidebar-layout.js";
 import { renderLinkButtons, openLinkButton, buttonFace, detailsFace, linkDetailsButtons, DETAILS_LINK, QUEUE_LINK, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
@@ -31,8 +30,8 @@ import { COPY_CODE_HREF, copiedCode } from "./code-copy.js";
 import { REVIEW_CHANGES_HREF, duration } from "./turn-summary.js";
 import { LiveCommandOutput } from "./live-command-output.js";
 import { rowEdge } from "./row-edge.js";
-import { tr } from "./i18n.js";
-import { activityHeadline, activityKind, type ActivityItem, type TranscriptVerbosity } from "./transcript-verbosity.js";
+import { getLanguage, tr } from "./i18n.js";
+import { activityHeadline, activityKind, commandTitle, type ActivityItem, type TranscriptVerbosity } from "./transcript-verbosity.js";
 import { MEMORY_ACTIVITY_TOOLS, emptyMemoryActivity, recordMemoryActivity, memoryActivityTitle, type MemoryActivityCounts, isExplorationTool, toolActivityTitle, CODE_ACTIVITY_TOOLS, emptyCodeActivity, recordCodeActivity, codeActivityTitle, type CodeActivityCounts } from "./tool-activity.js";
 import { disclosureRow } from "./disclosure.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
@@ -56,7 +55,7 @@ import { ConversationHost, type ConversationState } from "./conversation-state.j
 import { SESSION_CONTROL_METHODS, SessionViews, type ConversationFolds } from "./session-views.js";
 import { AgentDirectoryScreen } from "./agent-directory-screen.js";
 import { SessionNamingNotice } from "./session-naming-notice.js";
-import { backgroundRows, backgroundTaskId } from "./command-transcript.js";
+import { backgroundRows } from "./command-transcript.js";
 import { isWorkflowCheck } from "./workflow-tool-presentation.js";
 import { renderCompactionStatus, shimmerText } from "./compaction-status.js";
 import { composeUnderlay } from "./underlay-composite.js";
@@ -72,6 +71,9 @@ import { RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
 import { SESSION_TAB_PICK, sessionTabId, sessionTabsRow } from "./session-tabs.js";
 import { DEFAULT_PANEL_PALETTE } from "./panel-kit.js";
 import { chatOpenHref } from "./chat-sidebar.js";
+import { STATUS_FRAME_MS, waveMood, type WaveMood } from "./status-wave.js";
+import { CHAPTER_INSET, PLAIN_CHAPTER_INK, beatGlyph, chapterAt, chapterEntries, chapterHeader, chapterHeaderId, foldsWhenSettled, litRail, openChapter, pinChapter,
+  railedEntries, shiftChapters, type ChapterInk, type Chapters, type TaskChapter } from "./task-chapters.js";
 
 
 export interface BottomInputHandlers {
@@ -127,7 +129,9 @@ export interface BottomInputHandlers {
   readonly toolCardRows?: (callId: string, name: string, input: Readonly<Record<string, unknown>>, columns: number) => readonly string[] | undefined;
   readonly buttonPalette?: () => ButtonPalette | undefined;
   readonly statusMetric?: (kind: "time" | "tokens" | "key", s: string) => string;
-  readonly statusSpinner?: (frame: number, columns: number) => string;
+  readonly statusSpinner?: (frame: number, columns: number, mood: WaveMood) => string;
+  readonly statusTrack?: (frame: number) => string;
+  readonly chapterInk?: () => ChapterInk;
   readonly copySelection?: (text: string) => Promise<boolean>;
   readonly abovePrompt?: {graphics?():readonly TerminalImage[];frame(columns:number,rows:number,focused:boolean,working:boolean,view?:{agentId?:string}):readonly string[];readonly visible:boolean;readonly capturesPointer?:boolean;key(text:string,key:KeyInfo):"close"|void;pointer(x:number,y:number,press:boolean):boolean;pointerEvent?(x:number,y:number,event:ScreenPointer):boolean;scroll(delta:number):void;paste(text:string):void;toggle():void};
   readonly footerLines: () => readonly string[];
@@ -196,6 +200,9 @@ const SIDEBAR_WRAP_CACHE = 20000;
 const SCROLL_FRAME_MS = 16;
 const BACKGROUND_FRAME_MS = 250;
 const BACKGROUND_LIVE_FRAME_MS = 100;
+const LIVE_RUN_ROWS = 6;
+const TRACK_MIN_COLUMNS = 72;
+const RUNNING_ROW = /^ (?:├─ )?(?:\x1b\[[\d;]*m)*◇(?:\x1b\[[\d;]*m)*  \S?/;
 const RESIZE_SETTLE_MS = 80;
 const WHEEL_ARROW_LINES = 2;
 const WHEEL_MOUSE_LINES = 4;
@@ -430,6 +437,8 @@ export class BottomInput extends ConversationHost {
   private welcomeFrame = 0;
   private welcomeTimer?: ReturnType<typeof setInterval>;
   private spinnerTimer?: ReturnType<typeof setInterval>;
+  private viewTimer?: ReturnType<typeof setInterval>;
+  private motionFrame = 0;
   private readonly namingNotice = new SessionNamingNotice(() => { if (this.active) this.render(); });
   private lastLayout?: LiveLayout;
   private copyNotice: string | null = null;
@@ -588,6 +597,8 @@ export class BottomInput extends ConversationHost {
     this.render();
   }
 
+  showPlan(): void { this.h.onShowPlan?.(); }
+
   showReview(section?: string): void {
     if (!this.h.createReviewScreen || this.modal || this.overlay || this.queueEditor || this.queue.held) return;
     this.inputGeneration++;
@@ -660,7 +671,7 @@ export class BottomInput extends ConversationHost {
   private backgroundShells() { return (this.h.backgroundButtons?.() ?? []).filter(task => task.status === undefined || task.status === "running"); }
   private rowState(entry: { state: "running" | "ok" | "error" | "stopped" | string; output?: string }): typeof entry.state {
     if (entry.state !== "ok" || !entry.output) return entry.state;
-    const id = backgroundTaskId(entry.output);
+    const id = entryTaskId(entry);
     return id && this.backgroundShells().some(task => task.id === id) ? "running" : entry.state;
   }
   private activityItem(entry: ReviewEntry): ActivityItem {
@@ -717,7 +728,7 @@ export class BottomInput extends ConversationHost {
 
   batchTranscript(update:()=>void):void {
     this.transcriptBatch++;
-    try{update();}finally{this.transcriptBatch--;if(!this.transcriptBatch)this.render();}
+    try{update();}finally{this.transcriptBatch--;if(!this.transcriptBatch)this.renderOutput();}
   }
 
   write(text: string): void {
@@ -759,9 +770,12 @@ export class BottomInput extends ConversationHost {
   setReplayFolds(folds: readonly {start:number;end:number;summary:string;key:string}[]): void {this.replayFolds=folds;}
 
   setReplayToolRegions(regions: readonly { start: number; end: number; callId: string }[]): void { this.replayRegions = regions; }
+  setReplayChapters(chapters: Chapters): void { this.replayChapters = chapters; }
 
   private applyReplayToolRegions(offset = 0): void {
     const compact = new Set(["resolve", "bash", "read_file", "list_dir", "grep", "glob", "recall", "tool_search", "skill_search"]);
+    if (this.replayChapters.length) this.chapters = shiftChapters(this.replayChapters, (this.logIds[offset] ?? this.logSeq + 1) - 1);
+    this.replayChapters = [];
     let group: { start: number; end: number; count: number; labels: string[]; ids: Set<string>; exploration: boolean; memory: boolean; code: boolean; counts: MemoryActivityCounts; codeCounts: CodeActivityCounts } | undefined;
     const finish = (): void => {
       if (group && group.count >= 2) {
@@ -780,7 +794,7 @@ export class BottomInput extends ConversationHost {
       const code = CODE_ACTIVITY_TOOLS.has(entry?.tool ?? "");
       if (!entry || (entry.state !== "ok" && !((memory || code) && entry.state === "error")) || (!memory && !code && !compact.has(entry.tool ?? ""))) { finish(); continue; }
       if (group && (group.memory !== memory || group.code !== code)) finish();
-      if (group && this.log.slice(group.end, start).some(line => plainText(line).trim())) finish();
+      if (group && (this.chapterOf(group.start) !== this.chapterOf(start) || this.log.slice(group.end, start).some(line => plainText(line).trim()))) finish();
       group ??= { start, end, count: 0, labels: [], ids: new Set(), exploration: true, memory, code, counts: emptyMemoryActivity(), codeCounts: emptyCodeActivity() };
       group.exploration &&= isExplorationTool(entry.tool ?? "", entry.input);
       group.end = end;
@@ -801,6 +815,8 @@ export class BottomInput extends ConversationHost {
     this.logSeq = 0;
     this.liveRows.clear();
     this.liveRowsCache = undefined;
+    this.chapters = [];
+    this.chapterCache = undefined;
     this.toolRegions.length = 0;
     this.folds.length = 0;
     this.renderedEntries = [];
@@ -830,6 +846,7 @@ export class BottomInput extends ConversationHost {
     this.draft = "";
     this.conversationRenderer = undefined;
     this.toolRegions.length = 0; this.expandedTools.clear(); this.transcriptRows.clear();
+    this.chapterToggles.clear(); this.chaptersHeld.clear(); this.turnActive = false; this.turnSettling = false;
     this.scrollOffset = 0;
     this.lastLayout = undefined;
     this.screen = null;
@@ -878,7 +895,7 @@ export class BottomInput extends ConversationHost {
     if (this.log[index] === text) return;
     this.log[index] = text;
     this.touchLog(index);
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
   }
 
 
@@ -910,7 +927,7 @@ export class BottomInput extends ConversationHost {
     } : null;
     if (this.sessionLimitNotice) this.namingNotice.clear();
     if (label !== null) {
-      if (!this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame += 1; this.render(); }, 140);
+      if (!this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame += 1; this.render(); }, STATUS_FRAME_MS);
     } else if (this.spinnerTimer) {
       clearInterval(this.spinnerTimer);
       this.spinnerTimer = undefined;
@@ -1146,7 +1163,7 @@ export class BottomInput extends ConversationHost {
     const entries = source.flatMap((entry, index) => {
       const live = source[index + 1]?.id === entry.id ? undefined : this.liveRows.get(entry.id);
       if (!live || this.nativeScroll && this.nativeOutput.isCommitted(entry.id)) return [entry];
-      return [entry, ...live.rows(columns).map(text => ({ id: -900000 - sequence++, text }))];
+      return [entry, ...live.rows(columns - this.insetOf(entry.id)).map(text => ({ id: -900000 - sequence++, text }))];
     });
     this.liveRowsCache = { source, version, columns, entries };
     return entries;
@@ -1197,19 +1214,21 @@ export class BottomInput extends ConversationHost {
     for (const [callId, entry] of this.commandBackgrounds) {
       const index = tasks.findIndex(task => task.command === entry.command);
       if (index < 0) continue;
-      const task = tasks.splice(index, 1)[0]!;
+      const task = tasks.splice(index, 1)[0]!, width = columns - this.insetOf(entry.anchor);
       const details = button("talos-command-details:" + encodeURIComponent(callId), entry.expanded
         ? hideDetailsLabel() : showDetailsLabel());
       const backgroundHint = tr("Ctrl+B sposta in background", "Ctrl+B move to background");
       const background = button("talos-command-background:" + encodeURIComponent(task.id),
-        oneLine(this.h.modSites?.toolProgress?.(callId, backgroundHint, columns) ?? backgroundHint));
+        oneLine(this.h.modSites?.toolProgress?.(callId, backgroundHint, width) ?? backgroundHint));
       const escape = this.scrollOffset > 0 ? tr("Esc torna in fondo", "Esc back to bottom") : tr("Esc interrompe", "Esc to stop");
-      const rows = entry.expanded ? wrapText(plainText(entry.command), Math.max(1, columns - 6), true)
+      const rows = entry.expanded ? wrapText(plainText(entry.command), Math.max(1, width - 6), true)
         .map(row => " │  " + (this.h.commandStyle?.(row) ?? row)) : [];
       const muted = this.h.queueStyle?.muted ?? ((text: string) => text), elapsed = entry.output.elapsed();
-      const live = this.alternateScreen ? entry.output.rows().map(row => " " + muted("│  " + fitLine(row, Math.max(1, columns - 6)))) : [];
+      const live = this.alternateScreen ? entry.output.rows().map(row => " " + muted("│  " + fitLine(row, Math.max(1, width - 6)))) : [];
       const time = this.alternateScreen && elapsed >= 1000 ? duration(elapsed) + " · " : "";
-      actions.set(entry.anchor, [...rows, ...live, ...wrapStyledLine(" " + muted("└  " + time) + details + muted(" · ") + background + muted(" · " + escape), Math.max(1, columns - 1))]);
+      const lead = " " + muted("└  " + time) + details, full = lead + muted(" · ") + background + muted(" · " + escape), room = Math.max(1, width - 1);
+      const shorter = this.alternateScreen ? [full, lead + muted(" · ") + background].find(row => terminalWidth(row) <= room) : undefined;
+      actions.set(entry.anchor, [...rows, ...live, ...shorter ? [shorter] : wrapStyledLine(full, room)]);
     }
     let sequence = 0;
     return entries.flatMap((entry, index) => {
@@ -1231,7 +1250,116 @@ export class BottomInput extends ConversationHost {
     return this.h.toolCardRows(callId, entry.tool ?? "", entry.input ?? {}, columns);
   }
 
+  updateTaskChapters(change: (chapters: Chapters) => Chapters): void {
+    const previous = this.chapters, next = change(previous);
+    if (next === previous) return;
+    if (this.scrollOffset > 0) for (const chapter of next)
+      if (foldsWhenSettled(chapter) && previous.some(before => before.serial === chapter.serial && !foldsWhenSettled(before))) this.chaptersHeld.add(chapter.serial);
+    this.chapters = next;
+    this.touchLog();
+    const opened = openChapter(next);
+    if (this.nativeScroll && opened && opened.serial !== openChapter(previous)?.serial) this.write("\n" + this.chapterRow(opened, this.displayCols(), 0));
+    else if (this.active) this.queueScrollRender();
+  }
+  setTurnActive(active: boolean): void {
+    this.turnSettling = !active && this.turnActive && this.scrollOffset > 0;
+    if (this.turnActive === active || this.turnSettling) return;
+    this.turnActive = active;
+    this.touchLog();
+    if (this.active) this.queueScrollRender();
+  }
+  private settleAtBottom(): void {
+    if (this.scrollOffset > 0 || !this.turnSettling && !this.chaptersHeld.size) return;
+    if (this.turnSettling) this.turnActive = false;
+    this.turnSettling = false;
+    this.chaptersHeld.clear();
+    this.touchLog();
+  }
+  transcriptPosition(): number { return this.logSeq + 1; }
+  transcriptWidth(): number { return this.displayCols() - (!this.nativeScroll && openChapter(this.chapters) ? CHAPTER_INSET : 0); }
+  private chapterOf(index: number): number | undefined { return this.chapters.length ? chapterAt(this.chapters, this.logIds[index] ?? 0)?.serial : undefined; }
+  private insetOf(id: number): number { return !this.nativeScroll && this.chapters.length && chapterAt(this.chapters, id) ? CHAPTER_INSET : 0; }
+  private chapterOpen(chapter: TaskChapter): boolean {
+    return this.chapterToggles.get(chapter.serial) ?? (this.chaptersHeld.has(chapter.serial) || !foldsWhenSettled(chapter) || this.h.verbosity?.() === "high");
+  }
+  private get chapterInk(): ChapterInk { return this.h.chapterInk?.() ?? PLAIN_CHAPTER_INK; }
+  private readonly stillHeaders = new WeakMap<TaskChapter, { readonly key: string; readonly ink: ChapterInk; readonly text: string }>();
+  private chapterRow(chapter: TaskChapter, columns: number, operations: number): string {
+    const open = this.chapterOpen(chapter), ink = this.chapterInk, key = `${getLanguage()}:${columns}:${operations}:${open}`, still = this.stillHeaders.get(chapter);
+    if (still?.key === key && still.ink === ink) return still.text;
+    const text = chapterHeader(chapter, { columns, frame: this.motionFrame, now: Date.now(), operations, open, ink, button: label => detailsFace(label, this.h.buttonPalette?.()) });
+    if (chapter.since === undefined) this.stillHeaders.set(chapter, { key, ink, text });
+    return text;
+  }
+  private toggleChapter(entry: ScrollbackLine): void {
+    const chapter = this.chapters.find(item => item.serial === entry.chapter);
+    if (!chapter) return;
+    const open = !this.chapterOpen(chapter), top = this.transcriptRows.values().next().value;
+    this.setChapterOpen(chapter, open);
+    if (open || this.scrollOffset > 0) this.anchorTo(this.scrollOffset > 0 && top && top.railed !== chapter.serial ? top : { id: chapterHeaderId(chapter.serial), text: "" });
+    this.render();
+  }
+  private setChapterOpen(chapter: TaskChapter, open: boolean): void {
+    this.chapterToggles.set(chapter.serial, open);
+    this.chaptersHeld.delete(chapter.serial);
+    this.chapterCache = undefined;
+  }
+  private anchorTo(entry: ScrollbackLine): void {
+    this.scrollAnchor = entry;
+    this.scrollOffset = Math.max(1, this.scrollOffset);
+  }
+  viewedChapters(): Chapters { return this.viewedConversation.chapters; }
+  showTaskInChat(group: string, id: string): boolean {
+    if (this.nativeScroll) return false;
+    const shown = this.inConversation(this.viewedConversation, () => {
+      const chapter = this.chapters.findLast(item => item.group === group && item.id === id);
+      if (!chapter) return false;
+      this.setChapterOpen(chapter, true);
+      this.anchorTo({ id: chapterHeaderId(chapter.serial), text: "" });
+      return true;
+    });
+    if (shown) this.closeScreen();
+    return shown;
+  }
+  private revealChapter(index: number): void {
+    const chapter = this.chapters.find(item => item.serial === this.chapterOf(index));
+    if (!chapter || this.chapterOpen(chapter)) return;
+    this.chapterToggles.set(chapter.serial, true);
+    this.chapterCache = undefined;
+  }
+  private withChapters(source: readonly ScrollbackLine[], columns: number): readonly ScrollbackLine[] {
+    if (!this.chapters.length || this.nativeScroll) return source;
+    const cached = this.chapterCache;
+    if (cached && cached.source === source && cached.columns === columns) return cached.entries;
+    const entries = chapterEntries(source, this.chapters, { columns, ink: this.chapterInk, isOpen: chapter => this.chapterOpen(chapter), cache: this.chapterRails });
+    this.chapterCache = { source, columns, entries };
+    return entries;
+  }
+  private tailInChapter(entries: readonly ScrollbackLine[], tail: readonly ScrollbackLine[], columns: number): readonly ScrollbackLine[] {
+    const open = this.nativeScroll ? undefined : openChapter(this.chapters);
+    const last = entries.at(-1), gap = tail.length && last && !isBlankText(last.text) && !isBlankText(tail[0]!.text) ? [{ id: -190000, text: "" }, ...tail] : tail;
+    if (!open || !tail.length) return gap;
+    return this.chapterOpen(open) ? railedEntries(gap, open.serial, { columns, ink: this.chapterInk, cache: this.chapterRails }) : [];
+  }
+  private movingRow(entry: ScrollbackLine, row: number, height: number, columns: number): string {
+    if (entry.chapter !== undefined) {
+      const chapter = this.chapters.find(item => item.serial === entry.chapter);
+      return chapter ? this.chapterRow(chapter, columns, this.chapterOperations(chapter)) : entry.text;
+    }
+    const text = entry.running && this.spinnerTimer ? entry.text.replace("◇", beatGlyph(this.motionFrame)) : entry.text;
+    return entry.railed !== undefined && entry.railed === openChapter(this.chapters)?.serial ? litRail(text, row, this.motionFrame, height, this.chapterInk) : text;
+  }
+  private chapterOperations(chapter: TaskChapter): number {
+    if (this.chapterOpen(chapter)) return 0;
+    if (this.chapterCounts.regions !== this.toolRegions.length) this.chapterCounts = { regions: this.toolRegions.length, counts: new Map() };
+    const key = `${chapter.serial}:${chapter.last}`, known = this.chapterCounts.counts.get(key);
+    if (known !== undefined) return known;
+    const count = new Set(this.toolRegions.filter(region => region.start >= chapter.first && region.start <= (chapter.last ?? Infinity)).map(region => region.callId)).size;
+    this.chapterCounts.counts.set(key, count);
+    return count;
+  }
   private clickTranscript(entry: ScrollbackLine): void {
+    if (entry.chapter !== undefined) { this.toggleChapter(entry); return; }
     const button = this.runButtons.get(entry.id);
     if (button) { this.toggleRun(button); return; }
     const summary = this.runSummaries.get(entry.id);
@@ -1273,7 +1401,7 @@ export class BottomInput extends ConversationHost {
     const id = (this.foldSeq += 1);
     this.folds.push({ id, start, end, summary, expanded: false, open: false });
     this.touchLog();
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
     return id;
   }
 
@@ -1281,7 +1409,7 @@ export class BottomInput extends ConversationHost {
     const id = (this.foldSeq += 1);
     this.folds.push({ id, start, end: start, summary, expanded: false, open: true });
     this.touchLog();
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
     return id;
   }
 
@@ -1291,7 +1419,7 @@ export class BottomInput extends ConversationHost {
     if (f.summary === summary) return;
     f.summary = summary;
     this.touchLog();
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
   }
 
   updateFold(id: number, end: number, summary: string): void {
@@ -1301,12 +1429,13 @@ export class BottomInput extends ConversationHost {
     f.summary = summary;
     f.open = false;
     this.touchLog(f.start);
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
   }
 
   toggleFold(id?: number): boolean {
     const target = id !== undefined ? this.folds.find((f) => f.id === id) : this.folds[this.folds.length - 1];
     if (!target) return false;
+    this.revealChapter(target.start);
     if (this.toggleMergedFold(target.id)) return true;
     if (!target.expanded && this.reprintArchivedFold(target)) return true;
     target.expanded = !target.expanded;
@@ -1322,7 +1451,7 @@ export class BottomInput extends ConversationHost {
     f.end = this.log.length;
     if (summary !== undefined) f.summary = summary;
     this.touchLog();
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
   }
 
   expandFold(id?: number): boolean {
@@ -1330,6 +1459,7 @@ export class BottomInput extends ConversationHost {
       ? this.folds.find((f) => f.id === id && !f.expanded)
       : [...this.folds].reverse().find((f) => !f.expanded);
     if (!target) return false;
+    this.revealChapter(target.start);
     if (this.reprintArchivedFold(target)) return true;
     target.expanded = true;
     this.touchLog();
@@ -1355,12 +1485,13 @@ export class BottomInput extends ConversationHost {
       }
     }
     this.touchLog();
-    if (this.active) this.render();
+    if (this.active) this.renderOutput();
     return true;
   }
 
   expandAllFolds(): number {
     let n = 0;
+    for (const chapter of this.chapters) if (!this.chapterOpen(chapter)) { this.chapterToggles.set(chapter.serial, true); n += 1; }
     for (const call of this.mergedFolds.values()) this.openRuns.add(this.runOfCall.get(call)?.[0] ?? call);
     for (const f of [...this.folds]) if (!f.expanded) { if (!this.reprintArchivedFold(f)) f.expanded = true; n += 1; }
     if (n) this.touchLog();
@@ -1418,7 +1549,9 @@ export class BottomInput extends ConversationHost {
     if (!tail || this.renderedLogRevision < 0 || this.dirtyFrom < tail.start) return false;
     const fold = this.folds.find(item => item.id === tail.fold);
     if (!fold || fold.expanded || fold.start !== tail.start || !fold.open && fold.end !== this.log.length || !isReasoningSummary(fold.summary)) return false;
+    this.railInset = this.insetOf(this.logIds[tail.start]!);
     const entries = this.reasoningEntries(fold, tail.start, this.log.length);
+    this.railInset = 0;
     this.renderedEntries = [...this.renderedEntries.slice(0, tail.at), ...entries];
     this.renderedLogCache = [...this.renderedLogCache.slice(0, tail.at), ...entries.map(entry => entry.text)];
     this.renderedLogRevision = this.logRevision;
@@ -1473,7 +1606,8 @@ export class BottomInput extends ConversationHost {
       }
       active = active.filter(fold => !this.mergedFolds.has(fold.id));
     }
-    const visibleFolds = this.folds.filter(fold => !this.mergedFolds.has(fold.id));
+    const expandedFolds = this.folds.filter(fold => fold.expanded && !this.mergedFolds.has(fold.id));
+    const headerRows = [...headers], headerIndexes = headerRows.map(([index]) => index);
     const covered = new Set<number>();
     for (const region of this.toolRegions) {
       if (!compactCard(this.toolEntry(region.callId))) continue;
@@ -1481,22 +1615,23 @@ export class BottomInput extends ConversationHost {
       if (start === undefined || end === undefined) continue;
       for (let index = start; index <= end; index++) covered.add(index);
     }
-    const append = (text: string, id: number, through?: number): void => {
+    const append = (text: string, id: number, through?: number, running = false): void => {
       if (isBlankText(text) && out.length && isBlankText(out[out.length - 1]!)) return;
-      out.push(text); entries.push({ text, id, ...(through === undefined ? {} : { through }) });
+      const at = id < 0 ? this.logIds[Math.min(i, this.logIds.length - 1)] : undefined;
+      out.push(text); entries.push({ text, id, ...(through === undefined ? {} : { through }), ...(at === undefined ? {} : { at }), ...(running ? { running } : {}) });
     };
     const separate = (id: number): void => { if (out.length) append("", -400000 - id); };
     this.runButtons.clear(); this.runOfCall.clear(); this.runSummaries.clear();
     const runOf = new Map<number, number[]>(), runGap = new Set<number>();
     {
-      const groupOf = (index: number) => visibleFolds.find(fold => fold.expanded && index >= fold.start && index < fold.end)?.id;
-      const order = [...headers.keys()].filter(index => { const entry = this.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
+      const groupOf = (index: number) => expandedFolds.find(fold => index >= fold.start && index < fold.end)?.id;
+      const order = headerIndexes.filter(index => { const entry = this.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
       let run: number[] = [];
       const close = () => { if ((run.length > 1 || run.length === 1 && verbosity === "low") && verbosity !== "high") for (const index of run) runOf.set(index, run); run = []; };
       for (const index of order) {
         const last = run.at(-1);
         const gap: number[] = [];
-        let joined = last !== undefined && groupOf(last) === groupOf(index);
+        let joined = last !== undefined && groupOf(last) === groupOf(index) && this.chapterOf(last) === this.chapterOf(index);
         if (joined) for (let k = last! + 1; k < index; k++) {
           if (covered.has(k)) continue;
           if (!isBlankText(this.log[k] ?? "")) { joined = false; break; }
@@ -1506,38 +1641,48 @@ export class BottomInput extends ConversationHost {
         run.push(index);
       }
       close();
+      const plans = headerIndexes.filter(index => this.toolEntry(headers.get(index)!)?.tool === "gobidgroup_plan").sort((a, b) => a - b);
+      for (const [position, index] of plans.entries()) {
+        const between = position ? this.log.slice(plans[position - 1]! + 1, index) : [];
+        if (between.every(isBlankText)) between.forEach((_, offset) => runGap.add(index - between.length + offset));
+      }
       for (const [, members] of runOf) {
         const ids = members.map(index => headers.get(index)!);
         for (const id of ids) this.runOfCall.set(id, ids);
       }
     }
     const activityLabel = (start: number, end: number, columns = Math.max(1, this.displayCols() - 5)): string => {
-      const items = [...headers].filter(([index]) => index >= start && index < end).flatMap(([, callId]) => {
+      const items = headerRows.filter(([index]) => index >= start && index < end).flatMap(([, callId]) => {
         const item = this.toolEntry(callId);
         return item ? [this.activityItem(item)] : [];
       });
       return activityHeadline(items, columns);
     };
     let latestPrompt = -1;
-    for (let index = this.log.length - 1; index >= 0; index--) {
-      const text = this.log[index] ?? "";
-      if (text.includes("\x1b[48;") && /^ (?:▌ )?› /.test(plainText(text))) { latestPrompt = index; break; }
-    }
+    const measured = this.measuredRows;
+    measured.keepWithin(this.log.length);
+    for (let index = this.log.length - 1; index >= 0; index--) if (measured.isPrompt(this.logIds[index]!, this.log[index] ?? "")) { latestPrompt = index; break; }
     const liveHeaders = new Set([...this.backgroundReads.values()].flatMap(read => {
       const row = backgroundRows.get(read.id);
       return row && this.h.backgroundReadTask?.(read.id) ? [row.index] : [];
     }));
+    const followed = (index: number): boolean => {
+      if (!this.turnActive || this.nativeScroll || index <= latestPrompt) return false;
+      const chapter = this.chapters.length ? chapterAt(this.chapters, this.logIds[index]!) : undefined;
+      return !chapter || chapter.state === "running" || this.chaptersHeld.has(chapter.serial);
+    };
     let i = 0, fi = 0;
     while (i < this.log.length) {
+      this.railInset = this.insetOf(this.logIds[i]!);
       let f = active[fi];
       while (f && f.start < i) { fi++; f = active[fi]; }
-      const openedByLevel = !!f && verbosity === "high" && [...headers.keys()].some(index => index >= f!.start && index < (f!.open ? this.log.length : f!.end));
+      const openedByLevel = !!f && verbosity === "high" && headerIndexes.some(index => index >= f!.start && index < (f!.open ? this.log.length : f!.end));
       if (f && i === f.start && !openedByLevel) {
         const end = f.open ? this.log.length : f.end;
         if (end > f.start) {
           const id = this.logIds[i]!;
           const through = this.logIds[Math.min(end, this.log.length) - 1]!;
-          const calls = [...headers].filter(([index]) => index >= i && index < end);
+          const calls = headerRows.filter(([index]) => index >= i && index < end);
           if (isReasoningSummary(f.summary)) {
             if (end >= this.log.length) this.reasoningTail = { fold: f.id, start: i, at: out.length };
             for (const entry of this.reasoningEntries(f, i, end)) append(entry.text, entry.id, entry.through);
@@ -1581,8 +1726,8 @@ export class BottomInput extends ConversationHost {
           i = end; fi++; continue;
         }
       }
-      const group = visibleFolds.find(fold => fold.expanded && i >= fold.start && i < fold.end);
-      const lowGroup = group?.start === i && verbosity === "low" && [...headers.keys()].filter(index => index >= group.start && index < group.end).length > 1;
+      const group = expandedFolds.length ? expandedFolds.find(fold => i >= fold.start && i < fold.end) : undefined;
+      const lowGroup = group?.start === i && verbosity === "low" && headerIndexes.filter(index => index >= group.start && index < group.end).length > 1;
       const thought = !!group && isReasoningSummary(group.summary), flat = thought || !!group && isMoreLinesLabel(plainText(group.summary));
       if (lowGroup && !flat) separate(this.logIds[i]!);
       if (thought && group!.start === i) append(fitLine(group!.summary, this.displayCols() - 1), this.logIds[i]!, this.logIds[Math.min(group!.end, this.log.length) - 1]!);
@@ -1608,7 +1753,7 @@ export class BottomInput extends ConversationHost {
         const computer = computerDetails(inner, entry.output, entry.state === "error");
         const publicOutput = computer !== null ? computer : modelCall
           ? (expanded ? modelCompleteDetails(inner.input, entry.output, entry.state === "error") : modelCompleteAnswer(entry.output, entry.state === "error"))
-          : userQuestionOutput(call, { output: entry.output ?? "", isError: entry.state === "error" });
+          : entryOutput(call, entry);
         const program = call.name === "execute" && call.input["mode"] === "program";
         const header = plainText(raw).replace(/^\s*[▸▾•◇◆×●✓]\s*/, "").trim();
         const label = program ? `${programLabel()}  ${programTitle(String(call.input["code"] ?? ""))}`
@@ -1616,13 +1761,33 @@ export class BottomInput extends ConversationHost {
           : inner.name === "bash" && typeof inner.input["command"] === "string" ? commandLabel(inner.input["command"], inner.input["description"])
           : modelCall ? `${toolLabel(inner.name)} ${modelCompleteArg(inner.input, entry.output)}`
           : entryLabel(inner, entry.output, entry.state === "error");
-        const row = muted(gutter) + disclosureRow(label, this.displayCols() - 1 - gutter.length, expanded,
+        const row = (): string => muted(gutter) + disclosureRow(label, this.displayCols() - 1 - gutter.length, expanded,
           accent, group ? 0 : 1, this.h.commandStyle);
-        const position = group ? [...headers.keys()].filter(index => index >= group.start && index < i).length : -1;
+        const position = group ? headerIndexes.filter(index => index >= group.start && index < i).length : -1;
         const op = Boolean(this.h.operationRow);
         const firstOfRun = runOf.get(i)?.[0] ?? i;
         if (!group && firstOfRun === i && out.length && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
         const ownRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
+        if (ownRun && followed(i) && !this.openRuns.has(headers.get(ownRun[0]!)!) && !ownRun.some(index => this.expandedTools.has(headers.get(index)!))) {
+          const hidden = Math.max(0, ownRun.length - LIVE_RUN_ROWS), state = this.rowState(entry), room = this.displayCols() - 3;
+          if (hidden && i === ownRun[0]) {
+            const summaryId = -300000 - id;
+            this.runSummaries.set(summaryId, headers.get(ownRun[0]!)!);
+            append(" " + detailsFace(showDetailsLabel(hidden === 1 ? tr("un'altra prima", "1 more before") : tr("altre {count} prima", "{count} more before", { count: hidden })), this.h.buttonPalette?.()), summaryId);
+          }
+          if (i >= ownRun[hidden]!) {
+            const failed = state === "error", item = this.activityItem(entry), name = commandTitle(item) || label;
+            const told = failed ? item.reason || tr("non riuscito", "failed")
+              : state === "ok" && entry.output && call.name !== "resolve" && !modelCall && computer === null
+                ? this.resultPreview(callId, publicOutput, room, false, { name: inner.name, input: inner.input }).headline : "";
+            const free = Math.max(failed ? Math.floor(room / 2) : 0, room - terminalWidth(plainText(name)) - 8);
+            const outcome = told && free >= 10 && !name.includes(told) ? fitLine(oneLine(plainText(told)), Math.min(free, Math.floor(room / 2))) : "";
+            const trailing = !outcome ? "" : muted("· ") + (failed ? errorFace(outcome, terminalWidth(outcome), this.h.buttonPalette?.()) : muted(outcome));
+            append(this.h.operationRow ? " " + this.h.operationRow(state, name, room, false, trailing) : fitLine(disclosureRow(name, room, false) + (trailing ? "  " + trailing : ""), room), id, undefined, state === "running");
+          }
+          i++;
+          continue;
+        }
         const lowRun = ownRun?.length === 1 && entry.state === "running" ? undefined : ownRun;
         const runKey = lowRun ? headers.get(lowRun[0]!)! : "";
         const runOpen = !lowRun || this.openRuns.has(runKey) || lowRun.some(index => this.expandedTools.has(headers.get(index)!));
@@ -1638,7 +1803,7 @@ export class BottomInput extends ConversationHost {
         if (!runOpen) break tool;
         const card = this.cardRows(callId, entry, this.displayCols() - gutter.length);
         if (!card || expanded || !op) append(this.h.operationRow ? muted(gutter + " ") + this.h.operationRow(this.rowState(entry), label, Math.max(1, this.displayCols() - 3 - gutter.length), i < latestPrompt, computer && runOf.get(i)?.every(index => !this.expandedTools.has(headers.get(index)!)) ? muted("· " + fitLine(computer.split("\n")[0]!, Math.floor(this.displayCols() / 3))) : "")
-          : position >= 0 ? this.striped(row, position) : row, id);
+          : position >= 0 ? this.striped(row(), position) : row(), id, undefined, op && this.rowState(entry) === "running");
         const run = runOf.get(i);
         if (card && !expanded) {
           for (const row of card) append(muted(gutter) + row, id);
@@ -1691,12 +1856,13 @@ export class BottomInput extends ConversationHost {
         }
       } else if (liveHeaders.has(i)) {
       } else if (!covered.has(i) && !runGap.has(i) && (!group || !isBlankText(raw))) {
-        const line = i < latestPrompt ? ageCommandRow(raw) : raw;
-        append(muted(gutter) + (this.sidebarActive ? line : fitLine(line, Math.max(1, this.displayCols() - gutter.length - 1))), this.logIds[i]!);
+        const line = measured.shown(this.logIds[i]!, raw, i < latestPrompt, this.sidebarActive ? undefined : Math.max(1, this.displayCols() - gutter.length - 1));
+        append(muted(gutter) + line, this.logIds[i]!, undefined, this.turnActive && RUNNING_ROW.test(raw));
       }
-      if (group && i === group.end - 1 && !(verbosity === "low" && [...headers.keys()].filter(index => index >= group.start && index < group.end).length > 1)) append((flat ? "   " : "     ") + detailsFace(hideDetailsLabel(), this.h.buttonPalette?.()), this.logIds[group.start]!, this.logIds[group.end - 1]!);
+      if (group && i === group.end - 1 && !(verbosity === "low" && headerIndexes.filter(index => index >= group.start && index < group.end).length > 1)) append((flat ? "   " : "     ") + detailsFace(hideDetailsLabel(), this.h.buttonPalette?.()), this.logIds[group.start]!, this.logIds[group.end - 1]!);
       i++;
     }
+    this.railInset = 0;
     this.renderedLogRevision = this.logRevision;
     this.dirtyFrom = Infinity;
     this.renderedLogCache = out;
@@ -1744,7 +1910,7 @@ export class BottomInput extends ConversationHost {
     stdout.write((this.nativeScroll ? NATIVE_SCROLL_MODE : INTERACTIVE_MOUSE_MODE) + FOCUS_ON);
     stdin.resume();
     if (this.statusLabel !== null && !this.spinnerTimer) {
-      this.spinnerTimer = setInterval(() => { this.frame += 1; this.render(); }, 140);
+      this.spinnerTimer = setInterval(() => { this.frame += 1; this.render(); }, STATUS_FRAME_MS);
     }
     this.render(true);
   }
@@ -1780,7 +1946,7 @@ export class BottomInput extends ConversationHost {
   private sidebarMax = 0;
   private sidebarActive = false;
   private cols(): number { return stdout.columns || 80; }
-  private displayCols(): number { return this.contentColumns ?? this.cols(); }
+  private displayCols(): number { return (this.contentColumns ?? this.cols()) - this.railInset; }
   conversationWidth(): number { return this.displayCols(); }
   quietDiscovery(): boolean { return this.h.verbosity?.() !== "high"; }
   private rows(): number { return stdout.rows || 24; }
@@ -1960,15 +2126,19 @@ export class BottomInput extends ConversationHost {
     const header = requestedHeader.slice(0, headerH);
     const chatRows = Math.max(1, H - liveH - headerH - inputGap);
 
+    this.settleAtBottom();
     this.renderedLog();
     const reading=this.backgroundReadingRows(chatW), styled=!this.h.operationRow;
     const preparing=[...reading,...this.waitingOutputCard(chatW),...preparationCard(this.generationProgress,chatW,this.liveFileView(chatRows))].map((text,index)=>({id:-100000-index,text:(index<reading.length&&!styled)||(index>=reading.length&&!this.awaitingFirstOutput)?text:(this.h.statusStyle??((text:string)=>text))(text)}));
-    const commandEntries = this.commandActionEntries(chatW);
-    const streaming = this.streamingEntries();
+    if (!this.textSelection.active) this.motionFrame = this.frame;
+    this.animateView();
+    const commandEntries = this.withChapters(this.commandActionEntries(chatW), chatW);
+    const streaming = this.tailInChapter(commandEntries, this.streamingEntries(), chatW);
     const narrow = !!sidebar?.length;
     const base = narrow ? this.wrapForSidebar(commandEntries, chatW - 1) : commandEntries;
     const streamed = narrow ? this.wrapEntries(streaming, chatW - 1) : streaming.map(entry => ({ ...entry, text: fitLine(entry.text, chatW - 1) }));
-    const prepared = narrow ? this.wrapEntries(preparing, chatW - 1) : preparing;
+    const pending = this.tailInChapter(streaming.length ? streaming : commandEntries, preparing, chatW);
+    const prepared = narrow ? this.wrapEntries(pending, chatW - 1) : pending;
     const displayEntries = streamed.length || prepared.length ? [...base, ...streamed, ...prepared] : base;
     const view = this.promptViewport.view(displayEntries, chatRows, this.scrollOffset, this.scrollAnchor, this.expandedPrompt !== undefined && this.expandedPrompt === this.promptTarget?.id);
     this.scrollAnchor = undefined;
@@ -1977,7 +2147,9 @@ export class BottomInput extends ConversationHost {
     this.scrollOffset = view.offset;
     this.promptTarget = view.promptId === undefined ? undefined : { id: view.promptId, offset: view.promptOffset };
     if (this.scrollOffset === 0) this.newActivityCount = 0;
-    const visible = view.entries.map(entry => entry?.text ?? "");
+    const followed = this.scrollOffset === 0 ? openChapter(this.chapters) : undefined;
+    const shown = followed ? pinChapter(view.entries, followed, view.pinnedRows) : view.entries;
+    const visible = shown.map((entry, row) => entry ? this.movingRow(entry, row, chatRows, chatW) : "");
     const welcome = !this.log.length && !(this.workerVisible ? this.agentSessions!.session.running : this.running) && !this.overlay && !this.modal && !this.queueEditor && (!this.workerVisible || this.viewingChat) && !this.vassalOpen && this.scrollOffset === 0
       ? this.h.welcomeLines?.(chatW, chatRows, this.welcomeFrame, this.viewingChat) : null;
     if (welcome && !this.welcomeTimer) {
@@ -1999,7 +2171,7 @@ export class BottomInput extends ConversationHost {
     for (let i = 0; i < headerH; i += 1) frameRows[i] = clipVisible(header[i] ?? "", W);
     for (let i = 0; i < chatRows; i += 1) {
       let line = (welcome ?? visible)[i] ?? "";
-      const entry = view.entries[i];
+      const entry = shown[i];
       if (!welcome && entry) this.transcriptRows.set(headerH + i + 1, entry);
       if (!welcome && i === 0 && this.scrollOffset > 0 && this.scrollOffset < maxOffset) line = scrollHint(line, "↑ altro sopra", chatW);
       if (!welcome && view.promptId !== undefined && i < view.pinnedRows)
@@ -2019,6 +2191,17 @@ export class BottomInput extends ConversationHost {
     this.linkButtons = this.overlay || this.modal ? [] : buttons.links;
     this.trackHover((this.scrollOffset > 0 || this.linkButtons.length > 0) && !this.overlay && !this.modal && !this.queueEditor && !this.questions.focused);
     this.paint(buttons.rows, W, H, cursorRow, cursorCol, force, this.overlay !== null);
+  }
+
+  private animateView(): void {
+    const moving = (): boolean => this.active && !this.paused && !this.spinnerTimer && this.workerVisible && !!this.agentSessions?.session.running;
+    if (this.viewTimer || !moving()) return;
+    this.viewTimer = setInterval(() => {
+      if (!moving()) { clearInterval(this.viewTimer); this.viewTimer = undefined; return; }
+      this.frame += 1;
+      this.render();
+    }, STATUS_FRAME_MS);
+    this.viewTimer.unref();
   }
 
   private composeSidebar(frameRows: string[], sidebar: readonly string[], chatW: number, W: number, H: number, headerH: number): void {
@@ -2396,23 +2579,24 @@ export class BottomInput extends ConversationHost {
       label = phrase.text + (waiting[1] ? " · " + waiting[1] : "");
       bullet = (this.h.queueStyle?.heading ?? ((text: string) => text))(phrase.glyph);
     }
-    const spinner = this.h.statusSpinner?.(this.frame, columns);
+    const spinner = this.h.statusSpinner?.(this.frame, columns, waveMood(generation, isThinking(generation, actual)));
     if (spinner) bullet = spinner;
     if (compact) label = label.replace(/( · )([^·\s]+)$/, (_all, separator: string, path: string) => separator + path.replace(/\\/g, "/").split("/").at(-1));
     const shortcut = compact ? "" : this.scrollOffset > 0 ? tr("esc per tornare in fondo", "esc to return to bottom") : tr("esc per interrompere", "esc to interrupt");
     let tokenLabel = generationTokenLabel(generation, compact);
     if (columns < 52) tokenLabel = tokenLabel.replace(/ token$/, "");
+    const track = session || columns < TRACK_MIN_COLUMNS ? "" : this.h.statusTrack?.(this.frame) ?? "";
     const metrics = ([["time", columns >= 52 || !tokenLabel && columns >= 40 ? fmtElapsed(elapsed).trim() : ""], ["tokens", tokenLabel], ["key", columns >= 26 ? shortcut : ""]] as const)
       .filter(([, text]) => text);
     const parts = metrics.map(([, text]) => text);
-    const suffix = !parts.length ? "" : compact ? " · " + parts.join(" · ") : " (" + parts.join(" · ") + ")";
+    const suffix = (track ? "  " + plainText(track) : "") + (!parts.length ? "" : (track ? " · " : "  ") + parts.join(" · "));
     const cell = Math.max(8, columns - 3);
     const budget = Math.max(0, cell - terminalWidth(suffix) - 2 - terminalWidth(bullet));
     const visible = plainText(fitLine(label, budget));
     const padding = " ".repeat(Math.max(0, budget - terminalWidth(visible)));
     const metric = this.h.statusMetric;
-    const colored = !metric || !parts.length ? style(suffix)
-      : style(compact ? " · " : " (") + metrics.map(([kind, text]) => metric(kind, text)).join(style(" · ")) + (compact ? "" : style(")"));
+    const colored = !metric ? style(suffix) : (track ? "  " + track : "") + (!parts.length ? ""
+      : style(track ? " · " : "  ") + metrics.map(([kind, text]) => metric(kind, text)).join(style(" · ")));
     const custom = this.h.modSites?.turnDuration?.(plainText(label), startedAt ? Date.now() - startedAt : 0, columns);
     const row = custom !== undefined ? fitLine(` ${bullet} ${custom}`, cell) : fitLine(` ${bullet} ${shimmerText(visible, this.frame, this.h.statusGlow)}${padding}${colored}`, cell);
     return " " + (this.h.rowStripe ? this.h.rowStripe(padLine(row, cell), 1) : row);
@@ -3477,7 +3661,7 @@ export class BottomInput extends ConversationHost {
     if(line!==RUNTIME_EVENT_WAKE)(this.composerSession === "main" ? this.history : this.sessionDrafts.get("main")?.history)?.push(line);
     this.running = true;
     this.awaitingFirstOutput = line !== RUNTIME_EVENT_WAKE && !line.trimStart().startsWith("/");
-    if (this.active && !this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame++; this.render(); }, 140);
+    if (this.active && !this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame++; this.render(); }, STATUS_FRAME_MS);
     this.startedAt = Date.now();
     this.generationProgress = null;
     this.tokensNew = 0;

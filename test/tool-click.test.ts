@@ -164,7 +164,7 @@ test("working status shows the current activity with elapsed time and the interr
     probe.startedAt = Date.now() - 33_000;
     f.input.setStatus("Reading internal metadata");
     const text = plainText(probe.layout().lines.join("\n"));
-    assert.match(text, /• Reading internal metadata\s+\(33s · esc to interrupt\)/);
+    assert.match(text, /• Reading internal metadata\s+33s · esc to interrupt/);
     assert.equal(f.p.buffer, "bozza intatta");
   } finally { f.input.setStatus(null); f.p.active = false; setLanguage(language); }
 });

@@ -3,13 +3,19 @@ const MAX_LINE = 2_000;
 export const LIVE_FILE_LINES = 40;
 
 export interface LiveFileText { readonly lines: readonly string[]; readonly total: number }
-interface Frame { readonly object: boolean; readonly parent?: Frame; key: string; expectsKey: boolean; path?: string }
-interface Content { readonly owner: Frame; lines: readonly string[]; partial: string; total: number }
-type StringRole = "key" | "path" | "content" | "skip";
+export interface LiveScriptText extends LiveFileText { readonly purpose?: string; readonly latest: boolean }
+interface Frame { readonly object: boolean; readonly parent?: Frame; key: string; expectsKey: boolean; path?: string; purpose?: string }
+interface Content { readonly owner: Frame; readonly script: boolean; lines: readonly string[]; partial: string; total: number }
+type StringRole = "key" | "path" | "purpose" | "content" | "skip";
 
 const PATH_KEYS = new Set(["path", "file_path"]);
 const CONTENT_KEYS = new Set(["content", "new_string", "new_str", "file_text"]);
+const SCRIPT_KEYS = new Set(["command", "code"]);
+const ARGUMENT_KEYS = new Set(["args", "arguments", "parameters", "params", "input"]);
 const ESCAPES: Readonly<Record<string, string>> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" };
+
+const isCallFrame = (frame: Frame): boolean => !frame.parent || !frame.parent.parent && ARGUMENT_KEYS.has(frame.parent.key);
+const finishedWords = (text: string): string => text.slice(0, text.search(/\S*$/)).trimEnd();
 
 export class FileContentStream {
   private frame: Frame | undefined;
@@ -48,11 +54,20 @@ export class FileContentStream {
   files(): ReadonlyMap<string, LiveFileText> {
     const found = new Map<string, LiveFileText>();
     for (const content of this.contents) {
+      if (content.script) continue;
       let owner: Frame | undefined = content.owner;
       while (owner && owner.path === undefined) owner = owner.parent;
       if (owner?.path) found.set(owner.path, { lines: content.lines, total: content.total });
     }
     return found;
+  }
+
+  script(): LiveScriptText | undefined {
+    const content = this.contents.findLast(item => item.script);
+    if (!content) return undefined;
+    const growing = finishedWords(content.partial), purpose = content.owner.purpose;
+    return { lines: growing ? [...content.lines, growing] : content.lines, total: content.total + (growing ? 1 : 0),
+      latest: this.contents.at(-1) === content, ...(purpose ? { purpose } : {}) };
   }
 
   private structure(char: string): void {
@@ -67,20 +82,22 @@ export class FileContentStream {
   private openString(): void {
     const frame = this.frame;
     this.value = "";
-    this.role = !frame?.object ? "skip" : frame.expectsKey ? "key" : PATH_KEYS.has(frame.key) ? "path"
-      : CONTENT_KEYS.has(frame.key) && this.contents.length < MAX_FILES ? "content" : "skip";
-    if (this.role === "content") this.contents.push({ owner: frame!, lines: [], partial: "", total: 0 });
+    const call = frame?.object && !frame.expectsKey && isCallFrame(frame), script = Boolean(call && SCRIPT_KEYS.has(frame.key));
+    this.role = !frame?.object ? "skip" : frame.expectsKey ? "key" : PATH_KEYS.has(frame.key) ? "path" : call && frame.key === "description" ? "purpose"
+      : (script || CONTENT_KEYS.has(frame.key)) && this.contents.length < MAX_FILES ? "content" : "skip";
+    if (this.role === "content") this.contents.push({ owner: frame!, script, lines: [], partial: "", total: 0 });
   }
 
   private closeString(): void {
     if (this.frame && this.role === "key") this.frame.key = this.value;
     if (this.frame && this.role === "path") this.frame.path = this.value;
+    if (this.frame && this.role === "purpose") this.frame.purpose = this.value;
     if (this.role === "content" && this.contents.at(-1)!.partial) this.append("\n");
     this.role = undefined;
   }
 
   private append(text: string): void {
-    if (this.role === "key" || this.role === "path") { if (this.value.length < MAX_LINE) this.value += text; return; }
+    if (this.role === "key" || this.role === "path" || this.role === "purpose") { if (this.value.length < MAX_LINE) this.value += text; return; }
     if (this.role !== "content") return;
     const content = this.contents.at(-1)!;
     const rows = text.split("\n");
@@ -91,6 +108,7 @@ export class FileContentStream {
       content.total += complete.length;
       content.partial = "";
     }
-    content.partial = (content.partial + last).slice(0, MAX_LINE);
+    const partial = content.partial + last;
+    content.partial = content.script ? partial.slice(-MAX_LINE) : partial.slice(0, MAX_LINE);
   }
 }

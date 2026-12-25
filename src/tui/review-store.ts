@@ -7,6 +7,7 @@ import { agentLabel } from "./agent-label.js";
 import { tr } from "./i18n.js";
 import { toolLabel } from "./tool-presentation.js";
 import { runtimeError } from "./runtime-error.js";
+import { innerCall } from "./readable-tool-presentation.js";
 
 export type ReviewState = "running" | "ok" | "error" | "stopped" | "info";
 export type ReviewKind = "tool" | "file" | "team" | "notice";
@@ -31,6 +32,13 @@ export interface ReviewEntry {
   readonly parentId?: string;
   readonly role?: string;
   readonly parent?: string;
+}
+
+const CHANGES_FILES: ReadonlySet<string> = new Set(["edit_file", "write_file"]);
+
+function recordedCall(call: ToolCallPart, succeeded: ReadonlySet<string>): ToolCallPart {
+  const inner = innerCall(call);
+  return inner !== call && CHANGES_FILES.has(inner.name) && succeeded.has(call.id) ? { ...call, ...inner } : call;
 }
 
 export function reviewTitle(name: string): string {
@@ -115,10 +123,11 @@ export class ReviewStore {
     this._running = false;
     this._label = "Pronto";
     this._goal = "";
+    const succeeded = new Set(history.flatMap(message => message.content.flatMap(part => part.type === "tool_result" && !part.isError ? [part.callId] : [])));
     for (const message of history) {
       if (message.role === "user"&&!message.isMeta&&message.origin?.kind!=="plugin"&&!hiddenConversationMessage(message)) this._goal = message.content.filter(p => p.type === "text").map(p => p.text).join("\n");
       for (const part of message.content) {
-        if (part.type === "tool_call") this.record({ type: "tool_call", call: part }, undefined);
+        if (part.type === "tool_call") this.record({ type: "tool_call", call: recordedCall(part, succeeded) }, undefined);
         else if (part.type === "tool_result") this.record({ type: "tool_result", result: part }, undefined);
       }
     }
