@@ -1,6 +1,7 @@
 import { parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
 import { SessionIdError, validateSessionId } from "./session.js";
 import { inItalian } from "./translator.js";
+import { EFFORT_LEVELS } from "../providers/model-effort.js";
 export { cliHelp } from "./cli-help.js";
 
 export type CliMode = "tui" | "print" | "rpc" | "acp" | "doctor" | "work";
@@ -15,6 +16,7 @@ export interface CliArgs {
   readonly setup?: "init" | "maintenance";
   readonly initOnly?: boolean;
   readonly model?: string;
+  readonly effort?: string;
   readonly advisor?: string;
   readonly cwd?: string;
   readonly addDirs: readonly string[];
@@ -73,6 +75,7 @@ interface MutableArgs {
   setup?: "init" | "maintenance";
   initOnly?: boolean;
   model?: string;
+  effort?: string;
   advisor?: string;
   cwd?: string;
   addDirs: string[];
@@ -224,6 +227,13 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         args.model = requireValue(i, token);
         i += 1;
         break;
+      case "--effort": {
+        const level = requireValue(i, token).trim().toLowerCase();
+        if (!EFFORT_LEVELS.some(known => known === level)) throw new CliArgumentError("livello di ragionamento sconosciuto: {name}. Usa uno di questi: {levels}", "unknown reasoning level: {name}. Use one of: {levels}", { name: level, levels: EFFORT_LEVELS.join(", ") });
+        args.effort = level;
+        i += 1;
+        break;
+      }
       case "--max-turns":
         args.maxTurns = requirePositive(i, token);
         i += 1;

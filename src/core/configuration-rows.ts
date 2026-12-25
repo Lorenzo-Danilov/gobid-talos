@@ -6,7 +6,8 @@ import { modelEfforts } from "../providers/model-effort.js";
 import { listVibeModes, parseVibeMode } from "./vibe-modes.js";
 import { saveUpdatePolicy, UPDATE_POLICIES, updatePolicyState, type UpdatePolicy } from "./update-policy.js";
 import { globalConfigPath } from "./global-config-file.js";
-import { KEEP_AWAKE, switchEnabled, switchForced, VIM_KEYS } from "./saved-switch.js";
+import { chatWidthChoices, chatWidthLabel, parseChatWidth } from "./chat-width.js";
+import { CACHE_WARM, KEEP_AWAKE, switchEnabled, switchForced, VIM_KEYS } from "./saved-switch.js";
 
 export function registerCoreConfiguration(registry: ConfigurationRegistry, options: {
   get(): PiConfig; set(config: PiConfig): void; model(value: string): void; providers(): ProviderRegistry; env: NodeJS.ProcessEnv;
@@ -37,6 +38,12 @@ export function registerCoreConfiguration(registry: ConfigurationRegistry, optio
       write: (value, signal) => save({ keepAwake: value === true }, signal) },
     { key: "vimKeys", label: "Vim keys", kind: "boolean", provider: owner, read: () => switchEnabled(options.env, VIM_KEYS), isLocked: () => switchForced(options.env, VIM_KEYS),
       write: (value, signal) => save({ vimKeys: value === true }, signal) },
+    { key: "cacheWarm", label: "Warm cache", kind: "boolean", provider: owner, read: () => switchEnabled(options.env, CACHE_WARM), isLocked: () => switchForced(options.env, CACHE_WARM),
+      write: (value, signal) => save({ cacheWarm: value === true }, signal) },
+    { key: "chatWidth", label: "Chat width", kind: "choice", provider: owner, options: () => [...chatWidthChoices(options.get().ui.maxWidth)],
+      read: () => chatWidthLabel(options.get().ui.maxWidth), isLocked: () => parseChatWidth(options.env["TALOS_MAX_WIDTH"]) !== undefined,
+      write: (value, signal) => { const maxWidth = parseChatWidth(value); if (maxWidth === undefined) throw new Error("Larghezza non valida");
+        save({ ui: { maxWidth } }, signal); options.set({ ...options.get(), ui: { ...options.get().ui, maxWidth } }); } },
     { key: "theme", label: "Theme", kind: "text", provider: owner, read: () => options.get().ui.theme ?? "", isLocked: true },
   ];
   for (const row of rows) registry.register(row);

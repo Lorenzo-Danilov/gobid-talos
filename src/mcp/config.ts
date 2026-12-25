@@ -5,8 +5,9 @@ import { readConfigObject, updateConfigObject } from "../core/config-storage.js"
 import { recordOrEmpty } from "../core/values.js";
 
 export interface McpConnectionConfig {
+  readonly startup?: "eager" | "lazy";
   readonly enabled?: boolean;
-  readonly oauth?: { readonly clientId?: string; readonly callbackPort?: number; readonly authServerMetadataUrl?: string; readonly scopes?: string };
+  readonly oauth?: { readonly clientId?: string; readonly callbackPort?: number; readonly authServerMetadataUrl?: string; readonly scopes?: string; readonly clientMetadataUrl?: string };
   readonly headersHelper?: string;
   readonly authCommand?: { readonly command: string; readonly args?: readonly string[] };
   readonly command?: string;
@@ -34,7 +35,8 @@ export function normalizeMcpConfig(value: unknown): McpConnectionConfig {
   const auth = recordOrEmpty(item["authCommand"]);
   if (item["authCommand"] !== undefined && (typeof auth["command"] !== "string" || !auth["command"].trim()
     || auth["args"] !== undefined && (!Array.isArray(auth["args"]) || auth["args"].some(arg => typeof arg !== "string")))) throw new Error("Comando di autenticazione non valido");
-  const shared = { ...(!enabled ? { enabled: false } : {}), ...(typeof auth["command"] === "string" ? { authCommand: { command: auth["command"], args: auth["args"] as string[] | undefined } } : {}) };
+  if (item["startup"] !== undefined && item["startup"] !== "eager" && item["startup"] !== "lazy") throw new Error("startup deve essere eager oppure lazy");
+  const shared = { ...(!enabled ? { enabled: false } : {}), ...(item["startup"] !== undefined ? { startup: item["startup"] as "eager" | "lazy" } : {}), ...(typeof auth["command"] === "string" ? { authCommand: { command: auth["command"], args: auth["args"] as string[] | undefined } } : {}) };
   if (typeof item["url"] === "string") {
     const url = new URL(item["url"]);
     if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) throw new Error("URL MCP non valido");
@@ -46,11 +48,12 @@ export function normalizeMcpConfig(value: unknown): McpConnectionConfig {
     const oauth = recordOrEmpty(item["oauth"]);
     if (item["oauth"] !== undefined && (!item["oauth"] || typeof item["oauth"] !== "object" || Array.isArray(item["oauth"]))) throw new Error("oauth deve essere un oggetto JSON");
     if (oauth["callbackPort"] !== undefined && (!Number.isInteger(oauth["callbackPort"]) || Number(oauth["callbackPort"]) < 1 || Number(oauth["callbackPort"]) > 65535)) throw new Error("Porta OAuth non valida");
-    for (const key of ["clientId", "authServerMetadataUrl", "scopes"]) if (oauth[key] !== undefined && typeof oauth[key] !== "string") throw new Error("Configurazione OAuth non valida");
+    for (const key of ["clientId", "authServerMetadataUrl", "scopes", "clientMetadataUrl"]) if (oauth[key] !== undefined && typeof oauth[key] !== "string") throw new Error("Configurazione OAuth non valida");
     return { ...shared, type: (url.protocol === "ws:" || url.protocol === "wss:" ? "ws" : item["type"] === "sse" ? "sse" : "http") as McpConnectionConfig["type"], url: url.href, headers,
       ...(item["env"] !== undefined ? { env: stringMap(item["env"]) } : {}),
       ...(item["oauth"] !== undefined ? { oauth: { clientId: oauth["clientId"] as string | undefined, callbackPort: oauth["callbackPort"] as number | undefined,
-        authServerMetadataUrl: oauth["authServerMetadataUrl"] as string | undefined, scopes: oauth["scopes"] as string | undefined } } : {}),
+        authServerMetadataUrl: oauth["authServerMetadataUrl"] as string | undefined, scopes: oauth["scopes"] as string | undefined,
+        ...(oauth["clientMetadataUrl"] ? { clientMetadataUrl: oauth["clientMetadataUrl"] as string } : {}) } } : {}),
       ...(typeof item["headersHelper"] === "string" ? { headersHelper: item["headersHelper"] } : {}),
       ...(typeof item["cwd"] === "string" ? { cwd: item["cwd"] } : {}) };
   }
@@ -66,6 +69,7 @@ export function mcpOAuthConfig(config: McpConnectionConfig, env: NodeJS.ProcessE
   });
   return { ...config, ...(config.url ? { url: expand(config.url) } : {}), ...(config.oauth ? { oauth: { ...config.oauth,
     ...(config.oauth.clientId ? { clientId: expand(config.oauth.clientId) } : {}),
+    ...(config.oauth.clientMetadataUrl ? { clientMetadataUrl: expand(config.oauth.clientMetadataUrl) } : {}),
     ...(config.oauth.authServerMetadataUrl ? { authServerMetadataUrl: expand(config.oauth.authServerMetadataUrl) } : {}) } } : {}) };
 }
 export function setMcpServer(env: NodeJS.ProcessEnv, name: string, config: McpConnectionConfig | null): void {

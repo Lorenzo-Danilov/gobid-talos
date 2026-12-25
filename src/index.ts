@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { daemonCliRequest, enableNodeCompileCache, fastCliRequest } from "./core/cli-entry.js";
+import { holdResumeToken } from "./core/resume-token.js";
 import { paintInstantFrame } from "./tui/instant-frame.js";
+
+holdResumeToken(process.env);
 
 const request = fastCliRequest(process.argv.slice(2));
 const daemonRequest = daemonCliRequest(process.argv.slice(2));

@@ -46,6 +46,8 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "fast", category: "modello", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "imposta o mostra Fast; indicatore accanto al modello" },
   { name: "queue", category: "interfaccia", output: "navigable", mechanism: "live-viewer", argDependent: false, longOutput: true, note: "gestione immediata dei messaggi in attesa, modifica e momento di consegna" },
   { name: "review", category: "interfaccia", output: "navigable", mechanism: "live-viewer", argDependent: true, longOutput: true, note: "schermata dedicata con sezioni, ricerca e dettaglio per operazione; Ctrl+R anche durante il run" },
+  { name: "move", category: "sessione", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "chiede se spostare o copiare le modifiche, poi riapre la chat nel nuovo worktree" },
+  { name: "split", category: "sessione", output: "none", mechanism: "action", argDependent: true, longOutput: false, note: "mostra, scambia o chiude una seconda chat accanto a quella aperta" },
   { name: "chat", category: "sessione", output: "navigable", mechanism: "live-viewer", argDependent: true, longOutput: false, note: "vista Chat della colonna laterale; new apre una chat parallela, 1-9 cambia chat" },
   { name: "agents", category: "interfaccia", output: "navigable", mechanism: "live-viewer", argDependent: false, longOutput: true, note: "selettore delle sessioni degli agenti; stessa vista accessibile con Alt+A" },
   { name: "code-review", category: "sistema", output: "none", mechanism: "action", argDependent: true, longOutput: false, note: "invia all'agente la review delle modifiche con le regole dei REVIEW.md" },

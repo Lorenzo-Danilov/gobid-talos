@@ -79,7 +79,10 @@ import { RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
 import { SESSION_TAB_PICK, sessionTabId, sessionTabsRow } from "./session-tabs.js";
 import { DEFAULT_PANEL_PALETTE } from "./panel-kit.js";
 import { chatOpenHref } from "./chat-sidebar.js";
+import { SplitView, splitKeyAction, splitLinkAction, type SplitAction, type SplitSlot } from "./split-view.js";
 import { STATUS_FRAME_MS, waveMood, type WaveMood } from "./status-wave.js";
+import { ComposerHistory, historyKey, vimHistoryKey, type HistoryKey } from "./composer-history.js";
+import { limitedWidth } from "../core/chat-width.js";
 import { CHAPTER_INSET, PLAIN_CHAPTER_INK, beatGlyph, chapterAt, chapterEntries, chapterHeader, chapterHeaderId, foldsWhenSettled, litRail, openChapter, pinChapter,
   railedEntries, shiftChapters, type ChapterInk, type Chapters, type TaskChapter } from "./task-chapters.js";
 
@@ -110,6 +113,7 @@ export interface BottomInputHandlers {
   readonly onSidebarToggle?: (section: string) => boolean;
   readonly onChatLink?: (href: string) => void;
   readonly onChatKey?: (key: "new" | number) => boolean;
+  readonly onSplit?: (action: SplitAction) => void;
   readonly onVoiceKey?: () => boolean;
   readonly onChatCommand?: (argument: string, sidebarVisible: boolean) => void;
   readonly taskSidebarFill?: () => string | undefined;
@@ -156,6 +160,8 @@ export interface BottomInputHandlers {
   readonly errorStyle?: (text: string) => string;
   readonly statusStyle?: (s: string) => string;
   readonly boxStyle?: (s: string) => string;
+  readonly maxWidth?: () => number | undefined;
+  readonly onRendered?: () => void;
   readonly onState?: (state: { status: "busy" | "waiting" | "idle"; waitingFor?: "permission prompt" | "input needed" | "dialog open" }) => void;
   readonly onStop?: (event: { isTurnRunning: boolean; source: "user" | "session" | "system"; via: "terminal" }) => void;
   readonly onPromptChange?: (event: { text: string; cursor: number; origin: { kind: "history" | "clear" | "undo" | "app" } | { kind: "plugin"; name: string } }) => void;
@@ -528,6 +534,7 @@ export class BottomInput extends ConversationHost {
     this.queue = this.createQueue();
     this.workerQueues.clear();
     this.sessionDrafts.clear();
+    this.composerHistory.forget();
     this.composerSession = "main";
     this.buffer = ""; this.cursor = 0; this.history = []; this.histIdx = -1;
     this.agentSessions?.returnToMain();
@@ -580,6 +587,7 @@ export class BottomInput extends ConversationHost {
     this.buffer = entry.text;
     this.cursor = this.buffer.length;
     this.histIdx = -1;
+    this.composerHistory.open(this.historyName, { text: this.buffer, cursor: this.cursor });
     this.render();
   }
 
@@ -597,6 +605,7 @@ export class BottomInput extends ConversationHost {
     this.buffer = editor.draft.buffer;
     this.cursor = editor.draft.cursor;
     this.histIdx = editor.draft.histIdx;
+    this.composerHistory.forget(this.historyName);
     this.queueEditor = null;
     this.screen = editor.screen;
     if (immediate && this.composerQueue.sendNow(editor.id)) { this.closeScreen(); return; }
@@ -853,6 +862,7 @@ export class BottomInput extends ConversationHost {
     this.namingNotice.clear();
     this.questions.clear();
     this.inputGeneration++;
+    this.composerHistory.forget();
     this.buffer = "";
     this.cursor = 0;
     this.history.length = 0;
@@ -1014,11 +1024,12 @@ export class BottomInput extends ConversationHost {
     if (this.waitingForUser) return { ok: false, error: "waiting for the user in the terminal" };
     if (this.panelOpen) return { ok: false, error: "a panel is open: drive it with talos action=keys or close it with keys [\"escape\"]" };
     if (tab !== this.viewedSession && !this.viewAgent(tab)) return { ok: false, error: "tab unavailable" };
-    const draft = { buffer: this.buffer, cursor: this.cursor };
+    const draft = { buffer: this.buffer, cursor: this.cursor }, restoreHistory = this.composerHistory.save();
     this.buffer = line; this.cursor = line.length;
     this.submit();
     const failed = this.buffer === line && line.trim() !== "";
     this.buffer = draft.buffer; this.cursor = draft.cursor;
+    restoreHistory();
     this.render();
     return failed ? { ok: false, error: "not sent" } : { ok: true };
   }
@@ -1338,10 +1349,23 @@ export class BottomInput extends ConversationHost {
   }
   get vimMode(): VimState["mode"] | undefined { return this.vim?.mode; }
   setVimKeys(enabled: boolean): void { this.vim = enabled ? this.vim ?? VIM_START : undefined; this.render(); }
+  private readonly composerHistory = new ComposerHistory();
+  private insertRun = 0;
+  private get historyName(): string { return this.queueEditor ? "queue:" + this.queueEditor.id : this.composerSession; }
+  private get editsMessage(): boolean { return !this.modal && !this.overlay && !this.screenVisible && !this.questions.focused; }
+  private travelHistory(action: HistoryKey, count = 1, whole = false): void {
+    const target = this.composerHistory.move(this.historyName, { text: this.buffer, cursor: this.cursor }, action, count, whole);
+    if (!target) return;
+    this.buffer = target.text;
+    this.cursor = this.vim?.mode === "normal" && !this.queueEditor ? Math.min(target.cursor, Math.max(0, target.text.length - 1)) : target.cursor;
+    this.histIdx = -1; this.inputGeneration++; this.promptSuggestion = null;
+    this.render(); this.promptChanged({ kind: "undo" });
+  }
   private vimInput(key: VimKey): boolean {
     if (!this.vim || this.modal || this.queueEditor || this.overlay || this.screenVisible || this.questions.focused) return false;
     const result = vimKey(this.vim, this.buffer, this.cursor, key);
     if (!result) return false;
+    if (this.vim.mode === "insert" && result.state.mode !== "insert") this.insertRun++;
     this.vim = result.state;
     if (result.history) { if (result.history === "up") this.onUp(); else this.onDown(); return true; }
     this.edit(() => { this.buffer = result.text; this.cursor = result.cursor; });
@@ -1897,7 +1921,7 @@ export class BottomInput extends ConversationHost {
         }
       } else if (liveHeaders.has(i)) {
       } else if (!covered.has(i) && !runGap.has(i) && (!group || !isBlankText(raw))) {
-        const line = measured.shown(this.logIds[i]!, raw, i < latestPrompt, this.sidebarActive ? undefined : Math.max(1, this.displayCols() - gutter.length - 1));
+        const line = measured.shown(this.logIds[i]!, raw, i < latestPrompt, this.narrowed ? undefined : Math.max(1, this.displayCols() - gutter.length - 1));
         append(muted(gutter) + line, this.logIds[i]!, undefined, this.turnActive && RUNNING_ROW.test(raw));
       }
       if (group && i === group.end - 1 && !(verbosity === "low" && headerIndexes.filter(index => index >= group.start && index < group.end).length > 1)) append((flat ? "   " : "     ") + detailsFace(hideDetailsLabel(), this.h.buttonPalette?.()), this.logIds[group.start]!, this.logIds[group.end - 1]!);
@@ -2008,8 +2032,12 @@ export class BottomInput extends ConversationHost {
   private sidebarScroll = 0;
   private sidebarMax = 0;
   private sidebarActive = false;
+  readonly split = new SplitView();
   private cols(): number { return stdout.columns || 80; }
-  private displayCols(): number { return (this.contentColumns ?? this.cols()) - this.railInset; }
+  private paneColumns?: number;
+  private narrowed = false;
+  private paneCols(): number { return (this.paneColumns ?? this.cols()) - this.railInset; }
+  private displayCols(): number { return (this.contentColumns ?? limitedWidth(this.cols(), this.h.maxWidth?.())) - this.railInset; }
   conversationWidth(): number { return this.displayCols(); }
   quietDiscovery(): boolean { return this.h.verbosity?.() !== "high"; }
   private rows(): number { return stdout.rows || 24; }
@@ -2065,6 +2093,7 @@ export class BottomInput extends ConversationHost {
     if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
     this.inConversation(this.mainConversation, () => this.renderCoalescer.measure(() => this.renderFrame(force)));
     this.updateTitle();
+    this.h.onRendered?.();
   }
 
   private recolorConversation(): void {
@@ -2101,12 +2130,17 @@ export class BottomInput extends ConversationHost {
     for (const id of this.sessionDrafts.keys()) if (id !== "main" && !this.h.review?.sessions.get(id)?.live) this.sessionDrafts.delete(id);
     const H = this.rows();
     const W = this.cols();
-    const sidebarWidth = W >= 140 && H >= 20 && !this.nativeScroll && !this.screenVisible && !this.overlay && !this.modal
+    const split = this.nativeScroll || this.screenVisible || this.overlay || this.modal ? this.split.hide()
+      : this.split.slot(this.viewedSession, W, H, id => !!this.h.review?.sessions.get(id)?.live);
+    const sidebarWidth = !split && W >= 140 && H >= 20 && !this.nativeScroll && !this.screenVisible && !this.overlay && !this.modal
       ? Math.min(48, Math.floor(W * .28)) : 0;
     const sidebar = sidebarWidth ? this.h.taskSidebar?.(sidebarWidth - 3, Math.max(1, H - 1)) : null;
-    const chatW = sidebar?.length ? W - sidebarWidth - 2 : W;
+    const paneW = split ? split.columns : sidebar?.length ? W - sidebarWidth - 2 : W, chatW = limitedWidth(paneW, this.h.maxWidth?.());
+    const narrow = !!split || !!sidebar?.length || !this.nativeScroll && chatW < paneW;
+    this.paneColumns = paneW;
     this.contentColumns = chatW;
-    this.sidebarActive = !!sidebar?.length;
+    if (narrow !== this.narrowed) { this.narrowed = narrow; this.touchLog(); }
+    this.sidebarActive = !!split || !!sidebar?.length;
     this.conversation = this.showConversation(chatW);
     if (this.layoutColumns !== chatW) { this.layoutColumns = chatW; this.touchLog(); }
     this.trackHover((this.scrollOffset > 0 || this.linkButtons.length > 0) && !this.overlay && !this.modal && !this.queueEditor && !this.screenVisible && !this.questions.focused);
@@ -2183,7 +2217,7 @@ export class BottomInput extends ConversationHost {
     }
     const inputGap = !this.overlay && !this.modal && H >= 8 ? 1 : 0;
     const liveH = Math.min(lay.lines.length, H - 1 - inputGap);
-    const banner = sidebar?.length ? [] : this.h.headerLines?.() ?? [];
+    const banner = this.sidebarActive ? [] : this.h.headerLines?.() ?? [];
     const requestedHeader = [...this.sessionTabRows(W), ...banner, ...this.headerGap(banner.length)];
     const headerH = Math.min(requestedHeader.length, Math.max(0, H - liveH - inputGap - 1));
     const header = requestedHeader.slice(0, headerH);
@@ -2197,7 +2231,6 @@ export class BottomInput extends ConversationHost {
     this.animateView();
     const commandEntries = this.withChapters(this.commandActionEntries(chatW), chatW);
     const streaming = this.tailInChapter(commandEntries, this.streamingEntries(), chatW);
-    const narrow = !!sidebar?.length;
     const base = narrow ? this.wrapForSidebar(commandEntries, chatW - 1) : commandEntries;
     const streamed = narrow ? this.wrapEntries(streaming, chatW - 1) : streaming.map(entry => ({ ...entry, text: fitLine(entry.text, chatW - 1) }));
     const pending = this.tailInChapter(streaming.length ? streaming : commandEntries, preparing, chatW);
@@ -2245,13 +2278,14 @@ export class BottomInput extends ConversationHost {
     }
     this.liveStartRow = headerH + chatRows + inputGap + 1;
     for (let i = 0; i < liveH; i += 1) {
-      frameRows[headerH + chatRows + inputGap + i] = clipVisible(lay.lines[i] ?? "", chatW);
+      frameRows[headerH + chatRows + inputGap + i] = clipVisible(lay.lines[i] ?? "", paneW);
     }
 
     const cursorRow = Math.max(1, Math.min(H, this.liveStartRow + Math.min(lay.cursorRow, Math.max(0, liveH - 1))));
     const cursorCol = Math.max(1, Math.min(W, lay.cursorCol));
-    if (sidebar?.length) this.composeSidebar(frameRows, sidebar, chatW, W, H, headerH);
-    const buttons = renderLinkButtons(frameRows, this.linkPointer, this.h.buttonPalette?.());
+    if (sidebar?.length) this.composeSidebar(frameRows, sidebar, paneW, W, H, headerH);
+    const paneRows = split ? this.split.compose(frameRows, this.companionRows(split, H - headerH), { width: W, top: headerH, columns: paneW, rule: this.h.taskSidebarRule?.() || "\x1b[90m" }) : frameRows;
+    const buttons = renderLinkButtons(paneRows, this.linkPointer, this.h.buttonPalette?.());
     this.linkButtons = this.overlay || this.modal ? [] : buttons.links;
     this.trackHover((this.scrollOffset > 0 || this.linkButtons.length > 0) && !this.overlay && !this.modal && !this.queueEditor && !this.questions.focused);
     this.paint(buttons.rows, W, H, cursorRow, cursorCol, force, this.overlay !== null);
@@ -2266,6 +2300,20 @@ export class BottomInput extends ConversationHost {
       this.render();
     }, STATUS_FRAME_MS);
     this.viewTimer.unref();
+  }
+
+  private companionRows({ id, columns }: SplitSlot, height: number): readonly string[] {
+    const session = this.h.review!.sessions.get(id)!;
+    const state = id === "main" ? this.mainConversation : this.sessionViews!.show(session, columns);
+    return this.inConversation(state, () => {
+      if (this.layoutColumns !== columns) { this.layoutColumns = columns; this.touchLog(); }
+      this.settleAtBottom();
+      this.renderedLog();
+      const entries = this.withChapters(this.entriesWithLiveRows(columns), columns);
+      const tail = this.wrapEntries(this.tailInChapter(entries, this.streamingEntries(), columns), columns - 1);
+      const rows = this.split.window(this.wrapForSidebar(entries, columns - 1), tail, height - 2);
+      return [this.split.header(session, columns, this.h.queueStyle?.palette?.() ?? DEFAULT_PANEL_PALETTE), "", ...rows.map((entry, row) => this.movingRow(entry, row, height - 2, columns))];
+    });
   }
 
   private composeSidebar(frameRows: string[], sidebar: readonly string[], chatW: number, W: number, H: number, headerH: number): void {
@@ -2388,7 +2436,7 @@ export class BottomInput extends ConversationHost {
   }
 
   private sessionsChanged(): void {
-    const watching = this.workerVisible || this.screen === this.agentSessions || this.screenVisible;
+    const watching = this.workerVisible || this.split.shown || this.screen === this.agentSessions || this.screenVisible;
     this.queueScrollRender(watching ? SCROLL_FRAME_MS : BACKGROUND_FRAME_MS);
   }
 
@@ -2571,7 +2619,7 @@ export class BottomInput extends ConversationHost {
       for (const row of (worker ? this.h.sessionBelowInput?.(worker, cols) ?? [] : this.h.belowInputLines?.() ?? [])) lines.push(fitLine(row, cols - 1));
     }
     if (!this.modal && !this.queueEditor && !worker) {
-      const activity = !this.sidebarActive ? this.h.activityButton?.() : null;
+      const activity = !this.sidebarActive || this.split.shown ? this.h.activityButton?.() : null;
       if (activity && !lines.some(row => row.includes("talos-tasks:open")))
         lines.push("  \x1b]8;;talos-tasks:open\x1b\\[ " + activity + " ]\x1b]8;;\x1b\\ · Ctrl+G");
       const button = (target: string, label: string) => "\x1b]8;;" + target + "\x1b\\[ " + label + " ]\x1b]8;;\x1b\\";
@@ -2798,6 +2846,8 @@ export class BottomInput extends ConversationHost {
       this.dispatchKey("", { name: "return", shift, meta, ctrl }); return;
     }
     const codepoint = final === "u" ? parts[0] : final === "~" && parts[0] === "27" ? parts[2] : undefined;
+    const undoKey = ctrl && !meta ? ({ "122": "z", "90": "z", "121": "y", "89": "y" } as Record<string, string>)[codepoint ?? ""] : undefined;
+    if (undoKey) { this.dispatchKey("", { name: undoKey, shift: shift || codepoint === "90", ctrl }); return; }
     if (codepoint === "32" && ctrl) { this.dispatchKey("", { name: "space", shift, meta, ctrl }); return; }
     if ((codepoint === "118" || codepoint === "86") && (ctrl || meta)) {
       this.dispatchKey("", { name: "v", shift, meta, ctrl }); return;
@@ -2871,6 +2921,10 @@ export class BottomInput extends ConversationHost {
       if(this.abovePromptFocused&&this.h.abovePrompt){if(this.h.abovePrompt.key(s,k)==="close")this.abovePromptFocused=false;this.render();return;}
     }
     if (k.ctrl && !k.meta && (k.name === "`" || k.name === "space") && !this.modal && !this.overlay && !this.queueEditor && this.h.onVoiceKey?.()) return;
+    const undoing = this.editsMessage ? historyKey(k) : undefined;
+    if (undoing) { this.travelHistory(undoing); return; }
+    const vimUndo = this.editsMessage && !this.queueEditor ? vimHistoryKey(this.vim, { ...k, text: s }) : undefined;
+    if (vimUndo) { this.vim = { ...this.vim!, pending: "" }; this.travelHistory(vimUndo.action, vimUndo.count, true); return; }
     if (!this.quitting && k.ctrl && k.name === "r" && !this.modal && !this.overlay && !this.queueEditor) {
       if (this.screen instanceof AgentDirectoryScreen) this.closeScreen();
       else this.showAgentDirectory();
@@ -2899,6 +2953,8 @@ export class BottomInput extends ConversationHost {
     }
     if (k.meta && !k.ctrl && (k.name === "n" || /^[1-9]$/.test(k.name ?? "")) && !this.modal && !this.overlay && !this.queueEditor
       && this.h.onChatKey?.(k.name === "n" ? "new" : Number(k.name) - 1)) return;
+    const splitAction = this.h.onSplit && !this.modal && !this.overlay && !this.queueEditor && !this.screenVisible ? splitKeyAction(k) : undefined;
+    if (splitAction) { this.h.onSplit?.(splitAction); return; }
     if (k.meta && k.name === "q" && !this.modal) { this.showQueue(); return; }
     if (k.meta && k.name === "a") { this.focusAgentStrip(); return; }
     if (!this.modal && !this.overlay && !this.queueEditor && !this.workerVisible && !this.questions.focused && this.h.createProcessScreen
@@ -3133,7 +3189,7 @@ export class BottomInput extends ConversationHost {
     if (!mark || from < 0 || to < 0) return false;
     const text = rangeText(this.selectable.map(entry => entry.text), { row: from, cell: mark.x - 1 }, { row: to, cell: x - 1 });
     const rows = [...this.transcriptRows], visible = rows.find(([, entry]) => entry === mark.entry || entry.id === mark.entry.id && entry.text === mark.entry.text)?.[0];
-    this.textSelection.begin(visible ? mark.x : from < to ? 1 : this.displayCols(), visible ?? (from < to ? rows[0]![0] : rows.at(-1)![0]), this.paintedRows, this.sidebarActive ? this.displayCols() : Infinity);
+    this.textSelection.begin(visible ? mark.x : from < to ? 1 : this.displayCols(), visible ?? (from < to ? rows[0]![0] : rows.at(-1)![0]), this.paintedRows, this.sidebarActive ? this.paneCols() : Infinity);
     this.textSelection.move(x, y); this.textSelection.finish();
     if (text.trim()) this.copySelected(text);
     this.render();
@@ -3222,7 +3278,8 @@ export class BottomInput extends ConversationHost {
         return;
       }
     }
-    if (this.sidebarActive && x > this.displayCols() && (button & 64) && press) {
+    if (this.sidebarActive && x > this.paneCols() && (button & 64) && press) {
+      if (this.split.scroll(button & 1 ? -WHEEL_MOUSE_LINES : WHEEL_MOUSE_LINES)) { this.queueScrollRender(); return; }
       this.sidebarScroll = Math.max(0, Math.min(this.sidebarMax, this.sidebarScroll + (button & 1 ? 3 : -3)));
       this.render(); return;
     }
@@ -3295,6 +3352,8 @@ export class BottomInput extends ConversationHost {
           this.showScreen(screen);
           return;
         }
+        const splitAction = splitLinkAction(link.href);
+        if (splitAction) { this.h.onSplit?.(splitAction); return; }
         if (link.href.startsWith("talos-chat:")) { this.h.onChatLink?.(link.href); return; }
         const tab = sessionTabId(link.href);
         if (tab !== undefined) { this.openSessionTab(tab); return; }
@@ -3364,8 +3423,8 @@ export class BottomInput extends ConversationHost {
       }
       if (button & 64) this.textSelection.clear();
     }
-    if (press && button === 4 && !this.screenVisible && !this.overlay && !this.modal && y < this.liveStartRow && x <= this.displayCols() && this.extendSelection(x, y)) return;
-    if (press && button === 0 && !this.screenVisible && !this.overlay && y > 0 && y < this.liveStartRow && x > 0 && x <= this.displayCols()) {
+    if (press && button === 4 && !this.screenVisible && !this.overlay && !this.modal && y < this.liveStartRow && x <= this.paneCols() && this.extendSelection(x, y)) return;
+    if (press && button === 0 && !this.screenVisible && !this.overlay && y > 0 && y < this.liveStartRow && x > 0 && x <= this.paneCols()) {
       this.selectionEntry = this.transcriptRows.get(y);
       const entry = this.selectionEntry;
       this.selectionMark = entry ? { entry, x } : undefined;
@@ -3373,7 +3432,7 @@ export class BottomInput extends ConversationHost {
       const previous = this.lastTextClick;
       const doubleClick = !isControl && previous && Date.now() - previous.at <= 400 && previous.y === y && Math.abs(previous.x - x) <= 1;
       this.lastTextClick = isControl || doubleClick ? undefined : { x, y, at: Date.now() };
-      const columns = this.sidebarActive ? this.displayCols() : Infinity;
+      const columns = this.sidebarActive ? this.paneCols() : Infinity;
       if (doubleClick && this.textSelection.selectWord(x, y, this.paintedRows, columns)) this.render();
       else this.textSelection.begin(x, y, this.paintedRows, columns);
       return;
@@ -3444,7 +3503,10 @@ export class BottomInput extends ConversationHost {
   private edit(mutate: () => void): void {
     this.lastEditAt = Date.now();
     const text=this.buffer,cursor=this.cursor,generation=this.inputGeneration,session=this.agentSessions?.activeId;
-    mutate();this.render();
+    const recording=this.editsMessage;
+    mutate();
+    if(recording)this.composerHistory.record(this.historyName,{text,cursor},{text:this.buffer,cursor:this.cursor},this.vim?.mode==="insert"&&!this.queueEditor?this.insertRun:undefined);
+    this.render();
     if(!this.h.onPromptEdit || this.queueEditor || this.overlay || this.screenVisible || session&&session!=="main" || text===this.buffer)return;
     const after=this.buffer,afterCursor=this.cursor;
     let start=0;while(start<text.length&&start<after.length&&text[start]===after[start])start++;
@@ -3619,6 +3681,7 @@ export class BottomInput extends ConversationHost {
     if (this.queueEditor) { this.finishQueueEdit(true, immediate); return; }
     if (this.vim) this.vim = vimSubmitted(this.vim);
     const line = this.buffer;
+    this.composerHistory.forget(this.historyName);
     this.buffer = "";
     this.cursor = 0;
     this.histIdx = -1;

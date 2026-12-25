@@ -8,7 +8,7 @@ import { TALOS_WORDMARK, TALOS_WORDMARK_WIDTH } from "./talos-wordmark.js";
 import { contextInks, paintContext } from "./context-palette.js";
 import { chatListRows, sidebarBackRow, type SidebarChats } from "./chat-sidebar.js";
 
-export type SidebarMcpState = "connected" | "failed" | "auth" | "pending" | "disabled";
+export type SidebarMcpState = "connected" | "failed" | "auth" | "pending" | "resting" | "disabled";
 export type SidebarSection = "mcp" | "todo";
 export interface SessionSidebarData {
   readonly title: string;
@@ -72,6 +72,7 @@ export function mcpStateLabel(state: SidebarMcpState): string {
   if (state === "failed") return tr("Errore", "Error");
   if (state === "auth") return tr("Accesso richiesto", "Sign-in required");
   if (state === "disabled") return tr("Disattivato", "Disabled");
+  if (state === "resting") return tr("Pronto, parte al primo uso", "Ready, starts on first use");
   return tr("Da collegare", "Not connected");
 }
 

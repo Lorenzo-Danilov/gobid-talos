@@ -10,6 +10,8 @@ export interface McpInteraction {
   elicitationHook?: (event: "Elicitation" | "ElicitationResult", data: Record<string, unknown>, signal: AbortSignal) => Promise<readonly import("../extensions/types.js").EventOutcome[]>;
   prompt(label: string, secret: boolean, signal: AbortSignal): Promise<string | null>;
   notice?(message: string): void;
+  readonly owner?: string;
+  readonly sampling?: (params: Readonly<Record<string, unknown>>, signal: AbortSignal) => Promise<import("./sampling.js").SamplingResult>;
 }
 export interface AskpassBridge { readonly env: NodeJS.ProcessEnv; close(): void; busy(): boolean; lastActivity(): number }
 const visiblePrompt = (prompt: string) => /^\s*username\b|\(yes\/no/i.test(prompt);

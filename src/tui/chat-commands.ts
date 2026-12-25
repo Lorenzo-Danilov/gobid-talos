@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 
 export type CommandTarget = "conversation" | "shared" | "main";
 
-const MAIN_ONLY = new Set(["loop", "monitor", "collab", "collaboratori", "kingdoms", "warm"]);
+const MAIN_ONLY = new Set(["loop", "monitor", "collab", "collaboratori", "kingdoms", "warm", "move", "sposta"]);
 const SHARED = new Set(["voult", "vault", "workspace", "add-dir", "remove-dir", "cd", "cwd", "setup", "onboarding", "sandbox", "permissions",
   "mcp", "memory", "memoria", "feedback", "changelog", "release-notes", "doctor", "checkup", "remote", "remoto", "dive", "model", "models",
   "theme", "themes", "login", "arch", "architettura", "settings", "config", "vibe", "profile", "reload", "reload-ext", "hook", "hooks",

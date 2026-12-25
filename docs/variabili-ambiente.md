@@ -40,11 +40,14 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 
 | Variabile | Predefinito | Effetto |
 |---|---|---|
+| `TALOS_EFFORT` | quello di `/effort` | Livello di ragionamento del modello: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. `--effort` lo imposta per un solo avvio e segnala i livelli che il modello non accetta. |
 | `TALOS_EFFORT_ROUTING` | acceso | Abbassa l'impegno nei passi di sola lettura. Non vale per Anthropic e Claude Code. |
 | `TALOS_SUBAGENT_EFFORT` | nessuno | Impegno dei sub agent: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `TALOS_KINGDOM_CONCURRENCY` | 8 | Collaboratori di un piano al lavoro insieme. |
 | `TALOS_MAX_CONCURRENT_SUBAGENTS` | 64, 32 con poca memoria | Sub agent attivi insieme, da 1 a 256. |
 | `TALOS_TOOL_CONCURRENCY` | 4 | Strumenti eseguiti insieme, al massimo 16. |
+| `TALOS_REPEAT_STOP` | 6 | Dopo quante chiamate uguali di fila, con lo stesso risultato, l'agente si ferma e lo spiega. Prima riceve due richiami. Minimo 3; `off` lo spegne. Le attese (processi, monitor, `sleep`) non contano. |
+| `TALOS_TERMINAL_MAX` | 4 | Terminali interattivi aperti insieme, al massimo 16. |
 
 ## Ricerca web e contenuti multimediali
 
@@ -59,6 +62,29 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | `TALOS_SPEECH_MODEL` | `elevenlabs/eleven-v4-turbo` | Modello OpenRouter per la voce; con un altro modello va indicata la voce. |
 | `TALOS_VIDEO_MODEL` | `bytedance/seedance-2.6-flash` | Modello OpenRouter per i video. |
 
+## Server MCP
+
+| Variabile | Predefinito | Effetto |
+|---|---|---|
+| `TALOS_MCP_LAZY` | spento | `1` avvia i server locali solo quando serve un loro strumento. Per un solo server si sceglie in `/mcp` oppure con `"startup": "lazy"` nella sua configurazione. |
+| `TALOS_MCP_PROGRESS_MAX_MINUTES` | 30 | Durata massima di una richiesta che continua a mandare avanzamenti. Senza avanzamenti si ferma dopo 2 minuti. |
+| `TALOS_MCP_SAMPLING` | acceso | `0` impedisce ai server di chiedere testo al tuo modello. Da acceso ogni richiesta chiede conferma; senza nessuno che risponde viene rifiutata, a meno di una regola `mcp_sampling(nome-server)`. |
+| `TALOS_MCP_SAMPLING_MAX_TOKENS` | 4096 | Lunghezza massima di ogni risposta data a un server. |
+| `TALOS_MCP_SAMPLING_MAX_REQUESTS` | 10 | Richieste massime per server in una sessione. |
+| `TALOS_MCP_CLIENT_METADATA_URL` | nessuno | Indirizzo pubblico del documento con cui Talos si presenta ai server con accesso OAuth. Per un solo server: `oauth.clientMetadataUrl`. |
+
+Il documento da pubblicare e' pronto in [oauth/talos-mcp-client.json](oauth/talos-mcp-client.json), ma non e' ancora online: finche' non lo e', lascia vuota la variabile. L'indirizzo pubblicato deve essere identico al campo `client_id` del file.
+
+## Editor collegati (ACP)
+
+Valgono solo se l'editor dichiara di offrire file e terminale. I permessi di Talos restano davanti a tutto.
+I file di segreti e quelli fuori dal progetto si leggono e scrivono sempre dal disco. Ai comandi nel terminale dell'editor non vengono passate le variabili con chiavi o password impostate solo in Talos.
+
+| Variabile | Predefinito | Effetto |
+|---|---|---|
+| `TALOS_ACP_EDITOR_FILES` | acceso | `0` legge e scrive sempre sul disco, senza vedere le modifiche non salvate nell'editor. |
+| `TALOS_ACP_EDITOR_TERMINAL` | acceso | `0` esegue i comandi in Talos e non nel terminale dell'editor. Con la sandbox attiva e' sempre cosi'. |
+
 ## Tetti
 
 Valgono per ogni richiesta, agenti compresi. Al tetto Talos si ferma e lo dice; una nuova richiesta riparte da zero.
@@ -70,6 +96,8 @@ Valgono per ogni richiesta, agenti compresi. Al tetto Talos si ferma e lo dice; 
 | `TALOS_LIMIT_COST` | `--max-cost` | Spesa massima in dollari. Con un modello di cui non si conosce il prezzo viene rifiutata. |
 
 Il controllo avviene alla fine di ogni turno, quindi l'ultimo puo' superare di poco il tetto.
+
+Al 70% e all'85% di ogni tetto arriva un avviso, una volta sola per richiesta. Con `talos -p` esce su stderr, anche con `--json`.
 
 ## Rete aziendale
 
@@ -83,17 +111,29 @@ Il controllo avviene alla fine di ogni turno, quindi l'ultimo puo' superare di p
 | `TALOS_CLIENT_KEY_PASSPHRASE` | Password della chiave. |
 | `TALOS_CLIENT_CERT_HOSTS` | Server a cui mostrare il certificato, separati da virgola. Senza, tutti. |
 
-## Tracce OpenTelemetry
+## Tracce e metriche OpenTelemetry
 
-Spente finche' non le accendi. Contengono tempi, modello, token, spesa e strumenti usati, mai il testo.
+Spente finche' non le accendi. Contengono tempi, modello, token, spesa e strumenti usati, mai il testo o i percorsi dei file.
 
 | Variabile | Effetto |
 |---|---|
-| `TALOS_OTEL` | Accende le tracce. |
+| `TALOS_OTEL` | Accende tracce e metriche. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Dove inviarle. Predefinito `http://localhost:4318`. |
-| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Indirizzo completo, al posto di quello sopra. |
-| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | Intestazioni, come `nome=valore,nome=valore`. |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Indirizzo completo per le tracce, al posto di quello sopra. |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | Indirizzo completo per le metriche, al posto di quello sopra. |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Intestazioni, come `nome=valore,nome=valore`. |
+| `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS` | Intestazioni in piu' solo per le tracce o solo per le metriche. |
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | Come si presenta Talos. |
+
+Le metriche partono alla fine di ogni turno, in OTLP/HTTP JSON con temporalita' delta: chi le riceve deve accettarla.
+
+| Metrica | Contenuto |
+|---|---|
+| `talos.tokens` | Token per tipo, modello e provider. |
+| `talos.cost` | Spesa in dollari. `talos.cost.source` dice se e' dichiarata dal provider (`reported`) o stimata dal listino (`estimated`). |
+| `talos.turn.duration` | Durata del turno in secondi. |
+| `talos.tool.calls` | Chiamate agli strumenti, con l'esito. |
+| `talos.errors` | Errori del turno, per tipo. |
 
 ## Claude su Amazon Bedrock e Google Vertex
 
@@ -114,5 +154,21 @@ Si cambiano anche da `/config`. La variabile, se presente, vince.
 |---|---|---|
 | `TALOS_KEEP_AWAKE` | spento | Il computer non si sospende da solo mentre Talos lavora. |
 | `TALOS_VIM` | spento | Tasti Vim nel campo di scrittura. Si cambia anche con `/vim`. |
+| `TALOS_CACHE_WARM` | spento | Con Anthropic e Claude Code tiene viva la cache mentre uno strumento lavora a lungo, con richieste minime a pagamento. Parte solo da 20.000 token in cache e se resta spazio nel tetto. |
+
+`TALOS_CACHE_WARM_MAX` dice quante richieste al massimo per ogni attesa: 5 se non lo cambi, 10 il limite.
+| `TALOS_MAX_WIDTH` | `auto` | Colonne massime usate dalla chat e dal campo di scrittura, almeno 40. `auto` usa tutto lo schermo. |
+
+## Terminale
+
+| Variabile | Predefinito | Effetto |
+|---|---|---|
+| `TALOS_NOTIFICATION_METHOD` | `auto` | Come arrivano le notifiche: `auto`, `desktop`, `osc777`, `osc9`, `osc99`. Si cambia anche con `/notification method`. |
+| `TALOS_PROGRAM_STATUS` | automatico | Comunica al terminale se Talos lavora, aspetta o ha finito (OSC 7501). Automatico: solo se il terminale dice di supportarlo. `1` lo invia sempre, `0` mai. |
+
+Con `auto` le notifiche restano sul computer dove gira Talos; via SSH, o se li' non si possono mostrare, passano dal terminale quando e' uno di quelli riconosciuti: kitty, Ghostty, WezTerm, foot, iTerm2, Warp.
+Via SSH e dentro tmux il terminale spesso non si riconosce: scegli il modo a mano, per esempio `/notification method osc777`. Dentro tmux serve anche `set -g allow-passthrough on`.
+
+Se il terminale mette `OSC7577_TOKEN` nell'ambiente, Talos gli comunica il comando per riaprire la chat dopo un riavvio (OSC 7577). Il codice non viene mai inviato ne' passato ai programmi avviati da Talos. Il comando non viene comunicato se cartelle, sandbox o permessi dipendono da variabili `TALOS_` che il comando non puo' riportare.
 
 Per decidere queste cose su tutti i computer di un'azienda c'e' [un file apposta](regole-aziendali.md).

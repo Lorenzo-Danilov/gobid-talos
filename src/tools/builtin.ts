@@ -14,6 +14,8 @@ import { commitSecretCheckEnabled, commitSecretNote, gitStagingCommand, stagedSe
 import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from './image-read-dedupe.js';
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
+import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
+import { startInEditor } from "./editor-process.js";
 import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { structuredHttpRequest } from "./http-request.js";
 import { hookEnvironmentFile, readPlainHookEnvironment, resetCwdHookEnvironment } from "../hooks/environment.js";
@@ -60,6 +62,9 @@ import { LEGACY_DISCOVERY_TOOL_NAMES, toolInventory, toolListTool } from "./disc
 import { BUILTIN_CAPABILITIES, BUILTIN_CONTINUATIONS } from "./capabilities.js";
 import { runProgramTool } from "./program.js";
 import { shellEnvironment } from "./shell-env.js";
+import { BASH_SHELL, mutatesGit, resolveShell, spawnFailure } from "./shell-launch.js";
+import { terminalTools } from "./terminal-tools.js";
+import { terminalManager } from "../core/interactive-terminal.js";
 import { unattendedEnvironment } from "./unattended-env.js";
 import { checkCommand } from "./command-checks.js";
 import { checkExitCode } from "./check-exit-code.js";
@@ -78,6 +83,7 @@ import { endsMidCharacter, recordWindowCheckpoint, windowCheckpoint } from "./re
 import { toolSpaceTools } from "./tool-space-tools.js";
 import { skillCreateTool } from "./skill-tools.js";
 export { askUserTool } from "./ask-user.js";
+export { resolveShell, spawnFailure } from "./shell-launch.js";
 import { freshGroupSlug, hasTaskEvidence, isCastleDone, isConcreteTaskEvidence, planBlockers, sameCastlePlan, taskTitles } from "../gobidgroup/plan-progress.js";
 import { fileActor, formatFileConflicts, type FileLease, type FilePresence } from "../core/file-coordination.js";
 import { isNoMatchExit } from "./search-exit.js";
@@ -87,24 +93,6 @@ import { planScope } from "./team-input.js";
 import { toolFailure } from "./tool-result.js";
 import { credentialClassifier, guardCredentialPath, isTalosSettings, maskTalosSettings } from "../core/credential-files.js";
 import { isInside, relForward } from "../core/path-inside.js";
-
-function detectBashShell(): string | undefined {
-  if (process.platform !== "win32") return undefined;
-  const override = (process.env["TALOS_SHELL"] ?? "").trim();
-  if (override) return override;
-  const candidates = [
-    "C:/Program Files/Git/bin/bash.exe",
-    "C:/Program Files/Git/usr/bin/bash.exe",
-    "C:/Program Files (x86)/Git/bin/bash.exe",
-    `${process.env["LOCALAPPDATA"] ?? ""}/Programs/Git/bin/bash.exe`,
-  ];
-  for (const c of candidates) {
-    if (c && existsSync(c)) return c;
-  }
-  return undefined;
-}
-
-const BASH_SHELL = detectBashShell();
 
 function bashTimeout(): number {
   const n = Number(process.env["TALOS_BASH_TIMEOUT"]);
@@ -221,17 +209,6 @@ function capOutput(s: string): string {
   return s.length > MAX_OUTPUT ? s.slice(0, MAX_OUTPUT) + "\n...[troncato]" : s;
 }
 
-export function resolveShell(command: string, requested?: string): { shell: string; args: string[] } {
-  const isWin = process.platform === "win32";
-  if (requested === "powershell") return { shell: isWin ? "powershell.exe" : "pwsh", args: ["-NoProfile", "-NonInteractive", "-Command", command] };
-  if (requested === "cmd" && isWin) return { shell: process.env["ComSpec"] || "cmd.exe", args: ["/d", "/s", "/c", command] };
-  if (requested === "sh") return { shell: "sh", args: ["-c", command] };
-  if (requested === "bash") return { shell: BASH_SHELL || "bash", args: ["-c", command] };
-  if (BASH_SHELL) return { shell: BASH_SHELL, args: ["-c", command] };
-  if (isWin) return { shell: process.env["ComSpec"] || "cmd.exe", args: ["/d", "/s", "/c", command] };
-  return { shell: "/bin/sh", args: ["-c", command] };
-}
-
 export const bashTool: Tool = {
   name: "bash",
   concurrent: isReadOnlyShellCall,
@@ -314,22 +291,6 @@ export const bashTool: Tool = {
   },
 };
 
-function mutatesGit(command: string): boolean {
-  return /\bgit\s+(?:-[^\s]+\s+|--[^\s]+\s+)*(add|commit|push|pull|merge|rebase|reset|checkout|switch|restore|stash|clean|cherry-pick|revert|rm|mv|am|apply|tag|gc|prune)\b/i.test(command);
-}
-
-export function spawnFailure(error: unknown, shell: string): string {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  const message = error instanceof Error ? error.message : String(error);
-  if (code === "ENOENT") return `errore: shell non trovata (${shell}). Scegline un'altra con il parametro shell.`;
-  if (code === "EPERM" || code === "EACCES") {
-    return `errore: il sistema ha bloccato l'avvio del comando (${message}). Non e' partito nulla. `
-      + "E' una protezione del sistema, non un errore del comando: non cercare di aggirarla, "
-      + "riscrivi il comando in modo semplice (per i server usa background=true invece di processi nascosti).";
-  }
-  return `errore esecuzione: ${message}`;
-}
-
 async function runBashSpawn(
   command: string,
   ctx: ToolContext,
@@ -355,6 +316,11 @@ async function runBashSpawn(
   } catch (error) { discardCwdFile(tracked.file); throw error; }
   const changedBefore = !options.background && changedFilesEnabled(ctx.env ?? process.env)
     ? await snapshotChangedFiles(from).catch(() => undefined) : undefined;
+  let hosted: Awaited<ReturnType<typeof startInEditor>>;
+  try {
+    hosted = await startInEditor(ctx, { shell, args, spawned: sandbox, extraEnv: tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {},
+      localOnly: Boolean(options.background || options.structured || options.unsandboxed || Object.keys(options.vaultEnvironment ?? {}).length) });
+  } catch (error) { sandbox.cleanup(); discardCwdFile(tracked.file); ctx.signal.throwIfAborted(); return toolFailure(`errore: ${(error as Error).message}`); }
   const task = mgr.createTask(command, { cwd: ctx.cwd, description: options.description, ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}) });
   const timeoutMs = options.timeoutMs;
 
@@ -369,7 +335,7 @@ async function runBashSpawn(
     const tree = newProcessTree(shell);
     let child: import("node:child_process").ChildProcessWithoutNullStreams;
     try {
-      child = spawn(sandbox.command, sandbox.args, { cwd: ctx.cwd, windowsHide: true, env: unattendedEnvironment(shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) })), stdio: [options.background ? "pipe" : "ignore", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
+      child = hosted ?? spawn(sandbox.command, sandbox.args, { cwd: ctx.cwd, windowsHide: true, env: unattendedEnvironment(shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) })), stdio: [options.background ? "pipe" : "ignore", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
     } catch (error) {
       sandbox.cleanup();
       discardCwdFile(tracked.file);
@@ -531,6 +497,7 @@ export const bashOutputTool: Tool = {
     const t = mgr.get(id);
     if (!t) return toolFailure(`task non trovato: ${id}`);
     if (ctx.sessionId && t.sessionId && t.sessionId !== ctx.sessionId) return toolFailure("task non trovato in questa sessione");
+    if (input["kill"] !== true && terminalManager.get(t.id, ctx.sessionId)) return toolFailure(`${t.id} e' un terminale interattivo: leggilo con terminal_read, chiudilo con terminal_close`);
     if (input["background_timeout_seconds"] !== undefined) {
       const value = input["background_timeout_seconds"];
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value * 1000 > MAX_BACKGROUND_TIMEOUT_MS) return toolFailure("Limite background non valido");
@@ -701,17 +668,19 @@ export const readTool: Tool = {
       const segreto = secretKindFor(ctx, abs);
       if (segreto && taglia > READ_FINESTRA_BYTES) return toolFailure(`errore lettura: ${rel} e' un file di segreti troppo grande per essere mostrato mascherato`);
       if (taglia > READ_FINESTRA_BYTES) return await leggiFinestra(abs, rel, taglia, offset, limit, ctx, budget) + notaPresenza;
-      const full = agentView(ctx, abs, await readFile(abs, "utf8"));
+      const inEditor = segreto ? undefined : await editorFile(ctx, abs, "read");
+      const full = agentView(ctx, abs, inEditor?.text ?? await readFile(abs, "utf8"));
+      const notaEditor = inEditor?.unsaved ? UNSAVED_NOTE : "";
       if (full.includes("\0")) return toolFailure(`errore lettura: ${binaryReadError(rel, abs)}`);
       if (input["structured"] === true) {
-        return { output: full + notaPresenza, structuredContent: { text: full } };
+        return { output: full + notaEditor + notaPresenza, structuredContent: { text: full } };
       }
       const lines = full.split("\n");
       const start = Math.min(offset - 1, lines.length);
       const slice = limit > 0 ? lines.slice(start, start + limit) : lines.slice(start);
       const fitted = fitLines(slice, budget);
       const note = readRangeNote(start, fitted.lines.length, lines.length, limit || undefined, fitted, allowLarge);
-      return fitted.lines.join("\n") + note + (segreto ? SECRET_NOTE : "") + notaPresenza;
+      return fitted.lines.join("\n") + note + (segreto ? SECRET_NOTE : "") + notaEditor + notaPresenza;
     } catch (err) {
       return toolFailure(`errore lettura: ${(err as Error).message}`);
     }
@@ -833,6 +802,7 @@ export const writeTool: Tool = {
       const append = input["append"] === true;
       try {
         const before = await fileVersion(abs);
+        const inEditor = fromVault || secretKindFor(ctx, abs) ? undefined : await editorFile(ctx, abs, append ? "edit" : "overwrite");
         ctx.signal.throwIfAborted();
         const ok = await ctx.confirm("write_file", `${append ? "append " : ""}${rel}`);
         ctx.signal.throwIfAborted();
@@ -840,7 +810,7 @@ export const writeTool: Tool = {
         await safeToolPath(ctx, rel, "write");
         const conflict = validateFileWrite(ctx, lease);
         if (conflict) return { output: conflict, isError: true };
-        if (!sameFileVersion(before, await fileVersion(abs))) {
+        if (!sameFileVersion(before, await fileVersion(abs)) || await inEditor?.changed()) {
           return { output: diskConflict(ctx, abs), isError: true };
         }
         ctx.signal.throwIfAborted();
@@ -854,11 +824,13 @@ export const writeTool: Tool = {
         await safeToolPath(ctx,rel,"write"); ctx.signal.throwIfAborted();
         if (fromVault && before.exists && process.platform !== "win32") await chmod(abs,0o600);
         const { testo: contenuto, rimossi } = senzaByteNul(source);
-        await writeFile(abs, contenuto, { encoding: "utf8", flag: append ? "a" : "w", ...(fromVault ? {mode:0o600} : {}) });
+        let notaEditor = "";
+        if (inEditor) notaEditor = await inEditor.write((append ? inEditor.text ?? "" : "") + contenuto);
+        else await writeFile(abs, contenuto, { encoding: "utf8", flag: append ? "a" : "w", ...(fromVault ? {mode:0o600} : {}) });
         const notaNul = rimossi
           ? `\n[prevenzione: rimossi ${rimossi} byte NUL dal contenuto (mai legittimi in un file di testo)]`
           : "";
-        return `${append ? "accodato" : "scritto"}: ${rel}${notaNul}${fromVault ? " · Vault: " + Object.keys(input["vault_env"] as object).join(", ") + " (valori nascosti)" : ""}`;
+        return `${append ? "accodato" : "scritto"}: ${rel}${notaNul}${notaEditor}${fromVault ? " · Vault: " + Object.keys(input["vault_env"] as object).join(", ") + " (valori nascosti)" : ""}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }
@@ -1020,7 +992,8 @@ export const editTool: Tool = {
       if (segreto && !await ctx.confirm("edit_file", rel)) return toolFailure("modifica rifiutata dall'utente");
       ctx.signal.throwIfAborted();
       const pulite = edits.map((item) => ({ old: senzaByteNul(String(item["old_string"])), next: senzaByteNul(String(item["new_string"])) }));
-      const cur = await readFile(abs, "utf8");
+      const inEditor = segreto ? undefined : await editorFile(ctx, abs, "edit");
+      const cur = inEditor?.text ?? await readFile(abs, "utf8");
       if (cur.includes("\u0000")) {
         return toolFailure("errore: il file contiene byte NUL (binario o corrotto): edit_file lavora solo su testo. "
           + "Risana il file rimuovendo i NUL (o riscrivilo con write_file).");
@@ -1043,16 +1016,18 @@ export const editTool: Tool = {
       await safeToolPath(ctx, rel, "write");
       const conflict = validateFileWrite(ctx, lease);
       if (conflict) return { output: conflict, isError: true };
-      if (await readFile(abs, "utf8") !== cur) {
+      if (inEditor ? await inEditor.changed() : await readFile(abs, "utf8") !== cur) {
         return { output: diskConflict(ctx, abs), isError: true };
       }
       ctx.signal.throwIfAborted();
-      await writeFile(abs, result, "utf8");
+      let notaEditor = "";
+      if (inEditor) notaEditor = await inEditor.write(result);
+      else await writeFile(abs, result, "utf8");
       const hint = vie.includes("eol") ? " (match tollerante CRLF/LF)" : vie.includes("whitespace") ? " (match ignorando spazi a fine riga)" : "";
       const notaNul = pulite.some(({ old, next }) => old.rimossi || next.rimossi)
         ? " [prevenzione: byte NUL rimossi dagli argomenti]"
         : "";
-      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${hint}${notaNul}`;
+      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${hint}${notaNul}${notaEditor}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }
@@ -2605,6 +2580,7 @@ const legacyBuiltinTools: readonly Tool[] = [
   bashOutputTool,
   processMonitorTool,
   processStopTool,
+  ...terminalTools,
   runProgramTool,
   workspaceSessionsTool,
   webFetchTool,

@@ -26,7 +26,7 @@ test("package: distribuisce talos dalla build compilata", () => {
   expect(pkg.repository?.url).toBe("git+https://github.com/Lorenzo-Danilov/gobid-talos.git");
   expect(pkg.scripts?.["build:native"]).toBe("node scripts/build-native.mjs");
   expect(pkg.bin).toEqual({ talos: "dist/index.js" });
-  expect(pkg.files).toEqual(["dist", "!dist/windows", "!dist/vsix"]);
+  expect(pkg.files).toEqual(["dist", "!dist/windows", "!dist/vsix", "schemas"]);
   expect(pkg.scripts?.prepack).toBe("npm run build");
   expect(readFileSync(resolve(import.meta.dir, "../src/index.ts"), "utf8").split(/\r?\n/)[0]).toBe("#!/usr/bin/env node");
 });

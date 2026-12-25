@@ -32,6 +32,9 @@ import { promptMessage, appendPluginContext, appendPluginOutput, type PromptOrig
 import type { SessionExecution } from "./session-execution.js";
 import { readPlainSettings } from "./settings-view.js";
 import { traceTurn } from "./turn-traces.js";
+import { measureTurn } from "./turn-metrics.js";
+import { RepeatGuard, repeatLimit } from "./repeat-guard.js";
+import { keepCacheWarm } from "./cache-warm.js";
 import { awakeLock } from "./keep-awake.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
 import { confirmWithHooks } from "../hooks/permission-request.js";
@@ -146,6 +149,7 @@ export interface AgentDeps {
   readonly fsRoots?: readonly string[];
   readonly defaultShell?: string;
   readonly filePolicy?: HostFilePolicy;
+  readonly editor?: ToolContext["editor"];
   readonly executionTarget?: ExecutionTarget;
   readonly workspaceSession?: WorkspaceSession;
   readonly fileCoordination?: FileCoordinationContext;
@@ -155,6 +159,7 @@ export interface AgentDeps {
   readonly confirm: (action: string, detail: string, signal?: AbortSignal, origin?: import("./types.js").ConfirmOrigin) => Promise<boolean>;
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: ToolContext["requestVaultSecret"];
+  readonly handTerminal?: ToolContext["handTerminal"];
   readonly askLater?: (question: string, options?: readonly string[]) => void;
   readonly spawnKingdom?: ToolContext["spawnKingdom"];
   readonly kingdom?: ToolContext["kingdom"];
@@ -204,11 +209,13 @@ export async function runTurn(
 ): Promise<void> {
   if (deps.execution) return deps.execution.run(() => runTurn({ ...deps, execution: undefined }, userInput, sink, signal), signal);
   const trace = traceTurn(deps.env ?? process.env, { sessionId: deps.session.id, model: deps.config.model, agent: deps.kingdom?.self }, sink); sink = trace.sink;
+  const metrics = measureTurn(deps.env ?? process.env, { sessionId: deps.session.id, model: deps.config.model, agent: deps.kingdom?.self }, sink); sink = metrics.sink;
   const letSleep = awakeLock.hold(deps.env ?? process.env);
   const nextStepDisplay = nextStepEventSink(sink, deps.session.id); sink = nextStepDisplay.sink;
   const stop = new AbortController(), turnSignal = AbortSignal.any([signal, stop.signal]);
   const modTurn = new ModTurn(deps.host, deps.config.model, deps.kingdom?.self, deps.createExtensionToolContext);
   if (deps.budget && !deps.kingdom && startedByUser(deps)) deps.budget.restart();
+  const warn = sink, unwatchBudget = deps.kingdom ? undefined : deps.budget?.observe(warning => warn({ type: "budget_warning", ...warning }));
   let threw = false;
   let scoped: Awaited<ReturnType<typeof scopedHookHost>> | undefined;
   try {
@@ -216,8 +223,8 @@ export async function runTurn(
       { session_id: deps.session.id, transcript_path: skillJoin(deps.config.sessionDir, deps.session.id + ".jsonl") }, deps.config.cwd, { setSessionName: name => deps.session.setName(name) }) : undefined;
     await runPreparedTurn({ ...deps, modTurn, ...(scoped ? { host: scoped.host, hookBindings: [] } : {}),
       interruptTurn: () => stop.abort(Object.assign(new Error("Interruzione richiesta da un hook"), { name: "PermissionHookInterrupt" })) }, userInput, event => { modTurn.observe(event); sink(event); }, turnSignal);
-  } catch (error) { threw = true; trace.finish(error); throw error; }
-  finally { letSleep(); trace.finish(); try { await modTurn.finish(turnSignal.aborted, threw); } finally { nextStepDisplay.finish(); scoped?.close(); } }
+  } catch (error) { threw = true; trace.finish(error); metrics.finish(error); throw error; }
+  finally { letSleep(); unwatchBudget?.(); trace.finish(); metrics.finish(); try { await modTurn.finish(turnSignal.aborted, threw); } finally { nextStepDisplay.finish(); scoped?.close(); } }
 }
 
 async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly ContentPart[], sink: EventSink, signal: AbortSignal): Promise<void> {
@@ -873,6 +880,7 @@ async function runAgentLoop(
   let previousCheckpointTasks = checkpointTasks(config, session.id, deps.kingdom?.self);
   const delegatedPlanSignatures = new Set<string>();
   const executionGuidance = new ExecutionGuidance();
+  const repeatGuard = new RepeatGuard(repeatLimit(env));
   const compactionAnchors = (): readonly string[] => [
     ...new Set(
       [
@@ -1111,6 +1119,7 @@ async function runAgentLoop(
       get fsRoots() { const state = deps.currentPermissionState?.(); return withSessionTempRoot(state?.confined ? state.roots : deps.fsRoots, scratchpad); },
       currentFsRoots: () => { const state = deps.currentPermissionState?.(); return withSessionTempRoot(state?.confined ? state.roots : deps.fsRoots, scratchpad); },
       ...(deps.filePolicy ? { filePolicy: deps.filePolicy } : {}),
+      ...(deps.editor ? { editor: deps.editor } : {}),
       signal,
       ...(fileCoordination ? {
         fileCoordination: {
@@ -1122,6 +1131,7 @@ async function runAgentLoop(
       confirm: deps.confirm,
       ask: deps.ask,
       requestVaultSecret: deps.requestVaultSecret,
+      handTerminal: deps.handTerminal,
       ...(deps.askLater ? { askLater: deps.askLater } : {}),
       suggestPrompt: deps.suggestPrompt,
       grantSkillPermissions: deps.grantSkillPermissions,
@@ -1146,7 +1156,7 @@ async function runAgentLoop(
     };
     const results: ToolResultPart[] = [];
     const executeCall = createToolExecutor(ctx, {
-      onCall: (call, parentId) => sink({ type: "tool_call", call, ...(parentId ? { parentId } : {}) }),
+      onCall: (call, parentId) => { repeatGuard.called(call, parentId); sink({ type: "tool_call", call, ...(parentId ? { parentId } : {}) }); },
       onOutput: (call, chunk) => sink({ type: "tool_output", callId: call.id, chunk }),
       before: async (call) => {
         const roots = deps.currentPermissionState?.().roots ?? deps.fsRoots ?? [];
@@ -1184,6 +1194,7 @@ async function runAgentLoop(
         return part;
       },
       finalize: (call, result) => {
+        repeatGuard.finished(call, result);
         const producer = effectiveToolName(call.name, call.input);
         if (result.isError) return result;
         if (PLAN_COMPLETION_TOOLS.has(producer)) planTouchedThisRun = true;
@@ -1278,6 +1289,7 @@ async function runAgentLoop(
     }
     admissionCompactions = 0;
     saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:requestPlan.request.system,turnContext:requestPlan.request.turnContext,messages:requestPlan.request.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},requestPlan.request,deps.modelContextConfig);
+    const requestedAt = Date.now();
     const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: requestPlan.request.messages.length,
       ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, requestPlan.request, deps.inbox)).catch(async error => {
       await persistProgressive(); await display?.finish(); throw error;
@@ -1563,17 +1575,20 @@ async function runAgentLoop(
 
     deps.stepPolicy?.onToolCalls?.({ step: turn, tools: toolCalls.map(call => effectiveToolName(call.name, call.input)) });
     const afterQuestion = callsAfterQuestion(toolCalls, call => effectiveToolName(call.name, call.input));
-    for await (const { call, result } of scheduleToolCalls(toolCalls, {
-      concurrency: toolConcurrency(env),
-      parallel: (call) => !host?.hasHandlers("tool_call") && !host?.hasHandlers("tool_result")
-        && runsConcurrently(call, name => tools.get(name)),
-      resource: (call) => toolResource(call, name => tools.get(name), config.cwd),
-      run: async call => progressive.result(call) ?? (afterQuestion.has(call.id) ? skippedAfterQuestion(call) : executeCall(call)),
-    })) {
-      const part = result;
-      results.push(part);
-      if (!progressive.has(call.id)) sink({ type: "tool_result", result: part });
-    }
+    const letCacheExpire = keepCacheWarm({ provider, request: requestPlan.request, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, sink });
+    try {
+      for await (const { call, result } of scheduleToolCalls(toolCalls, {
+        concurrency: toolConcurrency(env),
+        parallel: (call) => !host?.hasHandlers("tool_call") && !host?.hasHandlers("tool_result")
+          && runsConcurrently(call, name => tools.get(name)),
+        resource: (call) => toolResource(call, name => tools.get(name), config.cwd),
+        run: async call => progressive.result(call) ?? (afterQuestion.has(call.id) ? skippedAfterQuestion(call) : executeCall(call)),
+      })) {
+        const part = result;
+        results.push(part);
+        if (!progressive.has(call.id)) sink({ type: "tool_result", result: part });
+      }
+    } finally { letCacheExpire(); }
 
     await host?.emit("lifecycle", { event: "PostToolBatch", data: { tool_names: toolCalls.map(call => call.name), errors: results.filter(result => result.isError).length }, signal });
     deps.stepPolicy?.afterStep?.({ step: turn, final: false,
@@ -1629,7 +1644,14 @@ Il piano ha ${collaborators.length} filoni `
         + "Una todo aperta o failed non e' un mandato. Se il prossimo passo richiede l'utente, fermati e spiega il blocco.");
     }
 
-    await consumeInbox();
+    const repeated = repeatGuard.settle(toolCalls, results, await consumeInbox());
+    if (repeated.stop) {
+      await archiveCurrentRoom();
+      sink({ type: "error", message: repeated.stop });
+      await host?.emit("agent_end", {});
+      return;
+    }
+    if (repeated.reminder) remind(repeated.reminder);
 
     routineBatch = isRoutineBatch(
       toolCalls.map((c) => effectiveToolName(c.name, c.input)),

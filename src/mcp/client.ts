@@ -2,10 +2,13 @@ import { mcpRoots, type McpRoot } from "./roots.js";
 import { consumeEventStream } from "./event-stream.js";
 import { McpWebSocket } from "./websocket.js";
 import { McpTasks } from "./tasks.js";
+import { MCP_CALL_IDLE_MS, ProgressRegistry, RenewableDeadline, progressDisplay, progressMaxMs, progressText, type ProgressTracker } from "./progress.js";
+import { answerInputRequests } from "./input-requests.js";
+import { McpSamplingError, answerSampling, samplingInteraction } from "./sampling.js";
 import { answerElicitation } from "./elicitation.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { McpCallToolResult, McpToolDefinition } from "./protocol.js";
+import { MCP_PROTOCOL_VERSION, type McpCallToolResult, type McpToolDefinition } from "./protocol.js";
 import { mcpOAuthConfig, type McpConnectionConfig } from "./config.js";
 import { McpAuthRequired, McpOAuth } from "./oauth.js";
 import { mcpHeadersHelper } from "./credentials-command.js";
@@ -13,7 +16,13 @@ import { sshAskpass, type AskpassBridge, type McpInteraction } from "./ssh-auth.
 import { terminalInteraction } from "./terminal-prompt.js";
 import { basename } from "node:path";
 
+const CLIENT_INFO = { name: "gobidgroup-talos", version: "0.1.14" };
+const INPUT_ROUNDS = 8;
+interface CallScope { readonly timeout?: number; readonly tracker?: ProgressTracker; readonly interaction?: McpInteraction }
+
 export class McpClient {
+  private readonly progress = new ProgressRegistry();
+  private readonly deadlines = new Set<RenewableDeadline>();
   private readonly lifetime = new AbortController();
   private socket?: McpWebSocket;
   private legacyEndpoint?: string;
@@ -43,9 +52,16 @@ export class McpClient {
   private async serverMessage(message: Record<string, unknown>, signal = this.lifetime.signal): Promise<void> {
     const method = String(message["method"]), params = recordOrEmpty(message["params"]);
     if (message["id"] === undefined) {
+      if (method === "notifications/progress") { this.progress.receive(params); return; }
       for (const listener of this.notifications) { try { listener(method, params); } catch {} }
       return;
     }
+    const waitsForPerson = method === "elicitation/create" || method === "sampling/createMessage";
+    const releases = waitsForPerson ? [...this.deadlines].map(deadline => deadline.hold()) : [];
+    try { await this.send({ jsonrpc: "2.0", id: message["id"], ...await this.answer(method, params, signal) }, signal); }
+    finally { for (const release of releases) release(); }
+  }
+  private async answer(method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     let response: Record<string, unknown>;
     if (method === "ping") response = { result: {} };
     else if (method === "roots/list") {
@@ -57,8 +73,35 @@ export class McpClient {
         const interaction = this.interaction ?? (this.interactions.size === 1 ? [...this.interactions][0] : undefined);
         response = { result: await answerElicitation(params, interaction, signal) };
       } catch { response = { result: { action: "cancel" } }; }
+    } else if (method === "sampling/createMessage" && this.sampling) {
+      try { response = { result: await answerSampling(params, samplingInteraction(this.interactions), signal) }; }
+      catch (error) { response = { error: error instanceof McpSamplingError ? { code: error.code, message: error.message } : { code: -32603, message: "Sampling unavailable" } }; }
     } else response = { error: { code: -32601, message: "Method not supported" } };
-    await this.send({ jsonrpc: "2.0", id: message["id"], ...response }, signal);
+    return response;
+  }
+  private clientCapabilities(): Record<string, unknown> {
+    return { roots: { listChanged: !!this.roots }, elicitation: { form: {}, url: {} }, ...(this.sampling ? { sampling: {} } : {}) };
+  }
+  private requestMeta(tracker?: ProgressTracker): Record<string, unknown> {
+    const fields = { ...(tracker ? { progressToken: tracker.token } : {}), ...(this.version === MCP_PROTOCOL_VERSION ? {
+      "io.modelcontextprotocol/protocolVersion": this.version, "io.modelcontextprotocol/clientInfo": CLIENT_INFO,
+      "io.modelcontextprotocol/clientCapabilities": { ...this.clientCapabilities(), extensions: { "io.modelcontextprotocol/tasks": {} } } } : {}) };
+    return Object.keys(fields).length ? { _meta: fields } : {};
+  }
+  private async exchange(method: string, params: Record<string, unknown>, signal: AbortSignal, scope: CallScope = {}): Promise<Record<string, unknown>> {
+    let extra: Record<string, unknown> = {};
+    for (let round = 1; round <= INPUT_ROUNDS; round++) {
+      const result = recordOrEmpty(await this.request(method, { ...params, ...extra }, signal, scope.timeout, scope.tracker));
+      if (result["resultType"] !== "input_required") return result;
+      const bound = AbortSignal.any([this.lifetime.signal, signal]);
+      const responses = await answerInputRequests(result["inputRequests"], { interaction: scope.interaction, roots: () => this.roots?.() ?? mcpRoots(this.cwd), signal: bound });
+      bound.throwIfAborted();
+      const asked = Object.keys(responses).length > 0;
+      if (!asked && result["requestState"] === undefined) throw new Error("Risposta MCP non valida");
+      if (!asked) await sleepUnlessAborted(250 * 2 ** round, bound);
+      extra = { ...(asked ? { inputResponses: responses } : {}), ...(result["requestState"] !== undefined ? { requestState: result["requestState"] } : {}) };
+    }
+    throw new Error("Il server MCP chiede altri dati troppe volte");
   }
   async list(kind: "tools" | "resources" | "prompts" | "resourceTemplates" | "skills", signal?: AbortSignal): Promise<readonly Record<string, unknown>[]> {
     const method = kind === "resourceTemplates" ? "resources/templates/list" : `${kind}/list`;
@@ -78,7 +121,7 @@ export class McpClient {
   }
   async readResource(uri: string, signal: AbortSignal): Promise<unknown> {
     if (!this.supports("resources")) throw new Error("Risorse MCP non supportate dal server");
-    return this.request("resources/read", { uri }, signal);
+    return this.exchange("resources/read", { uri }, signal);
   }
   offersSkills(): boolean { return offersSkills(this.capabilities); }
   async skill(uri: string, signal: AbortSignal): Promise<unknown> {
@@ -87,14 +130,16 @@ export class McpClient {
   }
   async getPrompt(name: string, args: Record<string, string>, signal: AbortSignal): Promise<unknown> {
     if (!this.supports("prompts")) throw new Error("Prompt MCP non supportati dal server");
-    return this.request("prompts/get", { name, arguments: args }, signal);
+    return this.exchange("prompts/get", { name, arguments: args }, signal);
   }
   constructor(private readonly config: McpConnectionConfig, private readonly env: NodeJS.ProcessEnv, private readonly cwd: string,
-    private readonly name = config.url ?? "server", private readonly interaction?: McpInteraction, private readonly disconnected?: () => void, private readonly roots?: () => readonly McpRoot[]) {
+    private readonly name = config.url ?? "server", private readonly interaction?: McpInteraction, private readonly disconnected?: () => void, private readonly roots?: () => readonly McpRoot[],
+    private readonly sampling = false) {
     this.oauth = new McpOAuth(name, mcpOAuthConfig(config, env), env);
     this.tasks = new McpTasks(name, (method, params, signal) => this.request(method, params, signal), this.lifetime.signal, cwd, env, JSON.stringify(config), () => this.roots?.() ?? mcpRoots(this.cwd));
     this.events = new McpEvents(name, (method, params, signal) => this.request(method, params, signal, 60_000), this.lifetime.signal);
   }
+  needsConnection(): boolean { return this.offersEvents() || this.offersSkills() || Object.hasOwn(recordOrEmpty(this.capabilities["experimental"]), "claude/channel"); }
   offersEvents(): boolean { return mcpServerOffersEvents(this.capabilities); }
   async notifyRootsChanged(signal?: AbortSignal): Promise<void> {
     if (!this.roots) return;
@@ -219,7 +264,7 @@ export class McpClient {
     watchdog?.unref();
     try {
       const initialized = recordOrEmpty(await this.request("initialize", { protocolVersion: this.version,
-        capabilities: { roots: { listChanged: !!this.roots }, elicitation: { form: {}, url: {} } }, clientInfo: { name: "gobidgroup-talos", version: "0.1.14" } },
+        capabilities: this.clientCapabilities(), clientInfo: CLIENT_INFO },
         AbortSignal.any([idle.signal, ...(signal ? [signal] : [])]), this.interaction || bridge ? 180_000 : 10_000));
       clearInterval(watchdog);
       const version = initialized["protocolVersion"];
@@ -233,20 +278,38 @@ export class McpClient {
         ? [{ name: tool["name"], description: typeof tool["description"] === "string" ? tool["description"] : "", inputSchema: recordOrEmpty(tool["inputSchema"]) }] : []);
     } catch (error) { clearInterval(watchdog); this.close(); throw error; }
   }
-  async call(name: string, args: Record<string, unknown>, signal: AbortSignal, interaction?: McpInteraction, sessionId?: string): Promise<McpCallToolResult> {
+  async call(name: string, args: Record<string, unknown>, signal: AbortSignal, interaction?: McpInteraction, sessionId?: string, onProgress?: (text: string) => void): Promise<McpCallToolResult> {
     if (interaction) this.interactions.add(interaction);
+    const tracker = this.progress.open(), display = onProgress && progressDisplay(onProgress);
+    const unsubscribe = tracker.subscribe(progress => display?.update(progressText(progress)));
+    let handedOver = false;
     try {
-      const result = recordOrEmpty(await this.request("tools/call", { name, arguments: args }, signal, 120_000));
-      if (result["resultType"] === "task") return await this.tasks.start(result, sessionId ?? "", !!sessionId && this.env["TALOS_MCP_TASK_BACKGROUND"] !== "0", interaction) as McpCallToolResult;
+      const result = await this.exchange("tools/call", { name, arguments: args }, signal, { timeout: MCP_CALL_IDLE_MS, tracker, interaction });
+      if (result["resultType"] === "task") {
+        const started = this.tasks.start(result, sessionId ?? "", !!sessionId && this.env["TALOS_MCP_TASK_BACKGROUND"] !== "0", interaction, { tracker, show: display?.update });
+        handedOver = true;
+        return await started as McpCallToolResult;
+      }
       if (!Array.isArray(result["content"])) throw new Error("Risposta MCP non valida");
       return result as unknown as McpCallToolResult;
-    } finally { if (interaction) this.interactions.delete(interaction); }
+    } catch (error) {
+      if (error instanceof McpSamplingError) return { content: [{ type: "text", text: "Il server MCP chiedeva di usare il modello: richiesta non consentita o non riuscita. La chiamata non è stata completata." }], isError: true };
+      throw error;
+    } finally {
+      unsubscribe(); display?.close(); if (!handedOver) tracker.close();
+      if (interaction) this.interactions.delete(interaction);
+    }
   }
-  private async request(method: string, params: unknown, signal?: AbortSignal, timeout = 10_000): Promise<unknown> {
-    const id = ++this.id, bound = AbortSignal.any([AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]);
-    bound.throwIfAborted();
+  private async request(method: string, input: unknown, signal?: AbortSignal, timeout = 10_000, tracker?: ProgressTracker): Promise<unknown> {
+    const deadline = tracker && new RenewableDeadline(timeout, Math.max(timeout, progressMaxMs(this.env)));
+    const id = ++this.id, bound = AbortSignal.any([deadline?.signal ?? AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]);
+    const params = method === "initialize" ? input : { ...recordOrEmpty(input), ...this.requestMeta(tracker) };
+    const unsubscribe = deadline && tracker?.subscribe(() => deadline.renew());
+    tracker?.restart();
+    if (deadline) this.deadlines.add(deadline);
     let abort: (() => void) | undefined;
     try {
+      bound.throwIfAborted();
       if (!this.config.command && !this.socket && this.config.type !== "sse") return await this.send({ jsonrpc: "2.0", id, method, params }, bound);
       return await new Promise((resolve, reject) => {
         abort = () => { reject(new Error("Richiesta MCP interrotta o scaduta")); };
@@ -254,7 +317,10 @@ export class McpClient {
         bound.addEventListener("abort", abort, { once: true });
         this.send({ jsonrpc: "2.0", id, method, params }, bound).catch(reject);
       });
-    } finally { this.pending.delete(id); if (abort) bound.removeEventListener("abort", abort); }
+    } finally {
+      this.pending.delete(id); if (abort) bound.removeEventListener("abort", abort);
+      unsubscribe?.(); if (deadline) { deadline.close(); this.deadlines.delete(deadline); }
+    }
   }
   private async send(message: Record<string, unknown>, signal?: AbortSignal, retried = false): Promise<unknown> {
     signal = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
@@ -322,6 +388,7 @@ export class McpClient {
     if (child) setTimeout(() => { if (child.exitCode === null) kill("SIGKILL"); }, 1000).unref();
   }
 }
+import { sleepUnlessAborted } from "../core/abortable-sleep.js";
 import { boundedResponseText } from "../core/bounded-response.js";
 import { recordOrEmpty } from "../core/values.js";
 import { McpEvents, mcpServerOffersEvents } from "./events.js";

@@ -6,6 +6,7 @@ export interface AcpHarnessDefaults {
   readonly env: NodeJS.ProcessEnv;
   readonly yolo: boolean;
   readonly model?: string;
+  readonly effort?: string;
   readonly fsRoots?: readonly string[];
 }
 
@@ -44,7 +45,17 @@ export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
       ...(request.mcpServers && Object.keys(request.mcpServers).length ? { mcpServers: request.mcpServers } : {}),
       ...(defaults.model ? { model: defaults.model } : {}),
       ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+      ...(request.editor ? { editor: request.editor } : {}),
     });
+    if (defaults.effort) {
+      const { checkEffortChoice } = await import("../providers/effort-choice.js");
+      const refusal = await checkEffortChoice(harness, defaults.effort);
+      if (refusal) {
+        const { effortRefusalText } = await import("../tui/cli-effort.js");
+        harness.dispose?.();
+        throw new Error(effortRefusalText(refusal));
+      }
+    }
     let closed = false;
     const close = (): void => {
       if (closed) return;

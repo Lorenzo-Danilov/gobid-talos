@@ -17,7 +17,7 @@ const TAB_TITLE_MIN = 6;
 
 interface Tab { readonly id: string; readonly title: string; readonly running: boolean; readonly key: string; readonly closable: boolean }
 
-function tabTitle(session: AgentSession): string {
+export function sessionTabTitle(session: AgentSession): string {
   return oneLine(session.chat ? session.actor : agentLabel(session.actor)) || tr("Nuova chat", "New chat");
 }
 
@@ -44,7 +44,7 @@ export interface SessionTabsOptions {
 
 export function sessionTabsRow(sessions: readonly AgentSession[], activeId: string, width: number, o: SessionTabsOptions): string {
   const p = o.palette;
-  const tabs: Tab[] = sessions.map((session, index) => ({ id: session.id, title: tabTitle(session), running: session.running, key: index < 9 ? String(index + 1) : "", closable: !!session.chat }));
+  const tabs: Tab[] = sessions.map((session, index) => ({ id: session.id, title: sessionTabTitle(session), running: session.running, key: index < 9 ? String(index + 1) : "", closable: !!session.chat }));
   if (!tabs.length) return "";
   const plus = o.newTab ? hyperlink(SESSION_TAB_PICK, bgRgb(p.chip) + fgRgb(p.accent) + "\x1b[1m + \x1b[0m") : "";
   const reserved = (plus ? terminalWidth(plus) + 1 : 0) + 4;

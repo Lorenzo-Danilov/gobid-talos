@@ -15,6 +15,8 @@ import { copyCodeHref } from "./code-copy.js";
 import { renderMermaidTerminal, renderMermaidTree } from "../mermaid/index.js";
 import { tr } from "./i18n.js";
 import { showInvisibles } from "./visible-invisibles.js";
+import { displayMath } from "./math-unicode.js";
+import { mathBlock } from "./math-text.js";
 
 const HEADING_RULE_TAIL = 8;
 
@@ -69,6 +71,14 @@ export function renderMarkdown(text: string, opts: MarkdownRenderOptions): reado
         if (wide && terminalWidth(wideBlockLabel()) <= opts.width) out.push(hyperlink(wide, opts.theme.muted(wideBlockLabel())));
         continue;
       }
+    }
+    const math = mathBlock(lines, index);
+    if (math) {
+      const rows = displayMath(math.source + math.tail, Math.max(1, opts.width - 2));
+      out.push(...rows ? rows.map(row => "  " + opts.theme.silver(row))
+        : lines.slice(index, math.end + 1).flatMap(line => wrapPlain(showInvisibles(line), opts.width)).map(line => opts.theme.silver(line)));
+      index = math.end;
+      continue;
     }
     out.push(...renderMarkdownLine(showInvisibles(raw), opts));
   }

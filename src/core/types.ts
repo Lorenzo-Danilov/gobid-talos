@@ -157,6 +157,7 @@ export interface ToolContext {
   readonly env?: NodeJS.ProcessEnv;
   readonly workspaceSession?: import("./workspace-sessions.js").WorkspaceSession;
   readonly executionTarget?: import("./execution-target.js").ExecutionTarget;
+  readonly editor?: import("./editor-host.js").EditorHost;
   readonly fsRoots?: readonly string[];
   readonly filePolicy?: HostFilePolicy;
   readonly signal: AbortSignal;
@@ -165,6 +166,7 @@ export interface ToolContext {
   readonly confirm: (action: string, detail: string, signal?: AbortSignal, origin?: ConfirmOrigin) => Promise<boolean>;
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: (request:{name?:string;reason?:string},signal:AbortSignal)=>Promise<{status:"saved"|"cancelled"|"unavailable";name?:string}>;
+  readonly handTerminal?: (request: { readonly terminal: import("./interactive-terminal.js").InteractiveTerminal; readonly reason: string }, signal: AbortSignal) => Promise<"returned" | "declined" | "unavailable">;
   readonly askLater?: (question: string, options?: readonly string[]) => void;
   readonly spawnKingdom?: SpawnKingdom;
   readonly kingdom?: { readonly id: string; readonly self: string; readonly isolated?: boolean; readonly peers?: readonly string[] };
@@ -406,6 +408,7 @@ export type AgentEvent =
   | { readonly type: "status"; readonly label: string; readonly category?: "context" | "sleep"; readonly sleptMs?: number }
   | ({ readonly type: "advisor"; readonly model: string } & import("../providers/advisor.js").AdvisorEvent)
   | { readonly type: "usage"; readonly record: SessionUsageRecord; readonly persisted: boolean }
+  | ({ readonly type: "budget_warning" } & import("./run-budget.js").BudgetWarning)
   | {
       readonly type: "file_coordination";
       readonly phase: "observed" | "blocked" | "acquired" | "released" | "presence";

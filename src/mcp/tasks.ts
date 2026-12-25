@@ -4,13 +4,15 @@ import { createHash } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { talosConfigDir } from "../core/env-paths.js";
 
-import { answerElicitation } from "./elicitation.js";
+import { answerInputRequests } from "./input-requests.js";
+import { oneLineMessage, progressText, type McpProgress, type ProgressTracker } from "./progress.js";
 import type { McpInteraction } from "./ssh-auth.js";
 import { runtimeEvents } from "../core/runtime-events.js";
 import { recordOrEmpty } from "../core/values.js";
 
 type Rpc = (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>;
-export interface RemoteTask { readonly id: string; readonly server: string; readonly sessionId: string; status: string; message?: string; result?: unknown; updatedAt: number; resultFile?: string }
+export interface RemoteTask { readonly id: string; readonly server: string; readonly sessionId: string; status: string; message?: string; progress?: string; result?: unknown; updatedAt: number; resultFile?: string }
+export interface TaskWatch { readonly tracker?: ProgressTracker; readonly show?: (text: string) => void }
 export class McpTasks {
   private readonly tasks = new Map<string, RemoteTask>();
   private readonly storage?: string;
@@ -46,7 +48,7 @@ export class McpTasks {
     if (["completed", "failed", "cancelled"].includes(task.status)) return;
     await this.rpc("tasks/cancel", { taskId: id }, signal); task.status = "cancelled"; task.updatedAt = Date.now(); this.persist(); runtimeEvents.discard(sessionId, event => event.source === "mcp_task" && (event.data as Record<string, unknown>)["taskId"] === id && (event.data as Record<string, unknown>)["server"] === this.server);
   }
-  start(answer: Record<string, unknown>, sessionId: string, background: boolean, interaction?: McpInteraction): Promise<unknown> {
+  start(answer: Record<string, unknown>, sessionId: string, background: boolean, interaction?: McpInteraction, watch: TaskWatch = {}): Promise<unknown> {
     const id = answer["taskId"];
     if (typeof id !== "string" || !id || id.length > 256 || this.tasks.has(id)) throw new Error("Task MCP non valido o duplicato");
     if (this.tasks.size >= 200) {
@@ -54,12 +56,15 @@ export class McpTasks {
       if (this.tasks.size >= 200) throw new Error("Troppi task MCP attivi");
     }
     const task: RemoteTask = { id, server: this.server, sessionId, status: "working", updatedAt: Date.now() }; this.tasks.set(id, task); this.persist();
-    const pending = this.poll(task, answer, interaction);
+    const advance = (progress: McpProgress): void => { task.progress = progressText(progress); task.updatedAt = Date.now(); };
+    if (watch.tracker?.latest) advance(watch.tracker.latest);
+    watch.tracker?.subscribe(advance);
+    const pending = this.poll(task, answer, interaction, background ? undefined : watch.show).finally(() => watch.tracker?.close());
     if (!background) return pending;
     this.notify(task, pending);
     return Promise.resolve({ content: [{ type: "text", text: `Task MCP ${id} avviato in background su ${this.server}. Usa mcp_tasks per stato o cancellazione. Il risultato arriverà automaticamente.` }], structuredContent: { taskId: id, server: this.server, status: "working" } });
   }
-  private async poll(task: RemoteTask, initial: Record<string, unknown>, interaction?: McpInteraction): Promise<unknown> {
+  private async poll(task: RemoteTask, initial: Record<string, unknown>, interaction?: McpInteraction, show?: (text: string) => void): Promise<unknown> {
     const signal = AbortSignal.any([this.lifetime, AbortSignal.timeout(24 * 60 * 60 * 1000)]), answered = new Set<string>();
     let previous = initial;
     try {
@@ -70,7 +75,9 @@ export class McpTasks {
         if (result["taskId"] !== task.id || result["resultType"] !== "complete") throw new Error("Risposta tasks/get non valida");
         if (task.status === "cancelled") return { content: [{ type: "text", text: "Task MCP annullato" }], isError: true };
         const status = String(result["status"]); task.status = status; task.updatedAt = Date.now();
-        task.message = typeof result["statusMessage"] === "string" ? result["statusMessage"].slice(0, 2000) : undefined;
+        const message = typeof result["statusMessage"] === "string" ? result["statusMessage"].slice(0, 2000) : undefined;
+        if (message && message !== task.message) show?.(oneLineMessage(message));
+        task.message = message;
         if (status === "completed") {
           const completed = recordOrEmpty(result["result"]); if (!Array.isArray(completed["content"])) throw new Error("Risultato del task MCP non valido");
           const encoded = JSON.stringify(completed);
@@ -81,15 +88,9 @@ export class McpTasks {
         }
         if (status === "failed" || status === "cancelled") { this.persist(); return { content: [{ type: "text", text: String(recordOrEmpty(result["error"])["message"] ?? task.message ?? `Task ${status}`) }], isError: true }; }
         if (status === "input_required") {
-          const responses: Record<string, unknown> = {};
-          for (const [key, raw] of Object.entries(recordOrEmpty(result["inputRequests"])).slice(0, 16)) {
-            if (answered.has(key)) continue;
-            const request = recordOrEmpty(raw);
-            if (request["method"] === "elicitation/create") responses[key] = await answerElicitation(recordOrEmpty(request["params"]), interaction, signal);
-            else if (request["method"] === "roots/list") responses[key] = { roots: this.roots?.() ?? mcpRoots(this.cwd) };
-            else { await this.rpc("tasks/cancel", { taskId: task.id }, signal); throw new Error("Il task richiede un metodo non supportato"); }
-            answered.add(key);
-          }
+          const responses = await answerInputRequests(result["inputRequests"], { interaction, roots: () => this.roots?.() ?? mcpRoots(this.cwd), signal }, answered)
+            .catch(async (error: unknown) => { await this.rpc("tasks/cancel", { taskId: task.id }, signal).catch(() => {}); throw error; });
+          for (const key of Object.keys(responses)) answered.add(key);
           if (Object.keys(responses).length) await this.rpc("tasks/update", { taskId: task.id, inputResponses: responses }, signal);
         } else if (status !== "working") throw new Error("Stato task MCP non riconosciuto");
         this.persist();

@@ -27,6 +27,8 @@ Se il file è rotto o un campo ha un valore sbagliato, Talos non parte e spiega 
 }
 ```
 
+Per avere suggerimenti e controlli nell'editor salva lo schema accanto al file con `talos schema managed > managed.schema.json` e aggiungi `"$schema": "./managed.schema.json"` come prima voce. Vale anche per le impostazioni personali: `talos schema config` e `talos schema permissions`. Gli stessi schemi sono nella cartella `schemas` del pacchetto.
+
 ## Campi
 
 Tutti facoltativi: quello che non scrivi resta libero.
@@ -43,7 +45,7 @@ Tutti facoltativi: quello che non scrivi resta libero.
 | `sandbox` | Vedi sotto. |
 | `limits` | Tetti per ogni richiesta: `turns`, `tokens`, `costUsd`. Vale il più basso fra questo e quello scelto dall'utente. |
 | `network` | Certificati: `caFile`, `systemCa`, `clientCert`, `clientKey`, `clientCertHosts`. |
-| `telemetryEndpoint` | Indirizzo a cui inviare le tracce OpenTelemetry. Le attiva per tutti. |
+| `telemetryEndpoint` | Indirizzo a cui inviare tracce e metriche OpenTelemetry. Le attiva per tutti. |
 
 ### Sandbox
 
@@ -58,6 +60,6 @@ Le regole possono solo stringere quelle dell'utente, mai allargarle, tranne `all
 | `allowedPorts`, `allowPrivateNetwork` | Porte e rete interna. Contano solo insieme ad `allowedDomains`. |
 | `denyReadPaths` | Percorsi che i comandi non possono leggere, in aggiunta a quelli dell'utente. |
 
-## Cosa contengono le tracce
+## Cosa contengono tracce e metriche
 
 Tempi, modello, token, spesa e strumenti usati. Mai il testo delle richieste, delle risposte o dei file.

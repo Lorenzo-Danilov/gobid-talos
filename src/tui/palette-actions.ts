@@ -20,6 +20,8 @@ export const PALETTE_ACTIONS: readonly PaletteAction[] = [
   { id: "dictate", keys: "Alt+D", key: alt("d"), label: () => tr("Detta il messaggio a voce", "Dictate the message") },
   { id: "permissions", keys: "Shift+Tab", key: { text: "\x1b[Z", name: "tab", shift: true }, label: () => tr("Cambia la modalità dei permessi", "Change the permission mode") },
   { id: "chat", keys: "Alt+N", key: alt("n"), label: () => tr("Apri una nuova chat accanto a questa", "Start a new chat beside this one") },
+  { id: "split", keys: "Alt+L", key: alt("l"), label: () => tr("Mostra due chat affiancate o torna a una", "Show two chats side by side or go back to one") },
+  { id: "swap", keys: "Alt+X", key: alt("x"), label: () => tr("Scambia le due chat affiancate", "Swap the two side-by-side chats") },
   { id: "latest", keys: "Ctrl+End", key: { text: "", name: "end", ctrl: true }, label: () => tr("Torna agli ultimi messaggi", "Go back to the latest messages") },
   { id: "redraw", keys: "Ctrl+L", key: ctrl("l", "\x0c"), label: () => tr("Ridisegna lo schermo", "Redraw the screen") },
 ];

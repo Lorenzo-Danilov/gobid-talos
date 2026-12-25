@@ -12,11 +12,21 @@ export function mcpName(name: string): string | undefined {
 }
 
 export type McpState = "running" | "ok" | "error" | "stopped";
-export function mcpHeader(state: McpState, t: TuiTheme, columns: number): string {
+export function mcpHeader(state: McpState, t: TuiTheme, columns: number, progress = ""): string {
   const color = state === "ok" ? t.green : state === "error" ? t.red : t.yellow;
   const label = { running: tr("Esegue", "Calling"), ok: tr("Eseguito", "Called"),
     error: tr("Errore", "Error"), stopped: tr("Fermato", "Stopped") }[state];
-  return fitLine("  " + color("● ") + t.bold(label), Math.max(1, columns - 1));
+  return fitLine("  " + color("● ") + t.bold(label) + (progress ? t.dim(" · " + progress) : ""), Math.max(1, columns - 1));
+}
+
+export interface McpCard { readonly index: number; readonly end: number; readonly header: string }
+export interface McpCardRows { getLogLine?(index: number): string | undefined; setLogLine?(index: number, text: string): void }
+export function showMcpProgress(rows: McpCardRows, card: McpCard, chunk: string, t: TuiTheme, columns: number): McpCard {
+  const progress = plainText(chunk).trim().split("\n").at(-1) ?? "";
+  if (!progress || rows.getLogLine && rows.getLogLine(card.index) !== card.header) return card;
+  const header = mcpHeader("running", t, columns, progress);
+  rows.setLogLine?.(card.index, header);
+  return { ...card, header };
 }
 
 function previewRows(text: string, columns: number, limit: number): string[] {

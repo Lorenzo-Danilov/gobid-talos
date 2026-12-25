@@ -17,6 +17,9 @@ import type { McpInteraction } from "./ssh-auth.js";
 import { normalizePromptCatalog, type McpPromptCommand } from "./prompt-commands.js";
 import { recordOrEmpty } from "../core/values.js";
 import { offerMcpSignIn } from "./sign-in-offer.js";
+import { runSampling, samplingEnabled, type SamplingModel } from "./sampling.js";
+import type { ToolContext } from "../core/types.js";
+import { readSavedCatalog, saveCatalog, startsOnFirstUse } from "./tool-cache.js";
 import { McpSkillReader, parseSkillCatalog, skillCommands, type McpSkillEntry, type McpSkillText } from "./skill-catalog.js";
 
 export class McpRuntime {
@@ -99,11 +102,61 @@ export class McpRuntime {
   private readonly reconnecting = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly clients = new Map<string, McpClient>();
   private readonly registered = new Set<string>();
+  private readonly resting = new Map<string, string>();
+  private readonly waking = new Map<string, Promise<McpClient>>();
+  onDemand(name: string): boolean { return this.resting.has(name) && !this.clients.has(name); }
+  available(name: string): boolean { return this.connected(name) || this.onDemand(name); }
+  private firstUse(config: McpConnectionConfig): boolean { return this.persistentChannels && startsOnFirstUse(config, this.env); }
+  private rest(name: string, config: McpConnectionConfig, fingerprint: string): boolean {
+    if (!this.firstUse(config)) return false;
+    this.restoreChannel(name);
+    if (this.channels.get(name)?.size) return false;
+    const saved = readSavedCatalog({ name, cwd: this.cwd, config, env: this.env });
+    if (!saved || saved.needsConnection) return false;
+    try { this.installTools(name, undefined, saved.tools); } catch { return false; }
+    this.promptCatalogs.set(name, saved.prompts); this.resting.set(name, fingerprint);
+    this.errors.delete(name); this.authRequired.delete(name);
+    return true;
+  }
+  private remember(name: string, config: McpConnectionConfig, client: McpClient, tools: readonly McpToolDefinition[]): void {
+    if (this.firstUse(config) && this.clients.get(name) === client)
+      saveCatalog({ name, cwd: this.cwd, config, env: this.env }, { tools, prompts: this.promptCatalogs.get(name) ?? [], needsConnection: client.needsConnection() });
+  }
+  private async wake(name: string, signal: AbortSignal): Promise<McpClient> {
+    const ready = this.clients.get(name); if (ready) return ready;
+    const fingerprint = this.resting.get(name); if (fingerprint === undefined) throw new Error("Server MCP non connesso");
+    const current = this.configurations()[name];
+    if (!current || current.enabled === false || JSON.stringify(current) !== fingerprint) { this.disconnect(name); throw new Error(`Il server MCP ${name} è cambiato o non è più permesso: ricollegalo da /mcp`); }
+    const starting = this.waking.get(name) ?? this.reload(undefined, undefined, name).then(() => {
+      const client = this.clients.get(name);
+      if (!client) throw new Error(`Il server MCP ${name} non si è avviato: ${this.errors.get(name) ?? "controlla la configurazione in /mcp"}`);
+      return client;
+    }).finally(() => { this.waking.delete(name); });
+    this.waking.set(name, starting);
+    let abort = (): void => {};
+    const stopped = new Promise<never>((_, reject) => { abort = () => reject(new Error("Avvio del server MCP interrotto")); signal.addEventListener("abort", abort, { once: true }); if (signal.aborted) abort(); });
+    try { return await Promise.race([starting, stopped]); } finally { signal.removeEventListener("abort", abort); }
+  }
   readonly errors = new Map<string, string>();
   readonly authRequired = new Map<string, string>();
   private readonly refreshing = new Map<string, Promise<void>>();
   private authenticateWith?: (name: string, signal: AbortSignal) => Promise<void>;
   setAuthenticationHandler(handler: (name: string, signal: AbortSignal) => Promise<void>): void { this.authenticateWith = handler; }
+  private samplingModel?: SamplingModel;
+  private readonly samplingUsed = new Map<string, number>();
+  setSamplingModel(model: SamplingModel): void { if (samplingEnabled(this.env)) this.samplingModel = model; }
+  interaction(server: string, ctx: Pick<ToolContext, "ask" | "emitLifecycle" | "permissionDecision" | "signal" | "sessionId" | "sessionDir">): McpInteraction | undefined {
+    const model = this.samplingModel, key = JSON.stringify([server, ctx.sessionId ?? ""]);
+    if (!ctx.ask && !ctx.emitLifecycle && !model) return undefined;
+    return {
+      ...(ctx.sessionId ? { owner: ctx.sessionId } : {}),
+      elicitationHook: (event, data, signal) => ctx.emitLifecycle?.(event, { ...data, mcp_server_name: server }, signal) ?? Promise.resolve([]),
+      prompt: (label, secret, signal) => secret ? Promise.resolve(null) : ctx.ask?.(label, undefined, AbortSignal.any([signal, ctx.signal])) ?? Promise.resolve(null),
+      ...(model ? { sampling: (params, signal) => runSampling(params, { server, env: this.env, model, ctx, takeRequest: () => {
+        const used = (this.samplingUsed.get(key) ?? 0) + 1; this.samplingUsed.set(key, used); return used;
+      } }, signal) } : {}),
+    };
+  }
   async authenticate(name: string, signal: AbortSignal): Promise<boolean> {
     if (!this.authenticateWith) return false;
     await this.authenticateWith(name, signal); return true;
@@ -120,6 +173,7 @@ export class McpRuntime {
   }
   eventSubscriptions(sessionId: string): readonly import("./events.js").McpEventSubscription[] { return [...this.clients.values()].flatMap(client => client.events.listSubscriptions(sessionId)); }
   disconnect(name: string): void {
+    this.resting.delete(name);
     this.promptCatalogs.delete(name); this.skillCatalogs.delete(name); this.skillErrors.delete(name); this.promptRefreshes.delete(name); this.promptErrors.delete(name);
     this.serverEpoch.set(name, (this.serverEpoch.get(name) ?? 0) + 1);
     const client = this.clients.get(name); this.clients.delete(name); client?.close();
@@ -161,18 +215,15 @@ export class McpRuntime {
     timer.unref(); this.reconnecting.set(name, timer);
   }
   async catalog(name: string, kind: "resources" | "prompts" | "resourceTemplates", signal: AbortSignal) {
-    const client = this.clients.get(name); if (!client) throw new Error("Server MCP non connesso");
-    return client.list(kind, signal);
+    return (await this.wake(name, signal)).list(kind, signal);
   }
   async readResource(name: string, uri: string, signal: AbortSignal) {
-    const client = this.clients.get(name); if (!client) throw new Error("Server MCP non connesso");
-    return client.readResource(uri, signal);
+    return (await this.wake(name, signal)).readResource(uri, signal);
   }
   async getPrompt(server: string, name: string, args: Record<string, string>, signal: AbortSignal) {
-    const client = this.clients.get(server); if (!client) throw new Error("Server MCP non connesso");
-    return client.getPrompt(name, args, signal);
+    return (await this.wake(server, signal)).getPrompt(name, args, signal);
   }
-  private installTools(name: string, client: McpClient, tools: readonly McpToolDefinition[]): void {
+  private installTools(name: string, connectedClient: McpClient | undefined, tools: readonly McpToolDefinition[]): void {
     const excluded = new Set((this.env["TALOS_EXCLUDE_TOOLS"] ?? "").split(",").map(name => name.trim()));
     const entries = tools.filter(tool => !excluded.has(`mcp__${name}__${tool.name}`));
     const names = entries.map(tool => `mcp__${name}__${tool.name}`);
@@ -186,16 +237,14 @@ export class McpRuntime {
           if (!await ctx.confirm(id, `${name} · ${tool.name}\n${JSON.stringify(args)}`, ctx.signal))
             return { content: [{ type: "text" as const, text: "Azione MCP non autorizzata" }], isError: true };
           await authorizeConnector({ ...ctx, tools: ctx.tools ?? this.registry }, { type: "tool_call", id: "mcp-connector", name: id, input: args });
-          const interaction: McpInteraction | undefined = (ctx.ask || ctx.emitLifecycle) ? {
-            elicitationHook: (event, data, signal) => ctx.emitLifecycle?.(event, { ...data, mcp_server_name: name }, signal) ?? Promise.resolve([]),
-            prompt: (label, _secret, signal) => ctx.ask?.(label, undefined, AbortSignal.any([signal, ctx.signal])) ?? Promise.resolve(null),
-          } : undefined;
-          try { return await client.call(tool.name, args, ctx.signal, interaction, ctx.sessionId); }
+          const interaction = this.interaction(name, ctx), client = connectedClient ?? await this.wake(name, ctx.signal);
+          if (!connectedClient && !this.registered.has(id)) return { content: [{ type: "text" as const, text: `Il server MCP ${name} non offre più questo strumento: l'elenco è stato aggiornato` }], isError: true };
+          try { return await client.call(tool.name, args, ctx.signal, interaction, ctx.sessionId, ctx.onToolOutput); }
           catch (error) { if (error instanceof McpAuthRequired) {
             this.authRequired.set(name, error.challenge); this.errors.set(name, error.message);
             if (await offerMcpSignIn(name, { ask: ctx.ask, authenticate: this.authenticateWith ? signal => this.authenticate(name, signal) : undefined, signal: ctx.signal })) {
               const fresh = this.clients.get(name);
-              if (fresh) return await fresh.call(tool.name, args, ctx.signal, interaction, ctx.sessionId);
+              if (fresh) return await fresh.call(tool.name, args, ctx.signal, interaction, ctx.sessionId, ctx.onToolOutput);
             }
           } else if (this.configurations()[name]?.url && !ctx.signal.aborted && this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Connessione interrotta: esito della chiamata da verificare prima di ripeterla"); this.scheduleReconnect(name); } throw error; }
         } }, true);
@@ -209,7 +258,8 @@ export class McpRuntime {
       const entries = await client.list("tools");
       const tools = entries.flatMap(tool => typeof tool["name"] === "string" && /^[\w.-]{1,100}$/.test(tool["name"])
         ? [{ name: tool["name"], description: String(tool["description"] ?? ""), inputSchema: recordOrEmpty(tool["inputSchema"]) }] : []);
-      if (this.clients.get(name) === client) this.installTools(name, client, tools);
+      if (this.clients.get(name) !== client) return;
+      this.installTools(name, client, tools); this.remember(name, normalizeMcpConfig(this.configurations()[name]), client, tools);
     }).catch(() => { if (this.clients.get(name) === client) this.errors.set(name, "Aggiornamento catalogo MCP non riuscito; il catalogo precedente è conservato"); });
     this.refreshing.set(name, next);
     void next.finally(() => { if (this.refreshing.get(name) === next) this.refreshing.delete(name); });
@@ -219,21 +269,24 @@ export class McpRuntime {
     let servers: ReturnType<typeof configuredMcpServers>;
     try { servers = this.configurations(); this.errors.delete("config"); }
     catch { this.errors.set("config", "Configurazione MCP non leggibile: controlla mcp.json"); return; }
-    for (const name of new Set([...this.clients.keys(), ...this.connectingClients.keys()])) if (!servers[name] || servers[name].enabled === false) this.disconnect(name);
+    for (const name of new Set([...this.clients.keys(), ...this.connectingClients.keys(), ...this.resting.keys()])) if (!servers[name] || servers[name].enabled === false) this.disconnect(name);
     for (const name of [...this.errors.keys()]) if (!servers[name] && name !== "config") { this.errors.delete(name); this.authRequired.delete(name); }
     for (const [name, raw] of Object.entries(servers)) {
       if (only && name !== only || raw.enabled === false) continue;
       if (this.clients.has(name)) continue;
+      if (this.resting.has(name) && JSON.stringify(raw) !== this.resting.get(name)) this.disconnect(name);
+      if (this.resting.has(name) && !only) continue;
       if (signal?.aborted) return;
       let config: McpConnectionConfig;
       try { config = normalizeMcpConfig(raw); mcpOAuthConfig(config, this.env); } catch { this.errors.set(name, "Configurazione MCP non valida o variabile d'ambiente mancante"); continue; }
+      if (!only && this.rest(name, config, JSON.stringify(raw))) continue;
       const generation = (this.serverEpoch.get(name) ?? 0) + 1; this.serverEpoch.set(name, generation);
       this.connectingClients.get(name)?.close();
       const fingerprint = JSON.stringify(raw);
       const rootsAtStart = this.rootRevision;
       const client = new McpClient(config, this.env, this.cwd, name, interaction, () => {
-        if (this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Server MCP disconnesso; riconnessione in corso"); if (config.url) this.scheduleReconnect(name); }
-      }, () => mcpRoots(this.cwd, this.rootPaths));
+        if (this.clients.get(name) === client) { this.disconnect(name); if (this.rest(name, config, fingerprint)) return; this.errors.set(name, "Server MCP disconnesso; riconnessione in corso"); if (config.url) this.scheduleReconnect(name); }
+      }, () => mcpRoots(this.cwd, this.rootPaths), this.samplingModel !== undefined);
       this.connectingClients.set(name, client);
       try {
         const tools = await client.connect(signal);
@@ -245,9 +298,10 @@ export class McpRuntime {
           if (method === "notifications/prompts/list_changed") void this.refreshPrompts(name, client);
           if (method === "notifications/claude/channel" && JSON.stringify(data).length <= 48000) for (const session of this.channels.get(name) ?? []) runtimeEvents.publish(session, "mcp_channel", { server: name, data });
         });
-        this.clients.set(name, client); this.errors.delete(name); this.authRequired.delete(name);
+        this.clients.set(name, client); this.resting.delete(name); this.errors.delete(name); this.authRequired.delete(name);
         if (rootsAtStart !== this.rootRevision) { try { await client.notifyRootsChanged(signal); } catch { if (this.clients.get(name) === client) this.errors.set(name, "Notifica root MCP non inviata; elenco aggiornato al prossimo roots/list"); } }
         await this.refreshPrompts(name, client, signal);
+        this.remember(name, config, client, tools);
         await this.refreshSkills(name, client, signal);
       } catch (error) { client.close();
         if (epoch !== this.epoch || generation !== this.serverEpoch.get(name) || signal?.aborted) continue;
@@ -262,6 +316,6 @@ export class McpRuntime {
     for (const client of this.connectingClients.values()) client.close(); this.connectingClients.clear();
     for (const client of this.clients.values()) client.close();
     for (const name of this.registered) this.registry.remove(name);
-    this.clients.clear(); this.registered.clear();
+    this.clients.clear(); this.registered.clear(); this.resting.clear();
   }
 }

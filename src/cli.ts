@@ -77,6 +77,10 @@ async function main(): Promise<void> {
     process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"), tr);
     return;
   }
+  if (["auth", "sessions", "schema"].includes(raw[0] ?? "")) {
+    process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
+    return;
+  }
   let args: ReturnType<typeof parseCliArgs>;
   try {
     args = parseCliArgs(process.argv.slice(2));
@@ -141,6 +145,7 @@ async function main(): Promise<void> {
   if (args.maxCost) env.TALOS_LIMIT_COST = String(args.maxCost);
   if (args.dev) env.TALOS_NO_ONBOARDING = "1";
   if (args.advisor !== undefined) env.TALOS_ADVISOR_MODEL = args.advisor;
+  if (args.effort) env.TALOS_EFFORT = args.effort;
   if (args.excludeTools.length) {
     env.TALOS_EXCLUDE_TOOLS = [env.TALOS_EXCLUDE_TOOLS, ...args.excludeTools].filter(Boolean).join(",");
   }
@@ -178,7 +183,7 @@ async function main(): Promise<void> {
     const { acpAuthMethods, acpHarnessOpener, acpSessionForker, acpSessionLister, acpSessionRemover } = await import("./acp/harness-opener.js");
     startAcpServer({
       io: { input: process.stdin, write: (line) => { process.stdout.write(line); } },
-      open: acpHarnessOpener({ env, yolo, ...(args.model ? { model: args.model } : {}), fsRoots: args.addDirs }),
+      open: acpHarnessOpener({ env, yolo, ...(args.model ? { model: args.model } : {}), ...(args.effort ? { effort: args.effort } : {}), fsRoots: args.addDirs }),
       list: acpSessionLister(env),
       fork: acpSessionForker(env),
       remove: acpSessionRemover(env),
@@ -205,6 +210,17 @@ async function main(): Promise<void> {
     continueLast: args.continueLast,
     sessionName: args.name,
   });
+
+  if (args.effort) {
+    const refusal = await (await import("./providers/effort-choice.js")).checkEffortChoice(harness, args.effort);
+    if (refusal) {
+      const tr = await cliTranslator();
+      const { effortRefusalText } = await import("./tui/cli-effort.js");
+      process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: effortRefusalText(refusal, tr) }) + "\n");
+      process.exitCode = 2;
+      return finishOneShot(harness);
+    }
+  }
 
   if (args.advisor !== undefined && !advisorDisabled(env)) {
     const advisor = resolveAdvisorModel(args.advisor);
@@ -288,8 +304,11 @@ async function main(): Promise<void> {
     const controller = new AbortController();
     let finalText = "";
     let failed = false;
+    const { budgetWarningText } = await import("./tui/budget-warning.js");
     const sink = (event: AgentEvent) => {
-      if (args.json) {
+      if (event.type === "budget_warning") {
+        process.stderr.write(budgetWarningText(event) + "\n");
+      } else if (args.json) {
         process.stdout.write(JSON.stringify(event) + "\n");
       } else if (event.type === "text") {
         finalText += event.delta;
@@ -375,7 +394,7 @@ async function main(): Promise<void> {
   let currentHarness = harness;
   let initialWorkspace = true;
   for (;;) {
-    const replacement = await startRepl({ harness: currentHarness, resumePicker: initialWorkspace && args.resumePicker,
+    const replacement = await startRepl({ harness: currentHarness, launch: args, resumePicker: initialWorkspace && args.resumePicker,
       recoverQueue: initialWorkspace && !args.sessionId && !args.continueLast && !args.resumePicker && !args.name });
     if (!replacement) break;
     currentHarness = replacement; initialWorkspace = false;

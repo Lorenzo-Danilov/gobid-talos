@@ -1,7 +1,7 @@
 import { wrapStyledLine } from "./sidebar-layout.js";
 import { redactSecrets } from "../core/secrets.js";
 import { fitLine, oneLine, plainText, wrapText } from "./terminal-text.js";
-import { budgetError, runtimeError } from "./runtime-error.js";
+import { budgetError, repeatError, runtimeError } from "./runtime-error.js";
 import { tr } from "./i18n.js";
 
 export interface RuntimeFailure {
@@ -30,6 +30,9 @@ export function runtimeFailure(message: string): RuntimeFailure {
   const limit = budgetError(text);
   if (limit) return { title: tr("Tetto raggiunto", "Limit reached"), detail: limit,
     hint: tr("Il conteggio riparte quando scrivi una nuova richiesta.", "The count starts again when you write a new request."), resumable: / raggiunto: /.test(text) };
+  const repeated = repeatError(text);
+  if (repeated) return { title: tr("Stavo girando a vuoto", "I was going in circles"), detail: repeated,
+    hint: tr("Dimmi come procedere, oppure scegli Continua.", "Tell me how to proceed, or choose Continue."), resumable: true };
   if (/sospensione del computer|computer si e' sospeso/i.test(text)) return {
     title: tr("Il PC si è sospeso più volte", "Your computer kept going to sleep"),
     detail: tr("Ho già ripreso da solo più volte; mi sono fermato per non ripetere ancora la stessa richiesta.", "I already resumed several times; I stopped so the same request is not repeated again."), hint, resumable: true };

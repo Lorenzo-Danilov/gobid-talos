@@ -17,7 +17,8 @@
   "files": [
     "dist",
     "!dist/windows",
-    "!dist/vsix"
+    "!dist/vsix",
+    "schemas"
   ],
   "scripts": {
     "dev": "bun run src/index.ts",

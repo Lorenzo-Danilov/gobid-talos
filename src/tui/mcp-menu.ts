@@ -35,10 +35,10 @@ export function mcpToolDetails(server: string, tool: McpServerItem["tools"][numb
   ].join("\n");
 }
 
-export interface ManagedMcpServer { readonly name: string; readonly detail: string; readonly state?: "connected" | "disconnected" | "disabled" }
+export interface ManagedMcpServer { readonly name: string; readonly detail: string; readonly state?: "connected" | "disconnected" | "resting" | "disabled" }
 
 export function managedServerOption(server: ManagedMcpServer) {
-  const mark = server.state === "connected" ? "✓ " : server.state === "disconnected" ? "× " : server.state === "disabled" ? "○ " : "";
+  const mark = server.state === "connected" ? "✓ " : server.state === "disconnected" ? "× " : server.state === "disabled" || server.state === "resting" ? "○ " : "";
   const tone = server.state === "connected" ? "success" as const : server.state === "disconnected" ? "error" as const : undefined;
   return { key: server.name, label: mark + oneLine(server.name), detail: oneLine(server.detail), value: server.name, ...(tone ? { tone } : {}) };
 }

@@ -1,4 +1,5 @@
 import { requestVaultSecret } from "./vault-request.js";
+import { terminalHandover } from "./terminal-handover.js";
 import { plainAnswer, type AskRequest } from "../core/user-input.js";
 import { failureTrace } from "./runtime-failure-card.js";
 import { authenticationRecovery, authRecoveryOptions, authRecoveryNotice, type AuthRecovery, type AuthRecoveryAction } from "./auth-recovery.js";
@@ -40,6 +41,7 @@ import { WorkflowLiveCard } from "./workflow-live.js";
 import { memoryCard, memoryCardRows, savedMemoryInput, writeMemoryCard } from "./memory-card.js";
 import { memoryDetailsOf, themedMemorySource } from "./memory-source.js";
 import { sleepNotice } from "./sleep-notice.js";
+import { budgetWarningText } from "./budget-warning.js";
 import { currentActivityGroups } from "./activity-focus.js";
 import { McpOverviewScreen, mcpOverviewEntries } from "./mcp-overview.js";
 import { CompactionModalScreen } from "./compaction-modal.js";
@@ -187,7 +189,7 @@ import { moreLinesLabel } from "./details-label.js";
 import { skyWelcome } from "./sky-welcome.js";
 import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandDescription, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
-import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
+import { mcpName, mcpHeader, mcpPreview, mcpOutput, showMcpProgress } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
 import { renderSelector, selectOption, type SelectOption } from "./selector.js";
 import { renderQuestion } from "./question.js";
@@ -198,7 +200,7 @@ import {
   pasteTokenSpanAt,
   shouldCollapsePaste,
 } from "./paste-collapse.js";
-import { queryBackgroundMode } from "./term-bg.js";
+import { queryTerminal } from "./term-bg.js";
 import { takeInstantFrame } from "./instant-frame.js";
 import { runFastCommand } from "./fast-command.js";
 import { notificationModal, runNotificationCommand } from "./notification-command.js";
@@ -290,13 +292,19 @@ import {
   updateContextPins,
 } from "../gobidgroup/context-fabric.js";
 import { fermaRemoto, sessioneRemota } from "../remote/index.js";
+import { startTerminalReports, type TerminalReports } from "./terminal-reports.js";
+import { resumeToken } from "../core/resume-token.js";
+import type { ResumeLaunch } from "../core/program-resume.js";
 
 interface ReplDeps {
   readonly switchWorkspace?: (path: string, ctl: InputControl, signal: AbortSignal) => Promise<void>;
+  readonly moveChat?: (name: string, ctl: InputControl, signal: AbortSignal) => Promise<void>;
+  readonly splitChats?: (argument: string) => Promise<void>;
   readonly harness: Harness;
   readonly chat?: ChatCommandContext;
   readonly resumePicker?: boolean;
   readonly recoverQueue?: boolean;
+  readonly launch?: ResumeLaunch;
 }
 
 interface ThemeControl {
@@ -884,10 +892,14 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const screenReader = harness.config.ui.screenReader === true && Boolean(stdin.isTTY && stdout.isTTY);
   if (screenReader) setReducedMotion({ setting: "on" });
   await ingressoPrimaDellaTui();
+  let terminalReports: TerminalReports | undefined;
 
   if (BottomInput.supported() && env["TALOS_CLASSIC_INPUT"] !== "1" && !screenReader) {
     takeInstantFrame();
-    detectedMode = await queryBackgroundMode();
+    const answers = await queryTerminal();
+    detectedMode = answers.mode;
+    terminalReports = await startTerminalReports({ harness, answered: answers.programStatus, token: resumeToken(), launch: deps.launch,
+      launchCwd: process.cwd(), userEnv: process.env, write: text => { stdout.write(text); } });
     const want = autoTheme && detectedMode ? autoThemeName() : null;
     if (want && want !== activeName) {
       const spec = findTheme(store.themes, want);
@@ -965,6 +977,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       viewed: () => activeInput?.viewedSession ?? "main",
       notify: (text, failed) => activeInput?.setRoomStatus(text, failed ? "failed" : "done"),
     };
+    const splitNav: SplitNavigation = { ...chatNav, split: () => env["TALOS_NATIVE_SCROLL"] === "1" ? undefined : activeInput?.split, columns: terminalColumns, refresh: () => activeInput?.refresh() };
     void startLiveControl({ harness: () => harness, input: () => activeInput, sessions: () => review.sessions, nav: chatNav, sidebar: () => sessionSidebar,
       model: () => harness.config.model, permissions: () => getPermMode(), person: livePerson({ ctl: () => activeInput, theme: () => theme, terminalColumns }),
       colors: () => { const palette = themePanel(theme); return { background: palette.base, foreground: palette.text }; },
@@ -1072,7 +1085,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         return { name: harness.session.head ? harness.session.name || undefined : undefined, tasks: activityLifecycle.visible ? groups.flatMap(group => group.tasks) : [] };
       },
       onPromptChange:promptChanges.push,
-      onState:sessionStates.push,
+      onState:state=>{sessionStates.push(state);terminalReports?.state(state);},
+      onRendered:()=>terminalReports?.rendered(),
+      maxWidth:()=>harness.config.ui.maxWidth,
       onStop:event=>observeModEvent(harness.tools.middleware,"session.stop",{...event},siteLifetime.signal),
       modCompletions:(buffer,cursor)=>modAutocomplete.suggestions(buffer,cursor),
       fileSuggestions: (buffer, cursor) => { const values = argumentSuggestions.suggestions(buffer, cursor); return values.length ? values : fileSuggestions.suggestions(buffer, cursor); },
@@ -1103,6 +1118,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onSidebarToggle: section => sessionSidebar.toggle(section),
       onChatLink: href => { void handleChatLink(chatNav, href); },
       onChatKey: key => handleChatKey(chatNav, key),
+      onSplit: action => { if (action === "swap") swapSplit(splitNav); else void toggleSplit(splitNav); },
       onVoiceKey: () => {
         const target = activeInput;
         if (!target) return false;
@@ -1162,7 +1178,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       placeholder: () => {
         const prompt = theme.muted(tr("Chiedi a Talos di fare qualcosa", "Ask Talos to do anything"));
         const providerId = harness.providers.resolve(harness.config.model)?.provider.id ?? "";
-        const usage = composerUsageHint(stats, providerId, theme, Date.now(), Math.max(1, terminalColumns() - terminalWidth(prompt) - 9));
+        const usage = composerUsageHint(stats, providerId, theme, Date.now(), Math.max(1, input.conversationWidth() - terminalWidth(prompt) - 9));
         return prompt + (usage ? theme.dim(" · ") + usage : "");
       },
       buttonPalette: () => chatButtonPalette(activeSpec),
@@ -1336,7 +1352,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       onReady: () => {
 
-        if (harness.session.head) replaySession(harness.session, input, liveTheme, terminalColumns());
+        if (harness.session.head) replaySession(harness.session, input, liveTheme, input.conversationWidth());
         writeOpenElsewhere(harness, input, liveTheme);
         writeMemoryIndexWarning(harness, input, liveTheme);
         if (needsSetup(harness.env, Boolean(stdin.isTTY && stdout.isTTY))) {
@@ -1378,6 +1394,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         })));
       },
       onQuit: () => {
+        terminalReports?.close();
         stopRuntimeWake();
         kingdomLive.clearAll();
         review.sessions.conversations.reset();
@@ -1391,15 +1408,31 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     });
     activeInput = input;
     input.setVimKeys(switchEnabled(harness.env, VIM_KEYS));
-    deps = { ...deps, switchWorkspace: async (path, ctl, signal) => {
-      if (sessioneRemota() || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
+    const requireIdleWorkspace = (): void => {
+      if (sessioneRemota() || parallelChats.chats.list().some(chat => parallelChats.chats.busy(chat.id)) || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
         || (harness.workSessionIds?.() ?? [harness.session.id]).some(id => workflowJobs.list(id).some(job => job.status === "running") || monitors.list(id).some(item => item.status === "running")
           || [harness.mcp, harness.plugins.mcp].some(runtime => runtime?.tasks(id).some(task => ["working", "input_required", "unknown"].includes(task.status))))) throw new Error(tr("Ferma i lavori attivi e la sessione remota prima di cambiare progetto", "Stop the active work and the remote session before switching project"));
-      const confirm = async (_action: string, detail: string) => (await selectOption({ ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true,
+    };
+    const confirmWorkspace = (ctl: InputControl, signal: AbortSignal) => async (_action: string, detail: string) => (await selectOption({ ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true,
         title: "/workspace", hint: detail, options: [{ label: tr("Annulla", "Cancel"), detail: tr("Resta nel progetto attuale", "Stay in the current project"), value: false }, { label: tr("Conferma", "Confirm"), detail, value: true }] }))?.value === true;
-      const replacement = await harness.openWorkspace(path, confirm, signal);
-      if (replacement !== harness) { nextWorkspace = replacement; input.requestQuit(); }
-    } };
+    const enterWorkspace = (replacement: Harness | undefined): void => {
+      if (replacement && replacement !== harness) { nextWorkspace = replacement; input.requestQuit(); }
+    };
+    deps = { ...deps,
+      switchWorkspace: async (path, ctl, signal) => {
+        requireIdleWorkspace();
+        enterWorkspace(await harness.openWorkspace(path, confirmWorkspace(ctl, signal), signal));
+      },
+      moveChat: async (name, ctl, signal) => {
+        requireIdleWorkspace();
+        const { moveChat, moveChoices } = await loadMoveCommand();
+        enterWorkspace(await moveChat(name, { harness, signal, confirm: confirmWorkspace(ctl, signal), choose: async plan => {
+          const { hint, options } = moveChoices(plan);
+          return (await selectOption({ ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true, title: "/move", hint, options: [...options] }))?.value;
+        } }));
+      },
+      splitChats: argument => runSplitCommand(splitNav, argument) };
+    workspaceCleanup.push(() => parallelChats.dispose());
     workspaceCleanup.push(runtimeEvents.subscribe(event => {
       if (event.sessionId !== harness.session.id || event.source !== "team_message") return;
       const data = event.data as {from?: unknown; teamId?: unknown; seq?: unknown};
@@ -1997,7 +2030,7 @@ async function drive(
     const vaultSessionId = deps.harness.session.id;
     const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}) };
     revalidateCommand?.();
-    await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
+    await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), handTerminal: terminalHandover({ ctl, theme, terminalColumns, signal, nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1" }), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
     if (turnFailed || signal.aborted) {
       if (authFailure && !signal.aborted && stdin.isTTY && stdout.isTTY) {
         await chatRender.finish();
@@ -2269,6 +2302,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           notifyStatus(ctl, theme.dim(`\n  ${tr("Output al limite del modello: continuo automaticamente…", "Model output limit reached: continuing automatically…")}\n`));
         }
         break;
+      case "budget_warning": flushText(); writeWarning(budgetWarningText(event)); break;
       case "status":
         if(display!==undefined){if(display)ctl.write("\n"+display+"\n");break;}
         if (event.category === "context") break;
@@ -2440,7 +2474,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         break;
       }
       case "tool_output":
-        if (!past) ctl.appendCommandOutput?.(event.callId, event.chunk);
+        if (mcpCards.has(event.callId)) mcpCards.set(event.callId, showMcpProgress(ctl, mcpCards.get(event.callId)!, event.chunk, theme, terminalColumns()));
+        else if (!past) ctl.appendCommandOutput?.(event.callId, event.chunk);
         break;
       case "tool_result": {
         ctl.clearCommandBackground?.(event.result.callId);
@@ -3338,6 +3373,16 @@ async function handleSlashCommand(
         cmd === "add-dir" ? "add" : cmd === "remove-dir" ? "remove" : cmd === "cd" ? "switch" : "", args);
       return null;
     }
+    case "move": case "sposta": {
+      if (!deps.moveChat) throw new Error(tr("Il progetto si cambia dal terminale interattivo", "The project can be changed in the interactive terminal"));
+      await deps.moveChat(args.trim(), ctl, signal);
+      return null;
+    }
+    case "split": case "affianca": {
+      if (deps.splitChats) await deps.splitChats(args);
+      else notifyStatus(ctl, tr("Le due chat affiancate non sono disponibili in questo terminale", "Side-by-side chats are not available in this terminal"), true);
+      return null;
+    }
     case "setup": case "onboarding": {
       const { themePickerEntries } = await loadThemeMenu();
       const setup = await (await loadSetupMenu()).showSetupMenu({ harness, ctl, theme: () => makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns, signal,
@@ -3476,7 +3521,7 @@ async function handleSlashCommand(
       const findings = runConfigDoctor({
         cwd: harness.config.cwd, model: harness.config.model,
         providerConfigured: Boolean(harness.providers.resolve(harness.config.model)),
-        ...(mcp ? { mcp: { configured: Object.keys(configurations), connected: name => mcp.connected(name), errors: mcp.errors,
+        ...(mcp ? { mcp: { configured: Object.keys(configurations), connected: name => mcp.available(name), errors: mcp.errors,
           authRequired: mcp.authRequired, disabled: Object.entries(configurations).filter(([, c]) => c.enabled === false).map(([n]) => n) } } : {}),
         hookErrors, hookCount, skills: harness.skills, ...hiddenProblems(harness.env),
         instructionFiles: harness.config.contextSources?.memoryFiles ?? [],
@@ -3836,8 +3881,10 @@ async function handleSlashCommand(
           { key: "usage", label: tr("Utilizzo e contesto", "Usage and context"), detail: tr("Quanti token hai usato e quanto spazio resta", "How many tokens you used and how much space is left"), value: "usage" },
           { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassume da solo le parti vecchie della chat", "Summarizes the older parts of the chat by itself"), value: "autocompact" },
           { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: ti avvisa e chiede · auto: installa alla chiusura", "disable: never · notify: tells you and asks · auto: installs when you quit"), value: "updates" },
+          { key: "chatWidth", label: tr("Larghezza della chat", "Chat width"), detail: tr("Quante colonne usa il testo sugli schermi larghi · auto: tutte", "How many columns the text uses on wide screens · auto: all"), value: "chatWidth" },
           { key: "vimKeys", label: tr("Tasti Vim", "Vim keys"), detail: tr("Nel campo di scrittura: Esc per i comandi, i per scrivere", "In the message field: Esc for commands, i to type"), value: "vimKeys" },
           { key: "keepAwake", label: tr("PC sveglio", "Keep awake"), detail: tr("Mentre Talos lavora il computer non si sospende da solo", "While Talos works the computer does not go to sleep by itself"), value: "keepAwake" },
+          { key: "cacheWarm", label: tr("Cache calda", "Warm cache"), detail: tr("Con Claude: piccole richieste a pagamento durante le attese lunghe, per non ripagare tutta la chat", "With Claude: small paid requests during long waits, so the chat is not billed in full again"), value: "cacheWarm" },
           { key: "details", label: tr("Dettagli tecnici", "Technical details"), detail: tr("Valori in uso e file da cui arrivano", "Values in use and the files they come from"), value: "config details" },
         ];
         const configKey = (value: string) => value === "autocompact" ? "autoCompact" : value;
@@ -3860,8 +3907,8 @@ async function handleSlashCommand(
           if (option.value === "language") return ["system", ...LANGUAGES.map(language => language.id)];
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
-          if (option.value === "keepAwake" || option.value === "vimKeys") return row?.isLocked ? [] : ["off", "on"];
-          if (option.value === "updates") return row?.isLocked ? [] : row?.options ?? [];
+          if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.isLocked ? [] : ["off", "on"];
+          if (option.value === "updates" || option.value === "chatWidth") return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
           return [];
@@ -3874,8 +3921,8 @@ async function handleSlashCommand(
           if (option.value === "language") return languageChoice;
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
-          if (option.value === "updates") return String(row?.value ?? "");
-          if (option.value === "keepAwake" || option.value === "vimKeys") return row?.value ? "on" : "off";
+          if (option.value === "updates" || option.value === "chatWidth") return String(row?.value ?? "");
+          if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.value ? "on" : "off";
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
         };
@@ -3932,6 +3979,7 @@ async function handleSlashCommand(
           }
           return handleSlash(`/${cmd}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin);
         }
+        if (selected.value === "chatWidth") return null;
         if (selected.value === "autocompact") {
           await change(selected, harness.config.compaction.enabled ? "off" : "on");
           return null;
@@ -5637,6 +5685,7 @@ import { runtimeEvents, RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
 import { distinct } from "../core/values.js";
 import { columnRuleAnsi, themePanel } from "./panel-kit.js";
 import { ParallelChatHost } from "./parallel-chat-host.js";
+import { runSplitCommand, swapSplit, toggleSplit, type SplitNavigation } from "./split-command.js";
 import { chatPermissionGate, closeChat, handleChatKey, handleChatLink, newParallelChat, type ChatNavigation } from "./parallel-chat-wiring.js";
 import { createChatPicker } from "./chat-picker.js";
 import { confirmAccountChange } from "./account-change-prompt.js";
@@ -5689,3 +5738,4 @@ const loadVaultMenu = () => import("./vault-menu.js");
 const loadVibeMenu = () => import("./vibe-menu.js");
 const loadCommandWorkflowsMenu = () => import("./command-workflows-menu.js");
 const loadWorkspaceMenu = () => import("./workspace-menu.js");
+const loadMoveCommand = () => import("./move-command.js");

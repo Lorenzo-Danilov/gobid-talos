@@ -33,7 +33,7 @@ export function mcpOverviewEntries(runtimes: readonly McpOverviewRuntime[], tool
 
 const DOTS: Readonly<Record<SidebarMcpState, readonly [string, string]>> = {
   connected: ["●", "\x1b[38;2;86;196;124m"], failed: ["●", "\x1b[38;2;235;96;96m"], auth: ["●", "\x1b[38;2;235;190;72m"],
-  pending: ["●", "\x1b[38;2;235;190;72m"], disabled: ["○", ""],
+  pending: ["●", "\x1b[38;2;235;190;72m"], disabled: ["○", ""], resting: ["○", ""],
 };
 
 export interface McpOverviewOptions {
@@ -127,7 +127,7 @@ export class McpOverviewScreen implements TerminalScreen {
       const at = this.offset + index, key = "server:" + at, active = this.focus === at || this.hover === key;
       const [dot, fixedInk] = DOTS[server.state], tones = this.options.panel?.();
       const ink = tones ? server.state === "connected" ? fgRgb(tones.success) : server.state === "failed" ? fgRgb(tones.error)
-        : server.state === "disabled" ? "" : fgRgb(tones.warning) : fixedInk;
+        : server.state === "disabled" || server.state === "resting" ? "" : fgRgb(tones.warning) : fixedInk;
       const right = (server.state === "connected" ? "" : mcpStateLabel(server.state) + (server.tools ? " · " : ""))
         + (server.tools ? tr("{count} strumenti", "{count} tools", { count: server.tools }) : "");
       const name = fitLine(server.name, Math.max(4, Math.floor(inner * 0.45)));

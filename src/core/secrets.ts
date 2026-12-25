@@ -172,9 +172,15 @@ function redactDeep(value: unknown, cover: (text: string) => string): unknown {
   return value;
 }
 
+const SECRET_VARIABLE = /(?:^|_)(?:API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|DSN)(?:_|$)/i;
+
+export function withoutSecretVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name, value]) => !SECRET_VARIABLE.test(name) && !containsSecret(value ?? "")));
+}
+
 export function environmentSecretValues(env: NodeJS.ProcessEnv | undefined): string[] {
   return Object.entries(env ?? {}).flatMap(([name, value]) =>
-    /(?:^|_)(?:API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|DSN)(?:_|$)/i.test(name) && typeof value === "string" && value.length >= 8 ? [value] : []);
+    SECRET_VARIABLE.test(name) && typeof value === "string" && value.length >= 8 ? [value] : []);
 }
 
 export function liveSecretValues(ctx: Pick<ToolContext, "filePolicy" | "env" | "cwd" | "fsRoots">): { readonly vault: readonly string[]; readonly other: readonly string[] } {

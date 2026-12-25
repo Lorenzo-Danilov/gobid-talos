@@ -2,6 +2,7 @@ import { tr } from "./i18n.js";
 import type { DesktopNotifier, SendOutcome } from "../notifications/desktop.js";
 import { notificationRequirement, type NotificationPlatform } from "../notifications/platform.js";
 import { readNotificationSettings, saveNotificationSettings } from "../notifications/settings.js";
+import { detectTerminalProtocol, notificationMethod, NOTIFICATION_METHODS, type NotificationMethod } from "../notifications/terminal.js";
 import { ChoiceModalScreen, type ChoiceModalContent } from "./choice-modal.js";
 import type { MemoryPalette } from "./memory-palette.js";
 
@@ -11,9 +12,10 @@ export interface NotificationCommandHost {
   readonly notify: (message: string, error?: boolean) => void;
 }
 
-export const NOTIFICATION_USAGE = "/notification on | off | status | test | sound on | sound off | style talos | style system";
+export const NOTIFICATION_USAGE = "/notification on | off | status | test | sound on | sound off | style talos | style system | method auto | desktop | osc777 | osc9 | osc99";
 
 export function platformLabel(platform: NotificationPlatform, backend: string | undefined): string {
+  if (backend?.startsWith("osc")) return tr("avviso del terminale · {protocol}", "terminal alert · {protocol}", { protocol: backend.toUpperCase().replace("OSC", "OSC ") });
   if (platform === "wsl") return backend === "linux-notify-send" ? "WSL · notify-send" : "WSL → Windows";
   if (platform === "windows") return "Windows";
   if (platform === "macos") return "macOS";
@@ -26,6 +28,15 @@ function missingBackend(host: NotificationCommandHost): string {
   return requirement
     ? tr("manca {requirement}", "{requirement} is missing", { requirement })
     : tr("piattaforma non supportata", "unsupported platform");
+}
+
+const METHOD_TERMINALS: Readonly<Record<string, string>> = { osc777: "Ghostty, WezTerm, foot", osc9: "iTerm2, Warp", osc99: "kitty" };
+
+function methodChoice(method: NotificationMethod, host: NotificationCommandHost): { readonly label: string; readonly detail: string } {
+  if (method === "auto") return { label: tr("Automatico", "Automatic"), detail: detectTerminalProtocol(host.env)
+    ? tr("via SSH avvisa il tuo terminale", "over SSH it alerts your terminal") : tr("sceglie Talos", "Talos chooses") };
+  if (method === "desktop") return { label: tr("Questo computer", "This computer"), detail: tr("dove gira Talos", "where Talos runs") };
+  return { label: tr("Terminale {protocol}", "Terminal {protocol}", { protocol: method.toUpperCase().replace("OSC", "OSC ") }), detail: METHOD_TERMINALS[method]! };
 }
 
 function windowsDesktop(host: NotificationCommandHost): boolean {
@@ -41,6 +52,8 @@ function statusLine(host: NotificationCommandHost): string {
     ...(windowsDesktop(host) ? [settings.style === "talos" ? tr("riquadro Talos", "Talos popup") : tr("notifica di sistema", "system notification")] : []),
     backend ? platformLabel(host.notifier.platform, backend) : missingBackend(host),
   ];
+  if (backend?.startsWith("osc") && host.env["TMUX"]) parts.push(tr("in tmux serve allow-passthrough on", "tmux needs allow-passthrough on"));
+  if (settings.methodForced) parts.push(tr("modo scelto da TALOS_NOTIFICATION_METHOD", "method set by TALOS_NOTIFICATION_METHOD"));
   if (settings.forcedByEnv) parts.push(tr("impostate da TALOS_NOTIFICATIONS", "set by TALOS_NOTIFICATIONS"));
   return parts.join(" · ");
 }
@@ -68,6 +81,8 @@ export function notificationModalContent(host: NotificationCommandHost): ChoiceM
         { label: tr("Attivo", "On"), detail: tr("suono di sistema", "system sound"), command: "/notification sound on", current: settings.sound },
         { label: tr("Muto", "Muted"), detail: tr("solo il messaggio", "message only"), command: "/notification sound off", current: !settings.sound },
       ] },
+      { heading: tr("Come avvisare", "How to alert"), choices: NOTIFICATION_METHODS.map(method => ({ ...methodChoice(method, host),
+        command: "/notification method " + method, current: settings.method === method })) },
       ...(windowsDesktop(host) ? [{ heading: tr("Stile su Windows", "Style on Windows"), choices: [
         { label: tr("Riquadro Talos", "Talos popup"), detail: tr("animato, colori del tema", "animated, theme colors"), command: "/notification style talos", current: settings.style === "talos" },
         { label: tr("Notifica di sistema", "System notification"), detail: tr("centro notifiche", "notification center"), command: "/notification style system", current: settings.style === "system" },
@@ -116,6 +131,15 @@ export function runNotificationCommand(args: string, host: NotificationCommandHo
   }
   if (verb === "style" && (value === "talos" || value === "system") && words.length === 2) {
     if (!saveNotificationSettings(host.env, { style: value })) {
+      host.notify(tr("Impossibile salvare le impostazioni delle notifiche.", "Could not save notification settings."), true);
+      return;
+    }
+    host.notify(statusLine(host));
+    return;
+  }
+  const method = verb === "method" && words.length === 2 ? notificationMethod(value) : undefined;
+  if (method) {
+    if (!saveNotificationSettings(host.env, { method })) {
       host.notify(tr("Impossibile salvare le impostazioni delle notifiche.", "Could not save notification settings."), true);
       return;
     }

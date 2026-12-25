@@ -3,6 +3,7 @@ import { startCallbackServer } from "../providers/oauth-callback-server.js";
 import { type McpConnectionConfig } from "./config.js";
 import { credentialKey, readMcpCredential, writeMcpCredential, replaceMcpCredential, type McpCredential } from "./auth-store.js";
 import { recordOrEmpty } from "../core/values.js";
+import { acceptsClientMetadata, clientMetadataPorts, clientMetadataUrl } from "./client-metadata.js";
 
 export class McpAuthRequired extends Error {
   constructor(readonly challenge = "", readonly status = 401) { super(status === 403 ? "MCP richiede ulteriori permessi: apri /mcp e autentica il server" : "Autenticazione richiesta: apri /mcp e autentica il server"); }
@@ -63,6 +64,16 @@ async function discover(config: McpConnectionConfig, challenge: string, signal: 
   const scopes = [...new Set([...requested.split(/\s+/).filter(Boolean), ...(Array.isArray(metadata["scopes_supported"]) && metadata["scopes_supported"].includes("offline_access") ? ["offline_access"] : [])])].join(" ");
   return { metadata, issuer: actualIssuer, resource, scopes };
 }
+interface ClientChoice { readonly port: number; readonly clientId?: string; readonly clientSecret?: string; readonly tokenAuthMethod?: string }
+type Callback = Awaited<ReturnType<typeof startCallbackServer>>;
+async function openCallback(choices: readonly ClientChoice[], expectedState: string): Promise<{ callback: Callback; choice: ClientChoice }> {
+  let failure: unknown;
+  for (const choice of choices) {
+    try { return { callback: await startCallbackServer({ port: choice.port, host: "127.0.0.1", expectedState }), choice }; }
+    catch (error) { failure = error; }
+  }
+  throw failure;
+}
 function tokenRequest(credential: McpCredential, params: URLSearchParams, signal?: AbortSignal): Promise<Record<string, unknown>> {
   params.set("client_id", credential.clientId); params.set("resource", credential.resource);
   const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded" };
@@ -105,22 +116,44 @@ export class McpOAuth {
     writeMcpCredential(this.env, this.key, { ...old, resource: this.config.url!.replace(/\/$/, ""), clientId: this.config.oauth.clientId,
       clientSecret: secret, issuer: old?.issuer ?? "", tokenEndpoint: old?.tokenEndpoint ?? "", redirectUri: old?.redirectUri ?? "" });
   }
+  private async clientChoices({ metadata, issuer }: Discovery, signal: AbortSignal): Promise<readonly ClientChoice[]> {
+    const oauth = this.config.oauth, stored = readMcpCredential(this.env, this.key);
+    const priorPort = stored?.issuer === issuer && stored.redirectUri ? Number(new URL(stored.redirectUri).port) : 0;
+    const known = { clientSecret: stored?.clientSecret, tokenAuthMethod: stored?.tokenAuthMethod };
+    if (oauth?.clientId) {
+      if (/^https?:/i.test(oauth.clientId)) clientMetadataUrl(oauth.clientId);
+      return [{ ...known, clientId: oauth.clientId, port: oauth.callbackPort ?? priorPort }];
+    }
+    const address = oauth?.clientMetadataUrl ?? this.env["TALOS_MCP_CLIENT_METADATA_URL"]?.trim();
+    if (address) clientMetadataUrl(address);
+    const reusable = stored?.issuer === issuer && (!priorPort || !oauth?.callbackPort || oauth.callbackPort === priorPort)
+      && (!/^https:/i.test(stored.clientId) || stored.clientId === address && acceptsClientMetadata(metadata));
+    const ports = address && acceptsClientMetadata(metadata) ? await this.documentPorts(address, signal) : [];
+    const choices: readonly ClientChoice[] = [
+      ...(reusable ? [{ ...known, clientId: stored.clientId, port: oauth?.callbackPort ?? priorPort }] : []),
+      ...ports.filter(port => !oauth?.callbackPort || oauth.callbackPort === port).map(port => ({ clientId: address!, tokenAuthMethod: "none", port })),
+      ...(typeof metadata["registration_endpoint"] === "string" ? [{ port: oauth?.callbackPort ?? 0 }] : []),
+    ];
+    if (choices.length) return choices;
+    throw new Error(address && acceptsClientMetadata(metadata)
+      ? "Documento client OAuth non raggiungibile o non valido: controlla oauth.clientMetadataUrl, oppure configura oauth.clientId"
+      : "Server senza registrazione dinamica: configura oauth.clientId (anche URL di un Client ID Metadata Document registrato)");
+  }
+  private async documentPorts(address: string, signal: AbortSignal): Promise<readonly number[]> {
+    try { return clientMetadataPorts(await fetchJson(address, { signal, headers: { Accept: "application/json" } }), address); }
+    catch { signal.throwIfAborted(); return []; }
+  }
   async login(ui: McpOAuthUi, signal: AbortSignal, challenge = ""): Promise<void> {
     const discovery = await discover(this.config, challenge, signal), { metadata, resource, issuer, scopes } = discovery;
     if (!await ui.confirm(issuer, scopes)) throw new Error("Accesso OAuth annullato");
     const state = randomBytes(32).toString("base64url"), verifier = randomBytes(48).toString("base64url");
-    const stored = readMcpCredential(this.env, this.key);
-    const priorPort = stored?.issuer === issuer && stored.redirectUri ? Number(new URL(stored.redirectUri).port) : 0;
-    const callback = await startCallbackServer({ port: this.config.oauth?.callbackPort ?? priorPort, host: "127.0.0.1", expectedState: state });
+    const { callback, choice } = await openCallback(await this.clientChoices(discovery, signal), state);
     const redirectUri = callback.redirectUri.replace("127.0.0.1", "localhost");
     try {
-      const old = readMcpCredential(this.env, this.key);
-      let clientId = this.config.oauth?.clientId ?? (old?.issuer === issuer ? old.clientId : undefined), clientSecret = old?.clientSecret;
-      let tokenAuthMethod = old?.tokenAuthMethod;
+      let { clientId, clientSecret, tokenAuthMethod } = choice;
       if (!clientId) {
-        if (typeof metadata["registration_endpoint"] !== "string") throw new Error("Server senza registrazione dinamica: configura oauth.clientId (anche URL di un Client ID Metadata Document registrato)");
-        const registered = await fetchJson(metadata["registration_endpoint"], { method: "POST", signal, headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ client_name: "GobidGroup Talos", redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }) });
+        const registered = await fetchJson(String(metadata["registration_endpoint"]), { method: "POST", signal, headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ client_name: "GobidGroup Talos", redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" }) });
         if (typeof registered["client_id"] !== "string") throw new Error("Registrazione OAuth senza client_id");
         clientId = registered["client_id"]; clientSecret = typeof registered["client_secret"] === "string" ? registered["client_secret"] : undefined;
         tokenAuthMethod = String(registered["token_endpoint_auth_method"] ?? "none");

@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
-const MAX_WORKSPACE_ROOTS = 32;
+export const MAX_WORKSPACE_ROOTS = 32;
 
 export class WorkspaceRootError extends Error {
   constructor(message: string) {

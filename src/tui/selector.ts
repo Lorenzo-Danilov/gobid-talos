@@ -18,6 +18,7 @@ import { commandDetailPage, renderCommandPanel, type CommandHit } from "./comman
 import { renderCompactPanel } from "./compact-panel.js";
 import { draftHoldsPermission, TypeAheadGuard, waitForDraft, type DraftControl } from "./permission-hold.js";
 import { linearSelect, type LinearDialog } from "./linear-select.js";
+import { withDialog } from "./screen-loan.js";
 
 const LONG_LIST = 8;
 
@@ -199,12 +200,18 @@ function claimSelector(ctl: SelectorControl): void {
   if (pending) { clearImmediate(pending); pendingClose.delete(ctl); }
 }
 
-export async function selectOption<T>(opts: SelectorOptions<T> & {
+type SelectorRequest<T> = SelectorOptions<T> & {
   readonly ctl: SelectorControl;
   readonly terminalColumns: () => number;
   readonly filterable?: boolean;
   readonly fullHeight?: boolean;
-}): Promise<SelectOption<T> | null> {
+};
+
+export function selectOption<T>(opts: SelectorRequest<T>): Promise<SelectOption<T> | null> {
+  return withDialog(opts.ctl, opts.signal, () => openSelector(opts));
+}
+
+async function openSelector<T>(opts: SelectorRequest<T>): Promise<SelectOption<T> | null> {
   if (opts.signal?.aborted) return null;
   if (opts.ctl.linear) return linearSelect(opts, opts.ctl.linear);
   if (!stdin.isTTY || !stdout.isTTY || typeof stdin.setRawMode !== "function") {

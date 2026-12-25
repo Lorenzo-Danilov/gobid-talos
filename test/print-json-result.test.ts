@@ -25,7 +25,7 @@ test("raccoglie le risposte dei turni precedenti e quella attuale", () => {
   assert.equal(long.previous.at(-1)!.text, "r59");
 });
 
-async function cli(t: { after(fn: () => void): void }) {
+async function cli(t: { after(fn: () => void): void }, usage?: Record<string, number>) {
   const root = mkdtempSync(join(tmpdir(), "talos-print-")), cwd = join(root, "progetto"), config = join(root, "config");
   mkdirSync(join(root, ".talos", "skills", "prova"), { recursive: true });
   mkdirSync(join(root, ".talos", "skills", "rotta"), { recursive: true });
@@ -39,7 +39,7 @@ async function cli(t: { after(fn: () => void): void }) {
     request.on("end", () => {
       requests += 1;
       response.setHeader("content-type", "text/event-stream");
-      response.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: "risposta " + requests }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+      response.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: "risposta " + requests }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], ...(usage ? { usage } : {}) })}\n\ndata: [DONE]\n\n`);
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -68,6 +68,18 @@ test("talos -p --json chiude con le risposte di tutti i turni", { timeout: 120_0
   assert.equal(second["sessionId"], firstEvents.at(-1)!["sessionId"]);
   assert.equal(second["text"], "risposta 2");
   assert.deepEqual(second["previous"].map((row: { text: string }) => row.text), ["risposta 1"]);
+});
+
+test("l'avviso prima del tetto esce su stderr e non sporca il JSON", { timeout: 120_000 }, async (t) => {
+  const f = await cli(t, { prompt_tokens: 70, completion_tokens: 5, total_tokens: 75 });
+  const json = await f.run("-p", "ciao", "--json", "--max-tokens", "100");
+  assert.equal(json.code, 0, json.err);
+  assert.equal(json.err.split("Sei al 75% dei token: 75 su 100").length, 2, json.err);
+  assert.equal(events(json.out).some((event) => event["type"] === "budget_warning"), false);
+  assert.equal(events(json.out).at(-1)!["ok"], true);
+  const plain = await f.run("-p", "ciao", "--max-tokens", "100");
+  assert.equal(plain.out.trim(), "risposta 2");
+  assert.match(plain.err, /Sei al 75% dei token/);
 });
 
 test("talos -p con una skill che non parte termina con errore senza chiamare il modello", { timeout: 120_000 }, async (t) => {

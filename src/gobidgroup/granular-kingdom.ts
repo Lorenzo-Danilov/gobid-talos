@@ -248,6 +248,7 @@ export function makeAgentUnitRunner(opts: GranularKingdomOptions): TaskRunner {
       maxTurns: workerStepCap(harness.env),
       defaultShell: resolveShell("true").shell,
       ...(harness.filePolicy ? { filePolicy: harness.filePolicy } : {}),
+      ...(harness.editor && !isolated ? { editor: harness.editor } : {}),
       confirm,
       ask: opts.ask,
       host: undefined,

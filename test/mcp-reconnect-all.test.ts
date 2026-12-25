@@ -11,6 +11,7 @@ const fakeRuntime = (servers: Record<string, { enabled?: boolean; connected: boo
     errors, authRequired,
     configurations: () => Object.fromEntries(Object.entries(servers).map(([n, s]) => [n, { command: "x", ...(s.enabled === false ? { enabled: false } : {}) }])),
     connected: (name: string) => connected.has(name),
+    available: (name: string) => connected.has(name),
     reconnect: async (name: string) => {
       reconnects.push(name);
       const s = servers[name]!;

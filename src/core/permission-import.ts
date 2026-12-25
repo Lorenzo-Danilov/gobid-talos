@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { homeDirFromEnv, talosConfigDir } from "./env-paths.js";
-import { normalizePermissionRules, type PermissionRules } from "./permission-rules.js";
+import { normalizePermissionRules, schemaReference, type PermissionRules } from "./permission-rules.js";
 import { updateConfigObject } from "./config-storage.js";
 import { splitSecretRules } from "./permission-secrets.js";
 export type PermissionScope = "user" | "project" | "local";
@@ -31,7 +31,7 @@ export function applyPermissionImport(env: NodeJS.ProcessEnv, cwd: string, plan:
   updateConfigObject(fresh.destination, current => {
     const previous = normalizePermissionRules(current);
     merged = normalizePermissionRules(Object.fromEntries((["deny", "ask", "allow"] as const).map(kind => [kind, [...new Set([...previous[kind], ...saved[kind]])]])));
-    return { ...merged };
+    return { ...schemaReference(current), ...merged };
   });
   return merged;
 }

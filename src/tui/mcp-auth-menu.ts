@@ -12,6 +12,7 @@ import { McpOAuth, type McpOAuthUi } from "../mcp/oauth.js";
 import { mcpAuthStatus } from "../mcp/auth-store.js";
 import { normalizeMcpConfig, setMcpServer, mcpOAuthConfig, type McpConnectionConfig } from "../mcp/config.js";
 import type { McpRuntime } from "../mcp/runtime.js";
+import { startsOnFirstUse } from "../mcp/tool-cache.js";
 import { approvedProjectServers, globallyConfigured } from "../mcp/project-servers.js";
 import { openProjectServer } from "./mcp-project-menu.js";
 import type { McpInteraction } from "../mcp/ssh-auth.js";
@@ -28,7 +29,7 @@ export async function reconnectFailedServers(runtimes: readonly McpRuntime[], si
   for (const runtime of runtimes) {
     for (const [name, config] of Object.entries(runtime.configurations())) {
       if (signal.aborted) return { reconnected, failed };
-      if (config.enabled === false || runtime.connected(name)) continue;
+      if (config.enabled === false || runtime.available(name)) continue;
       try { await runtime.reconnect(name, signal, interaction); } catch (error) { runtime.errors.set(name, (error as Error).message); }
       if (runtime.connected(name)) reconnected.push(name);
       else failed.push({ name, error: runtime.authRequired.has(name) ? tr("accesso richiesto", "sign-in required") : runtime.errors.get(name) ?? tr("non collegato", "not connected") });
@@ -110,8 +111,8 @@ export function mcpManagement(opts: Options) {
   };
   const servers = () => runtimes().flatMap(runtime => Object.entries(runtime.configurations()).map(([name, config]) => ({ name,
     detail: config.enabled === false ? tr("Disattivato", "Disabled") : runtime.authRequired.has(name) ? tr("Accesso richiesto", "Sign-in required")
-      : runtime.errors.has(name) ? runtime.errors.get(name)! : runtime.connected(name) ? tr("Collegato", "Connected") : tr("Da collegare", "Not connected"),
-    state: config.enabled === false ? "disabled" as const : runtime.connected(name) ? "connected" as const : "disconnected" as const,
+      : runtime.errors.has(name) ? runtime.errors.get(name)! : runtime.connected(name) ? tr("Collegato", "Connected") : runtime.onDemand(name) ? tr("Pronto, parte al primo uso", "Ready, starts on first use") : tr("Da collegare", "Not connected"),
+    state: config.enabled === false ? "disabled" as const : runtime.connected(name) ? "connected" as const : runtime.onDemand(name) ? "resting" as const : "disconnected" as const,
   })));
   const open = async (name: string) => {
     while (!signal.aborted) {
@@ -137,6 +138,9 @@ export function mcpManagement(opts: Options) {
           ...(global ? [
             { label: tr("Metodo di autenticazione", "Authentication method"), detail: tr("Accesso dal browser, chiave o comando", "Sign in with browser, key or command"), value: "auth-method" },
             { label: tr("Configurazione e autenticazione", "Configuration and authentication"), detail: "JSON · OAuth · headers · headersHelper · authCommand", value: "edit" },
+            ...(startsOnFirstUse({ ...config, startup: "lazy" }, harness.env) ? [startsOnFirstUse(config, harness.env)
+              ? { label: tr("Avvia subito", "Start right away"), detail: tr("Il server parte insieme a Talos", "The server starts together with Talos"), value: "eager" }
+              : { label: tr("Avvia al primo uso", "Start on first use"), detail: tr("Talos si apre prima: l'elenco degli strumenti è salvato e il server parte solo quando serve", "Talos opens faster: the tool list is saved and the server starts only when needed"), value: "lazy" }] : []),
             { label: config.enabled === false ? tr("Attiva", "Enable") : tr("Disattiva", "Disable"), detail: tr("Mantiene la configurazione", "Keep configuration"), value: "toggle" },
             { label: tr("Rimuovi server", "Remove server"), detail: tr("Elimina configurazione e credenziali Talos", "Remove Talos configuration and credentials"), value: "remove" },
           ] : fromProject ? [{ label: tr("Approvazione del progetto", "Project approval"), detail: tr("Il server viene da .mcp.json: rivedi o ritira l'approvazione", "The server comes from .mcp.json: review or withdraw the approval"), value: "project" }]
@@ -166,6 +170,7 @@ export function mcpManagement(opts: Options) {
             setMcpServer(harness.env, name, next); await reconnect(name, runtime);
           }
         }
+        if (action.value === "eager" || action.value === "lazy") { setMcpServer(harness.env, name, { ...config, startup: action.value }); if (config.enabled !== false) await reconnect(name, runtime); }
         if (action.value === "toggle") { setMcpServer(harness.env, name, { ...config, enabled: config.enabled === false }); runtime.disconnect(name); runtime.errors.delete(name); runtime.authRequired.delete(name); if (config.enabled === false) await reconnect(name, runtime); }
         if (action.value === "remove" && await confirm(name, tr("Rimuovere questo server da Talos?", "Remove this server from Talos?"))) {
           runtime.disconnect(name); setMcpServer(harness.env, name, null); runtime.errors.delete(name); runtime.authRequired.delete(name); await auth?.logout(signal); return;
@@ -223,7 +228,8 @@ async function configureMcpAuthentication(config: McpConnectionConfig, opts: Opt
     const scopes = await input(tr("Scope separati da spazi (vuoto: discovery)", "Space-separated scopes (empty: discovery)"), config.oauth?.scopes); if (scopes === null) return null;
     const metadata = await input(tr("URL metadata OAuth alternativo (facoltativo)", "Alternative OAuth metadata URL (optional)"), config.oauth?.authServerMetadataUrl); if (metadata === null) return null;
     const headers = Object.fromEntries(Object.entries(config.headers ?? {}).filter(([key]) => key.toLowerCase() !== "authorization"));
-    return normalizeMcpConfig({ ...config, headers, headersHelper: undefined, oauth: { ...(clientId.trim() ? { clientId: clientId.trim() } : {}), ...(port.trim() ? { callbackPort: Number(port) } : {}), ...(scopes.trim() ? { scopes: scopes.trim() } : {}), ...(metadata.trim() ? { authServerMetadataUrl: metadata.trim() } : {}) } });
+    return normalizeMcpConfig({ ...config, headers, headersHelper: undefined, oauth: { ...(clientId.trim() ? { clientId: clientId.trim() } : {}), ...(port.trim() ? { callbackPort: Number(port) } : {}), ...(scopes.trim() ? { scopes: scopes.trim() } : {}), ...(metadata.trim() ? { authServerMetadataUrl: metadata.trim() } : {}),
+      ...(config.oauth?.clientMetadataUrl ? { clientMetadataUrl: config.oauth.clientMetadataUrl } : {}) } });
   }
   if (choice.value === "key") {
     const header = await input(tr("Nome header", "Header name"), "Authorization"); if (!header?.trim()) return null;

@@ -7,6 +7,8 @@ export function isUserInterruption(message: string): boolean {
 export function runtimeError(message: string): string {
   const limit = budgetError(message);
   if (limit) return limit;
+  const repeated = repeatError(message);
+  if (repeated) return repeated;
   switch (message) {
     case "interrotto": return tr("interrotto", "Interrupted");
     case "Il contesto supera la finestra del modello anche dopo la compattazione. La sessione resta recuperabile.": return tr("Il contesto supera la finestra del modello anche dopo la compattazione. La sessione resta recuperabile.", "The context exceeds the model window even after compaction. The session can still be recovered.");
@@ -22,6 +24,11 @@ export function runtimeError(message: string): string {
   const tasks = /^Task incompleto: restano (.+)\. Il turno e' stato fermato senza dichiarare un falso completamento; riprendilo nella stessa sessione\.$/.exec(message);
   if (tasks) return tr("Task incompleto: restano {tasks}. Il turno è stato fermato senza dichiarare un falso completamento; riprendilo nella stessa sessione.", "Incomplete task: {tasks} remain. The turn stopped without claiming completion; resume in the same session.", { tasks: tasks[1]! });
   return message;
+}
+
+export function repeatError(message: string): string | undefined {
+  const repeated = /^Chiamata ripetuta senza progressi: (.+) per (\d+) volte$/.exec(message);
+  return repeated ? tr("Ho ripetuto {count} volte {tool} ottenendo sempre lo stesso risultato, quindi mi sono fermato.", "I repeated {tool} {count} times and always got the same result, so I stopped.", { tool: repeated[1]!, count: repeated[2]! }) : undefined;
 }
 
 export function budgetError(message: string): string | undefined {

@@ -33,9 +33,11 @@ export const CATEGORY_ORDER: readonly CommandCategory[] = [
 export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "voult", aliases:["vault"], hint:"", get desc() { return tr("Password e chiavi del progetto, mai mostrate in chat", "Project passwords and keys, never shown in the chat"); }, category:"sistema" },
   { name: "workspace", hint: "", get desc() { return tr("Progetto e directory aggiuntive", "Project and additional directories"); }, category: "sistema" },
-  { name: "add-dir", hint: "[path]", get desc() { return tr("Aggiungi una directory al workspace", "Add a directory to the workspace"); }, category: "sistema" },
+  { name: "add-dir", hint: "[path] [--save]", get desc() { return tr("Aggiungi una directory al workspace", "Add a directory to the workspace"); }, category: "sistema" },
   { name: "remove-dir", hint: "[path]", get desc() { return tr("Rimuovi una directory dal workspace", "Remove a directory from the workspace"); }, category: "sistema" },
   { name: "cd", hint: "[path]", get desc() { return tr("Apri un altro progetto in una nuova sessione", "Open another project in a new session"); }, category: "sistema" },
+  { name: "move", aliases: ["sposta"], get hint() { return tr("[nome]", "[name]"); }, get desc() { return tr("Porta la chat e le modifiche non salvate in una nuova copia di lavoro (worktree)", "Take the chat and uncommitted changes to a new working copy (worktree)"); }, category: "sessione" },
+  { name: "split", aliases: ["affianca"], hint: "[1-9|swap|close]", get desc() { return tr("Due chat affiancate: apri o chiudi (Alt+L), scambia (Alt+X)", "Two chats side by side: open or close (Alt+L), swap (Alt+X)"); }, category: "sessione" },
   { name: "setup", hint: "", get desc() { return tr("Configura provider, modello e aspetto", "Set up provider, model and appearance"); }, category: "sistema", aliases: ["onboarding"] },
   { name: "feedback", get hint() { return tr("[descrizione]", "[description]"); }, get desc() { return tr("Apri il modulo per segnalare un problema con Talos", "Open the form to report a problem with Talos"); }, category: "sistema" },
   { name: "import", hint: "[codex|antigravity|cursor|claude] [file]", get desc() { return tr("Importa una conversazione da un altro assistente", "Import a conversation from another assistant"); }, category: "sessione" },

@@ -1,4 +1,5 @@
 import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
+import { parseChatWidth } from "./chat-width.js";
 import { InstructionRuntime } from "./instructions.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -183,6 +184,7 @@ export interface TalosUiConfig {
   readonly verbosity?: "low" | "medium" | "high";
   readonly reducedMotion?: "system" | "on" | "off";
   readonly screenReader?: boolean;
+  readonly maxWidth?: number;
 }
 
 export interface PiConfig {
@@ -384,6 +386,7 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     verbosity: verbosityLevel(raw["verbosity"]),
     reducedMotion: motionSetting(raw["reducedMotion"]),
     screenReader: parseBool(raw["screenReader"]),
+    maxWidth: parseChatWidth(raw["maxWidth"]),
   };
 }
 
@@ -455,6 +458,7 @@ function envPatch(env: NodeJS.ProcessEnv): ConfigPatch {
       theme: nonEmptyString(env["TALOS_THEME"]),
       pets: parseBool(env["TALOS_PETS"]),
       reducedMotion: motionSetting(env["TALOS_REDUCED_MOTION"]),
+      maxWidth: parseChatWidth(env["TALOS_MAX_WIDTH"]),
       ...(env["TALOS_SCREEN_READER"] === "1" ? { screenReader: true } : {}),
     },
     compaction: {
@@ -503,6 +507,7 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     verbosity: patch.verbosity ?? base.verbosity,
     reducedMotion: patch.reducedMotion ?? base.reducedMotion,
     screenReader: patch.screenReader ?? base.screenReader,
+    maxWidth: patch.maxWidth ?? base.maxWidth,
   };
 }
 

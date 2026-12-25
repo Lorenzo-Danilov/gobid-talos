@@ -73,7 +73,8 @@ export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted
   const policy = managedPolicy(env), managed = policy.managedRulesOnly && policy.source ? cachedRuleFile(policy.source) : undefined;
   return { allow: managed ? [...managed.allow, ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
-export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, () => ({ ...normalizePermissionRules(rules) })); }
+export function schemaReference(current: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> { return typeof current["$schema"] === "string" ? { $schema: current["$schema"] } : {}; }
+export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, current => ({ ...schemaReference(current), ...normalizePermissionRules(rules) })); }
 function canonicalRulePath(path: string): string {
   let parent = path; const tail: string[] = [];
   while (!existsSync(parent) && dirname(parent) !== parent) { tail.unshift(parent.slice(dirname(parent).length + 1)); parent = dirname(parent); }

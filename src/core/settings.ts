@@ -14,7 +14,7 @@ export interface PersistableSettings {
   readonly fusion?: FusionConfig | null;
   readonly userGuide?: UserGuideConfig;
   readonly model?: string;
-  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high"; readonly reducedMotion?: "system" | "on" | "off"; readonly screenReader?: boolean };
+  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high"; readonly reducedMotion?: "system" | "on" | "off"; readonly screenReader?: boolean; readonly maxWidth?: number };
   readonly effort?: string;
   readonly fast?: boolean;
   readonly advisorModel?: string;
@@ -23,10 +23,11 @@ export interface PersistableSettings {
   readonly vibeMode?: string;
   readonly keepAwake?: boolean;
   readonly vimKeys?: boolean;
+  readonly cacheWarm?: boolean;
   readonly autoCompact?: boolean;
   readonly autoCompactTokens?: number;
   readonly contextWindow?: number;
-  readonly notifications?: { readonly enabled?: boolean; readonly sound?: boolean; readonly style?: "talos" | "system" };
+  readonly notifications?: { readonly enabled?: boolean; readonly sound?: boolean; readonly style?: "talos" | "system"; readonly method?: "auto" | "desktop" | "osc9" | "osc99" | "osc777" };
   readonly providers?: Readonly<Record<string, PersistableProvider>>;
 }
 
@@ -77,6 +78,7 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
   if (patch.vibeMode !== undefined) next["vibeMode"] = patch.vibeMode;
   if (patch.keepAwake !== undefined) next["keepAwake"] = patch.keepAwake;
   if (patch.vimKeys !== undefined) next["vimKeys"] = patch.vimKeys;
+  if (patch.cacheWarm !== undefined) next["cacheWarm"] = patch.cacheWarm;
   if (patch.autoCompact !== undefined) {
     next["compaction"] = { ...(isRecord(current["compaction"]) ? current["compaction"] : {}), enabled: patch.autoCompact };
     delete next["autoCompact"];

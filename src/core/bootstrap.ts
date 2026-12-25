@@ -25,6 +25,7 @@ import { registerMarketplaceTools } from "../tools/marketplaces.js";
 import { startMarketplaceUpdates } from "../plugins/update.js";
 import { monitorTool } from "../tools/monitor.js";
 import { monitors } from "./monitors.js";
+import { terminalManager } from "./interactive-terminal.js";
 import { evaluateHook } from "../hooks/evaluate.js";
 import { trackSessionUsage } from "./session-usage.js";
 import { lastSessionModel } from "./session-model-restore.js";
@@ -47,6 +48,7 @@ import type { PiConfig } from "./config.js";
 import { Session, listSessions, latestSessionId } from "./session.js";
 import { sessionLogFile } from "./session-log.js";
 import { prepareSessionStorage } from "./session-storage.js";
+import { rememberProjectFolder } from "./project-folders.js";
 import { migrateLegacySessionQuietly } from "./session-migration.js";
 import { maintainSessionStorage, protectSessionStorage } from "./storage-retention.js";
 import { applyStoredCredentials } from "./credentials.js";
@@ -68,6 +70,7 @@ import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens 
 import type { AgentDeps } from "./agent.js";
 import type { HostFilePolicy } from "./types.js";
 import { resolveWorkspaceRoots, workspaceSystemBlock } from "./workspace-roots.js";
+import { withSavedFolders } from "./saved-workspace-folders.js";
 import { sessionTempDir, sweepSessionTemp } from "./session-temp.js";
 import { join as pathJoin } from "node:path";
 import { loadPermissionState } from "../hooks/permission-state.js";
@@ -77,6 +80,7 @@ import { WorkspaceSession } from "./workspace-sessions.js";
 import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { sessionSamplingModel } from "./sampling-model.js";
 import { governedConfig, ManagedPolicyError, permittedModel } from "./managed-policy.js";
 import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
@@ -104,6 +108,7 @@ export interface Harness {
   updateWorkspaceRoots(paths: readonly string[], confirm: AgentDeps["confirm"], signal: AbortSignal, source?: "slash_command" | "register_repo_root" | "permission_update"): Promise<readonly string[]>;
   openWorkspace(path: string, confirm: AgentDeps["confirm"], signal: AbortSignal, factory?: (options: Parameters<typeof bootstrap>[0]) => Promise<Harness>): Promise<Harness>;
   readonly filePolicy?: HostFilePolicy;
+  readonly editor?: AgentDeps["editor"];
   readonly executionTarget: ExecutionTarget;
   readonly workspaceSession?: WorkspaceSession;
   adoptWorkspaceSession?(channel: WorkspaceSession): boolean;
@@ -151,6 +156,7 @@ export async function bootstrap(opts: {
   cwd?: string;
   fsRoots?: readonly string[];
   filePolicy?: HostFilePolicy;
+  editor?: AgentDeps["editor"];
   executionTarget?: ExecutionTarget;
   model?: string;
   sessionId?: string;
@@ -199,6 +205,8 @@ export async function bootstrap(opts: {
   applyNetworkSettings(env);
   config = governedConfig(env, config);
   if (permissionState.roots?.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: [...fsRoots, ...permissionState.roots], env: {} }); rootsConfigured = true; }
+  const foldersWithSaved = withSavedFolders(config.cwd, env, fsRoots);
+  if (foldersWithSaved.length > fsRoots.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: foldersWithSaved, env: {} }); rootsConfigured = true; }
   env = pluginScopeEnvironment(env, config.cwd, projectTrusted);
   if (trust.persist) writeTrustDecision(env, config.cwd, projectTrusted ? "trust" : "deny");
 
@@ -207,6 +215,8 @@ export async function bootstrap(opts: {
   const host = new ExtensionHost(tools, config.cwd, env);
   const sessionMcpServers = opts.mcpServers;
   const mcp = new McpRuntime(tools, env, config.cwd, () => ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
+  const samplingModel = sessionSamplingModel({ model: () => config.model, resolve: model => providers.resolve(model), session: () => ({ id: session.id, dir: config.sessionDir }) });
+  mcp.setSamplingModel(samplingModel);
   if (fsRoots.length) await mcp.setRoots(fsRoots);
   const waitMcp = opts.clientMode !== "tui";
   const mcpReady = mcp.reload();
@@ -228,6 +238,7 @@ export async function bootstrap(opts: {
   };
   const hookModel = (): { model: string; context_window: { context_window_size: number } } => ({ model: config.model, context_window: { context_window_size: contextWindowFor(config.model, config.contextWindow) } });
   const plugins = new PluginRuntime(host, tools, env, config.cwd, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookModel(), ...hookScratchpad() }), hookEvaluator, onSessionStart);
+  plugins.mcp.setSamplingModel(samplingModel);
   if (fsRoots.length) await plugins.mcp.setRoots(fsRoots);
   const hooks = new HookRuntime(host, env, config.cwd, projectTrusted, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookModel(), ...hookScratchpad() }), hookEvaluator, onSessionStart);
   await host.loadDir(false, projectTrusted);
@@ -298,6 +309,7 @@ export async function bootstrap(opts: {
   registerSkillManagementTools(tools, env, refreshSkills, path => { approvedSkillPaths.add(path); refreshSkills(); });
 
   prepareSessionStorage(config, env);
+  rememberProjectFolder(config, env);
   const resumeId = opts.sessionId ?? (opts.continueLast ? latestSessionId(config.sessionDir) : undefined);
   const protectStorage = (id: string) => protectSessionStorage(config.sessionDir,
     [id, config.roomStoreId, config.planStoreId].filter((value): value is string => Boolean(value)), env, config.cwd);
@@ -351,7 +363,7 @@ export async function bootstrap(opts: {
       readSettings: input => readPlainSettings(config, input, { env, trusted: projectTrusted, session }),
       get modelContext() { return sessionModelContext(session,config); },
       get fsRoots() { return rootsConfigured ? fsRoots : undefined; }, currentFsRoots: () => rootsConfigured ? fsRoots : undefined,
-      ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}), executionTarget,
+      ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}), ...(opts.editor ? { editor: opts.editor } : {}), executionTarget,
       guardToolCall: call => guardPermissionMode(config.permMode, call),
       permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, projectTrusted, session), call, config.cwd, env),
       emitLifecycle: (event, data, eventSignal) => host.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }),
@@ -475,6 +487,7 @@ export async function bootstrap(opts: {
       } catch (error) { replacement.dispose?.(); throw error; }
     },
     ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}),
+    ...(opts.editor ? { editor: opts.editor } : {}),
     executionTarget,
     get workspaceSession() { return workspaceSession; },
     adoptWorkspaceSession(channel: WorkspaceSession) {
@@ -487,7 +500,7 @@ export async function bootstrap(opts: {
     },
     mcp, plugins, hooks,
     workSessionIds: () => [...new Set([...workSessions, session.id])],
-    dispose() { void browser?.close().catch(() => {});modelDiscoveryLifetime.abort();pluginWatcher?.close();stopCommands(); sessionEffects?.close(); scheduledWorkflows.close(); stopScheduledPrompts(); stopMarketplaceUpdates(); for (const id of new Set([...workSessions, session.id])) { workflowJobs.stopSession(id); monitors.stopSession(id); } hooks.close(); mcp.close(); plugins.close(); closeWorkspaceSession(); workspaceSession = undefined; releaseStorage(); clearTimeout(firstMaintenance); clearInterval(maintenanceTimer); },
+    dispose() { void browser?.close().catch(() => {});modelDiscoveryLifetime.abort();pluginWatcher?.close();stopCommands(); sessionEffects?.close(); scheduledWorkflows.close(); stopScheduledPrompts(); stopMarketplaceUpdates(); for (const id of new Set([...workSessions, session.id])) { workflowJobs.stopSession(id); monitors.stopSession(id); void terminalManager.closeSession(id); } hooks.close(); mcp.close(); plugins.close(); closeWorkspaceSession(); workspaceSession = undefined; releaseStorage(); clearTimeout(firstMaintenance); clearInterval(maintenanceTimer); },
     setModel(model: string) {
       const previous = config.model;
       void host.emit("lifecycle", { event: "PreModelSwitch", data: { model, previous } });
@@ -591,6 +604,7 @@ export async function bootstrap(opts: {
         ...(workspaceSession ? { workspaceSession } : {}),
         ...(rootsConfigured ? { fsRoots } : {}),
         ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}),
+        ...(opts.editor ? { editor: opts.editor } : {}),
         defaultShell: resolveShell("true").shell,
       };
     },

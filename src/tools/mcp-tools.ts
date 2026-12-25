@@ -15,7 +15,7 @@ export function registerMcpTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, ru
         const server = String(input["server"] ?? ""), id = String(input["task_id"] ?? ""), target = Object.hasOwn(runtime.configurations(), server) ? runtime : pluginRuntime;
         if (input["action"] === "result") return protocolResult(target.taskResult(server, id, ctx.sessionId, Number(input["offset"] ?? 0)));
         if (!await ctx.confirm("mcp_task_resume", `${server}: ${id}`, ctx.signal)) return protocolError("denied", "Ripresa non autorizzata");
-        await target.resumeTask(server, id, ctx.sessionId, { prompt: (question, secret, signal) => secret ? Promise.resolve(null) : ctx.ask?.(question, undefined, signal) ?? Promise.resolve(null) }, ctx.signal); return protocolResult({ resumed: true, taskId: id });
+        await target.resumeTask(server, id, ctx.sessionId, target.interaction(server, ctx), ctx.signal); return protocolResult({ resumed: true, taskId: id });
       }
       if (input["action"] === "cancel") {
         const server = String(input["server"] ?? ""), id = String(input["task_id"] ?? "");
@@ -33,7 +33,7 @@ export function registerMcpTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, ru
         arguments: { type: "object", additionalProperties: { type: "string" } }, templates: { type: "boolean" } }, required: ["server"] },
       handler: async (input, ctx) => {
         const server = String(input["server"] ?? ""), target = owner(server);
-        if (!target?.connected(server)) return protocolError("not_connected", "Server MCP non connesso");
+        if (!target?.available(server)) return protocolError("not_connected", "Server MCP non connesso");
         const uri = typeof input["uri"] === "string" ? input["uri"] : "", name = typeof input["name"] === "string" ? input["name"] : "";
         if (operation === "read_resource" && !uri || operation === "get_prompt" && !name) return protocolError("invalid_input", "Indica uri per una risorsa oppure name per un prompt");
         const args = input["arguments"] ?? {};
@@ -62,7 +62,7 @@ export function registerMcpTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, ru
   const status = (name: string, target: McpRuntime) => {
     const config = target.configurations()[name]!;
     return { name, source: target === runtime ? "talos" : "plugin", enabled: config.enabled !== false, connected: target.connected(name),
-      state: config.enabled === false ? "disabled" : target.authRequired.has(name) ? "authentication_required" : target.errors.has(name) ? "connection_failed" : target.connected(name) ? "connected" : "disconnected",
+      state: config.enabled === false ? "disabled" : target.authRequired.has(name) ? "authentication_required" : target.errors.has(name) ? "connection_failed" : target.connected(name) ? "connected" : target.onDemand(name) ? "ready_on_first_use" : "disconnected",
       transport: config.command ? "stdio" : "http", tools: tools.names().filter(tool => tool.startsWith(`mcp__${name}__`)),
       prompts: target.prompts().filter(prompt => prompt.server === name).map(prompt => ({ command: `/${prompt.server}:${prompt.name}`, arguments: prompt.arguments })),
       ...(target.skillErrors.has(name) ? { skill_error: target.skillErrors.get(name) } : {}),
@@ -77,7 +77,7 @@ export function registerMcpTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, ru
       catch { return protocolError("config_error", "Configurazione MCP non leggibile"); }
     } }, true);
   tools.register({ name: "mcp_add", execution: "serial", capabilities: ["mcp.add"],
-    description: "Aggiunge un server MCP HTTP o stdio/SSH e collega subito i suoi tool, senza riavvio o configurazione manuale. Per un server nuovo scrivi prima il codice con i tool file, poi registra command/args. config accetta url/headers/oauth/headersHelper o command/args/env/cwd/authCommand. Preferisci riferimenti ${ENV_VAR} ai segreti. replace=true sostituisce una configurazione Talos esistente; mai quella di un plugin. Non inventare endpoint o credenziali.",
+    description: "Aggiunge un server MCP HTTP o stdio/SSH e collega subito i suoi tool, senza riavvio o configurazione manuale. Per un server nuovo scrivi prima il codice con i tool file, poi registra command/args. config accetta url/headers/oauth/headersHelper o command/args/env/cwd/authCommand; startup=lazy avvia un server stdio solo al primo uso. Preferisci riferimenti ${ENV_VAR} ai segreti. replace=true sostituisce una configurazione Talos esistente; mai quella di un plugin. Non inventare endpoint o credenziali.",
     schema: { type: "object", properties: { name: { type: "string" }, config: { type: "object", description: "Configurazione MCP standard; type=http e url oppure command e args; env/headers/oauth facoltativi", additionalProperties: true }, replace: { type: "boolean", default: false }, connect: { type: "boolean", default: true } }, required: ["name", "config"] },
     handler: async (input, ctx) => {
       try {

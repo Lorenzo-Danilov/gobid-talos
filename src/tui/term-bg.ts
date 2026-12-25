@@ -1,5 +1,6 @@
 import { stdin, stdout } from "node:process";
 import type { ThemeMode } from "./theme.js";
+import { PROGRAM_STATUS_QUERY, PROGRAM_STATUS_REPLY } from "./program-status.js";
 
 const OSC11_REPLY = /\x1b\]11;rgb:([0-9a-fA-F]+)\/([0-9a-fA-F]+)\/([0-9a-fA-F]+)(?:\x07|\x1b\\)?/;
 const DA1_REPLY = /\x1b\[\?[0-9;]*c/;
@@ -19,19 +20,26 @@ export function parseOsc11(response: string): ThemeMode | null {
 export interface TerminalReplies {
   readonly mode: ThemeMode | null;
   readonly answered: boolean;
+  readonly programStatus?: true;
   readonly rest: string;
 }
 
 export function splitTerminalReplies(buffer: string): TerminalReplies {
   const mode = parseOsc11(buffer);
   const answered = DA1_REPLY.test(buffer);
-  const rest = buffer.replace(OSC11_REPLY, "").replace(DA1_REPLY, "");
-  return { mode, answered, rest };
+  const rest = buffer.replace(OSC11_REPLY, "").replace(PROGRAM_STATUS_REPLY, "").replace(DA1_REPLY, "");
+  return { mode, answered, rest, ...(PROGRAM_STATUS_REPLY.test(buffer) ? { programStatus: true as const } : {}) };
 }
 
-export function queryBackgroundMode(timeoutMs = 200): Promise<ThemeMode | null> {
+export interface TerminalAnswers { readonly mode: ThemeMode | null; readonly programStatus: boolean }
+
+export async function queryBackgroundMode(timeoutMs = 200): Promise<ThemeMode | null> {
+  return (await queryTerminal(timeoutMs)).mode;
+}
+
+export function queryTerminal(timeoutMs = 200): Promise<TerminalAnswers> {
   if (!stdout.isTTY || !stdin.isTTY || typeof stdin.setRawMode !== "function") {
-    return Promise.resolve(null);
+    return Promise.resolve({ mode: null, programStatus: false });
   }
   return new Promise((resolve) => {
     const wasRaw = stdin.isRaw;
@@ -51,7 +59,7 @@ export function queryBackgroundMode(timeoutMs = 200): Promise<ThemeMode | null> 
       if (wasPaused) stdin.pause();
       const replies = splitTerminalReplies(buf);
       if (replies.rest) stdin.unshift(Buffer.from(replies.rest, "latin1"));
-      resolve(replies.mode);
+      resolve({ mode: replies.mode, programStatus: replies.programStatus === true });
     };
     const onData = (chunk: Buffer): void => {
       buf += chunk.toString("latin1");
@@ -65,6 +73,6 @@ export function queryBackgroundMode(timeoutMs = 200): Promise<ThemeMode | null> 
     }
     stdin.resume();
     stdin.on("data", onData);
-    stdout.write("\x1b]11;?\x07\x1b[c");
+    stdout.write("\x1b]11;?\x07" + PROGRAM_STATUS_QUERY + "\x1b[c");
   });
 }

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Regole dei permessi di Talos (permissions.json)",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Percorso di questo schema, usato solo dall'editor."
+    },
+    "allow": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "description": "Azioni permesse senza chiedere, per esempio Bash(git status)."
+    },
+    "ask": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "description": "Azioni che chiedono sempre conferma."
+    },
+    "deny": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "description": "Azioni sempre vietate, per esempio Read(./.env)."
+    },
+    "permissions": {
+      "type": "object",
+      "description": "Forma annidata delle stesse regole.",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "description": "Azioni permesse senza chiedere, per esempio Bash(git status)."
+        },
+        "ask": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "description": "Azioni che chiedono sempre conferma."
+        },
+        "deny": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "description": "Azioni sempre vietate, per esempio Read(./.env)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}
