@@ -1,4 +1,5 @@
 import { delimiter, resolve } from "node:path";
+import { assertMarketplace } from "./marketplace-policy.js";
 import { preparePluginSource } from "./sources.js";
 
 export async function sessionPluginDirs(dirs: readonly string[], urls: readonly string[], cwd: string, env: NodeJS.ProcessEnv,
@@ -7,6 +8,7 @@ export async function sessionPluginDirs(dirs: readonly string[], urls: readonly 
   try {
     for (const url of urls) {
       if (!/^https:\/\//.test(url)) throw new Error("--plugin-url accetta solo un repository Git HTTPS: " + url);
+      assertMarketplace(env, url, cwd);
       const source = await prepare(url, cwd, env);
       cleanups.push(source.cleanup); paths.push(source.path);
     }

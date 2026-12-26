@@ -4,7 +4,8 @@ import { installedPlugins, installedPluginRoot } from "./store.js";
 import { dependencyVersionMatches } from "./dependencies.js";
 import { pluginEngineError } from "./plugin-engines.js";
 import { TALOS_VERSION } from "../core/version.js";
-import { marketplaceEntries } from "./marketplaces.js";
+import { marketplaceEntries, marketplaces } from "./marketplaces.js";
+import { assertMarketplace } from "./marketplace-policy.js";
 import { preparePluginSource } from "./sources.js";
 import { pluginDigest } from "./files.js";
 import { commitPluginGraph, pluginGraphSnapshot } from "./graph-transaction.js";
@@ -56,6 +57,10 @@ export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: strin
   };
   try {
     await visit(root, 0);
+    for (const plugin of order) {
+      const from = provenance.get(plugin.name)!, market = from.startsWith(`${plugin.name}@`) ? marketplaces(env).find(item => item.name === from.slice(plugin.name.length + 1)) : undefined;
+      assertMarketplace(env, market?.source ?? from, ctx.cwd);
+    }
     if (order.length > 1 && !await ctx.confirm("plugin_dependencies", `Installa/aggiorna e ${enabled ? "attiva" : "conserva disattivato"} questi pacchetti insieme:\n${order.map(plugin => `${plugin.name}@${plugin.version} · ${plugin.hooks.length} hook · ${Object.keys(plugin.mcp).length} MCP · ${plugin.entry ? "codice nativo" : "componenti dichiarativi"}`).join("\n")}`, ctx.signal)) throw new Error("Dipendenze non autorizzate");
     const entries = order.map(plugin => ({ plugin, digest: digests.get(plugin.name)!, enabled, source: provenance.get(plugin.name)!, replace: plugin.name === root.name ? replaceRoot : existing.some(record => record.name === plugin.name) }));
     if (scope) commitPluginScopeGraph(env, scope, entries, scopeSnapshot!, ctx.signal);

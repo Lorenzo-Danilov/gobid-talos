@@ -37,6 +37,10 @@ Tutti facoltativi: quello che non scrivi resta libero.
 |---|---|
 | `permissionModes` | Modalità permesse fra `acceptEdits`, `auto`, `dontAsk` e `bypassPermissions`. `normal` e `plan` sono sempre permesse. |
 | `allowedModels` | Modelli permessi, come `servizio/modello`. `*` vale per qualsiasi testo. |
+| `deniedModels` | Modelli vietati, con la stessa forma. Vince su `allowedModels` e non distingue maiuscole. |
+| `maxEffort` | Ragionamento massimo: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Con un tetto sotto `high` Talos lo indica anche quando l'utente lascia scegliere al modello. Se il modello non ha un livello così basso usa il suo minimo. |
+| `allowedMarketplaces` | Da dove si installano e aggiornano i plugin: `proprietario/repository`, un indirizzo https o una cartella. `*` vale per qualsiasi testo. Vale anche per i repository indicati a mano e per `--plugin-url`. |
+| `minimumVersion` | Versione minima di Talos, come `1.2.3`. Con una più vecchia Talos non parte: restano `talos update` e `talos --version`. |
 | `allowedMcpServers` | Server MCP permessi: il nome, oppure un oggetto con `name`, `url` o `command`. Se ne scrivi più d'uno devono valere tutti. `command` è l'elenco esatto di programma e argomenti. |
 | `permissions` | Regole `allow`, `ask` e `deny`, con la stessa forma di quelle dell'utente. |
 | `allowManagedPermissionRulesOnly` | `true`: valgono solo le regole di questo file. |
@@ -46,6 +50,8 @@ Tutti facoltativi: quello che non scrivi resta libero.
 | `limits` | Tetti per ogni richiesta: `turns`, `tokens`, `costUsd`. Vale il più basso fra questo e quello scelto dall'utente. |
 | `network` | Certificati: `caFile`, `systemCa`, `clientCert`, `clientKey`, `clientCertHosts`. |
 | `telemetryEndpoint` | Indirizzo a cui inviare tracce e metriche OpenTelemetry. Le attiva per tutti. |
+
+`allowedMarketplaces` non ferma i plugin già installati né le cartelle indicate con `--plugin-dir`: per quelli usa `allowManagedModsOnly`.
 
 ### Sandbox
 
@@ -79,7 +85,10 @@ Valgono entrambi, e dove dicono cose diverse vince la regola più severa.
 | Campo | Risultato |
 |---|---|
 | `permissionModes`, `allowedModels`, `allowedMcpServers` | Passa solo ciò che è permesso da tutti e due. |
-| `limits` | Il tetto più basso. |
+| `deniedModels` | I divieti si sommano. |
+| `allowedMarketplaces` | Passa solo ciò che è permesso da tutti e due. |
+| `limits`, `maxEffort` | Il tetto più basso. |
+| `minimumVersion` | La versione più alta. |
 | `sandbox` | Accesa se la chiede uno dei due; siti e porte in comune; percorsi vietati sommati. |
 | `permissions` | I divieti si sommano e vincono sui permessi. |
 | `hooks` | Funzionano quelli di entrambi. |

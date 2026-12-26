@@ -143,6 +143,10 @@ const managedList = (description: string): Schema => texts(description, { maxIte
 const MANAGED: Fields = {
   permissionModes: { type: "array", maxItems: 256, items: { type: "string", enum: [...PERMISSION_MODES] }, description: "Modalità permesse. normal e plan lo sono sempre." },
   allowedModels: managedList("Modelli permessi, come servizio/modello. * vale per qualsiasi testo."),
+  deniedModels: managedList("Modelli vietati, come servizio/modello. Vince su allowedModels."),
+  maxEffort: choice("Ragionamento massimo che si può chiedere ai modelli.", EFFORT_LEVELS),
+  allowedMarketplaces: managedList("Da dove si possono installare plugin: proprietario/repository, indirizzo https o cartella. * vale per qualsiasi testo."),
+  minimumVersion: text("Versione minima di Talos, come 1.2.3.", { minLength: 1 }),
   allowedMcpServers: { type: "array", maxItems: 256, description: "Server MCP permessi.", items: { anyOf: [{ type: "string", minLength: 1 },
     { type: "object", properties: { name: text("Nome del server.", { minLength: 1 }), url: text("Indirizzo del server.", { minLength: 1 }), command: managedList("Programma e argomenti esatti.") },
       anyOf: [{ required: ["name"] }, { required: ["url"] }, { required: ["command"] }], additionalProperties: false }] } },

@@ -7,6 +7,8 @@ import { strictestPolicy } from "./policy-merge.js";
 import { registryPolicy } from "./registry-policy.js";
 import { normalizeSandboxNetworkRules, type SandboxNetworkRules } from "./sandbox-network-policy.js";
 import { isRecord } from "./values.js";
+import { compareVersions } from "./release-notes.js";
+import { cappedLevel, EFFORT_LEVELS, type ModelEffort } from "../providers/model-effort.js";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -42,6 +44,10 @@ export interface ManagedPolicy {
   readonly problem?: string;
   readonly permissionModes?: readonly string[];
   readonly allowedModels?: readonly (readonly string[])[];
+  readonly deniedModels?: readonly string[];
+  readonly maxEffort?: Exclude<ModelEffort, "">;
+  readonly allowedMarketplaces?: readonly (readonly string[])[];
+  readonly minimumVersion?: string;
   readonly allowedMcpServers?: readonly (readonly ManagedMcpRule[])[];
   readonly sandbox?: ManagedSandbox;
   readonly network?: ManagedNetwork;
@@ -142,11 +148,18 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
     return [[field, value]];
   }));
   const limits = group("limits"), network = group("network"), sandbox = group("sandbox");
-  const allowedModels = texts(raw, "allowedModels"), allowedMcpServers = mcpRules();
+  const allowedModels = texts(raw, "allowedModels"), allowedMcpServers = mcpRules(), allowedMarketplaces = texts(raw, "allowedMarketplaces");
+  const effortCap = text(raw, "maxEffort"), maxEffort = EFFORT_LEVELS.find(level => level === effortCap), minimumVersion = text(raw, "minimumVersion");
+  if (effortCap !== undefined && !maxEffort) throw invalid(source, "maxEffort");
+  if (minimumVersion !== undefined && !/^\d+\.\d+\.\d+$/.test(minimumVersion)) throw invalid(source, "minimumVersion");
   return {
     source,
     permissionModes: texts(raw, "permissionModes"),
     ...(allowedModels ? { allowedModels: [allowedModels] } : {}),
+    deniedModels: texts(raw, "deniedModels"),
+    ...(maxEffort ? { maxEffort } : {}),
+    ...(allowedMarketplaces ? { allowedMarketplaces: [allowedMarketplaces] } : {}),
+    ...(minimumVersion ? { minimumVersion } : {}),
     ...(allowedMcpServers ? { allowedMcpServers: [allowedMcpServers] } : {}),
     ...(sandbox ? { sandbox: sandboxRules(sandbox) } : {}),
     ...(network ? { network: networkRules(network) } : {}),
@@ -172,7 +185,7 @@ function registryManagedPolicy(env: NodeJS.ProcessEnv): ManagedPolicy | undefine
   if (!registry) return undefined;
   if (registry.state === "unknown") return { ...NO_POLICY, source: registry.source, permissionModes: [] };
   if (registry.state === "unreadable") return { source: registry.source, problem: `Regole aziendali non utilizzabili in ${registry.source} (${registry.reason}): chiedi all'amministratore di controllarle`,
-    permissionModes: [], allowedModels: [[]], allowedMcpServers: [[]], hooks: {}, managedRulesOnly: true, managedHooksOnly: true };
+    permissionModes: [], allowedModels: [[]], allowedMcpServers: [[]], allowedMarketplaces: [[]], hooks: {}, managedRulesOnly: true, managedHooksOnly: true };
   const known = registryCache.get(registry.settings);
   if (known) return known;
   const policy = parsePolicy(registry.settings, registry.source);
@@ -201,7 +214,15 @@ export function permitsBypass(env: NodeJS.ProcessEnv): boolean {
 }
 
 export function permittedModel(env: NodeJS.ProcessEnv, model: string, policy = managedPolicy(env)): boolean {
-  return !policy.allowedModels || policy.allowedModels.every(list => list.some(pattern => permissionGlob(pattern, model)));
+  const name = model.toLowerCase();
+  return !policy.deniedModels?.some(pattern => permissionGlob(pattern.toLowerCase(), name))
+    && (!policy.allowedModels || policy.allowedModels.every(list => list.some(pattern => permissionGlob(pattern, model))));
+}
+
+export function assertMinimumVersion(env: NodeJS.ProcessEnv, current: string, policy = managedPolicy(env)): void {
+  const wanted = policy.minimumVersion;
+  if (wanted && !(/^\d+\.\d+\.\d+/.test(current) && compareVersions(current, wanted) >= 0))
+    throw new ManagedPolicyError(`Le regole aziendali chiedono Talos ${wanted} o successivo e qui c'è ${current}: aggiorna con talos update`);
 }
 
 export function refusedModel(env: NodeJS.ProcessEnv, model: string): ManagedPolicyError | undefined {
@@ -210,11 +231,12 @@ export function refusedModel(env: NodeJS.ProcessEnv, model: string): ManagedPoli
     : new ManagedPolicyError(policy.problem ?? `Le regole aziendali non permettono il modello ${model} e con gli account collegati non ce n'è uno permesso`);
 }
 
-export function governedConfig<T extends Pick<PiConfig, "permMode" | "fusion">>(env: NodeJS.ProcessEnv, config: T): T {
+export function governedConfig<T extends Pick<PiConfig, "permMode" | "fusion"> & Partial<Pick<PiConfig, "effort">>>(env: NodeJS.ProcessEnv, config: T): T {
   const policy = managedPolicy(env), permMode = permittedMode(env, config.permMode, policy);
   const dropsFusion = Boolean(config.fusion) && !permittedModel(env, "fusion", policy);
-  if (permMode === config.permMode && !dropsFusion) return config;
-  return { ...config, permMode, ...(dropsFusion ? { fusion: undefined } : {}) };
+  const effort = cappedLevel(config.effort, policy.maxEffort);
+  if (permMode === config.permMode && !dropsFusion && effort === config.effort) return config;
+  return { ...config, permMode, ...(effort === config.effort ? {} : { effort }), ...(dropsFusion ? { fusion: undefined } : {}) };
 }
 
 function matchesMcpRule(rule: ManagedMcpRule, name: string, target: McpTarget): boolean {

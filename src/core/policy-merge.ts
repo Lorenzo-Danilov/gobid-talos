@@ -1,4 +1,6 @@
 import type { ManagedNetwork, ManagedPolicy, ManagedSandbox } from "./managed-policy.js";
+import { cappedLevel } from "../providers/model-effort.js";
+import { compareVersions } from "./release-notes.js";
 import type { SandboxNetworkRules } from "./sandbox-network-policy.js";
 
 type Covers = (wide: string, narrow: string) => boolean;
@@ -63,6 +65,10 @@ export function strictestPolicy(preferred: ManagedPolicy, other: ManagedPolicy):
     problem: preferred.problem ?? other.problem,
     permissionModes: both(preferred.permissionModes, other.permissionModes, narrowed(same)),
     allowedModels: both(preferred.allowedModels, other.allowedModels, everyList),
+    deniedModels: both(preferred.deniedModels, other.deniedModels, everyList),
+    maxEffort: both(preferred.maxEffort, other.maxEffort, (first, second) => cappedLevel(first, second) ?? second),
+    allowedMarketplaces: both(preferred.allowedMarketplaces, other.allowedMarketplaces, everyList),
+    minimumVersion: both(preferred.minimumVersion, other.minimumVersion, (first, second) => compareVersions(first, second) >= 0 ? first : second),
     allowedMcpServers: both(preferred.allowedMcpServers, other.allowedMcpServers, everyList),
     sandbox: both(preferred.sandbox, other.sandbox, strictestSandbox),
     network: both(preferred.network, other.network, strictestNetwork),

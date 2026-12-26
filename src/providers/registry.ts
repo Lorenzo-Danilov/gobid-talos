@@ -1,6 +1,7 @@
 import {LiveModelsProvider,awaitModelDiscovery} from "./provider-models.js";
 import type { RunBudget } from "../core/run-budget.js";
-import { permittedModel } from "../core/managed-policy.js";
+import { managedPolicy, permittedModel } from "../core/managed-policy.js";
+import { withEffortCap } from "./effort-cap.js";
 import { loadCustomProviders } from "../core/custom-providers.js";
 import type { Provider } from "../core/types.js";
 import { AnthropicProvider } from "./anthropic.js";
@@ -185,7 +186,8 @@ export function defaultRegistry(
   const reg = new ProviderRegistry(model => permittedModel(env, model), opts.budget);
   const customModels = parseCustomModels(env);
   const retry = retryConfigFromEnv(env);
-  const add = (p: Provider): void => reg.register(withRetry(p, retry));
+  const capped = managedPolicy(env).maxEffort !== undefined;
+  const add = (p: Provider): void => reg.register(withRetry(capped ? withEffortCap(p, () => managedPolicy(env).maxEffort) : p, retry));
   for (const spec of PROVIDER_CATALOG) {
     const extraModels = customModels.get(spec.id) ?? [];
     if (spec.kind === "anthropic") {

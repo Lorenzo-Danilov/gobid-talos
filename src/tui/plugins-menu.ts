@@ -72,7 +72,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
       return choice.value;
     }
   };
-  const importSource = async (source?: string) => {
+  const importSource = async (source?: string, catalog?: string) => {
     if (!source) {
       const sources = installedPluginSources(env, harness.config.cwd);
       const sourceChoice = await selectOption({ ...common, title: tr("Importa plugin", "Import plugin"), filterable: true,
@@ -93,7 +93,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
       if (!candidates.length) throw new Error(tr("Qui non ci sono plugin che Talos può usare.", "There are no plugins here that Talos can use."));
       const path = candidates.length === 1 ? candidates[0]!.path : await chooseCandidate(candidates);
       if (!path || signal.aborted) return;
-      if (path.startsWith("https://")) { await importSource(path); return; }
+      if (path.startsWith("https://")) { await importSource(path, registeredMarketplaces(env).find(item => item.source === source)?.name); return; }
       const plugin = inspectPlugin(path);
       await show(tr("Anteprima compatibilità", "Compatibility preview"), pluginSummary(plugin));
       if (signal.aborted) return;
@@ -104,7 +104,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
       ] });
       if (!confirm || confirm.value === "cancel" || signal.aborted) return;
       const marketplace = registeredMarketplaces(env).find(item => item.source === source);
-      await installPluginPlan(env, path, confirm.value === "enable", marketplace ? `${plugin.name}@${marketplace.name}` : source, toolContext);
+      await installPluginPlan(env, path, confirm.value === "enable", marketplace || catalog ? `${plugin.name}@${marketplace?.name ?? catalog}` : source, toolContext);
       await refresh();
       await show(tr("Plugin importato", "Plugin imported"), [plugin.name, harness.plugins.errors.get(plugin.name) ?? tr("Disponibile in /plugins", "Available in /plugins")]);
     } finally { prepared.cleanup(); ctl.setStatus(null); }

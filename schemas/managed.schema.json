@@ -32,6 +32,42 @@
       "description": "Modelli permessi, come servizio/modello. * vale per qualsiasi testo.",
       "maxItems": 256
     },
+    "deniedModels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Modelli vietati, come servizio/modello. Vince su allowedModels.",
+      "maxItems": 256
+    },
+    "maxEffort": {
+      "type": "string",
+      "enum": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "Ragionamento massimo che si può chiedere ai modelli."
+    },
+    "allowedMarketplaces": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Da dove si possono installare plugin: proprietario/repository, indirizzo https o cartella. * vale per qualsiasi testo.",
+      "maxItems": 256
+    },
+    "minimumVersion": {
+      "type": "string",
+      "description": "Versione minima di Talos, come 1.2.3.",
+      "minLength": 1
+    },
     "allowedMcpServers": {
       "type": "array",
       "maxItems": 256,
