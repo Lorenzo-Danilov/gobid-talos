@@ -67,6 +67,7 @@ import { ExtensionHost } from "../extensions/loader.js";
 import { registerExtensionTools } from "../extensions/ext-tools.js";
 import { OpenAICompatProvider } from "../providers/openai-compat.js";
 import { forkForLaunch } from "./launch-fork.js";
+import { offlineMode } from "./offline.js";
 import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
 import { resolvePackages, type PackageResources } from "../packages/packages.js";
@@ -523,7 +524,7 @@ export async function bootstrap(opts: {
       const signal=AbortSignal.any([modelDiscoveryLifetime.signal,options.signal??AbortSignal.timeout(20000)]);
       for(let attempt=0;attempt<2;attempt++){
         if(modelAccountStamp!==accountStamp())harness.reloadProviders();
-        await providers.refreshModels({...options,signal});
+        await providers.refreshModels({...options,signal,localOnly:offlineMode(env)});
         if(modelAccountStamp===accountStamp())break;
       }
       signal.throwIfAborted();

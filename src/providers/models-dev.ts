@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSyn
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
+import { offlineMode } from "../core/offline.js";
 import { ModelCatalog, parseModelCatalog, type CatalogModel } from "./model-catalog.js";
 import { readSplitCatalog, writeSplitCatalog } from "./models-dev-split.js";
 
@@ -46,6 +47,7 @@ export async function loadModelsDev(env: NodeJS.ProcessEnv = process.env, opts: 
 } = {}): Promise<ModelCatalog> {
   if (env["TALOS_MODELS_DEV"] === "0") return new ModelCatalog();
   const state = stateFor(env), now = opts.now ?? Date.now();
+  if (offlineMode(env)) return state.catalog;
   if (state.pending) return state.pending;
   if (!opts.force && (now < state.retryAt || (state.fetchedAt > 0 && now - state.fetchedAt < TTL))) return state.catalog;
   const run = async (): Promise<ModelCatalog> => {

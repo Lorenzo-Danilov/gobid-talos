@@ -37,7 +37,7 @@ export function resumeCommand(context: ResumeContext): readonly string[] | undef
   ];
   if (pairs.some(([, value]) => value!.startsWith("-"))) return undefined;
   return ["talos", "--resume", context.sessionId, ...(context.cwd === context.launchCwd ? [] : ["--cwd", context.cwd]),
-    ...(env["TALOS_NO_SKILLS"] === "1" ? ["--no-skills"] : []), ...(envSwitch(env["TALOS_SAFE_MODE"]) ? ["--safe-mode"] : []),
+    ...(env["TALOS_NO_SKILLS"] === "1" ? ["--no-skills"] : []), ...(envSwitch(env["TALOS_SAFE_MODE"]) ? ["--safe-mode"] : []), ...(envSwitch(env["TALOS_OFFLINE"]) ? ["--offline"] : []),
     ...(env["TALOS_DEFAULT_TRUST"] === "deny" ? ["--no-approve"] : []), ...pairs.flat()];
 }
 

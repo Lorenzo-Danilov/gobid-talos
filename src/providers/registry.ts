@@ -55,9 +55,9 @@ export class ProviderRegistry {
     this.providers.set(provider.id,current?provider:withLoopGuard(provider.listModels?new LiveModelsProvider(provider):provider));
   }
 
-  async refreshModels(options:{signal?:AbortSignal;force?:boolean}={}):Promise<void>{
+  async refreshModels(options:{signal?:AbortSignal;force?:boolean;localOnly?:boolean}={}):Promise<void>{
     const signal=options.signal??AbortSignal.timeout(20000);
-    await awaitModelDiscovery(Promise.allSettled(this.list().map(provider=>Promise.resolve().then(()=>provider.listModels?.(signal,{force:options.force})))),signal);
+    await awaitModelDiscovery(Promise.allSettled(this.list().filter(provider=>!options.localOnly||LOCAL_PROVIDER_IDS.has(provider.id)).map(provider=>Promise.resolve().then(()=>provider.listModels?.(signal,{force:options.force})))),signal);
     signal.throwIfAborted();
   }
 

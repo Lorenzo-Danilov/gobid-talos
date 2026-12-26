@@ -58,6 +58,7 @@ export interface CliArgs {
   readonly systemPrompts?: readonly SystemPromptArg[];
   readonly files?: readonly string[];
   readonly fork?: boolean;
+  readonly offline?: boolean;
 }
 
 export class CliArgumentError extends Error {
@@ -73,6 +74,7 @@ interface MutableArgs {
   systemPrompts?: SystemPromptArg[];
   files?: string[];
   fork?: boolean;
+  offline?: boolean;
   login?: boolean;
   workList?: boolean;
   workScope?: string;
@@ -300,6 +302,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         break;
       case "--no-skills":
         args.noSkills = true;
+        break;
+      case "--offline":
+        args.offline = true;
         break;
       case "--safe-mode":
         args.safeMode = true;

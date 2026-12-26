@@ -104,7 +104,7 @@ async function main(): Promise<void> {
   }
 
   const { offerStartupUpdate } = await import("./tui/talos-update.js");
-  const updateExitCode = args.initOnly ? null : await offerStartupUpdate(args, process.env);
+  const updateExitCode = args.initOnly ? null : await offerStartupUpdate(args, args.offline ? { ...process.env, TALOS_OFFLINE: "1" } : process.env);
   if (updateExitCode !== null) {
     process.exitCode = updateExitCode;
     return;
@@ -123,6 +123,7 @@ async function main(): Promise<void> {
   }
   if (args.noSkills) env.TALOS_NO_SKILLS = "1";
   if (args.safeMode) env.TALOS_SAFE_MODE = "1";
+  if (args.offline) env.TALOS_OFFLINE = "1";
   if (args.pluginDirs.length || args.pluginUrls.length) {
     const { sessionPluginDirs } = await import("./plugins/session-plugin-dirs.js");
     try {

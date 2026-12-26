@@ -28,6 +28,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_CONTEXT_PACK_INLINE` | spento | Mette nel prompt i ricordi scelti. Da spento il modello riceve solo un rimando a `recall` e la selezione non viene calcolata. |
+| `TALOS_OFFLINE` | spento | Nessuna rete non necessaria: niente controllo aggiornamenti, novita', catalogo dei modelli e aggiornamento dei marketplace. Come `--offline`. |
 | `TALOS_SYSTEM_PROMPT` | istruzioni di Talos | Testo che sostituisce le istruzioni di base, come `--system-prompt`. |
 | `TALOS_SYSTEM_APPEND` | vuoto | Istruzioni aggiunte a quelle di base, come `--append-system-prompt`. |
 | `TALOS_CTX_LEARN` | `deferred` | Come si adattano i pesi della selezione: `online`, `deferred`, oppure spento. Serve solo con la variabile sopra. |
