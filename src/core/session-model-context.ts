@@ -4,11 +4,23 @@ import type {ToolContext,CompletionRequest,ModelRequestSnapshot} from './types.j
 import {persistSessionModelFrame,restoreSessionModelFrame,type SessionModelFrame} from './session-model-store.js';
 type Context=NonNullable<ToolContext['modelContext']>;
 type ConfigKey=Pick<PiConfig,'system'|'model'>;
+export const MODEL_FRAME_INTERVAL_MS=60_000;
+interface Written {readonly at:number;readonly waiting?:SessionModelFrame}
+const written=new WeakMap<Session,Written>();
 const frames=new WeakMap<Session,SessionModelFrame>(),restored=new WeakSet<Session>();
-export function saveSessionModelContext(session:Session,config:PiConfig,context:Context,request?:CompletionRequest,owner:ConfigKey=config):void{
+export function saveSessionModelContext(session:Session,config:PiConfig,context:Context,request?:CompletionRequest,owner:ConfigKey=config,now?:number):void{
  const compiled=request?{request:captureModelRequest(request),history:session.history()}:undefined;
  const frame={runtime:{system:config.system,model:config.model},owner:{system:owner.system,model:owner.model},context:{...context,...(compiled?{compiled}:{})}};
- frames.set(session,frame);restored.add(session);if(compiled)persistSessionModelFrame(session,frame);
+ frames.set(session,frame);restored.add(session);if(compiled)storeFrame(session,frame,now);
+}
+function storeFrame(session:Session,frame:SessionModelFrame,now?:number):void{
+ const last=written.get(session);
+ if(now!==undefined&&last&&now-last.at<MODEL_FRAME_INTERVAL_MS){written.set(session,{at:last.at,waiting:frame});return;}
+ persistSessionModelFrame(session,frame);written.set(session,{at:now??Date.now()});
+}
+export function flushSessionModelContext(session:Session):void{
+ const last=written.get(session);if(!last?.waiting)return;
+ persistSessionModelFrame(session,last.waiting);written.set(session,{at:Date.now()});
 }
 export function captureModelRequest(request:CompletionRequest):ModelRequestSnapshot{
  const {model,system,turnContext,messages,tools,maxTokens,contextWindow,effort,serviceTier,sessionId,cacheBlocks}=request;

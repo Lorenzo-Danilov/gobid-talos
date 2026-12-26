@@ -8,6 +8,7 @@ import { strictestPolicy } from "./policy-merge.js";
 import { registryPolicy } from "./registry-policy.js";
 import { normalizeSandboxNetworkRules, type SandboxNetworkRules } from "./sandbox-network-policy.js";
 import { isRecord } from "./values.js";
+import { oncePerPass } from "./read-pass.js";
 import { parseReviewRules, type ReviewRules } from "./review-rules.js";
 import { compareVersions } from "./release-notes.js";
 import { cappedLevel, EFFORT_LEVELS, type ModelEffort } from "../providers/model-effort.js";
@@ -100,7 +101,7 @@ function systemPolicyFiles(systemFile: string): readonly string[] {
 }
 
 function policyFiles(env: NodeJS.ProcessEnv, systemFile: string): { readonly files: readonly string[]; readonly system: boolean } {
-  const files = systemPolicyFiles(systemFile), chosen = env["TALOS_MANAGED_PERMISSIONS"];
+  const files = oncePerPass("policy-files:" + systemFile, () => systemPolicyFiles(systemFile)), chosen = env["TALOS_MANAGED_PERMISSIONS"];
   return files.length ? { files, system: true } : { files: chosen ? [chosen] : [], system: false };
 }
 
@@ -228,7 +229,7 @@ function registryManagedPolicy(env: NodeJS.ProcessEnv): ManagedPolicy | undefine
 
 export function managedPolicy(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): ManagedPolicy {
   const { files, system } = policyFiles(env, systemFile), registry = registryManagedPolicy(env);
-  const policies = files.map(filePolicy).filter(policy => policy !== NO_POLICY);
+  const policies = files.map(file => oncePerPass("policy:" + file, () => filePolicy(file))).filter(policy => policy !== NO_POLICY);
   const file = policies.length ? policies.reduce(strictestPolicy) : NO_POLICY;
   if (!registry) return file;
   if (file === NO_POLICY) return registry;

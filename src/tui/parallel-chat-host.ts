@@ -35,9 +35,11 @@ export interface ParallelChatHostOptions {
 }
 
 const SAVED_TTL_MS = 5000;
+const PEERS_TTL_MS = 1000;
 
 export class ParallelChatHost {
   readonly chats: ParallelChats;
+  private busy?: { at: number; session: string; ids: ReadonlySet<string> };
   private saved?: { at: number; dir: string; list: readonly SessionSummary[] };
   private permissionChain: Promise<unknown> = Promise.resolve();
   private harnesses = new Map<string, Harness>();
@@ -200,6 +202,14 @@ export class ParallelChatHost {
     this.chats.closeAll();
   }
 
+  private busyElsewhere(main: Harness): ReadonlySet<string> {
+    const now = this.now(), session = main.session.id;
+    if (!this.busy || this.busy.session !== session || now - this.busy.at >= PEERS_TTL_MS) {
+      this.busy = { at: now, session, ids: new Set((main.workspaceSession?.peers() ?? []).map(peer => peer.sessionId)) };
+    }
+    return this.busy.ids;
+  }
+
   private savedSessions(): readonly SessionSummary[] {
     const dir = this.o.main().config.sessionDir, now = this.now();
     if (!this.saved || this.saved.dir !== dir || now - this.saved.at > SAVED_TTL_MS) {
@@ -212,7 +222,7 @@ export class ParallelChatHost {
 
   sidebar(): Omit<SidebarChats, "view"> {
     const main = this.o.main(), active = this.o.activeId(), state = this.o.mainState();
-    const busyElsewhere = new Set((main.workspaceSession?.peers() ?? []).map(peer => peer.sessionId));
+    const busyElsewhere = this.busyElsewhere(main);
     const open = this.chats.list();
     const openIds = new Set([main.session.id, ...open.map(chat => chat.sessionId)]);
     return {

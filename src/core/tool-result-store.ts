@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { withLockSync } from "../gobidgroup/file-lock.js";
 import type { ToolResultPart } from "./types.js";
 import { sessionArtifactDir } from "./session-layout.js";
+import { oncePerPass } from "./read-pass.js";
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -94,7 +95,7 @@ export class ToolOutputStore {
   }
 
   byCallId(callId: string): StoredToolOutput | null {
-    this.refresh();
+    oncePerPass(this, () => { this.refresh(); });
     return Object.hasOwn(this.index.entries, callId) ? this.index.entries[callId] ?? null : null;
   }
 
