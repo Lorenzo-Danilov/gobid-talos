@@ -99,6 +99,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "resume", category: "sessione", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker sessioni se senza arg; azione diretta se passato id" },
   { name: "fork", category: "sessione", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "copia la sessione corrente (o quella indicata) sotto un nuovo id e la riapre; l'originale resta intatto" },
   { name: "new", category: "sessione", output: "none", mechanism: "action", argDependent: false, longOutput: false, note: "crea una sessione nuova e vuota (alias /clear); azzera il contesto" },
+  { name: "reply-language", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "scelta della lingua delle risposte se senza arg; conferma se passata una lingua" },
   { name: "language", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "sceglie la lingua o segue il sistema; preferenza persistita" },
   { name: "remote", category: "sistema", output: "static", mechanism: "inline-text", argDependent: true, longOutput: false, note: "avvia il controllo remoto del provider (claude remote-control) e ne scrive l'output in chat" },
   { name: "quit", category: "sistema", output: "none", mechanism: "action", argDependent: false, longOutput: false, note: "esce, nessun output" },

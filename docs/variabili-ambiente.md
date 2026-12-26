@@ -42,6 +42,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 |---|---|---|
 | `TALOS_EFFORT` | quello di `/effort` | Livello di ragionamento del modello: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. `--effort` lo imposta per un solo avvio e segnala i livelli che il modello non accetta. |
 | `TALOS_FALLBACK_MODEL` | quello di `/fallback`, altrimenti nessuno | Modelli di riserva, fino a tre separati da virgola, come `servizio/modello`. Talos li usa quando il modello scelto è sovraccarico o la quota è finita. Dopo un sovraccarico riprova il primo modello passati 5 minuti; dopo una quota finita al suo reset, o passati 15 minuti se il servizio non lo comunica. `--fallback-model` li imposta per un solo avvio. |
+| `TALOS_RESPONSE_LANGUAGE` | quella di `/reply-language`, altrimenti quella in cui scrivi | Lingua delle risposte del modello, separata da quella dell'interfaccia. `auto` segue la tua. |
 | `TALOS_ANTHROPIC_THREADS` | spento | Con `1`, sull'API Anthropic con chiave i turni successivi mandano solo i messaggi nuovi. Il servizio conserva la conversazione fino a un'ora: non adatto a chi ha la conservazione zero dei dati. |
 | `TALOS_APPLY_PATCH` | acceso con i modelli GPT dalla versione 5 | `1` offre `apply_patch` a ogni modello, `0` a nessuno. |
 | `TALOS_EFFORT_ROUTING` | acceso | Abbassa l'impegno nei passi di sola lettura. Non vale per Anthropic e Claude Code. |

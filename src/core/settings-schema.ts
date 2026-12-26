@@ -102,6 +102,7 @@ const CONFIG: Fields = {
   bypassLevel: choice("Protezioni che restano senza conferme.", ["safe", "risk"]),
   contextFiles: { type: ["array", "string"], items: { type: "string" }, description: "File di istruzioni del progetto da leggere all'avvio." },
   systemAppend: text("Istruzioni aggiunte a quelle di Talos."),
+  responseLanguage: text("Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."),
   sessionDir: text("Cartella delle chat salvate."),
   statusLine: { type: "array", items: { type: "string" }, description: "Voci della riga di stato." },
   vibeMode: text("Profilo di lavoro: classic o custom-<nome>."),

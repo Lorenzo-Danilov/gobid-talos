@@ -18,6 +18,7 @@ function commandTitle(name: string): string | undefined {
     case "workflows": return tr("Script salvati", "Saved scripts");
     case "vibe": return tr("Profilo di lavoro", "Work profile");
     case "language": return tr("Lingua", "Language");
+    case "reply-language": return tr("Lingua delle risposte", "Reply language");
     case "theme": return tr("Tema", "Theme");
     case "fallback": return tr("Modello di riserva", "Fallback model");
     case "advisor": return tr("Secondo modello che consiglia", "Second model for advice");

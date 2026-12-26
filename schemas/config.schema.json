@@ -262,6 +262,10 @@
       "type": "string",
       "description": "Istruzioni aggiunte a quelle di Talos."
     },
+    "responseLanguage": {
+      "type": "string",
+      "description": "Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."
+    },
     "sessionDir": {
       "type": "string",
       "description": "Cartella delle chat salvate."

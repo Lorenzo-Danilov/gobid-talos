@@ -4709,6 +4709,12 @@ async function handleSlashCommand(
       } else runNotificationCommand(args, notificationHost);
       return null;
     }
+    case "reply-language": {
+      await (await loadResponseCommands()).runReplyLanguageCommand(args, { env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error),
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async (options, current, hint) => (await selectOption({ ctl, theme, terminalColumns, signal,
+          title: `/${cmd}`, commandList: true, wide: true, striped: true, hint, currentKey: current, options: options.map(option => ({ ...option })) }))?.value ?? null } : {}) });
+      return null;
+    }
     case "fallback": {
       const fullName = (model: string) => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; };
       const models = () => {
@@ -5780,6 +5786,7 @@ const loadSkillsMenu = () => import("./skills-menu.js");
 const loadThemeMenu = () => import("./theme-menu.js");
 const loadUsageEntryScreen = () => import("./usage-entry-screen.js");
 const loadVaultMenu = () => import("./vault-menu.js");
+const loadResponseCommands = () => import("./response-commands.js");
 const loadVibeMenu = () => import("./vibe-menu.js");
 const loadCommandWorkflowsMenu = () => import("./command-workflows-menu.js");
 const loadWorkspaceMenu = () => import("./workspace-menu.js");
