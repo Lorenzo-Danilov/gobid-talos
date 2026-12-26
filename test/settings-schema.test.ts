@@ -29,6 +29,7 @@ const OTHER_READERS: Readonly<Record<string, readonly string[]>> = {
   "core/vibe-profiles.ts": ["vibeProfiles"],
   "core/custom-providers.ts": ["customProviders"],
   "core/credentials.ts": ["providers"],
+  "providers/openrouter-rules.ts": ["openrouter"],
   "core/send-key.ts": ["sendKey"],
   "core/saved-switch.ts": ["keepAwake", "vimKeys", "cacheWarm"],
   "notifications/settings.ts": ["notifications"],

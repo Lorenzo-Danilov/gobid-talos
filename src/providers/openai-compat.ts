@@ -19,6 +19,7 @@ import type {
   ImagePart,
 } from "../core/types.js";
 import { compatReasoningField } from "./effort.js";
+import { openRouterRules } from "./openrouter-rules.js";
 import { CompatReasoningCollector, compatScope, carriesReasoning, nextReasoningReplay, reasoningReplay, rememberReasoningReplay, replayedReasoning, type ReasoningReplay } from "./compat-reasoning.js";
 import { gatewayHeaders, hasGatewayHeaders, type GatewayAuth } from "./gateway-presets.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
@@ -42,6 +43,7 @@ export class OpenAICompatProvider implements Provider {
     readonly models: readonly string[] = [],
     private readonly auth: GatewayAuth = {},
     private readonly dialect: "compatible" | "openai" = "compatible",
+    private readonly env: NodeJS.ProcessEnv = process.env,
   ) {}
 
   private get openaiApi(): boolean { return this.dialect === "openai" || this.supportsFastMode; }
@@ -60,7 +62,7 @@ export class OpenAICompatProvider implements Provider {
   }
 
   private async completeResponses(req: CompletionRequest, key: string): Promise<ModelTurn> {
-    const reasoning = compatReasoningField(this.reasoningBase, req.effort, process.env, req.model);
+    const reasoning = compatReasoningField(this.reasoningBase, req.effort, this.env, req.model);
     const res = await fetch(`${this.baseUrl}/responses`, {
       method: "POST",
       signal: req.signal,
@@ -114,10 +116,10 @@ export class OpenAICompatProvider implements Provider {
     }
     if (/openrouter\.ai/i.test(this.baseUrl)) {
       body["usage"] = { include: true };
-      const routing = String(process.env.TALOS_OPENROUTER_PROVIDER || "").trim();
-      if (routing) body["provider"] = { order: [routing], allow_fallbacks: false };
+      const rules = openRouterRules(this.env);
+      if (rules) body["provider"] = rules;
     }
-    const reasoning = compatReasoningField(this.reasoningBase, req.effort, process.env, req.model);
+    const reasoning = compatReasoningField(this.reasoningBase, req.effort, this.env, req.model);
     if (reasoning) body[reasoning.key] = reasoning.value;
 
     const keys = (Array.isArray(this.apiKey) ? this.apiKey : [this.apiKey])

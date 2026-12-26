@@ -173,6 +173,22 @@ Basta la chiave, nell'ambiente oppure salvata da `/providers` o con `talos auth 
 
 Hugging Face e Cloudflare usano chiavi che spesso servono ad altro: Talos non li sceglie da solo come primo modello se c'e' un'alternativa.
 
+## Regole per OpenRouter
+
+Si scrivono in `openrouter` nella configurazione personale (`~/.talos/config.json`). Quella di un progetto non puo' cambiarle.
+
+```json
+{ "openrouter": { "order": ["anthropic", "google-vertex"], "maxPrice": { "input": 3, "output": 15 }, "dataCollection": "deny", "zeroDataRetention": true } }
+```
+
+- `order`, `only`, `ignore`: chi provare per primo, gli unici ammessi, chi evitare. `sort`: `price`, `throughput` o `latency`.
+- `maxPrice`: dollari per milione di token. Se nessuno sta sotto, la richiesta fallisce.
+- `dataCollection: "deny"` esclude chi puo' conservare i dati; `zeroDataRetention: true` ammette solo chi non conserva nulla.
+- `allowFallbacks: false`: niente ripiego su altri fornitori. `requireParameters: true`: solo chi accetta tutti i parametri.
+
+Valgono per le risposte dei modelli, non per immagini, audio, video e per il servizio che sceglie il modello in Fusion.
+`TALOS_OPENROUTER_PROVIDER` indica un solo fornitore senza ripieghi e vince su `order`; le altre regole restano.
+
 ## OpenAI su Azure
 
 | Variabile | Effetto |

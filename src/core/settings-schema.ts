@@ -127,6 +127,19 @@ const CONFIG: Fields = {
   providers: table("Accessi ai servizi. Si salvano con talos auth login o /login.", { type: "object", properties: {
     apiKey: text("Chiave del servizio. Non condividere questo file."), baseUrl: text("Indirizzo del servizio."),
   } }),
+  openrouter: group("Come OpenRouter sceglie chi risponde.", {
+    order: texts("Fornitori da provare per primi, in ordine."),
+    only: texts("Unici fornitori ammessi."),
+    ignore: texts("Fornitori da non usare mai."),
+    sort: choice("Cosa preferire: prezzo, velocità o attesa.", ["price", "throughput", "latency"]),
+    maxPrice: group("Prezzo massimo, in dollari per milione di token.", {
+      input: { type: "number", minimum: 0, description: "Testo inviato." }, output: { type: "number", minimum: 0, description: "Testo ricevuto." },
+    }),
+    allowFallbacks: flag("Se è false usa solo i fornitori scelti e, se non rispondono, si ferma."),
+    requireParameters: flag("Usa solo fornitori che accettano tutti i parametri della richiesta."),
+    dataCollection: choice("Con deny esclude chi può conservare i dati o usarli per addestrare.", ["allow", "deny"]),
+    zeroDataRetention: flag("Usa solo fornitori che non conservano nulla."),
+  }),
   customProviders: table("Servizi aggiunti da te, compatibili con OpenAI.", { type: "object", properties: {
     id: { type: "string" }, label: { type: "string", maxLength: 80 }, baseUrl: { type: "string" }, apiKey: { type: "string" },
     models: { type: "array", minItems: 1, maxItems: 500, items: { type: "string", maxLength: 200 } },

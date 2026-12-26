@@ -515,6 +515,83 @@
         }
       }
     },
+    "openrouter": {
+      "type": "object",
+      "description": "Come OpenRouter sceglie chi risponde.",
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Fornitori da provare per primi, in ordine."
+        },
+        "only": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Unici fornitori ammessi."
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Fornitori da non usare mai."
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "price",
+            "throughput",
+            "latency"
+          ],
+          "description": "Cosa preferire: prezzo, velocità o attesa."
+        },
+        "maxPrice": {
+          "type": "object",
+          "description": "Prezzo massimo, in dollari per milione di token.",
+          "properties": {
+            "input": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Testo inviato."
+            },
+            "output": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Testo ricevuto."
+            }
+          },
+          "additionalProperties": false
+        },
+        "allowFallbacks": {
+          "type": "boolean",
+          "description": "Se è false usa solo i fornitori scelti e, se non rispondono, si ferma."
+        },
+        "requireParameters": {
+          "type": "boolean",
+          "description": "Usa solo fornitori che accettano tutti i parametri della richiesta."
+        },
+        "dataCollection": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "Con deny esclude chi può conservare i dati o usarli per addestrare."
+        },
+        "zeroDataRetention": {
+          "type": "boolean",
+          "description": "Usa solo fornitori che non conservano nulla."
+        }
+      },
+      "additionalProperties": false
+    },
     "customProviders": {
       "type": "object",
       "description": "Servizi aggiunti da te, compatibili con OpenAI.",

@@ -8,6 +8,7 @@ export interface ProviderSpec {
   readonly baseUrl?: string;
   readonly baseUrlEnv?: string;
   readonly defaultBaseUrl?: string;
+  readonly optionalEndpoint?: boolean;
   readonly sharedKey?: boolean;
   readonly models: readonly string[];
 }
@@ -151,6 +152,7 @@ export const PROVIDER_CATALOG: readonly ProviderSpec[] = [
     envKey: "",
     baseUrlEnv: "OPEN_SOURCE_HOST",
     defaultBaseUrl: "",
+    optionalEndpoint: true,
     models: [],
   },
   {

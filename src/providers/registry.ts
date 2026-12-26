@@ -206,7 +206,7 @@ export function defaultRegistry(
       || (spec.baseUrlEnv ? localBase(env, spec.baseUrlEnv, spec.defaultBaseUrl ?? "") : filledBaseUrl(spec.baseUrl ?? "", env));
     if (!baseUrl) continue;
     const keyInput = spec.id === "openrouter" && scopedKeys.length > 1 ? scopedKeys : key;
-    add(new OpenAICompatProvider(spec.id, spec.label, baseUrl, keyInput, [...spec.models, ...extraModels]));
+    add(new OpenAICompatProvider(spec.id, spec.label, baseUrl, keyInput, [...spec.models, ...extraModels], {}, "compatible", env));
   }
   const cloud = (service: ClaudeCloud): void => add(new ClaudeCloudProvider(service, env, customModels.get(service.id)));
   if (usesBedrock(env)) cloud(bedrockCloud(env, providerEnvBaseUrl(env, BEDROCK_ID)));
@@ -215,7 +215,7 @@ export function defaultRegistry(
   if (azure) add(azure);
   for (const provider of loadCustomProviders(env)) {
     add(new OpenAICompatProvider(provider.id, provider.label, providerEnvBaseUrl(env, provider.id) || provider.baseUrl,
-      providerEnvKey(env, provider.id) || provider.apiKey, provider.models, { keyHeader: provider.keyHeader, headers: provider.headers }));
+      providerEnvKey(env, provider.id) || provider.apiKey, provider.models, { keyHeader: provider.keyHeader, headers: provider.headers }, "compatible", env));
   }
   if (opts.detectOAuth !== false) {
     const claude = readClaudeCreds(env);
