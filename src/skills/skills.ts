@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { homeDirFromEnv } from "../core/env-paths.js";
+import { safeMode } from "../core/safe-mode.js";
 import { escapeXml } from "../core/text.js";
 
 export interface Skill {
@@ -134,7 +135,7 @@ export interface SkillDiscoveryOptions {
 
 export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): readonly Skill[] {
   const byName = new Map<string, Skill>();
-  if (!opts.disabled) {
+  if (!opts.disabled && !safeMode(opts.env)) {
     for (const root of globalRootDirs(opts.env)) discoverInRoot(root, byName, "userSettings");
     if (opts.projectTrusted !== false) {
       for (const root of projectRootDirs(cwd)) discoverInRoot(root, byName, "projectSettings");

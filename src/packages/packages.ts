@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDirectory } from "../core/fs-checks.js";
+import { safeMode } from "../core/safe-mode.js";
 
 
 export interface PackageResources {
@@ -269,6 +270,7 @@ export function resolvePackages(
   explicit: readonly string[] = [],
   options: ResolvePackageOptions = {},
 ): PackageResources {
+  if (safeMode(env)) return emptyResources();
   const cwd = resolve(options.cwd ?? process.cwd());
   const home = options.homeDir ?? homedir();
   const trusted = options.projectTrusted !== false;

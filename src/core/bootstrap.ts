@@ -68,6 +68,7 @@ import { registerExtensionTools } from "../extensions/ext-tools.js";
 import { OpenAICompatProvider } from "../providers/openai-compat.js";
 import { forkForLaunch } from "./launch-fork.js";
 import { offlineMode } from "./offline.js";
+import { safeMode } from "./safe-mode.js";
 import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
 import { resolvePackages, type PackageResources } from "../packages/packages.js";
@@ -222,7 +223,7 @@ export async function bootstrap(opts: {
 
   const host = new ExtensionHost(tools, config.cwd, env);
   const sessionMcpServers = opts.mcpServers;
-  const mcp = new McpRuntime(tools, env, config.cwd, () => ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
+  const mcp = new McpRuntime(tools, env, config.cwd, () => safeMode(env) ? { ...sessionMcpServers } : ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
   const samplingModel = sessionSamplingModel({ model: () => config.model, resolve: model => providers.resolve(model), session: () => ({ id: session.id, dir: config.sessionDir }) });
   mcp.setSamplingModel(samplingModel);
   if (fsRoots.length) await mcp.setRoots(fsRoots);
@@ -263,7 +264,7 @@ export async function bootstrap(opts: {
   const skillsDisabled = env["TALOS_NO_SKILLS"] === "1";
   const approvedSkillPaths = new Set<string>();
   const extraSkillPaths = [
-    ...(env["TALOS_SKILLS"] ?? "").split(",").map((p) => p.trim()).filter(Boolean),
+    ...(safeMode(env) ? "" : env["TALOS_SKILLS"] ?? "").split(",").map((p) => p.trim()).filter(Boolean),
     ...packages.skills,
   ];
   const findSkills = (): readonly Skill[] => [...discoverSkills(config.cwd, {

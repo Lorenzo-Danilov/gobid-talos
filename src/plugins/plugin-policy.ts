@@ -5,6 +5,7 @@ import { readConfigObject } from "../core/config-storage.js";
 import type { ModTier } from "./mod-engine.js";
 import { managedModTiers } from "./mod-policy.js";
 import { recordOrEmpty } from "../core/values.js";
+import { safeMode } from "../core/safe-mode.js";
 import { registryPolicy } from "../core/registry-policy.js";
 import { globalConfigPath } from "../core/global-config-file.js";
 
@@ -12,6 +13,7 @@ export interface PluginPolicy {
   readonly tiers: ReadonlyMap<string, ModTier>;
   readonly managedOnly: boolean;
   readonly safeMode: boolean;
+  readonly companyPlugins: ReadonlySet<string>;
   readonly configs: ReadonlyMap<string, Readonly<Record<string, string>>>;
   readonly dirs: readonly string[];
 }
@@ -51,10 +53,11 @@ export function pluginPolicy(env: NodeJS.ProcessEnv, cwd = process.cwd()): Plugi
   const hasManaged = registry !== undefined || Boolean(managedPath && existsSync(managedPath));
   const tiers = new Map<string, ModTier>(managedModTiers(env));
   listedTiers(hasManaged ? managed : user, tiers);
+  const companyPlugins = new Set(hasManaged ? tiers.keys() : managedModTiers(env).keys());
   const configs = new Map<string, Record<string, string>>();
   pluginConfigs(user, configs);
   if (hasManaged) pluginConfigs(managed, configs);
   const dirs = [env["CLAUDE_CODE_PLUGIN_DIRS"], env["TALOS_PLUGIN_DIRS"]].flatMap(value => (value ?? "").split(delimiter))
     .map(dir => dir.trim()).filter(Boolean).map(dir => isAbsolute(dir) ? dir : resolve(cwd, dir));
-  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || readPolicy(managedPath)["allowManagedModsOnly"] === true), safeMode: env["TALOS_SAFE_MODE"] === "1", configs, dirs: [...new Set(dirs)] };
+  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || readPolicy(managedPath)["allowManagedModsOnly"] === true), safeMode: safeMode(env), companyPlugins, configs, dirs: [...new Set(dirs)] };
 }
