@@ -1,7 +1,7 @@
 export const TOOLING_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
   ["Comparison branch not found: only uncommitted changes are shown here", "Rama de comparación no encontrada: aquí solo ves los cambios sin confirmar", "Vergleichsbranch nicht gefunden: Hier siehst du nur nicht committete Änderungen"],
-  ["↑↓ scroll · B from the main branch · N/P file · R refresh · Tab repository · ←→ sideways · Esc close", "↑↓ desplazar · B desde la rama principal · N/P archivo · R actualizar · Tab repositorio · ←→ de lado · Esc cerrar", "↑↓ scrollen · B ab Hauptbranch · N/P Datei · R aktualisieren · Tab Repository · ←→ seitlich · Esc schließen"],
-  ["↑↓ scroll · B uncommitted only · N/P file · R refresh · Tab repository · ←→ sideways · Esc close", "↑↓ desplazar · B solo sin confirmar · N/P archivo · R actualizar · Tab repositorio · ←→ de lado · Esc cerrar", "↑↓ scrollen · B nur nicht committet · N/P Datei · R aktualisieren · Tab Repository · ←→ seitlich · Esc schließen"],
+  ["↑↓ scroll · C comment · B from the main branch · N/P file · R refresh · Tab repository · ←→ sideways · Esc close", "↑↓ desplazar · C comentar · B desde la rama principal · N/P archivo · R actualizar · Tab repositorio · ←→ de lado · Esc cerrar", "↑↓ scrollen · C kommentieren · B ab Hauptbranch · N/P Datei · R aktualisieren · Tab Repository · ←→ seitlich · Esc schließen"],
+  ["↑↓ scroll · C comment · B uncommitted only · N/P file · R refresh · Tab repository · ←→ sideways · Esc close", "↑↓ desplazar · C comentar · B solo sin confirmar · N/P archivo · R actualizar · Tab repositorio · ←→ de lado · Esc cerrar", "↑↓ scrollen · C kommentieren · B nur nicht committet · N/P Datei · R aktualisieren · Tab Repository · ←→ seitlich · Esc schließen"],
   ["[base|branch]", "[base|rama]", "[base|Branch]"],
   ["See uncommitted changes; with base, everything since the main branch", "Ver los cambios sin confirmar; con base, todos desde la rama principal", "Nicht committete Änderungen ansehen; mit base alle seit dem Hauptbranch"],
   ["/redo undoes this, until you send another request", "/redo lo deshace, hasta que envíes otra petición", "/redo macht das rückgängig, bis du eine weitere Anfrage sendest"],
@@ -24,4 +24,12 @@ export const TOOLING_TRANSLATIONS: readonly (readonly [string, string, string])[
   ["From this request on only a summary stays, files stay", "Desde esta petición queda solo un resumen, los archivos se quedan", "Ab dieser Anfrage bleibt nur eine Zusammenfassung, Dateien bleiben"],
   ["Go back and bring a summary", "Volver atrás y llevar un resumen", "Zurückgehen und Zusammenfassung mitnehmen"],
   ["[id [summary]|close]", "[id [resumen]|close]", "[id [zusammenfassung]|close]"],
+  ["Repository {name} ({root})", "Repositorio {name} ({root})", "Repository {name} ({root})"],
+  ["(removed line)", "(línea eliminada)", "(entfernte Zeile)"],
+  ["I reviewed the file changes and left these comments. Read the code around each line and fix what I ask; if a comment is a question, answer it.", "He revisado los cambios en los archivos y he dejado estos comentarios. Lee el código alrededor de cada línea y corrige lo que pido; si un comentario es una pregunta, respóndela.", "Ich habe die Dateiänderungen durchgesehen und diese Kommentare hinterlassen. Lies den Code um jede Zeile und behebe, worum ich bitte; ist ein Kommentar eine Frage, beantworte sie."],
+  ["Comment on {place}: ", "Comentario en {place}: ", "Kommentar zu {place}: "],
+  ["S send the comments · Esc leave without sending", "S enviar los comentarios · Esc salir sin enviarlos", "S Kommentare senden · Esc ohne Senden verlassen"],
+  ["S try again: the message was not sent", "S reintentar: el mensaje no se ha enviado", "S erneut versuchen: Nachricht wurde nicht gesendet"],
+  ["↑↓ choose the line · Enter write the comment · X remove it · S send all · Esc done", "↑↓ elegir la línea · Intro escribir el comentario · X quitarlo · S enviar todos · Esc listo", "↑↓ Zeile wählen · Enter Kommentar schreiben · X entfernen · S alle senden · Esc fertig"],
+  ["{count} comments · S send", "{count} comentarios · S enviar", "{count} Kommentare · S senden"],
 ];

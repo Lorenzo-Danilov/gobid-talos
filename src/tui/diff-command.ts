@@ -18,6 +18,6 @@ export async function showWorkspaceDiff(options: {
   const repositories = await load(base);
   if (signal.aborted) return;
   if (!repositories.length) { notifyStatus(ctl, diffText(repositories)); return; }
-  if (ctl.showScreen) ctl.showScreen(new DiffScreen(repositories, theme, load, () => ctl.refresh?.(), base));
+  if (ctl.showScreen) ctl.showScreen(new DiffScreen(repositories, theme, load, () => ctl.refresh?.(), base, prompt => ctl.submitExternal?.(prompt) ?? false));
   else ctl.write("\n" + diffText(repositories) + "\n");
 }
