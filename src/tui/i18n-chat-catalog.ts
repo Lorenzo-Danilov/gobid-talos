@@ -136,5 +136,10 @@ export const CHAT_TRANSLATIONS: readonly (readonly [string, string, string])[] =
   ["Tools named in --tools that do not exist: {names}", "Herramientas de --tools que no existen: {names}", "In --tools genannte Werkzeuge, die es nicht gibt: {names}"],
   ["Text sent to your terminal's clipboard. If it does not arrive, the terminal does not accept OSC 52.", "Texto enviado al portapapeles de tu terminal. Si no llega, el terminal no acepta OSC 52.", "Text an die Zwischenablage deines Terminals gesendet. Kommt er nicht an, akzeptiert das Terminal OSC 52 nicht."],
   ["Denied sites", "Sitios prohibidos", "Verbotene Websites"],
+  ["No, and say what to do instead", "No, y di qué hacer en su lugar", "Nein, und sag, was stattdessen zu tun ist"],
+  ["block the action and send Talos your text", "bloquea la acción y envía tu texto a Talos", "blockiert die Aktion und sendet Talos deinen Text"],
+  ["What should Talos do instead?", "¿Qué debe hacer Talos en su lugar?", "Was soll Talos stattdessen tun?"],
+  ["Action refused", "Acción rechazada", "Aktion abgelehnt"],
+  ["E.g. use npm instead of yarn", "Ej. usa npm en lugar de yarn", "Z. B. npm statt yarn verwenden"],
   ["Turn Vim keys in the message field on or off", "Activa o desactiva las teclas Vim en el campo de escritura", "Vim-Tasten im Eingabefeld ein- oder ausschalten"],
 ];

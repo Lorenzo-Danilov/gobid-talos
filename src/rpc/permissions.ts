@@ -1,4 +1,5 @@
 import type { TalosPermMode } from "../core/config.js";
+import { hookToolContext } from "../hooks/tool-context.js";
 
 export interface RpcPermissionRequest {
   readonly requestId: string;
@@ -13,7 +14,7 @@ export function parsePermissionMode(value: unknown): RpcPermissionMode | null {
 }
 
 export class RpcPermissionBroker {
-  private readonly pending = new Map<string, (answer: boolean | TalosPermMode) => void>();
+  private readonly pending = new Map<string, (answer: boolean | TalosPermMode, note?: string) => void>();
   private counter = 0;
   private currentMode: RpcPermissionMode = "auto";
 
@@ -43,10 +44,11 @@ export class RpcPermissionBroker {
     if (this.currentMode === "auto") return this.fallback();
     if (signal?.aborted) return Promise.resolve(false);
     this.counter += 1;
-    const requestId = `perm-${this.counter}`;
+    const requestId = `perm-${this.counter}`, noteRefusal = hookToolContext.getStore()?.noteRefusal;
     return new Promise<boolean | TalosPermMode>((resolve) => {
       const onAbort = () => this.settle(requestId, false);
-      this.pending.set(requestId, (answer) => {
+      this.pending.set(requestId, (answer, note) => {
+        if (answer === false && note) noteRefusal?.(note);
         signal?.removeEventListener("abort", onAbort);
         resolve(answer);
       });
@@ -55,19 +57,19 @@ export class RpcPermissionBroker {
     });
   };
 
-  answer(requestId: string, allow: boolean, mode?: TalosPermMode | null): boolean {
-    return this.settle(requestId, allow && mode ? mode : allow);
+  answer(requestId: string, allow: boolean, mode?: TalosPermMode | null, note?: string): boolean {
+    return this.settle(requestId, allow && mode ? mode : allow, note);
   }
 
   cancelAll(): void {
     for (const requestId of [...this.pending.keys()]) this.settle(requestId, false);
   }
 
-  private settle(requestId: string, answer: boolean | TalosPermMode): boolean {
+  private settle(requestId: string, answer: boolean | TalosPermMode, note?: string): boolean {
     const resolve = this.pending.get(requestId);
     if (!resolve) return false;
     this.pending.delete(requestId);
-    resolve(answer);
+    resolve(answer, note);
     return true;
   }
 }

@@ -107,6 +107,7 @@ import { storageWarning } from "./storage-warning.js";
 import { ContextMeter } from "./context-meter.js";
 import { composerUsageHint, buildUsageFooter } from "./usage-footer.js";
 import { copyText, lastAssistantText } from "./clipboard-text.js";
+import { askRefusalNote, REFUSE_WITH_NOTE, refusalOptions } from "./refusal-choice.js";
 import { clipboardIsRemote } from "./terminal-clipboard.js";
 import { requestedCode } from "./code-copy.js";
 import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
@@ -1827,7 +1828,7 @@ async function drive(
     return confirmInTui(action, detail, requestSignal, origin);
   };
   const confirmInTui = async (action: string, detail: string, requestSignal: AbortSignal, origin?: import("../core/types.js").ConfirmOrigin): Promise<boolean> => {
-    const choice = await selectOption<boolean | PermMode>({
+    const choice = await selectOption<boolean | PermMode | typeof REFUSE_WITH_NOTE>({
       signal: requestSignal,
       permissionText: !isCommandPermission(action),
       get title() { return permissionQuestion(action) + " · " + tr("modalità {mode}", "{mode} mode", { mode: permModeLabel(getPermMode()) }); },
@@ -1854,12 +1855,14 @@ async function drive(
             detail: tr("non chiede più conferme: usalo solo se ti fidi del progetto", "never asks again: use it only in projects you trust"), value: "bypassPermissions" as const, enterOnly: true },
         ] : []),
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
-      ].filter(option => typeof option.value !== "string" || permittedModes(deps.harness.env).includes(option.value)),
+        ...refusalOptions(),
+      ].filter(option => typeof option.value !== "string" || option.value === REFUSE_WITH_NOTE || permittedModes(deps.harness.env).includes(option.value)),
       currentKey: "yes",
       ctl,
       theme,
       terminalColumns,
     });
+    if (choice?.value === REFUSE_WITH_NOTE) return await askRefusalNote(ctl, requestSignal) === "back" ? confirmInTui(action, detail, requestSignal, origin) : false;
     if (typeof choice?.value === "string") {
       for (let i = 0; i < PERMISSION_MODES.length && getPermMode() !== choice.value; i++) ctl.cyclePermissionMode?.();
       return confirm(action, detail, requestSignal, origin);

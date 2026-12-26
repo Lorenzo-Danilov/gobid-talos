@@ -62,7 +62,7 @@ type RpcRequest =
   | { readonly id: string; readonly type: "ui_pane_event"; readonly paneId?: unknown; readonly kind?: unknown; readonly key?: unknown; readonly value?: unknown }
   | { readonly id: string; readonly type: "rename"; readonly name?: unknown }
   | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown; readonly computerUse?: unknown; readonly profile?: unknown }
-  | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown }
+  | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown; readonly note?: unknown }
   | { readonly id: string; readonly type: "model"; readonly model?: unknown; readonly effort?: unknown; readonly refresh?: unknown };
 
 type RpcEvent =
@@ -390,7 +390,7 @@ export function startRpc(
         const requestId = typeof req.requestId === "string" ? req.requestId : "";
         const allow = req.allow === true;
         const chosen = permModes ? parsePermMode(req.mode) : null;
-        if (!permissions.answer(requestId, allow, chosen)) {
+        if (!permissions.answer(requestId, allow, chosen, typeof req.note === "string" ? req.note : undefined)) {
           emit(id, { type: "error", message: "richiesta di permesso sconosciuta", code: "RPC_UNKNOWN_PERMISSION" });
           return;
         }

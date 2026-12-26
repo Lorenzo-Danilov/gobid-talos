@@ -140,6 +140,7 @@ export interface ToolContext {
   readonly currentToolCall?: () => ToolCallPart;
   readonly revalidatePermissionCall?: () => void;
   readonly guardNestedToolCall?: (call: ToolCallPart) => void;
+  readonly noteRefusal?: (text: string) => void;
   readonly requestPermissionInputUpdate?: (input: Record<string, unknown>) => boolean;
   readonly applyPermissionUpdates?: (values: readonly unknown[], confirm: ToolContext["confirm"], signal: AbortSignal) => Promise<void>;
   readonly interruptTurn?: () => void;
