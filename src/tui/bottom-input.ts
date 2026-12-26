@@ -178,6 +178,8 @@ export interface BottomInputHandlers {
   readonly onHotkey?: (name: string) => string | null;
   readonly onShowPlan?: (task?: string) => void;
   readonly onFind?: () => void;
+  readonly onEditMessage?: () => void;
+  readonly onPromptHistory?: () => void;
   readonly onCycleMode?: () => void;
   readonly onCycleEffort?: (busy: boolean) => void;
   readonly onDictate?: () => void;
@@ -295,6 +297,15 @@ export class BottomInput extends ConversationHost {
     this.cursor = mode === "insert" ? this.cursor + text.length : next.length;
     this.buffer = next; this.histIdx = -1; this.promptSuggestion = null; this.render(); this.promptChanged(origin);
     return { isFilled: true, text: this.buffer, cursor: this.cursor };
+  }
+
+  composerText(): string | undefined { return this.active && !this.quitting && this.editsMessage && !this.queueEditor ? this.buffer : undefined; }
+
+  replaceComposer(text: string): boolean {
+    if (this.composerText() === undefined) return false;
+    this.histIdx = -1; this.promptSuggestion = null;
+    this.edit(() => { this.buffer = text; this.cursor = text.length; });
+    return true;
   }
 
   suggestPromptBox(text: string): { isShown: boolean } {
@@ -2920,6 +2931,7 @@ export class BottomInput extends ConversationHost {
       if(k.ctrl&&k.name==="x"){this.abovePromptPrefix=Date.now();return;}
       if(this.abovePromptPrefix){
         const pending=Date.now()-this.abovePromptPrefix<1500;this.abovePromptPrefix=0;
+        if(pending&&k.ctrl&&k.name==="e"&&this.h.onEditMessage){this.h.onEditMessage();return;}
         if(pending&&this.h.abovePrompt?.visible){
           if(k.name==="tab"){this.abovePromptFocused=!this.abovePromptFocused;this.render();return;}
           if(k.ctrl&&k.name==="a"){this.abovePromptFocused=false;this.h.abovePrompt.toggle();this.render();return;}
@@ -3024,6 +3036,7 @@ export class BottomInput extends ConversationHost {
     if (k.meta && !k.ctrl && k.name === "e" && !this.modal && !this.overlay && !this.queueEditor) { this.h.onCycleEffort?.(this.running); return; }
     if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "f" && !this.modal && this.h.onFind) { this.h.onFind(); return; }
+    if (k.meta && !k.ctrl && k.name === "r" && this.composerText() !== undefined && this.h.onPromptHistory) { this.h.onPromptHistory(); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
       if (k.name === "end") this.jumpToBottom(); else { this.scrollOffset = Number.MAX_SAFE_INTEGER; this.render(); }

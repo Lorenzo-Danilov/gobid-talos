@@ -413,6 +413,8 @@ export interface InputControl {
   promptInput(label: string, options?: PanelInputOptions): Promise<string | null>;
   searchableLines?(): readonly import("./native-scrollback.js").ScrollbackLine[];
   showLineInChat?(id: number): boolean;
+  composerText?(): string | undefined;
+  replaceComposer?(text: string): boolean;
   setVimKeys?(enabled: boolean): void;
   setSendKey?(key: SendKey): void;
   logLength(): number;
@@ -1248,6 +1250,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       boxStyle: (s) => theme.chatBorder(s),
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
       onFind: () => { void import("./chat-search.js").then(({ showChatSearch }) => showChatSearch(input, { ctl: input, theme: liveTheme, terminalColumns })).catch(() => {}); },
+      onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
+      onPromptHistory: () => { void import("./prompt-history.js").then(({ showPromptHistory }) => showPromptHistory(input, { ctl: input, theme: liveTheme, terminalColumns }, harness.config.sessionDir)).catch(() => {}); },
       onShowPlan: task => {
         const viewed = viewedHarness(), main = viewed === harness, chat = input.viewedSession;
         input.showScreen(new ActivityScreen(main ? activityGroups : storedPlanReader(() => viewed), () => theme, task, {
@@ -3494,6 +3498,16 @@ async function handleSlashCommand(
       saveGlobalSettings(harness.env, { vimKeys: enabled });
       ctl.setVimKeys?.(switchEnabled(harness.env, VIM_KEYS));
       notifyStatus(ctl, switchEnabled(harness.env, VIM_KEYS) ? tr("Tasti Vim accesi: Esc per i comandi, i per scrivere", "Vim keys on: Esc for commands, i to type") : tr("Tasti Vim spenti", "Vim keys off"));
+      return null;
+    }
+    case "editor": {
+      const { editMessage } = await import("./external-editor.js");
+      await editMessage(ctl, harness.env, signal, args);
+      return null;
+    }
+    case "history": {
+      const { showPromptHistory } = await import("./prompt-history.js");
+      await showPromptHistory(ctl, { ctl, theme, terminalColumns, signal }, harness.config.sessionDir, args);
       return null;
     }
     case "find": {

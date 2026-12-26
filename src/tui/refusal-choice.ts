@@ -15,7 +15,7 @@ export function refusalOptions(): readonly ReturnType<typeof refusalOption>[] {
 
 export async function askRefusalNote(ctl: Pick<InputControl, "promptInput">, signal: AbortSignal): Promise<"refused" | "back"> {
   const text = await ctl.promptInput(tr("Cosa deve fare Talos invece?", "What should Talos do instead?"),
-    { panelTitle: tr("Azione rifiutata", "Action refused"), placeholder: tr("Es. usa npm invece di yarn", "E.g. use npm instead of yarn"), maxLength: 4000, signal });
+    { panelTitle: tr("Azione rifiutata", "Action refused"), placeholder: tr("Es. usa npm invece di yarn", "E.g. use npm instead of yarn"), hint: tr("Invio manda il testo a Talos · Esc torna alla domanda", "Enter sends the text to Talos · Esc returns to the question"), maxLength: 4000, signal });
   if (signal.aborted) return "refused";
   if (text === null) return "back";
   hookToolContext.getStore()?.noteRefusal?.(text);

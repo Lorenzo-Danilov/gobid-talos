@@ -13,6 +13,9 @@ const LEAVE = "\x1b[0m\x1b[r\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?10
 export const FULL_SCREEN_MODES = "\x1b[?1049h\x1b[?2004h";
 const NATIVE_SCROLL_MODES = "\x1b[?2004h";
 
+export const enterBorrowedScreen = (): string => ENTER;
+export const leaveBorrowedScreen = (nativeScroll: boolean): string => LEAVE + (nativeScroll ? NATIVE_SCROLL_MODES : FULL_SCREEN_MODES);
+
 export interface HandoverIo {
   readonly input: NodeJS.ReadableStream & { readonly isRaw?: boolean; setRawMode?(raw: boolean): unknown };
   readonly output: NodeJS.WritableStream & { readonly columns?: number; readonly rows?: number };
