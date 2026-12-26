@@ -16,6 +16,7 @@ import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from '.
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { capMemory, commandMemoryMb, memoryNote, type MemoryLaunch } from "./memory-cap.js";
+import { imageTooLarge, MAX_SOURCE_IMAGE_BYTES, shrinkImage } from "../core/image-shrink.js";
 import { isPdfPath, readPdf } from "./pdf-read.js";
 import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
 import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
@@ -717,15 +718,17 @@ export const readTool: Tool = {
       }
       if (input["structured"] === true && (mime || taglia > READ_FINESTRA_BYTES)) return toolFailure("Lettura strutturata disponibile solo per file di testo entro il limite integrale");
       if (mime) {
-        if (taglia > MAX_READ_IMAGE_BYTES) {
+        const original = taglia <= MAX_SOURCE_IMAGE_BYTES ? await readFile(abs) : undefined;
+        const shrunk = original && imageTooLarge(original) ? await shrinkImage(original, ctx) : undefined;
+        if (!shrunk && taglia > MAX_READ_IMAGE_BYTES) {
           return toolFailure(`errore lettura: immagine troppo grande (${(taglia / 1024 / 1024).toFixed(1)} MB, massimo ${MAX_READ_IMAGE_BYTES / 1024 / 1024} MB)`);
         }
-        const bytes = await readFile(abs);
+        const bytes = shrunk?.bytes ?? original!;
         if (ctx.sessionId && imageReadDedupeEnabled(ctx.env ?? process.env)
           && !imageReadDedupe.shouldAttach(ctx.sessionId, abs, bytes)) return imageAlreadySeenNote(rel) + notaPresenza;
         const data = bytes.toString("base64");
-        return { output: `immagine ${rel} (${mime}, ${Math.max(1, Math.round(taglia / 1024))} KB): allegata come input visivo${notaPresenza}`,
-          media: [{ type: "image", data, mime, source: abs }] };
+        return { output: `immagine ${rel} (${mime}, ${Math.max(1, Math.round(taglia / 1024))} KB): allegata come input visivo${shrunk ? `, ${shrunk.note}` : ""}${notaPresenza}`,
+          media: [{ type: "image", data, mime: shrunk?.mime ?? mime, source: abs }] };
       }
       const pdf = isPdfPath(abs) && input["structured"] !== true && !secretKindFor(ctx, abs) ? await readPdf(abs, rel, input, ctx) : undefined;
       if (pdf !== undefined) return typeof pdf === "string" ? pdf + notaPresenza : pdf;
