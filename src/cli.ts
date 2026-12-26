@@ -213,6 +213,7 @@ async function main(): Promise<void> {
     trustPrompt,
     sessionId: args.sessionId,
     continueLast: args.continueLast,
+    forkSession: args.fork,
     sessionName: args.name,
   });
 
@@ -457,6 +458,11 @@ main().catch(async (err) => {
   if (err instanceof Error && ["ManagedPolicyError", "RunBudgetError"].includes(err.name)) {
     process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: err.message }) + "\n");
     process.exitCode = 2;
+    return;
+  }
+  if (err instanceof CliArgumentError) {
+    process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: (await import("./tui/cli-text.js")).cliArgumentText(err) }) + "\n");
+    process.exitCode = err.exitCode;
     return;
   }
   if (err instanceof InvalidConfigError) {

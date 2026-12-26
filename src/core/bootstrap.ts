@@ -66,6 +66,7 @@ import type { ProviderRegistry } from "../providers/registry.js";
 import { ExtensionHost } from "../extensions/loader.js";
 import { registerExtensionTools } from "../extensions/ext-tools.js";
 import { OpenAICompatProvider } from "../providers/openai-compat.js";
+import { forkForLaunch } from "./launch-fork.js";
 import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
 import { resolvePackages, type PackageResources } from "../packages/packages.js";
@@ -166,6 +167,7 @@ export async function bootstrap(opts: {
   model?: string;
   sessionId?: string;
   continueLast?: boolean;
+  forkSession?: boolean;
   sessionName?: string;
   env?: NodeJS.ProcessEnv;
   trustPrompt?: (resources: readonly string[]) => Promise<boolean>;
@@ -315,7 +317,8 @@ export async function bootstrap(opts: {
 
   prepareSessionStorage(config, env);
   rememberProjectFolder(config, env);
-  const resumeId = opts.sessionId ?? (opts.continueLast ? latestSessionId(config.sessionDir) : undefined);
+  const sourceId = opts.sessionId ?? (opts.continueLast ? latestSessionId(config.sessionDir) : undefined);
+  const resumeId = opts.forkSession ? forkForLaunch(config.sessionDir, sourceId) : sourceId;
   const protectStorage = (id: string) => protectSessionStorage(config.sessionDir,
     [id, config.roomStoreId, config.planStoreId].filter((value): value is string => Boolean(value)), env, config.cwd);
   let releaseStorage = resumeId ? protectStorage(resumeId) : () => {};

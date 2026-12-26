@@ -57,6 +57,7 @@ export interface CliArgs {
   readonly login?: boolean;
   readonly systemPrompts?: readonly SystemPromptArg[];
   readonly files?: readonly string[];
+  readonly fork?: boolean;
 }
 
 export class CliArgumentError extends Error {
@@ -71,6 +72,7 @@ interface MutableArgs {
   mode: CliMode;
   systemPrompts?: SystemPromptArg[];
   files?: string[];
+  fork?: boolean;
   login?: boolean;
   workList?: boolean;
   workScope?: string;
@@ -334,6 +336,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         }
         break;
       }
+      case "--fork":
+        args.fork = true;
+        break;
       case "--name":
         args.name = requireValue(i, token);
         i += 1;
@@ -391,6 +396,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
   if (args.files && args.mode !== "tui" && args.mode !== "print") {
     throw new CliArgumentError("--file si usa con la chat o insieme a --print", "--file is used with the chat or together with --print");
+  }
+  if (args.fork && !args.sessionId && !args.continueLast) {
+    throw new CliArgumentError("--fork copia una chat: aggiungi --continue o --resume con il suo id", "--fork copies a chat: add --continue, or --resume with its id");
   }
   if (args.resumePicker && args.mode !== "tui") {
     throw new CliArgumentError("--resume senza id mostra l'elenco delle chat: con questa modalità indica l'id", "--resume without an id shows the chat list: with this mode, give the id");

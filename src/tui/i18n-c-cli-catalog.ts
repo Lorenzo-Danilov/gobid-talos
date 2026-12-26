@@ -12,4 +12,7 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["--file accepts at most {count} files", "--file admite como máximo {count} archivos", "--file akzeptiert höchstens {count} Dateien"],
   ["file not found: {path}", "archivo no encontrado: {path}", "Datei nicht gefunden: {path}"],
   ["{path} is outside the project: add its folder with --add-dir", "{path} está fuera del proyecto: añade su carpeta con --add-dir", "{path} liegt außerhalb des Projekts: füge den Ordner mit --add-dir hinzu"],
+  ["there is no chat to copy in this project yet", "todavía no hay ningún chat que copiar en este proyecto", "in diesem Projekt gibt es noch keinen Chat zum Kopieren"],
+  ["chat to copy not found: {id}", "chat que copiar no encontrado: {id}", "zu kopierender Chat nicht gefunden: {id}"],
+  ["--fork copies a chat: add --continue, or --resume with its id", "--fork copia un chat: añade --continue, o --resume con su id", "--fork kopiert einen Chat: ergänze --continue oder --resume mit seiner ID"],
 ];
