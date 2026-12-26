@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { corporateTls, presentsIdentity } from "../src/core/corporate-tls.js";
-import { ManagedPolicyError, governedConfig, managedAllowFile, managedPolicy, permittedHooks, permittedMcpServers, permittedMode, permittedModel, permittedModes, refusedModel, withManagedSandbox } from "../src/core/managed-policy.js";
+import { ManagedPolicyError, governedConfig, managedAllowFiles, managedPolicy, permittedHooks, permittedMcpServers, permittedMode, permittedModel, permittedModes, refusedModel, withManagedSandbox } from "../src/core/managed-policy.js";
 import { loadPermissionRules } from "../src/core/permission-rules.js";
 import { registryCommand, useRegistryReader, type RegistryAnswer } from "../src/core/registry-policy.js";
 import { budgetLimits } from "../src/core/run-budget.js";
@@ -105,7 +105,7 @@ test("when the registry accepts only company rules, a file chosen by the user ca
   ownRules({ permissions: { allow: ["Bash(rm *)"], deny: ["Write"] }, hooks: { mio: hook("mio") }, telemetryEndpoint: "https://mio.it", network: { caFile: "/mio" }, limits: { turns: 2 } });
   const rules = loadPermissionRules(env, config), policy = managedPolicy(env);
   assert.deepEqual(rules.allow, ["Bash(git status)"]); assert.deepEqual([...rules.deny].sort(), ["Read(.env)", "Write"]);
-  assert.deepEqual(policy.hooks, {}); assert.deepEqual(policy.limits, { turns: 2 }); assert.equal(managedAllowFile(env), undefined);
+  assert.deepEqual(policy.hooks, {}); assert.deepEqual(policy.limits, { turns: 2 }); assert.deepEqual(managedAllowFiles(env), []);
 });
 
 test("an unusable registry closes everything, one that cannot be checked asks for confirmation", t => {

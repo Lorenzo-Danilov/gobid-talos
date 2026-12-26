@@ -1,6 +1,6 @@
 import { registryRules } from "./registry-policy.js";
 import { existsSync } from "node:fs";
-import { managedPolicyPath } from "./managed-policy.js";
+import { managedPolicyFiles } from "./managed-policy.js";
 import { join } from "node:path";
 import type { PiConfig } from "./config.js";
 import { talosConfigDir } from "./env-paths.js";
@@ -27,13 +27,13 @@ export function readPlainSettings(config: PiConfig, input: Record<string, unknow
 }): PlainSettings {
   const source = input.source;
   if (Object.keys(input).some(key => key !== "source") || source !== undefined && !["user", "project", "local", "flag", "policy"].includes(String(source))) throw new Error("Sorgente settings.read non valida");
-  const paths: Partial<Record<SettingsSource, string>> = {
-    ...(options.env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? { user: join(talosConfigDir(options.env), "permissions.json") } : {}),
-    ...(options.trusted ? { project: join(config.cwd, ".talos/permissions.json"), local: join(config.cwd, ".talos/permissions.local.json") } : {}),
-    ...(managedPolicyPath(options.env) ? { policy: managedPolicyPath(options.env) } : {}),
-  };
+  const paths: readonly (readonly [SettingsSource, string])[] = [
+    ...(options.env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [["user", join(talosConfigDir(options.env), "permissions.json")] as const] : []),
+    ...(options.trusted ? [["project", join(config.cwd, ".talos/permissions.json")], ["local", join(config.cwd, ".talos/permissions.local.json")]] as const : []),
+    ...managedPolicyFiles(options.env).map(path => ["policy", path] as const),
+  ];
   const permissions = { allow: [] as string[], ask: [] as string[], deny: [] as string[] };
-  for (const [kind, path] of Object.entries(paths)) {
+  for (const [kind, path] of paths) {
     if (source !== undefined && source !== kind || !existsSync(path)) continue;
     const raw = readConfigObject(path), rules = normalizePermissionRules(raw["permissions"] ?? raw);
     for (const key of ["allow", "ask", "deny"] as const) permissions[key].push(...rules[key]);

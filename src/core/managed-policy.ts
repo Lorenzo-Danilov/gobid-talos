@@ -1,4 +1,5 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { readConfigObject } from "./config-storage.js";
 import type { PiConfig, TalosPermMode } from "./config.js";
 import { permissionGlob } from "./permission-glob.js";
@@ -73,6 +74,7 @@ const SYSTEM_FILES: Partial<Record<NodeJS.Platform, string>> = {
   win32: "C:\\ProgramData\\Talos\\managed.json",
 };
 export const MANAGED_SYSTEM_FILE = SYSTEM_FILES[process.platform] ?? "/etc/talos/managed.json";
+const MAX_EXTRA_FILES = 64;
 const NO_POLICY: ManagedPolicy = { hooks: {}, managedRulesOnly: false, managedHooksOnly: false };
 const ALWAYS_PERMITTED: readonly string[] = ["normal", "plan"];
 const cache = new Map<string, { readonly key: string; readonly policy: ManagedPolicy }>();
@@ -80,13 +82,35 @@ const registryCache = new WeakMap<Fields, ManagedPolicy>();
 
 const invalid = (source: string, field: string): Error => new ManagedPolicyError(`Regole aziendali non valide in ${source}: controlla ${field}`);
 
-export function managedPolicyPath(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): string | undefined {
-  return existsSync(systemFile) ? systemFile : env["TALOS_MANAGED_PERMISSIONS"] || undefined;
+function systemPolicyFiles(systemFile: string): readonly string[] {
+  const folder = join(dirname(systemFile), "managed.d");
+  let names: readonly string[];
+  try { names = readdirSync(folder); }
+  catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) names = [];
+    else throw new ManagedPolicyError(`Regole aziendali non leggibili in ${folder}: chiedi all'amministratore di controllare la cartella`);
+  }
+  const extra = names.filter(name => /^[^.].*\.json$/i.test(name)).sort();
+  if (extra.length > MAX_EXTRA_FILES) throw new ManagedPolicyError(`Regole aziendali non valide in ${folder}: al massimo ${MAX_EXTRA_FILES} file`);
+  return [...(existsSync(systemFile) ? [systemFile] : []), ...extra.map(name => join(folder, name))];
 }
 
-export function managedAllowFile(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): string | undefined {
-  const path = managedPolicyPath(env, systemFile);
-  return path === systemFile || !registryManagedPolicy(env)?.managedRulesOnly ? path : undefined;
+function policyFiles(env: NodeJS.ProcessEnv, systemFile: string): { readonly files: readonly string[]; readonly system: boolean } {
+  const files = systemPolicyFiles(systemFile), chosen = env["TALOS_MANAGED_PERMISSIONS"];
+  return files.length ? { files, system: true } : { files: chosen ? [chosen] : [], system: false };
+}
+
+export function managedPolicyFiles(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): readonly string[] {
+  return policyFiles(env, systemFile).files;
+}
+
+export function managedPolicyPath(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): string | undefined {
+  return managedPolicyFiles(env, systemFile)[0];
+}
+
+export function managedAllowFiles(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): readonly string[] {
+  const { files, system } = policyFiles(env, systemFile);
+  return system || !registryManagedPolicy(env)?.managedRulesOnly ? files : [];
 }
 
 function readFields(source: string): Fields {
@@ -194,10 +218,12 @@ function registryManagedPolicy(env: NodeJS.ProcessEnv): ManagedPolicy | undefine
 }
 
 export function managedPolicy(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): ManagedPolicy {
-  const path = managedPolicyPath(env, systemFile), file = filePolicy(path), registry = registryManagedPolicy(env);
+  const { files, system } = policyFiles(env, systemFile), registry = registryManagedPolicy(env);
+  const policies = files.map(filePolicy).filter(policy => policy !== NO_POLICY);
+  const file = policies.length ? policies.reduce(strictestPolicy) : NO_POLICY;
   if (!registry) return file;
   if (file === NO_POLICY) return registry;
-  return strictestPolicy(registry, path !== systemFile && registry.managedHooksOnly ? { ...file, hooks: {} } : file);
+  return strictestPolicy(registry, !system && registry.managedHooksOnly ? { ...file, hooks: {} } : file);
 }
 
 export function permittedMode(env: NodeJS.ProcessEnv, mode: TalosPermMode, policy = managedPolicy(env)): TalosPermMode {

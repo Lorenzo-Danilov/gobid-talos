@@ -12,6 +12,10 @@ Il file deve essere scrivibile solo dagli amministratori. Se manca, Talos legge 
 
 Se il file è rotto o un campo ha un valore sbagliato, Talos non parte e spiega quale campo controllare.
 
+### Regole in più file
+
+Accanto al file di sistema ci può essere una cartella `managed.d`, per esempio `/etc/talos/managed.d`. Talos legge tutti i file `.json` che contiene, in ordine di nome, e li unisce al file principale: dove dicono cose diverse vince la regola più severa, come nella tabella in fondo. Per certificati e `telemetryEndpoint` vince il primo file. La cartella basta anche da sola e, se contiene regole, `TALOS_MANAGED_PERMISSIONS` non conta. Un file rotto ferma Talos come quello principale.
+
 ## Esempio
 
 ```json

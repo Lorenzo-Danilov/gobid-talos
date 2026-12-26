@@ -1,7 +1,7 @@
 import { mkdirSync, statSync } from "node:fs";
 import { permissionGlob } from "./permission-glob.js";
 export { permissionGlob } from "./permission-glob.js";
-import { managedAllowFile, managedPolicy, managedPolicyPath } from "./managed-policy.js";
+import { managedAllowFiles, managedPolicy, managedPolicyFiles } from "./managed-policy.js";
 import { commandBanned, readCommand } from "./command-bans.js";
 import { callPathBanned, commandTouchesBannedPath, pathRuleCovers } from "./file-bans.js";
 import { quoteForShell } from "./text.js";
@@ -54,14 +54,13 @@ function cachedRuleFile(file: string): PermissionRules | undefined {
   return rules;
 }
 export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted = false, session?: object): PermissionRules {
-  const managedPath = managedPolicyPath(env);
-  const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...(managedPath ? [managedPath] : [])];
+  const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...managedPolicyFiles(env)];
   const sets = files.flatMap(file => { const rules = cachedRuleFile(file); return rules ? [rules] : []; });
   const registry = registryRules(env, normalizePermissionRules);
   if (registry) sets.push(registry);
   if (session) sets.push(sessionPermissionRules(session));
-  const adminFile = managedAllowFile(env), managedOnly = managedPolicy(env).managedRulesOnly;
-  return { allow: managedOnly ? [...(adminFile ? cachedRuleFile(adminFile)?.allow ?? [] : []), ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
+  const managedOnly = managedPolicy(env).managedRulesOnly;
+  return { allow: managedOnly ? [...managedAllowFiles(env).flatMap(file => cachedRuleFile(file)?.allow ?? []), ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
 export function schemaReference(current: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> { return typeof current["$schema"] === "string" ? { $schema: current["$schema"] } : {}; }
 export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, current => ({ ...schemaReference(current), ...normalizePermissionRules(rules) })); }
