@@ -1,5 +1,16 @@
+import { PREFERENCE_KEYS } from "../core/preference-rows.js";
 import { tr } from "./i18n.js";
 import type { SelectOption } from "./selector.js";
+
+const THEME_KEYS: ReadonlySet<string> = new Set(["themeLight", "themeDark"]);
+export const isPreference = (key: string): boolean => PREFERENCE_KEYS.has(key) || THEME_KEYS.has(key);
+
+export function automaticThemeSettings(): readonly SelectOption<string>[] {
+  return [
+    { key: "themeLight", label: tr("Tema auto chiaro", "Light auto theme"), detail: tr("Quando il tema è auto e il terminale è chiaro", "When the theme is auto and the terminal is light"), value: "themeLight" },
+    { key: "themeDark", label: tr("Tema auto scuro", "Dark auto theme"), detail: tr("Quando il tema è auto e il terminale è scuro", "When the theme is auto and the terminal is dark"), value: "themeDark" },
+  ];
+}
 
 export function preferenceSettings(): readonly SelectOption<string>[] {
   return [

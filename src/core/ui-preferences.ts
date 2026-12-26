@@ -5,6 +5,8 @@ export const TAB_PROGRESS = ["auto", "on", "off"] as const;
 export const DEFAULT_WHEEL_SPEED = 4;
 
 export interface UiPreferences {
+  readonly themeLight?: string;
+  readonly themeDark?: string;
   readonly tabProgress?: typeof TAB_PROGRESS[number];
   readonly wheelSpeed?: number;
   readonly mouse?: boolean;

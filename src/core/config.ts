@@ -395,6 +395,8 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     mouse: parseBool(raw["mouse"]),
     cursorShape: oneOf(CURSOR_SHAPES, raw["cursorShape"]),
     timestamps: parseBool(raw["timestamps"]),
+    themeLight: nonEmptyString(raw["themeLight"]),
+    themeDark: nonEmptyString(raw["themeDark"]),
     tabProgress: oneOf(TAB_PROGRESS, raw["tabProgress"]),
   };
 }
@@ -524,6 +526,8 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     mouse: patch.mouse ?? base.mouse,
     cursorShape: patch.cursorShape ?? base.cursorShape,
     timestamps: patch.timestamps ?? base.timestamps,
+    themeLight: patch.themeLight ?? base.themeLight,
+    themeDark: patch.themeDark ?? base.themeDark,
     tabProgress: patch.tabProgress ?? base.tabProgress,
   };
 }

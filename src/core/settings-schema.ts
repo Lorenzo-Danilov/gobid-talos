@@ -56,6 +56,8 @@ const ui = group("Aspetto del terminale.", {
   mouse: flag("Usa il mouse dentro Talos. Spento: resta al terminale."),
   cursorShape: choice("Forma del cursore.", CURSOR_SHAPES),
   timestamps: flag("Mostra gli orari dei messaggi."),
+  themeLight: text("Tema usato da auto quando il terminale è chiaro."),
+  themeDark: text("Tema usato da auto quando il terminale è scuro."),
   tabProgress: choice("Avanzamento del lavoro nella scheda del terminale (OSC 9;4).", TAB_PROGRESS),
 });
 

@@ -279,9 +279,10 @@ import { argumentSources } from "./argument-sources.js";
 import { applyEffort, cycleEffort } from "./effort-cycle.js";
 import { issueText, withKeys } from "./key-bindings.js";
 import { ShellSuggestions } from "./shell-suggestions.js";
-import { PREFERENCE_KEYS } from "../core/preference-rows.js";
 import { messageLabel, useUiPreferences } from "./ui-preferences.js";
-import { preferenceSettings } from "./preference-settings.js";
+import { AUTOMATIC_THEMES, automaticThemeName } from "./startup-theme.js";
+import { ThemeFollow } from "./theme-follow.js";
+import { automaticThemeSettings, isPreference, preferenceSettings } from "./preference-settings.js";
 import { runKeysCommand, startupKeyBindings } from "./keys-command.js";
 import { paletteOptions, paletteShortcut, type ShortcutKey } from "./palette-actions.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
@@ -585,7 +586,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const store = loadThemes(harness.config.cwd, env, harness.projectTrusted, harness.packages.themeDirs);
   let autoTheme = !harness.config.ui.theme || harness.config.ui.theme === "auto";
   let detectedMode: ThemeMode | null = null;
-  const autoThemeName = (): string => detectedMode === "light" ? "gobidgroup-white" : detectedMode === "dark" ? "gobidgroup-dark" : defaultThemeName(env);
+  const autoThemeName = (): string => automaticThemeName(detectedMode, env, store.themes, harness.config.ui);
   let activeName = autoTheme ? autoThemeName() : harness.config.ui.theme;
   let activeSpec = findTheme(store.themes, activeName) ?? findTheme(store.themes, defaultThemeName(env));
   let theme = makeTheme(harness.config.ui, activeSpec);
@@ -626,6 +627,16 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       if (globalConfigPath(env) && !saveGlobalSettings(env, { ui: { theme: String(value) } })) throw new Error(tr("Tema non salvato", "Theme not saved"));
       if (!themeCtl.apply(String(value), false)) throw new Error(tr("Tema non disponibile", "Theme not available"));
       harness.config = { ...harness.config, ui: { ...harness.config.ui, theme: String(value) } };
+    } });
+
+  for (const [key, mode] of [["themeLight", "light"], ["themeDark", "dark"]] as const) harness.host.configuration.register({ key, label: key, kind: "choice", provider: { plugin: "engine", tier: "core" },
+    options: () => themeCtl.available.filter(spec => spec.mode === mode).map(spec => spec.name), read: () => harness.config.ui[key] ?? AUTOMATIC_THEMES[mode], write: (value, signal) => {
+      signal.throwIfAborted();
+      const name = String(value);
+      if (!findTheme(store.themes, name)) throw new Error(tr("Tema non disponibile", "Theme not available"));
+      if (globalConfigPath(env) && !saveGlobalSettings(env, { ui: { [key]: name } })) throw new Error(tr("Tema non salvato", "Theme not saved"));
+      harness.config = { ...harness.config, ui: { ...harness.config.ui, [key]: name } };
+      if (autoTheme) themeCtl.apply("auto", false);
     } });
 
   for (const [name, path] of Object.entries(store.paths)) {
@@ -1072,6 +1083,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const promptChanges=new PromptChangeFeed(harness.tools.middleware,siteLifetime.signal);
     const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
     const fileSuggestions = new FileSuggestions({ roots: () => [harness.config.cwd, ...harness.fsRoots], lifetime: siteLifetime.signal, changed: () => activeInput?.refresh() });
+    const themeFollow = new ThemeFollow({ wanted: () => autoTheme, answers: () => detectedMode !== null, write: text => { stdout.write(text); }, changed: mode => {
+      detectedMode = mode;
+      if (autoThemeName() !== activeName && themeCtl.apply("auto", false)) activeInput?.refresh();
+    } });
     const shellSuggestions = new ShellSuggestions({ cwd: () => harness.config.cwd, env: harness.env, recent: () => activeInput?.sentLines ?? [], changed: () => activeInput?.refresh(),
       history: () => import("./prompt-history.js").then(async ({ pastPrompts }) => (await pastPrompts(harness.config.sessionDir, siteLifetime.signal)).map(prompt => prompt.text)) });
     const argumentSuggestions = new ArgumentSuggestions(argumentSources(harness, () => {
@@ -1265,6 +1280,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onFind: () => { void import("./chat-search.js").then(({ showChatSearch }) => showChatSearch(input, { ctl: input, theme: liveTheme, terminalColumns })).catch(() => {}); },
       onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
       onSuspend: () => { void import("./suspend.js").then(({ suspendTalos, terminalSuspendIo }) => suspendTalos(input, terminalSuspendIo(env["TALOS_NATIVE_SCROLL"] === "1"), new AbortController().signal)).catch(() => {}); },
+      themeFollow,
       onStashDraft: async list => {
         const [{ showDrafts, stashDraft }, { DraftStash }, { portableDraft, restoredDraft }] = await Promise.all([import("./draft-menu.js"), import("./draft-stash.js"), import("./draft-attachments.js")]);
         await (list ? showDrafts : stashDraft)({ ctl: input, stash: new DraftStash(harness.config.sessionDir), frame: { ctl: input, theme: liveTheme, terminalColumns },
@@ -3931,6 +3947,7 @@ async function handleSlashCommand(
 
           { key: "vibe", label: tr("Profilo operativo", "Work profile"), detail: tr("Scegli il modo di lavorare", "Choose how Talos works"), value: "vibe" },
           { key: "theme", label: tr("Tema", "Theme"), detail: tr("Aspetto del terminale", "Terminal appearance"), value: "theme" },
+          ...automaticThemeSettings(),
           { key: "language", label: tr("Lingua", "Language"), detail: tr("Lingua dell’interfaccia", "Interface language"), value: "language" },
           { key: "dive", label: tr("Voce", "Voice"), detail: tr("Guida il computer parlando", "Guide the computer by speaking")
             + ` · ${cfg.userGuide?.enabled ? tr("attiva", "on") : tr("spenta", "off")}`, value: "dive" },
@@ -3971,8 +3988,8 @@ async function handleSlashCommand(
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.isLocked ? [] : ["off", "on"];
-          if (PREFERENCE_KEYS.has(option.value) && row?.kind === "boolean") return ["off", "on"];
-          if (PREFERENCE_KEYS.has(option.value) || ["updates", "chatWidth", "sendKey"].includes(option.value)) return row?.isLocked ? [] : row?.options ?? [];
+          if (isPreference(option.value) && row?.kind === "boolean") return ["off", "on"];
+          if (isPreference(option.value) || ["updates", "chatWidth", "sendKey"].includes(option.value)) return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
           return [];
@@ -3985,8 +4002,8 @@ async function handleSlashCommand(
           if (option.value === "language") return languageChoice;
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
-          if (PREFERENCE_KEYS.has(option.value) && row?.kind === "boolean") return row.value ? "on" : "off";
-          if (PREFERENCE_KEYS.has(option.value) || ["updates", "chatWidth", "sendKey"].includes(option.value)) return String(row?.value ?? "");
+          if (isPreference(option.value) && row?.kind === "boolean") return row.value ? "on" : "off";
+          if (isPreference(option.value) || ["updates", "chatWidth", "sendKey"].includes(option.value)) return String(row?.value ?? "");
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.value ? "on" : "off";
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
@@ -3998,7 +4015,7 @@ async function handleSlashCommand(
             const result = await harness.host.configuration.set({ key, value: key === "autoCompact" || describedByKey.get(key)?.kind === "boolean" ? value === "on" : value }, {
               signal: changeSignal, origin: { kind: "composer" }, confirm: async () => true });
             if (result.deny) throw new Error(String(result.deny));
-            if (PREFERENCE_KEYS.has(key)) { useUiPreferences(harness.config.ui); ctl.applyPreferences?.(); }
+            if (isPreference(key)) { useUiPreferences(harness.config.ui); ctl.applyPreferences?.(); }
             if (key === "vimKeys") ctl.setVimKeys?.(value === "on");
             if (key === "sendKey") ctl.setSendKey?.(parseSendKey(value) ?? SEND_KEYS[0]);
             const row = describedByKey.get(key); if (row && Object.hasOwn(result, "value")) describedByKey.set(key, { ...row, value: result.value as typeof row.value });
@@ -4046,7 +4063,7 @@ async function handleSlashCommand(
           }
           return handleSlash(`/${cmd}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin);
         }
-        if (selected.value === "chatWidth" || PREFERENCE_KEYS.has(selected.value)) return null;
+        if (selected.value === "chatWidth" || isPreference(selected.value)) return null;
         if (selected.value === "autocompact") {
           await change(selected, harness.config.compaction.enabled ? "off" : "on");
           return null;

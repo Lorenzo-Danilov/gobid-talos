@@ -68,4 +68,8 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["Suspend Talos and go back to the shell: fg resumes it", "Suspende Talos y vuelve a la shell: fg lo reanuda", "Talos anhalten und zur Shell zurückkehren: fg setzt es fort"],
   ["Progress in the tab", "Progreso en la pestaña", "Fortschritt im Tab"],
   ["auto: only in terminals that show it · on: always · off: never", "auto: solo en los terminales que lo muestran · on: siempre · off: nunca", "auto: nur in Terminals, die ihn zeigen · on: immer · off: nie"],
+  ["Light auto theme", "Tema auto claro", "Helles Auto-Theme"],
+  ["When the theme is auto and the terminal is light", "Cuando el tema es auto y el terminal es claro", "Wenn das Theme auto ist und das Terminal hell"],
+  ["Dark auto theme", "Tema auto oscuro", "Dunkles Auto-Theme"],
+  ["When the theme is auto and the terminal is dark", "Cuando el tema es auto y el terminal es oscuro", "Wenn das Theme auto ist und das Terminal dunkel"],
 ];

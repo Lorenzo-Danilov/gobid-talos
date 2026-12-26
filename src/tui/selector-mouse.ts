@@ -1,3 +1,5 @@
+import { takeThemeReplies } from "./theme-follow.js";
+
 interface MouseEvent { button: number; x: number; y: number; press: boolean }
 
 export class SelectorMouseInput {
@@ -9,7 +11,7 @@ export class SelectorMouseInput {
 
   push(chunk: string): void {
     if (this.timer) clearTimeout(this.timer);
-    let rest = this.pending + chunk;
+    let rest = takeThemeReplies(this.pending + chunk).rest;
     this.pending = "";
     while (rest) {
       const start = /\x1b\[(?:<|I|O)/.exec(rest)?.index ?? -1;

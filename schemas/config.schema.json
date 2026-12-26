@@ -440,6 +440,14 @@
           "type": "boolean",
           "description": "Mostra gli orari dei messaggi."
         },
+        "themeLight": {
+          "type": "string",
+          "description": "Tema usato da auto quando il terminale è chiaro."
+        },
+        "themeDark": {
+          "type": "string",
+          "description": "Tema usato da auto quando il terminale è scuro."
+        },
         "tabProgress": {
           "type": "string",
           "enum": [

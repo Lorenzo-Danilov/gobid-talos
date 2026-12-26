@@ -10,6 +10,7 @@ import { KillRing } from "./kill-ring.js";
 import { highlightVisual, isVisual, visualArrow, visualSpan } from "./vim-visual.js";
 import { cursorStyle, mouseEnabled, wheelLines } from "./ui-preferences.js";
 import { TabProgress } from "./tab-progress.js";
+import type { ThemeFollow } from "./theme-follow.js";
 import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
 import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
@@ -187,6 +188,7 @@ export interface BottomInputHandlers {
   readonly onShowPlan?: (task?: string) => void;
   readonly onFind?: () => void;
   readonly onEditMessage?: () => void;
+  readonly themeFollow?: Pick<ThemeFollow, "start" | "stop" | "focused" | "take">;
   readonly onSuspend?: () => void;
   readonly onStashDraft?: (list: boolean) => Promise<void>;
   readonly onPromptHistory?: () => void;
@@ -768,7 +770,7 @@ export class BottomInput extends ConversationHost {
     this.alternateScreen = !this.nativeScroll;
     this.inputActivatedAt = Date.now();
     this.dataListener = chunk => {
-      const text = typeof chunk === "string" ? chunk : this.inputDecoder.write(chunk);
+      const typed = typeof chunk === "string" ? chunk : this.inputDecoder.write(chunk), text = this.h.themeFollow?.take(typed) ?? typed;
       if (text) this.feed(text);
     };
     stdin.on("data",this.dataListener);
@@ -779,6 +781,7 @@ export class BottomInput extends ConversationHost {
     this.resizeListener = () => this.queueResizeRender();
     stdout.on("resize", this.resizeListener);
     process.on("SIGWINCH", this.resizeListener);
+    this.h.themeFollow?.start();
     this.h.onReady?.();
     this.renderCoalescer.enabled = true;
     this.render(true);
@@ -2016,6 +2019,7 @@ export class BottomInput extends ConversationHost {
     if (this.paused) return;
     this.paused = true;
     this.tabProgress.clear();
+    this.h.themeFollow?.stop();
     stdout.write(FOCUS_OFF);
     this.pointerShape.set(false);
     this.trackHover(false);
@@ -2045,6 +2049,7 @@ export class BottomInput extends ConversationHost {
     this.inputActivatedAt = Date.now();
     stdout.write((this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode()) + FOCUS_ON);
     stdin.resume();
+    this.h.themeFollow?.start();
     if (this.statusLabel !== null && !this.spinnerTimer) {
       this.spinnerTimer = setInterval(() => { this.frame += motionStep(); this.render(); }, STATUS_FRAME_MS);
     }
@@ -2786,6 +2791,7 @@ export class BottomInput extends ConversationHost {
     this.terminalFocused = focused;
     if (!focused) return;
     if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode());
+    this.h.themeFollow?.focused();
     this.redraw();
     this.queueResizeRender();
   }
@@ -3979,6 +3985,7 @@ export class BottomInput extends ConversationHost {
     this.screen?.dispose?.();
     this.title.restore();
     this.tabProgress.clear();
+    this.h.themeFollow?.stop();
     this.pointerShape.set(false);
     this.active = false;
     this.runAbort?.abort();
