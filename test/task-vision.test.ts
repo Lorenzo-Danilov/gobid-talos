@@ -42,7 +42,7 @@ test("the vision is agreed, survives on disk and closes criteria only with evide
   const vision = currentVision(sessionDir, "s1")!;
   assert.equal(vision.features[0]!.status, "built");
   assert.equal(vision.readiness[0]!.evidence, "test verdi");
-  assert.deepEqual(blockingCriteria(vision).map(item => item.id), ["R2.1"]);
+  assert.deepEqual(blockingCriteria(vision).map(item => item.id), []);
   await use({ reopen: ["R1.2"] });
   assert.equal(currentVision(sessionDir, "s1")!.features[0]!.status, "agreed");
 });

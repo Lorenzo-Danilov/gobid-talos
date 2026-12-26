@@ -9,8 +9,8 @@ function describe(vision: Vision): string {
   const open = blockingCriteria(vision);
   return JSON.stringify({ goal: vision.goal, value: vision.value.statement,
     requirements: vision.features.map(({ id, title, priority, status }) => ({ id, text: title, priority, done: status === "built" })),
-    criteria: vision.readiness, open: open.map(criterion => criterion.id), closed: vision.readiness.length - vision.readiness.filter(criterion => !criterion.met).length, total: vision.readiness.length,
-    next: open.length ? "Lavora sui criteri aperti; chiudili con met e una prova osservata." : "Tutti i criteri necessari sono chiusi." });
+    criteria: vision.readiness, open: open.map(criterion => criterion.id), closed: vision.readiness.filter(criterion => criterion.met).length, total: vision.readiness.length,
+    next: open.length ? "Lavora sui criteri aperti; chiudili con met e una prova osservata." : "I criteri essenziali sono chiusi." });
 }
 
 function proofs(raw: unknown): readonly CriterionProof[] | string {

@@ -66,6 +66,40 @@ test("the same error with other paths is proposed once, and a wrapper does not c
   assert.deepEqual(told, [false, false, true, false]);
 });
 
+test("a helper that already exists is not proposed again, whatever is read around it", () => {
+  const signals = new ImprovementSignals();
+  for (let index = 1; index < 7; index++) {
+    const command = `python3 .talos/skills/fattura/fattura.py dati/o${index}.csv && cat fatture/o${index}.json && echo '--- csv' && cat dati/o${index}.csv`;
+    assert.equal(run(signals, command), undefined);
+  }
+});
+
+test("a loop inside one step counts once", () => {
+  const signals = new ImprovementSignals();
+  const step = (from: number) => {
+    for (let index = from; index < from + 6; index++) {
+      const call = shell(`set -e\npython3 fatture.py dati/o${index}.csv\natteso=$(tail -n +2 dati/o${index}.csv | awk '{print}')\ntest "$atteso" = "1"`);
+      signals.observe(call, answer(call));
+    }
+    return Boolean(signals.take());
+  };
+  assert.deepEqual([step(1), step(7), step(13)], [false, false, true]);
+});
+
+test("one failure inside a program counts once, and two findings in a step are both delivered in time", () => {
+  const signals = new ImprovementSignals();
+  const told = Array.from({ length: 5 }, (_, index) => {
+    const text = `Error: Cannot find module '/srv/${index}.js'`;
+    const leaf = shell(`node ${index}.js`), send = shell(`alpha build && alpha send`);
+    signals.observe(send, answer(send));
+    for (const call of [leaf, { ...leaf, name: "run_program", input: { code: "x" } }, { ...leaf, name: "execute", input: { mode: "program" } }]) signals.observe(call, answer(call, call === leaf ? text : `errore programma: ${text}`, true));
+    return signals.take();
+  });
+  assert.deepEqual(told.map(Boolean), [false, false, true, true, false]);
+  assert.match(told[2]!, /comando/);
+  assert.match(told[3]!, /errore/);
+});
+
 test("a session receives at most three proposals", () => {
   const signals = new ImprovementSignals();
   const told = ["alpha", "beta", "gamma", "delta", "omega"].flatMap(name => Array.from({ length: 3 }, () => run(signals, `${name} build && ${name} send`)));

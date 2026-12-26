@@ -45,8 +45,8 @@ export function settleCriteria(vision: Vision, proofs: readonly CriterionProof[]
 }
 
 export function blockingCriteria(vision: Vision): readonly ReadinessCriterion[] {
-  const optional = new Set(vision.features.filter(feature => feature.priority === "optional" || feature.status === "dropped").map(feature => feature.id));
-  return vision.readiness.filter(criterion => !criterion.met && !optional.has(requirementOf(criterion.id)));
+  const essential = new Set(vision.features.filter(feature => feature.priority === "core" && feature.status !== "dropped").map(feature => feature.id));
+  return vision.readiness.filter(criterion => !criterion.met && essential.has(requirementOf(criterion.id)));
 }
 
 export function openChecklist(vision: Vision): RequirementChecklist {
@@ -59,7 +59,7 @@ export function openChecklist(vision: Vision): RequirementChecklist {
 
 export function reviseObjective(vision: Vision, missing: readonly string[]): ObjectiveDecision {
   const checklist = openChecklist(vision);
-  return decideObjective({ checklist, verdict: { complete: missing.length === 0 && !checklist.requirements.some(requirement => requirement.priority === "must"),
+  return decideObjective({ checklist, verdict: { complete: missing.length === 0 && checklist.requirements.length === 0,
     unmetRequirements: [...checklist.requirements.map(requirement => requirement.id), ...missing] } });
 }
 
@@ -87,7 +87,7 @@ export function openVisionBlock(vision: Vision | undefined): string {
   return ["[GOBIDGROUP_VISION]", `@obiettivo[finale]: "${quoteSlice(vision.goal, 240)}"`,
     ...(vision.value.statement ? [`@valore[perche]: "${quoteSlice(vision.value.statement, 160)}"`] : []),
     ...open.slice(0, SHOWN_CRITERIA).map(criterion => `@${criterion.id}[aperto]: ${quoteSlice(criterion.text, 160)}`),
-    `@stato[criteri]: ${vision.readiness.length - open.length}/${vision.readiness.length} chiusi${open.length > SHOWN_CRITERIA ? `, altri ${open.length - SHOWN_CRITERIA} con gobidgroup_vision` : ""}`,
+    `@stato[criteri]: ${vision.readiness.filter(criterion => criterion.met).length}/${vision.readiness.length} chiusi${open.length > SHOWN_CRITERIA ? `, altri ${open.length - SHOWN_CRITERIA} con gobidgroup_vision` : ""}`,
     "@uso[regola]: vale per il lavoro a cui si riferisce; chiudi un criterio con gobidgroup_vision solo dopo averlo verificato"].join("\n");
 }
 
