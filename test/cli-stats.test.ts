@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultSessionDir } from "../src/core/env-paths.js";
 import { rememberProjectFolder } from "../src/core/project-folders.js";
 import { Session } from "../src/core/session.js";
 import { saveSessionUsage, type SessionUsageRecord } from "../src/core/session-usage.js";
+import { _resetModelsDevCache } from "../src/providers/models-dev.js";
 import { runStatsCommand } from "../src/tui/cli-stats.js";
 
 const estimate = (model: string, input: number, output: number) => model === "acme/priced"
@@ -55,6 +56,18 @@ test("the table says when a price is not known instead of showing zero", async (
   assert.match(text, /acme\/mystery +1 +1\.200 +0 +5 +not known/);
   assert.match(text, /claude-code\/opus .*subscription/);
   assert.match(text, /~\/one/);
+});
+
+test("prices come from the model catalog with the names saved in the chats", async t => {
+  const { root, project } = fixture(), one = project("one"), original = globalThis.fetch, out: string[] = [], env = { HOME: root, TALOS_CONFIG_DIR: join(root, "config") } as NodeJS.ProcessEnv;
+  globalThis.fetch = (async () => { throw new Error("no network"); }) as unknown as typeof fetch;
+  _resetModelsDevCache();
+  t.after(() => { globalThis.fetch = original; _resetModelsDevCache(); });
+  mkdirSync(join(root, "config/cache"), { recursive: true });
+  writeFileSync(join(root, "config/cache/models.dev.json"), JSON.stringify({ fetchedAt: Date.now(), data: { acme: { id: "acme", name: "Acme", models: { "big/v1": { id: "big/v1", name: "Big", limit: { context: 1000, output: 100 }, cost: { input: 2, output: 8 } } } } } }));
+  one.use("a", "acme/big/v1", { inputTokens: 1_000_000, outputTokens: 500_000 });
+  assert.equal(await runStatsCommand(["--json"], { env, cwd: one.cwd, columns: 100, tr: (_it, en) => en, write: text => { out.push(text); }, warn: () => {} }), 0);
+  assert.equal(JSON.parse(out[0]!).total.costUsd, 6);
 });
 
 test("--days counts only recent calls and an empty archive says so", async () => {

@@ -46,6 +46,8 @@ test("a project never chooses the main agent: its agents need --agent and trust"
   assert.equal(chosenMainAgent(cwd, { ...env, TALOS_AGENT: "local" }, true)?.instructions, "LOCAL AGENT");
   assert.throws(() => chosenMainAgent(cwd, { ...env, TALOS_AGENT: "local" }, false), CliArgumentError);
   assert.throws(() => chosenMainAgent(cwd, { ...env, TALOS_AGENT: "fork" }, true), CliArgumentError);
+  put(join(config, "config.json"), JSON.stringify({ agent: "deleted" }));
+  assert.equal(chosenMainAgent(cwd, env, true), undefined);
 });
 
 test("--agent is kept when the chat is reopened", () => {

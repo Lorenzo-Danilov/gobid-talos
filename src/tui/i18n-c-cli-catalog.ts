@@ -77,4 +77,5 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["not used in the latest chats", "sin uso en los últimos chats", "in den letzten Chats nicht genutzt"],
   ["used in 1 chat", "usada en 1 chat", "in 1 Chat genutzt"],
   ["used in {count} chats", "usada en {count} chats", "in {count} Chats genutzt"],
+  ["The {name} agent in your settings no longer exists: starting without it", "El agente {name} de tus ajustes ya no existe: empiezo sin él", "Der Agent {name} aus deinen Einstellungen existiert nicht mehr: Start ohne ihn"],
 ];
