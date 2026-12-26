@@ -1,3 +1,4 @@
+import { RESPONSE_STYLES } from "../core/response-style.js";
 import type { ModCompletion } from "./mod-autocomplete.js";
 
 export interface ArgumentValue { readonly value: string; readonly description: string }
@@ -15,6 +16,7 @@ const FIXED: Readonly<Record<string, readonly string[]>> = {
   verbosity: ["low", "medium", "high"],
   "reduced-motion": ["system", "on", "off"],
   "screen-reader": ["on", "off"],
+  style: RESPONSE_STYLES,
 };
 
 function valuesFor(command: string, sources: ArgumentSources): readonly ArgumentValue[] | undefined {

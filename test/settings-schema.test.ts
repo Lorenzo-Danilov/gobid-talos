@@ -31,6 +31,7 @@ const OTHER_READERS: Readonly<Record<string, readonly string[]>> = {
   "core/credentials.ts": ["providers"],
   "core/send-key.ts": ["sendKey"],
   "core/response-language.ts": ["responseLanguage"],
+  "core/response-style.ts": ["responseStyle"],
   "core/saved-switch.ts": ["keepAwake", "vimKeys", "cacheWarm"],
   "notifications/settings.ts": ["notifications"],
   "core/storage-retention.ts": ["cleanupPeriodDays"],

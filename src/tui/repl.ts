@@ -4709,10 +4709,11 @@ async function handleSlashCommand(
       } else runNotificationCommand(args, notificationHost);
       return null;
     }
-    case "reply-language": {
-      await (await loadResponseCommands()).runReplyLanguageCommand(args, { env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error),
+    case "style": case "output-style": case "stile": case "reply-language": {
+      const commands = await loadResponseCommands();
+      await (cmd === "reply-language" ? commands.runReplyLanguageCommand : commands.runStyleCommand)(args, { env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error),
         ...(stdin.isTTY && stdout.isTTY ? { pick: async (options, current, hint) => (await selectOption({ ctl, theme, terminalColumns, signal,
-          title: `/${cmd}`, commandList: true, wide: true, striped: true, hint, currentKey: current, options: options.map(option => ({ ...option })) }))?.value ?? null } : {}) });
+          title: cmd === "reply-language" ? "/reply-language" : "/style", commandList: true, wide: true, striped: true, hint, currentKey: current, options: options.map(option => ({ ...option })) }))?.value ?? null } : {}) });
       return null;
     }
     case "fallback": {

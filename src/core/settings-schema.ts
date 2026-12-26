@@ -1,6 +1,7 @@
 import { EFFORT_LEVELS } from "../providers/model-effort.js";
 import { NOTIFICATION_METHODS } from "../notifications/terminal.js";
 import { PERMISSION_MODES } from "./permission-policy.js";
+import { RESPONSE_STYLES } from "./response-style.js";
 
 type Schema = Readonly<Record<string, unknown>>;
 type Fields = Readonly<Record<string, Schema>>;
@@ -102,6 +103,7 @@ const CONFIG: Fields = {
   bypassLevel: choice("Protezioni che restano senza conferme.", ["safe", "risk"]),
   contextFiles: { type: ["array", "string"], items: { type: "string" }, description: "File di istruzioni del progetto da leggere all'avvio." },
   systemAppend: text("Istruzioni aggiunte a quelle di Talos."),
+  responseStyle: choice("Come scrive il modello: normale, conciso, che spiega le scelte, didattico o formale. Vale solo nelle impostazioni personali.", RESPONSE_STYLES),
   responseLanguage: text("Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."),
   sessionDir: text("Cartella delle chat salvate."),
   statusLine: { type: "array", items: { type: "string" }, description: "Voci della riga di stato." },

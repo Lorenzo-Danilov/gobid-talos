@@ -262,6 +262,17 @@
       "type": "string",
       "description": "Istruzioni aggiunte a quelle di Talos."
     },
+    "responseStyle": {
+      "type": "string",
+      "enum": [
+        "default",
+        "concise",
+        "explanatory",
+        "learning",
+        "formal"
+      ],
+      "description": "Come scrive il modello: normale, conciso, che spiega le scelte, didattico o formale. Vale solo nelle impostazioni personali."
+    },
     "responseLanguage": {
       "type": "string",
       "description": "Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."

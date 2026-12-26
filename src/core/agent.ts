@@ -59,6 +59,7 @@ import { mcpInstructionsBlock, type McpServerInstructions } from "../mcp/server-
 import { replaceSkillCatalog } from "../skills/worker-catalog.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
 import { responseLanguageBlock } from "./response-language.js";
+import { responseStyleBlock } from "./response-style.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
 import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
@@ -572,7 +573,7 @@ async function runAgentLoop(
     target: deps.executionTarget, localShell: deps.defaultShell ?? (process.platform === "win32" ? "cmd" : "sh"), scratchpad })}`;
   const activeGoal = !deps.kingdom ? new GoalStore(config.sessionDir, session.id).read() : undefined;
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;
-  const replyRules = deps.kingdom ? "" : responseLanguageBlock(env);
+  const replyRules = deps.kingdom ? "" : [responseLanguageBlock(env), responseStyleBlock(env)].filter(Boolean).join("\n\n");
   if (replyRules) runtimeSystem += `\n\n${replyRules}`;
   const systemBlocks: ContextBlockInput[] = [
     { key: "instructions", label: "Istruzioni di base", text: runtimeSystem, cacheable: true },
