@@ -53,17 +53,6 @@ export function memoryDetailsButton(href: string, hidden: number, palette: Memor
   return hyperlink(href, (palette.accent ?? palette.muted) + label + RESET);
 }
 
-function linkedTags(tags: string, links: readonly string[], linkHref: (name: string) => string): string {
-  let rest = tags, out = "";
-  for (const name of links) {
-    const at = rest.indexOf(name);
-    if (at < 0) continue;
-    out += rest.slice(0, at) + "\x1b]8;;" + linkHref(name) + "\x1b\\" + name + "\x1b]8;;\x1b\\";
-    rest = rest.slice(at + name.length);
-  }
-  return out + rest;
-}
-
 export function memoryCard(input: Input, columns: number, theme: MemoryCardTheme, details?: { readonly href: string; readonly palette?: ButtonPalette; readonly linkHref?: (name: string) => string; readonly render?: (body: string, width: number) => readonly string[] }): MemoryCard | null {
   const title = memoryCardTitle(input);
   const body = memoryCardBody(input);

@@ -3,9 +3,9 @@ import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js"
 import { mcpSidebarState, type SidebarMcpRuntime } from "./session-sidebar-source.js";
 import type { SidebarMcpState } from "./session-sidebar.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
-import { fitLine, oneLine, overlayRow, terminalWidth } from "./terminal-text.js";
+import { fitLine, oneLine, overlayRow, terminalWidth, spreadRow } from "./terminal-text.js";
 import { dimBackdropRows } from "./modal-backdrop.js";
-import { insideBox, regionAt, scrolledOffset } from "./modal-region.js";
+import { RegionScreen } from "./region-screen.js";
 import { type PanelPalette } from "./panel-kit.js";
 import { fgRgb } from "./rgb.js";
 import { mcpStateLabel } from "./session-sidebar.js";
@@ -46,26 +46,20 @@ export interface McpOverviewOptions {
 }
 
 type Action = { readonly kind: "manage"; readonly server?: string } | { readonly kind: "close" };
-interface Region { readonly key: string; readonly row: number; readonly start: number; readonly end: number; readonly action: Action }
 
-export class McpOverviewScreen implements TerminalScreen {
-  readonly capturesPointer = true;
-  private offset = 0;
-  private page = 1;
-  private total = 0;
-  private focus = -1;
-  private hover: string | undefined;
-  private regions: Region[] = [];
-  private box = { left: 0, top: 0, width: 0, height: 0 };
+export class McpOverviewScreen extends RegionScreen<Action> implements TerminalScreen {
   private readonly backdrop: readonly string[];
 
   constructor(private readonly options: McpOverviewOptions) {
+    super();
     this.backdrop = options.backdrop ?? [];
   }
 
   private get p(): MemoryPalette { return this.options.palette?.() ?? DEFAULT_MEMORY_PALETTE; }
 
-  private run(action: Action): "close" | void {
+  protected dismiss(): void { this.options.close?.(); }
+
+  protected run(action: Action): "close" | void {
     if (action.kind === "close") return "close";
     this.options.manage(action.server);
   }
@@ -88,20 +82,6 @@ export class McpOverviewScreen implements TerminalScreen {
     else if (this.focus >= this.offset + this.page) this.offset = this.focus - this.page + 1;
   }
 
-  scroll(delta: number): void {
-    this.offset = scrolledOffset(this.offset, delta, this.total, this.page);
-  }
-
-  pointer(x: number, y: number, press: boolean): boolean {
-    const region = regionAt(this.regions, x, y);
-    const changed = region?.key !== this.hover;
-    this.hover = region?.key;
-    if (!press) return changed;
-    if (!region && !insideBox(this.box, x, y)) { this.options.close?.(); return true; }
-    if (region && this.run(region.action) === "close") this.options.close?.();
-    return true;
-  }
-
   render(width: number, height: number): readonly string[] {
     const p = this.p;
     const backdrop = dimBackdropRows(this.backdrop, p.backdrop);
@@ -110,10 +90,9 @@ export class McpOverviewScreen implements TerminalScreen {
     const servers = this.options.servers();
     const lines: { content: string; bg: string; fg: string; spans: { key: string; start: number; end: number; action: Action }[] }[] = [];
     const add = (content = "", bg = p.panel, fg = p.text, spans: { key: string; start: number; end: number; action: Action }[] = []): void => { lines.push({ content, bg, fg, spans }); };
-    const spread = (left: string, right: string): string => left + " ".repeat(Math.max(1, inner - terminalWidth(left) - terminalWidth(right))) + right;
     const connected = servers.filter(server => server.state === "connected").length;
     add("", p.header);
-    add(spread("\x1b[1m" + tr("Server MCP", "MCP servers") + "\x1b[22m", p.muted + tr("{count}/{total} collegati", "{count}/{total} connected", { count: connected, total: servers.length }) + RESET), p.header);
+    add(spreadRow("\x1b[1m" + tr("Server MCP", "MCP servers") + "\x1b[22m", p.muted + tr("{count}/{total} collegati", "{count}/{total} connected", { count: connected, total: servers.length }) + RESET, inner), p.header);
     add(tr("Anteprima dei server di questa sessione", "Preview of the servers in this session"), p.header, p.muted);
     add("", p.header);
     add();
@@ -134,7 +113,7 @@ export class McpOverviewScreen implements TerminalScreen {
       const detail = server.error ? fitLine(server.error, Math.max(1, inner - 4 - terminalWidth(name) - terminalWidth(right) - 3)) : "";
       const left = (ink || p.muted) + dot + RESET + p.text + " " + (active ? "\x1b[1m" : "") + name + "\x1b[22m" + (detail ? p.muted + "  " + detail + RESET : "");
       const face = active ? p.chipOn : "";
-      const content = face + spread(left, (server.state === "failed" ? p.error : p.muted) + right + RESET).replace(/\x1b\[0m/g, RESET + face) + RESET;
+      const content = face + spreadRow(left, (server.state === "failed" ? p.error : p.muted) + right + RESET, inner).replace(/\x1b\[0m/g, RESET + face) + RESET;
       add(content, active ? p.chip : p.panel, p.text, [{ key, start: 0, end: inner - 1, action: { kind: "manage", server: server.name } }]);
     }
     if (servers.length > listRows) add(p.muted + `${this.offset + 1}-${Math.min(servers.length, this.offset + listRows)}/${servers.length}` + RESET);

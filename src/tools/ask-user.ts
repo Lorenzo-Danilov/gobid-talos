@@ -1,4 +1,4 @@
-import type { Tool, ToolContext, ToolHandlerOutput } from "../core/types.js";
+import type { Tool, ToolHandlerOutput } from "../core/types.js";
 import { randomUUID } from "node:crypto";
 
 import { requestAnswer, type UserAnswer as Answer } from "../core/user-input.js";

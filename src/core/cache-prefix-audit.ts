@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import type { CompletionRequest, Message } from "./types.js";
 
-const jsonHash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value) ?? "").digest("hex");
+const jsonHash = (value: unknown): string => sha256Hex(JSON.stringify(value) ?? "");
 interface Snapshot {
   provider: string; model: string; effort: string; system: string; tools: string; context: string;
   history: readonly string[];

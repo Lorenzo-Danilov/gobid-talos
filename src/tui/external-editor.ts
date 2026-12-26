@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -65,7 +66,7 @@ export async function editMessage(ctl: EditorControl, env: NodeJS.ProcessEnv, si
     try {
       if (!run) { process.stdin.setRawMode?.(false); process.stdin.pause(); process.stdout.write(enterBorrowedScreen()); }
       edited = await editText(initial || current, env, signal, run);
-    } catch (error) { failure = error instanceof Error ? error.message : String(error); }
+    } catch (error) { failure = errorText(error); }
     finally {
       if (!run) process.stdout.write(leaveBorrowedScreen(env["TALOS_NATIVE_SCROLL"] === "1"));
       ctl.resume();

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { nodeHttpRequest } from "../tools/http-node-transport.js";
@@ -50,7 +50,7 @@ export function saveRemoteSource(env: NodeJS.ProcessEnv, kind: RemoteTextKind, u
   saveUserSetting(env, FIELDS[kind], next.length ? next : undefined);
 }
 
-export const textDigest = (text: string): string => createHash("sha256").update(text).digest("hex");
+export const textDigest = (text: string): string => sha256Hex(text);
 const storeFile = (env: NodeJS.ProcessEnv): string => join(resolve(talosConfigDir(env)), "remote-texts.json");
 const storeKey = ({ kind, url }: Pick<RemoteSource, "kind" | "url">): string => `${kind} ${url}`;
 

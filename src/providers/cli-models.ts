@@ -1,7 +1,7 @@
+import { sha256Hex } from "../core/sha256.js";
 import {awaitModelDiscovery} from "./provider-models.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
@@ -37,7 +37,7 @@ export function cliModelAccountStamp(name:CliName,env:NodeJS.ProcessEnv):string{
   const home=env.HOME??env.USERPROFILE??homedir();
   const path=name==='claude'?join(env.CLAUDE_CONFIG_DIR??join(home,'.claude'),'.credentials.json'):join(env.CODEX_HOME??join(home,'.codex'),'auth.json');
   let stamp=path;try{const stat=statSync(path);stamp+=':'+(accountIdentity(name,path,stat.size)??stat.mtimeMs+':'+stat.size);}catch{}
-  return createHash('sha256').update(stamp+'|'+(name==='claude'?env.CLAUDE_CODE_OAUTH_TOKEN??'':env.CODEX_API_KEY??'')).digest('hex');
+  return sha256Hex(stamp+'|'+(name==='claude'?env.CLAUDE_CODE_OAUTH_TOKEN??'':env.CODEX_API_KEY??''));
 }
 
 function cachePath(env: NodeJS.ProcessEnv): string | null {

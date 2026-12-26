@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { existsSync } from "node:fs";
 
 function detectBashShell(): string | undefined {
@@ -35,7 +36,7 @@ export function mutatesGit(command: string): boolean {
 
 export function spawnFailure(error: unknown, shell: string): string {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   if (code === "ENOENT") return `errore: shell non trovata (${shell}). Scegline un'altra con il parametro shell.`;
   if (code === "EPERM" || code === "EACCES") {
     return `errore: il sistema ha bloccato l'avvio del comando (${message}). Non e' partito nulla. `

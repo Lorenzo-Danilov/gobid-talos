@@ -1,9 +1,8 @@
+import { compareVersions, parseUpdateVersion } from "../core/version-compare.js";
 import { closeSync, constants, fstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { compareVersions } from "../core/release-notes.js";
 import { redactSecrets } from "../core/secrets.js";
 import { sanitizeText } from "../core/text-sanitize.js";
-import { parseUpdateVersion } from "../core/update-check.js";
 
 export interface PluginNews { readonly version: string; readonly text: string }
 

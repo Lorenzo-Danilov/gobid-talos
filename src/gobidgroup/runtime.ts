@@ -1,7 +1,6 @@
-import { sanitizeText } from "../core/text-sanitize.js";
 import { GobidGroupPlanStore } from "./plan-store.js";
 import type { VisionLike } from "./long-term-context.js";
-import { sanitizedLine, hexMask } from "../core/text.js";
+import { sanitizedLine } from "../core/text.js";
 
 export type GobidGroupMode = "off" | "sticky";
 export type GobidGroupPromptMode = "one-shot" | "sticky";

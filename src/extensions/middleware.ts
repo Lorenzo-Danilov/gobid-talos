@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { MiddlewareDiagnostics } from "./middleware-diagnostics.js";
@@ -39,7 +40,7 @@ export class MiddlewareRegistry {
     if (!event.startsWith("ui.") || event === "ui.fault" || !this.has("ui.fault")) return;
     const phase = event === "ui.render" || event === "ui.resolve" ? "render" : "run";
     const input = { surface: String(value.surface ?? "terminal"), component: String(value.component ?? ""), requestId: String(value.requestId ?? ""),
-      element: String(value.element ?? value.component ?? ""), module: plugin, phase, reason: (error instanceof Error ? error.message : String(error)).slice(0, 2000) };
+      element: String(value.element ?? value.component ?? ""), module: plugin, phase, reason: (errorText(error)).slice(0, 2000) };
     const life = new AbortController(); setTimeout(() => life.abort(), 5000).unref?.();
     queueMicrotask(() => { void this.dispatch("ui.fault", input, async () => undefined, { signal: life.signal }).catch(() => {}).finally(() => life.abort()); });
   }

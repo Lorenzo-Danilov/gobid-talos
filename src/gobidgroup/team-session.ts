@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { isLockTimeout, saveTeamHandoff, saveTeamHandoffAsync, type ArtifactReference } from "./team-handoff.js";
 
@@ -129,7 +130,7 @@ export function registerTeam(input: {
   void input.work.then(
     (report) => settle((member) => ({ ...member, status: member.status === "failed" ? "failed" : "completed" }), String(report ?? "")),
     (error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorText(error);
       settle((member) => member.status === "completed" ? member : { ...member, status: "failed", error: message }, message);
     },
   );
@@ -182,7 +183,7 @@ function checkpoint(team: MutableTeam): void {
     team.revision = saved.revision;
     delete team.persistenceError;
   } catch (error) {
-    if (!isLockTimeout(error)) { team.persistenceError = error instanceof Error ? error.message : String(error); return; }
+    if (!isLockTimeout(error)) { team.persistenceError = errorText(error); return; }
     const directory = team.sessionDir;
     team.saving = true;
     void (async () => {
@@ -192,7 +193,7 @@ function checkpoint(team: MutableTeam): void {
           const saved = await saveTeamHandoffAsync(directory, handoffOf(team));
           team.revision = saved.revision;
           delete team.persistenceError;
-        } catch (failure) { team.persistenceError = failure instanceof Error ? failure.message : String(failure); }
+        } catch (failure) { team.persistenceError = errorText(failure); }
       } while (team.dirty);
     })().finally(() => { team.saving = false; });
   }

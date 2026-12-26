@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import { delimiter, isAbsolute } from "node:path";
 import { envSwitch } from "./saved-switch.js";
 import type { CliArgs } from "./cli-args.js";
@@ -45,7 +45,7 @@ const encoded = (value: string): string => Buffer.from(value, "utf8").toString("
 
 function report(token: string, pid: number, seconds: number, rest: string): string {
   const body = `pid=${pid}:time=${seconds}:${rest}`;
-  return `\x1b]7577;${body}:mac=${createHash("sha256").update(`${body}:${token}`).digest("hex")}\x1b\\`;
+  return `\x1b]7577;${body}:mac=${sha256Hex(`${body}:${token}`)}\x1b\\`;
 }
 
 export function resumeClear(token: string, pid: number, seconds: number): string {

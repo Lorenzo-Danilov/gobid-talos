@@ -1,4 +1,4 @@
-import type {Tool,ToolContext,ToolDef,TokenCountRequest} from '../core/types.js';
+import type {Tool,ToolDef,TokenCountRequest} from '../core/types.js';
 import type {ProviderRegistry} from '../providers/registry.js';
 import {modContextSummary} from '../plugins/mod-context-summary.js';
 import {contextWindowFor} from '../core/compaction.js';

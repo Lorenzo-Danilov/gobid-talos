@@ -42,7 +42,6 @@ export class UsageEntryScreen implements TerminalScreen {
     const w = Math.max(1, Math.min(78, width - 3));
     const x = 1, y = Math.max(0, height - 11);
     this.origin = { x, y, width: w };
-    const pad = (text: string) => { const value = fitLine(text, w); return value + " ".repeat(Math.max(0, w - terminalWidth(value))); };
     const card = (text = "") => " ".repeat(x) + filledRow(text, w, p.card, p.text);
     const labels = [tr("1. Vedi i consumi", "1. See usage"), tr("2. Limiti e quando ripartono", "2. Limits and when they reset")];
     const descriptions = [tr("Storico dei consumi", "Usage history"), tr("Disponibilità e ripristini", "Availability and resets")];

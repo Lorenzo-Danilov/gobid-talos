@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
-import { basename, extname } from "node:path";
+import { basename } from "node:path";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { acceptsDocuments, MAX_DOCUMENT_BYTES } from "../core/tool-documents.js";
 import type { ToolContext, ToolHandlerOutput } from "../core/types.js";
@@ -15,8 +15,6 @@ const TIMEOUT_MS = 30_000;
 export interface PdfRun { readonly missing: boolean; readonly ok: boolean; readonly stdout: string; readonly stderr: string }
 export type PdfRunner = (command: "pdftotext" | "pdfinfo", args: readonly string[], file: string, ctx: ToolContext) => Promise<PdfRun>;
 interface PageRange { readonly first: number; readonly last: number }
-
-export const isPdfPath = (path: string): boolean => extname(path).toLowerCase() === ".pdf";
 
 export function parsePages(value: unknown): PageRange | string | undefined {
   if (value === undefined || value === "") return undefined;

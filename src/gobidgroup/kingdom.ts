@@ -50,7 +50,6 @@ import {
   type MergeResult,
 } from "./worktree.js";
 
-
 export interface CastleSpec extends SpawnAgentSpec {}
 
 export interface VassalReport {

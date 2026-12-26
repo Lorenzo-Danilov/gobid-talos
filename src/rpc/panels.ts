@@ -1,6 +1,6 @@
 import type { AgentDeps } from "../core/agent.js";
 import type { TalosPermMode } from "../core/config.js";
-import { commandWorkflowJobs, formatRun, stepSymbol, type CommandWorkflow, type CommandWorkflowRun, type StepRecord } from "../core/command-workflows.js";
+import { commandWorkflowJobs, stepSymbol, type CommandWorkflow, type CommandWorkflowRun, type StepRecord } from "../core/command-workflows.js";
 import { GoalStore } from "../core/goals.js";
 import { PERMISSION_MODES } from "../core/permission-policy.js";
 import { permissionDecision, ruleDecision } from "../core/permission-rules.js";

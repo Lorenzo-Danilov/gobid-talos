@@ -1,3 +1,4 @@
+import { foldPathCase } from "./path-inside.js";
 import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -46,10 +47,6 @@ function canonicalDirectory(raw: string, cwd: string): string {
   }
 }
 
-function pathKey(value: string): string {
-  return process.platform === "win32" ? value.toLowerCase() : value;
-}
-
 export function resolveWorkspaceRoots(opts: {
   readonly cwd: string;
   readonly explicit?: readonly string[];
@@ -65,13 +62,13 @@ export function resolveWorkspaceRoots(opts: {
   if (candidates.length > MAX_WORKSPACE_ROOTS) {
     throw new WorkspaceRootError(`troppe root workspace: massimo ${MAX_WORKSPACE_ROOTS}`);
   }
-  const seen = new Set<string>([pathKey(cwd)]);
+  const seen = new Set<string>([foldPathCase(cwd)]);
   const roots: string[] = [];
   for (const raw of candidates) {
     const value = String(raw ?? "").trim();
     if (!value) continue;
     const canonical = canonicalDirectory(value, cwd);
-    const key = pathKey(canonical);
+    const key = foldPathCase(canonical);
     if (seen.has(key)) continue;
     seen.add(key);
     roots.push(canonical);

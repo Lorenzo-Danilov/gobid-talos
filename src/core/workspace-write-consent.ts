@@ -1,3 +1,4 @@
+import { switchedOn } from "./values.js";
 import {existsSync, lstatSync, realpathSync, statSync} from "node:fs";
 import {mkdir} from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
@@ -17,10 +18,10 @@ function canonicalReadTarget(path: string): string {
   return resolve(realpathSync(ancestor), relative(ancestor, path));
 }
 export function blockWritesOutsideWorkspace(env: NodeJS.ProcessEnv): boolean {
-  return /^(1|true|yes|on)$/i.test((env["TALOS_BLOCK_WRITES_OUTSIDE_WORKSPACE"] ?? "").trim());
+  return switchedOn(env["TALOS_BLOCK_WRITES_OUTSIDE_WORKSPACE"]);
 }
 export function blockReadsOutsideWorkspace(env: NodeJS.ProcessEnv): boolean {
-  return /^(1|true|yes|on)$/i.test((env["TALOS_BLOCK_READS_OUTSIDE_WORKSPACE"] ?? "").trim());
+  return switchedOn(env["TALOS_BLOCK_READS_OUTSIDE_WORKSPACE"]);
 }
 
 export class WorkspaceWriteConsent {

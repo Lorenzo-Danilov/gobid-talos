@@ -1,8 +1,10 @@
+import { replaceTextFile } from "./replace-file.js";
+import { parseUpdateVersion } from "./version-compare.js";
 import type { CliArgs } from "./cli-args.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
 import { fetchSignedRelease, type ReleaseTrust } from "./signed-release.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 
@@ -21,14 +23,6 @@ export interface TalosUpdate {
 }
 
 export type UpdateSource = "github" | "npm" | "gobidgroup";
-
-export function parseUpdateVersion(value: unknown): { version: string; core: readonly bigint[]; prerelease: boolean } | null {
-  if (typeof value !== "string" || value.length > 128) return null;
-  const match = /^v?((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/.exec(value);
-  if (!match || match[0] !== value) return null;
-  if (match[5]?.split(".").some(part => /^0\d+$/.test(part))) return null;
-  return { version: match[1]!, core: [BigInt(match[2]!), BigInt(match[3]!), BigInt(match[4]!)], prerelease: Boolean(match[5]) };
-}
 
 export function updateFromRelease(currentVersion: string, data: unknown): TalosUpdate | null {
   if (!data || typeof data !== "object") return null;
@@ -63,10 +57,9 @@ export function readUpdateCheck(env: NodeJS.ProcessEnv): UpdateCheckRecord | nul
 
 export function writeUpdateCheck(env: NodeJS.ProcessEnv, record: UpdateCheckRecord): void {
   try {
-    const file = updateCheckFile(env), temporary = `${file}.${process.pid}.tmp`;
+    const file = updateCheckFile(env);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(temporary, JSON.stringify(record) + "\n", { mode: 0o600 });
-    renameSync(temporary, file);
+    replaceTextFile(file, JSON.stringify(record) + "\n", 0o600);
   } catch { }
 }
 

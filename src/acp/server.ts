@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import * as readline from "node:readline";
 import { TALOS_VERSION } from "../core/version.js";
 import { AcpAuthRequiredError, AcpPromptError, AcpQuotaError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
@@ -232,7 +233,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
       stopReason = await turn;
       touched();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorText(err);
       const code = err instanceof AcpQuotaError ? ACP_ERRORS.quotaExhausted : ACP_ERRORS.internal;
       const data = err instanceof AcpQuotaError ? err.data : undefined;
       touched();
@@ -411,7 +412,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
       (err: unknown) => {
         const code = err instanceof AcpRequestError ? err.code : ACP_ERRORS.internal;
         const data = err instanceof AcpRequestError ? err.data : undefined;
-        send({ id, error: { code, message: err instanceof Error ? err.message : String(err), ...(data ? { data } : {}) } });
+        send({ id, error: { code, message: errorText(err), ...(data ? { data } : {}) } });
       },
     );
   };

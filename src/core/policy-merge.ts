@@ -1,7 +1,7 @@
+import { compareVersions } from "./version-compare.js";
 import type { ManagedNetwork, ManagedPolicy, ManagedSandbox } from "./managed-policy.js";
 import { mergedReviewRules } from "./review-rules.js";
 import { cappedLevel } from "../providers/model-effort.js";
-import { compareVersions } from "./release-notes.js";
 import type { SandboxNetworkRules } from "./sandbox-network-policy.js";
 
 type Covers = (wide: string, narrow: string) => boolean;

@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join, isAbsolute, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 export interface BackendConfig {
   readonly port: number;
@@ -15,18 +15,14 @@ export interface BackendConfig {
   readonly registrationToken: string;
 }
 
-function resolvePath(p: string, base: string): string {
-  return isAbsolute(p) ? p : resolve(base, p);
-}
-
 export function buildBackendConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
   const cwd = env["TALOS_BACKEND_CWD"] ?? process.cwd();
   const home = homedir();
   const dataDir = env["TALOS_BACKEND_DATA_DIR"]
-    ? resolvePath(env["TALOS_BACKEND_DATA_DIR"], cwd)
+    ? resolve(cwd, env["TALOS_BACKEND_DATA_DIR"])
     : join(home, ".talos", "backend");
   const sessionDir = env["TALOS_BACKEND_SESSION_DIR"]
-    ? resolvePath(env["TALOS_BACKEND_SESSION_DIR"], cwd)
+    ? resolve(cwd, env["TALOS_BACKEND_SESSION_DIR"])
     : join(dataDir, "sessions");
 
   const port = Number(env["TALOS_BACKEND_PORT"] ?? env["PORT"] ?? 8787);

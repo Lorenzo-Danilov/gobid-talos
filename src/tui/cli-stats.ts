@@ -1,5 +1,5 @@
+import { parseListOptions } from "./cli-list-options.js";
 import { basename, dirname } from "node:path";
-import { CliArgumentError } from "../core/cli-args.js";
 import { homeDirFromEnv } from "../core/env-paths.js";
 import { sessionSources } from "../core/session-directory.js";
 import type { SessionUsageRecord } from "../core/session-usage.js";
@@ -23,26 +23,9 @@ export interface UsageTotal {
   readonly subscriptionCalls: number;
 }
 
-interface StatsRequest { readonly json: boolean; readonly days?: number; readonly folder?: string }
 type Estimate = (model: string, input: number, output: number) => CostEstimate;
 
 const EMPTY: UsageTotal = { calls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: null, callsWithoutPrice: 0, subscriptionCalls: 0 };
-
-function parseRequest(argv: readonly string[]): StatsRequest {
-  let request: StatsRequest = { json: false };
-  for (let i = 0; i < argv.length; i += 1) {
-    const flag = argv[i]!;
-    if (flag === "--json") { request = { ...request, json: true }; continue; }
-    if (flag !== "--days" && flag !== "-C" && flag !== "--cwd") throw new CliArgumentError("opzione sconosciuta: {name}", "unknown option: {name}", { name: flag });
-    const value = argv[++i];
-    if (!value || value.startsWith("-")) throw new CliArgumentError("{flag} richiede un valore", "{flag} needs a value", { flag });
-    if (flag !== "--days") { request = { ...request, folder: value }; continue; }
-    const days = Number(value);
-    if (!Number.isSafeInteger(days) || days < 1) throw new CliArgumentError("{flag} richiede un numero maggiore di zero", "{flag} needs a number greater than zero", { flag });
-    request = { ...request, days };
-  }
-  return request;
-}
 
 export function addUsage(total: UsageTotal, record: SessionUsageRecord, estimate: Estimate): UsageTotal {
   const usage = record.usage;
@@ -67,7 +50,7 @@ export async function runStatsCommand(argv: readonly string[], context: CliComma
     write(tr("Uso: talos stats [--json] [--days <N>] [-C <cartella>]\nMostra i consumi e i costi delle chat salvate, per modello e per progetto. Con --days solo gli ultimi N giorni, con -C un solo progetto, con --json i dati per gli script.", "Usage: talos stats [--json] [--days <N>] [-C <folder>]\nShows the usage and cost of the saved chats, by model and by project. With --days only the last N days, with -C a single project, with --json the data for scripts."));
     return 0;
   }
-  const request = parseRequest(argv), since = request.days ? Date.now() - request.days * DAY_MS : 0;
+  const request = parseListOptions(argv, "--days"), days = request.amount, since = days ? Date.now() - days * DAY_MS : 0;
   let registry: Awaited<ReturnType<typeof loadModelRegistry>> | undefined;
   if (!estimator) registry = await loadModelRegistry(env);
   const estimate: Estimate = estimator ?? ((model, input, output) => registry!.estimateCost(model, input, output));
@@ -86,7 +69,7 @@ export async function runStatsCommand(argv: readonly string[], context: CliComma
   }
   const sorted = (totals: ReadonlyMap<string, UsageTotal>) => [...totals].sort((a, b) => (b[1].costUsd ?? 0) - (a[1].costUsd ?? 0) || b[1].inputTokens + b[1].outputTokens - a[1].inputTokens - a[1].outputTokens);
   if (request.json) {
-    write(JSON.stringify({ days: request.days ?? null, incomplete, total, models: sorted(models).map(([model, usage]) => ({ model, ...usage })), projects: sorted(projects).map(([folder, usage]) => ({ project: folder, ...usage })) }, null, 2));
+    write(JSON.stringify({ days: days ?? null, incomplete, total, models: sorted(models).map(([model, usage]) => ({ model, ...usage })), projects: sorted(projects).map(([folder, usage]) => ({ project: folder, ...usage })) }, null, 2));
     return 0;
   }
   if (!total.calls) { write(tr("Nessun consumo registrato.", "No usage recorded.")); return 0; }

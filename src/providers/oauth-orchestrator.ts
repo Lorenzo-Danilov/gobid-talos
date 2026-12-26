@@ -1,9 +1,9 @@
+import { errorText } from "../core/values.js";
 import {
   startOAuthFlow,
   type ExchangeResult,
   type PkceChallenge,
 } from "./openrouter-auth.js";
-
 
 export interface OrchestratorCallbackResult {
   readonly code?: string;
@@ -105,7 +105,7 @@ export async function orchestrateOAuth(
         path: opts.path,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       emit(opts, "error", msg);
       return { ok: false, errorKind: "server", error: `avvio server callback fallito: ${msg}` };
     }
@@ -125,7 +125,7 @@ export async function orchestrateOAuth(
         if (res.opened) emit(opts, "browser_opened", authUrl);
         else emit(opts, "browser_failed", res.error ?? "browser non aperto");
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = errorText(err);
         emit(opts, "browser_failed", msg);
       }
     } else {
@@ -140,7 +140,7 @@ export async function orchestrateOAuth(
         signal: opts.signal,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       const aborted = opts.signal?.aborted || /abort/i.test(msg);
       const kind = aborted ? "aborted" : /timeout|timed out|scadut/i.test(msg) ? "timeout" : "callback";
       emit(opts, "error", msg);
@@ -177,7 +177,7 @@ export async function orchestrateOAuth(
     emit(opts, "done");
     return { ok: true, apiKey: exchange.apiKey, authUrl, browserOpened };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorText(err);
     emit(opts, "error", msg);
     return { ok: false, errorKind: "unknown", error: msg, authUrl, browserOpened };
   } finally {

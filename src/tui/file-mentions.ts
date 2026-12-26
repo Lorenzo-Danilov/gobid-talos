@@ -2,7 +2,7 @@ import { folderListing } from "./folder-mention.js";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { insideStrict } from "../core/path-inside.js";
-import { isPdfPath } from "../tools/pdf-read.js";
+import { isPdfPath } from "../tools/pdf-path.js";
 import { unquotePath } from "./images.js";
 
 

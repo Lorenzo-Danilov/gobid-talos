@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { bootstrap, type Harness } from "../core/bootstrap.js";
 import { CliArgumentError } from "../core/cli-args.js";
 import { moveChat } from "./move-command.js";
@@ -18,7 +19,7 @@ export async function openInWorktree(harness: Harness, options: LaunchWorktree):
     harness.dispose?.();
     return moved;
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorText(error);
     throw new CliArgumentError("--worktree: {reason}", "--worktree: {reason}", { reason });
   }
 }

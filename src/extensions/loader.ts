@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { safeMode } from "../core/safe-mode.js";
 import {loadNativeExtensionEntry} from "../plugins/native-entry.js";
 import { talosConfigDir } from "../core/env-paths.js";
@@ -232,7 +233,7 @@ export class ExtensionHost {
     if (!shadowed && this.settingsFor(id).isEnabled(id)) {
       const previous = this.currentExt; this.currentExt = id;
       try { await this.loadModule(path, true); }
-      catch (error) { this.unloadOne(id); this.extensionErrors.set(id, error instanceof Error ? error.message : String(error)); }
+      catch (error) { this.unloadOne(id); this.extensionErrors.set(id, errorText(error)); }
       finally { this.currentExt = previous; }
     }
     return this.inventory().find(entry => entry.id === id)!;

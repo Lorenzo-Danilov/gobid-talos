@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "./replace-file.js";
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { withMemoryLock } from "./memory-lock.js";
 import { containsSecret } from "./secrets.js";
@@ -122,9 +123,7 @@ export function renderMemoryFile(entry: { name: string; description: string; typ
 }
 
 function writeAtomic(file: string, text: string): void {
-  const temp = `${file}.${process.pid}.${Date.now().toString(36)}.tmp`;
-  writeFileSync(temp, text, "utf8");
-  renameSync(temp, file);
+  replaceTextFile(file, text);
 }
 
 function memoryFile(dir: string, name: string): string {

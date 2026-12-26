@@ -1,5 +1,6 @@
+import { errorText } from "../core/values.js";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadCredentials } from "../core/credentials.js";
 import { talosConfigDir } from "../core/env-paths.js";
@@ -146,7 +147,7 @@ export async function exchangeCodeForKey(
     if (!key) return { ok: false, error: "risposta priva di key" };
     return { ok: true, apiKey: key };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: errorText(err) };
   }
 }
 
@@ -217,7 +218,7 @@ export async function validateApiKey(
       usage: data["usage"] !== undefined ? Number(data["usage"]) : undefined,
     };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorText(err);
     return { ok: false, error: msg };
   }
 }

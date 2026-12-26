@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
+import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, constants } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
@@ -7,7 +8,7 @@ const cwdEpochs = new Map<string, string>();
 export function hookEnvironmentFile(env: NodeJS.ProcessEnv, sessionId: unknown, create = false, kind: "session" | "cwd" = "session"): string | undefined {
   const explicit = env["CLAUDE_ENV_FILE"];
   if (!explicit && typeof sessionId !== "string") return;
-  let owner: string; try { owner = validateSessionId(String(sessionId)); } catch { owner = "external-" + createHash("sha256").update(String(sessionId)).digest("hex"); }
+  let owner: string; try { owner = validateSessionId(String(sessionId)); } catch { owner = "external-" + sha256Hex(String(sessionId)); }
   const base = explicit ? resolve(explicit) : join(talosConfigDir(env), "hook-env", owner + ".sh");
   const file = base + (kind === "cwd" ? ".cwd" + (cwdEpochs.get(base) ?? "") : "");
   if (create) {

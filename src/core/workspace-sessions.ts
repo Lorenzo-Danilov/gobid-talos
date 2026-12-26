@@ -1,5 +1,6 @@
+import { sha256Hex } from "./sha256.js";
 import {AGENT_NOTIFICATION_HEADING,PEER_MESSAGE_HEADING,SHELL_NOTIFICATION_HEADING} from "./message-visibility.js";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -100,7 +101,7 @@ function messageIdOf(name: string): string | undefined {
 
 export function workspaceSessionKey(cwd: string, target: ExecutionTarget = localExecutionTarget()): string {
   const path = target.kind === "local" ? realpathSync(resolve(cwd)) : cwd;
-  return createHash("sha256").update(`${executionTargetKey(target)}\n${executionPathKey(target, path)}`).digest("hex");
+  return sha256Hex(`${executionTargetKey(target)}\n${executionPathKey(target, path)}`);
 }
 
 export class WorkspaceSession {

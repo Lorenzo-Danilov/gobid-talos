@@ -1,9 +1,9 @@
+import { sha256Hex } from "../core/sha256.js";
 import type { ToolContext, ToolHandlerOutput } from "../core/types.js";
 import { ToolOutputStore } from "../core/tool-result-store.js";
 import { readTeamHandoff } from "../gobidgroup/team-handoff.js";
 import { teamForSession, teamByKingdom } from "../gobidgroup/team-session.js";
 import { pageOf } from "./pagination.js";
-import { createHash } from "node:crypto";
 
 export function outputArtifact(input: Record<string, unknown>, ctx: ToolContext): ToolHandlerOutput {
   const id = String(input["id"] ?? "");
@@ -22,7 +22,7 @@ export function outputArtifact(input: Record<string, unknown>, ctx: ToolContext)
   let entry = source.entry(id);
   if (text === null || !entry) return fail(`risultato archiviato non trovato: ${id} (riesegui lo strumento)`);
   if (scope !== own) {
-    const importKey = createHash("sha256").update(JSON.stringify([scope, id, entry.sha256 ?? entry.at])).digest("hex");
+    const importKey = sha256Hex(JSON.stringify([scope, id, entry.sha256 ?? entry.at]));
     entry = ToolOutputStore.open(ctx.sessionDir, own).put(`import-${importKey}`,
       entry.name, text, source.result(id) ?? undefined, entry.pageChars);
     if (!entry) return fail("impossibile conservare il riferimento condiviso nella sessione");

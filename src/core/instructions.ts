@@ -1,7 +1,7 @@
+import { sha256Hex } from "./sha256.js";
 import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { createHash } from "node:crypto";
 import { parseFrontmatterDocument } from "./frontmatter.js";
 import { isInside } from "./path-inside.js";
 
@@ -42,7 +42,7 @@ export class InstructionRuntime {
     }).join("\n");
   }
   private changed(path: string, text: string): string {
-    const digest = createHash("sha256").update(text).digest("hex");
+    const digest = sha256Hex(text);
     if (this.loaded.get(path)?.digest === digest) return "";
     const block = `[FILE_INSTRUCTIONS ${relative(this.cwd, path)}]\n${text}\n[/FILE_INSTRUCTIONS]`;
     this.loaded.set(path, { digest, block }); return `\n${block}`;

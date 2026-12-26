@@ -1,3 +1,4 @@
+import { switchedOn } from "../core/values.js";
 import { messaggioErroreTurno } from "../core/image-limits.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
 import type { CompletionRequest, ModelTurn, Provider } from "../core/types.js";
@@ -21,7 +22,6 @@ export interface ClaudeCloud {
 export const BEDROCK_ID = "amazon-bedrock", VERTEX_ID = "google-vertex-anthropic";
 const BEDROCK_MODELS = ["anthropic.claude-opus-5-5", "anthropic.claude-sonnet-5-5", "anthropic.claude-haiku-5-5"];
 const VERTEX_MODELS = ["claude-opus-5-5@default", "claude-sonnet-5-5@default", "claude-haiku-5-5@default"];
-const enabled = (value: string | undefined): boolean => /^(1|true|yes|on)$/i.test((value ?? "").trim());
 const JSON_HEADERS = { "content-type": "application/json" };
 
 export function regionPrefixes(region: string): readonly string[] {
@@ -76,11 +76,11 @@ export function vertexCloud(env: NodeJS.ProcessEnv, baseUrl = "", source = new G
 }
 
 export function usesBedrock(env: NodeJS.ProcessEnv): boolean {
-  return enabled(env["TALOS_BEDROCK"]) || enabled(env["CLAUDE_CODE_USE_BEDROCK"]) || Boolean(env["AWS_BEARER_TOKEN_BEDROCK"]?.trim());
+  return switchedOn(env["TALOS_BEDROCK"]) || switchedOn(env["CLAUDE_CODE_USE_BEDROCK"]) || Boolean(env["AWS_BEARER_TOKEN_BEDROCK"]?.trim());
 }
 
 export function usesVertex(env: NodeJS.ProcessEnv): boolean {
-  return enabled(env["TALOS_VERTEX"]) || enabled(env["CLAUDE_CODE_USE_VERTEX"]);
+  return switchedOn(env["TALOS_VERTEX"]) || switchedOn(env["CLAUDE_CODE_USE_VERTEX"]);
 }
 
 export class ClaudeCloudProvider implements Provider {

@@ -1,3 +1,4 @@
+import { foldPathCase } from "../core/path-inside.js";
 import { realpathSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +12,7 @@ export function mcpRootPaths(cwd: string, paths: readonly string[] = []): readon
     return canonical;
   });
   const seen = new Set<string>();
-  const roots = directories.filter(path => { const key = process.platform === "win32" ? path.toLowerCase() : path; if (seen.has(key)) return false; seen.add(key); return true; });
+  const roots = directories.filter(path => { const key = foldPathCase(path); if (seen.has(key)) return false; seen.add(key); return true; });
   if (roots.length > 33) throw new Error("Troppe root MCP");
   return Object.freeze(roots);
 }

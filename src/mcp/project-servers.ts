@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
@@ -36,7 +36,7 @@ function canonical(value: unknown): unknown {
 }
 
 export function projectServerFingerprint(name: string, config: McpConnectionConfig): string {
-  return createHash("sha256").update(JSON.stringify([name, canonical(config)])).digest("hex");
+  return sha256Hex(JSON.stringify([name, canonical(config)]));
 }
 
 function decisions(env: NodeJS.ProcessEnv, cwd: string): Record<string, unknown> {

@@ -1,13 +1,13 @@
+import { sha256Hex } from "../core/sha256.js";
 import { nativePluginSecret } from "./native-secrets.js";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
 import { recordOrEmpty } from "../core/values.js";
 
 
 export function systemPluginSecret(env: NodeJS.ProcessEnv, name: string, action: "read" | "write" | "delete", value?: Record<string, string>): Record<string, string> {
   const helper = env["TALOS_PLUGIN_SECRET_HELPER"];
-  const scope = createHash("sha256").update(talosConfigDir(env)).digest("hex").slice(0, 20);
+  const scope = sha256Hex(talosConfigDir(env)).slice(0, 20);
   const args = helper ? [action, "talos-plugin", scope, name] : action === "read" ? ["lookup", "service", "talos", "scope", scope, "plugin", name]
     : action === "delete" ? ["clear", "service", "talos", "scope", scope, "plugin", name] : ["store", "--label=Talos plugin " + name, "service", "talos", "scope", scope, "plugin", name];
   if (!helper && (process.platform === "darwin" || process.platform === "win32")) return nativePluginSecret(process.platform, env, scope, name, action, value);

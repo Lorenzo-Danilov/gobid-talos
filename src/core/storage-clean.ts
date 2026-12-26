@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import { existsSync, lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -95,7 +95,7 @@ function testCwdExists(prefix: string, digest: string, roots: readonly string[])
     let canonical = candidate;
     try { canonical = realpathSync.native(candidate); } catch { }
     if (process.platform === "win32") canonical = canonical.toLowerCase();
-    if (createHash("sha256").update(canonical).digest("hex").slice(0, 24) === digest) return true;
+    if (sha256Hex(canonical).slice(0, 24) === digest) return true;
   }
   return false;
 }

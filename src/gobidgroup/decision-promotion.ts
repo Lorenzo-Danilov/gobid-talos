@@ -1,7 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Message } from "../core/types.js";
-import { sanitizeText } from "../core/text-sanitize.js";
 import { withLockSync } from "./file-lock.js";
 import type { RoomRecord } from "./room-memory.js";
 import { searchEvents, type EventSearchHit } from "./event-search.js";

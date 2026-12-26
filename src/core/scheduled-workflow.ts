@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import type { CommandWorkflow } from "./command-workflows.js";
 
 export const DEFAULT_WORKFLOW_MINUTES = 10;
@@ -14,7 +14,7 @@ export interface ScheduledWorkflow {
 
 export function workflowFingerprint(workflow: CommandWorkflow): string {
   const { name, inputs, steps, output } = workflow;
-  return createHash("sha256").update(JSON.stringify({ name, inputs: inputs ?? [], steps, output: output ?? "" })).digest("hex");
+  return sha256Hex(JSON.stringify({ name, inputs: inputs ?? [], steps, output: output ?? "" }));
 }
 
 export function unattendedProblem(workflow: CommandWorkflow): string | undefined {

@@ -1,8 +1,9 @@
+import { replaceTextFile } from "./replace-file.js";
+import { parseUpdateVersion } from "./version-compare.js";
 import { spawn } from "node:child_process";
-import { closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
-import { parseUpdateVersion } from "./update-check.js";
 import { processAlive } from "./process-alive.js";
 
 export interface AutoUpdateResult {
@@ -74,10 +75,9 @@ export function releaseAutoUpdate(env: NodeJS.ProcessEnv, pid: number): void {
 
 export function writeAutoUpdateResult(env: NodeJS.ProcessEnv, result: AutoUpdateResult): void {
   try {
-    const file = resultFile(env), temporary = `${file}.${process.pid}.tmp`;
+    const file = resultFile(env);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(temporary, JSON.stringify(result) + "\n", { mode: 0o600 });
-    renameSync(temporary, file);
+    replaceTextFile(file, JSON.stringify(result) + "\n", 0o600);
   } catch { }
 }
 

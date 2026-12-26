@@ -8,7 +8,6 @@ import { isInside } from "../core/path-inside.js";
 import { canonicalWriteTarget } from "../core/workspace-write-consent.js";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { randomUUID } from "node:crypto";
 import { Session } from "../core/session.js";
 import { runTurn, type AgentDeps } from "../core/agent.js";
 import { ToolRegistry } from "../tools/registry.js";
@@ -21,10 +20,8 @@ import { resolveEvalPluginGraph } from "./eval-plugin-graph.js";
 import { ExtensionHost } from "../extensions/loader.js";
 import { bindCommandHook } from "../hooks/bind.js";
 import { loadPluginMods } from "./mods.js";
-import { parseFrontmatterDocument } from "../core/frontmatter.js";
 import { evalPath, type EvalCase, type EvalObservation } from "./evals.js";
 import { backgroundManager } from "../core/background.js";
-import { permissionGlob } from "../core/permission-rules.js";
 import { updateConfigObject } from "../core/config-storage.js";
 
 const aliases: Record<string, string> = { Read: "read_file", Write: "write_file", Edit: "edit_file", Bash: "bash", Glob: "glob", Grep: "grep", Skill: "skill_invoke" };

@@ -1,6 +1,7 @@
+import { sha256Hex } from "../core/sha256.js";
 import { mcpRoots, type McpRoot } from "./roots.js";
 import { join } from "node:path";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { talosConfigDir } from "../core/env-paths.js";
 
@@ -19,7 +20,7 @@ export class McpTasks {
   private readonly storage?: string;
   constructor(private readonly server: string, private readonly rpc: Rpc, private readonly lifetime: AbortSignal, private readonly cwd: string, env?: NodeJS.ProcessEnv, identity = server, private readonly roots?: () => readonly McpRoot[]) {
     if (env) {
-      const key = createHash("sha256").update(JSON.stringify([cwd, server, identity])).digest("hex");
+      const key = sha256Hex(JSON.stringify([cwd, server, identity]));
       this.storage = join(talosConfigDir(env), "mcp-tasks", key);
       for (const raw of Array.isArray(readConfigObject(join(this.storage, "index.json"))["tasks"]) ? readConfigObject(join(this.storage, "index.json"))["tasks"] as unknown[] : []) {
         const task = recordOrEmpty(raw) as unknown as RemoteTask;
@@ -30,7 +31,7 @@ export class McpTasks {
   private persist(): void { if (this.storage) updateConfigObject(join(this.storage, "index.json"), () => ({ tasks: [...this.tasks.values()].map(({ result, ...task }) => task) })); }
   result(id: string, sessionId: string, offset = 0, limit = 24000): { text: string; offset: number; total: number } {
     const task = this.tasks.get(id); if (!task || task.sessionId !== sessionId) throw new Error("Task MCP non appartenente alla sessione");
-    const value = task.resultFile && this.storage ? readConfigObject(join(this.storage, createHash("sha256").update(id).digest("hex") + ".json"))["result"] : task.result;
+    const value = task.resultFile && this.storage ? readConfigObject(join(this.storage, sha256Hex(id) + ".json"))["result"] : task.result;
     const text = JSON.stringify(value ?? null); offset = Math.max(0, Math.trunc(offset)); limit = Math.max(1, Math.min(24000, Math.trunc(limit)));
     return { text: text.slice(offset, offset + limit), offset, total: text.length };
   }
@@ -59,7 +60,7 @@ export class McpTasks {
   private keep(task: RemoteTask, completed: Record<string, unknown>): void {
     const encoded = JSON.stringify(completed);
     if (encoded.length > 8 * 1024 * 1024) throw new Error("Risultato task MCP oltre 8 MiB");
-    if (this.storage) { task.resultFile = createHash("sha256").update(task.id).digest("hex") + ".json"; updateConfigObject(join(this.storage, task.resultFile), () => ({ result: completed })); }
+    if (this.storage) { task.resultFile = sha256Hex(task.id) + ".json"; updateConfigObject(join(this.storage, task.resultFile), () => ({ result: completed })); }
     if (encoded.length <= 48000 || !this.storage) task.result = completed;
   }
   adopt(tool: string, pending: Promise<unknown>, sessionId: string, stop: () => void): string | undefined {

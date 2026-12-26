@@ -1,10 +1,11 @@
+import { sha256Hex } from "./sha256.js";
 import { existsSync, readFileSync, readdirSync, statSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { nativeRuntime } from "../distribution/native-runtime.js";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn, execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { Script } from "node:vm";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
@@ -130,7 +131,7 @@ export async function runWorkflow(workflow: SavedWorkflow, args: string, ctx: To
       const index = order++; if (index >= 1000) throw new Error("Limite di 1000 agenti per workflow");
       const prompt = String(message.data["prompt"] ?? ""), settings = message.data["options"] as Record<string, unknown> ?? {};
       if (!prompt || prompt.length > 128000 || !settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("Chiamata agent non valida");
-      const key = createHash("sha256").update(JSON.stringify({ prompt, settings })).digest("hex"), cached = previous?.calls[index];
+      const key = sha256Hex(JSON.stringify({ prompt, settings })), cached = previous?.calls[index];
       if (reuse && cached?.key === key && cached.state === "completed") { run.calls[index] = cached; store.save(run); reply(message.id, cached.result); return; }
       const label = String(settings["label"] ?? prompt).trim().split("\n")[0]!.slice(0, 100);
       reuse = false; run.calls[index] = { key, state: "running", label }; store.save(run);

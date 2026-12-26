@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "./replace-file.js";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Message } from "./types.js";
 
@@ -153,9 +154,7 @@ function readAnchorState(path: string): AnchorState | undefined {
 
 function writeAnchorState(path: string, state: AnchorState): void {
   try {
-    const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify(state), "utf8");
-    renameSync(temporary, path);
+    replaceTextFile(path, JSON.stringify(state));
   } catch {
   }
 }

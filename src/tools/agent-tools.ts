@@ -1,4 +1,5 @@
-import {createHash,randomUUID} from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
+import {randomUUID} from "node:crypto";
 import {agentDirectory} from "../core/agent-directory.js";
 import {agentStart} from "../core/agent-start.js";
 import {isDeepStrictEqual} from "node:util";
@@ -122,7 +123,7 @@ export const agentTool: Tool = {
     const prefix = type.fork ? "fork" : type.name === "general-purpose" ? "" : type.name;
     const reservationKey=ctx.sessionId??ctx.cwd;let pending=reservedNames.get(reservationKey);if(!pending)reservedNames.set(reservationKey,pending=new Set());
     const baseName=trimmedField(input,"name")||(prefix?`${prefix}-${words}`:words);
-    const scopedName=ctx.kingdom?memberSlug(baseName).slice(0,32)+"-"+createHash("sha256").update(ctx.sessionId??ctx.kingdom.id+":"+ctx.kingdom.self).digest("hex").slice(0,12):baseName;
+    const scopedName=ctx.kingdom?memberSlug(baseName).slice(0,32)+"-"+sha256Hex(ctx.sessionId??ctx.kingdom.id+":"+ctx.kingdom.self).slice(0,12):baseName;
     const slug = uniqueMemberName(scopedName, team,[...teamsForSession(ctx.sessionId??"").flatMap(team=>team.members.map(member=>member.slug)),...pending]);
     pending.add(slug);try {
     const hooks = [...(type.hooks ?? []), ...(Array.isArray(input["hooks"]) ? input["hooks"].map(value => normalizeHookSpec(value as Record<string, unknown>)) : [])];
@@ -136,7 +137,7 @@ export const agentTool: Tool = {
     hookToolContext.getStore()?.revalidatePermissionCall?.();
     if (agentDirectory(input.cwd, ctx) !== cwd) return toolFailure("Directory agente cambiata durante il consenso");
     if(!isDeepStrictEqual(findAgentType(sessionAgentTypes(ctx,loadAgentTypes(ctx.cwd,ctx.env)),type.name),type))return toolFailure("Definizione agente cambiata durante il consenso");
-    const teamId = team?.id ?? (ctx.kingdom?`kw-${createHash("sha256").update(ctx.sessionId??ctx.kingdom.id).digest("hex").slice(0,12)}-${randomUUID().slice(0,8)}`:`kw-${ctx.sessionId || "sessione"}-${Date.now().toString(36)}-a`);
+    const teamId = team?.id ?? (ctx.kingdom?`kw-${sha256Hex(ctx.sessionId??ctx.kingdom.id).slice(0,12)}-${randomUUID().slice(0,8)}`:`kw-${ctx.sessionId || "sessione"}-${Date.now().toString(36)}-a`);
     let resumeSessions: Record<string, string> | undefined;
     if (type.fork) {
       const forked = forkSession(ctx, `${teamId}-${slug}`);

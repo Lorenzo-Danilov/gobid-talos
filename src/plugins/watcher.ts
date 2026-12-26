@@ -1,3 +1,4 @@
+import { sha256Hex } from "../core/sha256.js";
 import {createHash} from "node:crypto";
 import {lstat, readdir, readFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -72,7 +73,7 @@ export class PluginChangeWatcher {
         const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs, stat.mode].join(":");
         let cached = this.cache.get(path);
         if (cached?.stamp !== stamp) {
-          cached = {stamp, digest: createHash("sha256").update(await readFile(path)).digest("hex")};
+          cached = {stamp, digest: sha256Hex(await readFile(path))};
           this.cache.set(path, cached);
         }
         hash.update(JSON.stringify([path, stat.mode, cached!.digest]));

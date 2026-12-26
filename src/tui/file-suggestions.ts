@@ -1,4 +1,4 @@
-import { isPdfPath } from "../tools/pdf-read.js";
+import { isPdfPath } from "../tools/pdf-path.js";
 import { readdir } from "node:fs/promises";
 import { basename, join, posix } from "node:path";
 import { insideStrict } from "../core/path-inside.js";

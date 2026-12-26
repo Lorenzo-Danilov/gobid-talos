@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { entryOutput, entryTaskId } from "./entry-facts.js";
 import { enterAction, lineFeedKey, type SendKey } from "../core/send-key.js";
 import { parseShellInput } from "../core/user-shell.js";
@@ -39,10 +40,10 @@ import {generationTokenLabel,type GenerationProgress} from "./generation-progres
 import {TerminalGraphics,imageProtocol,type TerminalImage} from "./terminal-graphics.js";
 import { normalizePromptSuggestion } from "../core/prompt-suggestion.js";
 import { interruptionNotice } from "./interruption-notice.js";
-import { PromptViewport, PROMPT_TOGGLE_HREF, PROMPT_ATTACHMENT_ROW } from "./prompt-viewport.js";
+import { PROMPT_TOGGLE_HREF, PROMPT_ATTACHMENT_ROW } from "./prompt-viewport.js";
 import { renderInputPanel, type PanelInputOptions } from "./input-panel.js";
 import { wrapStyledLine } from "./sidebar-layout.js";
-import { renderLinkButtons, openLinkButton, buttonFace, detailsFace, linkDetailsButtons, DETAILS_LINK, QUEUE_LINK, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
+import { renderLinkButtons, openLinkButton, detailsFace, linkDetailsButtons, DETAILS_LINK, QUEUE_LINK, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
 import { hideDetailsLabel, isMoreLinesLabel, moreLinesLabel, showDetailsLabel } from "./details-label.js";
 import { isReasoningSummary, reasoningPreview } from "./reasoning-transcript.js";
 import { resultHeadline } from "./result-preview.js";
@@ -61,13 +62,13 @@ import { waitingTip, renderWaitingTip } from "./waiting-tip.js";
 import { stdin, stdout } from "node:process";
 import type { ReviewEntry, ReviewStore } from "./review-store.js";
 import type { TerminalScreen, ScreenPointer } from "./terminal-screen.js";
-import { fitLine, isBlankText, padLine, plainText, oneLine, terminalWidth, truncateCells, wrapText } from "./terminal-text.js";
+import { fitLine, isBlankText, padLine, plainText, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
 import type { CompactionReason, ContentPart } from "../core/types.js";
 import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import type { QueuePersistence } from "./prompt-queue-store.js";
 import { QueueScreen, queuePreview, type QueueStyle } from "./queue-screen.js";
 import { createAttachmentHighlighter } from "./attachment-highlight.js";
-import { NativeScrollback, type ScrollbackLine } from "./native-scrollback.js";
+import { type ScrollbackLine } from "./native-scrollback.js";
 import { QueuedQuestions } from "./queued-questions.js";
 import { AgentSessionsScreen } from "./agent-sessions-screen.js";
 import type { TranscriptControl } from "./repl.js";
@@ -82,7 +83,6 @@ import { composeUnderlay } from "./underlay-composite.js";
 import { markSecretPlaceholders } from "./secret-mark.js";
 import { VoiceCaptureIndicator } from "./voice-capture.js";
 import { reflowStyledLine } from "./reflow-line.js";
-import { ConversationColors } from "./conversation-colors.js";
 import type { ThemeSpec } from "./theme.js";
 import { TerminalTitle, terminalTitleEnabled, type TitleContext } from "./terminal-title.js";
 import { instantTitleSaved } from "./instant-frame.js";
@@ -352,7 +352,6 @@ export class BottomInput extends ConversationHost {
   private ctrlCConfirmation: { action: "stop" | "clear" | "quit"; until: number } | null = null;
   private ctrlCTimer?: ReturnType<typeof setTimeout>;
 
-  private terminalFocused = true;
   private running = false;
   private lastInteractionAt = Date.now();
   private readonly away = new AwayRecap();
@@ -490,9 +489,6 @@ export class BottomInput extends ConversationHost {
   private readonly voiceCapture = new VoiceCaptureIndicator(() => { if (this.active) this.render(); });
   private roomTimer?: ReturnType<typeof setTimeout>;
   private startedAt = 0;
-  private tokensNew = 0;
-  private tokensCache = 0;
-  private tokensOut = 0;
   private frame = 0;
   private readonly tabProgress = new TabProgress(text => stdout.write(text), process.env, Boolean(stdout.isTTY));
   private readonly title = new TerminalTitle(text => stdout.write(text), terminalTitleEnabled(process.env, Boolean(stdout.isTTY)), instantTitleSaved());
@@ -643,7 +639,7 @@ export class BottomInput extends ConversationHost {
       try {
         if (!this.composerQueue.update(editor.id, this.buffer)) throw new Error(tr("Il messaggio non è più in attesa.", "The message is no longer waiting."));
       } catch (error) {
-        this.reportFailure(error instanceof Error ? error.message : String(error));
+        this.reportFailure(errorText(error));
         return;
       }
     }
@@ -929,7 +925,6 @@ export class BottomInput extends ConversationHost {
     this.sessionLimitNotice = null;
     this.statusTool = null;
     this.roomStatus = null;
-    this.tokensNew = this.tokensCache = this.tokensOut = 0;
     if (this.spinnerTimer) { clearInterval(this.spinnerTimer); this.spinnerTimer = undefined; }
     if (this.roomTimer) { clearTimeout(this.roomTimer); this.roomTimer = undefined; }
     if (this.arrowTimer) { clearTimeout(this.arrowTimer); this.arrowTimer = undefined; }
@@ -978,9 +973,6 @@ export class BottomInput extends ConversationHost {
   }
 
   setTokens(newInput: number, cache: number, outTok: number): void {
-    this.tokensNew = newInput;
-    this.tokensCache = cache;
-    this.tokensOut = outTok;
     if (this.active && this.statusLabel !== null) this.render();
   }
 
@@ -1179,7 +1171,6 @@ export class BottomInput extends ConversationHost {
     if (!this.overlay) this.overlayReserved = false;
     if (!this.overlay) this.startNextQueued();
     else {
-      this.terminalFocused = true;
       this.textSelection.clear();
       if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = undefined; }
     }
@@ -2049,7 +2040,6 @@ export class BottomInput extends ConversationHost {
   resume(): void {
     if (!this.active) return;
     this.paused = false;
-    this.terminalFocused = true;
     if (this.dataListener) { stdin.off("data",this.dataListener);stdin.on("data",this.dataListener); }
     if (typeof stdin.setRawMode === "function") stdin.setRawMode(true);
     this.inputActivatedAt = Date.now();
@@ -2729,15 +2719,6 @@ export class BottomInput extends ConversationHost {
     };
   }
 
-  private roomSegment(): string {
-    if (!this.roomStatus || this.roomStatus.state === "done") return "";
-    const style = this.h.statusStyle ?? ((s) => s);
-    const { label, state } = this.roomStatus;
-    if (state === "running") return label;
-    const glyph = state === "failed" ? "✗" : "✦";
-    return style(`${glyph} ${label}`);
-  }
-
   private statusLine(session?: import("./agent-sessions.js").AgentSession): string {
     const startedAt = session ? session.startedAt ?? 0 : this.startedAt;
     const generation = session ? session.generation : this.generationProgress;
@@ -2787,7 +2768,6 @@ export class BottomInput extends ConversationHost {
   }
 
   redraw(): void {
-    this.terminalFocused = true;
     this.textSelection.clear();
     this.selectionEntry = undefined;
     this.nativeOutput.invalidate();
@@ -2795,7 +2775,6 @@ export class BottomInput extends ConversationHost {
   }
 
   private terminalFocus(focused: boolean): void {
-    this.terminalFocused = focused;
     if (!focused) { this.leftAt = Date.now(); return; }
     if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode());
     this.h.themeFollow?.focused();
@@ -3226,7 +3205,7 @@ export class BottomInput extends ConversationHost {
     }
     catch (error) {
       if (this.active && !this.modal && !this.screenVisible && this.inputGeneration === generation && this.queueEditor === editor) {
-        this.reportFailure(`${tr("Errore clipboard", "Clipboard error")}: ${error instanceof Error ? error.message : String(error)}`);
+        this.reportFailure(`${tr("Errore clipboard", "Clipboard error")}: ${errorText(error)}`);
       }
     }
     finally {
@@ -3862,7 +3841,7 @@ export class BottomInput extends ConversationHost {
       catch (error) {
         this.buffer = line;
         this.cursor = line.length;
-        this.reportFailure(`${tr("Messaggio non accodato", "Message not queued")}: ${error instanceof Error ? error.message : String(error)}`);
+        this.reportFailure(`${tr("Messaggio non accodato", "Message not queued")}: ${errorText(error)}`);
       }
       this.startNextQueued();
       this.render();
@@ -3893,7 +3872,7 @@ export class BottomInput extends ConversationHost {
     this.commandPending = true;
     const signal = new AbortController().signal;
     Promise.resolve().then(() => run(line, signal))
-      .catch(error => this.reportFailure(`${tr("Errore", "Error")}: ${error instanceof Error ? error.message : String(error)}`))
+      .catch(error => this.reportFailure(`${tr("Errore", "Error")}: ${errorText(error)}`))
       .finally(() => {
         this.commandPending = false;
         if (!this.active) return;
@@ -3948,9 +3927,6 @@ export class BottomInput extends ConversationHost {
     if (this.active && !this.spinnerTimer) this.spinnerTimer = setInterval(() => { this.frame += motionStep(); this.render(); }, STATUS_FRAME_MS);
     this.startedAt = Date.now();
     this.generationProgress = null;
-    this.tokensNew = 0;
-    this.tokensCache = 0;
-    this.tokensOut = 0;
     const ac = new AbortController();
     this.runAbort = ac;
     this.recoverablePrompt = line !== RUNTIME_EVENT_WAKE && !line.trimStart().startsWith("/")
@@ -3962,7 +3938,7 @@ export class BottomInput extends ConversationHost {
         this.promptSuggestion = null;
         this.queue.paused = true;
         if (ac.signal.aborted) return;
-        this.reportFailure(`${tr("Errore", "Error")}: ${error instanceof Error ? error.message : String(error)}. ${tr("Coda in pausa.", "Queue paused.")}`);
+        this.reportFailure(`${tr("Errore", "Error")}: ${errorText(error)}. ${tr("Coda in pausa.", "Queue paused.")}`);
       })
       .finally(() => {
         this.cancelCtrlC();

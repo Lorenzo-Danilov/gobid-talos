@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import type { Harness } from "../core/bootstrap.js";
 import { readJudgeReply } from "../core/judge-reply.js";
 import type { ModelTurn } from "../core/types.js";
@@ -61,7 +62,7 @@ export async function judgeCompleteness(opts: {
     });
     return parseVerdict(res);
   } catch (error) {
-    return unknownVerdict(`verifica non riuscita: ${error instanceof Error ? error.message : String(error)}`);
+    return unknownVerdict(`verifica non riuscita: ${errorText(error)}`);
   }
 }
 

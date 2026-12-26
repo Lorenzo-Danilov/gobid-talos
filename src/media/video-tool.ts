@@ -1,7 +1,8 @@
+import { trimmedField } from "../tools/input-fields.js";
 import { boundedResponseBytes, boundedResponseText } from "../core/bounded-response.js";
 import type { Tool, ToolContext } from "../core/types.js";
 import { recordOrEmpty } from "../core/values.js";
-import { MEDIA_URLS, checkExtension, confirmMedia, dataUrl, imageMime, mediaError, mediaKey, modelInput, readMediaFile, safeDetail, saveMedia, textInput, type PathResolver } from "./media-files.js";
+import { MEDIA_URLS, checkExtension, confirmMedia, dataUrl, imageMime, mediaError, mediaKey, modelInput, readMediaFile, safeDetail, saveMedia, type PathResolver } from "./media-files.js";
 
 const VIDEO_MODEL = "bytedance/seedance-2.6-flash", MAX_VIDEO = 500 * 1024 * 1024, POLL_MS = 10_000, MAX_POLLS = 180, MAX_POLL_FAILURES = 5, MAX_FRAME_MB = 15;
 const VIDEO_ORIGINS = ["https://openrouter.ai", "https://eu.openrouter.ai", "https://us.openrouter.ai"];
@@ -23,14 +24,14 @@ function jobInput(value: string): string {
 }
 
 async function submit(input: Readonly<Record<string, unknown>>, ctx: ToolContext, resolvePath: PathResolver, output: string, key: string, fetcher: typeof fetch): Promise<string> {
-  const env = ctx.env ?? process.env, prompt = textInput(input, "prompt"), duration = input["duration"], resolution = textInput(input, "resolution"), aspect = textInput(input, "aspect_ratio");
+  const env = ctx.env ?? process.env, prompt = trimmedField(input, "prompt"), duration = input["duration"], resolution = trimmedField(input, "resolution"), aspect = trimmedField(input, "aspect_ratio");
   if (!prompt) throw new Error("Prompt vuoto");
   if (duration !== undefined && (!Number.isInteger(duration) || Number(duration) < 1 || Number(duration) > 60)) throw new Error("duration deve essere in secondi, tra 1 e 60");
   if (resolution && !/^\d{3,4}p$|^[1248]K$/.test(resolution)) throw new Error("Valore non valido per resolution");
   if (aspect && !/^\d{1,2}:\d{1,2}$/.test(aspect)) throw new Error("Valore non valido per aspect_ratio");
-  const model = modelInput(textInput(input, "model") || env["TALOS_VIDEO_MODEL"]?.trim() || VIDEO_MODEL);
+  const model = modelInput(trimmedField(input, "model") || env["TALOS_VIDEO_MODEL"]?.trim() || VIDEO_MODEL);
   const frames: { readonly type: string; readonly path: string }[] = [];
-  for (const type of ["first_frame", "last_frame"]) if (textInput(input, type)) frames.push({ type, path: await resolvePath(ctx, textInput(input, type), "read") });
+  for (const type of ["first_frame", "last_frame"]) if (trimmedField(input, type)) frames.push({ type, path: await resolvePath(ctx, trimmedField(input, type), "read") });
   await confirmMedia(ctx, "video_generate", { service: "openrouter", model, text: `${prompt}${duration ? ` · ${duration} s` : ""}${resolution ? " · " + resolution : ""}`, files: frames.map(frame => frame.path), output });
   const images = [];
   for (const frame of frames) images.push({ type: "image_url", image_url: { url: dataUrl(await readMediaFile(frame.path, MAX_FRAME_MB, imageMime, "un'immagine png, jpeg o webp")) }, frame_type: frame.type });
@@ -84,7 +85,7 @@ export function videoTool(resolvePath: PathResolver, deps: VideoDeps = {}): Tool
     handler: async (input, ctx) => {
       const key = mediaKey(ctx.env ?? process.env, "openrouter"), fetcher = deps.fetcher ?? fetch;
       if (!key) throw new Error("Nessuna chiave per i video: imposta OPENROUTER_API_KEY");
-      const path = textInput(input, "path") || `video-${Date.now()}.mp4`, resumed = textInput(input, "job_id");
+      const path = trimmedField(input, "path") || `video-${Date.now()}.mp4`, resumed = trimmedField(input, "job_id");
       checkExtension(path, ["mp4"]);
       const output = await resolvePath(ctx, path, "write");
       if (resumed) await confirmMedia(ctx, "video_generate", { service: "openrouter", model: "video già ordinato", text: "Riprende il video " + jobInput(resumed), files: [], output });

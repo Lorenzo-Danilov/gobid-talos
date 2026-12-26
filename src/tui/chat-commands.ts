@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import type { AgentDeps } from "../core/agent.js";
 import type { Harness } from "../core/bootstrap.js";
 import type { ConversationFolds } from "./session-views.js";
@@ -60,7 +61,7 @@ export function chatCommandContext(id: string, nav: ChatNavigation, main: () => 
         if (replace) host.close(id);
         return true;
       } catch (error) {
-        nav.notify(tr("Chat non riaperta: {error}", "Chat not reopened: {error}", { error: error instanceof Error ? error.message : String(error) }), true);
+        nav.notify(tr("Chat non riaperta: {error}", "Chat not reopened: {error}", { error: errorText(error) }), true);
         return false;
       }
     },
@@ -74,7 +75,7 @@ export function chatCommandContext(id: string, nav: ChatNavigation, main: () => 
     compact: instructions => {
       void host.compact(id, instructions).then(done => {
         if (!done) nav.notify(tr("Nessuna compattazione necessaria; contesto conservato.", "No compaction needed; context preserved."));
-      }, error => nav.notify(tr("Compattazione non riuscita: {detail}", "Compaction failed: {detail}", { detail: error instanceof Error ? error.message : String(error) }), true));
+      }, error => nav.notify(tr("Compattazione non riuscita: {detail}", "Compaction failed: {detail}", { detail: errorText(error) }), true));
     },
     settled: name => {
       if (SIGN_IN.has(name)) host.reloadProviders();

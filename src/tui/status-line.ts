@@ -113,7 +113,6 @@ export const BUILTIN_SEGMENTS: Readonly<Record<string, SegmentRender>> = {
   regno: (d, t) => {
     if (!d.regno || !d.regno.total) return null;
     const r = d.regno;
-    const head = r.castles > 1 ? `◆ ${r.castles} gruppi · ${r.done}/${r.total}` : `◆ ${r.done}/${r.total}`;
     return "\x1b]8;;talos-tasks:open\x1b\\" + t.silver(`[ ${tr("Attività", "Activities")} ${r.done}/${r.total} ]`) + "\x1b]8;;\x1b\\" + (d.width < 140 ? t.dark(withKeys(" Ctrl+G")) : "");
   },
   bg: (d, t) => BUILTIN_SEGMENTS["shell"]!(d, t),

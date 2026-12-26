@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { talosConfigDir } from "../core/env-paths.js";
-import { isRecord } from "../core/values.js";
+import { isRecord, errorText } from "../core/values.js";
 import { tr } from "./i18n.js";
 import { eventsOf, parseStrokes, strokeOf, strokesLabel, type PressedKey, type StrokeProblem } from "./key-strokes.js";
 import { PALETTE_ACTIONS, type ShortcutKey } from "./palette-list.js";
@@ -96,7 +96,7 @@ export function loadKeyBindings(env: NodeJS.ProcessEnv): KeyBindings {
     const saved = readConfigObject(path)["bindings"];
     return saved === undefined ? DEFAULT_BINDINGS : resolveBindings(isRecord(saved) ? saved : {});
   } catch (error) {
-    return { ...DEFAULT_BINDINGS, issues: [{ kind: "file", detail: error instanceof Error ? error.message : String(error) }] };
+    return { ...DEFAULT_BINDINGS, issues: [{ kind: "file", detail: errorText(error) }] };
   }
 }
 

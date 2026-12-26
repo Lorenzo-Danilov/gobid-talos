@@ -1,11 +1,12 @@
+import { startsInside } from "./path-inside.js";
+import { sha256Hex } from "./sha256.js";
 import { normalizeSandboxNetworkRules } from "./sandbox-network-policy.js";
 import { filtersNetwork } from "./denied-domains.js";
 import { assertSandboxExit, managedPolicy, withManagedSandbox } from "./managed-policy.js";
 import { processEnvironment } from "./runtime-environment.js";
 import { existsSync, lstatSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
-import { join, resolve, dirname, sep } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
-import { createHash } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
 import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
 import type { ToolContext } from "./types.js";
@@ -33,18 +34,14 @@ export function saveSandboxPolicy(env: NodeJS.ProcessEnv, policy: SandboxPolicy)
   const { allowedDomains, deniedDomains, allowedPorts, allowPrivateNetwork } = policy, network = networkLimits({ allowedDomains, deniedDomains, allowedPorts, allowPrivateNetwork });
   updateConfigObject(sandboxFile(env), () => ({ enabled: policy.enabled, network: policy.network, protectCredentials: policy.protectCredentials, writePaths: policy.writePaths, denyReadPaths: policy.denyReadPaths, ...(policy.askReadPaths?.length ? { askReadPaths: policy.askReadPaths } : {}), ...network }));
 }
-const contains = (parent: string, path: string): boolean => path === parent || path.startsWith(parent.endsWith(sep) ? parent : parent + sep);
 const locate = (path: string, cwd: string, env: NodeJS.ProcessEnv): string => resolve(cwd, path.replace(/^~(?=[\\/]|$)/, () => homeDirFromEnv(env)));
 const existing = (paths: readonly string[], cwd: string, env: NodeJS.ProcessEnv): readonly string[] => paths.map(path => locate(path, cwd, env)).filter(existsSync).map(path => realpathSync(path));
 export function sandboxAskPaths(policy: SandboxPolicy, cwd: string, env: NodeJS.ProcessEnv = process.env): readonly string[] {
   const configs = [talosConfigDir(env), talosConfigDir(process.env)].map(path => existsSync(path) ? realpathSync(path) : resolve(path));
   const paths = existing(policy.askReadPaths ?? [], cwd, env), closed = existing(managedPolicy(env).sandbox?.denyReadPaths ?? [], cwd, env);
-  return [...new Set(paths)].filter(path => !statSync(path).isSocket() && !closed.some(rule => contains(rule, path)) && !configs.some(config => contains(config, path) || contains(path, config)));
+  return [...new Set(paths)].filter(path => !statSync(path).isSocket() && !closed.some(rule => startsInside(rule, path)) && !configs.some(config => startsInside(config, path) || startsInside(path, config)));
 }
-export function sandboxFingerprint(env?: NodeJS.ProcessEnv): string { return createHash("sha256").update(JSON.stringify(sandboxPolicy(env))).digest("hex").slice(0, 16); }
-function executable(name: string, env: NodeJS.ProcessEnv): string | undefined {
-  return (env["PATH"] ?? process.env["PATH"] ?? "").split(process.platform === "win32" ? ";" : ":").map(path => join(path, name)).find(existsSync);
-}
+export function sandboxFingerprint(env?: NodeJS.ProcessEnv): string { return sha256Hex(JSON.stringify(sandboxPolicy(env))).slice(0, 16); }
 export function sandboxBackend(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return process.platform === "linux" ? ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].find(path => {
     if (!existsSync(path)) return false; const stat = statSync(path); return stat.isFile() && stat.uid === 0 && (stat.mode & 0o022) === 0;
@@ -65,7 +62,7 @@ export function sandboxProcess(command: string, args: readonly string[], ctx: Pi
   for (const key of Object.keys(env)) if (/^(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV)$|^LD_|^DYLD_/i.test(key)) delete env[key];
   const askPaths = sandboxAskPaths(policy, ctx.cwd, ctx.env ?? process.env), granted = askPaths.filter(path => options.grantReadPaths?.includes(path));
   const denied = [...new Set([...existing([...protectedPaths, ...policy.denyReadPaths], ctx.cwd, ctx.env ?? process.env), ...askPaths])];
-  const stillDenied = denied.filter(path => !granted.includes(path) && granted.some(grant => contains(grant, path)));
+  const stillDenied = denied.filter(path => !granted.includes(path) && granted.some(grant => startsInside(grant, path)));
   const writable = [...new Set([ctx.cwd, ...ctx.fsRoots ?? [], ...policy.writePaths.map(path => locate(path, ctx.cwd, ctx.env ?? process.env))].map(path => realpathSync(path)))];
   const controlFiles = (options.readWriteFiles ?? []).map(path => {
     if (!lstatSync(path).isFile()) throw new Error("Sandbox control path must be a regular file");

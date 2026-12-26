@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { filterOptions, isCurrent, type SelectOption, type SelectorOptions } from "./selector.js";
 import { plainText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
@@ -38,7 +39,7 @@ async function changeRow<T>(opts: SelectorOptions<T>, option: SelectOption<T>, d
   const value = answer && /^\d+$/.test(answer) ? values[Number(answer) - 1] : undefined;
   if (value === undefined) return;
   try { await controls.change(option, value, opts.signal); }
-  catch (error) { dialog.say(error instanceof Error ? error.message : String(error)); }
+  catch (error) { dialog.say(errorText(error)); }
 }
 
 export async function linearSelect<T>(opts: SelectorOptions<T> & { readonly filterable?: boolean }, dialog: LinearDialog): Promise<SelectOption<T> | null> {

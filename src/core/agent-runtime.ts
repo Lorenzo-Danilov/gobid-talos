@@ -1,6 +1,7 @@
+import { switchedOn } from "./values.js";
+import { sha256Hex } from "./sha256.js";
 import { workerConfirmation } from "./worker-permissions.js";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
 import type { AgentOptions } from "./agent-frontmatter.js";
 import type { PiConfig, TalosPermMode } from "./config.js";
 import { talosConfigDir } from "./env-paths.js";
@@ -18,12 +19,12 @@ export async function prepareAgentRuntime(options: AgentOptions, name: string, c
   skills: readonly Skill[], ctx: ToolContext, authorization: { warn?(message: string): void; parentMode?(): TalosPermMode; inheritedMcp?: Readonly<Record<string, McpConnectionConfig>>; review?: Parameters<typeof workerConfirmation>[0]["review"] } = {}): Promise<{ config: PiConfig; tools: ToolRegistry; confirm: ToolContext["confirm"]; guard: (call: import("./types.js").ToolCallPart) => void; setPermissionMode(mode: TalosPermMode): void; updateRoots(roots: readonly string[], signal: AbortSignal): Promise<void>; mcpInstructions(): readonly import("../mcp/server-instructions.js").McpServerInstructions[]; prompts(): readonly import("../mcp/prompt-commands.js").McpPromptCommand[] | undefined; close(): void }> {
   ctx.signal.throwIfAborted();
   const sanitized = name.replace(/[^a-zA-Z0-9_-]/g, "-");
-  const safe = sanitized === name ? name : sanitized + "-" + createHash("sha256").update(name).digest("hex").slice(0, 8);
+  const safe = sanitized === name ? name : sanitized + "-" + sha256Hex(name).slice(0, 8);
   const memoryDir = options.memory ? options.memory === "user" ? join(talosConfigDir(ctx.env ?? process.env), "agent-memory", safe) : join(config.cwd, ".talos", options.memory === "local" ? "agent-memory-local" : "agent-memory", safe) : config.memoryDir;
   let permissionMode: TalosPermMode | undefined = options.permissionMode;
   const mode = (): TalosPermMode => { const parent = authorization.parentMode?.() ?? config.permMode; return parent === "plan" ? "plan" : permittedMode(ctx.env ?? process.env, permissionMode ?? parent); };
   const effectiveMode = mode(), confirm = workerConfirmation({ mode, bypassLevel: () => config.bypassLevel, parent: ctx.confirm, signal: ctx.signal, label: name, review: authorization.review,
-    denyInsteadOfPrompting: () => /^(1|true|yes|on)$/i.test(((ctx.env ?? process.env)["TALOS_SUBAGENT_DENY_INSTEAD_OF_PROMPT"] ?? "").trim()) });
+    denyInsteadOfPrompting: () => switchedOn((ctx.env ?? process.env)["TALOS_SUBAGENT_DENY_INSTEAD_OF_PROMPT"]) });
   let system = options.omitClaudeMd ? config.system.replace(/\[PROJECT_INSTRUCTIONS\][\s\S]*?\[\/PROJECT_INSTRUCTIONS\]/g, "") : config.system;
   for (const name of [...new Set(options.skills ?? [])].slice(0, 32)) {
     const skill = skills.find(skill => skill.name === name);

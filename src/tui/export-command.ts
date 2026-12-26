@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { parseChatExportRequest, saveChatExport, type ExportableChat } from "./chat-export.js";
 import { getLanguage, tr } from "./i18n.js";
 
@@ -15,6 +16,6 @@ export function runExportCommand(args: string, chat: ExportableChat, cwd: string
   } catch (error) {
     const exists = (error as NodeJS.ErrnoException).code === "EEXIST";
     return { text: exists ? tr("Il file esiste già: scegli un altro nome.", "The file already exists: choose another name.")
-      : tr("Esportazione non riuscita: {error}", "Export failed: {error}", { error: error instanceof Error ? error.message : String(error) }), failed: true };
+      : tr("Esportazione non riuscita: {error}", "Export failed: {error}", { error: errorText(error) }), failed: true };
   }
 }

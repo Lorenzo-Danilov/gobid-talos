@@ -103,7 +103,6 @@ export async function launchGranular(spec: GranularLaunchSpec): Promise<Granular
   topoOrder(units);
 
   const limit = Math.max(1, spec.concurrency ?? granularConcurrency(process.env));
-  const byId = new Map(units.map((u) => [u.id, u]));
   const status = new Map<string, TaskUnitStatus>();
   const result = new Map<string, TaskUnitResult>();
   for (const u of units) status.set(u.id, "pending");

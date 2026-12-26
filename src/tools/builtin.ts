@@ -18,7 +18,7 @@ import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { formatWritten } from "./format-file.js";
 import { capMemory, commandMemoryMb, memoryNote, type MemoryLaunch } from "./memory-cap.js";
 import { imageTooLarge, MAX_SOURCE_IMAGE_BYTES, shrinkImage } from "../core/image-shrink.js";
-import { isPdfPath, readPdf } from "./pdf-read.js";
+import { isPdfPath } from "./pdf-path.js";
 import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
 import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
 import { startInEditor } from "./editor-process.js";
@@ -56,7 +56,7 @@ import { discoverSkills, findSkill } from "../skills/skills.js";
 import { toolSkillOptions } from "../skills/tool-skills.js";
 import { backgroundManager, type BgTask, DEFAULT_BACKGROUND_TIMEOUT_MS, MAX_BACKGROUND_TIMEOUT_MS, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
 import { discardCwdFile, settleAuthorizedCwd, SHELL_CWD_ENV, shellCwd, shellKindOf, startIn, trackCwd } from "./shell-cwd.js";
-import { pageOf, paginate, paginateWeb, paginateEnds, pageStore } from "./pagination.js";
+import { paginate, paginateWeb, paginateEnds, pageStore } from "./pagination.js";
 import { fitLines, readCharBudget, readRangeNote } from "./read-budget.js";
 import { expectedFields, missingFieldError, missingParamError, normalizeToolInput } from "./normalize-input.js";
 import { collapseProgress } from "./progress-lines.js";
@@ -65,8 +65,6 @@ import { similarPath } from "./similar-path.js";
 import { CELL_SCHEMA, completeCellEdit, editNotebook, isNotebook, notebookText } from "./notebook.js";
 import { teamTools } from "./team-tools.js";
 import { ramificationTools } from "./ramification-tools.js";
-import { kingdomBus } from "../gobidgroup/kingdom-bus.js";
-import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
 import { knowledgeBase } from "../gobidgroup/competitor-knowledge.js";
 import { renderArchitectureMap, scanArchitectureMap } from "../gobidgroup/architecture-map.js";
 import { compileSearchPattern, wholeTextPrefilter } from "./regex-compat.js";
@@ -733,7 +731,7 @@ export const readTool: Tool = {
         return { output: `immagine ${rel} (${mime}, ${Math.max(1, Math.round(taglia / 1024))} KB): allegata come input visivo${shrunk ? `, ${shrunk.note}` : ""}${notaPresenza}`,
           media: [{ type: "image", data, mime: shrunk?.mime ?? mime, source: abs }] };
       }
-      const pdf = isPdfPath(abs) && input["structured"] !== true && !secretKindFor(ctx, abs) ? await readPdf(abs, rel, input, ctx) : undefined;
+      const pdf = isPdfPath(abs) && input["structured"] !== true && !secretKindFor(ctx, abs) ? await (await import("./pdf-read.js")).readPdf(abs, rel, input, ctx) : undefined;
       if (pdf !== undefined) return typeof pdf === "string" ? pdf + notaPresenza : pdf;
       if (input["pages"] !== undefined) return toolFailure("pages vale solo per i PDF: per gli altri file usa offset e limit");
       const segreto = secretKindFor(ctx, abs);
@@ -1917,7 +1915,6 @@ export const gobidgroupAddRoomsTool: Tool = {
     const tasks = taskTitles(input["tasks"], 16 - current.tasks.length);
     const added = store.addTasks(slug, tasks);
     if (!added.length) return `gruppo non trovato o limite attivita raggiunto: ${slug}`;
-    const castle = store.castle(slug);
     const rows = added.map((t) => `  ${t.id} ${t.title}`).join("\n");
     return `aggiunte ${added.length} attivita a [${slug}]:\n${rows}`;
   },
@@ -1970,14 +1967,6 @@ export const waitTool: Tool = {
     return `non pronto dopo ${attempts} tentativi (~${attempts * interval}s): «${until}» non e' ancora riuscito (riprova o aumenta attempts/interval)`;
   },
 };
-
-function fmtMsg(m: { from: string; to: string | null; text: string }): string {
-  return `[${m.from}${m.to ? `→${m.to}` : "→tutti"}] ${m.text}`;
-}
-
-
-
-
 
 function resolveSkillBodies(ctx: ToolContext, slugs: readonly string[]): string {
   const all = discoverSkills(ctx.cwd, toolSkillOptions(ctx));

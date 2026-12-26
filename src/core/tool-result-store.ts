@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto";
+import { replaceTextFile } from "./replace-file.js";
+import { sha256Hex } from "./sha256.js";
 import { withLockSync } from "../gobidgroup/file-lock.js";
 import type { ToolResultPart } from "./types.js";
 import { sessionArtifactDir } from "./session-layout.js";
 import { oncePerPass } from "./read-pass.js";
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export interface StoredToolOutput {
@@ -53,7 +54,7 @@ export class ToolOutputStore {
           name: String(name || "strumento"),
           chars: output.length,
           at: Date.now(),
-          sha256: createHash("sha256").update(output).digest("hex"),
+          sha256: sha256Hex(output),
           ...(pageChars ? { pageChars } : {}),
         };
         this.index = {
@@ -150,9 +151,7 @@ export class ToolOutputStore {
 
   private writeIndex(): void {
     const path = join(this.dir, "index.json");
-    const temp = path + "." + process.pid + ".tmp";
-    writeFileSync(temp, JSON.stringify(this.index), "utf8");
-    renameSync(temp, path);
+    replaceTextFile(path, JSON.stringify(this.index));
     this.signature = this.fileSignature();
   }
 

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import { join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
@@ -14,7 +14,7 @@ import { recordOrEmpty } from "../core/values.js";
 
 export function pluginScopeGraphSnapshot(env: NodeJS.ProcessEnv): string {
   const files = pluginScopeFiles(env);
-  return createHash("sha256").update(JSON.stringify([files.user, files.project, files.local].map(file => readConfigObject(file)))).digest("hex");
+  return sha256Hex(JSON.stringify([files.user, files.project, files.local].map(file => readConfigObject(file))));
 }
 function merge(...layers: Record<string, unknown>[]): Record<string, unknown> {
   const result: Record<string, unknown> = {};

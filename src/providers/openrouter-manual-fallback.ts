@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { inItalian, type Translator } from "../core/translator.js";
 import type { ExchangeResult, OAuthFlow } from "./openrouter-auth.js";
 
@@ -135,7 +136,7 @@ export async function runManualCodeFallback(
     try {
       result = await flow.complete(code, { signal: opts.signal, fetchImpl: opts.fetchImpl });
     } catch (err) {
-      result = { ok: false, error: err instanceof Error ? err.message : String(err) };
+      result = { ok: false, error: errorText(err) };
     }
 
     if (result.ok && result.apiKey) {

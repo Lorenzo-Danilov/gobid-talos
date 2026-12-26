@@ -1,7 +1,7 @@
+import { replaceTextFile } from "../core/replace-file.js";
 import { tr } from "./i18n.js";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
 import { validateSessionId } from "../core/session.js";
 import type { QueuedPrompt } from "./prompt-queue.js";
 import { storageHealth } from "../core/storage-health.js";
@@ -57,10 +57,8 @@ export class PromptQueueFile implements QueuePersistence {
 
   private write(snapshot: QueueSnapshot): void {
     const file = this.path(true);
-    const temporary = `${file}.${randomUUID()}.tmp`;
     const data: QueueFile = { version: 1, sessionId: this.sessionId, updatedAt: Date.now(), ownerPid: process.pid, ...snapshot };
-    writeFileSync(temporary, JSON.stringify(data) + "\n", { encoding: "utf8", mode: 0o600, flag: "wx" });
-    renameSync(temporary, file);
+    replaceTextFile(file, JSON.stringify(data) + "\n", 0o600);
   }
 }
 

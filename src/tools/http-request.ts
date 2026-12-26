@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { boundedResponseText } from "../core/bounded-response.js";
 import type { ToolContext } from "../core/types.js";
 import { hookToolContext } from "../hooks/tool-context.js";
@@ -79,5 +80,5 @@ export async function structuredHttpRequest(input: Record<string, unknown>, ctx:
     }
     url = next;
   }
-  } catch (error) { throw new Error(redact(error instanceof Error ? error.message : String(error))); }
+  } catch (error) { throw new Error(redact(errorText(error))); }
 }

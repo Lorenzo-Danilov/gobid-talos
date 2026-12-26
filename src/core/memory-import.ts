@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { homeDirFromEnv } from "./env-paths.js";
@@ -62,7 +62,7 @@ export function prepareMemoryImport(file: string, provider: MemoryImportSource["
   const preview = parsed.body.split("\n").map(line => line.replace(/^#+\s*/, "").trim()).find(Boolean) || title;
   const stem = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30).replace(/-$/, "") || "memory";
   return chunks.map((body, index) => {
-    const digest = createHash("sha256").update(`${provider}\0${resolve(file)}\0${body}`).digest("hex").slice(0, 12);
+    const digest = sha256Hex(`${provider}\0${resolve(file)}\0${body}`).slice(0, 12);
     return { name: `${provider}-${stem}-${digest}`, title: title + (chunks.length > 1 ? ` · ${index + 1}/${chunks.length}` : ""),
       description: (parsed.description || `${provider}: ${preview}`).replace(/\s+/g, " ").slice(0, 300),
       type: parsed.type || "reference", body, source: `${provider}: ${resolve(file)}`.slice(0, 300), createOnly: true };

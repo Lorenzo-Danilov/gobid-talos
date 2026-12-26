@@ -1,6 +1,5 @@
 import type { AgentDeps, runTurn } from "../core/agent.js";
 import type { ContentPart, EventSink, Provider } from "../core/types.js";
-import type { StepPolicy } from "../core/step-policy.js";
 import { fusionDecisionEnv, fusionUnavailableMessage } from "../core/fusion.js";
 import { modelEfforts } from "../providers/model-effort.js";
 import { cachedModelCatalog } from "../providers/models-dev.js";

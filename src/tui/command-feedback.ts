@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { plainText } from "./terminal-text.js";
 
 interface FeedbackControl {
@@ -34,7 +35,7 @@ export async function withCommandFeedback<T, C extends FeedbackControl>(
   try { return await run(commandCtl); }
   catch (error) {
     failed = true;
-    output += `\n${error instanceof Error ? error.message : String(error)}`;
+    output += `\n${errorText(error)}`;
     throw error;
   } finally {
     const lines = plainText(output).trim().split("\n").filter(l => l.trim());

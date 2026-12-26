@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { tr } from "./i18n.js";
 import type { ContentPart } from "../core/types.js";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ export class PromptQueue {
       }
     } catch (error) {
       this.storageReadable = false;
-      this.storageError = tr("Non riesco a recuperare i messaggi in attesa: {p0}", "Could not recover the waiting messages: {p0}", { p0: (error instanceof Error ? error.message : String(error)) });
+      this.storageError = tr("Non riesco a recuperare i messaggi in attesa: {p0}", "Could not recover the waiting messages: {p0}", { p0: (errorText(error)) });
     }
     const queue = this;
     this.inbox = {
@@ -99,7 +100,7 @@ export class PromptQueue {
   private persist(): void {
     if (!this.storageReadable) return;
     try { this.persistence?.save({ entries: this.entries, paused: this.paused }); this.storageError = ""; }
-    catch (error) { this.storageError = tr("I messaggi in attesa non sono stati salvati: {p0}", "The waiting messages were not saved: {p0}", { p0: (error instanceof Error ? error.message : String(error)) }); }
+    catch (error) { this.storageError = tr("I messaggi in attesa non sono stati salvati: {p0}", "The waiting messages were not saved: {p0}", { p0: (errorText(error)) }); }
   }
   private changed(): void { this.persist(); this.onChange(); }
 

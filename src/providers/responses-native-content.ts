@@ -1,10 +1,10 @@
+import { sha256Hex } from "../core/sha256.js";
 import {isDeepStrictEqual} from "node:util";
-import {createHash} from 'node:crypto';
 import {nativeContentDigest} from '../core/native-content-digest.js';
 import type {CompletionRequest,ContentPart,Message,NativeModelContent} from '../core/types.js';
 import {isLooseRecord} from '../core/values.js';
 type Item=Record<string,unknown>;
-const requestDigest=(request:CompletionRequest,messages:readonly Message[])=>createHash('sha256').update(JSON.stringify({system:request.system,turnContext:request.turnContext??'',tools:request.tools,cacheBlocks:request.cacheBlocks,effort:request.effort??'',toolChoice:request.toolChoice??'auto',messages})).digest('hex');
+const requestDigest=(request:CompletionRequest,messages:readonly Message[])=>sha256Hex(JSON.stringify({system:request.system,turnContext:request.turnContext??'',tools:request.tools,cacheBlocks:request.cacheBlocks,effort:request.effort??'',toolChoice:request.toolChoice??'auto',messages}));
 
 export class ResponsesContentCollector{
  private readonly done=new Map<number,Item>();private invalid=false;private bytes=0;

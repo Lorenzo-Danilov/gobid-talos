@@ -1,7 +1,6 @@
 import {
   bestExpansion,
   tokensAtLevel,
-  utilityAtLevel,
   type BestExpansionOptions,
 } from "./expansion-levels.js";
 import {

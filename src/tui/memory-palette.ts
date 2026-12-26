@@ -1,4 +1,4 @@
-import { colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
+import { type ThemeSpec, themeColorOr } from "./theme.js";
 import { isMonochrome, fgRgb, mixRgb, bgRgb } from "./rgb.js";
 
 type Rgb = readonly [number, number, number];
@@ -48,7 +48,7 @@ function memoryPaletteFrom(base: Rgb, text: Rgb, muted: Rgb, accent: Rgb, select
 
 export function memoryPalette(spec?: ThemeSpec): MemoryPalette {
   if (!spec) return DEFAULT_MEMORY_PALETTE;
-  const color = (token: ThemeToken, fallback: Rgb): Rgb => colorRgb(spec, spec.colors[token]) ?? fallback;
+  const color = themeColorOr(spec);
   const dark = spec.mode === "dark";
   const base = color("background", dark ? [19, 27, 36] : [245, 244, 238]);
   const text = color("text", dark ? [232, 235, 239] : [28, 32, 36]);

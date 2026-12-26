@@ -1,3 +1,4 @@
+import { errorText } from "./values.js";
 import { promoteRoomDecisions, promoteRoomContracts, MAX_COMPACTION_ANCHORS, PLAN_COMPLETION_TOOLS, isStrictPlanContinuationRequest, unresolvedPlanTasks, openContractSymbols, archivedIdOf, recordGroundedTaskEvidence, maxCompletionRepairs, plannedCollaboratorSpecs } from "./plan-grounding.js";
 import type { RunBudget } from "./run-budget.js";
 import { contextTokens, projectedContextTokens, pendingCompaction, takeCompactSessionContext, sessionContextFrames, autoCompactAt, maybeCompact, compactNow, withKeepRecentTokens } from "./session-compaction.js";
@@ -1351,7 +1352,7 @@ async function runAgentLoop(
     const requestedAt = Date.now();
     const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: outgoing.messages.length,
       ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, outgoing, deps.inbox)).catch(async error => {
-      const failure: ModelTurn = { text: error instanceof Error ? error.message : String(error), toolCalls: [], stopReason: "error" };
+      const failure: ModelTurn = { text: errorText(error), toolCalls: [], stopReason: "error" };
       if (!signal.aborted && fallback.available && fallbackReason(failure)) return failure;
       await persistProgressive(); await display?.finish(); throw error;
     });

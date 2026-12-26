@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import type { RegisteredTool, ToolContext, ToolDef, ToolHandlerOutput } from "../core/types.js";
 import { toolInventory } from "./discovery.js";
 import { NATIVE_CALL_TOOLS } from "./capabilities.js";
@@ -20,7 +20,7 @@ export function catalogRevision(registry: ProtocolRegistry): string {
     if (tool && !identities.has(tool)) identities.set(tool, ++nextIdentity);
     return [def.name, def.description, def.inputSchema, def.outputSchema, tool && identities.get(tool)];
   }).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-  return createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 20);
+  return sha256Hex(JSON.stringify(rows)).slice(0, 20);
 }
 
 export function protocolCatalog(registry: ProtocolRegistry): ProtocolCatalog {

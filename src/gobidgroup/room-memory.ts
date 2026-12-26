@@ -2,7 +2,6 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import type { Message, ImagePart } from "../core/types.js";
 import { createHash } from "node:crypto";
-import { sanitizeText } from "../core/text-sanitize.js";
 import { MemoryStore } from "./memory-store.js";
 import {
   STOP,

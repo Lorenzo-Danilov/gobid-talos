@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "./replace-file.js";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { projectStateDir } from "./env-paths.js";
 import { withMemoryLock } from "./memory-lock.js";
@@ -173,9 +174,7 @@ export function updateToolSpace(path: string, update: ToolSpaceUpdate): ToolSpac
   mkdirSync(dir, { recursive: true });
   return withMemoryLock(dir, () => {
     const change = applyUpdate(loadToolSpace(path), update);
-    const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(change.space, null, 2)}\n`, "utf8");
-    renameSync(temporary, path);
+    replaceTextFile(path, `${JSON.stringify(change.space, null, 2)}\n`);
     return change;
   });
 }

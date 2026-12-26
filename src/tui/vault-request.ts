@@ -1,6 +1,5 @@
 import { basename } from "node:path";
 import { ProjectVault, vaultName } from "../core/project-vault.js";
-import type { ToolContext } from "../core/types.js";
 import type { PanelInputOptions } from "./input-panel.js";
 import { oneLine } from "./terminal-text.js";
 import { tr } from "./i18n.js";

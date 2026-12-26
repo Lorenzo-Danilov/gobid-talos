@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import { cloneRuntimeEnvironment } from "./runtime-environment.js";
 import { updateConfigObject } from "./config-storage.js";
 import { readOpenRouterCreds } from "../providers/openrouter-auth.js";
