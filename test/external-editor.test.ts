@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { liveCommandAllowed } from "../src/tui/live-command.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { editMessage, editText, editorCommand, editedText, type RunEditor } from "../src/tui/external-editor.js";
 
@@ -52,6 +53,10 @@ test("il messaggio torna nel campo, si può annullare e un errore lo lascia com'
   assert.equal(notices.length, 2);
   assert.match(notices[1]!, /assente/);
   assert.equal(calls.length, 6);
+});
+
+test("i comandi che riempiono il campo valgono anche mentre Talos lavora", () => {
+  for (const line of ["/editor", "/editor bozza", "/history login", "/cronologia"]) assert.equal(liveCommandAllowed(line), true, line);
 });
 
 test("Ctrl+X Ctrl+E apre l'editor e Alt+R i messaggi già scritti", () => {

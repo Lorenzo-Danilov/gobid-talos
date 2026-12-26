@@ -413,6 +413,7 @@ export interface InputControl {
   promptInput(label: string, options?: PanelInputOptions): Promise<string | null>;
   searchableLines?(): readonly import("./native-scrollback.js").ScrollbackLine[];
   showLineInChat?(id: number): boolean;
+  readonly screenKey?: object;
   composerText?(): string | undefined;
   replaceComposer?(text: string): boolean;
   setVimKeys?(enabled: boolean): void;

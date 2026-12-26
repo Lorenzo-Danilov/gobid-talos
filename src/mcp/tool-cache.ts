@@ -37,21 +37,21 @@ function programStamp({ config, cwd, env }: CatalogOwner): string {
 export function readSavedCatalog(owner: CatalogOwner, now = Date.now()): SavedCatalog | undefined {
   try {
     const entry = recordOrEmpty(readConfigObject(cacheFile(owner.env))[catalogKey(owner)]), age = now - Number(entry["savedAt"]);
-    if (!(age >= 0 && age < FRESH_MS) || entry["stamp"] !== programStamp(owner) || !Array.isArray(entry["tools"]) || !Array.isArray(entry["prompts"])) return undefined;
+    if (!(age >= 0 && age < FRESH_MS) || entry["stamp"] !== programStamp(owner) || !Array.isArray(entry["tools"]) || !Array.isArray(entry["prompts"]) || typeof entry["instructions"] !== "string") return undefined;
     const tools = entry["tools"].map((raw: unknown) => {
       const tool = recordOrEmpty(raw);
       if (typeof tool["name"] !== "string" || !/^[\w.-]{1,100}$/.test(tool["name"]) || typeof tool["description"] !== "string" || !isRecord(tool["inputSchema"])) throw new Error("Elenco salvato non valido");
       return { name: tool["name"], description: tool["description"], inputSchema: tool["inputSchema"] };
     });
     return { tools, prompts: normalizePromptCatalog(owner.name, entry["prompts"].map(recordOrEmpty)), needsConnection: entry["needsConnection"] === true,
-      ...(typeof entry["instructions"] === "string" ? { instructions: entry["instructions"] } : {}) };
+      ...(entry["instructions"] ? { instructions: entry["instructions"] } : {}) };
   } catch { return undefined; }
 }
 
 export function saveCatalog(owner: CatalogOwner, catalog: SavedCatalog, now = Date.now()): void {
   const key = catalogKey(owner), path = cacheFile(owner.env);
   const tools = catalog.tools.map(({ name, description, inputSchema }) => ({ name, description: description ?? "", inputSchema }));
-  const entry = { savedAt: now, stamp: programStamp(owner), tools, prompts: catalog.prompts, needsConnection: catalog.needsConnection, ...(catalog.instructions ? { instructions: catalog.instructions } : {}) };
+  const entry = { savedAt: now, stamp: programStamp(owner), tools, prompts: catalog.prompts, needsConnection: catalog.needsConnection, instructions: catalog.instructions ?? "" };
   const fits = JSON.stringify(entry).length <= MAX_BYTES;
   try {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

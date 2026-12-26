@@ -24,6 +24,7 @@ test("ci sono solo i messaggi della persona, una volta sola e dal più recente",
   assert.deepEqual((await pastPrompts(await project())).map(prompt => prompt.text), ["correggi il login", "scrivi i test\nper il login"]);
   assert.deepEqual(await pastPrompts(join(tmpdir(), "talos-cartella-assente")), []);
   assert.equal(writtenPrompt({ role: "user", content: [{ type: "tool_result", callId: "a", output: "x", isError: false }, { type: "text", text: "y" }] }), "");
+  assert.equal(writtenPrompt({ role: "user", content: [{ type: "text", text: "guarda [Image #1] (file: a.png) qui" }, { type: "image", mime: "image/png", data: "" }] }), "guarda qui");
 });
 
 test("la scelta riempie il campo senza inviare; Esc non lo tocca", async () => {

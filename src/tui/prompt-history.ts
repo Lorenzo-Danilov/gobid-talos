@@ -7,6 +7,7 @@ import { tr } from "./i18n.js";
 import { showMessage, type MenuFrame } from "./menu-dialogs.js";
 import { peerMessageFromText } from "./peer-message-card.js";
 import type { InputControl } from "./repl.js";
+import { IMAGE_REF } from "./attachment-refs.js";
 import { selectOption, selectorClosed } from "./selector.js";
 import { visibleUserText } from "./session-replay.js";
 import { oneLine, plainText } from "./terminal-text.js";
@@ -14,6 +15,9 @@ import { oneLine, plainText } from "./terminal-text.js";
 const MAX_SESSIONS = 60;
 const MAX_PROMPTS = 1000;
 const MAX_LINE = 1_000_000;
+const IMAGE_SOURCE = /^\[Image:\s*source:\s*[^\r\n]+\][ \t]*$/gmi;
+const IMAGE_MARK = new RegExp(`${IMAGE_REF}(?:[ \\t]*\\(file: [^)\\r\\n]*\\))?[ \\t]*`, "gi");
+const searching = new WeakSet<object>();
 const UNSAFE = /[\x00-\x08\x0b-\x1f\x7f]/g;
 
 export interface PastPrompt { readonly text: string; readonly at: number }
@@ -21,7 +25,8 @@ export interface PastPrompt { readonly text: string; readonly at: number }
 export function writtenPrompt(message: Message): string {
   if (message.role !== "user" || message.isMeta || message.origin && message.origin.kind !== "composer" || hiddenConversationMessage(message)) return "";
   if (message.content.some(part => part.type === "tool_result")) return "";
-  const raw = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n\n");
+  const written = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n\n");
+  const raw = message.content.some(part => part.type === "image") ? written.replace(IMAGE_SOURCE, "").replace(IMAGE_MARK, "") : written;
   if (peerMessageFromText(raw)) return "";
   const text = visibleUserText(raw);
   return (raw.includes("<bash-input>") ? text.split("\n")[0]! : text).replace(/\r\n?/g, "\n").replace(UNSAFE, "").trim();
@@ -53,10 +58,12 @@ export async function pastPrompts(sessionDir: string, signal?: AbortSignal): Pro
   return [...newest.values()].sort((left, right) => right.at - left.at).slice(0, MAX_PROMPTS);
 }
 
-export async function showPromptHistory(ctl: Pick<InputControl, "composerText" | "replaceComposer">, frame: MenuFrame, sessionDir: string, initial = "", choose: typeof selectOption = selectOption): Promise<void> {
+export async function showPromptHistory(ctl: Pick<InputControl, "composerText" | "replaceComposer" | "screenKey">, frame: MenuFrame, sessionDir: string, initial = "", choose: typeof selectOption = selectOption): Promise<void> {
   const title = tr("Messaggi già scritti", "Messages you wrote before");
-  const wanted = initial.trim().toLowerCase();
-  const prompts = (await pastPrompts(sessionDir, frame.signal)).filter(prompt => prompt.text.toLowerCase().includes(wanted));
+  const wanted = initial.trim().toLowerCase(), screen = ctl.screenKey ?? ctl;
+  if (searching.has(screen)) return;
+  searching.add(screen);
+  const prompts = await pastPrompts(sessionDir, frame.signal).then(found => found.filter(prompt => prompt.text.toLowerCase().includes(wanted))).finally(() => { searching.delete(screen); });
   if (frame.signal?.aborted) return;
   if (!prompts.length) return showMessage(frame, title, tr("Nessun messaggio trovato in questo progetto.", "No messages found in this project."), choose);
   const chosen = await choose<unknown>({ ...frame, title, commandList: true, wide: true, fullHeight: true, striped: true, filterable: true,

@@ -9,7 +9,7 @@ export function cleanRefusalNote(text: string): string {
 
 export function withRefusalNote(result: ToolResultPart, note: string): ToolResultPart {
   if (!note) return result;
-  const line = "L'utente ha rifiutato l'azione e ha scritto cosa fare invece: " + note, meta = { ...result._meta, [META]: note };
+  const line = "L'utente ha detto di no e ha scritto cosa fare invece: " + note, meta = { ...result._meta, [META]: note };
   if (result.output.includes(line)) return { ...result, _meta: meta };
   return { ...result, output: result.output + "\n" + line, content: [...(result.content ?? [{ type: "text", text: result.output }]), { type: "text", text: line }], _meta: meta };
 }

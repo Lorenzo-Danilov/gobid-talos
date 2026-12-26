@@ -320,6 +320,7 @@ export class BottomInput extends ConversationHost {
       && !this.composerQueue.length ? this.promptSuggestion : null;
   }
   private cursor = 0;
+  readonly screenKey: object = {};
   private history: string[] = [];
   private composerSession = "main";
   private readonly sessionDrafts = new Map<string, { buffer: string; cursor: number; history: string[]; histIdx: number; draft: string }>();
