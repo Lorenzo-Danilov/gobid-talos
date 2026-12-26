@@ -16,9 +16,12 @@ import { sshAskpass, type AskpassBridge, type McpInteraction } from "./ssh-auth.
 import { terminalInteraction } from "./terminal-prompt.js";
 import { basename } from "node:path";
 import { MCP_STARTUP_MS } from "./time-limits.js";
+import { headerParams, requestHeaders, type HeaderParam } from "./request-headers.js";
+import { HEADER_MISMATCH, McpReplyError, refusedResponse, replyError, UNSUPPORTED_VERSION } from "./reply-error.js";
 
 const CLIENT_INFO = { name: "gobidgroup-talos", version: "0.1.14" };
 const INPUT_ROUNDS = 8;
+const LISTEN_MS = 24 * 60 * 60_000;
 interface CallScope { readonly timeout?: number; readonly fixed?: boolean; readonly tracker?: ProgressTracker; readonly interaction?: McpInteraction }
 
 export class McpClient {
@@ -28,6 +31,8 @@ export class McpClient {
   private socket?: McpWebSocket;
   private legacyEndpoint?: string;
   private streaming = false;
+  private stateless = false;
+  private mirrored: ReadonlyMap<string, readonly HeaderParam[]> = new Map();
   private notificationCursor = "";
   private readonly notificationIds = new Set<string>();
   readonly tasks: McpTasks;
@@ -46,7 +51,8 @@ export class McpClient {
   private readonly interactions = new Set<McpInteraction>();
   onNotification(listener: (method: string, params: Record<string, unknown>) => void): () => void {
     this.notifications.add(listener);
-    if (this.config.type !== "sse" && this.config.type !== "ws" && !this.config.command && !this.streaming &&
+    if (this.stateless) { this.listenForChanges(); }
+    else if (this.config.type !== "sse" && this.config.type !== "ws" && !this.config.command && !this.streaming &&
       (["tools", "resources", "prompts"].some(key => recordOrEmpty(this.capabilities[key])["listChanged"]) || Object.hasOwn(recordOrEmpty(this.capabilities["experimental"]), "claude/channel"))) { this.streaming = true; void this.notificationStream(); }
     return () => { this.notifications.delete(listener); };
   }
@@ -116,10 +122,24 @@ export class McpClient {
       items.push(...(result[kind] as unknown[]).map(recordOrEmpty));
       if (items.length > 2000) throw new Error("Catalogo MCP troppo grande");
       cursor = typeof result["nextCursor"] === "string" ? result["nextCursor"] : undefined;
-      if (!cursor) return items;
+      if (!cursor) return kind === "tools" && this.stateless && this.config.url ? this.mirrorHeaders(items) : items;
       if (cursors.has(cursor)) throw new Error("Cursore MCP ripetuto"); cursors.add(cursor);
     }
     throw new Error("Troppe pagine nel catalogo MCP");
+  }
+  private mirrorHeaders(items: readonly Record<string, unknown>[]): readonly Record<string, unknown>[] {
+    const read = items.map(tool => ({ tool, params: headerParams(recordOrEmpty(tool["inputSchema"])) }));
+    this.mirrored = new Map(read.flatMap(({ tool, params }) => params?.length ? [[String(tool["name"]), params] as const] : []));
+    for (const { tool, params } of read) if (!params) this.interaction?.notice?.(`${this.name}: strumento ${String(tool["name"]).slice(0, 100)} escluso, intestazioni x-mcp-header non valide`);
+    return read.flatMap(({ tool, params }) => params ? [tool] : []);
+  }
+  private async callTool(params: Record<string, unknown>, signal: AbortSignal, scope: CallScope): Promise<Record<string, unknown>> {
+    try { return await this.exchange("tools/call", params, signal, scope); }
+    catch (error) {
+      if (!this.stateless || !(error instanceof McpReplyError) || error.code !== HEADER_MISMATCH) throw error;
+      await this.list("tools", signal);
+      return this.exchange("tools/call", params, signal, scope);
+    }
   }
   async readResource(uri: string, signal: AbortSignal): Promise<unknown> {
     if (!this.supports("resources")) throw new Error("Risorse MCP non supportate dal server");
@@ -145,7 +165,7 @@ export class McpClient {
   needsConnection(): boolean { return this.offersEvents() || this.offersSkills() || Object.hasOwn(recordOrEmpty(this.capabilities["experimental"]), "claude/channel"); }
   offersEvents(): boolean { return mcpServerOffersEvents(this.capabilities); }
   async notifyRootsChanged(signal?: AbortSignal): Promise<void> {
-    if (!this.roots) return;
+    if (!this.roots || this.stateless) return;
     await this.send({ jsonrpc: "2.0", method: "notifications/roots/list_changed" }, AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(5000), ...(signal ? [signal] : [])]));
   }
   private expand(text: string): string {
@@ -163,7 +183,7 @@ export class McpClient {
     if (typeof message["method"] === "string") void this.serverMessage(message).catch(() => {});
     else if (typeof message["id"] === "number") {
       const request = this.pending.get(message["id"]);
-      if (message["error"]) request?.reject(new Error("Il server MCP ha restituito un errore")); else request?.resolve(message["result"]);
+      if (message["error"]) request?.reject(replyError(message["error"])); else request?.resolve(message["result"]);
     }
   }
   private async authHeaders(signal: AbortSignal): Promise<{ headers: Headers; explicitAuth: boolean; token: string | undefined }> {
@@ -175,11 +195,15 @@ export class McpClient {
     if (token) headers.set("Authorization", `Bearer ${token}`);
     return { headers, explicitAuth, token };
   }
-  private async notificationStream(): Promise<void> {
-    let fastFailures = 0, reopens = 0;
-    while (!this.lifetime.signal.aborted && reopens < 5) {
-      const started = Date.now();
-      try {
+  private listenForChanges(): void {
+    if (this.streaming) return;
+    const wanted = Object.fromEntries((["tools", "prompts", "resources"] as const).filter(key => recordOrEmpty(this.capabilities[key])["listChanged"] === true).map(key => [`${key}ListChanged`, true]));
+    if (!Object.keys(wanted).length) return;
+    this.streaming = true;
+    void this.keepOpen(async () => { await this.request("subscriptions/listen", { notifications: wanted }, this.lifetime.signal, LISTEN_MS); });
+  }
+  private notificationStream(): Promise<void> {
+    return this.keepOpen(async () => {
         const { headers } = await this.authHeaders(this.lifetime.signal); headers.set("Accept", "text/event-stream");
         headers.set("MCP-Protocol-Version", this.version); if (this.session) headers.set("Mcp-Session-Id", this.session);
         if (this.notificationCursor) headers.set("Last-Event-ID", this.notificationCursor);
@@ -187,7 +211,7 @@ export class McpClient {
         let response: Response;
         try { response = await fetch(this.expand(this.config.url!), { method: "GET", headers, redirect: "error", signal: AbortSignal.any([this.lifetime.signal, headerAbort.signal]) }); }
         finally { clearTimeout(timer); }
-        if ([404, 405, 501].includes(response.status)) { await response.body?.cancel(); return; }
+        if ([404, 405, 501].includes(response.status)) { await response.body?.cancel(); return true; }
         await consumeEventStream(response, async event => {
           if (event.id !== undefined && event.id === "") { this.notificationCursor = ""; this.notificationIds.clear(); }
           if (event.id && this.notificationIds.has(event.id)) return;
@@ -195,6 +219,14 @@ export class McpClient {
           if (event.id !== undefined) this.notificationCursor = event.id;
           if (event.id && event.data) { this.notificationIds.add(event.id); if (this.notificationIds.size > 512) this.notificationIds.delete(this.notificationIds.values().next().value!); }
         }, this.lifetime.signal);
+        return false;
+    });
+  }
+  private async keepOpen(open: () => Promise<boolean | void>): Promise<void> {
+    let fastFailures = 0, reopens = 0;
+    while (!this.lifetime.signal.aborted && reopens < 5) {
+      const started = Date.now();
+      try { if (await open()) return;
       } catch { if (this.lifetime.signal.aborted) return; }
       reopens++; if (Date.now() - started < 10000 && ++fastFailures >= 3) return;
       await new Promise<void>(resolve => {
@@ -222,6 +254,17 @@ export class McpClient {
         } else this.receiveText(event.data);
       }, bound).then(() => { clearTimeout(timer); if (!bound.aborted) { reject(new Error("Stream SSE terminato")); this.disconnected?.(); } }, error => { clearTimeout(timer); reject(error); if (!bound.aborted) this.disconnected?.(); });
     });
+  }
+  private async discover(refusal: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    if (!(refusal instanceof McpReplyError) || this.config.type === "sse") throw refusal;
+    this.version = MCP_PROTOCOL_VERSION; this.stateless = true; this.session = undefined;
+    const found = await this.request("server/discover", {}, signal, this.startupMs).then(recordOrEmpty, (error: unknown) => {
+      if (error instanceof McpAuthRequired) throw error;
+      throw error instanceof McpReplyError && error.code === UNSUPPORTED_VERSION ? new Error("Versione MCP non supportata") : refusal;
+    });
+    const versions = found["supportedVersions"];
+    if (!Array.isArray(versions) || !versions.includes(MCP_PROTOCOL_VERSION)) throw new Error("Versione MCP non supportata");
+    return { ...found, protocolVersion: MCP_PROTOCOL_VERSION };
   }
   async connect(signal?: AbortSignal): Promise<readonly McpToolDefinition[]> {
     if (this.config.type === "ws") {
@@ -256,7 +299,7 @@ export class McpClient {
             void this.serverMessage(message).catch(() => {});
           } else if (typeof message["id"] === "number") {
             const request = this.pending.get(message["id"]);
-            if (message["error"]) request?.reject(new Error("Il server MCP ha restituito un errore"));
+            if (message["error"]) request?.reject(replyError(message["error"]));
             else request?.resolve(message["result"]);
           }
         } catch { }
@@ -267,15 +310,16 @@ export class McpClient {
     const watchdog = bridge && (ownLimit || !this.interaction) ? setInterval(() => { if (!bridge.busy() && Date.now() - bridge.lastActivity() > this.startupMs) idle.abort(); }, Math.min(250, this.startupMs)) : undefined;
     watchdog?.unref();
     try {
-      const initialized = recordOrEmpty(await this.request("initialize", { protocolVersion: this.version,
+      const initialized = await this.request("initialize", { protocolVersion: this.version,
         capabilities: this.clientCapabilities(), clientInfo: CLIENT_INFO },
-        AbortSignal.any([idle.signal, ...(signal ? [signal] : [])]), bridge || this.interaction && !ownLimit ? Math.max(180_000, this.startupMs) : this.startupMs));
+        AbortSignal.any([idle.signal, ...(signal ? [signal] : [])]), bridge || this.interaction && !ownLimit ? Math.max(180_000, this.startupMs) : this.startupMs)
+        .then(recordOrEmpty, (error: unknown) => this.discover(error, signal));
       clearInterval(watchdog);
       const version = initialized["protocolVersion"];
       if (!["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"].includes(String(version)))
         throw new Error("Versione MCP non supportata");
       this.version = String(version);
-      await this.send({ jsonrpc: "2.0", method: "notifications/initialized" },
+      if (!this.stateless) await this.send({ jsonrpc: "2.0", method: "notifications/initialized" },
         AbortSignal.any([AbortSignal.timeout(10_000), ...(signal ? [signal] : [])]));
       this.capabilities = recordOrEmpty(initialized["capabilities"]);
       this.instructions = typeof initialized["instructions"] === "string" ? initialized["instructions"].slice(0, 20_000) : "";
@@ -289,7 +333,7 @@ export class McpClient {
     const unsubscribe = tracker.subscribe(progress => display?.update(progressText(progress)));
     let handedOver = false;
     try {
-      const result = await this.exchange("tools/call", { name, arguments: args }, signal, { timeout: this.config.timeout ?? idleMs, fixed: this.config.timeout !== undefined, tracker, interaction });
+      const result = await this.callTool({ name, arguments: args }, signal, { timeout: this.config.timeout ?? idleMs, fixed: this.config.timeout !== undefined, tracker, interaction });
       if (result["resultType"] === "task") {
         const started = this.tasks.start(result, sessionId ?? "", !!sessionId && this.env["TALOS_MCP_TASK_BACKGROUND"] !== "0", interaction, { tracker, show: display?.update });
         handedOver = true;
@@ -317,7 +361,10 @@ export class McpClient {
       bound.throwIfAborted();
       if (!this.config.command && !this.socket && this.config.type !== "sse") return await this.send({ jsonrpc: "2.0", id, method, params }, bound);
       return await new Promise((resolve, reject) => {
-        abort = () => { reject(new Error("Richiesta MCP interrotta o scaduta")); };
+        abort = () => {
+          reject(new Error("Richiesta MCP interrotta o scaduta"));
+          if (method === "tools/call") void this.send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } }, AbortSignal.timeout(5000)).catch(() => {});
+        };
         this.pending.set(id, { resolve, reject });
         bound.addEventListener("abort", abort, { once: true });
         this.send({ jsonrpc: "2.0", id, method, params }, bound).catch(reject);
@@ -326,6 +373,10 @@ export class McpClient {
       this.pending.delete(id); if (abort) bound.removeEventListener("abort", abort);
       if (unsubscribe) unsubscribe(); if (deadline) { deadline.close(); this.deadlines.delete(deadline); }
     }
+  }
+  private metadataHeaders(message: Record<string, unknown>): Readonly<Record<string, string>> {
+    const method = String(message["method"]), params = recordOrEmpty(message["params"]);
+    return requestHeaders(method, params, method === "tools/call" ? this.mirrored.get(String(params["name"])) : undefined);
   }
   private async send(message: Record<string, unknown>, signal?: AbortSignal, retried = false): Promise<unknown> {
     signal = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
@@ -339,7 +390,8 @@ export class McpClient {
     const { headers, explicitAuth, token } = await this.authHeaders(signal);
     for (const [key, value] of Object.entries({ "Content-Type": "application/json", Accept: "application/json, text/event-stream",
         ...(this.session ? { "Mcp-Session-Id": this.session } : {}),
-        ...(message["method"] !== "initialize" ? { "MCP-Protocol-Version": this.version } : {}) })) headers.set(key, value);
+        ...(message["method"] !== "initialize" ? { "MCP-Protocol-Version": this.version } : {}),
+        ...(this.stateless ? this.metadataHeaders(message) : {}) })) headers.set(key, value);
     const response = await fetch(this.legacyEndpoint ?? this.expand(this.config.url!), { method: "POST", redirect: "error", signal, headers,
       body: JSON.stringify(message) });
     if (response.status === 401 || response.status === 403) {
@@ -349,7 +401,7 @@ export class McpClient {
       if (!explicitAuth) throw new McpAuthRequired(challenge, response.status);
       throw new Error("Credenziali MCP rifiutate: verifica header o headersHelper in /mcp");
     }
-    if (!response.ok) { await response.body?.cancel(); throw new Error(`Connessione MCP: HTTP ${response.status}`); }
+    if (!response.ok) throw await refusedResponse(response);
     if (this.config.type === "sse") { await response.body?.cancel(); return; }
     const session = response.headers.get("mcp-session-id"); if (session) this.session = session;
     if (message["id"] === undefined || message["method"] === undefined) { await response.body?.cancel(); return; }
@@ -370,7 +422,7 @@ export class McpClient {
             const reply = recordOrEmpty(JSON.parse(data));
             if (typeof reply["method"] === "string") { await this.serverMessage(reply, signal); continue; }
             if (reply["id"] !== message["id"]) continue;
-            if (reply["error"]) throw new Error("Il server MCP ha restituito un errore");
+            if (reply["error"]) throw replyError(reply["error"]);
             return reply["result"];
           }
           scanned = Math.max(0, buffer.length - 1);
@@ -379,7 +431,8 @@ export class McpClient {
       throw new Error("Stream MCP terminato senza risposta");
     }
     const reply = recordOrEmpty(JSON.parse(await boundedResponseText(response, 8 * 1024 * 1024)));
-    if (reply["id"] !== message["id"] || reply["error"]) throw new Error("Risposta MCP non valida o fallita");
+    if (reply["error"]) throw replyError(reply["error"], "Risposta MCP non valida o fallita");
+    if (reply["id"] !== message["id"]) throw new Error("Risposta MCP non valida o fallita");
     return reply["result"];
   }
   private fail(error: Error): void { for (const request of this.pending.values()) request.reject(error); this.pending.clear(); }
