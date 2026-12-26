@@ -24,7 +24,7 @@ const VERTEX_MODELS = ["claude-opus-5-5@default", "claude-sonnet-5-5@default", "
 const enabled = (value: string | undefined): boolean => /^(1|true|yes|on)$/i.test((value ?? "").trim());
 const JSON_HEADERS = { "content-type": "application/json" };
 
-function regionPrefixes(region: string): readonly string[] {
+export function regionPrefixes(region: string): readonly string[] {
   if (region.startsWith("us-gov-")) return ["us-gov.", ""];
   const area = region.startsWith("eu-") ? "eu." : region.startsWith("us-") ? "us." : region.startsWith("ca-") ? "ca." : /^ap-southeast-[246]$/.test(region) ? "au." : /^ap-northeast-[13]$/.test(region) ? "jp." : "apac.";
   return [area, "global."];
@@ -54,7 +54,7 @@ export function bedrockCloud(env: NodeJS.ProcessEnv, baseUrl = "", source = new 
   };
 }
 
-function vertexRoot(region: string): string {
+export function vertexRoot(region: string): string {
   if (region === "global") return "https://aiplatform.googleapis.com";
   return region === "us" || region === "eu" ? `https://aiplatform.${region}.rep.googleapis.com` : `https://${region}-aiplatform.googleapis.com`;
 }

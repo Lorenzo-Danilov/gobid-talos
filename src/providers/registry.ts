@@ -5,6 +5,7 @@ import { loadCustomProviders } from "../core/custom-providers.js";
 import type { Provider } from "../core/types.js";
 import { AnthropicProvider } from "./anthropic.js";
 import { BEDROCK_ID, bedrockCloud, ClaudeCloudProvider, usesBedrock, usesVertex, VERTEX_ID, vertexCloud, type ClaudeCloud } from "./anthropic-cloud.js";
+import { BEDROCK_CHAT_ID, bedrockChat, VERTEX_GEMINI_ID, vertexGemini } from "./cloud-chat.js";
 import { AnthropicOAuthProvider } from "./anthropic-oauth.js";
 import { OpenAIOAuthProvider } from "./openai-oauth.js";
 import { OpenAICompatProvider } from "./openai-compat.js";
@@ -225,8 +226,14 @@ export function defaultRegistry(
     add(connect(keyInput));
   }
   const cloud = (service: ClaudeCloud): void => add(new ClaudeCloudProvider(service, env, customModels.get(service.id)));
-  if (usesBedrock(env)) cloud(bedrockCloud(env, providerEnvBaseUrl(env, BEDROCK_ID)));
-  if (usesVertex(env)) cloud(vertexCloud(env, providerEnvBaseUrl(env, VERTEX_ID)));
+  if (usesBedrock(env)) {
+    cloud(bedrockCloud(env, providerEnvBaseUrl(env, BEDROCK_ID)));
+    add(bedrockChat(env, providerEnvBaseUrl(env, BEDROCK_CHAT_ID), customModels.get(BEDROCK_CHAT_ID)));
+  }
+  if (usesVertex(env)) {
+    cloud(vertexCloud(env, providerEnvBaseUrl(env, VERTEX_ID)));
+    add(vertexGemini(env, providerEnvBaseUrl(env, VERTEX_GEMINI_ID), customModels.get(VERTEX_GEMINI_ID)));
+  }
   const azure = azureProvider(env, { key: providerEnvKey(env, AZURE_ID), baseUrl: providerEnvBaseUrl(env, AZURE_ID), models: customModels.get(AZURE_ID) });
   if (azure) add(azure);
   for (const provider of loadCustomProviders(env)) {

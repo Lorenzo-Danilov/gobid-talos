@@ -158,6 +158,11 @@ Le metriche partono alla fine di ogni turno, in OTLP/HTTP JSON con temporalita' 
 | `GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_LOCATION` | Progetto e regione. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | File delle credenziali. Senza, valgono quelle di `gcloud`. |
 
+Gli stessi interruttori accendono anche altri modelli, con le stesse credenziali:
+
+- `google-vertex/<modello>`: Gemini su Vertex, per esempio `google-vertex/gemini-3.5-flash`.
+- `amazon-bedrock-chat/<modello>`: i modelli di Bedrock diversi da Claude che rispondono con l'API Chat Completions, per esempio `amazon-bedrock-chat/openai.gpt-oss-120b-1:0`. I GPT chiusi vogliono il profilo: `us.openai.…` o `global.openai.…`. Nova e Llama non offrono questa API.
+
 ## Altri fornitori gia' pronti
 
 Basta la chiave, nell'ambiente oppure salvata da `/providers` o con `talos auth login <servizio>`.

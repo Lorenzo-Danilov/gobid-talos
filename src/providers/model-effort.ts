@@ -3,7 +3,7 @@ import { modelSetting } from "./model-settings.js";
 import { catalogProvider, type CatalogModel } from "./model-catalog.js";
 
 export const EFFORT_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-export const DECLARED_EFFORT_PROVIDERS: readonly string[] = ["moonshotai", "groq", "cerebras"];
+export const DECLARED_EFFORT_PROVIDERS: readonly string[] = ["moonshotai", "groq", "cerebras", "google-vertex", "amazon-bedrock-chat"];
 export type ModelEffort = "" | typeof EFFORT_LEVELS[number];
 
 export function modelEfforts(fullModel: string, metadata: CatalogModel | undefined = modelCapabilities(fullModel)): readonly ModelEffort[] {
@@ -11,7 +11,7 @@ export function modelEfforts(fullModel: string, metadata: CatalogModel | undefin
   const id = fullModel.slice(slash + 1);
   const own = modelSetting(fullModel)?.efforts;
   if (own) return ["", ...EFFORT_LEVELS.filter(level => own.includes(level))];
-  if (slash < 0 || !["anthropic", "openai", "google", "openrouter", "togetherai", ...DECLARED_EFFORT_PROVIDERS].includes(provider)) return [""];
+  if (slash < 0 || !["anthropic", "openai", "google", "openrouter", "togetherai"].includes(provider) && !DECLARED_EFFORT_PROVIDERS.includes(fullModel.slice(0, slash))) return [""];
   if (metadata?.reasoning === false) return [""];
   if (metadata?.reasoningOptions !== undefined) {
     const declared = metadata.reasoningOptions.flatMap(o => o.type === "effort" ? o.values : []);

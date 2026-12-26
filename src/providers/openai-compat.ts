@@ -30,6 +30,13 @@ import { resolveMaxTokens } from "../core/model-limits.js";
 /** OpenAI models that refuse tools with reasoning on Chat Completions: learned from their first 400, then sent to Responses. */
 const RESPONSES_ONLY_MODELS = new Set<string>();
 
+export type SignedRequest = Omit<RequestInit, "headers" | "body"> & { readonly headers: Record<string, string>; readonly body: string };
+export interface CompatConnection {
+  readonly send?: (url: string, init: SignedRequest) => Promise<Response>;
+  readonly wireModel?: (model: string) => string;
+  readonly gemini?: boolean;
+}
+
 export class OpenAICompatProvider implements Provider {
   private keyCursor = 0;
   get supportsFastMode(): boolean {
@@ -46,7 +53,12 @@ export class OpenAICompatProvider implements Provider {
     private readonly auth: GatewayAuth = {},
     private readonly dialect: "compatible" | "openai" = "compatible",
     private readonly env: NodeJS.ProcessEnv = process.env,
+    private readonly connection: CompatConnection = {},
   ) {}
+
+  private get gemini(): boolean { return this.id === "google" || this.connection.gemini === true; }
+  private send(url: string, init: SignedRequest): Promise<Response> { return this.connection.send?.(url, init) ?? fetch(url, init); }
+  private wireModel(model: string): string { return this.connection.wireModel?.(model) ?? model; }
 
   private get openaiApi(): boolean { return this.dialect === "openai" || this.supportsFastMode; }
   private get reasoningBase(): string { return this.dialect === "openai" ? "https://api.openai.com/v1" : this.baseUrl; }
@@ -60,20 +72,21 @@ export class OpenAICompatProvider implements Provider {
 
   private strict(req: CompletionRequest): StrictPlan { return strictPlan(req.tools, this.baseUrl, req.model, this.env); }
 
-  listModels(signal:AbortSignal){
+  async listModels(signal:AbortSignal){
+    if(this.connection.send)return undefined;
     const key=Array.isArray(this.apiKey)?this.apiKey[0]??'':this.apiKey as string;
     return fetchProviderModels(this.baseUrl,gatewayHeaders(key,this.auth),signal);
   }
 
   private async completeResponses(req: CompletionRequest, key: string, strict: StrictPlan = this.strict(req)): Promise<ModelTurn> {
     const reasoning = providerReasoningField(this.id, this.reasoningBase, req.effort, this.env, req.model);
-    const res = await fetch(`${this.baseUrl}/responses`, {
+    const res = await this.send(`${this.baseUrl}/responses`, {
       method: "POST",
       signal: req.signal,
       ...(hasGatewayHeaders(this.auth) ? { redirect: "error" as const } : {}),
       headers: { "content-type": "application/json", accept: "text/event-stream", ...gatewayHeaders(key, this.auth) },
       body: JSON.stringify({
-        model: req.model,
+        model: this.wireModel(req.model),
         ...(req.serviceTier ? { service_tier: req.serviceTier } : {}),
         ...(reasoning?.key === "reasoning_effort" ? { reasoning: { effort: reasoning.value } } : {}),
         max_output_tokens: resolveMaxTokens(req.maxTokens, `${this.id}/${req.model}`),
@@ -104,12 +117,12 @@ export class OpenAICompatProvider implements Provider {
       function: { name: t.name, description: t.description, parameters: schemas.get(t.name) ?? t.inputSchema, ...(schemas.has(t.name) ? { strict: true } : {}) },
     })) : undefined;
     const body: Record<string, unknown> = {
-      model: req.model,
+      model: this.wireModel(req.model),
       ...(this.supportsFastMode && req.serviceTier ? { service_tier: req.serviceTier } : {}),
       [this.openaiApi ? "max_completion_tokens" : "max_tokens"]: resolveMaxTokens(req.maxTokens, `${this.id}/${req.model}`),
       stream: true,
       stream_options: { include_usage: true },
-      messages: this.messages(req,{gemini:this.id==='google'}),
+      messages: this.messages(req,{gemini:this.gemini}),
       ...(req.toolChoice==='none'?{tool_choice:'none'}:{}),
       tools: tools(strict),
     };
@@ -146,10 +159,10 @@ export class OpenAICompatProvider implements Provider {
       let retrySameEndpoint = true;
       while (retrySameEndpoint) {
         retrySameEndpoint = false;
-        body["messages"] = this.messages(req,{includeImages:!omitImages,scope,replay,gemini:this.id==='google'});
+        body["messages"] = this.messages(req,{includeImages:!omitImages,scope,replay,gemini:this.gemini});
         let res: Response;
         try {
-          res = await fetch(`${this.baseUrl}/chat/completions`, {
+          res = await this.send(`${this.baseUrl}/chat/completions`, {
             method: "POST",
             signal: req.signal,
             headers,
