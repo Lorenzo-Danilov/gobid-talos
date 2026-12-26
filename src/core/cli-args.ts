@@ -59,6 +59,7 @@ export interface CliArgs {
   readonly files?: readonly string[];
   readonly fork?: boolean;
   readonly offline?: boolean;
+  readonly agent?: string;
 }
 
 export class CliArgumentError extends Error {
@@ -75,6 +76,7 @@ interface MutableArgs {
   files?: string[];
   fork?: boolean;
   offline?: boolean;
+  agent?: string;
   login?: boolean;
   workList?: boolean;
   workScope?: string;
@@ -286,6 +288,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       case "--append-system-prompt":
       case "--append-system-prompt-file":
         args.systemPrompts = [...(args.systemPrompts ?? []), { flag: token, value: requireValue(i, token) }];
+        i += 1;
+        break;
+      case "--agent":
+        args.agent = requireValue(i, token);
         i += 1;
         break;
       case "--file":

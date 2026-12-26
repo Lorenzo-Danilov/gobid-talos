@@ -124,6 +124,7 @@ async function main(): Promise<void> {
   if (args.noSkills) env.TALOS_NO_SKILLS = "1";
   if (args.safeMode) env.TALOS_SAFE_MODE = "1";
   if (args.offline) env.TALOS_OFFLINE = "1";
+  if (args.agent) env.TALOS_AGENT = args.agent;
   if (args.pluginDirs.length || args.pluginUrls.length) {
     const { sessionPluginDirs } = await import("./plugins/session-plugin-dirs.js");
     try {

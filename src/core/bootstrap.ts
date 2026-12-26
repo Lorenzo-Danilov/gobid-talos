@@ -68,6 +68,7 @@ import { registerExtensionTools } from "../extensions/ext-tools.js";
 import { OpenAICompatProvider } from "../providers/openai-compat.js";
 import { forkForLaunch } from "./launch-fork.js";
 import { offlineMode } from "./offline.js";
+import { chosenMainAgent } from "./main-agent.js";
 import { safeMode } from "./safe-mode.js";
 import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
@@ -208,6 +209,9 @@ export async function bootstrap(opts: {
     prompt: opts.trustPrompt,
   });
   const projectTrusted = trust.trusted;
+  const mainAgent = chosenMainAgent(config.cwd, env, projectTrusted);
+  const agentModel = mainAgent?.model && !opts.model ? providers.resolve(mainAgent.model) : null;
+  if (agentModel) { preferredModel = `${agentModel.provider.id}/${agentModel.modelId}`; config = { ...config, model: preferredModel }; }
   const permissionState = loadPermissionState(env, config.cwd, projectTrusted);
   if (permissionState.mode && !env["TALOS_PERM_MODE"] && config.permMode !== "plan") config = { ...config, permMode: permissionState.mode };
   managedHooks(env);
@@ -571,8 +575,8 @@ export async function bootstrap(opts: {
     deps(confirm) {
       try { refreshSkills(); } catch { }
       workspaceSession?.update({ label: session.name ?? session.id, model: config.model });
-      const defaultAgent = plugins.defaultAgent();
-      const resolved = providers.resolve(defaultAgent?.model ?? config.model);
+      const defaultAgent = mainAgent ?? plugins.defaultAgent();
+      const resolved = providers.resolve((mainAgent ? undefined : defaultAgent?.model) ?? config.model);
       if (!resolved) {
         const refused = refusedModel(env, config.model);
         if (refused) throw refused;
@@ -584,7 +588,7 @@ export async function bootstrap(opts: {
             `e imposta la chiave d'ambiente del provider.`,
         );
       }
-      const runConfig = { ...config, model: resolved.modelId, ...(defaultAgent?.instructions ? { contextSources:{memoryFiles:config.contextSources?.memoryFiles??[],agents:[{agentType:defaultAgent.name,source:"plugin",text:defaultAgent.instructions}]},system: config.system + "\n\n[PLUGIN_AGENT]\n" + defaultAgent.instructions } : {}) };
+      const runConfig = { ...config, model: resolved.modelId, ...(defaultAgent?.instructions ? { contextSources:{memoryFiles:config.contextSources?.memoryFiles??[],agents:[{agentType:defaultAgent.name,source:mainAgent?.source??"plugin",text:defaultAgent.instructions}]},system: config.system + (mainAgent ? "\n\n[MAIN_AGENT]\n" : "\n\n[PLUGIN_AGENT]\n") + defaultAgent.instructions } : {}) };
       return {
         execution,
         provider: resolved.provider,

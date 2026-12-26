@@ -27,4 +27,5 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["Total", "Total", "Gesamt"],
   ["Costs are estimates from list prices, except those reported by the provider.", "Los costes son estimaciones de tarifa, salvo los comunicados por el proveedor.", "Kosten sind Schätzungen nach Listenpreis, außer den vom Anbieter gemeldeten."],
   ["The + sign marks calls without a known price, left out of the cost.", "El signo + indica llamadas sin precio conocido, no incluidas en el coste.", "Das Zeichen + markiert Aufrufe ohne bekannten Preis, die nicht im Betrag enthalten sind."],
+  ["agent not found: {name}. You can use: {names}", "agente no encontrado: {name}. Puedes usar: {names}", "Agent nicht gefunden: {name}. Verfügbar: {names}"],
 ];

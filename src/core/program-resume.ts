@@ -20,7 +20,7 @@ const UNPORTABLE = ["TALOS_CONFIG_DIR", "TALOS_HOME", "TALOS_SESSION_DIR", "TALO
   "TALOS_MANAGED_PERMISSIONS", "TALOS_MANAGED_MODS", "TALOS_COMPUTER_USE", "TALOS_COMPUTER_USE_CONSENT", "TALOS_BROWSER", "TALOS_COMMIT_SECRET_CHECK", "TALOS_TOOL_PROFILE", "TALOS_SKILL_COMMANDS"];
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 const LISTS = [["TALOS_SKILLS", "--skill"], ["TALOS_PROMPT_TEMPLATES", "--prompt-template"], ["TALOS_EXCLUDE_TOOLS", "--exclude-tools"], ["TALOS_TOOLS", "--tools"]] as const;
-const VALUES = [["TALOS_CONFIG", "--config"], ["TALOS_LIMIT_TURNS", "--max-turns"], ["TALOS_LIMIT_TOKENS", "--max-tokens"], ["TALOS_LIMIT_COST", "--max-cost"]] as const;
+const VALUES = [["TALOS_CONFIG", "--config"], ["TALOS_AGENT", "--agent"], ["TALOS_LIMIT_TURNS", "--max-turns"], ["TALOS_LIMIT_TOKENS", "--max-tokens"], ["TALOS_LIMIT_COST", "--max-cost"]] as const;
 
 const listed = (value: string | undefined, separator: string): readonly string[] => (value ?? "").split(separator).map(item => item.trim()).filter(Boolean);
 
