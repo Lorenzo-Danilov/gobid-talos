@@ -527,6 +527,35 @@
         }
       }
     },
+    "apiKeyCommands": {
+      "type": "object",
+      "description": "Comandi che stampano la chiave di un servizio, per nome del servizio. Vincono sulla chiave salvata.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Comando.",
+        "properties": {
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Programma e argomenti, senza shell. Il programma è un nome o un percorso assoluto.",
+            "minItems": 1
+          },
+          "ttlMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minuti dopo i quali la chiave si chiede di nuovo. Predefinito 60."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "command"
+        ]
+      }
+    },
     "models": {
       "type": "object",
       "description": "Impostazioni di un modello. La chiave è servizio/modello.",

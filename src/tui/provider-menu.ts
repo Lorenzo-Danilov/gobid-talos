@@ -2,6 +2,7 @@ import { loadCustomProviders, saveCustomProvider, removeCustomProvider } from ".
 import { tr } from "./i18n.js";
 
 import { PROVIDER_CATALOG, type ProviderSpec } from "../providers/catalog.js";
+import { keyCommand } from "../providers/key-command.js";
 import { CLOUDFLARE_ID, filledBaseUrl } from "../providers/hosted-providers.js";
 import { BEDROCK_ID, VERTEX_ID } from "../providers/anthropic-cloud.js";
 import { AZURE_ID } from "../providers/azure-openai.js";
@@ -64,7 +65,7 @@ export function providerRows(
     const baseUrl = currentBaseUrl(env, spec);
     const source = !baseUrl && spec.kind !== "anthropic"
       ? null
-      : keySource(env, spec, Boolean(saved[spec.id]?.apiKey));
+      : keySource(env, spec, Boolean(saved[spec.id]?.apiKey || keyCommand(env, spec.id)));
     return {
       id: spec.id,
       label: spec.label,

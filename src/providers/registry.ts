@@ -14,6 +14,7 @@ import { GeminiOAuthProvider, readGeminiCreds } from "./gemini-oauth.js";
 import { cachedCliModels } from "./cli-models.js";
 import { readOpenRouterCreds } from "./openrouter-auth.js";
 import { LOCAL_PROVIDER_IDS, PROVIDER_CATALOG } from "./catalog.js";
+import { commandKey, CommandKeyProvider } from "./key-command.js";
 import { aliasedModel, sentModel } from "./model-settings.js";
 import { filledBaseUrl, HOSTED_PROVIDERS } from "./hosted-providers.js";
 import { retryConfigFromEnv, withRetry } from "./retry.js";
@@ -195,13 +196,24 @@ export function defaultRegistry(
   const customModels = parseCustomModels(env);
   const retry = retryConfigFromEnv(env);
   const add = (p: Provider): void => reg.register(withRetry(p, retry));
+  const addKeyed = (id: string, build: (key: string) => Provider): boolean => {
+    const source = commandKey(env, id);
+    if (source) add(new CommandKeyProvider(source, build));
+    return Boolean(source);
+  };
   for (const spec of PROVIDER_CATALOG) {
     const extraModels = customModels.get(spec.id) ?? [];
     if (spec.kind === "anthropic") {
       const key = providerEnvKey(env, spec.id) || String(env[spec.envKey] ?? "").trim();
-      if (key) add(new AnthropicProvider(key, providerEnvBaseUrl(env, spec.id) || undefined));
+      const connect = (secret: string): Provider => new AnthropicProvider(secret, providerEnvBaseUrl(env, spec.id) || undefined);
+      if (!addKeyed(spec.id, connect) && key) add(connect(key));
       continue;
     }
+    const baseUrl = providerEnvBaseUrl(env, spec.id)
+      || (spec.baseUrlEnv ? localBase(env, spec.baseUrlEnv, spec.defaultBaseUrl ?? "") : filledBaseUrl(spec.baseUrl ?? "", env));
+    if (!baseUrl) continue;
+    const connect = (secret: string | readonly string[]): Provider => new OpenAICompatProvider(spec.id, spec.label, baseUrl, secret, [...spec.models, ...extraModels], {}, "compatible", env);
+    if (addKeyed(spec.id, connect)) continue;
     const scopedKeys = providerEnvKeys(env, spec.id);
     const scopedKey = scopedKeys[0] ?? "";
     let key = scopedKey || (spec.envKey ? String(env[spec.envKey] ?? "").trim() : "");
@@ -209,11 +221,8 @@ export function defaultRegistry(
       key = readOpenRouterCreds(env)?.apiKey ?? "";
     }
     if (spec.envKey && !key) continue;
-    const baseUrl = providerEnvBaseUrl(env, spec.id)
-      || (spec.baseUrlEnv ? localBase(env, spec.baseUrlEnv, spec.defaultBaseUrl ?? "") : filledBaseUrl(spec.baseUrl ?? "", env));
-    if (!baseUrl) continue;
     const keyInput = spec.id === "openrouter" && scopedKeys.length > 1 ? scopedKeys : key;
-    add(new OpenAICompatProvider(spec.id, spec.label, baseUrl, keyInput, [...spec.models, ...extraModels], {}, "compatible", env));
+    add(connect(keyInput));
   }
   const cloud = (service: ClaudeCloud): void => add(new ClaudeCloudProvider(service, env, customModels.get(service.id)));
   if (usesBedrock(env)) cloud(bedrockCloud(env, providerEnvBaseUrl(env, BEDROCK_ID)));
@@ -221,8 +230,9 @@ export function defaultRegistry(
   const azure = azureProvider(env, { key: providerEnvKey(env, AZURE_ID), baseUrl: providerEnvBaseUrl(env, AZURE_ID), models: customModels.get(AZURE_ID) });
   if (azure) add(azure);
   for (const provider of loadCustomProviders(env)) {
-    add(new OpenAICompatProvider(provider.id, provider.label, providerEnvBaseUrl(env, provider.id) || provider.baseUrl,
-      providerEnvKey(env, provider.id) || provider.apiKey, provider.models, { keyHeader: provider.keyHeader, headers: provider.headers }, "compatible", env));
+    const connect = (secret: string): Provider => new OpenAICompatProvider(provider.id, provider.label, providerEnvBaseUrl(env, provider.id) || provider.baseUrl,
+      secret, provider.models, { keyHeader: provider.keyHeader, headers: provider.headers }, "compatible", env);
+    if (!addKeyed(provider.id, connect)) add(connect(providerEnvKey(env, provider.id) || provider.apiKey));
   }
   if (opts.detectOAuth !== false) {
     const claude = readClaudeCreds(env);

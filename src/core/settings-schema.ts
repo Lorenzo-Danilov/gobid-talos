@@ -129,6 +129,10 @@ const CONFIG: Fields = {
   providers: table("Accessi ai servizi. Si salvano con talos auth login o /login.", { type: "object", properties: {
     apiKey: text("Chiave del servizio. Non condividere questo file."), baseUrl: text("Indirizzo del servizio."),
   } }),
+  apiKeyCommands: table("Comandi che stampano la chiave di un servizio, per nome del servizio. Vincono sulla chiave salvata.", group("Comando.", {
+    command: texts("Programma e argomenti, senza shell. Il programma è un nome o un percorso assoluto.", { minItems: 1 }),
+    ttlMinutes: { type: "number", minimum: 1, maximum: 1440, description: "Minuti dopo i quali la chiave si chiede di nuovo. Predefinito 60." },
+  }, { required: ["command"] })),
   models: table("Impostazioni di un modello. La chiave è servizio/modello.", group("Voci del modello.", {
     contextWindow: tokens("Finestra di contesto, per esempio 256k."),
     maxOutput: tokens("Lunghezza massima di una risposta, in token."),

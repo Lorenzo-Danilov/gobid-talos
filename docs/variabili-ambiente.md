@@ -174,6 +174,22 @@ Basta la chiave, nell'ambiente oppure salvata da `/providers` o con `talos auth 
 
 Hugging Face e Cloudflare usano chiavi che spesso servono ad altro: Talos non li sceglie da solo come primo modello se c'e' un'alternativa.
 
+## Chiave API da un comando
+
+La chiave puo' restare in un gestore di password. Si scrive in `apiKeyCommands` nella configurazione personale (`~/.talos/config.json`), mai in quella di un progetto.
+
+```json
+{ "apiKeyCommands": {
+  "anthropic": { "command": ["op", "read", "op://Lavoro/Anthropic/chiave"] },
+  "openrouter": { "command": ["pass", "show", "openrouter"], "ttlMinutes": 240 }
+} }
+```
+
+- Talos avvia il programma direttamente, senza shell, dalla cartella personale: variabili, `~` e `|` non vengono interpretati. Vale la prima riga stampata.
+- Il comando parte alla prima richiesta e la chiave resta solo in memoria, per `ttlMinutes` (60). Se il servizio la rifiuta, Talos la chiede di nuovo una volta.
+- Vince sulla chiave salvata e su quella nell'ambiente. Vale per i servizi con chiave, compresi quelli aggiunti da te; non per Bedrock, Vertex, Azure e per immagini, audio e video.
+- Se il comando fallisce si vedono solo il nome del programma e il codice di uscita, mai quello che ha scritto.
+
 ## Impostazioni per modello
 
 Si scrivono in `models` nella configurazione personale (`~/.talos/config.json`), una voce per `servizio/modello`. Quella di un progetto non le cambia.
