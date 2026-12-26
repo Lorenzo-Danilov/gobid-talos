@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.29-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.30-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -278,12 +278,28 @@ Write what you need in plain words, for example *“add a dark mode toggle to th
 talos -c                       # continue the last session
 talos --resume                 # pick a session to resume
 talos -p "explain src/sdk.ts"  # one-shot answer, no UI
+talos -p "review @src/a.ts"    # attach files and images with @
+talos -p "..." --tools read_file,grep  # allow only these tools
 talos -m <provider>/<model-id> # start with a given model
 talos --thin                   # light client for many parallel sessions
 talos --doctor                 # check providers, model and sessions
+talos completion               # complete commands with Tab in your shell
+talos -p "..." --max-cost 1    # stop at a given spend
 ```
 
 `talos --help` lists every option.
+
+</details>
+
+<details>
+<summary><b>Companies and automation</b></summary>
+
+- [Company rules](docs/regole-aziendali.md): one file decides permission modes, models, MCP servers, hooks, sandbox and spending limits for everyone.
+- [GitHub action](docs/azione-github.md): run Talos in a workflow, with a spending limit.
+- [Environment variables](docs/variabili-ambiente.md): internal certificates, proxy, OpenTelemetry traces, Claude on Amazon Bedrock and Google Vertex, OpenAI on Azure.
+- `/pr`: the branch's GitHub pull request or GitLab merge request, with checks and review. It needs `gh` or `glab`.
+
+These guides are in Italian.
 
 </details>
 

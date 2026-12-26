@@ -11,7 +11,7 @@ import {ModToolGroup,type ToolGroupSite} from './mod-tool-group.js';
 
 type Data=Record<string,unknown>;
 export interface ChatDrawing {event:AgentEvent;display?:string;tree?:ModUiChild;groupTitle?:string;props?:Data}
-const wrappers=new Set(['execute','tool_invoke','run_program','bash_output']);
+const wrappers=new Set(['execute','tool_invoke','run_program','apply_patch','bash_output']);
 export class ModChatRender {
   private tail=Promise.resolve();
   private queued=0;

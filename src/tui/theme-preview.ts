@@ -1,7 +1,7 @@
 import { colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
-import { fgRgb, mixRgb, type Rgb } from "./rgb.js";
+import { fgRgb, mixRgb, type Rgb, bgRgb } from "./rgb.js";
 import { fitLine } from "./terminal-text.js";
-import { bgRgb, paintSpans, spread, type Span } from "./panel-kit.js";
+import { paintSpans, spread, type Span } from "./panel-kit.js";
 import { tr } from "./i18n.js";
 import { skySidebarRows } from "./sky-sidebar.js";
 import { themeColors, themeLandscapePalette } from "./theme-landscape.js";
@@ -31,8 +31,9 @@ function chatLines(spec: ThemeSpec, tone: Tone): readonly PreviewLine[] {
     { spans: [{ text: " " }, { text: "• ", fg: tone("mdListBullet", accent) }, { text: tr("colori presi dal tema attivo", "colours taken from the active theme") }] },
     { spans: [] },
     { spans: [{ text: " ● ", fg: tone("success") }, { text: "Edit", fg: tone("toolTitle"), bold: true }, { text: " src/tui/theme.ts", fg: tone("toolOutput") }] },
-    { spans: [{ text: "   - const sky = LIME;", fg: tone("toolDiffRemoved", tone("error")) }], fill: tone("toolDiffRemovedBg", mixRgb(background, tone("error"), 0.18)) },
-    { spans: [{ text: "   + const sky = themeSky(spec);", fg: tone("toolDiffAdded", tone("success")) }], fill: tone("toolDiffAddedBg", mixRgb(background, tone("success"), 0.18)) },
+    { spans: [{ text: "   - ", fg: tone("toolDiffRemoved", tone("error")) }, { text: "const sky = LIME;" }], fill: tone("toolDiffRemovedBg", mixRgb(background, tone("error"), 0.18)) },
+    { spans: [{ text: "   + ", fg: tone("toolDiffAdded", tone("success")) }, { text: "const", fg: tone("toolDiffDeclaration") }, { text: " sky = " },
+      { text: "themeSky", fg: tone("toolDiffFunction") }, { text: "(spec);" }], fill: tone("toolDiffAddedBg", mixRgb(background, tone("success"), 0.18)) },
     { spans: [] },
     { spans: [{ text: "   export ", fg: tone("syntaxKeyword") }, { text: "function ", fg: tone("syntaxKeyword") }, { text: "paint", fg: tone("syntaxFunction") },
       { text: "(", fg: tone("syntaxPunctuation") }, { text: "spec", fg: tone("syntaxVariable") }, { text: ": ", fg: tone("syntaxPunctuation") },

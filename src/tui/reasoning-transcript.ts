@@ -1,4 +1,5 @@
 import type {Message} from '../core/types.js';
+import {compatReasoningText} from '../providers/compat-reasoning.js';
 import type {TuiTheme} from './branding.js';
 import {tr} from './i18n.js';
 import {themeChat} from './chat-accents.js';
@@ -30,6 +31,7 @@ export function visibleReasoning(message:Message):string {
   if(message.role!=='assistant')return '';
   const native=message.nativeContent;if(!native||!Array.isArray(native.blocks))return '';
   if(native.format==='anthropic')return native.blocks.filter(block=>block.type==='thinking'&&typeof block.thinking==='string').map(block=>block.thinking).join('\n\n');
+  if(native.format==='compat')return compatReasoningText(message);
   if(native.format==='gemini')return native.blocks.filter(block=>block.thought===true&&typeof block.text==='string').map(block=>block.text).join('');
   if(native.format==='responses')return native.blocks.filter(block=>block.type==='reasoning').flatMap(block=>
     (Array.isArray(block.summary)?block.summary:[]).flatMap((part:unknown)=>{

@@ -1,4 +1,5 @@
-import { parseFrontmatterDocument } from "../core/frontmatter.js";
+import { FRONTMATTER_LIMIT, parseFrontmatterDocument } from "../core/frontmatter.js";
+import { noteSkillProblem, skillHeaderProblem } from "./skill-problems.js";
 import { expandSkillArguments } from "./skill-arguments.js";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -41,8 +42,12 @@ function parseSkillFrontmatter(raw: string) {
 const NAME_RE = /^[a-z0-9-]{1,64}$/;
 
 export function skillFromFile(path: string, fallbackName: string, fallbackDescription?: string): Skill | null {
+  let raw: string | undefined;
   try {
-    const raw = readFileSync(path, "utf8");
+    raw = readFileSync(path, "utf8");
+    const problem = skillHeaderProblem(raw);
+    noteSkillProblem(path, problem);
+    if (problem && raw.length > FRONTMATTER_LIMIT) return null;
     const fm = parseSkillFrontmatter(raw);
     const name = fm.name && NAME_RE.test(fm.name) ? fm.name : fallbackName;
     const description = fm.description || fallbackDescription;
@@ -64,7 +69,8 @@ export function skillFromFile(path: string, fallbackName: string, fallbackDescri
       ...(typeof fm.fields["effort"] === "string" ? { effort: fm.fields["effort"] } : {}),
       ...(fm.fields["hooks"] && typeof fm.fields["hooks"] === "object" && !Array.isArray(fm.fields["hooks"]) ? { hooks: fm.fields["hooks"] as Record<string, unknown> } : {}),
     };
-  } catch {
+  } catch (error) {
+    if (raw !== undefined) noteSkillProblem(path, skillHeaderProblem(raw, error));
     return null;
   }
 }

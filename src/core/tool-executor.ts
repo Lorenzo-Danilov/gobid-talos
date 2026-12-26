@@ -9,7 +9,9 @@ import { redactToolResult } from "./secrets.js";
 import type { ToolCallPart, ToolContext, ToolResultPart } from "./types.js";
 import { normalizeMcpToolResult, textFromMcpToolResult } from "../mcp/protocol.js";
 import { normalizeToolInput } from "../tools/normalize-input.js";
+import { canonicalToolCall } from "../tools/input-aliases.js";
 import { runToolMiddleware } from "./tool-middleware.js";
+import { cleanRefusalNote, refusalNoteOf, withRefusalNote } from "./refusal-note.js";
 import { brokenToolArgsMessage } from "./tool-args-integrity.js";
 
 export interface ToolExecutionHooks {
@@ -25,8 +27,11 @@ export type ToolExecutor = (call: ToolCallPart) => Promise<ToolResultPart>;
 
 export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks = {}): ToolExecutor {
   const execute = async (call: ToolCallPart, parentId?: string, depth = 0, signal = ctx.signal,
-    guards: readonly ((call: ToolCallPart) => void)[] = ctx.guardToolCall ? [ctx.guardToolCall] : [], middlewareCore = false,agentSpawnCore=false): Promise<ToolResultPart> => hookToolContext.run({ ...ctx, signal, currentToolCall: () => call,
+    guards: readonly ((call: ToolCallPart) => void)[] = ctx.guardToolCall ? [ctx.guardToolCall] : [], middlewareCore = false,agentSpawnCore=false): Promise<ToolResultPart> => { let refusal = ""; const noteRefusal = (text: string): void => { refusal = cleanRefusalNote(text); };
+    return hookToolContext.run({ ...ctx, signal, noteRefusal, currentToolCall: () => call,
       revalidatePermissionCall: () => { for (const guard of guards) guard(call); if (toolRuleDecision(ctx, call) === "deny") throw new Error("Permessi aggiornati: azione ora negata"); signal.throwIfAborted(); } }, async () => {
+    const canonical = (target: ToolCallPart): ToolCallPart => canonicalToolCall(target, name => ctx.tools?.get(name)?.inputSchema);
+    call = canonical(call);
     const pinned = (ctx.tools?.get(call.name)?.pinnedInputKeys ?? []).map(key => [key, structuredClone(call.input[key])] as const);
     if (!middlewareCore && ctx.tools?.middleware?.has("tool.call")) return runToolMiddleware(call, { ...ctx, signal }, hooks, guards, parentId,
       (updated, bound) => execute(updated, parentId, depth, AbortSignal.any([signal, bound]), guards, true,agentSpawnCore));
@@ -54,6 +59,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
       if (call.inputTruncatedChars) { argsRetry = true; throw new Error(brokenToolArgsMessage(call)); }
       const tool = ctx.tools?.get(call.name);
       if (!tool) throw new Error("strumento sconosciuto: " + call.name);
+      call = canonical(call);
       call = { ...call, input: normalizeToolInput(call.input, tool.inputSchema) };
       for (const [key, value] of pinned) if (!isDeepStrictEqual(value, call.input[key])) throw new Error("Identità del tool immutabile: " + key);
       for (const guard of guards) guard(call);
@@ -104,7 +110,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
       for (const guard of guards) guard(call);
       if (toolRuleDecision(ctx, call) === "deny" || ctx.tools?.get(call.name) !== tool) throw new Error("Tool o permessi cambiati durante l’autorizzazione della directory");
       let pendingInput: Record<string, unknown> | undefined;
-      const runHandler = () => hookToolContext.run({ ...ctx, signal, currentToolCall: () => call,
+      const runHandler = () => hookToolContext.run({ ...ctx, signal, noteRefusal, currentToolCall: () => call,
         revalidatePermissionCall: () => {
           signal.throwIfAborted();
           if (ctx.tools?.get(call.name) !== tool) throw new Error("Tool cambiato durante la conferma");
@@ -123,7 +129,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
         ...(!gate?.ask && (rule === "allow" || rule === "ask") ? { confirm: (action: string, detail: string, requestSignal?: AbortSignal) => action === call.name ? Promise.resolve(!signal.aborted) : ctx.confirm(action, detail, requestSignal ?? signal) } : {}),
         invokeTool: (nested, nestedSignal, guard) => execute(nested, call.id, depth + 1,
           nestedSignal && nestedSignal !== signal ? AbortSignal.any([signal, nestedSignal]) : signal,
-          guard && !guards.includes(guard) ? [...guards, guard] : guards),
+          guard && !guards.includes(guard) ? [...guards, guard] : guards).then(inner => { refusal = refusalNoteOf(inner) || refusal; return inner; }),
         emitToolEvent: (event) => {
           if (event.type === "tool_call") hooks.onCall?.(event.call, call.id);
           else hooks.onResult?.(event.call, event.result, call.id);
@@ -160,6 +166,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
         ...(argsRetry ? { _meta: { talosArgsRetry: true } } : {}) };
     }
     toolNotices.end(call.id);
+    result = withRefusalNote(result, refusal);
     if (inputUpdated) result = { ...result, _meta: { ...result._meta, talosHookUpdatedInput: call.input } };
     try {
       if (hooks.after) result = await hooks.after(call, result);
@@ -174,7 +181,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
     result = redactToolResult(ctx, result);
     if (!middlewareCore) hooks.onResult?.(call, result, parentId);
     return result;
-  });
+  }); };
   return (call) => execute(call);
 }
 

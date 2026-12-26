@@ -1,5 +1,7 @@
 import type { SessionSidebarData } from "../tui/session-sidebar.js";
+import type { LimitKind, LimitStatus } from "../core/run-limits.js";
 import type { LiveFrame } from "./live-frame.js";
+import type { LiveScheduleRequest, LiveSchedules } from "./live-schedules.js";
 
 export type LiveTabKind = "main" | "chat" | "agent";
 
@@ -100,6 +102,7 @@ export interface LiveSide {
   readonly context?: SessionSidebarData["context"];
   readonly mcp: SessionSidebarData["mcp"];
   readonly groups: readonly LivePlanGroup[];
+  readonly limits: readonly LimitStatus[];
 }
 
 export interface LiveMemory {
@@ -133,7 +136,10 @@ export interface LiveHost {
   workflows?(tab: string): { readonly workflows: readonly LiveWorkflow[]; readonly runs: readonly LiveWorkflowRun[]; readonly plan?: readonly LivePlanGroup[] };
   /** `/workflow:<nome> input=valore…` started in the tab like the terminal's panel, without a model turn. */
   runWorkflow?(tab: string, line: string): Promise<{ readonly run?: string; readonly workflow: string; readonly sent?: boolean }>;
+  schedules?(tab: string): LiveSchedules | undefined;
+  requestSchedule?(tab: string, params: Readonly<Record<string, unknown>>): LiveScheduleRequest;
   side?(tab: string): LiveSide | undefined;
+  limit?(tab: string, kind: LimitKind, value: number | null): Promise<readonly LimitStatus[]>;
   memories(name?: string, query?: string): { readonly index: string; readonly memories: readonly LiveMemory[] };
   models(refresh: boolean): Promise<LiveModels>;
   vault(): readonly string[];

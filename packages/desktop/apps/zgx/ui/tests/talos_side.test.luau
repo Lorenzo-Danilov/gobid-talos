@@ -208,3 +208,57 @@ test("talos side: tasks close to what is left, and without tasks the details are
 	expect(app:has("#talos-side-details")).to_be(true)
 	expect(app:has("#talos-side-mcp-toggle")).to_be(false)
 end)
+
+test("talos side: the context numbers are copied as JSON", function()
+	local app = show_side(sample())
+	press(app, "#talos-side-details-toggle")
+	press(app, "#talos-side-export")
+	expect(app:has('#talos-side-export >> "Copied"')).to_be(true)
+	local out = app:clipboard()
+	for _, piece in { '"version":1', '"tokens":60000', '"window":200000', '"key":"messages"', '"archived":12000' } do
+		expect(out).to_contain(piece)
+	end
+end)
+
+local function limited(over: any?): any
+	local data = sample()
+	data.limits = over or {
+		{ kind = "costUsd", used = 1.8, limit = 5, remaining = 3.2 },
+		{ kind = "tokens", used = 480000, limit = 500000, remaining = 20000, company = 500000 },
+		{ kind = "turns", used = 4 },
+	}
+	return data
+end
+
+local function type_limit(app: any, name: string, text: string)
+	app:fill(`role:textbox "{name}"`, text)
+	app:key("Enter")
+	app:frames(10)
+end
+
+test("talos side: each limit says what is left, and an older terminal without limits shows none", function()
+	local app = show_side(limited())
+	expect(app:text("#talos-side-limit-left-costUsd")).to_be("$3.20 left of $5.00")
+	expect(app:text("#talos-side-limit-left-tokens")).to_be("20,000 left of 500,000 · company maximum")
+	expect(app:has("#talos-side-limit-turns")).to_be(true)
+	expect(app:has("#talos-side-limit-left-turns")).to_be(false)
+	update(app, limited({ { kind = "costUsd", used = 2, limit = 5, remaining = 3 } }))
+	expect(app:text("#talos-side-limit-left-costUsd")).to_be("$3.00 left of $5.00")
+	update(app, sample())
+	expect(app:has("#talos-side-limits")).to_be(false)
+end)
+
+test("talos side: a limit is typed, changed and taken away; a wrong amount is said and not sent", function()
+	local app = show_side(limited())
+	type_limit(app, "Turns", "20")
+	type_limit(app, "Spending ($)", "2,50")
+	type_limit(app, "Tokens", "250,000")
+	expect(app:state("test_talos_side_heard")).to_be("turns=20;costUsd=2.5;tokens=250000;")
+	type_limit(app, "Spending ($)", "")
+	expect(app:state("test_talos_side_heard")).to_be("turns=20;costUsd=2.5;tokens=250000;costUsd=none;")
+	type_limit(app, "Turns", "1.5")
+	expect(app:has('"Enter a whole number"')).to_be(true)
+	type_limit(app, "Spending ($)", "1,000")
+	expect(app:has('"Enter an amount, such as 2.50"')).to_be(true)
+	expect(app:state("test_talos_side_heard")).to_be("turns=20;costUsd=2.5;tokens=250000;costUsd=none;")
+end)

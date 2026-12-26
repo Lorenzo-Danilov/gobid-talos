@@ -4,18 +4,13 @@ import { tr } from "./i18n.js";
 import type { TuiTheme } from "./branding.js";
 import type { StatusData } from "./status-line.js";
 import { fitLine, oneLine, padLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { permissionModeLabel } from "./status-line.js";
 
 function modelLabel(d: StatusData, t: TuiTheme, width: number): string {
   const model = oneLine(d.model).split("/").pop() || oneLine(d.model);
   const suffix = [d.effort ? t.muted(oneLine(d.effort)) : "", d.fast ? t.accent("fast") : ""].filter(Boolean).join(" ");
   const budget = Math.max(1, width - terminalWidth(suffix) - (suffix ? 1 : 0));
   return fitLine(t.silver(fitLine(model, budget)) + (suffix ? " " + suffix : ""), width);
-}
-
-export function permissionLabel(mode: string = "normal"): string {
-  const labels: Record<string, string> = { normal: tr("Conferma azioni", "Ask before actions"), acceptEdits: tr("Modifiche automatiche", "Automatic edits"), plan: tr("Pianificazione", "Plan"), dontAsk: tr("Nega senza chiedere", "Don't ask"),
-    bypassPermissions: tr("Bypass permessi", "Bypass permissions"), auto: tr("Revisione automatica", "Auto review") };
-  return labels[mode] ?? labels["normal"]!;
 }
 
 function workspaceLabel(value: string, width: number): string {
@@ -69,7 +64,7 @@ export function buildTerminalStartup(d: StatusData, t: TuiTheme): readonly strin
   };
   field(labels.model, [modelLabel(d, t, valueWidth)]);
   field(labels.workspace, [t.silver(workspaceLabel(d.cwd, valueWidth))]);
-  const permission = (d.permissions === "auto" ? "! " : "") + permissionLabel(d.permissions);
+  const permission = (d.permissions === "auto" ? "! " : "") + permissionModeLabel(d.permissions);
   const permissionPaint = d.permissions === "auto" ? t.yellow : t.silver;
   field(labels.permissions, wrapText(permission, valueWidth, true).map(line => permissionPaint(line)));
   if (d.sessionLabel) field(labels.chat, [t.silver(fitLine(oneLine(d.sessionLabel), valueWidth))]);

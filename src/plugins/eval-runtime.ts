@@ -132,4 +132,3 @@ export async function executePluginEval(pluginDirectory: string, test: EvalCase,
   const observation = { pluginMocksOnly: mocked.size > 0 && [...mocked].every(name => active.some(plugin => name in plugin.mcp)), model: base.config.model, durationMs: Date.now() - startedAt, usage, last_message: text, trace: session.history().map(message => JSON.stringify(message)).join("\n"), tools: calls, files, mock_calls: mockCalls, workspace, ...(error ? { error } : {}) };
   updateConfigObject(join(root, "observation.json"), () => observation); return observation;
 }
-function exists(path: string): boolean { try { return statSync(path).isDirectory(); } catch { return false; } }

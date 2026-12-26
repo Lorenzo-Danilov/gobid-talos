@@ -1,9 +1,9 @@
-type Language = "it" | "en" | "es" | "de";
+export type HelpLanguage = "it" | "en" | "es" | "de";
 type Words = readonly [it: string, en: string, es: string, de: string];
 type Row = readonly [left: string | Words, words: Words];
-interface Section { readonly title: Words; readonly rows: readonly Row[] }
+export interface HelpSection { readonly title: Words; readonly rows: readonly Row[] }
 
-const COLUMN: Readonly<Record<Language, 0 | 1 | 2 | 3>> = { it: 0, en: 1, es: 2, de: 3 };
+export const HELP_COLUMN: Readonly<Record<HelpLanguage, 0 | 1 | 2 | 3>> = { it: 0, en: 1, es: 2, de: 3 };
 const LEFT_WIDTH = 32;
 
 const INTRO: Words = [
@@ -20,15 +20,23 @@ const CLOSING: Words = [
   "Erweiterungen können weitere Optionen ergänzen: schreibe sie als --name=wert.",
 ];
 
-const SECTIONS: readonly Section[] = [
+export const HELP_SECTIONS: readonly HelpSection[] = [
   { title: ["USO", "USAGE", "USO", "VERWENDUNG"], rows: [
     ["talos", ["apre Talos nella cartella corrente", "opens Talos in the current folder", "abre Talos en la carpeta actual", "öffnet Talos im aktuellen Ordner"]],
     [["talos -p \"richiesta\"", "talos -p \"request\"", "talos -p \"petición\"", "talos -p \"Anfrage\""], ["risponde a una sola richiesta ed esce", "answers a single request and exits", "responde a una sola petición y termina", "beantwortet eine einzelne Anfrage und beendet sich"]],
     ["talos -c", ["riprende l'ultima chat", "resumes the latest chat", "reanuda el último chat", "setzt den letzten Chat fort"]],
     ["talos --doctor", ["controlla che tutto sia configurato bene", "checks that everything is set up correctly", "comprueba que todo esté bien configurado", "prüft, ob alles richtig eingerichtet ist"]],
     [["talos update [versione]", "talos update [version]", "talos update [versión]", "talos update [Version]"], ["installa l'ultima versione o quella indicata", "installs the latest version or the one you name", "instala la última versión o la indicada", "installiert die neueste oder die angegebene Version"]],
+    ["talos auth login|logout|status", ["collega, scollega o elenca i fornitori, senza aprire Talos", "connects, disconnects or lists providers, without opening Talos", "conecta, desconecta o enumera proveedores, sin abrir Talos", "verbindet, trennt oder listet Anbieter, ohne Talos zu öffnen"]],
+    ["talos sessions list [--json]", ["elenca le ultime chat, anche per gli script", "lists the latest chats, also for scripts", "enumera los últimos chats, también para scripts", "listet die neuesten Chats auf, auch für Skripte"]],
+    ["talos schema <config|...>", ["mostra lo schema dei file di impostazioni, per l'editor", "shows the schema of the settings files, for your editor", "muestra el esquema de los archivos de ajustes, para el editor", "zeigt das Schema der Einstellungsdateien, für den Editor"]],
     ["talos storage clean [--dry-run]", ["libera spazio nelle chat salvate in ~/.talos", "frees space in the chats saved in ~/.talos", "libera espacio en los chats guardados en ~/.talos", "schafft Platz bei den Chats in ~/.talos"]],
     ["talos mcp", ["fa comandare i Talos aperti da Claude Desktop", "lets Claude Desktop control the open Talos windows", "permite controlar los Talos abiertos desde Claude Desktop", "lässt Claude Desktop die offenen Talos steuern"]],
+    [["talos mcp add-json <nome>", "talos mcp add-json <name>", "talos mcp add-json <nombre>", "talos mcp add-json <Name>"], ["aggiunge un server MCP leggendo il JSON in ingresso", "adds an MCP server, reading its JSON from standard input", "añade un servidor MCP leyendo el JSON de la entrada", "fügt einen MCP-Server hinzu, JSON von der Standardeingabe"]],
+    [["talos code-review eval <PR>", "talos code-review eval <PR>", "talos code-review eval <PR>", "talos code-review eval <PR>"], ["prova su vecchie pull request se REVIEW.md migliora le review", "tests on old pull requests whether REVIEW.md improves reviews", "prueba en PR antiguas si REVIEW.md mejora las revisiones", "testet an alten PRs, ob REVIEW.md die Reviews verbessert"]],
+    [["talos plugin validate|test|eval <cartella>", "talos plugin validate|test|eval <folder>", "talos plugin validate|test|eval <carpeta>", "talos plugin validate|test|eval <Ordner>"], ["controlla, prova o valuta un plugin che scrivi tu", "checks, tests or evaluates a plugin you are writing", "comprueba, prueba o evalúa un plugin que escribes", "prüft, testet oder bewertet dein eigenes Plugin"]],
+    [["talos plugin eval-report <file>", "talos plugin eval-report <file>", "talos plugin eval-report <archivo>", "talos plugin eval-report <Datei>"], ["mostra il risultato di una valutazione salvata", "shows the result of a saved evaluation", "muestra el resultado de una evaluación guardada", "zeigt das Ergebnis einer gespeicherten Bewertung"]],
+    ["talos completion bash|zsh|fish|powershell", ["completa i comandi con Tab nella tua shell", "completes commands with Tab in your shell", "completa los comandos con Tab en tu shell", "vervollständigt Befehle mit Tab in deiner Shell"]],
   ] },
   { title: ["MODALITÀ", "MODES", "MODOS", "MODI"], rows: [
     ["-p, --print", ["risponde a una sola richiesta ed esce", "answers a single request and exits", "responde a una sola petición y termina", "beantwortet eine einzelne Anfrage und beendet sich"]],
@@ -51,6 +59,8 @@ const SECTIONS: readonly Section[] = [
   ] },
   { title: ["MODELLO E PROGETTO", "MODEL AND PROJECT", "MODELO Y PROYECTO", "MODELL UND PROJEKT"], rows: [
     [["-m, --model <servizio/modello>", "-m, --model <provider/model>", "-m, --model <servicio/modelo>", "-m, --model <Anbieter/Modell>"], ["sceglie il modello", "chooses the model", "elige el modelo", "wählt das Modell"]],
+    [["    --effort <livello>", "    --effort <level>", "    --effort <nivel>", "    --effort <Stufe>"], ["quanto ragiona il modello, solo stavolta (low, high, ...)", "how much the model reasons, this time only (low, high, ...)", "cuánto razona el modelo, solo esta vez (low, high, ...)", "wie viel das Modell nachdenkt, nur jetzt (low, high, ...)"]],
+    [["    --fallback-model <modello>", "    --fallback-model <model>", "    --fallback-model <modelo>", "    --fallback-model <Modell>"], ["riserva se il primo è sovraccarico o senza quota (max 3: a,b,c)", "used when the first is overloaded or out of quota (max 3: a,b,c)", "reserva si el primero está saturado o sin cuota (máx. 3: a,b,c)", "Ersatz bei Überlastung oder ohne Kontingent (max. 3: a,b,c)"]],
     [["    --advisor <modello|off>", "    --advisor <model|off>", "    --advisor <modelo|off>", "    --advisor <Modell|off>"], ["secondo modello che dà consigli (opus, sonnet, ...)", "second model that gives advice (opus, sonnet, ...)", "segundo modelo que aconseja (opus, sonnet, ...)", "zweites Modell, das berät (opus, sonnet, ...)"]],
     [["-C, --cwd <cartella>", "-C, --cwd <folder>", "-C, --cwd <carpeta>", "-C, --cwd <Ordner>"], ["apre il progetto in quella cartella", "opens the project in that folder", "abre el proyecto de esa carpeta", "öffnet das Projekt in diesem Ordner"]],
     [["    --add-dir <cartella>", "    --add-dir <folder>", "    --add-dir <carpeta>", "    --add-dir <Ordner>"], ["aggiunge un'altra cartella al progetto *", "adds another folder to the project *", "añade otra carpeta al proyecto *", "fügt dem Projekt einen weiteren Ordner hinzu *"]],
@@ -68,9 +78,13 @@ const SECTIONS: readonly Section[] = [
     ["    --approve", ["si fida di estensioni e hook del progetto", "trusts the project's extensions and hooks", "confía en las extensiones y hooks del proyecto", "vertraut den Erweiterungen und Hooks des Projekts"]],
     ["    --no-approve", ["ignora estensioni e hook del progetto", "ignores the project's extensions and hooks", "ignora las extensiones y hooks del proyecto", "ignoriert die Erweiterungen und Hooks des Projekts"]],
     ["    --yolo", ["non chiede mai conferma: usare con cautela", "never asks for confirmation: use with care", "nunca pide confirmación: úsalo con cuidado", "fragt nie nach Bestätigung: mit Vorsicht verwenden"]],
+    ["    --max-turns <n>", ["si ferma dopo n turni, agenti compresi", "stops after n turns, agents included", "se detiene tras n turnos, agentes incluidos", "stoppt nach n Runden, Agenten eingeschlossen"]],
+    ["    --max-tokens <n>", ["si ferma dopo n token, agenti compresi", "stops after n tokens, agents included", "se detiene tras n tokens, agentes incluidos", "stoppt nach n Tokens, Agenten eingeschlossen"]],
+    ["    --max-cost <usd>", ["si ferma alla spesa indicata, in dollari", "stops at the given spend, in dollars", "se detiene al gasto indicado, en dólares", "stoppt bei den angegebenen Kosten, in Dollar"]],
     ["    --safe-mode", ["parte senza i plugin che hai installato tu", "starts without the plugins you installed", "empieza sin los plugins que has instalado", "startet ohne die von dir installierten Plugins"]],
     [["    --plugin-dir <cartella>", "    --plugin-dir <folder>", "    --plugin-dir <carpeta>", "    --plugin-dir <Ordner>"], ["prova un plugin da una cartella, solo stavolta *", "tries a plugin from a folder, this time only *", "prueba un plugin de una carpeta, solo esta vez *", "testet ein Plugin aus einem Ordner, nur dieses Mal *"]],
     [["    --plugin-url <indirizzo>", "    --plugin-url <address>", "    --plugin-url <dirección>", "    --plugin-url <Adresse>"], ["prova un plugin da un repository Git, solo stavolta", "tries a plugin from a Git repository, this time only", "prueba un plugin de un repositorio Git, solo esta vez", "testet ein Plugin aus einem Git-Repository, nur dieses Mal"]],
+    ["    --tools <a,b>", ["lascia a Talos solo questi strumenti; none li toglie tutti", "leaves Talos only these tools; none removes them all", "deja a Talos solo estas herramientas; none las quita todas", "lässt Talos nur diese Werkzeuge; none entfernt alle"]],
     ["    --exclude-tools <a,b>", ["toglie a Talos gli strumenti indicati", "takes the named tools away from Talos", "quita a Talos las herramientas indicadas", "nimmt Talos die genannten Werkzeuge weg"]],
     ["    --dev", ["salta la guida iniziale (per chi sviluppa Talos)", "skips the first-run guide (for Talos developers)", "omite la guía inicial (para quien desarrolla Talos)", "überspringt die Einführung (für Talos-Entwickler)"]],
   ] },
@@ -82,11 +96,11 @@ const SECTIONS: readonly Section[] = [
   ] },
 ];
 
-export function cliHelp(language: Language = "it"): string {
-  const column = COLUMN[language];
+export function cliHelp(language: HelpLanguage = "it"): string {
+  const column = HELP_COLUMN[language];
   const row = ([left, words]: Row): string => {
     const name = typeof left === "string" ? left : left[column];
     return `  ${name.padEnd(LEFT_WIDTH)} ${words[column]}`;
   };
-  return [INTRO[column], ...SECTIONS.map(section => [section.title[column], ...section.rows.map(row)].join("\n")), CLOSING[column]].join("\n\n");
+  return [INTRO[column], ...HELP_SECTIONS.map(section => [section.title[column], ...section.rows.map(row)].join("\n")), CLOSING[column]].join("\n\n");
 }

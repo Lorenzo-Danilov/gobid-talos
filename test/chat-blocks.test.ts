@@ -5,13 +5,13 @@ import type { AgentEvent } from "../src/core/types.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { chatButtonPalette } from "../src/tui/link-button.js";
-import { luminance } from "../src/tui/pet-landscape.js";
 import { reasoningPreview, reasoningRows, reasoningTitle } from "../src/tui/reasoning-transcript.js";
 import { makeSink } from "../src/tui/repl.js";
 import { resultHeadline } from "../src/tui/result-preview.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { BUILTIN_THEMES, GOBIDGROUP_DARK, colorRgb } from "../src/tui/theme.js";
+import { luminance } from "../src/tui/rgb.js";
 
 const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
 const ink = (text: string): Rgb => /\x1b\[38;2;(\d+);(\d+);(\d+)m/.exec(text)!.slice(1).map(Number) as unknown as Rgb;

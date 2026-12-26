@@ -36,6 +36,7 @@ rustc-hash = "2"
 similar = "2"
 sha2 = "0.10"
 miniz_oxide = "0.8"
+quick-xml = "=0.42.0"
 open = "5"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 libc = "0.2"

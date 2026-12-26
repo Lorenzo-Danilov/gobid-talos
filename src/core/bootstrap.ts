@@ -1,4 +1,5 @@
 import {registerBrowserTools} from "../tools/browser.js";
+import { runBudget, type RunBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
 import {cliModelAccountStamp} from "../providers/cli-models.js";
 import { sessionModelContext } from "./session-model-context.js";
@@ -11,6 +12,7 @@ import { pluginScopeEnvironment } from "../plugins/scopes.js";
 import { registerPluginEvalTools } from "../tools/plugin-evals.js";
 import { registerModServices } from "../tools/mod-services.js";
 import { registerWebSearch } from "../web-access/web-search-tool.js";
+import { registerMediaTools } from "../media/register.js";
 import { registerCoreConfiguration } from "./configuration-rows.js";
 import { readPlainSettings } from "./settings-view.js";
 import { registerWorkflowTools } from "../tools/workflows.js";
@@ -18,16 +20,19 @@ import { modelCompleter } from "../tools/command-workflow-tool.js";
 import { registerSecurityTools } from "../tools/security.js";
 import { registerAutomationTools } from "../tools/automation.js";
 import { startScheduledPrompts } from "./scheduled-prompts.js";
+import { scheduledWorkflowStarter } from "../tools/scheduled-workflows.js";
 import { registerMarketplaceTools } from "../tools/marketplaces.js";
 import { startMarketplaceUpdates } from "../plugins/update.js";
 import { monitorTool } from "../tools/monitor.js";
 import { monitors } from "./monitors.js";
+import { terminalManager } from "./interactive-terminal.js";
 import { evaluateHook } from "../hooks/evaluate.js";
 import { trackSessionUsage } from "./session-usage.js";
 import { lastSessionModel } from "./session-model-restore.js";
 import { clientPresentationGuidance } from "./prompt-suggestion.js";
 import { registerPluginTools } from "../tools/plugin-tools.js";
 import { HookRuntime } from "../hooks/runtime.js";
+import { managedHooks } from "../hooks/store.js";
 import { SessionStartEffects } from "../hooks/session-start.js";
 import { registerHookTools } from "../tools/hook-tools.js";
 import { registerMcpTools } from "../tools/mcp-tools.js";
@@ -38,15 +43,20 @@ import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js";
+import { allowedToolNames, toolAllowed } from "./allowed-tools.js";
+import { approvedProjectServers } from "../mcp/project-servers.js";
 import type { PiConfig } from "./config.js";
 import { Session, listSessions, latestSessionId } from "./session.js";
 import { sessionLogFile } from "./session-log.js";
 import { prepareSessionStorage } from "./session-storage.js";
+import { rememberProjectFolder } from "./project-folders.js";
 import { migrateLegacySessionQuietly } from "./session-migration.js";
 import { maintainSessionStorage, protectSessionStorage } from "./storage-retention.js";
 import { applyStoredCredentials } from "./credentials.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { builtinTools, resolveShell } from "../tools/builtin.js";
+import { applyPatchTool } from "../tools/apply-patch.js";
+import { forgetPausedModels } from "./model-fallback.js";
 import { registerComputerUse } from "../tools/computer-use.js";
 import { resolveTool } from "../tools/resolve.js";
 import { executeTool } from "../tools/execute.js";
@@ -63,15 +73,19 @@ import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens 
 import type { AgentDeps } from "./agent.js";
 import type { HostFilePolicy } from "./types.js";
 import { resolveWorkspaceRoots, workspaceSystemBlock } from "./workspace-roots.js";
+import { withSavedFolders } from "./saved-workspace-folders.js";
 import { sessionTempDir, sweepSessionTemp } from "./session-temp.js";
 import { join as pathJoin } from "node:path";
 import { loadPermissionState } from "../hooks/permission-state.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
 import { normalizeExecutionTarget, type ExecutionTarget } from "./execution-target.js";
 import { WorkspaceSession } from "./workspace-sessions.js";
-import { relative, isAbsolute } from "node:path";
+import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { sessionSamplingModel } from "./sampling-model.js";
+import { governedConfig, refusedModel } from "./managed-policy.js";
+import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
 
 export const STARTUP_MAINTENANCE_DELAY_MS = 5_000;
@@ -84,6 +98,7 @@ export interface Harness {
   readonly hooks: HookRuntime;
   config: PiConfig;
   readonly env: NodeJS.ProcessEnv;
+  readonly budget: RunBudget;
   readonly tools: ToolRegistry;
   readonly providers: ProviderRegistry;
   readonly host: ExtensionHost;
@@ -97,6 +112,7 @@ export interface Harness {
   updateWorkspaceRoots(paths: readonly string[], confirm: AgentDeps["confirm"], signal: AbortSignal, source?: "slash_command" | "register_repo_root" | "permission_update"): Promise<readonly string[]>;
   openWorkspace(path: string, confirm: AgentDeps["confirm"], signal: AbortSignal, factory?: (options: Parameters<typeof bootstrap>[0]) => Promise<Harness>): Promise<Harness>;
   readonly filePolicy?: HostFilePolicy;
+  readonly editor?: AgentDeps["editor"];
   readonly executionTarget: ExecutionTarget;
   readonly workspaceSession?: WorkspaceSession;
   adoptWorkspaceSession?(channel: WorkspaceSession): boolean;
@@ -116,15 +132,16 @@ export function createToolRegistry(env: NodeJS.ProcessEnv): ToolRegistry {
   if (/^(1|true|yes|on)$/i.test((env["TALOS_DISABLE_WEB_FETCH"] ?? "").trim()) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
   const profile = env["TALOS_TOOL_PROFILE"]?.trim().toLowerCase();
   if (profile && profile !== "compact" && profile !== "standard") throw new Error("TALOS_TOOL_PROFILE must be compact or standard");
-  const compact = profile === "compact" || (!profile && deferTools
-    && !excluded.includes("resolve") && !excluded.includes("execute"));
-  if (compact && (excluded.includes("resolve") || excluded.includes("execute"))) {
+  const only = allowedToolNames(env), offered = (name: string): boolean => !excluded.includes(name) && (!only || toolAllowed(only, name));
+  const compact = profile === "compact" || (!profile && deferTools && offered("resolve") && offered("execute"));
+  if (compact && !(offered("resolve") && offered("execute"))) {
     throw new Error("The compact profile requires resolve and execute. Use TALOS_TOOL_PROFILE=standard for this exclusion.");
   }
   const directTools = new Set(CLI_DIRECT_TOOL_NAMES);
   if (excluded.includes("bash")) for (const name of FILE_DISCOVERY_TOOL_NAMES) directTools.add(name);
-  const tools = new ToolRegistry(compact ? { compact: true } : deferTools ? { directTools } : undefined);
-  for (const tool of builtinTools) {
+  const canRegister = only && ((name: string): boolean => toolAllowed(only, name));
+  const tools = new ToolRegistry(compact ? { compact: true, ...(canRegister ? { canRegister } : {}) } : canRegister ? { canRegister, neverDefer: true } : deferTools ? { directTools } : undefined);
+  for (const tool of [...builtinTools, applyPatchTool]) {
     tools.register(tool);
   }
   tools.register(toolListTool, deferTools);
@@ -144,6 +161,7 @@ export async function bootstrap(opts: {
   cwd?: string;
   fsRoots?: readonly string[];
   filePolicy?: HostFilePolicy;
+  editor?: AgentDeps["editor"];
   executionTarget?: ExecutionTarget;
   model?: string;
   sessionId?: string;
@@ -167,7 +185,8 @@ export async function bootstrap(opts: {
   const accountStamp=()=>cliModelAccountStamp("claude",env)+":"+cliModelAccountStamp("codex",env);
   let modelAccountStamp=accountStamp();
   const modelDiscoveryLifetime=new AbortController();
-  let providers = defaultRegistry(env);
+  const budget = runBudget(env);
+  let providers = defaultRegistry(env, { budget });
 
   let preferredModel = config.model;
   let sessionModel: string | undefined;
@@ -187,7 +206,12 @@ export async function bootstrap(opts: {
   const projectTrusted = trust.trusted;
   const permissionState = loadPermissionState(env, config.cwd, projectTrusted);
   if (permissionState.mode && !env["TALOS_PERM_MODE"] && config.permMode !== "plan") config = { ...config, permMode: permissionState.mode };
+  managedHooks(env);
+  applyNetworkSettings(env);
+  config = governedConfig(env, config);
   if (permissionState.roots?.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: [...fsRoots, ...permissionState.roots], env: {} }); rootsConfigured = true; }
+  const foldersWithSaved = withSavedFolders(config.cwd, env, fsRoots);
+  if (foldersWithSaved.length > fsRoots.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: foldersWithSaved, env: {} }); rootsConfigured = true; }
   env = pluginScopeEnvironment(env, config.cwd, projectTrusted);
   if (trust.persist) writeTrustDecision(env, config.cwd, projectTrusted ? "trust" : "deny");
 
@@ -195,7 +219,9 @@ export async function bootstrap(opts: {
 
   const host = new ExtensionHost(tools, config.cwd, env);
   const sessionMcpServers = opts.mcpServers;
-  const mcp = new McpRuntime(tools, env, config.cwd, sessionMcpServers ? () => ({ ...configuredMcpServers(env), ...sessionMcpServers }) : undefined);
+  const mcp = new McpRuntime(tools, env, config.cwd, () => ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
+  const samplingModel = sessionSamplingModel({ model: () => config.model, resolve: model => providers.resolve(model), session: () => ({ id: session.id, dir: config.sessionDir }) });
+  mcp.setSamplingModel(samplingModel);
   if (fsRoots.length) await mcp.setRoots(fsRoots);
   const waitMcp = opts.clientMode !== "tui";
   const mcpReady = mcp.reload();
@@ -217,6 +243,7 @@ export async function bootstrap(opts: {
   };
   const hookModel = (): { model: string; context_window: { context_window_size: number } } => ({ model: config.model, context_window: { context_window_size: contextWindowFor(config.model, config.contextWindow) } });
   const plugins = new PluginRuntime(host, tools, env, config.cwd, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookModel(), ...hookScratchpad() }), hookEvaluator, onSessionStart);
+  plugins.mcp.setSamplingModel(samplingModel);
   if (fsRoots.length) await plugins.mcp.setRoots(fsRoots);
   const hooks = new HookRuntime(host, env, config.cwd, projectTrusted, () => ({ session_id: session.id, transcript_path: sessionLogFile(config.sessionDir, session.id), permission_mode: config.permMode, ...hookModel(), ...hookScratchpad() }), hookEvaluator, onSessionStart);
   await host.loadDir(false, projectTrusted);
@@ -277,7 +304,8 @@ export async function bootstrap(opts: {
   registerMcpEventsTool(tools, [mcp, plugins.mcp]);
   registerModServices(tools, () => providers, () => config);
   registerWebSearch(tools, () => providers, () => config);
-  registerAutomationTools(tools, env);
+  registerMediaTools(tools, env);
+  registerAutomationTools(tools, env, { trusted: projectTrusted, personAnswers: () => host.currentMode === "tui" });
   registerPluginEvalTools(tools, env, (model?: string) => { const resolved = providers.resolve(model ?? config.model); if (!resolved) throw new Error("Modello eval non disponibile"); return { provider: resolved.provider, config: { ...config, model: resolved.modelId } }; });
   registerWorkflowTools(tools, env, projectTrusted, modelCompleter(providers, () => config));
   registerSecurityTools(tools, env);
@@ -286,6 +314,7 @@ export async function bootstrap(opts: {
   registerSkillManagementTools(tools, env, refreshSkills, path => { approvedSkillPaths.add(path); refreshSkills(); });
 
   prepareSessionStorage(config, env);
+  rememberProjectFolder(config, env);
   const resumeId = opts.sessionId ?? (opts.continueLast ? latestSessionId(config.sessionDir) : undefined);
   const protectStorage = (id: string) => protectSessionStorage(config.sessionDir,
     [id, config.roomStoreId, config.planStoreId].filter((value): value is string => Boolean(value)), env, config.cwd);
@@ -339,7 +368,7 @@ export async function bootstrap(opts: {
       readSettings: input => readPlainSettings(config, input, { env, trusted: projectTrusted, session }),
       get modelContext() { return sessionModelContext(session,config); },
       get fsRoots() { return rootsConfigured ? fsRoots : undefined; }, currentFsRoots: () => rootsConfigured ? fsRoots : undefined,
-      ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}), executionTarget,
+      ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}), ...(opts.editor ? { editor: opts.editor } : {}), executionTarget,
       guardToolCall: call => guardPermissionMode(config.permMode, call),
       permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, projectTrusted, session), call, config.cwd, env),
       emitLifecycle: (event, data, eventSignal) => host.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }),
@@ -389,15 +418,19 @@ export async function bootstrap(opts: {
     source: trust.source,
   });
 
-  const stopScheduledPrompts = startScheduledPrompts(env, () => session.id);
+  const scheduledWorkflows = scheduledWorkflowStarter({ env, trusted: projectTrusted, cwd: () => config.cwd, mode: () => host.currentMode, permMode: () => config.permMode,
+    context: signal => host.currentContext().createToolContext?.(signal), notify: (text, level) => host.currentContext().ui.notify(text, level) });
+  const stopScheduledPrompts = startScheduledPrompts(env, () => session.id, scheduledWorkflows.start);
   const stopMarketplaceUpdates = startMarketplaceUpdates(env, config.cwd);
   const execution = new SessionExecution(); let stopCommands = () => {}; let pluginWatcher: PluginChangeWatcher | undefined;
   const harness: Harness = {
+    budget,
     mcpStartup,
     get config() {
       return config;
     },
-    set config(next: PiConfig) {
+    set config(requested: PiConfig) {
+      const next = governedConfig(env, requested);
       const changedWorkspace = config.cwd !== next.cwd;
       if (changedWorkspace) throw new Error("Usa openWorkspace per cambiare progetto e ricreare trust, plugin e MCP");
       const changedStorage = config.sessionDir !== next.sessionDir || config.roomStoreId !== next.roomStoreId || config.planStoreId !== next.planStoreId;
@@ -440,7 +473,7 @@ export async function bootstrap(opts: {
       const replace = (system: string) => workspaceBlock ? system.replace(workspaceBlock, nextBlock) : system + (nextBlock ? "\n\n" + nextBlock : "");
       unextendedSystem = replace(unextendedSystem); appliedSystem = replace(appliedSystem);
       config = { ...config, system: replace(config.system) }; workspaceBlock = nextBlock;
-      for (const directory of next.filter(path => ![config.cwd, ...before].some(root => { const rel = relative(root, path); return rel === "" || !rel.startsWith("..") && !isAbsolute(rel); })))
+      for (const directory of next.filter(path => ![config.cwd, ...before].some(root => insideStrict(root, path))))
         if (source !== "permission_update") void host.emit("lifecycle", { event: "DirectoryAdded", data: { directory, source, cwd: config.cwd, session_id: session.id }, signal }).catch(error => process.stderr.write(`DirectoryAdded: ${String(error)}\n`));
       return fsRoots;
     },
@@ -460,6 +493,7 @@ export async function bootstrap(opts: {
       } catch (error) { replacement.dispose?.(); throw error; }
     },
     ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}),
+    ...(opts.editor ? { editor: opts.editor } : {}),
     executionTarget,
     get workspaceSession() { return workspaceSession; },
     adoptWorkspaceSession(channel: WorkspaceSession) {
@@ -472,11 +506,12 @@ export async function bootstrap(opts: {
     },
     mcp, plugins, hooks,
     workSessionIds: () => [...new Set([...workSessions, session.id])],
-    dispose() { void browser?.close().catch(() => {});modelDiscoveryLifetime.abort();pluginWatcher?.close();stopCommands(); sessionEffects?.close(); stopScheduledPrompts(); stopMarketplaceUpdates(); for (const id of new Set([...workSessions, session.id])) { workflowJobs.stopSession(id); monitors.stopSession(id); } hooks.close(); mcp.close(); plugins.close(); closeWorkspaceSession(); workspaceSession = undefined; releaseStorage(); clearTimeout(firstMaintenance); clearInterval(maintenanceTimer); },
+    dispose() { void browser?.close().catch(() => {});modelDiscoveryLifetime.abort();pluginWatcher?.close();stopCommands(); sessionEffects?.close(); scheduledWorkflows.close(); stopScheduledPrompts(); stopMarketplaceUpdates(); for (const id of new Set([...workSessions, session.id])) { workflowJobs.stopSession(id); monitors.stopSession(id); void terminalManager.closeSession(id); } hooks.close(); mcp.close(); plugins.close(); closeWorkspaceSession(); workspaceSession = undefined; releaseStorage(); clearTimeout(firstMaintenance); clearInterval(maintenanceTimer); },
     setModel(model: string) {
       const previous = config.model;
       void host.emit("lifecycle", { event: "PreModelSwitch", data: { model, previous } });
       config = { ...config, model };
+      forgetPausedModels();
       preferredModel = model;
       sessionModel = undefined;
       void host.emit("lifecycle", { event: "PostModelSwitch", data: { model, previous } });
@@ -493,8 +528,9 @@ export async function bootstrap(opts: {
       if(!execution.busy&&startup.model!==config.model)config={...config,model:startup.model};
     },
     reloadProviders() {
+      forgetPausedModels();
       const fresh = applyStoredCredentials(env);modelAccountStamp=accountStamp();
-      providers = defaultRegistry(fresh);
+      providers = defaultRegistry(fresh, { budget });
       for (const [name, cfg] of host.providerDefinitions) {
         providers.register(new OpenAICompatProvider(name, cfg.label ?? name, cfg.baseUrl ?? "", cfg.apiKey ?? "", cfg.models ?? []));
       }
@@ -533,6 +569,8 @@ export async function bootstrap(opts: {
       const defaultAgent = plugins.defaultAgent();
       const resolved = providers.resolve(defaultAgent?.model ?? config.model);
       if (!resolved) {
+        const refused = refusedModel(env, config.model);
+        if (refused) throw refused;
         const configured = providers.list().map((p) => p.id).join(", ") || "nessuno";
         throw new Error(
           `impossibile risolvere il modello "${config.model}". ` +
@@ -545,6 +583,7 @@ export async function bootstrap(opts: {
       return {
         execution,
         provider: resolved.provider,
+        budget,
         projectTrusted,
         permissionState: {
           get: () => ({ mode: config.permMode, roots: fsRoots }),
@@ -558,6 +597,7 @@ export async function bootstrap(opts: {
         modelContextConfig:{system:config.system,model:config.model},
         confirm,
         host,
+        mcpInstructions: () => [...mcp.instructions(), ...plugins.mcp.instructions()],
         resolveSkillModel: model => providers.resolve(model) ?? undefined, evaluateHook: hookEvaluator,
         resolveCommand: async (input, beforeExpand) => {
           const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(input); if (!match) return;
@@ -574,6 +614,7 @@ export async function bootstrap(opts: {
         ...(workspaceSession ? { workspaceSession } : {}),
         ...(rootsConfigured ? { fsRoots } : {}),
         ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}),
+        ...(opts.editor ? { editor: opts.editor } : {}),
         defaultShell: resolveShell("true").shell,
       };
     },

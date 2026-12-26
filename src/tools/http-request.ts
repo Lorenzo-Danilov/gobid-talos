@@ -5,7 +5,8 @@ import { nodeHttpRequest } from "./http-node-transport.js";
 import { authorizeUnixSocket } from "./http-unix-socket.js";
 import { httpAuthorizationVault } from "./http-authorization.js";
 import { sandboxPolicy } from "../core/sandbox.js";
-import { resolveSandboxNetworkAddress } from "../core/sandbox-network-policy.js";
+import { filtersNetwork, proxyRules } from "../core/denied-domains.js";
+import { normalizeSandboxNetworkRules, resolveSandboxNetworkAddress } from "../core/sandbox-network-policy.js";
 
 export async function structuredHttpRequest(input: Record<string, unknown>, ctx: ToolContext, transport = nodeHttpRequest, maxResponseBytes=64000) {
   const secrets = new Set<string>();
@@ -44,8 +45,7 @@ export async function structuredHttpRequest(input: Record<string, unknown>, ctx:
     if (input.auth !== undefined) {
       const policy = sandboxPolicy(ctx.env);
       if (policy.enabled && !policy.network) throw new Error("Rete autenticata negata dalla sandbox");
-      if (policy.enabled && policy.allowedDomains != null) address = await resolveSandboxNetworkAddress({ allowedDomains: policy.allowedDomains,
-        allowedPorts: policy.allowedPorts ?? [80, 443], allowPrivateNetwork: policy.allowPrivateNetwork }, url.hostname, Number(url.port || 443), undefined, signal);
+      if (policy.enabled && filtersNetwork(policy)) address = await resolveSandboxNetworkAddress(normalizeSandboxNetworkRules(proxyRules(policy, [])), url.hostname, Number(url.port || 443), undefined, signal);
       const credential = await vault!.credential(input.auth, url, bound);
       secrets.add(credential.secret);
       outgoing.delete("authorization"); outgoing.delete("x-api-key");

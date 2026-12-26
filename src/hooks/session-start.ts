@@ -1,5 +1,6 @@
 import { watch, realpathSync, statSync, type FSWatcher } from "node:fs";
-import { isAbsolute, relative, dirname, basename, resolve } from "node:path";
+import { isAbsolute, dirname, basename, resolve } from "node:path";
+import { insideStrict } from "../core/path-inside.js";
 import { runtimeEvents } from "../core/runtime-events.js";
 import type { HookHost } from "./scoped.js";
 import type { EventOutcome } from "../extensions/types.js";
@@ -7,7 +8,7 @@ import type { EventOutcome } from "../extensions/types.js";
 export class SessionStartEffects {
   private readonly watches = new Map<string, { watcher: FSWatcher; timer?: ReturnType<typeof setTimeout> }>();
   private closed = false;
-  private allowed(path: string): boolean { return [this.opts.cwd(), ...this.opts.roots()].some(root => { const rel = relative(realpathSync.native(root), path); return rel === "" || !rel.startsWith("..") && !isAbsolute(rel); }); }
+  private allowed(path: string): boolean { return [this.opts.cwd(), ...this.opts.roots()].some(root => insideStrict(realpathSync.native(root), path)); }
   revalidate(): void { for (const path of this.watches.keys()) { try { if (!this.allowed(path)) this.remove(path); } catch { this.remove(path); } } }
   constructor(private readonly opts: { cwd(): string; roots(): readonly string[]; session(): string; empty(): boolean; reloadSkills(): void; host: HookHost }) {}
   async apply(result: EventOutcome, context: Record<string, unknown>, signal: AbortSignal): Promise<void> {

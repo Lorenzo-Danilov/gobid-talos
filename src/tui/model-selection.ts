@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { permittedModel } from "../core/managed-policy.js";
 import { effortDescriptions } from "./effort-labels.js";
 import type { Harness } from "../core/bootstrap.js";
 import { saveGlobalSettings } from "../core/settings.js";
@@ -31,7 +32,11 @@ export async function pickEffort(fullModel: string, harness: Harness, ctl: Input
 export async function applyModelChoice(model: string, harness: Harness, ctl: InputControl, theme: TuiTheme,
   terminalColumns: () => number, select: typeof selectOption = selectOption, selectedEffort?: ModelEffort): Promise<boolean> {
   const resolved = harness.providers.resolve(model);
-  if (!resolved) { notifyStatus(ctl, tr("Provider non configurato per {p0}", "Provider not configured for {p0}", { p0: model }), true); return false; }
+  if (!resolved) {
+    notifyStatus(ctl, permittedModel(harness.env, model) ? tr("Provider non configurato per {p0}", "Provider not configured for {p0}", { p0: model })
+      : tr("Le regole aziendali non permettono {p0}", "Company rules do not allow {p0}", { p0: model }), true);
+    return false;
+  }
   const fullModel = `${resolved.provider.id}/${resolved.modelId}`;
   if (selectedEffort === undefined) await loadModelsDev(harness.env);
   const effort = selectedEffort !== undefined ? (modelEfforts(fullModel).includes(selectedEffort) ? selectedEffort : "")

@@ -2,6 +2,8 @@ import { PassThrough } from "node:stream";
 import { isAbsolute, resolve } from "node:path";
 import { fileDiff, simulateEdit, snapshotFile, type AcpFileDiff } from "./file-diff.js";
 import { inputAnswer, inputForm, selectAnswer, selectForm, type AcpElicitationForm, type AcpElicitationResult } from "./elicitation.js";
+import type { AcpEditor, AcpEditorSession } from "./editor.js";
+import type { EditorHost } from "../core/editor-host.js";
 import type { TalosPermMode } from "../core/config.js";
 import { sessionTitle, titleSource } from "../core/session-title.js";
 import {
@@ -41,6 +43,7 @@ export interface AcpOpenRequest {
   readonly sessionId?: string;
   readonly mcpServers?: Readonly<Record<string, AcpMcpConnection>>;
   readonly additionalDirectories?: readonly string[];
+  readonly editor?: EditorHost;
 }
 
 export interface AcpOpenedTalos {
@@ -57,6 +60,7 @@ export interface AcpClientChannel {
   requestPermission(sessionId: string, toolCall: Readonly<Record<string, unknown>>, options: ReturnType<typeof permissionOptions>): Promise<AcpPermissionAnswer>;
   elicit?(sessionId: string, form: AcpElicitationForm, toolCallId?: string): Promise<AcpElicitationResult>;
   canElicit?(): boolean;
+  openEditor?(session: AcpEditorSession): AcpEditor | undefined;
 }
 
 export interface AcpModelInfo {
@@ -65,6 +69,27 @@ export interface AcpModelInfo {
 }
 
 export class AcpPromptError extends Error {}
+
+export class AcpQuotaError extends AcpPromptError {
+  constructor(message: string, readonly providerId?: string, readonly resetAt?: number) {
+    super(message);
+  }
+
+  get data(): Readonly<Record<string, unknown>> {
+    return {
+      kind: "quota_exhausted",
+      ...(this.providerId ? { providerId: this.providerId } : {}),
+      ...(this.resetAt !== undefined ? { resetAt: new Date(this.resetAt).toISOString() } : {}),
+    };
+  }
+}
+
+function promptError(event: Readonly<Record<string, unknown>>): AcpPromptError {
+  const message = String(event["message"] ?? "errore"), providerId = event["providerId"], resetAt = event["resetAt"];
+  if (event["quota"] !== true) return new AcpPromptError(message);
+  return new AcpQuotaError(message, typeof providerId === "string" ? providerId : undefined,
+    typeof resetAt === "number" && !Number.isNaN(new Date(resetAt).getTime()) ? resetAt : undefined);
+}
 
 export class AcpAuthRequiredError extends Error {
   constructor() {
@@ -94,6 +119,8 @@ export class AcpTalosSession {
   private modelState: AcpModelState | null = null;
   private readonly toolCalls = new Map<string, { readonly kind: string; readonly locations: readonly { readonly path: string }[]; readonly input: Readonly<Record<string, unknown>>; readonly file?: { readonly path: string; readonly before: string | null } }>();
   private cwd = process.cwd();
+  private editor: AcpEditor | undefined;
+  private readonly terminals = new Map<string, string>();
   private readonly outputs = new Map<string, { tail: string; pending: string; sent: number; timer: ReturnType<typeof setTimeout> | null }>();
   private skills: ReadonlySet<string> = new Set();
   private titled = false;
@@ -117,7 +144,8 @@ export class AcpTalosSession {
 
   async open(opener: AcpTalosOpener, request: AcpOpenRequest): Promise<void> {
     this.cwd = request.cwd;
-    this.opened = await opener(request, { input: this.input, write: (line) => this.receive(line) });
+    this.editor = this.client.openEditor?.({ sessionId: () => this.id, showTerminal: (callId, terminalId) => this.showTerminal(callId, terminalId) });
+    this.opened = await opener({ ...request, ...(this.editor ? { editor: this.editor } : {}) }, { input: this.input, write: (line) => this.receive(line) });
     const configured = await this.request({ type: "configure", permMode: "normal" }, "configured");
     if (isPermMode(configured["permMode"])) this.permMode = configured["permMode"];
     this.titled = Boolean(request.sessionId);
@@ -210,7 +238,7 @@ export class AcpTalosSession {
               resolve("cancelled");
             } else {
               this.settleTools("failed");
-              reject(new AcpPromptError(String(event["message"] ?? "errore")));
+              reject(promptError(event));
             }
             return true;
           default:
@@ -244,6 +272,7 @@ export class AcpTalosSession {
     this.closed = true;
     for (const stream of this.outputs.values()) if (stream.timer) clearTimeout(stream.timer);
     this.outputs.clear();
+    this.editor?.close();
     this.input.end();
     try { this.opened?.close(); } catch { }
   }
@@ -281,12 +310,14 @@ export class AcpTalosSession {
         const tracked = this.toolCalls.get(result.callId);
         this.toolCalls.delete(result.callId);
         const output = { type: "content", content: { type: "text", text: clipToolOutput(String(result.output ?? "")) } };
+        const terminalId = this.terminals.get(result.callId);
+        this.terminals.delete(result.callId);
         const diff = !result.isError && tracked?.file ? this.appliedDiff(tracked.file) : null;
         this.client.update(sessionId, {
           sessionUpdate: "tool_call_update",
           toolCallId: result.callId,
           status: result.isError ? "failed" : "completed",
-          content: diff ? [diff, output] : [output],
+          content: terminalId ? [{ type: "terminal", terminalId }] : diff ? [diff, output] : [output],
         });
         return;
       }
@@ -437,12 +468,20 @@ export class AcpTalosSession {
   }
 
   private appliedDiff(file: { readonly path: string; readonly before: string | null }): AcpFileDiff | null {
+    const edited = this.editor?.takeEdit(file.path);
+    if (edited) return fileDiff(file.path, edited.before ?? file.before, edited.after);
     const after = snapshotFile(file.path);
     return typeof after === "string" ? fileDiff(file.path, file.before, after) : null;
   }
 
+  private showTerminal(callId: string, terminalId: string): void {
+    if (this.closed || !this.toolCalls.has(callId)) return;
+    this.terminals.set(callId, terminalId);
+    this.client.update(this.id, { sessionUpdate: "tool_call_update", toolCallId: callId, status: "in_progress", content: [{ type: "terminal", terminalId }] });
+  }
+
   private streamOutput(callId: string, chunk: string): void {
-    if (!chunk || !this.toolCalls.has(callId)) return;
+    if (!chunk || !this.toolCalls.has(callId) || this.terminals.has(callId)) return;
     const stream = this.outputs.get(callId) ?? { tail: "", pending: "", sent: 0, timer: null };
     this.outputs.set(callId, stream);
     if (stream.sent + stream.pending.length >= ACP_TOOL_STREAM_MAX) return;
@@ -476,6 +515,7 @@ export class AcpTalosSession {
     for (const callId of [...this.outputs.keys()]) this.flushOutput(callId, true);
     for (const toolCallId of this.toolCalls.keys()) this.client.update(this.id, { sessionUpdate: "tool_call_update", toolCallId, status });
     this.toolCalls.clear();
+    this.terminals.clear();
     this.currentTool = null;
   }
 

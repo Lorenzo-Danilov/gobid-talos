@@ -5,6 +5,8 @@ import { invokeToolCall } from "../core/tool-executor.js";
 import { marketplaces as registeredMarketplaces, refreshMarketplace, configureMarketplace } from "../plugins/marketplaces.js";
 import { installPluginPlan } from "../plugins/install-plan.js";
 import { updateInstalledPlugin } from "../plugins/update.js";
+import { pluginNewsBetween, pluginNewsOf } from "../plugins/plugin-changelog.js";
+import { pluginNewsLines } from "./plugin-news.js";
 import { installedPluginRoot } from "../plugins/store.js";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -13,11 +15,12 @@ import { pathToFileURL } from "node:url";
 import type { Harness } from "../core/bootstrap.js";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
-import { installedPlugins, pluginsRoot, installPlugin, scaffoldPlugin } from "../plugins/store.js";
+import { installedPlugins, installPlugin, scaffoldPlugin } from "../plugins/store.js";
 import { inspectPlugin, type PluginDescriptor } from "../plugins/manifest.js";
-import { pluginPath } from "../plugins/paths.js";
+import { pluginPath, pluginsRoot } from "../plugins/paths.js";
 import { installedPluginSources, pluginCandidates, preparePluginSource, type PluginCandidate } from "../plugins/sources.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { openLinkButton } from "./link-button.js";
 import { editPluginComponent, configurePlugin, type PluginPanelOptions } from "./plugin-editor.js";
 import { tr } from "./i18n.js";
@@ -47,8 +50,7 @@ export function pluginSummary(plugin: PluginDescriptor): string[] {
 export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harness; args?: string }): Promise<void> {
   const { harness, ctl, theme, terminalColumns, signal } = opts, env = harness.env;
   const common = { ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true, coloredRows: true, accentRows: true, labelRatio: .3 };
-  const show = async (title: string, detail: string | readonly string[]) => { await selectOption({ ...common, title, messageView: true, initialDetails: true,
-    options: [{ label: "", detail: typeof detail === "string" ? detail : detail.join("\n"), value: true }] }); };
+  const show = (title: string, detail: string | readonly string[]) => showMessage(common, title, typeof detail === "string" ? detail : detail.join("\n"));
   const refresh = async () => { await harness.plugins.reload(signal); harness.reloadSkills(); ctl.refresh?.(); };
   const input = (label: string, initialValue = "") => ctl.promptInput(label, { panelTitle: "/plugins", initialValue, maxLength: 12000 });
   const toolContext = { cwd: harness.config.cwd, env, signal, sessionId: harness.session?.id, tools: harness.tools,
@@ -202,6 +204,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
         }
         const record = installed.find(item => item.name === choice.value); if (!record) continue;
         const plugin = inspectPlugin(installedPluginRoot(env, record.name));
+        const currentNews = pluginNewsOf(plugin.root, plugin.version);
         const action = await selectOption({ ...common, title: plugin.name, hint: plugin.description, options: [
           { label: record.enabled ? tr("Disattiva", "Disable") : tr("Attiva", "Enable"), detail: tr("Applica senza riavvio", "Apply without restart"), value: "toggle" },
           ...(plugin.channels?.length ? [{ label: tr("Canali", "Channels"), detail: tr("{p0} servizi possono scriverti qui, se li attivi", "{p0} services can write to you here, if you turn them on", { p0: plugin.channels.length }), value: "channels" }] : []),
@@ -212,6 +215,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
           { label: tr("Configura opzioni", "Configure options"), detail: `${Object.keys(plugin.userConfig).length} userConfig`, value: "options" },
           { label: tr("Apri cartella", "Open folder"), detail: plugin.root, value: "folder" },
           { label: tr("Aggiorna dalla sorgente", "Update from source"), detail: tr("Conserva le modifiche locali e verifica la nuova versione", "Preserve local edits and review the new version"), value: "update" },
+          ...(currentNews.length ? [{ label: tr("Novità", "What's new"), detail: plugin.version, value: "news" }] : []),
           { label: tr("Ricarica plugin", "Reload plugin"), detail: tr("Applica le modifiche ai file", "Apply file changes"), value: "reload" },
           { label: tr("Disinstalla", "Uninstall"), detail: tr("Rimuovi la copia Talos; sorgente invariata", "Remove Talos copy; keep original source"), value: "remove" },
         ] });
@@ -241,7 +245,12 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
         if (action.value === "options") { if (Object.keys(plugin.userConfig).length || plugin.outputStyles?.length) { await configurePlugin(plugin, env, opts, record.scope); await refresh(); } else await show(plugin.name, tr("Nessuna opzione userConfig dichiarata.", "No userConfig options declared.")); }
         if (action.value === "folder" && !await openLinkButton(pathToFileURL(plugin.root).href)) await show(plugin.name, plugin.root);
         if (action.value === "reload") await refresh();
-        if (action.value === "update") { await updateInstalledPlugin(env, plugin.name, toolContext); await refresh(); }
+        if (action.value === "news") await show(`${plugin.name} ${plugin.version}`, pluginNewsLines(currentNews));
+        if (action.value === "update") {
+          const updated = await updateInstalledPlugin(env, plugin.name, toolContext); await refresh();
+          await show(updated.changed ? `${plugin.name} ${updated.previousVersion} → ${updated.version}` : plugin.name, updated.changed
+            ? pluginNewsLines(pluginNewsBetween(installedPluginRoot(env, plugin.name), updated.previousVersion, updated.version)) : tr("Il plugin è già aggiornato.", "The plugin is already up to date."));
+        }
         if (action.value === "remove") {
           const confirm = await selectOption({ ...common, title: tr("Disinstalla plugin", "Uninstall plugin"), options: [
             { label: tr("Annulla", "Cancel"), detail: plugin.name, value: false },

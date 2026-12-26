@@ -1,0 +1,15 @@
+export const AGENT_MCP_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
+  ["Allow this once", "Permitir esta vez", "Dieses Mal erlauben"],
+  ["Ready, starts on first use", "Listo, se inicia al primer uso", "Bereit, startet bei der ersten Nutzung"],
+  ["Start on first use", "Iniciar al primer uso", "Bei der ersten Nutzung starten"],
+  ["Start right away", "Iniciar enseguida", "Sofort starten"],
+  ["Talos opens faster: the tool list is saved and the server starts only when needed", "Talos se abre antes: la lista de herramientas se guarda y el servidor se inicia solo cuando hace falta", "Talos öffnet schneller: Die Werkzeugliste wird gespeichert und der Server startet nur bei Bedarf"],
+  ["The server starts together with Talos", "El servidor se inicia junto con Talos", "Der Server startet zusammen mit Talos"],
+  ["Keep reading", "Seguir leyendo", "Weiterlesen"],
+  ["Instructions", "Instrucciones", "Anweisungen"],
+  ["Request", "Solicitud", "Anfrage"],
+  ["Earlier answer", "Respuesta anterior", "Frühere Antwort"],
+  ["The MCP server {server} asks to use your model {model}, up to {tokens} tokens. You pay for it and the answer goes to the server.",
+    "El servidor MCP {server} pide usar tu modelo {model}, hasta {tokens} tokens. El coste corre de tu cuenta y la respuesta va al servidor.",
+    "Der MCP-Server {server} möchte dein Modell {model} nutzen, bis zu {tokens} Token. Du trägst die Kosten und die Antwort geht an den Server."],
+];

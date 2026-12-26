@@ -4,6 +4,7 @@ import {replayImagePrompt} from "./replay-attachments.js";
 import {hiddenConversationMessage} from "../core/message-visibility.js";
 import { activityArchives, activityArchiveLink } from "./activity-history.js";
 import { visiblePromptText } from "../core/prompt-origin.js";
+import { unmarkPasted } from "../core/pasted-text.js";
 import type { Session } from "../core/session.js";
 import { parseShellMessage } from "../core/user-shell.js";
 import type { ImagePart, Message, ToolCallPart, ToolResultPart } from "../core/types.js";
@@ -110,11 +111,11 @@ export function visibleUserText(text: string): string {
     const output = [shell.stdout, shell.stderr].filter(Boolean).join("\n").split("\n");
     return [`! ${shell.command}`, ...output.slice(0, 12), ...(output.length > 12 ? ["…"] : [])].join("\n");
   }
-  if (!text.includes("[GOBIDGROUP_GOAL]")) return text;
+  if (!text.includes("[GOBIDGROUP_GOAL]")) return unmarkPasted(text);
   const markers = [...text.matchAll(/(?:^|\r?\n)INPUT_UTENTE\r?\n/g)];
   const marker = markers.at(-1);
-  if (marker?.index === undefined) return text;
-  return text.slice(marker.index + marker[0].length).trim();
+  if (marker?.index === undefined) return unmarkPasted(text);
+  return unmarkPasted(text.slice(marker.index + marker[0].length)).trim();
 }
 
 export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: number, region?: (start: number, end: number, callId: string) => void, decorate?: ReplayDecorator, fold?: (region:{start:number;end:number;summary:string;key:string})=>void, quietDiscovery = false, tasks?: (chapters: Chapters) => void): string {

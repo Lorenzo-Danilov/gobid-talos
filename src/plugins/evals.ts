@@ -1,7 +1,8 @@
 import { normalizeEvalContext, type EvalContext } from "./eval-context.js";
 import { evalRegex } from "./eval-regex.js";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { join, relative, resolve, isAbsolute } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { insideStrict } from "../core/path-inside.js";
 import { parseFrontmatterDocument } from "../core/frontmatter.js";
 import { permissionGlob } from "../core/permission-rules.js";
 export interface EvalGrader { readonly name: string; readonly type: string; readonly weight: number; readonly [key: string]: unknown }
@@ -9,9 +10,9 @@ export interface EvalCase { readonly name: string; readonly directory: string; r
 export interface EvalObservation { readonly last_message: string; readonly trace: string; readonly files: readonly string[]; readonly mock_calls: readonly unknown[]; readonly tools: readonly { name: string; input: Record<string, unknown> }[]; readonly workspace: string; readonly error?: string; readonly pluginMocksOnly?: boolean; readonly model?: string; readonly durationMs?: number; readonly usage?: readonly import("../core/session-usage.js").SessionUsageRecord[] }
 export interface EvalVerdict { readonly name: string; readonly passed: boolean; readonly weight: number; readonly reason?: string; readonly scored?: boolean }
 export function evalPath(root: string, path: string): string {
-  const target = resolve(root, path), rel = relative(root, target);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("Percorso eval esterno");
-  if (existsSync(target)) { const actual = relative(realpathSync(root), realpathSync(target)); if (actual.startsWith("..") || isAbsolute(actual)) throw new Error("Symlink eval esterno"); }
+  const target = resolve(root, path);
+  if (!insideStrict(root, target)) throw new Error("Percorso eval esterno");
+  if (existsSync(target) && !insideStrict(realpathSync(root), realpathSync(target))) throw new Error("Symlink eval esterno");
   return target;
 }
 function readEvalDocument(file: string) { if (statSync(file).size > 128000) throw new Error("Documento eval troppo grande"); return parseFrontmatterDocument(readFileSync(file, "utf8")); }

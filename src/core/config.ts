@@ -1,3 +1,5 @@
+import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
+import { parseChatWidth } from "./chat-width.js";
 import { InstructionRuntime } from "./instructions.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -48,6 +50,7 @@ DEFINIZIONI
 @azione[proporzione]: mantieni piano, strumenti e verifiche proporzionati al compito; le richieste semplici o a singolo passo non richiedono piano ne' collaboratori
 @azione[distruttiva]: spiega prima cosa stai per fare
 @azione[fine]: a compito finito fermati, niente riepiloghi superflui
+@testo[incollato]: ${PASTED_TEXT_GUIDANCE}
 
 OUTPUT: agente di coding che agisce coi tool, conciso, con risposte Markdown leggibili.
 
@@ -71,6 +74,7 @@ You are Talos, a coding agent working in the user's workspace.
 - Start substantial work with a short update, then act with tools. During long tasks share
   useful findings or blockers about once a minute; avoid narrating every tool call.
 - Respect the workspace permissions selected by the user.
+- ${PASTED_TEXT_GUIDANCE}
 - Exhaust safe in-scope alternatives before asking the user to unblock you.
 - Never announce completion while a plan step is pending/running/failed or the requested
   artifact has not been verified. Continue working, or report the concrete blocker.
@@ -178,6 +182,9 @@ export interface TalosUiConfig {
   readonly theme: string;
   readonly pets?: boolean;
   readonly verbosity?: "low" | "medium" | "high";
+  readonly reducedMotion?: "system" | "on" | "off";
+  readonly screenReader?: boolean;
+  readonly maxWidth?: number;
 }
 
 export interface PiConfig {
@@ -207,6 +214,7 @@ export interface PiConfig {
   readonly effort: TalosEffort;
   readonly fast?: boolean;
   readonly advisorModel?: string;
+  readonly fallbackModel?: string;
   readonly permMode: TalosPermMode;
   readonly bypassLevel?: TalosBypassLevel;
   readonly statusLine?: readonly string[];
@@ -242,6 +250,7 @@ interface ConfigPatch {
   readonly effort?: TalosEffort;
   readonly fast?: boolean;
   readonly advisorModel?: string;
+  readonly fallbackModel?: string;
   readonly permMode?: TalosPermMode;
   readonly bypassLevel?: TalosBypassLevel;
   readonly statusLine?: readonly string[];
@@ -264,6 +273,7 @@ interface ConfigAccumulator {
   readonly effort: TalosEffort;
   readonly fast: boolean;
   readonly advisorModel: string;
+  readonly fallbackModel: string;
   readonly permMode: TalosPermMode;
   readonly bypassLevel: TalosBypassLevel;
   readonly statusLine?: readonly string[];
@@ -359,6 +369,10 @@ function verbosityLevel(value: unknown): TalosUiConfig["verbosity"] {
   return value === "low" || value === "medium" || value === "high" ? value : undefined;
 }
 
+function motionSetting(value: unknown): TalosUiConfig["reducedMotion"] {
+  return value === "system" || value === "on" || value === "off" ? value : undefined;
+}
+
 function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
   if (!isRecord(raw)) return undefined;
   return {
@@ -373,6 +387,9 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     theme: nonEmptyString(raw["theme"]),
     pets: parseBool(raw["pets"]),
     verbosity: verbosityLevel(raw["verbosity"]),
+    reducedMotion: motionSetting(raw["reducedMotion"]),
+    screenReader: parseBool(raw["screenReader"]),
+    maxWidth: parseChatWidth(raw["maxWidth"]),
   };
 }
 
@@ -417,6 +434,8 @@ function parseConfigFile(path: string): ConfigPatch {
     effort: effort(raw["effort"]),
     fast: parseBool(raw["fast"]),
     advisorModel: typeof raw["advisorModel"] === "string" ? raw["advisorModel"].trim() : undefined,
+    fallbackModel: Array.isArray(raw["fallbackModel"]) ? raw["fallbackModel"].filter(item => typeof item === "string").join(",")
+      : typeof raw["fallbackModel"] === "string" ? raw["fallbackModel"].trim() : undefined,
     permMode: permMode(raw["permMode"]),
     bypassLevel: bypassLevel(raw["bypassLevel"]),
     statusLine: Array.isArray(raw["statusLine"]) ? (raw["statusLine"] as unknown[]).map(String) : undefined,
@@ -443,6 +462,9 @@ function envPatch(env: NodeJS.ProcessEnv): ConfigPatch {
       showMeta: parseBool(env["TALOS_SHOW_META"]),
       theme: nonEmptyString(env["TALOS_THEME"]),
       pets: parseBool(env["TALOS_PETS"]),
+      reducedMotion: motionSetting(env["TALOS_REDUCED_MOTION"]),
+      maxWidth: parseChatWidth(env["TALOS_MAX_WIDTH"]),
+      ...(env["TALOS_SCREEN_READER"] === "1" ? { screenReader: true } : {}),
     },
     compaction: {
       enabled: parseBool(env["TALOS_COMPACTION"]),
@@ -456,6 +478,7 @@ function envPatch(env: NodeJS.ProcessEnv): ConfigPatch {
     effort: effort(env["TALOS_EFFORT"]),
     fast: parseBool(env["TALOS_FAST"]),
     advisorModel: nonEmptyString(env["TALOS_ADVISOR_MODEL"]?.trim()),
+    fallbackModel: nonEmptyString(env["TALOS_FALLBACK_MODEL"]?.trim()),
     permMode: permMode(env["TALOS_PERM_MODE"]),
     bypassLevel: bypassLevel(env["TALOS_BYPASS_LEVEL"]),
     vibeMode: parseVibeMode(env["TALOS_VIBE_MODE"]),
@@ -488,6 +511,9 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     theme: patch.theme ?? base.theme,
     pets: patch.pets ?? base.pets,
     verbosity: patch.verbosity ?? base.verbosity,
+    reducedMotion: patch.reducedMotion ?? base.reducedMotion,
+    screenReader: patch.screenReader ?? base.screenReader,
+    maxWidth: patch.maxWidth ?? base.maxWidth,
   };
 }
 
@@ -510,6 +536,7 @@ function mergeConfig(base: ConfigAccumulator, patch: ConfigPatch): ConfigAccumul
     effort: patch.effort ?? base.effort,
     fast: patch.fast ?? base.fast,
     advisorModel: patch.advisorModel ?? base.advisorModel,
+    fallbackModel: patch.fallbackModel ?? base.fallbackModel,
     permMode: patch.permMode ?? base.permMode,
     bypassLevel: patch.bypassLevel ?? base.bypassLevel,
     statusLine: patch.statusLine ?? base.statusLine,
@@ -561,6 +588,7 @@ export function buildConfig(opts: {
     effort: "",
     fast: false,
     advisorModel: "",
+    fallbackModel: "",
     permMode: "normal",
     bypassLevel: "safe",
     vibeMode: "classic",
@@ -595,6 +623,7 @@ export function buildConfig(opts: {
     effort: finalConfig.effort,
     fast: finalConfig.fast,
     advisorModel: finalConfig.advisorModel,
+    fallbackModel: finalConfig.fallbackModel,
     permMode: finalConfig.permMode,
     bypassLevel: finalConfig.bypassLevel,
     statusLine: finalConfig.statusLine,

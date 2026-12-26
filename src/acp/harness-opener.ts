@@ -6,6 +6,7 @@ export interface AcpHarnessDefaults {
   readonly env: NodeJS.ProcessEnv;
   readonly yolo: boolean;
   readonly model?: string;
+  readonly effort?: string;
   readonly fsRoots?: readonly string[];
 }
 
@@ -34,6 +35,7 @@ export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
     if (!await hasConfiguredProvider(defaults.env)) throw new AcpAuthRequiredError();
     const { bootstrap } = await import("../core/bootstrap.js");
     const { attachHarnessRpc } = await import("../rpc/harness-rpc.js");
+    const { announceSessionNotices } = await import("../rpc/session-notices.js");
     const roots = [...new Set([...(defaults.fsRoots ?? []), ...(request.additionalDirectories ?? [])])];
     const harness = await bootstrap({
       clientMode: "rpc",
@@ -43,7 +45,17 @@ export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
       ...(request.mcpServers && Object.keys(request.mcpServers).length ? { mcpServers: request.mcpServers } : {}),
       ...(defaults.model ? { model: defaults.model } : {}),
       ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+      ...(request.editor ? { editor: request.editor } : {}),
     });
+    if (defaults.effort) {
+      const { checkEffortChoice } = await import("../providers/effort-choice.js");
+      const refusal = await checkEffortChoice(harness, defaults.effort);
+      if (refusal) {
+        const { effortRefusalText } = await import("../tui/cli-effort.js");
+        harness.dispose?.();
+        throw new Error(effortRefusalText(refusal));
+      }
+    }
     let closed = false;
     const close = (): void => {
       if (closed) return;
@@ -57,6 +69,7 @@ export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
     };
     attachHarnessRpc(harness, { yolo: defaults.yolo, io, onClose: close });
     await harness.host.emit("session_start", { reason: "startup" });
+    if (request.sessionId) announceSessionNotices(harness);
     return { sessionId: harness.session.id, close };
   };
 }

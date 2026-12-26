@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.29-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.30-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -281,9 +281,23 @@ talos -p "spiega src/sdk.ts"   # risposta singola, senza interfaccia
 talos -m <provider>/<model-id> # parte con un modello preciso
 talos --thin                   # client leggero per molte sessioni insieme
 talos --doctor                 # controlla provider, modello e sessioni
+talos completion               # completa i comandi con Tab nella tua shell
+talos -p "..." --max-cost 1    # si ferma alla spesa indicata
 ```
 
 `talos --help` elenca tutte le opzioni.
+
+</details>
+
+<details>
+<summary><b>Aziende e automazione</b></summary>
+
+- [Regole aziendali](docs/regole-aziendali.md): un file decide per tutti modalità dei permessi, modelli, server MCP, hook, sandbox e tetti di spesa.
+- [Azione per GitHub](docs/azione-github.md): esegui Talos in un workflow, con un tetto di spesa.
+- [Variabili d'ambiente](docs/variabili-ambiente.md): certificati interni, proxy, tracce OpenTelemetry, Claude su Amazon Bedrock e Google Vertex, OpenAI su Azure.
+- `/pr`: pull request di GitHub o merge request di GitLab del ramo, con controlli e revisione. Servono `gh` o `glab`.
+
+Le tracce sono spente finché non le accendi.
 
 </details>
 

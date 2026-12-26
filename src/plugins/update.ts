@@ -13,7 +13,7 @@ import { marketplaces, marketplaceEntries, refreshMarketplace } from "./marketpl
 import { preparePluginSource, pluginCandidates } from "./sources.js";
 import { recordOrEmpty } from "../core/values.js";
 
-export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string, ctx: ToolContext, force = false, targetScope?: PluginScope): Promise<{ name: string; version: string; changed: boolean }> {
+export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string, ctx: ToolContext, force = false, targetScope?: PluginScope): Promise<{ name: string; version: string; previousVersion: string; changed: boolean }> {
   if (targetScope) env = pluginScopeView(env, targetScope);
   pluginName(name); const record = installedPlugins(env).find(item => item.name === name); if (!record) throw new Error("Plugin non installato");
   const root = installedPluginRoot(env, name), current = inspectPlugin(root), index = join(talosConfigDir(env), "plugins.json"), metadata = recordOrEmpty(recordOrEmpty(readConfigObject(index)["plugins"])[name]);
@@ -28,7 +28,7 @@ export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string
     if (directory.startsWith("https://")) { nested = await preparePluginSource(directory, ctx.cwd, env, ctx.signal); directory = nested.path; }
     const next = inspectPlugin(directory); if (next.name !== name) throw new Error("Identità del plugin aggiornata non valida");
     const previewDigest = pluginDigest(directory);
-    if (previewDigest === record.digest) return { name, version: current.version, changed: false };
+    if (previewDigest === record.digest) return { name, version: current.version, previousVersion: current.version, changed: false };
     if (!await ctx.confirm("plugin_update", `${name}: ${current.version} → ${next.version}\n${force ? "Sostituisce la versione selezionata anche se modificata localmente.\n" : ""}${next.skills.length} skill · ${next.hooks.length} hook · ${Object.keys(next.mcp).length} MCP\n${next.warnings.join("\n")}\nLa versione precedente resta disponibile per i processi già avviati.`, ctx.signal)) throw new Error("Aggiornamento non autorizzato");
     if (pluginDigest(directory) !== previewDigest) throw new Error("Sorgente plugin cambiata durante la conferma: riesamina l’aggiornamento");
     if (selectedScope === "project" || selectedScope === "local") {
@@ -36,12 +36,12 @@ export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string
       if (pluginScopeGraphSnapshot(env) !== scopedSnapshot) throw new Error("Scope plugin cambiato durante la conferma: nessun puntatore modificato");
       if (!force && pluginDigest(root) !== record.digest) throw new Error("Plugin modificato durante la conferma: file conservati");
       await installPluginPlan(env, directory, record.enabled, record.source, ctx, true, selectedScope);
-      return { name, version: next.version, changed: true };
+      return { name, version: next.version, previousVersion: current.version, changed: true };
     }
     if (JSON.stringify(recordOrEmpty(recordOrEmpty(readConfigObject(index)["plugins"])[name])) !== JSON.stringify(metadata)) throw new Error("Plugin cambiato durante la conferma: riesamina l’aggiornamento");
     if (!force && pluginDigest(root) !== record.digest) throw new Error("Plugin modificato durante la conferma: file conservati");
     await installPluginPlan(env, directory, record.enabled, record.source, ctx, true);
-    return { name, version: next.version, changed: true };
+    return { name, version: next.version, previousVersion: current.version, changed: true };
   } finally { nested?.cleanup(); prepared.cleanup(); }
 }
 

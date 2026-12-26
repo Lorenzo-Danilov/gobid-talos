@@ -1,14 +1,22 @@
 import { basename, extname } from "node:path";
-import { highlightCode, type CodePainter, type CodeToken } from "./code-highlight.js";
+import { highlightCode, type CodeToken } from "./code-highlight.js";
 
 export interface CodeRange { readonly start: number; readonly end: number }
-export interface CodePiece extends CodeRange { readonly kind: CodeToken; readonly text: string }
+export type DiffToken = CodeToken | "declaration";
+export type DiffPainter = (kind: DiffToken, text: string) => string;
+export interface CodePiece extends CodeRange { readonly kind: DiffToken; readonly text: string }
 export interface ChangedLine { readonly kind: "eq" | "add" | "del"; readonly line: string }
 
 const PROSE = new Set(["", "md", "mdx", "markdown", "txt", "log", "csv", "tsv", "rst", "lock"]);
 const NAMED_LANGUAGES = new Set(["dockerfile", "makefile"]);
 const MIN_SHARED = 0.4;
 const WORD = /[\p{L}\p{N}_$]/u;
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+const TYPED = new Set(["ts", "tsx", "mts", "cts", "vue", "svelte"]);
+const KEYED = new Set([...TYPED, "js", "jsx", "mjs", "cjs", "css", "scss", "less"]);
+const DECLARATIONS = new Set(["const", "let", "var", "function", "class", "interface", "enum", "type", "namespace", "def", "fn", "func", "struct", "trait", "impl"]);
+const PRIMITIVES = new Set(["string", "number", "boolean", "unknown", "any", "never", "bigint"]);
+const ASSIGNED_FUNCTION = /\s*=\s*(?:async\b|function\b|\([^()]*\)[^=()]*=>|[\w$]+\s*=>)/y;
 
 export function diffLanguage(path: string): string | undefined {
   const name = basename(path.replace(/\\/g, "/")).toLowerCase();
@@ -17,19 +25,31 @@ export function diffLanguage(path: string): string | undefined {
   return PROSE.has(extension) ? undefined : extension;
 }
 
+function diffToken(kind: CodeToken, text: string, line: string, end: number, language: string): DiffToken {
+  if (!IDENTIFIER.test(text) || kind === "comment") return kind;
+  const key = line[end] === ":" ? line[end + 1] !== ":" : line[end] === "?" && line[end + 1] === ":";
+  if (key && text !== "default" && KEYED.has(language)) return "property";
+  if (kind === "keyword" && DECLARATIONS.has(text)) return "declaration";
+  if (kind !== "text") return kind;
+  if (TYPED.has(language) && PRIMITIVES.has(text)) return "type";
+  ASSIGNED_FUNCTION.lastIndex = end;
+  return ASSIGNED_FUNCTION.test(line) ? "function" : kind;
+}
+
 export function codePieces(line: string, language: string | undefined): readonly CodePiece[] {
   if (!language) return [{ kind: "text", start: 0, end: line.length, text: line }];
   const pieces: CodePiece[] = [];
   let start = 0;
   highlightCode(line, language, (kind, text) => {
-    pieces.push({ kind, start, end: start + text.length, text });
-    start += text.length;
+    const end = start + text.length;
+    pieces.push({ kind: diffToken(kind, text, line, end, language), start, end, text });
+    start = end;
     return "";
   });
   return pieces;
 }
 
-export function paintCode(pieces: readonly CodePiece[], visible: CodeRange, paint: CodePainter,
+export function paintCode(pieces: readonly CodePiece[], visible: CodeRange, paint: DiffPainter,
   changed?: CodeRange, mark: (text: string) => string = text => text): string {
   const slice = (piece: CodePiece, start: number, end: number): string => {
     const from = Math.max(piece.start, start, visible.start), to = Math.min(piece.end, end, visible.end);

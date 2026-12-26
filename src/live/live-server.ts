@@ -4,6 +4,7 @@ import { liveBridgeRequest } from "./live-bridge.js";
 import { lastReply } from "./live-conversation.js";
 import { renderFrame } from "./live-frame.js";
 import { liveInputRefusal, liveKeySequence, type LiveHost, type LiveRequest, type LiveResponse, type LiveTurnEnd } from "./live-protocol.js";
+import { isLimitKind, LIMIT_KINDS } from "../core/run-limits.js";
 
 const MAX_LINE = 1_000_000;
 const START_GRACE_MS = 2500;
@@ -255,10 +256,27 @@ export class LiveControlServer {
         if (!this.host.runWorkflow) throw new Error("workflows not supported by this terminal");
         return { tab, ...(await this.host.runWorkflow(tab, line)) };
       }
+      case "schedules": {
+        const tab = this.tab(params["tab"]), found = this.host.schedules?.(tab);
+        if (!found) throw new Error("schedules not supported by this terminal");
+        return { tab, ...found };
+      }
+      case "schedule_request": {
+        const tab = this.tab(params["tab"]);
+        if (!this.host.requestSchedule) throw new Error("schedules not supported by this terminal");
+        return { tab, request: this.host.requestSchedule(tab, params) };
+      }
       case "side": {
         const side = this.host.side?.(this.tab(params["tab"]));
         if (!side) throw new Error("side panel not supported by this terminal");
         return side;
+      }
+      case "limit": {
+        const kind = params["kind"], value = params["value"] ?? null;
+        if (!this.host.limit) throw new Error("limits not supported by this terminal");
+        if (!isLimitKind(kind)) throw new Error(`kind must be one of: ${LIMIT_KINDS.join(", ")}`);
+        if (value !== null && typeof value !== "number") throw new Error("value must be a number, or null to remove the limit");
+        return { limits: await this.host.limit(this.tab(params["tab"]), kind, value) };
       }
       case "panel": {
         const state = this.host.state();

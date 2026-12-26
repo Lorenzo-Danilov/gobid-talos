@@ -21,7 +21,8 @@ function persistFusion(harness: Harness, ctl: InputControl, fusion: FusionConfig
 
 async function pickRoutes(harness: Harness, ctl: InputControl, theme: TuiTheme, terminalColumns: () => number,
   fusion: FusionConfig, select: typeof selectOption): Promise<FusionConfig> {
-  const models = harness.providers.list().flatMap(provider => provider.models.map(model => `${provider.id}/${model}`));
+  const models = harness.providers.list().flatMap(provider => provider.models.map(model => `${provider.id}/${model}`))
+    .filter(model => harness.providers.resolve(model) !== null);
   let routes = [...fusion.routes];
   for (;;) {
     const chosen = await select<string>({

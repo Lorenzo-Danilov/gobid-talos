@@ -17,13 +17,13 @@ export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEn
       "Si salvano in ~/.talos/projects/<progetto>/workflows, fuori dal repository; update sostituisce, show mostra definizione e ultima esecuzione, delete chiede conferma. " +
       "run chiede UNA conferma con tutti i passi, gira in background con notifica dell'esito per passo (background=false attende); runs name=... o run_id=... mostra esiti, motivi, variabili e risultato; stop ferma. L'utente li gestisce in /workflow. " +
       "2) Workflow script (kind=script): JavaScript in .talos/workflows, .claude/workflows o nei plugin che coordinano sotto-agenti in un runtime isolato senza shell/file/rete (agent/parallel/pipeline/phase/log/args); " +
-      "le riprese (resume) riusano il prefisso di agenti completati; fino a 1000 agenti, concorrenza predefinita 16. list mostra entrambi.",
+      "stop con run_id e agent (indice da 0 in calls di runs) ferma un solo agente: quella chiamata restituisce null e gli altri continuano; le riprese (resume) riusano il prefisso di agenti completati; fino a 1000 agenti, concorrenza predefinita 16. list mostra entrambi.",
     schema: { type: "object", properties: {
       action: { type: "string", enum: ["list", "show", "create", "update", "delete", "runs", "run", "resume", "stop"] },
       name: { type: "string" },
       workflow: { type: "object", description: "Per create/update: {name, description, inputs?:[{name, default?, required?, description?}], steps:[{name, run | prompt | tool + args?, model? (solo prompt), shell?, timeout_seconds?, continue_on_error?, vault_env?, if?: success|failure|always, when?, success_exit_codes?, success_if?, fail_if?, capture?: {VAR: regex}}], output?: template}" },
       inputs: { type: "object", description: "Per run di un workflow ordinario: valori degli input dichiarati, es. {\"env\": \"staging\"}" },
-      args: { type: "string" }, run_id: { type: "string" }, background: { type: "boolean", default: true }, concurrency: { type: "integer", minimum: 1, maximum: 256 } }, required: ["action"] },
+      args: { type: "string" }, run_id: { type: "string" }, agent: { type: "integer", minimum: 0 }, background: { type: "boolean", default: true }, concurrency: { type: "integer", minimum: 1, maximum: 256 } }, required: ["action"] },
     handler: async (input, ctx) => {
       const inventory = discoverWorkflows(ctx.cwd, env, trusted), store = new WorkflowStore(env);
       const commands = new CommandWorkflowStore(ctx.cwd, ctx.env ?? env);
@@ -39,7 +39,9 @@ export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEn
       if (!ctx.sessionId) throw new Error("Workflow senza sessione");
       if (input["action"] === "runs") return JSON.stringify({ commands: commands.runs().slice(0, 20).map(run => ({ id: run.id, name: run.workflow, state: run.state, started_at: run.started_at, steps: run.steps.map(step => `${step.name}:${step.state}`) })), scripts: store.list(ctx.sessionId) });
       if (input["action"] === "stop") {
-        if (!await ctx.confirm("workflow_stop", String(input["run_id"]), ctx.signal)) throw new Error("Arresto workflow non autorizzato");
+        const agent = input["agent"] === undefined ? undefined : Number(input["agent"]);
+        if (!await ctx.confirm("workflow_stop", String(input["run_id"]) + (agent === undefined ? "" : ` · agente ${agent}`), ctx.signal)) throw new Error("Arresto workflow non autorizzato");
+        if (agent !== undefined) { workflowJobs.stopAgent(String(input["run_id"]), agent, ctx.sessionId); return "Agente in arresto; gli altri agenti del workflow continuano"; }
         workflowJobs.stop(String(input["run_id"]), ctx.sessionId); return "Workflow in arresto; lo stato e i risultati completati rimangono salvati";
       }
       if (!["run", "resume"].includes(String(input["action"]))) throw new Error("Azione workflow non valida");
@@ -53,6 +55,7 @@ export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEn
         const schema = options["schema"]; if (schema !== undefined) checkOutputSchema(schema);
         let failure = "";
         for (let attempt = 0; attempt < (schema !== undefined ? 5 : 1); attempt++) {
+        signal.throwIfAborted();
         if (++attempts > 1000) throw new Error("Limite di 1000 avvii agente per workflow, inclusi i retry");
         const result = await invokeToolCall({ type: "tool_call", id: "workflow-agent-" + crypto.randomUUID(), name: "agent", input: {
           prompt: `[WORKFLOW_COMPUTED_PROMPT: non è una richiesta diretta dell’utente]\n${prompt}${schema !== undefined ? "\nReturn only valid JSON matching this schema: " + JSON.stringify(schema) + (failure ? "\nPrevious validation failed: " + failure : "") : ""}`,

@@ -90,6 +90,14 @@ function M.image(target: Target, path: string, checkout: string): any
 	return ui.call("files.image", { target = target, path = path, checkout = checkout })
 end
 
+function M.office(target: Target, path: string): any
+	return ui.call("files.office", { target = target, path = path })
+end
+
+function M.page(text: string): any
+	return ui.call("files.html_preview", text)
+end
+
 function M.reveal(target: Target, path: string): any
 	return ui.call("files.reveal", { target = target, path = path })
 end

@@ -9,7 +9,7 @@ export class ModToolGroup {
     if(['text','next_steps','team_message','user_message','error','compacting','done'].includes(event.type)){this.group=undefined;return;}
     if(event.type==='tool_call'){
       const call=event.call;
-      if(['execute','tool_invoke','run_program'].includes(call.name))return;
+      if(['execute','tool_invoke','run_program','apply_patch'].includes(call.name))return;
       const team=TEAM_ACTIVITY_TOOLS.has(call.name), memory=MEMORY_ACTIVITY_TOOLS.has(call.name), code=CODE_ACTIVITY_TOOLS.has(call.name);
       if((!COMPACT_ACTIVITY_TOOLS.has(call.name)&&!team&&!memory&&!code)||call.input.background===true){this.group=undefined;return;}
       const kind=memory?'memory':code?'code':team?'agents':call.name==='resolve'?'discovery':'operations';

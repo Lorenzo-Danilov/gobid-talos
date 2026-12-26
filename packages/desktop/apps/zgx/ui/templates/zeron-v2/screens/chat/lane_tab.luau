@@ -4,6 +4,7 @@ local ds = require("@ds")
 local Dictation = require("@app/screens/chat/dictation")
 local T = require("@ds/transcript")
 local lanes = require("@app/screens/chat/lanes")
+local detached = require("@app/screens/shell/detached")
 local TurnGlue = require("@app/screens/chat/turn_glue")
 local store = require("@app/screens/chat/store")
 local prefs = require("@app/screens/settings/prefs")
@@ -78,6 +79,14 @@ local finders: { [string]: any } = {}
 local pickers: { [string]: State<number> } = {}
 local focusers: { [string]: State<number> } = {}
 local composing: { [State<number>]: {} } = {}
+
+function M.draft_of(chat: string): { text: State<string>, atoms: State<{ ComposerAtoms.AtomEntry }>, quotes: State<{ [string]: string }> }
+	return {
+		text = ui.state(`chat_lane_draft_{chat}`, ""),
+		atoms = ui.state(`chat_lane_atoms_{chat}`, {} :: { ComposerAtoms.AtomEntry }),
+		quotes = ui.state(`chat_lane_quotes_{chat}`, {} :: { [string]: string }),
+	}
+end
 
 function M.open_find(tab: any): boolean
 	local find = finders[tab.id]
@@ -498,7 +507,7 @@ local function composer(chat: string, view: any, name: string, focus: State<numb
 			return true
 		end,
 		focus = focus,
-		placeholder = locale.s("chat.lane_tab.placeholder"),
+		placeholder = locale.s(if detached.has(chat) then "chat.composer.placeholder" else "chat.lane_tab.placeholder"),
 		running = running,
 		access = access,
 		access_auto = function(): boolean

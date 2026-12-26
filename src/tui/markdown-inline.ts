@@ -4,8 +4,9 @@ import type { TuiTheme } from "./branding.js";
 import { hasSingleCells, plainText, terminalWidth } from "./terminal-text.js";
 import { themeChat } from "./chat-accents.js";
 import { FILE_TOKEN, isFileReference } from "./file-references.js";
+import { protectMath, splitMath } from "./math-text.js";
 
-interface Span { text: string; reading?: "term" | "percentage"; bold?: boolean; italic?: boolean; code?: boolean; strike?: boolean; href?: string; file?: string }
+interface Span { text: string; reading?: "term" | "percentage"; bold?: boolean; italic?: boolean; code?: boolean; math?: boolean; strike?: boolean; href?: string; file?: string }
 const markdownToken = /\\([\\`*_{}\[\]()#+\-.!|>~])|(`+)([\s\S]*?)\2|\*\*(.+?)\*\*|__(.+?)__|\[([^\]]+)\]\((<[^>]+>|(?:[^\s()]|\([^()]*\))+)\)|\*([^*]+)\*|_([^_]+)_|~~(.+?)~~/;
 const token = new RegExp(markdownToken.source + "|(" + FILE_TOKEN.source + ")", "gu");
 
@@ -43,8 +44,13 @@ function spans(text: string, style: Omit<Span, "text"> = {}): Span[] {
   return out;
 }
 
+function sourceSpans(source: string): readonly Span[] {
+  const { text, formulas } = protectMath(source), parts = spans(text);
+  return formulas.length ? parts.flatMap(part => splitMath(part.text, formulas).map(piece => ({ ...part, ...piece }))) : parts;
+}
+
 function readingSpans(parts: readonly Span[]): Span[] {
-  const masked = parts.map(part => part.code || part.href || part.file ? " ".repeat(part.text.length) : part.text).join("");
+  const masked = parts.map(part => part.code || part.math || part.href || part.file ? " ".repeat(part.text.length) : part.text).join("");
   const events: {at: number; kind: "term" | "percentage"; active: boolean}[] = [];
   const patterns = [
     ["term", /«[^«»\r\n]+»/gu],
@@ -63,7 +69,7 @@ function readingSpans(parts: readonly Span[]): Span[] {
     while (start < end) {
       while (events[event] && events[event]!.at <= start) {const current = events[event++]!; active[current.kind] = current.active;}
       const next = Math.min(end, events[event]?.at ?? end);
-      const reading = part.code || part.href || part.file ? undefined : active.percentage ? "percentage" : active.term ? "term" : undefined;
+      const reading = part.code || part.math || part.href || part.file ? undefined : active.percentage ? "percentage" : active.term ? "term" : undefined;
       out.push({...part, text: part.text.slice(start - cursor, next - cursor), reading});
       start = next;
     }
@@ -86,7 +92,7 @@ function paintSpan(span: Span, text: string, theme: TuiTheme, textStyle: (s: str
 }
 
 function buttonSpans(text: string): Span[] {
-  const parts = readingSpans(spans(plainText(text)));
+  const parts = readingSpans(sourceSpans(plainText(text)));
   return parts.map((part, index) => !part.href ? part : { ...part, text:
     (parts[index - 1]?.href === part.href ? "" : "[ ") + part.text
     + (parts[index + 1]?.href === part.href ? "" : " ]") });
@@ -119,7 +125,7 @@ function measuredRow(content: string, start: number, available: number): RowEnd 
 
 export function wrapInline(text: string, width: number, theme: TuiTheme, hangingIndent = 0,
   textStyle: (s: string) => string = theme.silver, linkButtons = true): readonly string[] {
-  const parts = linkButtons ? buttonSpans(text) : readingSpans(spans(plainText(text)));
+  const parts = linkButtons ? buttonSpans(text) : readingSpans(sourceSpans(plainText(text)));
   const content = parts.map(span => span.text).join("");
   if (!content) return [""];
   const simple = hasSingleCells(content);

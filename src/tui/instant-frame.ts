@@ -1,4 +1,5 @@
 import { baseName } from "../core/text.js";
+import { screenReaderWanted } from "./screen-reader-env.js";
 const ALT_ON = "\x1b[?1049h";
 const ALT_OFF = "\x1b[?1049l";
 const PASTE_ON = "\x1b[?2004h";
@@ -60,7 +61,8 @@ export function instantFrameEnabled(argv: readonly string[], env: NodeJS.Process
     && typeof stdin.setRawMode === "function"
     && env["TALOS_INSTANT_FRAME"] !== "0"
     && env["TALOS_CLASSIC_INPUT"] !== "1"
-    && env["TERM"] !== "dumb";
+    && env["TERM"] !== "dumb"
+    && !screenReaderWanted(env);
 }
 
 function skipEscape(text: string, index: number): number {

@@ -70,6 +70,11 @@ export class CostTracker {
     this.estimate = estimate;
   }
 
+  readonly price: EstimateCostFn = (modelId, inputTokens, outputTokens) => {
+    try { return this.estimate(modelId, inputTokens, outputTokens); }
+    catch { return { inputCost: 0, outputCost: 0, totalCost: 0, known: false }; }
+  };
+
   record(modelId: string, usage: TurnUsage, subscription = false): void {
     const prev = this.byModel.get(modelId) ?? emptyModel(modelId);
     const cacheRead = usage.cacheReadTokens ?? 0;

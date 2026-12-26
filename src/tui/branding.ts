@@ -1,3 +1,4 @@
+import { showInvisibles } from "./visible-invisibles.js";
 import {projectNextStepsMarkdown} from "./next-step.js";
 import type { PiConfig, TalosColor, TalosUiConfig } from "../core/config.js";
 import type { GobidGroupState, GobidGroupTaskStatus } from "../gobidgroup/runtime.js";
@@ -7,7 +8,7 @@ import { tokenAnsi, type ThemeSpec } from "./theme.js";
 import { memoryPalette, type MemoryPalette } from "./memory-palette.js";
 import { panelPalette, type PanelPalette } from "./panel-kit.js";
 import { contextInks, type ContextInks } from "./context-palette.js";
-import { fitLine, padLine, plainText, terminalWidth, truncateCells, wrapText as wrapTerminalText, padRight } from "./terminal-text.js";
+import { fitLine, padLine, plainText, terminalWidth, truncateCells, wrapText as wrapTerminalText, padRight, hyperlink } from "./terminal-text.js";
 import { attachmentColor } from "./attachment-color.js";
 import type { CodePainter, CodeToken } from "./code-highlight.js";
 import { createAttachmentHighlighter } from "./attachment-highlight.js";
@@ -17,8 +18,10 @@ import { taskCountLabel } from "./task-labels.js";
 import { fileReferenceColor } from "./file-references.js";
 import { buttonFace, buttonPalette } from "./link-button.js";
 import { clamp01 } from "../core/values.js";
-import { fgRgb } from "./rgb.js";
-import { bgRgb, chatAccents, type ChatAccents } from "./chat-accents.js";
+import { fgRgb, bgRgb } from "./rgb.js";
+import { chatAccents, type ChatAccents } from "./chat-accents.js";
+import { diffPalette, type DiffPalette } from "./diff-palette.js";
+import { compactTokenCount, roundTokenCount } from "./token-format.js";
 
 const RESET = "\x1b[0m";
 const QUESTION_PANEL_DARK = "\x1b[48;5;236m";
@@ -95,6 +98,7 @@ export interface TuiTheme {
   readonly panel?: PanelPalette;
   readonly contextInks?: ContextInks;
   readonly chat?: ChatAccents;
+  readonly diff?: DiffPalette;
   readonly codeToken?: CodePainter;
 }
 
@@ -222,7 +226,7 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       dark: (s) => wrap(fg("muted"), s),
       diffAdded: (s) => filled(`${bg("toolDiffAddedBg")}${fg("toolDiffAdded")}`, s),
       diffBorder: (s) => wrap(fg("toolDiffBorder"), s),
-      diffContext: (s) => wrap(`${bg("toolDiffContextBg")}${fg("toolDiffContext")}`, s),
+      diffContext: (s) => filled(`${bg("toolDiffContextBg")}${fg("toolDiffContext")}`, s),
       diffHeader: (s) => wrap(`${bg("toolDiffHeaderBg")}${fg("toolTitle")}`, s),
       diffRemoved: (s) => filled(`${bg("toolDiffRemovedBg")}${fg("toolDiffRemoved")}`, s),
       dim: (s) => wrap(fg("dim"), s),
@@ -244,6 +248,7 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       panel: panelPalette(spec),
       contextInks: contextInks(spec),
       chat,
+      diff: diffPalette(spec),
       codeToken: (kind, s) => kind === "text" ? s : wrap((kind === "keyword" ? "\x1b[1m" : "") + fg(CODE_TOKEN_COLORS[kind]), s),
     };
   }
@@ -268,11 +273,11 @@ export function makeTheme(ui: TalosUiConfig, spec?: ThemeSpec): TuiTheme {
       return `${code}${s.replace(/\x1b\[0m/g, RESET + code)}${RESET}`;
     },
     dark: (s) => `${DARK_SILVER}${s}${RESET}`,
-    diffAdded: (s) => `\x1b[48;2;16;33;23m\x1b[38;2;127;185;138m${s}${RESET}`,
+    diffAdded: (s) => `\x1b[48;2;0;27;41m\x1b[38;2;81;160;200m${s}${RESET}`,
     diffBorder: (s) => `\x1b[38;2;77;85;97m${s}${RESET}`,
-    diffContext: (s) => `\x1b[48;2;13;16;21m${DARK_SILVER}${s}${RESET}`,
+    diffContext: (s) => `${DARK_SILVER}${s}${RESET}`,
     diffHeader: (s) => `\x1b[48;2;21;25;35m${SILVER}${s}${RESET}`,
-    diffRemoved: (s) => `\x1b[48;2;37;19;20m\x1b[38;2;217;140;140m${s}${RESET}`,
+    diffRemoved: (s) => `\x1b[48;2;61;1;0m\x1b[38;2;225;115;115m${s}${RESET}`,
     dim: (s) => paintColor("dim", s),
     frame: (s) => `${SILVER}${s}${RESET}`,
     green: (s) => paintColor("green", s),
@@ -475,7 +480,7 @@ export function renderUserMessage(
   label?: string,
 ): string {
   const width = Math.max(1, columns - 2);
-  const source = plainText(text.trimEnd());
+  const source = showInvisibles(plainText(text.trimEnd()));
   const paint = theme.composerText ?? theme.chatText;
   const highlight = createAttachmentHighlighter(source, theme.attachmentRef);
   const badge = label ? "[" + plainText(fitLine(plainText(label).replace(/\s+/g," "),Math.max(1,Math.min(14,width-8)))) + "]" : "";
@@ -557,7 +562,7 @@ export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, 
       }
       for (const task of castle.tasks) {
         const color = taskStatusColor(task.status, theme);
-        const tok = task.tokens !== undefined ? theme.dark(` ↓${fmtTokShort(task.tokens)}`) : "";
+        const tok = task.tokens !== undefined ? theme.dark(` ↓${compactTokenCount(task.tokens)}`) : "";
         const content = color(`${statusGlyph(task.status)} \x1b[1m${task.id}\x1b[22m`) +
           " " + theme.silver(truncateCells(task.title, contentWidth - 14)) + tok;
         rows.push(theme.chatBorder("  │ ") + padRight(content, contentWidth) + theme.chatBorder(" │"));
@@ -660,7 +665,7 @@ function inputFooterLine(config: PiConfig, meta: InputMeta, theme: TuiTheme, col
   if (config.effort) parts.push(`effort ${config.effort}`);
   if (meta.contextTokens !== undefined && meta.contextWindow) {
     const pct = Math.round((meta.contextTokens / meta.contextWindow) * 100);
-    parts.push(`ctx stimato ~${formatTokens(meta.contextTokens)}/${formatTokens(meta.contextWindow)} (${pct}%)`);
+    parts.push(`ctx stimato ~${roundTokenCount(meta.contextTokens)}/${roundTokenCount(meta.contextWindow)} (${pct}%)`);
   }
   if (meta.cacheHitRate !== undefined) {
     const cause = meta.cacheHitRate < 0.5 && meta.cacheMissCause ? ` (${meta.cacheMissCause})` : "";
@@ -671,14 +676,6 @@ function inputFooterLine(config: PiConfig, meta: InputMeta, theme: TuiTheme, col
 
 export function renderInputFooter(config: PiConfig, meta: InputMeta, theme: TuiTheme, columns: number): string {
   return inputFooterLine(config, meta, theme, columns) + "\n";
-}
-
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) {
-    const m = n / 1_000_000;
-    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
-  }
-  return n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`;
 }
 
 function taskStatusColor(status: GobidGroupTaskStatus, theme: TuiTheme): (s: string) => string {
@@ -736,18 +733,8 @@ export function pctDone(tasks: readonly { readonly status: GobidGroupTaskStatus 
   return Math.round((done / tasks.length) * 100);
 }
 
-function fmtTokShort(n: number): string {
-  if (n >= 1_000_000) { const v = n / 1_000_000; return `${v >= 10 ? Math.round(v) : v.toFixed(1)}M`; }
-  if (n >= 1000) { const v = n / 1000; return `${v >= 10 ? Math.round(v) : v.toFixed(1)}k`; }
-  return `${n}`;
-}
-
 function inputWidth(columns: number): number {
   return clampRange(columns - 8, 34, 78);
-}
-
-export function osc8(url: string, label: string): string {
-  return `\x1b]8;;${url}\x1b\\${label}\x1b]8;;\x1b\\`;
 }
 
 export function fileUrl(absPath: string): string {
@@ -757,7 +744,7 @@ export function fileUrl(absPath: string): string {
 
 export function fileLink(absPath: string, label?: string): string {
   const text = label ?? absPath;
-  return osc8(fileUrl(absPath), `\x1b[24m${text}\x1b[24m`);
+  return hyperlink(fileUrl(absPath), `\x1b[24m${text}\x1b[24m`);
 }
 
 function commandsHint(theme: TuiTheme, width: number): string {
@@ -844,25 +831,6 @@ function compactPath(path: string, max: number): string {
   const prefix = path.startsWith("\\\\") ? "\\\\" : path[1] === ":" ? `${path.slice(0, 2)}/` : ".../";
   const compact = `${prefix}.../${tail}`;
   return compact.length <= max ? compact : `.../${tail}`.slice(0, max);
-}
-
-function wrapParagraphs(text: string, width: number): readonly string[] {
-  return text.split("\n").flatMap((line) => wrapLine(line, width));
-}
-
-function wrapLine(line: string, width: number): readonly string[] {
-  if (!line) return [""];
-  const out: string[] = [];
-  let rest = line;
-  while (terminalWidth(rest) > width) {
-    const slice = rest.slice(0, width + 1);
-    const breakAt = Math.max(slice.lastIndexOf(" "), slice.lastIndexOf("\t"));
-    const cut = breakAt > Math.floor(width * 0.55) ? breakAt : width;
-    out.push(rest.slice(0, cut).trimEnd());
-    rest = rest.slice(cut).trimStart();
-  }
-  out.push(rest);
-  return out;
 }
 
 function clampRange(value: number, min: number, max: number): number {

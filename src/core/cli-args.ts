@@ -1,6 +1,7 @@
 import { parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
 import { SessionIdError, validateSessionId } from "./session.js";
 import { inItalian } from "./translator.js";
+import { EFFORT_LEVELS } from "../providers/model-effort.js";
 export { cliHelp } from "./cli-help.js";
 
 export type CliMode = "tui" | "print" | "rpc" | "acp" | "doctor" | "work";
@@ -15,7 +16,9 @@ export interface CliArgs {
   readonly setup?: "init" | "maintenance";
   readonly initOnly?: boolean;
   readonly model?: string;
+  readonly effort?: string;
   readonly advisor?: string;
+  readonly fallbackModel?: string;
   readonly cwd?: string;
   readonly addDirs: readonly string[];
   readonly config?: string;
@@ -36,6 +39,7 @@ export interface CliArgs {
   readonly resumePicker?: boolean;
   readonly name?: string;
   readonly excludeTools: readonly string[];
+  readonly tools?: readonly string[];
   readonly vibeMode?: VibeModeSelection;
   readonly help: boolean;
   readonly version: boolean;
@@ -44,6 +48,9 @@ export interface CliArgs {
   readonly workScope?: string;
   readonly workVerify?: string;
   readonly workMax?: number;
+  readonly maxTurns?: number;
+  readonly maxTokens?: number;
+  readonly maxCost?: number;
   readonly workMinutes?: number;
   readonly login?: boolean;
 }
@@ -63,11 +70,16 @@ interface MutableArgs {
   workScope?: string;
   workVerify?: string;
   workMax?: number;
+  maxTurns?: number;
+  maxTokens?: number;
+  maxCost?: number;
   workMinutes?: number;
   setup?: "init" | "maintenance";
   initOnly?: boolean;
   model?: string;
+  effort?: string;
   advisor?: string;
+  fallbackModel?: string;
   cwd?: string;
   addDirs: string[];
   config?: string;
@@ -88,6 +100,7 @@ interface MutableArgs {
   resumePicker?: boolean;
   name?: string;
   excludeTools: string[];
+  tools?: string[];
   vibeMode?: VibeModeSelection;
   help: boolean;
   version: boolean;
@@ -120,11 +133,12 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     if (!value || value.startsWith("-")) throw new CliArgumentError("{flag} richiede un valore", "{flag} needs a value", { flag });
     return value;
   };
-  const requirePositive = (index: number, flag: string): number => {
+  const requireAmount = (index: number, flag: string): number => {
     const raw = Number(requireValue(index, flag));
     if (!Number.isFinite(raw) || raw <= 0) throw new CliArgumentError("{flag} richiede un numero maggiore di zero", "{flag} needs a number greater than zero", { flag });
-    return Math.trunc(raw);
+    return raw;
   };
+  const requirePositive = (index: number, flag: string): number => Math.max(1, Math.trunc(requireAmount(index, flag)));
   const setMode = (mode: CliMode, flag: string): void => {
     if (explicitMode && explicitMode !== mode) {
       throw new CliArgumentError("{flag} e la modalità {mode} non possono essere usati insieme", "{flag} and {mode} mode cannot be used together", { flag, mode: explicitMode ?? "" });
@@ -217,6 +231,29 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         args.model = requireValue(i, token);
         i += 1;
         break;
+      case "--fallback-model":
+        args.fallbackModel = requireValue(i, token);
+        i += 1;
+        break;
+      case "--effort": {
+        const level = requireValue(i, token).trim().toLowerCase();
+        if (!EFFORT_LEVELS.some(known => known === level)) throw new CliArgumentError("livello di ragionamento sconosciuto: {name}. Usa uno di questi: {levels}", "unknown reasoning level: {name}. Use one of: {levels}", { name: level, levels: EFFORT_LEVELS.join(", ") });
+        args.effort = level;
+        i += 1;
+        break;
+      }
+      case "--max-turns":
+        args.maxTurns = requirePositive(i, token);
+        i += 1;
+        break;
+      case "--max-tokens":
+        args.maxTokens = requirePositive(i, token);
+        i += 1;
+        break;
+      case "--max-cost":
+        args.maxCost = requireAmount(i, token);
+        i += 1;
+        break;
       case "--advisor":
         args.advisor = requireValue(i, token);
         i += 1;
@@ -282,6 +319,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       }
       case "--name":
         args.name = requireValue(i, token);
+        i += 1;
+        break;
+      case "--tools":
+        args.tools = [...(args.tools ?? []), ...(argv[i + 1] === "" ? [] : requireValue(i, token).split(",").map((value) => value.trim()).filter(Boolean))];
         i += 1;
         break;
       case "--exclude-tools":

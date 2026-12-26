@@ -31,6 +31,7 @@ import { tokenize } from "./lexical-search.js";
 import { focusTerms } from "./focus-terms.js";
 import { withLockSync } from "./file-lock.js";
 import { collapseSpaces, quoteSafe } from "../core/text.js";
+import { isFiniteNumber } from "../core/values.js";
 
 
 export type ContextLeaseSource = "pinned" | "mission" | "turn" | "mode";
@@ -708,10 +709,6 @@ function isContextReceipt(value: unknown): value is ContextReceipt {
     typeof receipt.retrievalQuery === "string" && Array.isArray(receipt.focusTerms) &&
     receipt.focusTerms.every((item) => typeof item === "string") && isFiniteNumber(receipt.contextBudget) &&
     typeof receipt.proofChains === "boolean" && typeof receipt.inherited === "boolean";
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function safeName(value: string): string {

@@ -3,6 +3,7 @@ import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 import { storageRetentionPolicy } from "./storage-retention.js";
+import { isRealDir } from "./fs-checks.js";
 
 
 const DAY = 86_400_000;
@@ -55,10 +56,6 @@ export function sessionImagesDir(env: NodeJS.ProcessEnv, sessionDir: string, ses
 
 export interface TempSweepReport { readonly removed: number; readonly bytes: number; readonly kept: number }
 
-function realDir(path: string): boolean {
-  try { const s = lstatSync(path); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; }
-}
-
 function measure(path: string): { mtimeMs: number; bytes: number } {
   let mtimeMs = 0, bytes = 0, seen = 0;
   const walk = (current: string, depth: number): void => {
@@ -81,7 +78,7 @@ export function sweepSessionTemp(env: NodeJS.ProcessEnv, options: { readonly now
   const report = { removed: 0, bytes: 0, kept: 0 };
   if (env["TALOS_STORAGE_CLEANUP"] === "0") return report;
   const root = talosTempRoot(env);
-  if (!realDir(root)) return report;
+  if (!isRealDir(root)) return report;
   const now = options.now ?? Date.now();
   const { days } = storageRetentionPolicy(env);
   const projects = join(resolve(options.cwd ?? process.cwd(), talosConfigDir(env)), "projects");
@@ -89,12 +86,12 @@ export function sweepSessionTemp(env: NodeJS.ProcessEnv, options: { readonly now
   try { projectNames = readdirSync(root); } catch { return report; }
   for (const project of projectNames) {
     const projectDir = join(root, project);
-    if (!NAME.test(project) || !realDir(projectDir)) continue;
+    if (!NAME.test(project) || !isRealDir(projectDir)) continue;
     let sessions: string[] = [];
     try { sessions = readdirSync(projectDir); } catch { continue; }
     for (const session of sessions) {
       const dir = join(projectDir, session);
-      if (!NAME.test(session) || !realDir(dir)) continue;
+      if (!NAME.test(session) || !isRealDir(dir)) continue;
       const rel = relative(root, dir);
       if (!rel || rel.startsWith("..") || rel.split(sep).length !== 2) continue;
       const { mtimeMs, bytes } = measure(dir);

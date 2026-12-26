@@ -1,7 +1,7 @@
 import type { LiveRequest } from "./live-protocol.js";
 
 const PREFIX = "live:";
-const METHODS: readonly string[] = ["side", "panel", "commands", "keys", "models", "memories", "saved", "view", "new_chat", "resume", "close"];
+const METHODS: readonly string[] = ["side", "panel", "commands", "keys", "models", "memories", "saved", "view", "new_chat", "resume", "close", "limit"];
 const CLOSING_KEY = /^(?:enter|alt\+enter|escape|click@.*)$/i;
 
 function bridgeParams(json: string): Readonly<Record<string, unknown>> {

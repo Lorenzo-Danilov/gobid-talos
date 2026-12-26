@@ -5,13 +5,13 @@ import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, plainText, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import type { RouterWallet } from "./usage-screen.js";
+import { isFiniteNumber } from "../core/values.js";
 
 export interface UsageBlock {
   readonly title: string;
   readonly rows: readonly string[];
 }
 export const usageDollars = (value: unknown): string => typeof value === "number" && Number.isFinite(value) ? `$${value.toFixed(4)}` : "—";
-const numeric = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const rgbPaint = (rgb: string) => (text: string): string => `\x1b[38;2;${rgb}m${text}\x1b[39m`;
 const pink = rgbPaint("181;139;163");
 const green = rgbPaint("143;179;153");
@@ -101,7 +101,7 @@ export function providerUsageBlocks(providers: readonly { id: string; label?: st
       if (loading) rows.push(t.dim(tr("Aggiornamento crediti…", "Refreshing credits…")));
       if (wallet) {
         const credits = wallet.credits;
-        rows.push(pair(tr("Saldo account", "Account balance"), numeric(credits?.["total_credits"]) && numeric(credits?.["total_usage"])
+        rows.push(pair(tr("Saldo account", "Account balance"), isFiniteNumber(credits?.["total_credits"]) && isFiniteNumber(credits?.["total_usage"])
           ? green(usageDollars(credits["total_credits"] - credits["total_usage"])) : t.yellow(wallet.creditsError ?? tr("Non disponibile", "Unavailable")), width, t));
         if (wallet.key) {
           rows.push(pair(tr("Spesa chiave", "Key spend"), t.silver(usageDollars(wallet.key["usage"])), width, t));

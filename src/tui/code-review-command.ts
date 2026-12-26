@@ -1,12 +1,24 @@
-import { codeReviewPrompt, parseCodeReviewArgs, reviewChangedFiles, reviewGuides } from "../core/code-review.js";
+import { codeReviewPrompt, parseCodeReviewArgs, reviewChangedFiles, reviewGuides, type CodeReviewRequest } from "../core/code-review.js";
+import { resolvePullRequests, runCommand, type CommandRunner, type PullRequestScope } from "../core/pr-target.js";
 import { tr } from "./i18n.js";
 
-export async function codeReviewInput(args: string, cwd: string): Promise<{ readonly input: string } | { readonly error: string }> {
+async function pullRequestScopes(request: CodeReviewRequest, cwd: string, command: CommandRunner): Promise<readonly PullRequestScope[]> {
+  if (!request.pullRequest) return [];
+  const scopes = await resolvePullRequests(request.pullRequest, request.stack === true, cwd, command);
+  if (request.fix && (await command("git", ["rev-parse", "HEAD"], cwd)).trim() !== scopes.at(-1)!.headCommit) {
+    throw new Error(`--fix corregge i file aperti: apri prima il ramo ${scopes.at(-1)!.headBranch} aggiornato`);
+  }
+  return scopes;
+}
+
+export async function codeReviewInput(args: string, cwd: string, command: CommandRunner = runCommand): Promise<{ readonly input: string } | { readonly error: string }> {
   const request = parseCodeReviewArgs(args);
   if ("error" in request) return { error: tr("/code-review: {detail}", "/code-review: {detail}", { detail: request.error }) };
-  let files: readonly string[];
-  try { files = await reviewChangedFiles(cwd, request.target); }
-  catch (error) { return { error: tr("/code-review: impossibile leggere le modifiche ({detail})", "/code-review: cannot read the changes ({detail})", { detail: ((error as Error).message.split("\n")[0] ?? "").slice(0, 200) }) }; }
+  let files: readonly string[], scopes: readonly PullRequestScope[];
+  try {
+    scopes = await pullRequestScopes(request, cwd, command);
+    files = scopes.length ? [...new Set((await Promise.all(scopes.map(scope => reviewChangedFiles(cwd, scope.range)))).flat())] : await reviewChangedFiles(cwd, request.target);
+  } catch (error) { return { error: tr("/code-review: impossibile leggere le modifiche ({detail})", "/code-review: cannot read the changes ({detail})", { detail: ((error as Error).message.split("\n")[0] ?? "").slice(0, 200) }) }; }
   if (!files.length) return { error: tr("/code-review: nessuna modifica da esaminare", "/code-review: no changes to review") };
-  return { input: codeReviewPrompt(request, files, reviewGuides(cwd, files)) };
+  return { input: codeReviewPrompt(request, files, reviewGuides(cwd, files), scopes) };
 }

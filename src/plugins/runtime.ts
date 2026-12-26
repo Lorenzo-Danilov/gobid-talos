@@ -1,4 +1,5 @@
 import {raisePluginRegister} from "./plugin-register.js";
+import { permittedHooks } from "../core/managed-policy.js";
 import {pluginPolicy} from "./plugin-policy.js";
 import {loadNativePluginEntry} from "./native-entry.js";
 import {settleModEngines} from "./mod-engine.js";
@@ -28,9 +29,9 @@ import { renderTemplate } from "../prompts/templates.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import type { McpConnectionConfig } from "../mcp/config.js";
 import type { ToolRegistry } from "../tools/registry.js";
-import { migratePluginConfigSecrets, installedPlugins, updatePlugin, pluginsRoot, type InstalledPlugin } from "./store.js";
+import { migratePluginConfigSecrets, installedPlugins, updatePlugin, type InstalledPlugin } from "./store.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
-import { pluginPath } from "./paths.js";
+import { pluginPath, pluginsRoot } from "./paths.js";
 import { expandPluginValue, promptPluginOptions } from "./hooks.js";
 import { bindCommandHook, type HookRun } from "../hooks/bind.js";
 import { recordOrEmpty } from "../core/values.js";
@@ -111,14 +112,14 @@ export class PluginRuntime {
       try {
         const loaded = this.loaded.find(item => item.record.name === record.name), plugin = loaded?.plugin ?? inspectPlugin(installedPluginRoot(this.env, record.name));
         return plugin.hooks.map((hook, index) => { const key = `plugin:${record.name}:${index}`; return {
-          key, plugin: record.name, name: `${record.name} · ${index + 1}`, hook, active: !!loaded,
+          key, plugin: record.name, name: `${record.name} · ${index + 1}`, hook, active: !!loaded && permittedHooks(this.env, plugin.hooks).length > 0,
           lastRun: this.hookRuns.get(key),
         }; });
       } catch { return []; }
     });
   }
   hookBindings(): readonly import("../hooks/scoped.js").ScopedHook[] {
-    return this.loaded.flatMap(({ record, plugin }) => plugin.hooks.map(hook => ({ hook, options: {
+    return this.loaded.flatMap(({ record, plugin }) => permittedHooks(this.env, plugin.hooks).map(hook => ({ hook, options: {
       root: plugin.root, data: join(pluginsRoot(this.env), ".data", plugin.name), cwd: this.cwd, env: this.environment(),
       options: { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, raw]) => recordOrEmpty(raw)["default"] === undefined ? [] : [[key, String(recordOrEmpty(raw)["default"])]])), ...record.options }, signal: this.hookAbort.signal, context: this.context, evaluate: this.evaluate,
     } })));
@@ -227,7 +228,7 @@ export class PluginRuntime {
             const workflow = parseWorkflow(readFileSync(file, "utf8"), file), name = `${plugin.name}:${workflow.name}`;
             api.registerCommand({ name, description: workflow.description, run: async args => `Usa il tool workflow action=run name=${JSON.stringify(name)} args=${JSON.stringify(args)}. Attendi la notifica del risultato se gira in background.` });
           }
-          for (const [index, hook] of plugin.hooks.entries()) bindCommandHook(api, hook, { source: `plugin:${plugin.name}`, root: plugin.root, data, cwd: this.cwd, env: processEnv,
+          for (const [index, hook] of permittedHooks(this.env, plugin.hooks).entries()) bindCommandHook(api, hook, { source: `plugin:${plugin.name}`, root: plugin.root, data, cwd: this.cwd, env: processEnv,
             options, signal: hookSignal, context: this.context, evaluate: this.evaluate, onSessionStart: this.onSessionStart, onRun: run => this.hookRuns.set(`plugin:${plugin.name}:${index}`, run) });
           registerPluginConfiguration(api, plugin.name, plugin.userConfig, options,
             next => updatePlugin(this.env, plugin.name, { options: next }));
@@ -249,7 +250,8 @@ export class PluginRuntime {
           this.servers[`plugin.${plugin.name}.${name}`] = { ...config,
             env: { ...map(config.env), CLAUDE_PLUGIN_ROOT: plugin.root, PLUGIN_ROOT: plugin.root, PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: data, PATH: processEnv["PATH"] ?? "" },
             ...(config.oauth ? { oauth: { ...config.oauth, ...(config.oauth.clientId ? { clientId: expand(config.oauth.clientId) } : {}),
-              ...(config.oauth.authServerMetadataUrl ? { authServerMetadataUrl: expand(config.oauth.authServerMetadataUrl) } : {}), ...(config.oauth.scopes ? { scopes: expand(config.oauth.scopes) } : {}) } } : {}),
+              ...(config.oauth.authServerMetadataUrl ? { authServerMetadataUrl: expand(config.oauth.authServerMetadataUrl) } : {}), ...(config.oauth.scopes ? { scopes: expand(config.oauth.scopes) } : {}),
+              ...(config.oauth.clientMetadataUrl ? { clientMetadataUrl: expand(config.oauth.clientMetadataUrl) } : {}) } } : {}),
             ...(config.authCommand ? { authCommand: { command: expand(config.authCommand.command), args: config.authCommand.args?.map(expand) } } : {}),
             ...(config.command ? { command: expand(config.command), args: config.args?.map(expand), cwd: config.cwd ? expand(config.cwd) : plugin.root } : {}),
             ...(config.url ? { url: expand(config.url), headers: map(config.headers), env: { ...map(config.env), CLAUDE_PLUGIN_ROOT: plugin.root, PLUGIN_ROOT: plugin.root, PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: data, PATH: processEnv["PATH"] ?? "" }, cwd: plugin.root,

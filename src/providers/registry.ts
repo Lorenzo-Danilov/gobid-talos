@@ -1,10 +1,14 @@
 import {LiveModelsProvider,awaitModelDiscovery} from "./provider-models.js";
+import type { RunBudget } from "../core/run-budget.js";
+import { permittedModel } from "../core/managed-policy.js";
 import { loadCustomProviders } from "../core/custom-providers.js";
 import type { Provider } from "../core/types.js";
 import { AnthropicProvider } from "./anthropic.js";
+import { BEDROCK_ID, bedrockCloud, ClaudeCloudProvider, usesBedrock, usesVertex, VERTEX_ID, vertexCloud, type ClaudeCloud } from "./anthropic-cloud.js";
 import { AnthropicOAuthProvider } from "./anthropic-oauth.js";
 import { OpenAIOAuthProvider } from "./openai-oauth.js";
 import { OpenAICompatProvider } from "./openai-compat.js";
+import { AZURE_ID, azureProvider } from "./azure-openai.js";
 import { readClaudeCreds, readCodexCreds } from "./oauth-store.js";
 import { GeminiOAuthProvider, readGeminiCreds } from "./gemini-oauth.js";
 import { cachedCliModels } from "./cli-models.js";
@@ -44,6 +48,8 @@ export function parseModelId(model: string): ParsedModelId {
 export class ProviderRegistry {
   private readonly providers = new Map<string, Provider>();
 
+  constructor(private readonly permits: (model: string) => boolean = () => true, readonly budget?: RunBudget) {}
+
   register(provider: Provider): void {
     const current=provider instanceof LoopGuardProvider&&provider.underlyingProvider() instanceof LiveModelsProvider;
     this.providers.set(provider.id,current?provider:withLoopGuard(provider.listModels?new LiveModelsProvider(provider):provider));
@@ -72,18 +78,24 @@ export class ProviderRegistry {
   }
 
   resolve(model: string): Resolved | null {
+    const found = this.find(model);
+    return found && this.budget ? { ...found, provider: this.budget.meter(found.provider) } : found;
+  }
+
+  private find(model: string): Resolved | null {
     const parsed = parseModelId(model);
+    const permitted = (provider: Provider, modelId: string): boolean => this.permits(`${provider.id}/${modelId}`);
     if (parsed.provider && parsed.modelId) {
       const provider = this.providers.get(parsed.provider);
-      if (provider) return { provider, modelId: parsed.modelId };
+      if (provider) return permitted(provider, parsed.modelId) ? { provider, modelId: parsed.modelId } : null;
     }
     for (const p of this.providers.values()) {
-      if (p.models.includes(model)) return { provider: p, modelId: model };
-      if (p.models.includes(parsed.model)) return { provider: p, modelId: parsed.model };
+      if (p.models.includes(model) && permitted(p, model)) return { provider: p, modelId: model };
+      if (p.models.includes(parsed.model) && permitted(p, parsed.model)) return { provider: p, modelId: parsed.model };
     }
     if (/^(opus|sonnet|haiku)$/.test(model)) {
       for (const provider of this.providers.values()) {
-        const candidates = provider.models.filter(name => new RegExp(`(?:^|/)claude-${model}(?:-|$)`).test(name))
+        const candidates = provider.models.filter(name => new RegExp(`(?:^|/)claude-${model}(?:-|$)`).test(name) && permitted(provider, name))
           .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
         if (candidates[0]) return { provider, modelId: candidates[0] };
       }
@@ -96,7 +108,7 @@ export class ProviderRegistry {
     const rank = (id: string): number => LOCAL_PROVIDER_IDS.has(id) ? priority.length + 1 : priority.includes(id) ? priority.indexOf(id) : priority.length;
     const ordered = [...this.providers.values()].sort((a, b) => rank(a.id) - rank(b.id));
     for (const p of ordered) {
-      const first = p.models[0];
+      const first = p.models.find(model => this.permits(`${p.id}/${model}`));
       if (first) return `${p.id}/${first}`;
     }
     return null;
@@ -163,13 +175,14 @@ export function parseCustomModels(env: NodeJS.ProcessEnv): Map<string, string[]>
 
 export interface RegistryOptions {
   readonly detectOAuth?: boolean;
+  readonly budget?: RunBudget;
 }
 
 export function defaultRegistry(
   env: NodeJS.ProcessEnv,
   opts: RegistryOptions = {},
 ): ProviderRegistry {
-  const reg = new ProviderRegistry();
+  const reg = new ProviderRegistry(model => permittedModel(env, model), opts.budget);
   const customModels = parseCustomModels(env);
   const retry = retryConfigFromEnv(env);
   const add = (p: Provider): void => reg.register(withRetry(p, retry));
@@ -193,9 +206,14 @@ export function defaultRegistry(
     const keyInput = spec.id === "openrouter" && scopedKeys.length > 1 ? scopedKeys : key;
     add(new OpenAICompatProvider(spec.id, spec.label, baseUrl, keyInput, [...spec.models, ...extraModels]));
   }
+  const cloud = (service: ClaudeCloud): void => add(new ClaudeCloudProvider(service, env, customModels.get(service.id)));
+  if (usesBedrock(env)) cloud(bedrockCloud(env, providerEnvBaseUrl(env, BEDROCK_ID)));
+  if (usesVertex(env)) cloud(vertexCloud(env, providerEnvBaseUrl(env, VERTEX_ID)));
+  const azure = azureProvider(env, { key: providerEnvKey(env, AZURE_ID), baseUrl: providerEnvBaseUrl(env, AZURE_ID), models: customModels.get(AZURE_ID) });
+  if (azure) add(azure);
   for (const provider of loadCustomProviders(env)) {
     add(new OpenAICompatProvider(provider.id, provider.label, providerEnvBaseUrl(env, provider.id) || provider.baseUrl,
-      providerEnvKey(env, provider.id) || provider.apiKey, provider.models));
+      providerEnvKey(env, provider.id) || provider.apiKey, provider.models, { keyHeader: provider.keyHeader, headers: provider.headers }));
   }
   if (opts.detectOAuth !== false) {
     const claude = readClaudeCreds(env);

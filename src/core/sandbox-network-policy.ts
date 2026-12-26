@@ -1,30 +1,38 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
+import { deniedDomain } from "./denied-domains.js";
 
 export interface SandboxNetworkRules {
   readonly allowedDomains: readonly string[];
   readonly allowedPorts?: readonly number[];
   readonly allowPrivateNetwork?: boolean;
+  readonly deniedDomains?: readonly string[];
+  readonly anyDomain?: boolean;
 }
-export function normalizeSandboxNetworkRules(rules: SandboxNetworkRules): SandboxNetworkRules {
-  if (!Array.isArray(rules.allowedDomains) || rules.allowedDomains.length > 100) throw new Error("Allowlist sandbox non valida");
-  const allowedDomains = [...new Set(rules.allowedDomains.map(value => {
+function normalizeDomains(domains: readonly string[], limit: number): readonly string[] {
+  if (!Array.isArray(domains) || domains.length > limit) throw new Error("Allowlist sandbox non valida");
+  return Object.freeze([...new Set(domains.map((value: unknown) => {
     if (typeof value !== "string" || !value || value.length > 253 || /[\s/@?#%\\]/.test(value)) throw new Error("Dominio sandbox non valido");
     const wildcard = value.startsWith("*."), raw = wildcard ? value.slice(2) : value;
     const name = isIP(raw) ? raw.toLowerCase() : domainToASCII(raw).toLowerCase();
     if (!name || name.endsWith(".") || !isIP(name) && (!/^[a-z0-9.-]+$/.test(name) || name.split(".").some(part => !part || part.length > 63 || part.startsWith("-") || part.endsWith("-")))) throw new Error("Dominio sandbox non valido");
     if (wildcard && (isIP(name) || !name.includes("."))) throw new Error("Wildcard sandbox non valida");
     return (wildcard ? "*." : "") + name;
-  }))];
+  }))]);
+}
+export function normalizeSandboxNetworkRules(rules: SandboxNetworkRules): SandboxNetworkRules {
+  const allowedDomains = normalizeDomains(rules.allowedDomains, 100), deniedDomains = normalizeDomains(rules.deniedDomains ?? [], 500);
   const allowedPorts = [...new Set(rules.allowedPorts ?? [80, 443])];
   if (!allowedPorts.length || allowedPorts.length > 100 || allowedPorts.some(port => !Number.isInteger(port) || port < 1 || port > 65535)) throw new Error("Porte sandbox non valide");
   if (rules.allowPrivateNetwork !== undefined && typeof rules.allowPrivateNetwork !== "boolean") throw new Error("Policy rete privata non valida");
-  return Object.freeze({ allowedDomains: Object.freeze(allowedDomains), allowedPorts: Object.freeze(allowedPorts), allowPrivateNetwork: rules.allowPrivateNetwork === true });
+  return Object.freeze({ allowedDomains, allowedPorts: Object.freeze(allowedPorts), allowPrivateNetwork: rules.allowPrivateNetwork === true,
+    ...(deniedDomains.length ? { deniedDomains } : {}), ...(rules.anyDomain ? { anyDomain: true } : {}) });
 }
 export function sandboxDestination(rules: SandboxNetworkRules, hostname: string, port: number): string {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!rules.allowedPorts?.includes(port) || !rules.allowedDomains.some(pattern => pattern === host || pattern.startsWith("*.") && host.endsWith(pattern.slice(1)) && host !== pattern.slice(2))) throw new Error("Destinazione negata dalla policy di rete sandbox");
+  if (deniedDomain(rules.deniedDomains, host) || rules.anyDomain && isIP(host)) throw new Error("Destinazione vietata dalle regole della sandbox");
+  if (!rules.allowedPorts?.includes(port) || !rules.anyDomain && !rules.allowedDomains.some(pattern => pattern === host || pattern.startsWith("*.") && host.endsWith(pattern.slice(1)) && host !== pattern.slice(2))) throw new Error("Destinazione negata dalla policy di rete sandbox");
   return host;
 }
 export function publicSandboxAddress(address: string): boolean {
@@ -37,11 +45,17 @@ export function publicSandboxAddress(address: string): boolean {
   return first >= 0x2000 && first <= 0x3fff && first !== 0x2002 && !(first === 0x2001 && (second <= 0x1ff || second === 0xdb8));
 }
 
-export async function resolveSandboxNetworkAddress(rules: SandboxNetworkRules, hostname: string, port: number,
-  lookup: (host: string) => Promise<readonly { address: string; family: number }[]> = host => dnsLookup(host, { all: true }), signal?: AbortSignal): Promise<string> {
+type AddressLookup = (host: string) => Promise<readonly { address: string; family: number }[]>;
+
+export async function resolveSandboxNetworkAddresses(rules: SandboxNetworkRules, hostname: string, port: number,
+  lookup: AddressLookup = host => dnsLookup(host, { all: true }), signal?: AbortSignal): Promise<readonly string[]> {
   const host = sandboxDestination(rules, hostname, port); signal?.throwIfAborted();
   const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host);
   signal?.throwIfAborted();
-  if (!addresses.length || addresses.length > 32 || addresses.some(row => !isIP(row.address) || !rules.allowPrivateNetwork && !publicSandboxAddress(row.address))) throw new Error("Indirizzo di rete sandbox non consentito");
-  return addresses[0]!.address;
+  if (!addresses.length || addresses.length > 32 || addresses.some(row => !isIP(row.address) || deniedDomain(rules.deniedDomains, row.address) || !rules.allowPrivateNetwork && !publicSandboxAddress(row.address))) throw new Error("Indirizzo di rete sandbox non consentito");
+  return addresses.map(row => row.address);
+}
+
+export async function resolveSandboxNetworkAddress(rules: SandboxNetworkRules, hostname: string, port: number, lookup?: AddressLookup, signal?: AbortSignal): Promise<string> {
+  return (await resolveSandboxNetworkAddresses(rules, hostname, port, lookup, signal))[0]!;
 }

@@ -58,7 +58,7 @@ function vaultSummary(value: unknown): string | null {
 
 function backgroundSummary(output: string): string {
   const outcome = processOutcome(output, false).text, rows = plainText(output).trim().split("\n").slice(1);
-  const last = rows.filter(row => row.trim() && !/^(?:Limite background: |Interrotto |\(nessun output\)$)/.test(row)).at(-1);
+  const last = rows.filter(row => row.trim() && !/^(?:Limite background: |Interrotto |Ha superato il tempo massimo |\(nessun output\)$)/.test(row)).at(-1);
   return joinDotted([outcome, last ? truncateCells(oneLine(last).trim(), 70) : ""]);
 }
 
@@ -99,6 +99,7 @@ function ownSummary(call: Call, out: string): string | null {
     case "write_file": {
       const names = / · Vault: (.+?) \(valori nascosti\)/.exec(out)?.[1];
       if (names) return tr("Salvato con i segreti {names}, valori nascosti", "Saved with the secrets {names}, values hidden", { names });
+      if (/^eliminato: /m.test(out)) return tr("Eliminato", "Deleted");
       return /^(?:scritto|accodato): /m.test(out) ? tr("Salvato", "Saved") : null;
     }
     case "grep": case "glob": return foundSummary(out);

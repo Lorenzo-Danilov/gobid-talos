@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.29-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.30-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -281,9 +281,23 @@ talos -p "erkläre src/sdk.ts"  # einzelne Antwort, ohne Oberfläche
 talos -m <provider>/<model-id> # mit einem bestimmten Modell starten
 talos --thin                   # leichter Client für viele Sitzungen
 talos --doctor                 # Provider, Modell und Sitzungen prüfen
+talos completion               # Befehle mit Tab in deiner Shell vervollständigen
+talos -p "..." --max-cost 1    # stoppt bei den angegebenen Kosten
 ```
 
 `talos --help` zeigt alle Optionen.
+
+</details>
+
+<details>
+<summary><b>Unternehmen und Automatisierung</b></summary>
+
+- [Unternehmensregeln](docs/regole-aziendali.md): Eine Datei legt für alle Berechtigungsmodi, Modelle, MCP-Server, Hooks, Sandbox und Ausgabengrenzen fest.
+- [GitHub-Action](docs/azione-github.md): Talos in einem Workflow ausführen, mit Ausgabengrenze.
+- [Umgebungsvariablen](docs/variabili-ambiente.md): interne Zertifikate, Proxy, OpenTelemetry-Traces, Claude auf Amazon Bedrock und Google Vertex, OpenAI auf Azure.
+- `/pr`: Pull Request auf GitHub oder Merge Request auf GitLab für den Branch, mit Prüfungen und Review. Benötigt `gh` oder `glab`.
+
+Diese Anleitungen sind auf Italienisch.
 
 </details>
 

@@ -1,5 +1,5 @@
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
-import { cloneRuntimeEnvironment, processEnvironment } from "../core/runtime-environment.js";
+import { processEnvironment } from "../core/runtime-environment.js";
 import { helperRuntimeEnv } from "../distribution/native-runtime.js";
 import { sandboxFingerprint } from "../core/sandbox.js";
 
@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { ToolOutputStore } from "../core/tool-result-store.js";
 import { backgroundManager } from "../core/background.js";
+import { withFinalResult } from "../core/foreground-limit.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Tool, ToolCallPart, ToolContext, ToolResultPart } from "../core/types.js";
@@ -18,6 +19,7 @@ import { DISCOVERY_TOOL_NAMES } from "./discovery.js";
 import { normalizeToolInput } from "./normalize-input.js";
 import { programSyntaxError } from "./program-input.js";
 import { planTraceRows } from "./plan-trace.js";
+import { unattendedEnvironment } from "./unattended-env.js";
 
 const DEFAULT_TIMEOUT_S = 120;
 const MAX_TIMEOUT_S = 600;
@@ -286,7 +288,7 @@ class ProgramKernel {
     if (process.versions["electron"]) env["ELECTRON_RUN_AS_NODE"] = "1";
     const sandbox = await prepareSandboxProcess(process.execPath, [script], { ...ctx, env }, { readOnlyPaths: [script] });
     if (ctx.signal.aborted || generation !== this.generation) { sandbox.cleanup(); throw new Error("Kernel startup cancelled"); }
-    const child = spawn(sandbox.command, sandbox.args, { cwd, windowsHide: true, env: sandbox.env, stdio: ["pipe", "pipe", "pipe", ...sandbox.extraFds] }) as import("node:child_process").ChildProcessWithoutNullStreams;
+    const child = spawn(sandbox.command, sandbox.args, { cwd, windowsHide: true, env: unattendedEnvironment(sandbox.env ?? env), stdio: ["pipe", "pipe", "pipe", ...sandbox.extraFds] }) as import("node:child_process").ChildProcessWithoutNullStreams;
     child.stdout?.setEncoding("utf8");
     child.stderr?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => { if (this.child === child) this.onStdout(chunk); });
@@ -367,7 +369,9 @@ class ProgramKernel {
     if (!tool) return failure("strumento sconosciuto: " + name);
     cur.callCounts.set(name, (cur.callCounts.get(name) ?? 0) + 1);
     const call: ToolCallPart = { type: "tool_call", id, name, input: normalizeToolInput(rawArgs, tool.inputSchema) };
-    const result = await invokeToolCall(call, longCallContext(cur, name, call.input));
+    extendForLongCall(cur, name, call.input);
+    const invoke = (): Promise<ToolResultPart> => invokeToolCall(call, cur.ctx);
+    const result = await (name === "bash" && call.input["background"] !== true ? withFinalResult(invoke) : invoke());
     if (!result.isError) cur.planTrace = [...cur.planTrace, ...planTraceRows(name, result.output)];
     return result.content ? { ...result, output: textFromMcpToolResult({ content: result.content }) } : result;
   }
@@ -533,7 +537,7 @@ const MAX_NESTED_DEADLINE_MS = 3_600_000;
 const NESTED_GRACE_MS = 5_000;
 const BASH_OUTPUT_DEFAULT_WAIT_S = 600;
 
-function longCallContext(cur: ExecState, name: string, input: Record<string, unknown>): ToolContext {
+function extendForLongCall(cur: ExecState, name: string, input: Record<string, unknown>): void {
   const seconds = (value: unknown): number => {
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_NESTED_DEADLINE_MS / 1000) : 0;
@@ -541,13 +545,11 @@ function longCallContext(cur: ExecState, name: string, input: Record<string, unk
   if (name === "bash" && input["background"] !== true) {
     const wait = seconds(input["timeout_seconds"]);
     if (wait) cur.extendTo(Date.now() + wait * 1000 + NESTED_GRACE_MS);
-    return { ...cur.ctx, env: cloneRuntimeEnvironment(cur.ctx.env ?? process.env, { TALOS_BASH_AUTO_BACKGROUND_MS: "0" }) };
   }
   if (name === "bash_output" && input["wait"] !== false && input["kill"] !== true) {
     const wait = input["timeout_seconds"] === undefined ? BASH_OUTPUT_DEFAULT_WAIT_S : seconds(input["timeout_seconds"]);
     if (wait) cur.extendTo(Date.now() + wait * 1000 + NESTED_GRACE_MS);
   }
-  return cur.ctx;
 }
 
 export function disposeProgramKernels(): void {
@@ -665,8 +667,8 @@ export const runProgramTool: Tool = {
     + "call e i risultati intermedi restano nel kernel, fuori dal contesto. `state` conserva valori tra "
     + "esecuzioni; le assegnazioni senza const/let persistono; `return` produce il risultato; console.log per il "
     + "progresso; un tool fallito lancia un'eccezione (try/catch). "
-    + "Qui `bash` non passa in background dopo 10 s: attende la fine e restituisce l'output; con timeout_seconds "
-    + "(e con l'attesa di bash_output) la scadenza del programma si allunga da sola, fino a un'ora. "
+    + "Qui `bash` non passa in background dopo 10 s: attende la fine e restituisce l'output; allo scadere di timeout_seconds "
+    + "si ferma con un errore. Con timeout_seconds (e con l'attesa di bash_output) la scadenza del programma si allunga da sola, fino a un'ora. "
     + "Scorciatoie: `await $`rg -l ${pattern} src`.text()` lancia bash (valori interpolati gia' quotati; "
     + "await da' {stdout, stderr, exitCode} e lancia se il comando fallisce, salvo .nothrow(); anche .lines() e .json()); "
     + "`await edit(path, vecchio, nuovo)` modifica un file come edit_file. "

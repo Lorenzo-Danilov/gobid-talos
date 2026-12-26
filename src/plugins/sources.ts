@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { homeDirFromEnv } from "../core/env-paths.js";
+import { internalEnvironment } from "../core/internal-env.js";
 import { inspectPlugin } from "./manifest.js";
 import { pluginJson, pluginPath } from "./paths.js";
 import { recordOrEmpty } from "../core/values.js";
@@ -66,7 +67,7 @@ export async function preparePluginSource(value: string, cwd: string, env: NodeJ
   const dir = mkdtempSync(join(tmpdir(), "talos-plugin-import-")), path = join(dir, "source");
   const run = (args: string[]) => new Promise<void>((done, fail) => {
     const child = spawn("git", ["-c", "core.hooksPath=" + join(dir, "no-hooks"), "-c", "protocol.file.allow=never", ...args],
-      { shell: false, windowsHide: true, stdio: "ignore", env: { ...env, GIT_TERMINAL_PROMPT: "0" }, signal });
+      { shell: false, windowsHide: true, stdio: "ignore", env: internalEnvironment(env, { GIT_TERMINAL_PROMPT: "0" }, { remote: true }), signal });
     const timer = setTimeout(() => { child.kill(); fail(new Error("Download del plugin scaduto.")); }, 45000);
     child.once("error", () => { clearTimeout(timer); fail(new Error("Git non disponibile o download non riuscito.")); });
     child.once("close", code => { clearTimeout(timer); code === 0 ? done() : fail(new Error("Repository non accessibile: controlla URL e accesso Git.")); });

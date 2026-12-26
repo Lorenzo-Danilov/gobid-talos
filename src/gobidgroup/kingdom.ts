@@ -1,4 +1,5 @@
 import { reportAgent } from "../core/mod-native-events.js";
+import { permittedHooks } from "../core/managed-policy.js";
 import {customWorktreeDirectoryOffset,worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots,isolatedFilePolicy} from "./agent-worktree-directory.js";
 import {delegationContext,nestedAgentSpawner,type DelegationContext,type WorkerTurnReport} from "./agent-delegation.js";
 import {agentDirectory} from "../core/agent-directory.js";
@@ -18,6 +19,7 @@ import { guardPermissionMode } from "../core/permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
 import { RewindStore, type RewindReference } from "../core/rewind.js";
 import { monitors } from "../core/monitors.js";
+import { terminalManager } from "../core/interactive-terminal.js";
 import { prepareAgentRuntime } from "../core/agent-runtime.js";
 import { evaluateHook } from "../hooks/evaluate.js";
 import { artifactReference, type ArtifactReference } from "./team-handoff.js";
@@ -865,7 +867,7 @@ async function runVassal(
     if (!resolved) throw new Error("Modello hook del sub agent non disponibile");
     return evaluateHook(hook, payload, { provider: resolved.provider, model: resolved.modelId, tools: workerTools, cwd: runConfig.cwd, env: workerEnv, signal });
   };
-  const hookBindings = [...(harness.hooks?.bindings() ?? []), ...(harness.plugins?.hookBindings() ?? []), ...(castle.hooks ?? []).map(hook => ({ hook, options: {
+  const hookBindings = [...(harness.hooks?.bindings() ?? []), ...(harness.plugins?.hookBindings() ?? []), ...permittedHooks(harness.env ?? process.env, castle.hooks ?? []).map(hook => ({ hook, options: {
       root: runConfig.cwd, data: runConfig.sessionDir, cwd: runConfig.cwd, env: workerEnv,
       options: {}, signal: runtimeSignal, context: () => ({ session_id: session.id }), evaluate: hookEvaluator,
     } }))];
@@ -905,12 +907,14 @@ async function runVassal(
     env: workerEnv,
     get fsRoots() { return workerRoots; },
     ...(workerFilePolicy ? { filePolicy: workerFilePolicy } : {}),
+    ...(harness.editor && !iso.isolated ? { editor: harness.editor } : {}),
     executionTarget: harness.executionTarget,
     defaultShell: resolveShell("true").shell,
     confirm: scopedRuntime.confirm,
     ask: opts.ask,
     host: hookScope.host,
     currentSkills: () => skillCatalog.current(),
+    mcpInstructions: () => [...harness.mcp?.instructions() ?? [], ...harness.plugins?.mcp.instructions() ?? [], ...scopedRuntime.mcpInstructions()],
     permissionState: {
       sessionId: session.id,
       get: () => ({ mode: scopedRuntime.config.permMode, roots: workerRoots ?? [] }),
@@ -927,6 +931,7 @@ async function runVassal(
     },
     actorType: castle.role ?? "general-purpose",
     rewindParents: castle.rewindParents,
+    budget: harness.providers.budget,
     maxTurns: castle.maxTurns ?? workerStepCap(harness.env), guardToolCall: (call: import("../core/types.js").ToolCallPart) => { scopedRuntime.guard(call); if (!workerTools.get(call.name)) throw new Error("Tool fuori dallo scope del sub agent"); },
     evaluateHook: hookEvaluator,
     resolveSkillModel: (model: string) => harness.providers.resolve(model) ?? undefined,
@@ -982,7 +987,7 @@ async function runVassal(
     pendingWork:()=>nested.pending>0,
     onTurnFinished:()=>{opts.onWorkerComplete?.(castle.slug,{ok:completed&&!runError&&!controller.signal.aborted,summary:summary.trim(),...(runError?{error:runError}:controller.signal.aborted?{error:"collaboratore arrestato"}:{})});summary="";runError="";completed=false;},
     parentSignal, controller, binding, deps, sink, commands: commandClient, retain: !iso.isolated ? opts.retainSessions ?? false : false,
-    onClose: () => { runtimeController.abort(); sessionEffects.close(); hookScope.close(); releasePluginVersions(); monitors.stopSession(session.id); scopedRuntime.close(); castle.onAgentClose?.(); },
+    onClose: () => { runtimeController.abort(); sessionEffects.close(); hookScope.close(); releasePluginVersions(); monitors.stopSession(session.id); void terminalManager.closeSession(session.id); scopedRuntime.close(); castle.onAgentClose?.(); },
     onController: next => { controller = next; } });
   try {
     const role = castle.role?.trim() || "collaboratore";

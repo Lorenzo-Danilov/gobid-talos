@@ -25,6 +25,7 @@ import { registerHttpAuthorization } from "./http-authorization.js";
 import { paginate } from "./pagination.js";
 import type { Usage } from "../core/types.js";
 
+const MODEL_PROMPT_CHARS = 160_000;
 const MAX_CONTINUATIONS = 4;
 const CONTINUE_PROMPT = "Continua esattamente da dove ti sei interrotto, senza ripetere nulla e senza preamboli.";
 function addUsage(a: Usage | undefined, b: Usage | undefined): Usage | undefined {
@@ -66,10 +67,10 @@ export function registerModServices(tools: ToolRegistry, providers: () => Provid
       catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return JSON.stringify({ exists: false }); throw error; }
     } }, true);
   tools.register({ name: "model_complete", description: "Richiesta modello separata, senza tool né cronologia implicita, con consenso e consumo registrato.", execution: "serial",
-    schema: { type: "object", properties: { prompt: modelTextSchema(64000), system: modelTextSchema(16000), model: { type: "string" }, fork: { type: "boolean" }, paginate: { type: "boolean" }, timeout_ms: { type: "integer", minimum: 1, maximum: 120000 }, max_tokens: { type: "integer", minimum: 1, maximum: 8192 }, effort: { type: "string", enum: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"] } }, required: ["prompt"] },
+    schema: { type: "object", properties: { prompt: modelTextSchema(MODEL_PROMPT_CHARS), system: modelTextSchema(16000), model: { type: "string" }, fork: { type: "boolean" }, paginate: { type: "boolean" }, timeout_ms: { type: "integer", minimum: 1, maximum: 120000 }, max_tokens: { type: "integer", minimum: 1, maximum: 8192 }, effort: { type: "string", enum: ["", "none", "minimal", "low", "medium", "high", "xhigh", "max"] } }, required: ["prompt"] },
     handler: async (input, ctx) => {
       if (!ctx.sessionId) throw new Error("Richiesta modello senza sessione");
-      const prompt = modelText(input.prompt, 64000), system = modelText(input.system ?? "Rispondi alla richiesta. Non hai strumenti disponibili.", 16000);
+      const prompt = modelText(input.prompt, MODEL_PROMPT_CHARS), system = modelText(input.system ?? "Rispondi alla richiesta. Non hai strumenti disponibili.", 16000);
       if (!prompt.text.trim()) throw new Error("Prompt modello vuoto");
       if ([...(prompt.blocks ?? []), ...(system.blocks ?? [])].filter(block => block.cache).length > 4) throw new Error("Massimo quattro breakpoint cache per richiesta");
       if (input.fork && prompt.blocks) throw new Error("Fork richiede un prompt testuale; breakpoint espliciti disponibili per complete");

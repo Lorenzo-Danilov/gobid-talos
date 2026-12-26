@@ -1,12 +1,12 @@
 import {existsSync,lstatSync,mkdirSync,realpathSync,statSync} from 'node:fs';
-import {isAbsolute,resolve,join,dirname,relative,sep} from 'node:path';
+import {isAbsolute,resolve,join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {readConfigObject,updateConfigObject} from '../core/config-storage.js';
 import type {HookHost} from '../hooks/scoped.js';
 import type {ToolContext} from '../core/types.js';
 import type {GitResult} from './worktree.js';
+import {isInside} from '../core/path-inside.js';
 export interface CustomWorktreeOptions {root:string;dir:string;branch:string;base:string;host:HookHost;signal:AbortSignal;confirm:ToolContext['confirm']}
-const contains=(root:string,path:string)=>{const part=relative(root,path);return !isAbsolute(part)&&part!=='..'&&!part.startsWith('..'+sep);};
 function present(path:string):boolean{
  try{lstatSync(path);return true;}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return false;throw error;}
 }
@@ -34,7 +34,7 @@ export async function createCustomWorktree(opts:CustomWorktreeOptions):Promise<G
   const paths=[...new Set(outcomes.flatMap(value=>value.worktreePath?[value.worktreePath]:[]))];
   if(paths.length!==1)throw Error('WorktreeCreate deve restituire un solo workspace: nessun fallback nella directory condivisa');
   dir=canonicalHookPath(paths[0]!);
-  if(contains(dir,root))throw Error('Il workspace hook non può essere la sorgente o un suo antenato');
+  if(isInside(dir,root))throw Error('Il workspace hook non può essere la sorgente o un suo antenato');
   if(dir!==resolve(opts.dir)&&!await opts.confirm('hook worktree','Adottare il workspace alternativo creato dall’hook: '+dir,opts.signal))throw Error('Workspace alternativo non autorizzato; conservato');
   opts.signal.throwIfAborted();canonicalHookPath(dir);
   const file=hookRecordFile(root,dir);mkdirSync(dirname(file),{recursive:true,mode:0o700});

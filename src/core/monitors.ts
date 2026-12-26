@@ -1,6 +1,7 @@
 import { watch } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { resolve } from "node:path";
+import { isInside } from "./path-inside.js";
 import { randomUUID } from "node:crypto";
 import { backgroundManager } from "./background.js";
 import { runtimeEvents } from "./runtime-events.js";
@@ -46,7 +47,7 @@ class MonitorManager {
         if (!state.shell) throw new Error("La shell del monitor non è stata avviata");
       } else if (path) {
         const target = await realpath(resolve(ctx.cwd, path)), roots = await Promise.all([ctx.cwd, ...ctx.fsRoots ?? []].map(root => realpath(root)));
-        if (!roots.some(root => { const rel = relative(root, target); return rel === "" || rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel); })) throw new Error("Monitor fuori dalle radici autorizzate");
+        if (!roots.some(root => isInside(root, target))) throw new Error("Monitor fuori dalle radici autorizzate");
         if (!await ctx.confirm("monitor_file", `${target} · ${seconds}s`, ctx.signal)) throw new Error("Monitor non autorizzato"); ctx.signal.throwIfAborted();
         const watcher = watch(target, { persistent: false }, (event, file) => emit({ event, path: file?.toString() ?? target })); watcher.on("error", error => { emit({ error: error.message }); close(); }); cleanup.push(() => watcher.close());
       } else {

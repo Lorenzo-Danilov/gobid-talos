@@ -656,13 +656,19 @@ fn typing_in_a_long_draft_costs_what_a_short_one_does() {
         shell.app.fill(FIELD, &text);
         shell.frames(60);
         let capped = shell.geometry().composer.height;
-        let before = shell.app.calls();
-        for _ in 0..20 {
+        let press = |shell: &mut Shell| {
+            let before = shell.app.calls();
             shell.app.ui.dispatch(InputEvent::Text("x".into()));
             shell.app.settle();
             shell.frames(3);
-        }
-        let calls = (shell.app.calls() - before) / 20;
+            shell.app.calls() - before
+        };
+        let first = press(&mut shell);
+        assert!(
+            first <= lines as u64 + 60,
+            "the first key after a filled draft highlights each of its {lines} lines once at most: {first} script calls"
+        );
+        let calls = (0..20).map(|_| press(&mut shell)).sum::<u64>() / 20;
         let field = shell.app.find(FIELD).unwrap();
         let editor = shell.app.ui.editor_within(field).unwrap();
         assert!(

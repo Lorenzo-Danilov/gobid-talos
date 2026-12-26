@@ -5,6 +5,7 @@ import { GoalStore } from "../core/goals.js";
 import { invokeToolCall } from "../core/tool-executor.js";
 import type { PluginPanelOptions } from "./plugin-editor.js";
 import { selectOption } from "./selector.js";
+import { createSchedule, editSchedule, scheduleDetail, scheduleLabel, type ScheduleEditorHost } from "./schedule-editor.js";
 
 export async function showAutomationMenu(kind: "goal" | "loop", args: string, harness: Harness, opts: PluginPanelOptions): Promise<void> {
   const common = { ...opts, commandList: true, fullHeight: true, wide: true, striped: true, accentRows: true };
@@ -13,7 +14,7 @@ export async function showAutomationMenu(kind: "goal" | "loop", args: string, ha
   const invoke = async (name: string, values: Record<string, unknown>) => {
     const result = await invokeToolCall({ type: "tool_call", id: "automation-ui-" + Date.now(), name, input: values }, {
       cwd: harness.config.cwd, env: harness.env, sessionId: harness.session.id, sessionDir: harness.config.sessionDir, tools: harness.tools, signal: opts.signal,
-      confirm: async (_action, detail) => !!(await selectOption({ ...common, title, hint: detail,
+      confirm: async (_action, detail) => !!(await selectOption({ ...(name === "schedule" ? { ...opts, permission: true, permissionText: true } : common), title, hint: detail,
         options: [{ label: tr("Conferma", "Confirm"), detail: tr("Applica a questa sessione", "Apply to this session"), value: true }, { label: tr("Annulla", "Cancel"), detail: tr("Lascia tutto com'è", "Leave everything as it is"), value: false }] }))?.value,
     });
     await selectOption({ ...common, title, messageView: true, initialDetails: true, options: [{ label: result.isError ? tr("Non riuscito", "It did not work") : tr("Aggiornato", "Updated"), detail: result.output, value: "back" }] });
@@ -33,22 +34,20 @@ export async function showAutomationMenu(kind: "goal" | "loop", args: string, ha
   }
   const scheduler = new ScheduledPrompts(harness.env), match = /^(\d+(?:\.\d+)?)(s|m|h|d)\s+([\s\S]+)$/.exec(args.trim());
   if (match) { await invoke("schedule", { action: "create", every_seconds: Number(match[1]) * ({ s: 1, m: 60, h: 3600, d: 86400 }[match[2] as "s"] ?? 1), prompt: match[3] }); return; }
-  const entries = scheduler.list(harness.session.id).filter(task => task.active);
+  const entries = scheduler.list(harness.session.id).filter(task => task.active || task.stopped);
   const choice = await selectOption({ ...common, title, filterable: true, searchPlaceholder: "Cerca pianificazioni", hint: tr("Richieste che partono da sole all'ora scelta · riprendono quando riapri la chat", "Requests that start on their own at the chosen time · they resume when you reopen the chat"),
     options: [{ label: tr("Nuova richiesta programmata", "New scheduled request"), detail: tr("A intervalli, a orario o una volta sola", "At intervals, on a schedule or once"), value: "__new__" },
       { label: tr("Esecuzioni", "Runs"), detail: tr("Richieste in attesa, concluse o da ripetere", "Requests waiting, finished or to repeat"), value: "__deliveries__" },
-      ...entries.map(task => ({ label: task.prompt, detail: `${new Date(task.nextAt).toLocaleString()} · ${task.cron ?? `${task.everySeconds}s`} · ${task.timeZone}`, value: task.id }))] });
+      ...entries.map(task => ({ label: scheduleLabel(task), detail: scheduleDetail(task), value: task.id }))] });
   if (!choice) return;
   if (choice.value === "__deliveries__") {
     scheduler.recover(harness.session.id);
-    const delivery = await selectOption({ ...common, title: "/loop · " + tr("Esecuzioni", "Runs"), hint: tr("Invio su una non riuscita per ripeterla, dopo aver controllato cosa ha già fatto", "Enter on a failed one to repeat it, after checking what it already did"), options: scheduler.deliveries(harness.session.id).map(item => ({ label: item.task.prompt, detail: `${item.state} · ${new Date(item.task.nextAt).toLocaleString()}${item.error ? " · " + item.error : ""}`, value: item })) });
+    const delivery = await selectOption({ ...common, title: "/loop · " + tr("Esecuzioni", "Runs"), hint: tr("Invio su una non riuscita per ripeterla, dopo aver controllato cosa ha già fatto", "Enter on a failed one to repeat it, after checking what it already did"), options: scheduler.deliveries(harness.session.id).map(item => ({ label: scheduleLabel(item.task), detail: `${item.state} · ${new Date(item.task.nextAt).toLocaleString()}${item.error ? " · " + item.error : ""}`, value: item })) });
     if (delivery?.value.state === "failed") await invoke("schedule", { action: "retry", id: delivery.value.id });
     return;
   }
-  if (choice.value !== "__new__") { await invoke("schedule", { action: "cancel", id: choice.value }); return; }
-  const type = await selectOption({ ...common, title, options: [{ label: tr("A intervalli", "At intervals"), detail: tr("Si ripete ogni tot secondi", "Repeats every few seconds"), value: "interval" }, { label: "Cron", detail: tr("Orario preciso, in formato cron: minuti ore giorno mese giorno-settimana", "Exact schedule, in cron format: minute hour day month weekday"), value: "cron" }, { label: tr("Una volta sola", "Once"), detail: tr("Data e ora, per esempio 2026-12-31T09:00", "Date and time, for example 2026-12-31T09:00"), value: "once" }] });
-  if (!type) return;
-  const timing = await input(type.value === "cron" ? "Espressione cron" : type.value === "once" ? tr("Data e ora, per esempio 2026-12-31T09:00", "Date and time, for example 2026-12-31T09:00") : "Intervallo in secondi", type.value === "interval" ? "300" : ""); if (!timing) return;
-  const prompt = await input(tr("Cosa deve fare Talos?", "What should Talos do?")); if (!prompt?.trim()) return;
-  await invoke("schedule", { action: "create", prompt, ...(type.value === "cron" ? { cron: timing } : type.value === "once" ? { at: timing } : { every_seconds: Number(timing) }) });
+  const editor: ScheduleEditorHost = { invoke: values => invoke("schedule", values), input: (label, initialValue) => input(label, initialValue),
+    choose: async (options, hint) => (await selectOption({ ...common, title, options, ...(hint ? { hint } : {}) }))?.value };
+  const task = entries.find(entry => entry.id === choice.value);
+  if (task) await editSchedule(task, editor); else await createSchedule(harness.config.cwd, harness.env, editor);
 }

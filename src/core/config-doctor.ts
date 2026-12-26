@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-
+import type { BrokenConfigFile } from "./config-file-audit.js";
 
 export type DoctorLevel = "ok" | "warn" | "error";
 export interface DoctorFinding { readonly area: string; readonly level: DoctorLevel; readonly message: string }
@@ -15,6 +15,9 @@ export interface ConfigDoctorInput {
   readonly hookCount: number;
   readonly skills: readonly { name: string; frontmatterProblem?: string }[];
   readonly instructionFiles: readonly { path: string; text: string }[];
+  readonly skillProblems?: readonly { path: string; reason: string }[];
+  readonly policyProblem?: string;
+  readonly brokenFiles?: readonly BrokenConfigFile[];
 }
 
 const PATH_IN_BACKTICKS = /`((?:\.{1,2}\/)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+\.[A-Za-z0-9]{1,8})`/g;
@@ -45,12 +48,19 @@ export function runConfigDoctor(input: ConfigDoctorInput): DoctorFinding[] {
       ? "accesso richiesto (/mcp)" : input.mcp.errors.get(name) ?? "non collegato"}; /mcp reconnect all per riprovare` });
   }
 
-  for (const problem of input.hookErrors) findings.push({ area: "hook", level: "error", message: `configurazione ${problem.scope} non valida: ${problem.error}` });
-  if (!input.hookErrors.length) findings.push({ area: "hook", level: "ok", message: `${input.hookCount} hook configurati` });
+  const files = input.brokenFiles ?? [], hasBroken = (kind: BrokenConfigFile["kind"]): boolean => files.some((file) => file.kind === kind);
+  for (const problem of hasBroken("hook") ? [] : input.hookErrors) findings.push({ area: "hook", level: "error", message: `configurazione ${problem.scope} non valida: ${problem.error}` });
+  if (!input.hookErrors.length && !hasBroken("hook")) findings.push({ area: "hook", level: "ok", message: `${input.hookCount} hook configurati` });
 
+  if (input.policyProblem) findings.push({ area: "permessi", level: "error", message: input.policyProblem });
+  const unloaded = (input.skillProblems ?? []).filter((problem) => !files.some((file) => file.path === problem.path));
+  for (const problem of unloaded) findings.push({ area: "skill", level: "warn", message: `${problem.path}: ${problem.reason}` });
   const badSkills = input.skills.filter((skill) => skill.frontmatterProblem);
   for (const skill of badSkills) findings.push({ area: "skill", level: "warn", message: `${skill.name}: ${skill.frontmatterProblem}` });
-  if (!badSkills.length) findings.push({ area: "skill", level: "ok", message: `${input.skills.length} skill caricate` });
+  if (!badSkills.length && !hasBroken("skill") && !unloaded.length) findings.push({ area: "skill", level: "ok", message: `${input.skills.length} skill caricate` });
+
+  const area = { skill: "skill", agent: "agente", command: "comando", workflow: "workflow", hook: "hook" } as const;
+  for (const file of files) findings.push({ area: area[file.kind], level: file.kind === "hook" ? "error" : "warn", message: `${file.path}: ${file.reason}` });
 
   let stale = 0;
   for (const file of input.instructionFiles) {

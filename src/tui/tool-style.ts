@@ -19,6 +19,11 @@ const CATEGORY: Readonly<Record<string, ToolCategory>> = {
   bash_output: "read",
   process_monitor: "read",
   process_stop: "shell",
+  terminal_open: "shell",
+  terminal_read: "read",
+  terminal_write: "shell",
+  terminal_handover: "ask",
+  terminal_close: "shell",
   output_page: "read",
   recall: "read",
   write_file: "write",
@@ -45,6 +50,7 @@ const CATEGORY: Readonly<Record<string, ToolCategory>> = {
   ask_user: "ask",
   wait: "ask",
   image_generate: "image",
+  video_generate: "image",
 };
 
 export function toolCategory(name: string): ToolCategory {

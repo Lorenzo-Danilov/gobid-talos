@@ -82,7 +82,7 @@ export function commandDisplayOutput(output:string,isError:boolean):string{
     const legacyTimeout=/^errore: comando interrotto dopo (\d+(?:\.\d+)?)s \(timeout\)\. Per un comando lungo, lascialo girare e premi Ctrl\+B per metterlo in background\.$/.exec(plainText(output).trim());
     return legacyTimeout?tr('Comando interrotto dopo {seconds} s (timeout).','Command stopped after {seconds} s (timeout).',{seconds:legacyTimeout[1]!}):output;
   }
-  const receipt=/^comando in background \[([\w.-]+)\]: [\s\S]*\nContinua a girare\. Limite background: (\d+(?:\.\d+)?s|nessuno)\. (?:Leggi|Quando termina, leggi) l'output con bash_output id="\1"; interrompilo con process_stop id="\1"\.$/.exec(plainText(output).trim());
+  const receipt=/^comando in background \[([\w.-]+)\]: [\s\S]*\nContinua a girare\. Limite background: (\d+(?:\.\d+)?s|nessuno)\. (?:Leggi|Quando termina, leggi) l'output con bash_output id="\1"; interrompilo con process_stop id="\1"\.(?:\nHa superato il tempo massimo di [\s\S]*)?$/.exec(plainText(output).trim());
   if(!receipt)return output;
   const seconds=Number(receipt[2]!.slice(0,-1));
   const duration=seconds>=3600&&seconds%3600===0?`${seconds/3600} h`:seconds>=60&&seconds%60===0?`${seconds/60} min`:`${Math.round(seconds)} s`;

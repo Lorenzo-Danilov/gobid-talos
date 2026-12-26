@@ -8,6 +8,7 @@ import type { SidebarChats, SidebarView } from "./chat-sidebar.js";
 export interface SidebarMcpRuntime {
   configurations(): Readonly<Record<string, { readonly enabled?: boolean }>>;
   connected(name: string): boolean;
+  onDemand?(name: string): boolean;
   readonly errors: { has(name: string): boolean };
   readonly authRequired: { has(name: string): boolean };
 }
@@ -38,7 +39,7 @@ export function mcpSidebarState(runtime: SidebarMcpRuntime, name: string, enable
   if (!enabled) return "disabled";
   if (runtime.authRequired.has(name)) return "auth";
   if (runtime.errors.has(name)) return "failed";
-  return runtime.connected(name) ? "connected" : "pending";
+  return runtime.connected(name) ? "connected" : runtime.onDemand?.(name) ? "resting" : "pending";
 }
 
 export function displayLocation(cwd: string, branch: string | null | undefined, home = homedir()): string {

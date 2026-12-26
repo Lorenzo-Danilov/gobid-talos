@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { quoteForShell } from "./text.js";
 import type { ToolCallPart } from "./types.js";
 
 const WRAPPERS = new Set(["sudo", "doas", "env", "command", "exec", "nice", "nohup", "time", "timeout", "xargs", "stdbuf", "ionice", "busybox"]);
@@ -77,7 +78,7 @@ export function catastrophicRemoval(command: string, home: string, depth = 0): s
 }
 
 function callCommand(call: ToolCallPart): string | undefined {
-  if (["process_run", "process_spawn"].includes(call.name) && Array.isArray(call.input["argv"])) return call.input["argv"].map(arg => "'" + String(arg).replace(/'/g, "'\\''") + "'").join(" ");
+  if (["process_run", "process_spawn"].includes(call.name) && Array.isArray(call.input["argv"])) return call.input["argv"].map(arg => quoteForShell(String(arg))).join(" ");
   if (["bash", "monitor", "process_run", "process_spawn"].includes(call.name) && typeof call.input["command"] === "string") return call.input["command"];
   return undefined;
 }

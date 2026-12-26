@@ -1,0 +1,56 @@
+name: GobidGroup Talos
+description: Run the Talos coding agent on your repository
+author: GobidGroup
+branding:
+  icon: terminal
+  color: yellow
+
+inputs:
+  prompt:
+    description: What Talos has to do
+    required: true
+  model:
+    description: Model to use, as provider/model
+    required: true
+  permission-mode:
+    description: normal, plan, acceptEdits, auto, dontAsk or bypassPermissions. Whatever would need a confirmation is refused
+    default: normal
+  max-turns:
+    description: Stops after this many turns, agents included
+    default: ""
+  max-tokens:
+    description: Stops after this many tokens, agents included
+    default: ""
+  max-cost:
+    description: Stops at this spend, in dollars
+    default: ""
+  working-directory:
+    description: Folder where Talos works
+    default: ${{ github.workspace }}
+  version:
+    description: Talos version from npm. Without it, the version of this action
+    default: ""
+
+outputs:
+  result:
+    description: The final answer
+    value: ${{ steps.talos.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - id: talos
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ACTION_PROMPT: ${{ inputs.prompt }}
+        ACTION_MODEL: ${{ inputs.model }}
+        ACTION_PERMISSION_MODE: ${{ inputs.permission-mode }}
+        ACTION_MAX_TURNS: ${{ inputs.max-turns }}
+        ACTION_MAX_TOKENS: ${{ inputs.max-tokens }}
+        ACTION_MAX_COST: ${{ inputs.max-cost }}
+        ACTION_VERSION: ${{ inputs.version }}
+      run: node "$GITHUB_ACTION_PATH/scripts/github-action.mjs"

@@ -8,6 +8,7 @@ import type { ParallelChat } from "./parallel-chats.js";
 import type { ParallelChatHost } from "./parallel-chat-host.js";
 import { autoApproves, type PermMode } from "./perm-mode.js";
 import { selectOption } from "./selector.js";
+import { askRefusalNote, REFUSE_WITH_NOTE, refusalOptions } from "./refusal-choice.js";
 import { oneLine } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 
@@ -20,7 +21,7 @@ export interface ChatPermissionOptions {
 }
 
 export function chatPermissionGate(o: ChatPermissionOptions) {
-  return async (chat: ParallelChat, action: string, detail: string, signal: AbortSignal, origin?: ConfirmOrigin): Promise<boolean> => {
+  const confirm = async (chat: ParallelChat, action: string, detail: string, signal: AbortSignal, origin?: ConfirmOrigin): Promise<boolean> => {
     const mode = o.mode();
     const hookAsks = action === "hook_permission_request" || action === "sandbox_escape" || action === "permission_rule_ask";
     if (mode === "bypassPermissions" && bypassAccepts(o.bypassLevel(), action)) return true;
@@ -30,19 +31,22 @@ export function chatPermissionGate(o: ChatPermissionOptions) {
     const ctl = o.ctl();
     if (!ctl || signal.aborted) return false;
     const name = oneLine(chat.title) || tr("Nuova chat", "New chat");
-    const choice = await selectOption<boolean>({
+    const choice = await selectOption<boolean | typeof REFUSE_WITH_NOTE>({
       signal, permission: true, ...(origin?.permission ? { permissionPrompt: origin.permission } : {}),
-      permissionText: !isCommandPermission(action),
+      permissionText: !isCommandPermission(action), permissionFolders: origin?.folders,
       title: `Chat «${name}» · ${permissionQuestion(action)}`,
       hint: detail,
       options: [
         { key: "yes", label: tr("Sì, esegui", "Yes, run it"), detail: tr("solo per questa volta", "just this once"), value: true },
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
+        ...refusalOptions(),
       ],
       currentKey: "yes", ctl, theme: o.theme(), terminalColumns: o.terminalColumns,
     });
+    if (choice?.value === REFUSE_WITH_NOTE) return await askRefusalNote(ctl, signal) === "back" ? confirm(chat, action, detail, signal, origin) : false;
     return choice?.value === true;
   };
+  return confirm;
 }
 
 export interface ChatNavigation {

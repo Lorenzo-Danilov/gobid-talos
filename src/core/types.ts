@@ -55,9 +55,10 @@ export interface ImagePart {
 export type ContentPart = TextPart | ToolCallPart | ToolResultPart | ImagePart | AttachmentPart;
 
 export interface NativeModelContent {
-  readonly format: 'anthropic' | 'gemini' | 'responses'; readonly model: string; readonly contentDigest: string;
+  readonly format: 'anthropic' | 'gemini' | 'responses' | 'compat'; readonly model: string; readonly contentDigest: string;
   readonly requestDigest?: string;
-  readonly scope?: "chatgpt";
+  readonly scope?: string;
+  readonly account?: string;
   readonly blocks: readonly Readonly<Record<string,unknown>>[];
 }
 export interface Message {
@@ -111,6 +112,7 @@ export interface ConfirmOrigin {
   readonly permission?: HookPermissionPrompt;
   readonly agent: string;
   readonly action: string;
+  readonly folders?: readonly string[];
 }
 
 export interface ToolContext {
@@ -138,6 +140,7 @@ export interface ToolContext {
   readonly currentToolCall?: () => ToolCallPart;
   readonly revalidatePermissionCall?: () => void;
   readonly guardNestedToolCall?: (call: ToolCallPart) => void;
+  readonly noteRefusal?: (text: string) => void;
   readonly requestPermissionInputUpdate?: (input: Record<string, unknown>) => boolean;
   readonly applyPermissionUpdates?: (values: readonly unknown[], confirm: ToolContext["confirm"], signal: AbortSignal) => Promise<void>;
   readonly interruptTurn?: () => void;
@@ -155,6 +158,7 @@ export interface ToolContext {
   readonly env?: NodeJS.ProcessEnv;
   readonly workspaceSession?: import("./workspace-sessions.js").WorkspaceSession;
   readonly executionTarget?: import("./execution-target.js").ExecutionTarget;
+  readonly editor?: import("./editor-host.js").EditorHost;
   readonly fsRoots?: readonly string[];
   readonly filePolicy?: HostFilePolicy;
   readonly signal: AbortSignal;
@@ -163,6 +167,7 @@ export interface ToolContext {
   readonly confirm: (action: string, detail: string, signal?: AbortSignal, origin?: ConfirmOrigin) => Promise<boolean>;
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: (request:{name?:string;reason?:string},signal:AbortSignal)=>Promise<{status:"saved"|"cancelled"|"unavailable";name?:string}>;
+  readonly handTerminal?: (request: { readonly terminal: import("./interactive-terminal.js").InteractiveTerminal; readonly reason: string }, signal: AbortSignal) => Promise<"returned" | "declined" | "unavailable">;
   readonly askLater?: (question: string, options?: readonly string[]) => void;
   readonly spawnKingdom?: SpawnKingdom;
   readonly kingdom?: { readonly id: string; readonly self: string; readonly isolated?: boolean; readonly peers?: readonly string[] };
@@ -268,6 +273,7 @@ export interface ModelTurn {
   readonly toolCalls: readonly ToolCallPart[];
   readonly stopReason: "end" | "tool_use" | "max_tokens" | "error";
   readonly paused?: boolean;
+  readonly suspended?: import("./sleep-watch.js").SleepSpan;
   readonly usage?: Usage;
   readonly limits?: PlanLimits;
   readonly webSearchRaw?: { readonly format: "gemini"; readonly grounding: Readonly<Record<string, unknown>> } | { readonly format: "responses"; readonly items: readonly Readonly<Record<string, unknown>>[] };
@@ -296,11 +302,14 @@ export interface CompletionRequest {
     readonly delta: string;
   }) => void;
   readonly onActivity?: (label: string) => void;
+  readonly onLimitWait?: () => Promise<() => Promise<string>>;
+  readonly onSleep?: (span: import("./sleep-watch.js").SleepSpan) => void;
   readonly onReasoning?: (chunk: string) => void;
   readonly sessionId?: string;
   readonly effort?: string;
   readonly serviceTier?: "priority";
   readonly advisorModel?: string;
+  readonly failover?: boolean;
   readonly onAdvisor?: (event: import("../providers/advisor.js").AdvisorEvent & { readonly model: string }) => void;
   readonly webSearch?: boolean;
 }
@@ -398,9 +407,11 @@ export type AgentEvent =
   | { readonly type: "tool_delta"; readonly id: string; readonly name: string; readonly index: number; readonly delta: string }
   | { readonly type: "tool_call"; readonly call: ToolCallPart; readonly parentId?: string }
   | { readonly type: "tool_output"; readonly callId: string; readonly chunk: string }
-  | { readonly type: "status"; readonly label: string; readonly category?: "context" }
+  | { readonly type: "status"; readonly label: string; readonly category?: "context" | "sleep"; readonly sleptMs?: number }
+  | { readonly type: "status"; readonly label: string; readonly category: "fallback"; readonly from: string; readonly to: string; readonly reason: "overload" | "quota" }
   | ({ readonly type: "advisor"; readonly model: string } & import("../providers/advisor.js").AdvisorEvent)
   | { readonly type: "usage"; readonly record: SessionUsageRecord; readonly persisted: boolean }
+  | ({ readonly type: "budget_warning" } & import("./run-budget.js").BudgetWarning)
   | {
       readonly type: "file_coordination";
       readonly phase: "observed" | "blocked" | "acquired" | "released" | "presence";
@@ -534,7 +545,7 @@ export type AgentEvent =
   | { readonly type: "session_naming"; readonly phase: "start" | "end"; readonly title: string }
   | { readonly type: "compaction_end" }
   | { readonly type: "user_message"; readonly id: string; readonly text: string; readonly at: number; readonly immediate?: boolean }
-  | { readonly type: "error"; readonly message: string; readonly providerId?: string; readonly resetAt?: number }
+  | { readonly type: "error"; readonly message: string; readonly providerId?: string; readonly resetAt?: number; readonly quota?: true }
   | { readonly type: "prompt_suggestion"; readonly sessionId: string; readonly prompt: string }
   | { readonly type: "done" };
 

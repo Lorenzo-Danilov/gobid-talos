@@ -2,7 +2,7 @@ import {shellCwd} from "../tools/shell-cwd.js";
 import type { ExtensionApi, EventName, ExtensionEvents, EventOutcome } from "../extensions/types.js";
 import type { PluginHook } from "../plugins/manifest.js";
 import { runPluginHook, hookFailureBlocks } from "../plugins/hooks.js";
-import { matchesHookCondition } from "./condition.js";
+import { asShellHook, matchesHookCondition } from "./condition.js";
 import { runtimeEvents } from "../core/runtime-events.js";
 import { rewriteToolOutput } from "./tool-output.js";
 
@@ -91,8 +91,9 @@ export function bindCommandHook(api: ExtensionApi, hook: PluginHook, opts: HookB
     if (hook.event === "PostToolUse" && (payload["result"] as { isError?: boolean } | undefined)?.isError) return;
     const { signal, ...value } = payload as unknown as Record<string, unknown>, tool = String(value["toolName"] ?? "");
     const matchValue = tool || String(value["matcher"] ?? value["agent_type"] ?? value["source"] ?? value["trigger"] ?? value["mcp_server_name"] ?? value["command_name"] ?? "");
-    if (!matchesHookCondition(hook.if, hook.event, tool, value["input"] as Record<string, unknown> ?? {})) return;
-    if (matcher && !matcher.test(matchValue) && !matcher.test(aliases[tool] ?? tool)) return;
+    const shell = asShellHook(tool, value["input"] as Record<string, unknown> ?? {}), shownTool = aliases[shell.tool] ?? shell.tool;
+    if (!matchesHookCondition(hook.if, hook.event, shell.tool, shell.input)) return;
+    if (matcher && !matcher.test(matchValue) && !matcher.test(shownTool)) return;
     let successful = false;
     const cwd = currentCwd(), revision = directoryRevision;
     const execution = { ...bound(signal), cwd, onAsyncResult: (outcome: EventOutcome | void) => {
@@ -100,7 +101,7 @@ export function bindCommandHook(api: ExtensionApi, hook: PluginHook, opts: HookB
     } };
     const result = await executeBoundHook(hook, { ...opts.context(), ...value, hook_event_name: hook.event, cwd: execution.cwd,
       ...(hook.event === "UserPromptSubmit" && (value.origin as { kind?: string } | undefined)?.kind === "plugin" ? { source: "system" } : {}),
-      ...(tool ? { tool_name: aliases[tool] ?? tool, tool_input: value["input"], tool_response: value["result"] } : {}),
+      ...(tool ? { tool_name: shownTool, tool_input: shell.tool === tool ? value["input"] : shell.input, tool_response: value["result"] } : {}),
       ...(value["input"] && !tool ? { prompt: value["input"] } : {}) }, { ...execution, onRun: report => { successful = report.ok && !report.blocked; execution.onRun?.(report); } });
     if (hook.event === "CwdChanged" && (revision !== directoryRevision || owner !== opts.context()["session_id"])) return;
     if (hook.event === "WorktreeCreate") return { worktreeHandled: true, ...result };

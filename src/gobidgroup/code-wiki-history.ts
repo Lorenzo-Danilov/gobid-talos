@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { internalEnvironment } from "../core/internal-env.js";
 import { containsSecret } from "../core/project-memory.js";
 import { normalizeCandidate, type ContextCandidate } from "./context-candidate.js";
 
@@ -26,7 +27,7 @@ function git(cwd: string, args: readonly string[]): string | undefined {
   try {
     return execFileSync("git", ["-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", ...args], {
       cwd, encoding: "utf8", timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true, stdio: ["ignore", "pipe", "ignore"],
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
+      env: internalEnvironment(process.env, { GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" }),
     });
   } catch { return undefined; }
 }

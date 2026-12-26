@@ -1030,7 +1030,8 @@
       "rename": "Rename",
       "rename_title": "Rename API key",
       "rename_hint": "Leave it blank for its default name.",
-      "key_name_optional": "Name (optional)"
+      "key_name_optional": "Name (optional)",
+      "credit": "Credit used"
     },
     "command_palette": {
       "scope": {
@@ -1153,6 +1154,32 @@
         "attachments": "No attachments match “{q}”"
       },
       "placeholder": "Search files, chats, attachments"
+    },
+    "doc_preview": {
+      "loading": "Preparing the preview…",
+      "document": "Document",
+      "slides": "Slides",
+      "sheets": "Sheets",
+      "empty": "There's nothing to show in it.",
+      "picture": "[Picture]",
+      "picture_named": "[Picture: {alt}]",
+      "slide": "Slide {n}",
+      "slide_hidden": "Slide {n} (hidden)",
+      "sheet_hidden": "{name} (hidden)",
+      "truncated": "Only its first part is shown.",
+      "simplified": {
+        "layout": "Simplified preview: the words, lists and tables, not the original layout.",
+        "sheets": "Simplified preview: the values last saved, not the original formatting or charts.",
+        "page": "Static preview: no scripts, styles or pictures, and nothing is loaded from the network."
+      },
+      "failed": {
+        "title": "{name} can't be previewed",
+        "broken": "The file is damaged, or isn't what its name says.",
+        "too_large": "It's too big to preview safely.",
+        "protected": "It's protected by a password, or in an older Office format.",
+        "unsupported": "It's in a format Zeron can't preview.",
+        "elsewhere": "It's on another device. Office files are previewed only on the device they're on."
+      }
     }
   },
   "settings": {
@@ -2689,6 +2716,105 @@
         "notice_enable": "An agent asks to turn on {name}",
         "notice_disable": "An agent asks to turn off {name}"
       }
+    },
+    "automations": {
+      "title": "Automations",
+      "description": "Requests and commands that Talos starts on its own at the time you choose. They only run while Talos is open on that chat: if you close it, they pause until you open the chat again.",
+      "terms": "automation schedule scheduled cron timer repeat loop workflow talos",
+      "workflow": "Commands: {name}",
+      "new": "New automation",
+      "none": "No automations in this chat",
+      "none_hint": "Create one to have Talos do something at a set time.",
+      "next": "next on {time}, until {until}",
+      "stopped_why": "the workflow changed: check it and turn it back on",
+      "expired_on": "expired on {time}",
+      "done_why": "already ran",
+      "status": {
+        "active": "Active",
+        "stopped": "Stopped",
+        "expired": "Expired",
+        "done": "Finished"
+      },
+      "last": {
+        "none": "Not run yet",
+        "completed": "Last run succeeded ({time})",
+        "failed": "Last run failed ({time})",
+        "failed_why": "Last run failed ({time}): {error}",
+        "running": "Running now",
+        "queued": "About to start"
+      },
+      "when": {
+        "days": "{n, plural, one {Every day} other {Every # days}}",
+        "hours": "{n, plural, one {Every hour} other {Every # hours}}",
+        "minutes": "{n, plural, one {Every minute} other {Every # minutes}}",
+        "seconds": "{n, plural, one {Every second} other {Every # seconds}}",
+        "daily": "Every day at {time}",
+        "weekdays": "Monday to Friday at {time}",
+        "weekly": "Every {day} at {time}",
+        "once": "Once",
+        "cron": "Cron schedule {cron}"
+      },
+      "retry": "Repeat the failed run of {name}",
+      "renew": "Check and turn back on {name}",
+      "edit": "Edit {name}",
+      "delete": "Delete {name}",
+      "delete_title": "Delete this automation?",
+      "delete_body": "“{name}” will no longer start, and its waiting runs will be cancelled. You confirm in the Talos terminal.",
+      "pending": "Another request is already waiting for an answer in this terminal.",
+      "unread": "Couldn’t read this chat’s automations",
+      "old": {
+        "title": "This Talos doesn’t support automations here",
+        "body": "Update Talos and reopen the chat to manage its automations from Zeron."
+      },
+      "empty": {
+        "title": "No Talos chat is open",
+        "body": "Open Talos in a terminal: the automations of its chats appear here. They only run while Talos is open."
+      },
+      "request": {
+        "waiting": "Waiting for the terminal",
+        "waiting_body": "Talos will ask for your confirmation as soon as the terminal is free.",
+        "asking": "Confirm in the Talos terminal",
+        "asking_body": "The request is on screen in Talos. Nothing changes until you confirm it there.",
+        "done": "Confirmed",
+        "done_body": "The change is in place.",
+        "refused": "Not confirmed",
+        "refused_body": "You said no in the terminal: nothing changed.",
+        "unanswered": "No answer",
+        "unanswered_body": "Nobody confirmed in the terminal in time: nothing changed.",
+        "failed": "It didn’t work",
+        "failed_body": "Nothing changed."
+      },
+      "form": {
+        "new_title": "New automation",
+        "edit_title": "Edit automation",
+        "what": "What should start",
+        "prompt_kind": "A request to Talos",
+        "prompt": "What should Talos do?",
+        "prompt_hint": "For example: run the tests and tell me what fails",
+        "when": "When",
+        "amount": "Every",
+        "unit": "Unit",
+        "date": "Date (year-month-day)",
+        "time": "Time (24 hours)",
+        "cron": "Cron schedule",
+        "cron_hint": "Minutes, hours, day, month, weekday",
+        "send": "Ask Talos",
+        "invalid": "Check the time: it must be valid and in the future.",
+        "confirm_there": "You’ll confirm in the Talos terminal before anything changes.",
+        "kind": {
+          "interval": "At intervals",
+          "daily": "Every day",
+          "weekdays": "Monday to Friday",
+          "once": "Once",
+          "cron": "Custom (cron)"
+        },
+        "units": {
+          "seconds": "seconds",
+          "minutes": "minutes",
+          "hours": "hours",
+          "days": "days"
+        }
+      }
     }
   },
   "common": {
@@ -2905,7 +3031,8 @@
         "shell_reload": "Reload Zeron",
         "shell_reload_interface": "Reload interface",
         "shell_dictate": "Hold to dictate",
-        "shell_focus_composer": "Focus composer"
+        "shell_focus_composer": "Focus composer",
+        "shell_reopen_tab": "Reopen closed tab"
       },
       "group": {
         "sessions": "Sessions",
@@ -3078,6 +3205,12 @@
       "waiting_on_chat": "Another chat",
       "stop_delegated": "Stop subagents",
       "stop_delegated_failed": "Couldn't stop the subagents"
+    },
+    "windows": {
+      "open": "Open in a New Window",
+      "reopen_tab": "Reopen Closed Tab",
+      "back": "Return to the main window",
+      "chat": "Chat"
     }
   },
   "onboarding": {
@@ -3498,7 +3631,12 @@
       "bar": "Context used, by part",
       "details_show": "Context details",
       "details_hide": "Hide details",
-      "part": { "system": "System prompt", "tools": "System tools", "mcp": "MCP tools", "messages": "Messages" },
+      "part": {
+        "system": "System prompt",
+        "tools": "System tools",
+        "mcp": "MCP tools",
+        "messages": "Messages"
+      },
       "buffer": "Compaction buffer",
       "free": "Free space",
       "compaction": "Auto-compact",
@@ -3510,13 +3648,46 @@
       "mcp_active": "{count} active",
       "mcp_failed": "{count} failed",
       "mcp_more": "+{count} more · show all",
-      "mcp_state": { "connected": "Connected", "failed": "Error", "auth": "Sign-in required", "pending": "Not connected", "disabled": "Disabled" },
+      "mcp_state": {
+        "connected": "Connected",
+        "failed": "Error",
+        "auth": "Sign-in required",
+        "pending": "Not connected",
+        "disabled": "Disabled"
+      },
       "todo": "To do",
       "todo_remaining": "{count} remaining",
       "todo_done": "completed",
-      "status": { "pending": "Pending", "running": "In progress", "completed": "Done", "failed": "Failed", "suspended": "Suspended" },
+      "status": {
+        "pending": "Pending",
+        "running": "In progress",
+        "completed": "Done",
+        "failed": "Failed",
+        "suspended": "Suspended"
+      },
       "model": "Change model",
-      "permission": { "normal": "Ask before actions", "acceptEdits": "Automatic edits", "plan": "Plan", "dontAsk": "Don't ask", "bypassPermissions": "Bypass permissions", "auto": "Auto review" }
+      "permission": {
+        "normal": "Ask before actions",
+        "acceptEdits": "Automatic edits",
+        "plan": "Plan",
+        "dontAsk": "Don't ask",
+        "bypassPermissions": "Bypass permissions",
+        "auto": "Auto review"
+      },
+      "export": "Copy as JSON",
+      "export_done": "Copied",
+      "limits": {
+        "title": "Limits per request",
+        "costUsd": "Spending ($)",
+        "tokens": "Tokens",
+        "turns": "Turns",
+        "none": "No limit",
+        "left": "{left} left of {limit}",
+        "company": "company maximum",
+        "wrong_cost": "Enter an amount, such as 2.50",
+        "wrong_whole": "Enter a whole number",
+        "failed": "The limit wasn't changed"
+      }
     },
     "talos_live": {
       "title": "Talos terminals",

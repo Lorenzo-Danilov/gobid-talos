@@ -1,6 +1,7 @@
 local ds = require("@ds")
 local locale = require("@ds/locale")
 local control = require("@ds/control")
+local TalosLimits = require("@app/screens/chat/talos_limits")
 
 export type Part = { key: string, tokens: number }
 export type Compaction = { enabled: boolean, requested: number, at: number? }
@@ -31,12 +32,14 @@ export type LiveSide = {
 	context: Context?,
 	mcp: { Server },
 	groups: { Group },
+	limits: { TalosLimits.Limit }?,
 }
 export type Props = {
 	side: () -> LiveSide?,
 	on_compaction: (() -> ())?,
 	on_mcp: (() -> ())?,
 	on_model: (() -> ())?,
+	on_limit: ((kind: TalosLimits.Kind, value: number?) -> ())?,
 }
 
 type Segment = { key: string, share: number, ink: string }
@@ -429,6 +432,8 @@ local function context_details(context: () -> Context?, on_compaction: (() -> ()
 	else
 		chooser = small { value, id = "talos-side-compaction", shrink = 0, color = "$text.secondary" }
 	end
+	local copied = ui.use_state(false)
+	local stop: (() -> ())? = nil
 	return ui.column {
 		id = "talos-side-details",
 		w_full = true,
@@ -474,6 +479,34 @@ local function context_details(context: () -> Context?, on_compaction: (() -> ()
 			small { ui.t("chat.talos_side.compaction"), grow = 1, min_w = 0, truncate = true },
 			chooser,
 		}),
+		ui.div {
+			px = "$space.1",
+			pt = "$space.1",
+			ds.Button {
+				id = "talos-side-export",
+				tone = "secondary",
+				size = "xs",
+				on_click = function()
+					local c = context()
+					if c then
+						ui.clipboard.write(ui.json.encode({ version = 1, context = c }))
+						copied:set(true)
+						if stop then
+							stop()
+						end
+						stop = ui.after(1400, function()
+							copied:set(false)
+						end)
+					end
+				end,
+				ui.text {
+					function(): string
+						return locale.s(if copied:get() then "chat.talos_side.export_done" else "chat.talos_side.export")
+					end,
+					literal = true,
+				},
+			},
+		},
 	}
 end
 
@@ -1018,9 +1051,16 @@ M.Side = ui.component(function(props: Props): Node
 	local function has_servers(): boolean
 		return #servers() > 0
 	end
+	local function limits(): { TalosLimits.Limit }
+		local now = side()
+		return (if now then now.limits else nil) or {}
+	end
+	local function has_limits(): boolean
+		return props.on_limit ~= nil and #limits() > 0
+	end
 	local foot, has_footer = footer(side, props.on_model)
 	local function has_data(): boolean
-		return field(side, "title") ~= "" or has_context() or has_servers() or has_tasks() or has_footer()
+		return field(side, "title") ~= "" or has_context() or has_limits() or has_servers() or has_tasks() or has_footer()
 	end
 	return ui.column {
 		id = "talos-side",
@@ -1060,6 +1100,11 @@ M.Side = ui.component(function(props: Props): Node
 					color = "$text.primary",
 				}),
 				ui.show(has_context, context_section(context, cost, has_tasks, props.on_compaction)),
+				ui.show(has_limits, TalosLimits.section(limits, { caption = caption, small = small, level = level }, function(kind: TalosLimits.Kind, value: number?)
+					if props.on_limit then
+						props.on_limit(kind, value)
+					end
+				end)),
 				ui.show(has_servers, mcp_section(servers, props.on_mcp)),
 				ui.show(has_tasks, todo_section(groups)),
 			},

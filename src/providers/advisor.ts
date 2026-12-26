@@ -7,7 +7,7 @@ export const ADVISOR_PROVIDERS: readonly string[] = ["anthropic", "claude-code"]
 export const ADVISOR_ALIASES: Readonly<Record<string, string>> = {
   fable: "claude-fable-5-2",
   opus: "claude-opus-5-5",
-  sonnet: "claude-sonnet-5-5",
+  sonnet: "claude-sonnet-5-6",
   haiku: "claude-haiku-5-5",
 };
 
@@ -58,7 +58,7 @@ export function advisorAccepted(main: string, advisor: string): boolean {
   if (m.family === "fable") return is("fable", m.version);
   if (a.family === "fable") return true;
   if (m.family === "opus" && m.version >= 5) return is("opus", 5);
-  if (m.family === "sonnet" && m.version >= 5.5) return is("opus", 5) || is("sonnet", 5.5);
+  if (m.family === "sonnet" && m.version >= 5.5) return is("opus", 5) || is("sonnet", m.version);
   if (m.family === "opus" && m.version >= 4.7) return is("opus", 4.7) || is("sonnet", 5.5);
   if ((m.family === "sonnet" && m.version >= 5) || (m.family === "haiku" && m.version >= 5.5))
     return is("opus", 4.7) || is("sonnet", 5) || haiku55;

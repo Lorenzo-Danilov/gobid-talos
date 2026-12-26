@@ -1,4 +1,5 @@
 import { requestVaultSecret } from "./vault-request.js";
+import { terminalHandover } from "./terminal-handover.js";
 import { plainAnswer, type AskRequest } from "../core/user-input.js";
 import { failureTrace } from "./runtime-failure-card.js";
 import { authenticationRecovery, authRecoveryOptions, authRecoveryNotice, type AuthRecovery, type AuthRecoveryAction } from "./auth-recovery.js";
@@ -37,8 +38,10 @@ import { loadPermissionRules, permissionDecision } from "../core/permission-rule
 import { workflowJobs } from "../core/workflow-jobs.js";
 import { commandWorkflowJobs } from "../core/command-workflows.js";
 import { WorkflowLiveCard } from "./workflow-live.js";
-import { memoryCard, memoryCardRows, memoryLinkHref, savedMemoryHref, savedMemoryInput, writeMemoryCard, type MemoryCardSource } from "./memory-card.js";
-import { projectMemoryLibrary } from "./memory-modal.js";
+import { memoryCard, memoryCardRows, savedMemoryInput, writeMemoryCard } from "./memory-card.js";
+import { memoryDetailsOf, themedMemorySource } from "./memory-source.js";
+import { sleepNotice } from "./sleep-notice.js";
+import { budgetWarningText } from "./budget-warning.js";
 import { currentActivityGroups } from "./activity-focus.js";
 import { McpOverviewScreen, mcpOverviewEntries } from "./mcp-overview.js";
 import { CompactionModalScreen } from "./compaction-modal.js";
@@ -89,9 +92,9 @@ import { contextSettingsSummary, parseAutoCompactArg, parseWindowArg, shortToken
 import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromptText } from "./shell-mode.js";
 import { writeCollapsibleOutput } from "./collapsible-command.js";
 import type { AgentEvent, CompactionReason, ContentPart, Provider, SpawnAgentSpec, SpawnKingdomOptions, ToolCallPart, Usage } from "../core/types.js";
-import { codePieces, diffLanguage, paintCode } from "./diff-code.js";
+import { paintFileLine } from "./diff-palette.js";
 import { fileLabel } from "./file-label.js";
-import { renderMarkdown, wrapPlain } from "./markdown.js";
+import { wrapPlain } from "./markdown.js";
 import { IdleCacheCompaction } from "./idle-cache-compaction.js";
 import { idleCompactionPolicy } from "./idle-compaction-policy.js";
 import { SessionUsageState } from "./session-usage.js";
@@ -104,6 +107,8 @@ import { storageWarning } from "./storage-warning.js";
 import { ContextMeter } from "./context-meter.js";
 import { composerUsageHint, buildUsageFooter } from "./usage-footer.js";
 import { copyText, lastAssistantText } from "./clipboard-text.js";
+import { askRefusalNote, REFUSE_WITH_NOTE, refusalOptions } from "./refusal-choice.js";
+import { clipboardIsRemote } from "./terminal-clipboard.js";
 import { requestedCode } from "./code-copy.js";
 import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
 import { TurnSummary } from "./turn-summary.js";
@@ -147,7 +152,6 @@ import {
   renderGobidGroupNotice,
   renderCastleBorn,
   fileLink,
-  osc8,
   type TuiTheme,
   type StartupMeta,
 } from "./branding.js";
@@ -159,8 +163,8 @@ import { LANGUAGES, normalizePreference, type LanguagePreference } from "./local
 import { languagePreference, saveLanguagePreference } from "./language-preference.js";
 import { leggiOnboarding } from "./onboarding.js";
 import { animatedWelcome } from "./animated-welcome.js";
-import { buildTerminalHeader } from "./status-line.js";
-import { buildTerminalStartup, buildStartupRuntime, permissionLabel } from "./startup.js";
+import { buildTerminalHeader, permissionModeLabel } from "./status-line.js";
+import { buildTerminalStartup, buildStartupRuntime } from "./startup.js";
 import { loadStatusExt, statusLineFiles, type StatusExt } from "./status-line-loader.js";
 import { createCostTracker } from "./cost-binding.js";
 import { formatCost, formatTokenCount, promptTokens, type CostTracker } from "./cost-tracker.js";
@@ -187,7 +191,7 @@ import { moreLinesLabel } from "./details-label.js";
 import { skyWelcome } from "./sky-welcome.js";
 import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandDescription, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
-import { mcpName, mcpHeader, mcpPreview, mcpOutput } from "./mcp-transcript.js";
+import { mcpName, mcpHeader, mcpPreview, mcpOutput, showMcpProgress } from "./mcp-transcript.js";
 import { loadedSkill, skillHeader, skillPreview } from "./skill-transcript.js";
 import { renderSelector, selectOption, type SelectOption } from "./selector.js";
 import { renderQuestion } from "./question.js";
@@ -198,13 +202,15 @@ import {
   pasteTokenSpanAt,
   shouldCollapsePaste,
 } from "./paste-collapse.js";
-import { queryBackgroundMode } from "./term-bg.js";
+import { queryTerminal } from "./term-bg.js";
 import { takeInstantFrame } from "./instant-frame.js";
 import { runFastCommand } from "./fast-command.js";
 import { notificationModal, runNotificationCommand } from "./notification-command.js";
 import { bindDesktopNotifications } from "./desktop-notifications-binding.js";
 import { DesktopNotifier } from "../notifications/desktop.js";
 import { advisorTranscriptLine, runAdvisorCommand } from "./advisor-command.js";
+import { fallbackNotice, noFallbackChoice, runFallbackCommand } from "./fallback-command.js";
+import { fullModelName } from "../core/model-fallback.js";
 import { ADVISOR_PROVIDERS, advisorDisabled } from "../providers/advisor.js";
 import { runKingdomWarm, warmConcurrency, decomposeKingdom, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../gobidgroup/kingdom.js";
 import { worktreeMode } from "../gobidgroup/worktree.js";
@@ -244,13 +250,18 @@ import { forkSession } from "../core/session-fork.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
 import { ToolRegistry } from "../tools/registry.js";
-import { saveGlobalSettings, globalSettingsPath } from "../core/settings.js";
+import { saveGlobalSettings } from "../core/settings.js";
 import { findPromptMemories, promptMemoryIndex } from "../core/prompt-memories.js";
 import { schedulePromptMemoryPrewarm } from "../core/prompt-memory-prewarm.js";
 import { bypassAccepts, guardPermissionMode, PERMISSION_MODES } from "../core/permission-policy.js";
+import { canonicalProviderId } from "../providers/canonical-provider.js";
+import { switchEnabled, VIM_KEYS } from "../core/saved-switch.js";
+import { parseSendKey, savedSendKey, SEND_KEYS, type SendKey } from "../core/send-key.js";
+import { managedPolicy, permittedModel, permittedModes } from "../core/managed-policy.js";
 import { trackSessionUsage } from "../core/session-usage.js";
 import { askSideQuestion } from "../core/side-question.js";
 import { doctorLines, runConfigDoctor as runConfigDoctor } from "../core/config-doctor.js";
+import { hiddenProblems } from "../core/doctor-problems.js";
 import { usageWarnings } from "../core/usage-warnings.js";
 import { readHooks } from "../hooks/store.js";
 import { autoApproves, nextPermMode, permModeLabel, type PermMode } from "./perm-mode.js";
@@ -259,6 +270,14 @@ import { BUILTIN_COMMANDS, visibleBuiltinNames, commandsByCategory, suggestComma
 import { TASK_STATUS_LABELS, taskActivityLabel } from "./task-labels.js";
 import { liveCommandAllowed } from "./live-command.js";
 import { paintToolName, pulseDot } from "./tool-style.js";
+import { ArgumentSuggestions } from "./argument-suggestions.js";
+import { changeMotion, changeScreenReader } from "./interface-settings.js";
+import { motionClock, motionStep, setReducedMotion, startReducedMotion } from "./reduced-motion.js";
+import type { LinearDialog } from "./linear-select.js";
+import { LinearWriter, screenReaderControl, screenReaderWelcome } from "./screen-reader.js";
+import { argumentSources } from "./argument-sources.js";
+import { applyEffort, cycleEffort } from "./effort-cycle.js";
+import { paletteOptions, paletteShortcut, type ShortcutKey } from "./palette-actions.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
 import { readableFailure } from "./readable-tool-presentation.js";
 import { operationFailed, operationRows } from "./operation-rows.js";
@@ -278,13 +297,19 @@ import {
   updateContextPins,
 } from "../gobidgroup/context-fabric.js";
 import { fermaRemoto, sessioneRemota } from "../remote/index.js";
+import { startTerminalReports, type TerminalReports } from "./terminal-reports.js";
+import { resumeToken } from "../core/resume-token.js";
+import type { ResumeLaunch } from "../core/program-resume.js";
 
 interface ReplDeps {
   readonly switchWorkspace?: (path: string, ctl: InputControl, signal: AbortSignal) => Promise<void>;
+  readonly moveChat?: (name: string, ctl: InputControl, signal: AbortSignal) => Promise<void>;
+  readonly splitChats?: (argument: string) => Promise<void>;
   readonly harness: Harness;
   readonly chat?: ChatCommandContext;
   readonly resumePicker?: boolean;
   readonly recoverQueue?: boolean;
+  readonly launch?: ResumeLaunch;
 }
 
 interface ThemeControl {
@@ -323,6 +348,7 @@ function allCommandNames(harness: Harness, templates: readonly PromptTemplate[])
 }
 
 export interface InputControl {
+  readonly linear?: LinearDialog;
   readonly handlesInterruptionNotice?: boolean;
   registerPromptEcho?(start: number, end: number, signal: AbortSignal): void;
   showBackgroundCompletion?(id:string):boolean;
@@ -335,10 +361,13 @@ export interface InputControl {
   clearCommandBackground?(callId: string): void;
   markResponseStarted?(): void;
   cyclePermissionMode?(): void;
+  draftActivity?(): import("./permission-hold.js").DraftActivity;
+  pressShortcut?(key: ShortcutKey): void;
   redraw?(): void;
   writeConversation?(text: string): void;
   clearConversation?(): void;
   setPromptSuggestion?(prompt: string | null): void;
+  readPromptBox?(): { readonly text: string; readonly cursor: number };
   fillPromptBox?(text: string, mode: "replace" | "append" | "insert"): unknown;
   replayConversation?(renderer: (columns: number) => string): void;
   readonly userInbox?: UserInbox;
@@ -372,7 +401,7 @@ export interface InputControl {
   setSessionNaming?(phase: "start" | "end", title: string): void;
   setStatusTool?(name: string | null): void;
   setRoomStatus?(label: string | null, state?: "running" | "done" | "failed", durationMs?: number): void;
-  setVoiceCapture?(active: boolean, key?: string): void;
+  setVoiceCapture?(active: boolean, key?: string, insert?: boolean): void;
   setLogLine?(index: number, text: string): void;
   getLogLine?(index: number): string | undefined;
   registerToolRegion?(start: number, end: number, callId: string): void;
@@ -382,6 +411,13 @@ export interface InputControl {
   batchTranscript?(update:()=>void):void;
   setOverlay(lines: string[] | null): void;
   promptInput(label: string, options?: PanelInputOptions): Promise<string | null>;
+  searchableLines?(): readonly import("./native-scrollback.js").ScrollbackLine[];
+  showLineInChat?(id: number): boolean;
+  readonly screenKey?: object;
+  composerText?(): string | undefined;
+  replaceComposer?(text: string): boolean;
+  setVimKeys?(enabled: boolean): void;
+  setSendKey?(key: SendKey): void;
   logLength(): number;
   fold(start: number, end: number, summary: string): number;
   openFold(start: number, summary: string): number;
@@ -546,8 +582,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   let activeSpec = findTheme(store.themes, activeName) ?? findTheme(store.themes, defaultThemeName(env));
   let theme = makeTheme(harness.config.ui, activeSpec);
   const liveTheme = followTheme(() => theme);
-  const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(harness.config.memoryDir ? { library: projectMemoryLibrary(harness.config.memoryDir)! } : {}) };
-  const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
+  const memorySource = themedMemorySource(harness.config.memoryDir, () => theme);
+  const memoryDetails = memoryDetailsOf(memorySource);
 
   const taskColumnFill = (): string | undefined => {
     const spec = themeCtl.spec();
@@ -579,7 +615,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   harness.host.configuration.register({ key: "theme", label: tr("Tema", "Theme"), kind: "choice", provider: { plugin: "engine", tier: "core" },
     options: () => ["auto", ...themeCtl.available.map(theme => theme.name)], read: () => themeCtl.activeName(), write: (value, signal) => {
       signal.throwIfAborted();
-      if (globalSettingsPath(env) && !saveGlobalSettings(env, { ui: { theme: String(value) } })) throw new Error(tr("Tema non salvato", "Theme not saved"));
+      if (globalConfigPath(env) && !saveGlobalSettings(env, { ui: { theme: String(value) } })) throw new Error(tr("Tema non salvato", "Theme not saved"));
       if (!themeCtl.apply(String(value), false)) throw new Error(tr("Tema non disponibile", "Theme not available"));
       harness.config = { ...harness.config, ui: { ...harness.config.ui, theme: String(value) } };
     } });
@@ -639,6 +675,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const stats = new SessionUsageState(costTracker);
   stats.restore(harness.config.sessionDir, harness.session.id, harness.session.tree().find(n => n.message.role === "assistant")?.ts);
   const review = new ReviewStore();
+  review.sessions.priceWith(costTracker.price);
   review.sessions.conversations.configure((control, width, now) => makeSink(theme, () => width,
     harness.config.cwd, env, control, undefined, "session", name => harness.host.toolOwner(name), harness.config.memoryDir, now), () => theme);
   review.reset(sessionConversation(harness.session));
@@ -740,7 +777,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const imageRegistry = new ImageRegistry({ saveDir: () => sessionImagesDir(env, harness.config.sessionDir, harness.session.id) });
   const pasteRegistry = new PasteRegistry();
   const expandForModel = (text: string): string =>
-    expandFileMentions(pasteRegistry.expand(imageRegistry.withPaths(text)), harness.config.cwd, harness.fsRoots);
+    expandFileMentions(pasteRegistry.expandMarked(imageRegistry.withPaths(text)), harness.config.cwd, harness.fsRoots);
 
   const resetSessionUi = (ctl: InputControl): void => {
     kingdomLive.clearAll();
@@ -762,7 +799,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const onPasteInput = (text: string): string | null => {
     const src = detectImageSource(text, harness.config.cwd);
     if (src) return imageRegistry.add(src).ref;
-    if (!shouldCollapsePaste(text)) return null;
+    if (!shouldCollapsePaste(text)) { pasteRegistry.noteShort(text); return null; }
     return pasteRegistry.add(text).ref;
   };
 
@@ -827,7 +864,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         userDrawing.push({type:'user_message',id:randomUUID(),text:line,at:Date.now()});await userDrawing.finish();
         if(signal.aborted||harness.session.id!==userSession)return;
         const imageParts = queued ? queued.parts.filter(part => part.type === "image") : imageRegistry.imagePartsFor(line);
-        const prepared = gobidgroup.prepareUserInput(queued ? pendingText(queued) : await expandFileMentionsWith(pasteRegistry.expand(imageRegistry.withPaths(line)),
+        const prepared = gobidgroup.prepareUserInput(queued ? pendingText(queued) : await expandFileMentionsWith(pasteRegistry.expandMarked(imageRegistry.withPaths(line)),
           harness.config.cwd, harness.fsRoots, modMentionGate(harness.tools.middleware, signal)));
         await drive(deps, prepared.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, prepared.active ? gobidgroup : undefined, line, imageParts);
         return;
@@ -861,11 +898,17 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     }
   };
 
+  const screenReader = harness.config.ui.screenReader === true && Boolean(stdin.isTTY && stdout.isTTY);
+  if (screenReader) setReducedMotion({ setting: "on" });
   await ingressoPrimaDellaTui();
+  let terminalReports: TerminalReports | undefined;
 
-  if (BottomInput.supported() && env["TALOS_CLASSIC_INPUT"] !== "1") {
+  if (BottomInput.supported() && env["TALOS_CLASSIC_INPUT"] !== "1" && !screenReader) {
     takeInstantFrame();
-    detectedMode = await queryBackgroundMode();
+    const answers = await queryTerminal();
+    detectedMode = answers.mode;
+    terminalReports = await startTerminalReports({ harness, answered: answers.programStatus, token: resumeToken(), launch: deps.launch,
+      launchCwd: process.cwd(), userEnv: process.env, write: text => { stdout.write(text); } });
     const want = autoTheme && detectedMode ? autoThemeName() : null;
     if (want && want !== activeName) {
       const spec = findTheme(store.themes, want);
@@ -877,7 +920,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     }
   }
 
-  if (BottomInput.supported() && env["TALOS_CLASSIC_INPUT"] !== "1") {
+  if (BottomInput.supported() && env["TALOS_CLASSIC_INPUT"] !== "1" && !screenReader) {
     gobidgroup.loadPlan(harness.config.sessionDir, harness.session.id);
 
     let statusOrder = harness.config.statusLine;
@@ -904,6 +947,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       }
     }
     let activeInput: BottomInput | undefined;
+    startReducedMotion(env, harness.config.ui.reducedMotion, () => activeInput?.refresh());
     const updateReminder = new UpdateReminderSlot();
     let stopRuntimeWake = () => {};
     let scheduleRuntimeWake: (delay?: number) => void = () => {};
@@ -920,7 +964,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       return groups;
     };
     const petsVisible = () => harness.config.ui.pets !== false && theme.bold("x") !== "x";
-    const petTick = () => Math.floor(Date.now() / PET_TICK_MS);
+    const petTick = () => Math.floor(motionClock() / PET_TICK_MS);
     const parallelChats = new ParallelChatHost({
       main: () => harness,
       sessions: () => review.sessions,
@@ -942,8 +986,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       viewed: () => activeInput?.viewedSession ?? "main",
       notify: (text, failed) => activeInput?.setRoomStatus(text, failed ? "failed" : "done"),
     };
+    const splitNav: SplitNavigation = { ...chatNav, split: () => env["TALOS_NATIVE_SCROLL"] === "1" ? undefined : activeInput?.split, columns: terminalColumns, refresh: () => activeInput?.refresh() };
     void startLiveControl({ harness: () => harness, input: () => activeInput, sessions: () => review.sessions, nav: chatNav, sidebar: () => sessionSidebar,
-      model: () => harness.config.model, permissions: () => getPermMode(),
+      model: () => harness.config.model, permissions: () => getPermMode(), person: livePerson({ ctl: () => activeInput, theme: () => theme, terminalColumns }),
       colors: () => { const palette = themePanel(theme); return { background: palette.base, foreground: palette.text }; },
       extensionCommands: () => [...harness.host.commands.values()].map(command => ({ name: command.name, description: command.description ?? "" })) }, process.env)
       .catch(() => undefined);
@@ -1018,6 +1063,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const promptChanges=new PromptChangeFeed(harness.tools.middleware,siteLifetime.signal);
     const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
     const fileSuggestions = new FileSuggestions({ roots: () => [harness.config.cwd, ...harness.fsRoots], lifetime: siteLifetime.signal, changed: () => activeInput?.refresh() });
+    const argumentSuggestions = new ArgumentSuggestions(argumentSources(harness, () => {
+      const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
+      return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ value: option.value.fullModel, description: option.group ?? "" }));
+    }));
     const modAutocomplete=new ModAutocomplete({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
     const tipChoice=new ModTipChoice({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
     const modSitesWithTip={...modSites,tip:(slot:number,candidates:readonly {id:string;label:string}[])=>tipChoice.choose(slot,candidates)};
@@ -1045,10 +1094,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         return { name: harness.session.head ? harness.session.name || undefined : undefined, tasks: activityLifecycle.visible ? groups.flatMap(group => group.tasks) : [] };
       },
       onPromptChange:promptChanges.push,
-      onState:sessionStates.push,
+      onState:state=>{sessionStates.push(state);terminalReports?.state(state);},
+      onRendered:()=>terminalReports?.rendered(),
+      maxWidth:()=>harness.config.ui.maxWidth,
       onStop:event=>observeModEvent(harness.tools.middleware,"session.stop",{...event},siteLifetime.signal),
       modCompletions:(buffer,cursor)=>modAutocomplete.suggestions(buffer,cursor),
-      fileSuggestions: (buffer, cursor) => fileSuggestions.suggestions(buffer, cursor),
+      fileSuggestions: (buffer, cursor) => { const values = argumentSuggestions.suggestions(buffer, cursor); return values.length ? values : fileSuggestions.suggestions(buffer, cursor); },
       onPromptEdit:async event=>{
         if(!harness.tools.middleware.has("prompt.edit"))return{text:event.text.slice(0,event.start)+event.inputText+event.text.slice(event.end),cursor:event.start+event.inputText.length};
         const controller=new AbortController();
@@ -1076,6 +1127,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onSidebarToggle: section => sessionSidebar.toggle(section),
       onChatLink: href => { void handleChatLink(chatNav, href); },
       onChatKey: key => handleChatKey(chatNav, key),
+      onSplit: action => { if (action === "swap") swapSplit(splitNav); else void toggleSplit(splitNav); },
       onVoiceKey: () => {
         const target = activeInput;
         if (!target) return false;
@@ -1135,7 +1187,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       placeholder: () => {
         const prompt = theme.muted(tr("Chiedi a Talos di fare qualcosa", "Ask Talos to do anything"));
         const providerId = harness.providers.resolve(harness.config.model)?.provider.id ?? "";
-        const usage = composerUsageHint(stats, providerId, theme, Date.now(), Math.max(1, terminalColumns() - terminalWidth(prompt) - 9));
+        const usage = composerUsageHint(stats, providerId, theme, Date.now(), Math.max(1, input.conversationWidth() - terminalWidth(prompt) - 9));
         return prompt + (usage ? theme.dim(" · ") + usage : "");
       },
       buttonPalette: () => chatButtonPalette(activeSpec),
@@ -1155,8 +1207,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const card = memoryCard(memory, columns, theme, memoryDetails(callId, memory));
         return card ? memoryCardRows(card) : undefined;
       },
-      codeLine: (line, path) => paintCode(codePieces(line, diffLanguage(path)), { start: 0, end: line.length },
-        (kind, value) => kind === "text" || !theme.codeToken ? theme.silver(value) : theme.codeToken(kind, value)),
+      codeLine: (line, path) => paintFileLine(line, path, theme),
       operationRow: (state, label, width, old, trailing) => paintOperation(label, state === "ok" ? "success" : state === "error" || state === "stopped" ? "failure" : "running", width, theme, old, trailing),
       statusMetric: (kind, s) => kind === "time" ? theme.accent(s) : kind === "tokens" ? theme.green(s) : theme.yellow(s),
       statusSpinner: (frame, columns, mood) => statusWave(frame, columns < 100 ? COMPACT_WAVE_WIDTH : WAVE_WIDTH, mood, chapterInk(theme).rail),
@@ -1199,6 +1250,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       statusStyle: (s) => theme.dark(s),
       boxStyle: (s) => theme.chatBorder(s),
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
+      onFind: () => { void import("./chat-search.js").then(({ showChatSearch }) => showChatSearch(input, { ctl: input, theme: liveTheme, terminalColumns })).catch(() => {}); },
+      onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
+      onPromptHistory: () => { void import("./prompt-history.js").then(({ showPromptHistory }) => showPromptHistory(input, { ctl: input, theme: liveTheme, terminalColumns }, harness.config.sessionDir)).catch(() => {}); },
       onShowPlan: task => {
         const viewed = viewedHarness(), main = viewed === harness, chat = input.viewedSession;
         input.showScreen(new ActivityScreen(main ? activityGroups : storedPlanReader(() => viewed), () => theme, task, {
@@ -1208,10 +1262,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         }));
       },
       onCycleMode: () => {
-        const permMode = nextPermMode(getPermMode()); harness.config = { ...harness.config, permMode };
+        const permMode = nextPermMode(getPermMode(), permittedModes(harness.env)); harness.config = { ...harness.config, permMode };
         saveGlobalSettings(env, { permMode });
-        input.setRoomStatus(tr("Permessi: {mode}", "Permissions: {mode}", { mode: permissionLabel(permMode) }), "done");
+        input.setRoomStatus(tr("Permessi: {mode}", "Permissions: {mode}", { mode: permissionModeLabel(permMode) }), "done");
       },
+      onDictate: () => { const target = activeInput; if (target) void loadDictation().then(voice => voice.toggleDictation(harness, target)).catch(() => {}); },
+      onCycleEffort: busy => cycleEffort(harness, input, busy),
       onBackground: () => {
         const task = backgroundManager.requestBackground(harness.session.id);
         if (task) input.write(theme.dim(`\n  ⤓ in background [${task.id}]: ${truncateCells(task.command, 60)}\n`));
@@ -1307,7 +1363,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
       onReady: () => {
 
-        if (harness.session.head) replaySession(harness.session, input, liveTheme, terminalColumns());
+        if (harness.session.head) replaySession(harness.session, input, liveTheme, input.conversationWidth());
+        writeOpenElsewhere(harness, input, liveTheme);
+        writeMemoryIndexWarning(harness, input, liveTheme);
         if (needsSetup(harness.env, Boolean(stdin.isTTY && stdout.isTTY))) {
           void input.runStartup(async signal => {
             await processLine("/setup", input, signal);
@@ -1347,6 +1405,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         })));
       },
       onQuit: () => {
+        terminalReports?.close();
         stopRuntimeWake();
         kingdomLive.clearAll();
         review.sessions.conversations.reset();
@@ -1359,15 +1418,33 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       },
     });
     activeInput = input;
-    deps = { ...deps, switchWorkspace: async (path, ctl, signal) => {
-      if (sessioneRemota() || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
+    input.setVimKeys(switchEnabled(harness.env, VIM_KEYS));
+    input.setSendKey(savedSendKey(harness.env));
+    const requireIdleWorkspace = (): void => {
+      if (sessioneRemota() || parallelChats.chats.list().some(chat => parallelChats.chats.busy(chat.id)) || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
         || (harness.workSessionIds?.() ?? [harness.session.id]).some(id => workflowJobs.list(id).some(job => job.status === "running") || monitors.list(id).some(item => item.status === "running")
           || [harness.mcp, harness.plugins.mcp].some(runtime => runtime?.tasks(id).some(task => ["working", "input_required", "unknown"].includes(task.status))))) throw new Error(tr("Ferma i lavori attivi e la sessione remota prima di cambiare progetto", "Stop the active work and the remote session before switching project"));
-      const confirm = async (_action: string, detail: string) => (await selectOption({ ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true,
+    };
+    const confirmWorkspace = (ctl: InputControl, signal: AbortSignal) => async (_action: string, detail: string) => (await selectOption({ ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true,
         title: "/workspace", hint: detail, options: [{ label: tr("Annulla", "Cancel"), detail: tr("Resta nel progetto attuale", "Stay in the current project"), value: false }, { label: tr("Conferma", "Confirm"), detail, value: true }] }))?.value === true;
-      const replacement = await harness.openWorkspace(path, confirm, signal);
-      if (replacement !== harness) { nextWorkspace = replacement; input.requestQuit(); }
-    } };
+    const enterWorkspace = (replacement: Harness | undefined): void => {
+      if (replacement && replacement !== harness) { nextWorkspace = replacement; input.requestQuit(); }
+    };
+    deps = { ...deps,
+      switchWorkspace: async (path, ctl, signal) => {
+        requireIdleWorkspace();
+        enterWorkspace(await harness.openWorkspace(path, confirmWorkspace(ctl, signal), signal));
+      },
+      moveChat: async (name, ctl, signal) => {
+        requireIdleWorkspace();
+        const { moveChat, moveChoices } = await loadMoveCommand();
+        enterWorkspace(await moveChat(name, { harness, signal, confirm: confirmWorkspace(ctl, signal), choose: async plan => {
+          const { hint, options } = moveChoices(plan);
+          return (await selectOption({ ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true, title: "/move", hint, options: [...options] }))?.value;
+        } }));
+      },
+      splitChats: argument => runSplitCommand(splitNav, argument) };
+    workspaceCleanup.push(() => parallelChats.dispose());
     workspaceCleanup.push(runtimeEvents.subscribe(event => {
       if (event.sessionId !== harness.session.id || event.source !== "team_message") return;
       const data = event.data as {from?: unknown; teamId?: unknown; seq?: unknown};
@@ -1597,8 +1674,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     return;
   }
 
-  stdout.write(startupBanner());
-  if (harness.session.head) replaySession(harness.session, { write: text => stdout.write(text) }, theme, terminalColumns());
+  const linearOutput = screenReader ? new LinearWriter(text => { stdout.write(text); }) : undefined;
+  stdout.write(screenReader ? screenReaderWelcome(harness.config.model, harness.config.cwd) : startupBanner());
+  if (harness.session.head) replaySession(harness.session, linearOutput ?? { write: text => stdout.write(text) }, theme, terminalColumns());
+  const startupOutput = linearOutput ?? { write: (text: string) => stdout.write(text) };
+  writeOpenElsewhere(harness, startupOutput, theme);
+  writeMemoryIndexWarning(harness, startupOutput, theme);
   const rl = readline.createInterface({ input: stdin, output: stdout });
   const reportStorage = () => {
     const rows = storageWarning(storageHealth.snapshot(harness.config.sessionDir), terminalColumns(), theme.yellow);
@@ -1606,7 +1687,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   };
   const unsubscribeStorage = storageHealth.subscribe(reportStorage);
   reportStorage();
-  const ctl: InputControl = {
+  const plainControl: InputControl = {
     review,
     pause: () => rl.pause(),
     resume: () => rl.resume(),
@@ -1634,7 +1715,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     setKingdomBoard: () => {},
     hasKingdomBoard: () => false,
   };
+  const ctl = screenReader ? screenReaderControl(plainControl, rl, text => { stdout.write(text); }) : plainControl;
   const prompt = () => {
+    if (screenReader) { rl.setPrompt(tr("Messaggio:", "Message:") + " "); rl.prompt(); return; }
     stdout.write(renderInputPrompt(harness.config, uiMeta("pronto"), theme, terminalColumns()));
     rl.setPrompt(theme.silver(`  ${harness.config.ui.prompt}`));
     rl.prompt();
@@ -1704,6 +1787,8 @@ async function drive(
     if (!selected) return;
   }
 
+  if (input !== RUNTIME_EVENT_WAKE && !await confirmAccountChange(deps.harness, { ctl, theme, terminalColumns, signal })) return;
+
   const memoryQuery = rawGoal ?? input;
   let relatedMemoryIndex = "";
   if(input!==RUNTIME_EVENT_WAKE&&!isShellMessage(memoryQuery))try {
@@ -1748,12 +1833,13 @@ async function drive(
     return confirmInTui(action, detail, requestSignal, origin);
   };
   const confirmInTui = async (action: string, detail: string, requestSignal: AbortSignal, origin?: import("../core/types.js").ConfirmOrigin): Promise<boolean> => {
-    const choice = await selectOption<boolean | PermMode>({
+    const choice = await selectOption<boolean | PermMode | typeof REFUSE_WITH_NOTE>({
       signal: requestSignal,
       permissionText: !isCommandPermission(action),
       get title() { return permissionQuestion(action) + " · " + tr("modalità {mode}", "{mode} mode", { mode: permModeLabel(getPermMode()) }); },
       permission: true,
       permissionPrompt: origin?.permission,
+      permissionFolders: origin?.folders,
       hint: detail,
       onCycleMode: !origin?.permission && action!=="hook_permission_request" && ctl.cyclePermissionMode ? () => {
         ctl.cyclePermissionMode!();
@@ -1774,12 +1860,14 @@ async function drive(
             detail: tr("non chiede più conferme: usalo solo se ti fidi del progetto", "never asks again: use it only in projects you trust"), value: "bypassPermissions" as const, enterOnly: true },
         ] : []),
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
-      ],
+        ...refusalOptions(),
+      ].filter(option => typeof option.value !== "string" || option.value === REFUSE_WITH_NOTE || permittedModes(deps.harness.env).includes(option.value)),
       currentKey: "yes",
       ctl,
       theme,
       terminalColumns,
     });
+    if (choice?.value === REFUSE_WITH_NOTE) return await askRefusalNote(ctl, requestSignal) === "back" ? confirmInTui(action, detail, requestSignal, origin) : false;
     if (typeof choice?.value === "string") {
       for (let i = 0; i < PERMISSION_MODES.length && getPermMode() !== choice.value; i++) ctl.cyclePermissionMode?.();
       return confirm(action, detail, requestSignal, origin);
@@ -1956,7 +2044,7 @@ async function drive(
     const vaultSessionId = deps.harness.session.id;
     const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}) };
     revalidateCommand?.();
-    await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
+    await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), handTerminal: terminalHandover({ ctl, theme, terminalColumns, signal, nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1" }), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
     if (turnFailed || signal.aborted) {
       if (authFailure && !signal.aborted && stdin.isTTY && stdout.isTTY) {
         await chatRender.finish();
@@ -2084,8 +2172,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       ctl.updateTaskChapters?.(chapters => applyTaskMark(chapters, { ...mark, task: { ...mark.task, ...(total ? { total } : {}) } }, at, now()));
     }
   };
-  const memorySource: MemoryCardSource = { render: (body, width) => renderMarkdown(body, { width, theme }), palette: () => theme.memory ?? DEFAULT_MEMORY_PALETTE, ...(memoryDir ? { library: projectMemoryLibrary(memoryDir)! } : {}) };
-  const memoryDetails = (callId: string, memory: Readonly<Record<string, unknown>>) => ({ href: savedMemoryHref(callId, memory, memorySource), linkHref: (name: string) => memoryLinkHref(name, memorySource), render: memorySource.render });
+  const memorySource = themedMemorySource(memoryDir, () => theme);
+  const memoryDetails = memoryDetailsOf(memorySource);
   let extensionTree = false;
   const turnSummary = new TurnSummary(now);
   const activities = new OpenActivities();
@@ -2187,7 +2275,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
     liveFrame = 0;
     dotTimer = setInterval(() => {
       if (!liveDot || !ctl.setLogLine) return;
-      liveFrame += 1;
+      liveFrame += motionStep();
       ctl.setLogLine(liveDot.index, fitLine(" " + pulseDot(liveDot.name, liveFrame) + " " + liveDot.tail, terminalColumns() - 1));
     }, 140);
   };
@@ -2228,9 +2316,12 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           notifyStatus(ctl, theme.dim(`\n  ${tr("Output al limite del modello: continuo automaticamente…", "Model output limit reached: continuing automatically…")}\n`));
         }
         break;
+      case "budget_warning": flushText(); writeWarning(budgetWarningText(event)); break;
       case "status":
         if(display!==undefined){if(display)ctl.write("\n"+display+"\n");break;}
         if (event.category === "context") break;
+        if (event.category === "fallback") { flushText(); writeWarning(fallbackNotice(event)); break; }
+        if (event.category === "sleep") { flushText(); ctl.write(sleepNotice(event.sleptMs ?? 0, terminalColumns(), theme.dim)); break; }
         ctl.setStatus(event.label);
         {
           const limit = event.label.match(/^Limite sessione di 5 ore raggiunto · reset alle (.+?) · riprendo automaticamente al reset · Esc per annullare$/);
@@ -2276,7 +2367,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ctl.setStatus(tr("Controllo comando", "Checking command"));
           break;
         }
-        if (event.call.name === "execute" || event.call.name === "tool_invoke" || event.call.name === "run_program") {
+        if (event.call.name === "execute" || event.call.name === "tool_invoke" || event.call.name === "run_program" || event.call.name === "apply_patch") {
           if (textBuffer.trim()) { flushText(); }
           wrappers.set(event.call.id, { child: false });
           ctl.setStatus(activities.start(event.call));
@@ -2398,7 +2489,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         break;
       }
       case "tool_output":
-        if (!past) ctl.appendCommandOutput?.(event.callId, event.chunk);
+        if (mcpCards.has(event.callId)) mcpCards.set(event.callId, showMcpProgress(ctl, mcpCards.get(event.callId)!, event.chunk, theme, terminalColumns()));
+        else if (!past) ctl.appendCommandOutput?.(event.callId, event.chunk);
         break;
       case "tool_result": {
         ctl.clearCommandBackground?.(event.result.callId);
@@ -2792,7 +2884,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         group.pending.add(event.call.id);
         const label = code ? codeActivityLabel(event.call.name, event.call.input) : memory ? String(event.call.input["name"] ?? event.call.input["query"] ?? tr("indice", "index")) : event.call.name === "bash" ? String(event.call.input["command"] ?? "") : toolLabel(event.call.name);
         group.labels.push(label);
-      } else if (!["execute", "tool_invoke", "run_program"].includes(event.call.name)) finishActivityGroup();
+      } else if (!["execute", "tool_invoke", "run_program", "apply_patch"].includes(event.call.name)) finishActivityGroup();
     }
     if(event.type==='tool_result'&&group?.pending.has(event.result.callId))group.title=groupTitle;
     if (event.type === "tool_call") toolStarts.set(event.call.id, { start: ctl.logLength(), end: ctl.logLength() });
@@ -2893,7 +2985,7 @@ function renderCastleTokens(
   const title = castle.title.length > available ? castle.title.slice(0, available - 1) + "…" : castle.title;
   const result = failed ? theme.yellow(`${castle.tasks.length - failed}/${castle.tasks.length}`) : theme.green(`${castle.tasks.length}/${castle.tasks.length}`);
   return theme.green(`\n  ◆ ${title}`) + theme.dim(` ${tr("· completato ·", "· completed ·")} `) + result +
-    theme.dim(` ${tr("attività · {p0} token · Ctrl+G dettagli", "tasks · {p0} tokens · Ctrl+G details", { p0: fmtTok(total) })}\n`);
+    theme.dim(` ${tr("attività · {p0} token · Ctrl+G dettagli", "tasks · {p0} tokens · Ctrl+G details", { p0: compactTokenCount(total) })}\n`);
 }
 
 function renderPlanSnapshot(state: GobidGroupState, theme: TuiTheme, columns: number): string {
@@ -2916,7 +3008,7 @@ function renderPlanSnapshot(state: GobidGroupState, theme: TuiTheme, columns: nu
     out.push(theme.silver(`    ◆ ${c.title || c.slug}`) + theme.dim(` [${c.slug}] · ${cd}/${c.tasks.length}`) + dep);
     for (const t of c.tasks) {
       const isCur = cur && cur.slug === c.slug && cur.task.id === t.id;
-      const tok = t.tokens !== undefined ? theme.dim(` ↓${fmtTok(t.tokens)}`) : "";
+      const tok = t.tokens !== undefined ? theme.dim(` ↓${compactTokenCount(t.tokens)}`) : "";
       const title = t.title.length > width - 18 ? t.title.slice(0, width - 21) + "…" : t.title;
       const row = `      ${gobidgroupRoomGlyph(t.status)} ${t.id} ${title}${tok}`;
       out.push(isCur ? theme.accent(`    →`) + theme.silver(row.slice(5)) : theme.dim(row));
@@ -2970,12 +3062,6 @@ export function gitSummary(command: string): string | null {
     return tokens.length ? `${sub} ${tokens.join(" ")}` : sub;
   }
   return sub;
-}
-
-function fmtTok(n: number): string {
-  if (n >= 1_000_000) { const v = n / 1_000_000; return `${v >= 10 ? Math.round(v) : v.toFixed(1)}M`; }
-  if (n >= 1000) { const v = n / 1000; return `${v >= 10 ? Math.round(v) : v.toFixed(1)}k`; }
-  return `${n}`;
 }
 
 export function oneLinePreview(text: string, max: number): string {
@@ -3167,7 +3253,7 @@ function fmtAge(ts: number): string {
 function sessionOptions(list: readonly SessionSummary[]): SelectOption<string>[] {
   return list.map((s) => ({
     key: s.id,
-    label: sessionTitle(s.name ?? "") || s.preview || s.id,
+    label: pinnedLabel(sessionTitle(s.name ?? "") || s.preview || s.id, s.pinned),
     detail: `${fmtAge(s.updatedAt)} · ${s.messages} msg · ${s.id}`,
     value: s.id,
     age: fmtAge(s.updatedAt),
@@ -3203,6 +3289,7 @@ async function resumeInto(
     const warning = resumeCacheWarning(readSessionUsage(harness.config.sessionDir, loaded.id).records, loaded.id, harness.env);
     if (warning) ctl.write(theme.yellow("\n  " + warning.text + "\n"));
   } catch { }
+  writeOpenElsewhere(harness, ctl, theme);
   if (loaded.historyIncomplete()) ctl.write(theme.yellow("\n  " + tr(
     "Parte della conversazione non si è potuta caricare (riga mancante o file troncato): la cronologia mostrata e quella mandata al modello iniziano più tardi.",
     "Part of this conversation could not be loaded (missing line or truncated file): the history shown and sent to the model starts later.") + "\n"));
@@ -3301,6 +3388,16 @@ async function handleSlashCommand(
         cmd === "add-dir" ? "add" : cmd === "remove-dir" ? "remove" : cmd === "cd" ? "switch" : "", args);
       return null;
     }
+    case "move": case "sposta": {
+      if (!deps.moveChat) throw new Error(tr("Il progetto si cambia dal terminale interattivo", "The project can be changed in the interactive terminal"));
+      await deps.moveChat(args.trim(), ctl, signal);
+      return null;
+    }
+    case "split": case "affianca": {
+      if (deps.splitChats) await deps.splitChats(args);
+      else notifyStatus(ctl, tr("Le due chat affiancate non sono disponibili in questo terminale", "Side-by-side chats are not available in this terminal"), true);
+      return null;
+    }
     case "setup": case "onboarding": {
       const { themePickerEntries } = await loadThemeMenu();
       const setup = await (await loadSetupMenu()).showSetupMenu({ harness, ctl, theme: () => makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns, signal,
@@ -3338,6 +3435,7 @@ async function handleSlashCommand(
       }
       await showMcpMenu({ tools: harness.tools, server: args.trim() || undefined, ctl, theme, terminalColumns, signal,
         managedServers: management.servers, onManageServer: management.open, onAdd: management.add,
+        project: { env: harness.env, cwd: harness.config.cwd, runtime: harness.mcp },
         connectionErrors: harness.mcp?.errors,
         onImport: () => showMcpImportMenu({ ctl, theme, terminalColumns, signal, env: harness.env,
           cwd: harness.config.cwd, runtime: harness.mcp }),
@@ -3387,10 +3485,41 @@ async function handleSlashCommand(
       }, theme, terminalColumns(), args));
       return null;
     }
+    case "diff": {
+      await (await import("./diff-command.js")).showWorkspaceDiff({ harness, ctl, theme: () => theme, signal });
+      return null;
+    }
     case "feedback": {
       await (await loadFeedbackMenu()).showFeedbackMenu({ ctl, theme, terminalColumns, signal, description: args,
         draft: (description, bound) => composeFeedbackDraft(harness, description, bound) });
       return null;
+    }
+    case "vim": {
+      const enabled = !switchEnabled(harness.env, VIM_KEYS);
+      saveGlobalSettings(harness.env, { vimKeys: enabled });
+      ctl.setVimKeys?.(switchEnabled(harness.env, VIM_KEYS));
+      notifyStatus(ctl, switchEnabled(harness.env, VIM_KEYS) ? tr("Tasti Vim accesi: Esc per i comandi, i per scrivere", "Vim keys on: Esc for commands, i to type") : tr("Tasti Vim spenti", "Vim keys off"));
+      return null;
+    }
+    case "editor": {
+      const { editMessage } = await import("./external-editor.js");
+      await editMessage(ctl, harness.env, signal, args);
+      return null;
+    }
+    case "history": {
+      const { showPromptHistory } = await import("./prompt-history.js");
+      await showPromptHistory(ctl, { ctl, theme, terminalColumns, signal }, harness.config.sessionDir, args);
+      return null;
+    }
+    case "find": {
+      const { showChatSearch } = await import("./chat-search.js");
+      await showChatSearch(ctl, { ctl, theme, terminalColumns, signal }, args);
+      return null;
+    }
+    case "pr": {
+      const { pullRequestPanel } = await import("./pull-request-panel.js");
+      const request = await pullRequestPanel(harness.config.cwd, { ctl, theme, terminalColumns, signal });
+      return request ? { input: request } : null;
     }
     case "code-review": {
       const { codeReviewInput } = await import("./code-review-command.js");
@@ -3408,7 +3537,7 @@ async function handleSlashCommand(
     case "checkup": {
       const hookErrors: { scope: string; error: string }[] = [];
       let hookCount = 0;
-      for (const scope of ["user", "project"] as const) {
+      for (const scope of ["managed", "user", "project"] as const) {
         try { hookCount += readHooks(harness.env, harness.config.cwd, scope).length; }
         catch (error) { hookErrors.push({ scope, error: (error as Error).message }); }
       }
@@ -3417,12 +3546,14 @@ async function handleSlashCommand(
       const findings = runConfigDoctor({
         cwd: harness.config.cwd, model: harness.config.model,
         providerConfigured: Boolean(harness.providers.resolve(harness.config.model)),
-        ...(mcp ? { mcp: { configured: Object.keys(configurations), connected: name => mcp.connected(name), errors: mcp.errors,
+        ...(mcp ? { mcp: { configured: Object.keys(configurations), connected: name => mcp.available(name), errors: mcp.errors,
           authRequired: mcp.authRequired, disabled: Object.entries(configurations).filter(([, c]) => c.enabled === false).map(([n]) => n) } } : {}),
-        hookErrors, hookCount, skills: harness.skills,
+        hookErrors, hookCount, skills: harness.skills, ...hiddenProblems(harness.env),
         instructionFiles: harness.config.contextSources?.memoryFiles ?? [],
+        brokenFiles: auditConfigFiles({ cwd: harness.config.cwd, env: harness.env, trusted: harness.projectTrusted, tr }),
       });
-      await showReadonlyOverlay({ title: "/doctor", lines: doctorLines(findings), ctl, theme, terminalColumns });
+      const advice = auditInstructions({ cwd: harness.config.cwd, files: harness.config.contextSources?.memoryFiles ?? [], memoryDir: harness.config.memoryDir, tr });
+      await showReadonlyOverlay({ title: "/doctor", lines: doctorLines([...findings, ...advice]), ctl, theme, terminalColumns });
       return null;
     }
     case "btw": {
@@ -3457,8 +3588,20 @@ async function handleSlashCommand(
       if (!text) { ctl.write(theme.dim(`\n  ${tr("Nessuna risposta da copiare. Usa /copy una frase.", "No response to copy. Use /copy some text.")}\n`)); return null; }
       const copied = await copyText(text);
       ctl.write(copied
-        ? theme.green(`\n  ${code ? tr("Codice copiato negli appunti.", "Code copied to the clipboard.") : tr("Testo copiato negli appunti.", "Text copied to the clipboard.")}\n`)
+        ? theme.green(`\n  ${clipboardIsRemote(harness.env) ? tr("Testo mandato agli appunti del tuo terminale. Se non arriva, il terminale non accetta OSC 52.", "Text sent to your terminal's clipboard. If it does not arrive, the terminal does not accept OSC 52.") : code ? tr("Codice copiato negli appunti.", "Code copied to the clipboard.") : tr("Testo copiato negli appunti.", "Text copied to the clipboard.")}\n`)
         : theme.yellow(`\n  ${tr("Appunti non disponibili. Seleziona con Shift+trascina e copia dal terminale (Ctrl+Shift+C o Cmd+C).", "Clipboard unavailable. Select with Shift+drag and copy from the terminal (Ctrl+Shift+C or Cmd+C).")}\n`));
+      return null;
+    }
+    case "active": case "attivi": {
+      const { activeWork, activeWorkLines } = await import("./active-work.js");
+      await showReadonlyOverlay({ title: "/active", lines: activeWorkLines(activeWork(deps.harness, [harness.session.id])), ctl, theme, terminalColumns });
+      return null;
+    }
+    case "export":
+    case "esporta": {
+      const { runExportCommand } = await import("./export-command.js");
+      const outcome = runExportCommand(args, harness.session, harness.config.cwd);
+      ctl.write((outcome.failed ? theme.yellow : theme.green)(`\n  ${outcome.text}\n`));
       return null;
     }
     case "rename": {
@@ -3575,7 +3718,7 @@ async function handleSlashCommand(
         const description = descriptions.get(option.value);
         return description ? [{ ...option, detail: description.description, hint: description.argumentHint ?? option.hint }] : [];
       });
-      const items: SelectOption<string>[] = [...builtinItems, ...extraItems];
+      const items: SelectOption<string>[] = [...builtinItems, ...(ctl.pressShortcut && !chat ? paletteOptions() : []), ...extraItems];
       if (!stdin.isTTY || !stdout.isTTY) {
         ctl.write(theme.bold("\n  comandi\n"));
         for (const g of grouped) {
@@ -3607,6 +3750,8 @@ async function handleSlashCommand(
         terminalColumns,
       });
       if (!selected || ["help", "commands"].includes(selected.value)) return null;
+      const shortcut = paletteShortcut(selected.value);
+      if (shortcut) { ctl.pressShortcut?.(shortcut); return null; }
       return handleSlash(
         `/${selected.value}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal,
         resetSessionUi,
@@ -3761,6 +3906,11 @@ async function handleSlashCommand(
           { key: "usage", label: tr("Utilizzo e contesto", "Usage and context"), detail: tr("Quanti token hai usato e quanto spazio resta", "How many tokens you used and how much space is left"), value: "usage" },
           { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassume da solo le parti vecchie della chat", "Summarizes the older parts of the chat by itself"), value: "autocompact" },
           { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: ti avvisa e chiede · auto: installa alla chiusura", "disable: never · notify: tells you and asks · auto: installs when you quit"), value: "updates" },
+          { key: "chatWidth", label: tr("Larghezza della chat", "Chat width"), detail: tr("Quante colonne usa il testo sugli schermi larghi · auto: tutte", "How many columns the text uses on wide screens · auto: all"), value: "chatWidth" },
+          { key: "sendKey", label: tr("Tasto di invio", "Send key"), detail: tr("enter: Invio manda, Ctrl+J va a capo · ctrl-enter: Invio va a capo, Ctrl+Invio, Ctrl+J o Alt+Invio manda", "enter: Enter sends, Ctrl+J adds a line · ctrl-enter: Enter adds a line, Ctrl+Enter, Ctrl+J or Alt+Enter sends"), value: "sendKey" },
+          { key: "vimKeys", label: tr("Tasti Vim", "Vim keys"), detail: tr("Nel campo di scrittura: Esc per i comandi, i per scrivere", "In the message field: Esc for commands, i to type"), value: "vimKeys" },
+          { key: "keepAwake", label: tr("PC sveglio", "Keep awake"), detail: tr("Mentre Talos lavora il computer non si sospende da solo", "While Talos works the computer does not go to sleep by itself"), value: "keepAwake" },
+          { key: "cacheWarm", label: tr("Cache calda", "Warm cache"), detail: tr("Con Claude: piccole richieste a pagamento durante le attese lunghe, per non ripagare tutta la chat", "With Claude: small paid requests during long waits, so the chat is not billed in full again"), value: "cacheWarm" },
           { key: "details", label: tr("Dettagli tecnici", "Technical details"), detail: tr("Valori in uso e file da cui arrivano", "Values in use and the files they come from"), value: "config details" },
         ];
         const configKey = (value: string) => value === "autocompact" ? "autoCompact" : value;
@@ -3783,7 +3933,8 @@ async function handleSlashCommand(
           if (option.value === "language") return ["system", ...LANGUAGES.map(language => language.id)];
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
-          if (option.value === "updates") return row?.isLocked ? [] : row?.options ?? [];
+          if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.isLocked ? [] : ["off", "on"];
+          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
           return [];
@@ -3796,7 +3947,8 @@ async function handleSlashCommand(
           if (option.value === "language") return languageChoice;
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
-          if (option.value === "updates") return String(row?.value ?? "");
+          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return String(row?.value ?? "");
+          if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.value ? "on" : "off";
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
         };
@@ -3807,6 +3959,8 @@ async function handleSlashCommand(
             const result = await harness.host.configuration.set({ key, value: key === "autoCompact" || describedByKey.get(key)?.kind === "boolean" ? value === "on" : value }, {
               signal: changeSignal, origin: { kind: "composer" }, confirm: async () => true });
             if (result.deny) throw new Error(String(result.deny));
+            if (key === "vimKeys") ctl.setVimKeys?.(value === "on");
+            if (key === "sendKey") ctl.setSendKey?.(parseSendKey(value) ?? SEND_KEYS[0]);
             const row = describedByKey.get(key); if (row && Object.hasOwn(result, "value")) describedByKey.set(key, { ...row, value: result.value as typeof row.value });
             ctl.refresh?.(); return;
           }
@@ -3852,6 +4006,7 @@ async function handleSlashCommand(
           }
           return handleSlash(`/${cmd}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin);
         }
+        if (selected.value === "chatWidth") return null;
         if (selected.value === "autocompact") {
           await change(selected, harness.config.compaction.enabled ? "off" : "on");
           return null;
@@ -3968,6 +4123,12 @@ async function handleSlashCommand(
         ctl.write(updated
           ? theme.green(`\n  context ${sub === "pin" ? "pin" : "unpin"}: ${value}\n`)
           : theme.yellow(`\n  ${tr("Ancora nessun contesto: invia prima una richiesta.", "No context yet: send a request first.")}\n`));
+        return null;
+      }
+      if (sub === "export") {
+        const { contextNumbers, runContextExport } = await import("./context-export.js");
+        const outcome = runContextExport(args.trim().slice(sub.length), contextNumbers((stats.context ?? new ContextMeter()).read(harness), contextSettingsSummary(harness.config, harness.env)), harness.config.cwd);
+        ctl.write((outcome.failed ? theme.yellow : theme.green)(`\n  ${outcome.text}\n`));
         return null;
       }
       if (sub && sub !== "explain" && sub !== "status" && sub !== "details") {
@@ -4210,6 +4371,19 @@ async function handleSlashCommand(
         + (saved ? "" : tr(" Non salvata nella configurazione globale.", " Not saved to the global configuration.")));
       return null;
     }
+    case "dictate": {
+      await (await loadDictation()).toggleDictation(harness, ctl);
+      return null;
+    }
+    case "screen-reader": {
+      changeScreenReader(harness.config, harness.env, args, ctl);
+      return null;
+    }
+    case "reduced-motion": {
+      harness.config = changeMotion(harness.config, harness.env, args, ctl);
+      ctl.refresh?.();
+      return null;
+    }
     case "verbosity": {
       const current = harness.config.ui.verbosity ?? DEFAULT_VERBOSITY;
       const requested = args.trim();
@@ -4362,12 +4536,12 @@ async function handleSlashCommand(
         }
         return null;
       }
-      const list = listSessions(harness.config.sessionDir);
+      const list = pinnedFirst(listSessions(harness.config.sessionDir));
       if (!list.length) { ctl.write(theme.dim(`\n  ${tr("Nessuna chat salvata", "No saved chats")}\n\n`)); return null; }
       const lines: string[] = [];
       for (const s of list) {
         const cur = s.id === harness.session.id ? theme.green(" ← corrente") : "";
-        lines.push(theme.dim(`    ${s.id}  `) + (s.name ? theme.silver(`${s.name} `) : "") + theme.dark(`${fmtAge(s.updatedAt)} · ${s.messages} msg`) + cur);
+        lines.push(theme.dim(`    ${s.id}  `) + (s.pinned ? theme.accent(PINNED_MARK + " ") : "") + (s.name ? theme.silver(`${s.name} `) : "") + theme.dark(`${fmtAge(s.updatedAt)} · ${s.messages} msg`) + cur);
         if (s.preview) lines.push(theme.dark(`      ${truncateCells(s.preview, terminalColumns() - 8)}`));
       }
       lines.push(theme.dim(`    ${tr("/resume <id> per riprenderne una · /sessions close per nascondere", "/resume <id> to resume one · /sessions close to hide")}`));
@@ -4463,7 +4637,7 @@ async function handleSlashCommand(
         ctl.write(theme.dim(`\n  ${tr("Scrivi quale chat: /resume <id> · /sessions mostra l'elenco", "Write which chat: /resume <id> · /sessions shows the list")}\n\n`));
         return null;
       }
-      type ResumeChoice = { kind: "session"; id: string } | { kind: "view" } | { kind: "sort" } | { kind: "archive"; id: string };
+      type ResumeChoice = { kind: "session"; id: string } | { kind: "view" } | { kind: "sort" } | { kind: "archive" | "pin"; id: string };
       let view: "active" | "archived" | "all" = "active", sort: "updated" | "name" = "updated", query = "";
       while (true) {
         const all = listSessions(harness.config.sessionDir, { includeArchived: true });
@@ -4481,6 +4655,7 @@ async function handleSlashCommand(
             buttons: [{ label: "Cwd" }, { label: viewLabel, option: { label: "view", detail: "", value: { kind: "view" } } },
               { label: sort === "updated" ? tr("Aggiornate", "Updated") : tr("Nome", "Name"), option: { label: "sort", detail: "", value: { kind: "sort" } } }],
             archive: option => option.value.kind === "session" ? { label: "archive", detail: "", value: { kind: "archive", id: option.value.id } } : undefined,
+            pin: option => option.value.kind === "session" ? { label: "pin", detail: "", value: { kind: "pin", id: option.value.id } } : undefined,
             preview: option => {
               if (option.value.kind !== "session") return [];
               const id = option.value.id;
@@ -4495,7 +4670,7 @@ async function handleSlashCommand(
             },
             subscribe: redraw => { previewRedraws.add(redraw); return () => previewRedraws.delete(redraw); },
           },
-          options: sessionOptions(visible).map(option => ({ ...option, key: option.value,
+          options: sessionOptions(pinnedFirst(visible)).map(option => ({ ...option, key: option.value,
             value: { kind: "session" as const, id: option.value },
             detail: option.detail + (option.value === harness.session.id ? " · " + tr("corrente", "current") : "") })),
           ctl, theme, terminalColumns,
@@ -4504,9 +4679,9 @@ async function handleSlashCommand(
         const choice = selected.value;
         if (choice.kind === "view") { view = view === "active" ? "archived" : view === "archived" ? "all" : "active"; continue; }
         if (choice.kind === "sort") { sort = sort === "updated" ? "name" : "updated"; continue; }
-        if (choice.kind === "archive") {
+        if (choice.kind === "archive" || choice.kind === "pin") {
           const session = choice.id === harness.session.id ? harness.session : await Session.loadAsync(harness.config.sessionDir, choice.id, { signal });
-          session.setArchived(!session.archived);
+          if (choice.kind === "pin") session.setPinned(!session.pinned); else session.setArchived(!session.archived);
           continue;
         }
         await resume(choice.id);
@@ -4532,6 +4707,24 @@ async function handleSlashCommand(
         const screen = notificationModal(notificationHost, () => ctl.dismissScreen!(screen), () => theme.memory ?? DEFAULT_MEMORY_PALETTE);
         ctl.showScreen(screen);
       } else runNotificationCommand(args, notificationHost);
+      return null;
+    }
+    case "fallback": {
+      const fullName = (model: string) => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; };
+      const models = () => {
+        const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
+        return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
+          .filter(option => permittedModel(harness.env, option.value, policy));
+      };
+      await runFallbackCommand(args, { mainModel: fullName(harness.config.model) ?? harness.config.model, current: harness.config.fallbackModel ?? "", fullName,
+        save: value => { harness.config = { ...harness.config, fallbackModel: value }; saveGlobalSettings(harness.env, { fallbackModel: value }); },
+        notify: (message, error) => notifyStatus(ctl, message, error),
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async current => (await selectOption({ ctl, theme, terminalColumns, signal,
+          title: "/fallback", commandList: true, wide: true, striped: true, filterable: true,
+          searchPlaceholder: tr("Cerca un modello", "Search models"),
+          hint: tr("Prende il posto del modello scelto quando è sovraccarico o la quota è finita, poi si torna al primo", "Takes over when the chosen model is overloaded or out of quota, then the first one returns"),
+          currentKey: current, options: [noFallbackChoice(), ...models()] }))?.value ?? null } : {}) });
+      ctl.refresh?.();
       return null;
     }
     case "advisor": {
@@ -4565,12 +4758,7 @@ async function handleSlashCommand(
         notifyStatus(ctl, tr("Livello non disponibile per questo modello: {p0}. Puoi scegliere: default{p1}", "Level not available for this model: {p0}. You can choose: default{p1}", { p0: arg, p1: (levels.filter(Boolean).length ? ", " + levels.filter(Boolean).join(", ") : "") }), true);
         return null;
       }
-      const effortChanged = (harness.config.effort ?? "") !== effort;
-      harness.config = { ...harness.config, effort: effort as ModelEffort };
-      saveGlobalSettings(harness.env, { effort });
-      if (effortChanged && harness.session.history().length) notifyStatus(ctl, tr(
-        "Effort cambiato: la cache della conversazione potrebbe non essere riutilizzata. La prossima richiesta può avere costi maggiori o consumare più quota.",
-        "Effort changed: the conversation cache may not be reused. The next request may cost more or use more quota."));
+      applyEffort(harness, ctl, effort as ModelEffort);
       ctl.refresh?.();
       return null;
     }
@@ -5216,7 +5404,9 @@ async function pickModel(
   const pinned = preferences;
   const build = (): readonly SelectOption<ModelChoice>[] => {
     const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
-    return sectionedModelOptions([fusion, ...modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)], pinned);
+    const policy = managedPolicy(harness.env);
+    return sectionedModelOptions([fusion, ...modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)]
+      .filter(option => permittedModel(harness.env, option.value.fullModel, policy)), pinned);
   };
   let options = build();
   let open = true;
@@ -5449,13 +5639,6 @@ function canonicalModel(model: string): ModelChoice | undefined {
   return { providerId, modelId, fullModel: `${providerId}/${modelId}` };
 }
 
-function canonicalProviderId(providerId: string): string {
-  if (providerId === "claude-code") return "anthropic";
-  if (providerId === "chatgpt") return "openai";
-  if (providerId === "gemini-cli") return "google";
-  return providerId;
-}
-
 function authHint(providerId: string): string {
   if (providerId === "anthropic") return ("  " + tr("Configura CLAUDE_CODE OAuth con `claude` oppure ANTHROPIC_API_KEY.", "Configure CLAUDE_CODE OAuth with `claude` or ANTHROPIC_API_KEY."));
   if (providerId === "openai") return ("  " + tr("Configura ChatGPT OAuth con `codex` oppure OPENAI_API_KEY.", "Configure ChatGPT OAuth with `codex` or OPENAI_API_KEY."));
@@ -5547,11 +5730,21 @@ import { runtimeEvents, RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
 import { distinct } from "../core/values.js";
 import { columnRuleAnsi, themePanel } from "./panel-kit.js";
 import { ParallelChatHost } from "./parallel-chat-host.js";
+import { runSplitCommand, swapSplit, toggleSplit, type SplitNavigation } from "./split-command.js";
 import { chatPermissionGate, closeChat, handleChatKey, handleChatLink, newParallelChat, type ChatNavigation } from "./parallel-chat-wiring.js";
 import { createChatPicker } from "./chat-picker.js";
+import { confirmAccountChange } from "./account-change-prompt.js";
+import { PINNED_MARK, pinnedFirst, pinnedLabel } from "../core/session-order.js";
+import { writeOpenElsewhere } from "./session-notices.js";
+import { writeMemoryIndexWarning } from "./memory-index-warning.js";
+import { auditConfigFiles } from "../core/config-file-audit.js";
+import { auditInstructions } from "../core/instructions-audit.js";
 import { chatCommandContext, chatCommandControl, commandTarget, commandTurnDeps, type ChatCommandContext } from "./chat-commands.js";
 import type { AgentSession } from "./agent-sessions.js";
 import { startLiveControl } from "./live-wiring.js";
+import { livePerson } from "./live-schedule-consent.js";
+import { compactTokenCount } from "./token-format.js";
+import { globalConfigPath } from "../core/global-config-file.js";
 
 const loadArchitectureMenu = () => import("./architecture-menu.js");
 const loadAutomationMenu = () => import("./automation-menu.js");
@@ -5563,6 +5756,7 @@ const loadCustomProviderMenu = () => import("./custom-provider-menu.js");
 const loadFeedbackMenu = () => import("./feedback-menu.js");
 const loadFusionMenu = () => import("./fusion-menu.js");
 const loadDivePanel = () => import("./dive-panel.js");
+const loadDictation = () => import("./dictation.js");
 const loadHooksMenu = () => import("./hooks-menu.js");
 const loadImportMenu = () => import("./import-menu.js");
 const loadKingdomChannel = () => import("../gobidgroup/kingdom-channel.js");
@@ -5589,3 +5783,4 @@ const loadVaultMenu = () => import("./vault-menu.js");
 const loadVibeMenu = () => import("./vibe-menu.js");
 const loadCommandWorkflowsMenu = () => import("./command-workflows-menu.js");
 const loadWorkspaceMenu = () => import("./workspace-menu.js");
+const loadMoveCommand = () => import("./move-command.js");

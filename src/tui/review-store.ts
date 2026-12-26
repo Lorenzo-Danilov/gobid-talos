@@ -1,3 +1,4 @@
+import { unmarkPasted } from "../core/pasted-text.js";
 import {hiddenConversationMessage} from "../core/message-visibility.js";
 import { editFragments } from "../tools/builtin.js";
 import type { AgentEvent, Message, ToolCallPart } from "../core/types.js";
@@ -125,7 +126,7 @@ export class ReviewStore {
     this._goal = "";
     const succeeded = new Set(history.flatMap(message => message.content.flatMap(part => part.type === "tool_result" && !part.isError ? [part.callId] : [])));
     for (const message of history) {
-      if (message.role === "user"&&!message.isMeta&&message.origin?.kind!=="plugin"&&!hiddenConversationMessage(message)) this._goal = message.content.filter(p => p.type === "text").map(p => p.text).join("\n");
+      if (message.role === "user"&&!message.isMeta&&message.origin?.kind!=="plugin"&&!hiddenConversationMessage(message)) this._goal = unmarkPasted(message.content.filter(p => p.type === "text").map(p => p.text).join("\n"));
       for (const part of message.content) {
         if (part.type === "tool_call") this.record({ type: "tool_call", call: recordedCall(part, succeeded) }, undefined);
         else if (part.type === "tool_result") this.record({ type: "tool_result", result: part }, undefined);

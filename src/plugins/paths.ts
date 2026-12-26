@@ -1,6 +1,9 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { recordOrEmpty } from "../core/values.js";
+import { talosConfigDir } from "../core/env-paths.js";
+
+export const pluginsRoot = (env: NodeJS.ProcessEnv): string => join(talosConfigDir(env), "plugins");
+export const pluginsSettingsFile = (env: NodeJS.ProcessEnv): string => join(talosConfigDir(env), "plugins.json");
 export const pluginName = (value: unknown): string => {
   if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value) || ["constructor", "prototype", "__proto__"].includes(value)) throw new Error("Nome plugin non valido (usa lettere minuscole, numeri e trattini).");
   return value;

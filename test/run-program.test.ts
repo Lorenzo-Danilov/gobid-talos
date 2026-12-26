@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { disposeProgramKernels, runProgramTool } from "../src/tools/program.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { runTurn } from "../src/core/agent.js";
+import { autoBackgroundMs } from "../src/core/foreground-limit.js";
 import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
 import { builtinTools } from "../src/tools/builtin.js";
@@ -310,12 +311,12 @@ async function removeKernelDirectory(path: string): Promise<void> {
 
 test("run_program: bash lungo non va in background e allunga la scadenza del programma", async () => {
   const registry = new ToolRegistry();
-  let seenEnv = "";
+  let movesAfter = -1;
   registry.register({
     name: "bash", description: "finto bash lento",
     schema: { type: "object", properties: { command: { type: "string" }, timeout_seconds: { type: "number" } }, required: ["command"] },
     handler: async (_input, ctx) => {
-      seenEnv = String(ctx.env?.["TALOS_BASH_AUTO_BACKGROUND_MS"] ?? "");
+      movesAfter = autoBackgroundMs(ctx.env ?? process.env);
       await new Promise((resolve) => setTimeout(resolve, 1500));
       return "fine comando";
     },
@@ -327,7 +328,7 @@ test("run_program: bash lungo non va in background e allunga la scadenza del pro
   }, ctx));
   assert.equal(result.isError, false, result.output);
   assert.match(result.output, /fine comando/);
-  assert.equal(seenEnv, "0", "dentro un programma bash attende la fine invece dell'auto-background");
+  assert.equal(movesAfter, 0, "dentro un programma bash attende la fine invece dell'auto-background");
   const still = outputOf(await runProgramTool.handler({ code: "return state.dopo" }, ctx));
   assert.match(still.output, /fine comando/, "il kernel e lo stato sopravvivono");
   const killed = outputOf(await runProgramTool.handler({ code: "return await tools.bash({command:'tsc'})", timeout_s: 1 }, ctx));

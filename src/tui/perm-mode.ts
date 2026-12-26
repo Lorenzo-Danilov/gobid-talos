@@ -6,9 +6,9 @@ import { PERMISSION_MODES } from "../core/permission-policy.js";
 export type PermMode = TalosPermMode;
 export const PERM_CYCLE = PERMISSION_MODES;
 
-export function nextPermMode(mode: PermMode): PermMode {
-  const i = PERM_CYCLE.indexOf(mode);
-  return PERM_CYCLE[(i + 1) % PERM_CYCLE.length] ?? "normal";
+export function nextPermMode(mode: PermMode, cycle: readonly PermMode[] = PERM_CYCLE): PermMode {
+  const i = cycle.indexOf(mode);
+  return cycle[(i + 1) % cycle.length] ?? "normal";
 }
 
 const EDIT_ACTIONS: ReadonlySet<string> = new Set(["write_file", "edit_file", "skill_create"]);

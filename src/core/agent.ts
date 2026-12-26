@@ -1,19 +1,25 @@
 import { promoteRoomDecisions, promoteRoomContracts, MAX_COMPACTION_ANCHORS, PLAN_COMPLETION_TOOLS, isStrictPlanContinuationRequest, unresolvedPlanTasks, openContractSymbols, archivedIdOf, recordGroundedTaskEvidence, maxCompletionRepairs, plannedCollaboratorSpecs } from "./plan-grounding.js";
+import type { RunBudget } from "./run-budget.js";
 import { contextTokens, projectedContextTokens, pendingCompaction, takeCompactSessionContext, sessionContextFrames, autoCompactAt, maybeCompact, compactNow, withKeepRecentTokens } from "./session-compaction.js";
 import { runtimeEvents, runtimeEventContext } from "./runtime-events.js";
 import { GoalStore } from "./goals.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
 import { ADVISOR_PROVIDERS, advisorDisabled, advisorFor, type AdvisorEvent } from "../providers/advisor.js";
 import { classifyBrokenToolArgs } from "./tool-args-integrity.js";
+import { canonicalToolCall } from "../tools/input-aliases.js";
 import { estimateTokens } from "./token-estimate.js";
 import { hookPromptAttachments } from "../hooks/prompt-attachments.js";
 import { interruptedToolResults } from "./interrupted-tools.js";
 import { callsAfterQuestion, skippedAfterQuestion } from "./question-batch.js";
 import { anchoredTurnContext, turnContextAnchorsFor } from "./turn-context-anchors.js";
+import { sleepsDuring } from "./sleep-watch.js";
+import { sleepContext, sleepContinuation, sleepLength } from "./sleep-context.js";
+import { fallbackContinuation, fallbackNames, fallbackReason, fallbackStatus, ModelFallback, type ModelSwitch, type UsableModel } from "./model-fallback.js";
 import { sessionScratchpad, withSessionTempRoot } from "./session-temp.js";
 import { ProgressiveTools } from "./progressive-tools.js";
 import { resolveFsPath } from "./fs-path.js";
 import { fileMutationInput } from "../tools/file-mutation-input.js";
+import { withPatchTool } from "../tools/apply-patch.js";
 import { WorkspaceWriteConsent, blockReadsOutsideWorkspace, blockWritesOutsideWorkspace } from "./workspace-write-consent.js";
 import { TeamMailbox } from "./team-mailbox.js";
 import { nextStepEventSink } from "./next-step.js";
@@ -28,6 +34,11 @@ import { interceptEngineSuggestion, promptSuggestionOffered } from "./prompt-sug
 import { promptMessage, appendPluginContext, appendPluginOutput, type PromptOrigin } from "./prompt-origin.js";
 import type { SessionExecution } from "./session-execution.js";
 import { readPlainSettings } from "./settings-view.js";
+import { traceTurn } from "./turn-traces.js";
+import { measureTurn } from "./turn-metrics.js";
+import { RepeatGuard, repeatLimit } from "./repeat-guard.js";
+import { keepCacheWarm } from "./cache-warm.js";
+import { awakeLock } from "./keep-awake.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
 import { confirmWithHooks } from "../hooks/permission-request.js";
 import { guardPermissionMode } from "./permission-policy.js";
@@ -44,19 +55,23 @@ import { matchesSkillGrant } from "../skills/skill-permissions.js";
 import { join as skillJoin } from "node:path";
 import { scopedHookHost, type ScopedHook, type HookHost } from "../hooks/scoped.js";
 import { prepareSkill } from "../skills/skill-runtime.js";
+import { mcpInstructionsBlock, type McpServerInstructions } from "../mcp/server-instructions.js";
 import { replaceSkillCatalog } from "../skills/worker-catalog.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
 import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
 import { trackSessionUsage } from "./session-usage.js";
+import { rememberSessionAccount } from "./session-account.js";
+import { watchFilesDuringWait } from "./resumed-files-notice.js";
+import { quotaExhausted } from "../providers/retry.js";
 import { nameSession } from "./session-naming.js";
 import { titleSource } from "./session-title.js";
 import { quotaResetAt } from "../providers/quota-limits.js";
 import { RequestBudget } from "./request-plan.js";
 import { maxInputFor, resolveMaxTokens } from "./model-limits.js";
 import { projectToolResult, visibleOutputPages, boundHistoricalToolResults } from "./tool-artifacts.js";
-import type { AgentEvent, EventSink, Message, Provider, ToolContext, ContentPart, ToolCallPart, ToolResultPart, SpawnAgentSpec, HostFilePolicy } from "./types.js";
+import type { AgentEvent, EventSink, Message, ModelTurn, Provider, ToolContext, ContentPart, ToolCallPart, ToolResultPart, SpawnAgentSpec, HostFilePolicy } from "./types.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { Session } from "./session.js";
 import { compactToolSystem, type PiConfig } from "./config.js";
@@ -76,6 +91,7 @@ import { contextPolicy, workingContextLimits, type ContextPolicy } from "./conte
 import { isContextOverflowError } from "./context-overflow.js";
 import { checkpointTasks, completedWaypoints } from "./compaction-checkpoint.js";
 import { pendingText, type UserInbox } from "./user-inbox.js";
+import { unmarkPasted } from "./pasted-text.js";
 import { completeWithSteering } from "./interruptible-completion.js";
 import { reviewContinuation } from "./continuation-review.js";
 import { parseTextToolCalls } from "./text-tool-calls.js";
@@ -95,7 +111,8 @@ import { scheduleToolCalls, toolConcurrency } from "./tool-scheduler.js";
 import { ExecutionGuidance, smallChangeGuidance } from "./execution-guidance.js";
 import { COMPACT_TOOL_GUIDANCE } from "../tools/capabilities.js";
 import { delegationGuidance } from "./delegation-guidance.js";
-import { environmentBlock } from "./environment-block.js";
+import { refuseBannedChange, snapshotChange } from "./file-change-guard.js";
+import { environmentBlock, withModelName } from "./environment-block.js";
 import { RunTiming } from "./run-timing.js";
 import { queuedConfirmation } from "./permission-queue.js";
 import type { StepDirective, StepPolicy } from "./step-policy.js";
@@ -122,6 +139,7 @@ export interface AgentDeps {
   readonly startPluginMonitors?: (ctx: ToolContext, skill?: string) => Promise<void>;
   readonly activateSkillRuntime?: (skill: import("../skills/skills.js").Skill) => Promise<Pick<AgentDeps, "provider" | "config" | "host">>;
   readonly maxTurns?: number;
+  readonly budget?: RunBudget;
   readonly suggestPrompt?: (prompt: string | null) => void;
   readonly fusionHarness?: import("./bootstrap.js").Harness;
   readonly stepPolicy?: StepPolicy;
@@ -136,6 +154,7 @@ export interface AgentDeps {
   readonly fsRoots?: readonly string[];
   readonly defaultShell?: string;
   readonly filePolicy?: HostFilePolicy;
+  readonly editor?: ToolContext["editor"];
   readonly executionTarget?: ExecutionTarget;
   readonly workspaceSession?: WorkspaceSession;
   readonly fileCoordination?: FileCoordinationContext;
@@ -145,6 +164,7 @@ export interface AgentDeps {
   readonly confirm: (action: string, detail: string, signal?: AbortSignal, origin?: import("./types.js").ConfirmOrigin) => Promise<boolean>;
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: ToolContext["requestVaultSecret"];
+  readonly handTerminal?: ToolContext["handTerminal"];
   readonly askLater?: (question: string, options?: readonly string[]) => void;
   readonly spawnKingdom?: ToolContext["spawnKingdom"];
   readonly kingdom?: ToolContext["kingdom"];
@@ -154,14 +174,18 @@ export interface AgentDeps {
   readonly hookBindings?: readonly ScopedHook[];
   readonly skill?: { readonly originalPrompt?: string; readonly definition: import("../skills/skills.js").Skill; readonly args: string; readonly origin: "user" | "model" };
   readonly resolveSkillModel?: (model: string) => { readonly provider: Provider; readonly modelId: string } | undefined;
+  readonly resolveReserveModel?: (model: string) => UsableModel | undefined;
   readonly resolveCommand?: (input: string, beforeExpand?: (source: string) => Promise<void>) => Promise<{ input: string; skill?: AgentDeps["skill"]; mcpPrompt?: McpPromptRequest } | undefined>;
   readonly mcpPrompt?: McpPromptRequest;
   readonly applyPermissionUpdates?: ToolContext["applyPermissionUpdates"];
   readonly interruptTurn?: () => void;
   readonly evaluateHook?: import("../hooks/bind.js").HookBindingOptions["evaluate"];
   readonly currentSkills?: () => readonly import("../skills/skills.js").Skill[] | undefined;
+  readonly mcpInstructions?: () => readonly McpServerInstructions[];
   readonly inbox?: UserInbox;
 }
+
+const MAX_SLEEP_RESUMES = 3;
 
 function maxAutoContinue(env: NodeJS.ProcessEnv): number {
   const raw = env["TALOS_MAX_AUTOCONTINUE"];
@@ -179,6 +203,11 @@ export { MEMORY_RECALL_POINTER, shouldIncludeContextPack } from "./context-pack.
 export { compactNow, contextTokens, projectedContextTokens, takeCompactSessionContext } from "./session-compaction.js";
 export { parseTextToolCalls } from "./text-tool-calls.js";
 
+function startedByUser(deps: AgentDeps): boolean {
+  return deps.runtimeEventOnly ? runtimeEvents.some(deps.session.id, event => event.source === "goal" && (event.data as { resumed?: boolean }).resumed === true)
+    : deps.promptOrigin?.kind !== "system";
+}
+
 export async function runTurn(
   deps: AgentDeps,
   userInput: string | readonly ContentPart[],
@@ -186,9 +215,14 @@ export async function runTurn(
   signal: AbortSignal,
 ): Promise<void> {
   if (deps.execution) return deps.execution.run(() => runTurn({ ...deps, execution: undefined }, userInput, sink, signal), signal);
+  const trace = traceTurn(deps.env ?? process.env, { sessionId: deps.session.id, model: deps.config.model, agent: deps.kingdom?.self }, sink); sink = trace.sink;
+  const metrics = measureTurn(deps.env ?? process.env, { sessionId: deps.session.id, model: deps.config.model, agent: deps.kingdom?.self }, sink); sink = metrics.sink;
+  const letSleep = awakeLock.hold(deps.env ?? process.env);
   const nextStepDisplay = nextStepEventSink(sink, deps.session.id); sink = nextStepDisplay.sink;
   const stop = new AbortController(), turnSignal = AbortSignal.any([signal, stop.signal]);
   const modTurn = new ModTurn(deps.host, deps.config.model, deps.kingdom?.self, deps.createExtensionToolContext);
+  if (deps.budget && !deps.kingdom && startedByUser(deps)) deps.budget.restart();
+  const warn = sink, unwatchBudget = deps.kingdom ? undefined : deps.budget?.observe(warning => warn({ type: "budget_warning", ...warning }));
   let threw = false;
   let scoped: Awaited<ReturnType<typeof scopedHookHost>> | undefined;
   try {
@@ -196,8 +230,8 @@ export async function runTurn(
       { session_id: deps.session.id, transcript_path: skillJoin(deps.config.sessionDir, deps.session.id + ".jsonl") }, deps.config.cwd, { setSessionName: name => deps.session.setName(name) }) : undefined;
     await runPreparedTurn({ ...deps, modTurn, ...(scoped ? { host: scoped.host, hookBindings: [] } : {}),
       interruptTurn: () => stop.abort(Object.assign(new Error("Interruzione richiesta da un hook"), { name: "PermissionHookInterrupt" })) }, userInput, event => { modTurn.observe(event); sink(event); }, turnSignal);
-  } catch (error) { threw = true; throw error; }
-  finally { try { await modTurn.finish(turnSignal.aborted, threw); } finally { nextStepDisplay.finish(); scoped?.close(); } }
+  } catch (error) { threw = true; trace.finish(error); metrics.finish(error); throw error; }
+  finally { letSleep(); unwatchBudget?.(); trace.finish(); metrics.finish(); try { await modTurn.finish(turnSignal.aborted, threw); } finally { nextStepDisplay.finish(); scoped?.close(); } }
 }
 
 async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly ContentPart[], sink: EventSink, signal: AbortSignal): Promise<void> {
@@ -334,6 +368,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   const text = typeof userInput === "string" ? userInput
     : userInput.filter((part) => part.type === "text").map((part) => part.text).join(" ");
   channel?.update({ state: "busy", task: text });
+  if (!deps.kingdom && !deps.runtimeEventOnly) rememberSessionAccount(deps.config.sessionDir, deps.session.id, deps.provider.id, deps.env ?? process.env);
   if (channel) backgroundManager.setCompletionChannel(deps.session.id, report => {
     const message = channel.notify("shell", report);
     return message ? () => channel.acknowledge(message.id) : false;
@@ -380,6 +415,10 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
         return { provider: trackSessionUsage(timing.provider(nextProvider), nextConfig.sessionDir, deps.session.id, sink), config: nextConfig, host: nextHost };
       },
       suggestPrompt: prompt => { suggestion = prompt; },
+      resolveReserveModel: model => {
+        const resolved = deps.resolveSkillModel?.(model);
+        return resolved && { ...resolved, provider: trackSessionUsage(timing.provider(resolved.provider), deps.config.sessionDir, deps.session.id, sink) };
+      },
       provider: trackSessionUsage(timing.provider(deps.provider), deps.config.sessionDir, deps.session.id, sink),
       confirm: (action, detail, requestSignal, origin) => timing.wait("permission", () => confirmWithHooks(deps.host,
         (nextAction, nextDetail, nextSignal, nextOrigin) => queuedConfirmation(deps.confirm, nextAction, nextDetail, nextSignal ?? signal, nextOrigin), action, detail, requestSignal ?? signal, deps.session.id, origin)),
@@ -407,6 +446,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   } finally {
     runtimeEvents.settle(deps.session.id, completed && !failed && !signal.aborted);
     if (signal.aborted && !deps.kingdom) new GoalStore(deps.config.sessionDir, deps.session.id).pause(signal.reason?.name === "PermissionHookInterrupt" ? "Interruzione richiesta da un hook" : "Turno interrotto dall’utente");
+    else if ((failed || !completed) && !deps.kingdom && deps.budget?.reached()) new GoalStore(deps.config.sessionDir, deps.session.id).pause(deps.budget.reached());
     else if ((failed || !completed) && !deps.kingdom) new GoalStore(deps.config.sessionDir, deps.session.id).fail("Il turno è terminato senza un esito completo; serve riprendere esplicitamente l’obiettivo");
     if (failed || signal.aborted || !completed) await lifecycle("StopFailure", { interrupted: signal.aborted, failed });
     if (signal.aborted) {
@@ -481,6 +521,7 @@ async function runAgentLoop(
     permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), call, config.cwd, env) });
 
 
+  const canonicalCall = (call: ToolCallPart): ToolCallPart => canonicalToolCall(call, name => tools.get(name)?.inputSchema);
   const append = (message:Message,id?:string)=>appendSessionObserved(session,message,
     deps.createExtensionToolContext?.(signal)??{cwd:config.cwd,tools,signal,sessionId:session.id,confirm:deps.confirm},
     {id,model:config.model,agentId:deps.kingdom?.self});
@@ -526,7 +567,7 @@ async function runAgentLoop(
     runDeferredLearning();
   };
 
-  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, roots: deps.fsRoots ?? [],
+  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [],
     target: deps.executionTarget, localShell: deps.defaultShell ?? (process.platform === "win32" ? "cmd" : "sh"), scratchpad })}`;
   const activeGoal = !deps.kingdom ? new GoalStore(config.sessionDir, session.id).read() : undefined;
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;
@@ -571,6 +612,11 @@ async function runAgentLoop(
     runtimeSystem += `\n\n${delegation}`;
     systemBlocks.push({ key: "delegation", label: "Delega", text: delegation, cacheable: true });
   }
+  const serverInstructions = mcpInstructionsBlock(deps.mcpInstructions?.() ?? [], tools.names());
+  if (serverInstructions) {
+    runtimeSystem += `\n\n${serverInstructions}`;
+    systemBlocks.push({ key: "mcp-instructions", label: "Istruzioni dei server MCP", text: serverInstructions, cacheable: true });
+  }
   let persistenceReminder = "";
   let prefixUpdates: readonly PrefixUpdate[] = [];
   try {
@@ -594,12 +640,21 @@ async function runAgentLoop(
   }
   const learningIdentity = contextLearningIdentity(config.cwd, env);
   const learningStoreId = learningIdentity.storeId;
-  const baseRuntimeSystem = runtimeSystem;
+  let baseRuntimeSystem = runtimeSystem;
   const stableBlockCount = systemBlocks.length;
   let fabric = null as ContextFabricResult | null;
   let packStats: ContextPackStats | undefined;
   let turnContext = "";
   const contextAnchors = turnContextAnchorsFor(session);
+  let announcedSleeps = sleepsDuring(session).length;
+  let sleepResumes = 0;
+  const announceSleeps = (): void => {
+    const spans = sleepsDuring(session), fresh = spans.slice(announcedSleeps);
+    announcedSleeps = spans.length;
+    for (const { from, to } of fresh) sink({ type: "status", category: "sleep", sleptMs: to - from,
+      label: `Il PC è stato sospeso per ${sleepLength(to - from)}: riprendo da dove ero` });
+    if (fresh.length) contextDirty = true;
+  };
   let latestUserText = userText;
   let contextSignature = "";
   let steeringPending = false;
@@ -637,6 +692,7 @@ async function runAgentLoop(
       turnBlockRecords.push({ key: "host-live", label: "Stato corrente dell'host", text: liveSystem, cacheable: false });
     }
     for (const update of prefixUpdates) addTurnBlock(update.text, update);
+    addTurnBlock(sleepContext(sleepsDuring(session)), { key: "sleep", label: "Sospensioni del computer" });
     if (persistenceReminder) addTurnBlock(persistenceReminder, { key: "nudge", label: "Promemoria di persistenza" });
     const hostEphemeralContext = renderEphemeralContext(hostText(deps.ephemeralContext));
     if (hostEphemeralContext) {
@@ -758,7 +814,7 @@ async function runAgentLoop(
     }
     for (const message of arrivals) {
       await append({ role: "user", content: message.parts });
-      sink({ type: "user_message", id: message.id, text: pendingText(message), at: Date.now(),
+      sink({ type: "user_message", id: message.id, text: unmarkPasted(pendingText(message)), at: Date.now(),
         ...(message.immediate ? { immediate: true } : {}) });
     }
     let peerArrivals = 0;
@@ -806,6 +862,21 @@ async function runAgentLoop(
     : EMPTY_PLAN);
   let baseEffort = (config.effort ?? "") as Effort;
   let effortRouting = effortRoutingEnabled(env, provider.id);
+  const reserves = (): ModelFallback => new ModelFallback({ provider, modelId: config.model }, fallbackNames(config.fallbackModel), name => deps.resolveReserveModel?.(name));
+  let fallback = reserves();
+  const renameModel = (): void => {
+    runtimeSystem = withModelName(runtimeSystem, config.model);
+    baseRuntimeSystem = withModelName(baseRuntimeSystem, config.model);
+    systemBlocks[0] = { ...systemBlocks[0]!, text: withModelName(systemBlocks[0]!.text ?? "", config.model) };
+  };
+  const useModel = (change: ModelSwitch): void => {
+    provider = change.provider; config = { ...config, model: change.modelId }; deps = { ...deps, provider, config };
+    renameModel();
+    effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset();
+    if (change.from !== change.to) sink(fallbackStatus(change));
+  };
+  const reserve = fallback.start();
+  if (reserve) useModel(reserve);
   let routineBatch = false;
   const autoContinueCap = maxAutoContinue(env);
   let autoContinued = 0;
@@ -841,6 +912,7 @@ async function runAgentLoop(
   let previousCheckpointTasks = checkpointTasks(config, session.id, deps.kingdom?.self);
   const delegatedPlanSignatures = new Set<string>();
   const executionGuidance = new ExecutionGuidance();
+  const repeatGuard = new RepeatGuard(repeatLimit(env));
   const compactionAnchors = (): readonly string[] => [
     ...new Set(
       [
@@ -861,6 +933,13 @@ async function runAgentLoop(
     if (deps.maxTurns && turn >= deps.maxTurns) {
       sink({ type: "status", label: `Risultato parziale: limite di ${deps.maxTurns} turni raggiunto; puoi riprendere l’agente.` });
       sink({ type: "turn_end", stopReason: "max_tokens" }); return;
+    }
+    const spent = signal.aborted ? undefined : deps.budget?.takeTurn();
+    if (spent) {
+      await archiveCurrentRoom();
+      sink({ type: "error", message: spent });
+      await host?.emit("agent_end", {});
+      return;
     }
     if (signal.aborted) {
       await archiveCurrentRoom();
@@ -887,6 +966,7 @@ async function runAgentLoop(
       return;
     }
     await consumeInbox();
+    announceSleeps();
     if (session.lastCompaction && session.lastCompaction.ts !== lastKnownCompactionTs) {
       lastKnownCompactionTs = session.lastCompaction.ts;
       contextDirty = true;
@@ -987,8 +1067,8 @@ async function runAgentLoop(
     const historyMessages = messages;
     const scopeGuidance = config.planStoreId ? "" : smallChangeGuidance(fabric?.rawUserText ?? latestUserText);
 
-    const describedTools = await describeModelTools(tools, signal, deps.createExtensionToolContext?.(signal),
-      { sessionId: session.id, cwd: config.cwd, env, fsRoots: deps.fsRoots, filePolicy: deps.filePolicy });
+    const describedTools = withPatchTool(await describeModelTools(tools, signal, deps.createExtensionToolContext?.(signal),
+      { sessionId: session.id, cwd: config.cwd, env, fsRoots: deps.fsRoots, filePolicy: deps.filePolicy }), tools.get("apply_patch"), config.model, env);
     const requestTools = await offerTools(tools.middleware, describedTools, name => {
       const owner = describedTools.find(tool => tool.name === name)?._meta?.["talos.modOwner"];
       return typeof owner === "string" ? owner : undefined;
@@ -1051,6 +1131,10 @@ async function runAgentLoop(
       },
       ensureFsAccess: (path, mode, accessSignal, revalidate, outsideRoots) => (mode === "write" ? writeScope : readScope).ensure(path, accessSignal, revalidate, outsideRoots),
       beforeMutation: async (call, callSignal = signal) => {
+        if (call.name === "file_change") {
+          refuseBannedChange(call, config.cwd, target => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), target, config.cwd, env));
+          snapshotChange(call, config.cwd, "before", [turnRewind(), ...parentRewinds]);
+        }
         if (["write_file", "edit_file"].includes(call.name)) {
         const input = fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema);
         const targetCall = {...call, input};
@@ -1064,13 +1148,14 @@ async function runAgentLoop(
         await writeScope.ensure(path, callSignal, revalidate);
         turnRewind()?.before(path); for (const store of parentRewinds) if (store.includes(path)) store.before(path);
       } },
-      afterMutation: call => { if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
+      afterMutation: call => { if (call.name === "file_change") snapshotChange(call, config.cwd, "after", [turnRewind(), ...parentRewinds]); if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
       waitInterrupted: () => Boolean(deps.inbox?.pending || deps.inbox?.pendingCompactions),
       ...(deps.workspaceSession ? { workspaceSession: deps.workspaceSession } : {}),
       ...(deps.executionTarget ? { executionTarget: deps.executionTarget } : {}),
       get fsRoots() { const state = deps.currentPermissionState?.(); return withSessionTempRoot(state?.confined ? state.roots : deps.fsRoots, scratchpad); },
       currentFsRoots: () => { const state = deps.currentPermissionState?.(); return withSessionTempRoot(state?.confined ? state.roots : deps.fsRoots, scratchpad); },
       ...(deps.filePolicy ? { filePolicy: deps.filePolicy } : {}),
+      ...(deps.editor ? { editor: deps.editor } : {}),
       signal,
       ...(fileCoordination ? {
         fileCoordination: {
@@ -1082,6 +1167,7 @@ async function runAgentLoop(
       confirm: deps.confirm,
       ask: deps.ask,
       requestVaultSecret: deps.requestVaultSecret,
+      handTerminal: deps.handTerminal,
       ...(deps.askLater ? { askLater: deps.askLater } : {}),
       suggestPrompt: deps.suggestPrompt,
       grantSkillPermissions: deps.grantSkillPermissions,
@@ -1089,7 +1175,8 @@ async function runAgentLoop(
         if (!deps.activateSkillRuntime) throw new Error("Runtime skill non disponibile");
         const next = await deps.activateSkillRuntime(skill);
         deps = { ...deps, ...next }; provider = next.provider; config = next.config; host = next.host;
-        baseEffort = (config.effort ?? "") as Effort; effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset();
+        renameModel();
+        baseEffort = (config.effort ?? "") as Effort; effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset(); fallback = reserves();
       },
       spawnKingdom: deps.spawnKingdom,
       kingdom: deps.kingdom,
@@ -1106,7 +1193,7 @@ async function runAgentLoop(
     };
     const results: ToolResultPart[] = [];
     const executeCall = createToolExecutor(ctx, {
-      onCall: (call, parentId) => sink({ type: "tool_call", call, ...(parentId ? { parentId } : {}) }),
+      onCall: (call, parentId) => { repeatGuard.called(call, parentId); sink({ type: "tool_call", call, ...(parentId ? { parentId } : {}) }); },
       onOutput: (call, chunk) => sink({ type: "tool_output", callId: call.id, chunk }),
       before: async (call) => {
         const roots = deps.currentPermissionState?.().roots ?? deps.fsRoots ?? [];
@@ -1144,6 +1231,7 @@ async function runAgentLoop(
         return part;
       },
       finalize: (call, result) => {
+        repeatGuard.finished(call, result);
         const producer = effectiveToolName(call.name, call.input);
         if (result.isError) return result;
         if (PLAN_COMPLETION_TOOLS.has(producer)) planTouchedThisRun = true;
@@ -1198,13 +1286,16 @@ async function runAgentLoop(
       effort: routeEffort(baseEffort, turn, routineBatch, effortRouting),
       ...(config.fast && provider.supportsFastMode ? { serviceTier: "priority" as const } : {}),
       ...advisorRequest(provider.id, config.model, config.advisorModel, env, sink),
+      ...(fallback.available ? { failover: true } : {}),
       onDelta: (delta) => {
         streamedText += delta;
         if (display) display.push(delta); else sink({ type: "text", delta });
       },
       onToolDelta: (event) => sink({ type: "tool_delta", ...event }),
-      onToolReady: call => progressive.ready(call),
+      onToolReady: call => progressive.ready(canonicalCall(call)),
       onActivity: (label) => sink({ type: "status", label }),
+      onLimitWait: () => watchFilesDuringWait(config.cwd),
+      onSleep: announceSleeps,
       onReasoning: (delta) => sink({ type: "reasoning", delta }),
     }, effectiveLedgerInput);
     sessionContextFrames.set(session, { ...effectiveLedgerInput, messages: undefined, now: undefined });
@@ -1236,8 +1327,11 @@ async function runAgentLoop(
     }
     admissionCompactions = 0;
     saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:requestPlan.request.system,turnContext:requestPlan.request.turnContext,messages:requestPlan.request.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},requestPlan.request,deps.modelContextConfig);
+    const requestedAt = Date.now();
     const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: requestPlan.request.messages.length,
       ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, requestPlan.request, deps.inbox)).catch(async error => {
+      const failure: ModelTurn = { text: error instanceof Error ? error.message : String(error), toolCalls: [], stopReason: "error" };
+      if (!signal.aborted && fallback.available && fallbackReason(failure)) return failure;
       await persistProgressive(); await display?.finish(); throw error;
     });
     await progressive.settle();
@@ -1248,7 +1342,7 @@ async function runAgentLoop(
         await persistProgressive();
         throw new Error("Stream incompleto dopo scritture progressive: risultati salvati, nessuna scrittura ripetuta.");
       }
-      try { for (const call of result.toolCalls) progressive.result(call); }
+      try { for (const call of result.toolCalls) progressive.result(canonicalCall(call)); }
       catch (error) { await persistProgressive(); throw error; }
     }
     if (result === null) {
@@ -1260,14 +1354,42 @@ async function runAgentLoop(
       restoreReminders();
       continue;
     }
+    if (result.suspended && !signal.aborted && sleepResumes < MAX_SLEEP_RESUMES) {
+      sleepResumes += 1;
+      announceSleeps();
+      await display?.finish();
+      if (!progressive.journal().calls.length && streamedText.trim()) {
+        await append({ role: "assistant", content: [{ type: "text", text: streamedText }] });
+        await append(sleepContinuation());
+      }
+      await host?.emit("turn_end", { stopReason: "interrupted" });
+      turn -= 1;
+      restoreReminders();
+      continue;
+    }
+    const change = result.stopReason === "error" && !signal.aborted ? fallback.next(result) : undefined;
+    if (change) {
+      await display?.finish();
+      if (!progressive.journal().calls.length && streamedText.trim()) {
+        await append({ role: "assistant", content: [{ type: "text", text: streamedText }] });
+        await append(fallbackContinuation());
+      }
+      await host?.emit("turn_end", { stopReason: "interrupted" });
+      useModel(change);
+      turn -= 1;
+      restoreReminders();
+      continue;
+    }
+    if (result.stopReason !== "error") { sleepResumes = 0; fallback.succeeded(); }
     requestBudget.observe(result.usage, requestPlan.ledger.tokens);
 
-    let toolCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
+    const receivedCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
+    let toolCalls = receivedCalls.map(canonicalCall);
     let text = result.text || (result.refusal ? "Il provider ha rifiutato la richiesta." : "");
     if (!result.refusal && toolCalls.length === 0 && text && result.stopReason !== "error") {
       const recovered = parseTextToolCalls(text, turn, name => requestTools.some(tool => tool.name === name) || Boolean(tools.get(name)));
       if (recovered.calls.length) {
-        toolCalls = recovered.calls;
+        toolCalls = recovered.calls.map(canonicalCall);
         text = recovered.cleaned;
       }
     }
@@ -1298,8 +1420,9 @@ async function runAgentLoop(
 
     if (result.stopReason === "error") {
       const resetAt = quotaResetAt(result.limits);
-      sink({ type: "error", message: text.trim() || "Il provider ha interrotto il turno senza fornire dettagli.",
-        providerId: provider.id, ...(resetAt !== undefined ? { resetAt } : {}) });
+      const missing = fallbackReason(result) && fallback.missing.length ? `\nModello di riserva non disponibile: ${fallback.missing.join(", ")}. Controlla il nome o l'accesso con /fallback.` : "";
+      sink({ type: "error", message: (text.trim() || "Il provider ha interrotto il turno senza fornire dettagli.") + missing,
+        providerId: provider.id, ...(resetAt !== undefined ? { resetAt } : {}), ...(quotaExhausted(text) ? { quota: true as const } : {}) });
       await host?.emit("agent_end", {});
       return;
     }
@@ -1373,7 +1496,8 @@ async function runAgentLoop(
 
     const assistantParts: ContentPart[] = [];
     if (text) assistantParts.push({ type: "text", text });
-    for (const call of toolCalls) assistantParts.push(call);
+    const signedCalls = result.nativeContent && result.nativeContent.format !== "compat" && receivedCalls.length;
+    for (const call of signedCalls ? receivedCalls : toolCalls) assistantParts.push(call);
     await append({ role: "assistant", content: assistantParts, ...(result.nativeContent?{nativeContent:result.nativeContent}:{}) });
 
     if (toolCalls.length === 0) {
@@ -1507,17 +1631,20 @@ async function runAgentLoop(
 
     deps.stepPolicy?.onToolCalls?.({ step: turn, tools: toolCalls.map(call => effectiveToolName(call.name, call.input)) });
     const afterQuestion = callsAfterQuestion(toolCalls, call => effectiveToolName(call.name, call.input));
-    for await (const { call, result } of scheduleToolCalls(toolCalls, {
-      concurrency: toolConcurrency(env),
-      parallel: (call) => !host?.hasHandlers("tool_call") && !host?.hasHandlers("tool_result")
-        && runsConcurrently(call, name => tools.get(name)),
-      resource: (call) => toolResource(call, name => tools.get(name), config.cwd),
-      run: async call => progressive.result(call) ?? (afterQuestion.has(call.id) ? skippedAfterQuestion(call) : executeCall(call)),
-    })) {
-      const part = result;
-      results.push(part);
-      if (!progressive.has(call.id)) sink({ type: "tool_result", result: part });
-    }
+    const letCacheExpire = keepCacheWarm({ provider, request: requestPlan.request, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, sink });
+    try {
+      for await (const { call, result } of scheduleToolCalls(toolCalls, {
+        concurrency: toolConcurrency(env),
+        parallel: (call) => !host?.hasHandlers("tool_call") && !host?.hasHandlers("tool_result")
+          && runsConcurrently(call, name => tools.get(name)),
+        resource: (call) => toolResource(call, name => tools.get(name), config.cwd),
+        run: async call => progressive.result(call) ?? (afterQuestion.has(call.id) ? skippedAfterQuestion(call) : executeCall(call)),
+      })) {
+        const part = result;
+        results.push(part);
+        if (!progressive.has(call.id)) sink({ type: "tool_result", result: part });
+      }
+    } finally { letCacheExpire(); }
 
     await host?.emit("lifecycle", { event: "PostToolBatch", data: { tool_names: toolCalls.map(call => call.name), errors: results.filter(result => result.isError).length }, signal });
     deps.stepPolicy?.afterStep?.({ step: turn, final: false,
@@ -1573,7 +1700,14 @@ Il piano ha ${collaborators.length} filoni `
         + "Una todo aperta o failed non e' un mandato. Se il prossimo passo richiede l'utente, fermati e spiega il blocco.");
     }
 
-    await consumeInbox();
+    const repeated = repeatGuard.settle(toolCalls, results, await consumeInbox());
+    if (repeated.stop) {
+      await archiveCurrentRoom();
+      sink({ type: "error", message: repeated.stop });
+      await host?.emit("agent_end", {});
+      return;
+    }
+    if (repeated.reminder) remind(repeated.reminder);
 
     routineBatch = isRoutineBatch(
       toolCalls.map((c) => effectiveToolName(c.name, c.input)),

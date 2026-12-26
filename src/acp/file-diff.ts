@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
+import { findEditMatch } from "../tools/edit-match.js";
 
 export const FILE_DIFF_MAX_BYTES = 256 * 1024;
 export const FILE_DIFF_MAX_EDITS = 1000;
@@ -50,9 +51,9 @@ export function simulateEdit(name: string, input: Readonly<Record<string, unknow
     const oldText = edit["old_string"];
     const newText = edit["new_string"];
     if (typeof oldText !== "string" || !oldText || typeof newText !== "string") return undefined;
-    const index = current.indexOf(oldText);
-    if (index < 0 || current.indexOf(oldText, index + 1) >= 0) return undefined;
-    current = current.slice(0, index) + newText + current.slice(index + oldText.length);
+    const match = findEditMatch(current, oldText, newText, edit["replace_all"] === true || input["replace_all"] === true);
+    if (typeof match === "string") return undefined;
+    current = match.result;
   }
   return current;
 }

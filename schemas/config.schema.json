@@ -1,0 +1,596 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Impostazioni di Talos (config.json)",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Percorso di questo schema, usato solo dall'editor."
+    },
+    "model": {
+      "type": "string",
+      "description": "Modello predefinito, come servizio/modello."
+    },
+    "effort": {
+      "type": "string",
+      "enum": [
+        "",
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "Quanto ragiona il modello. Vuoto: lo sceglie il modello."
+    },
+    "fast": {
+      "type": "boolean",
+      "description": "Usa la modalità veloce quando il modello la offre."
+    },
+    "advisorModel": {
+      "type": "string",
+      "description": "Secondo modello che dà consigli, oppure off."
+    },
+    "fallbackModel": {
+      "type": [
+        "string",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Modelli di riserva, fino a tre in ordine, come servizio/modello: li usa quando quello scelto è sovraccarico o la quota è finita."
+    },
+    "maxTokens": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Lunghezza massima di una risposta, in token."
+    },
+    "contextWindow": {
+      "type": [
+        "integer",
+        "string"
+      ],
+      "description": "Finestra di contesto, per esempio 500k."
+    },
+    "compaction": {
+      "type": "object",
+      "description": "Riassunto automatico delle chat lunghe.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Riassume da solo quando la chat diventa lunga."
+        },
+        "reserveTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Token lasciati liberi per la risposta."
+        },
+        "keepRecentTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Token recenti che restano per intero."
+        },
+        "perRoom": {
+          "type": "boolean",
+          "description": "Riassume per argomento."
+        },
+        "roomFanout": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Argomenti riassunti insieme."
+        },
+        "autoCompactTokens": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "Soglia in token, per esempio 300k. 0 o auto: la sceglie Talos."
+        }
+      },
+      "additionalProperties": false
+    },
+    "autoCompact": {
+      "type": "boolean",
+      "description": "Vecchia forma: usa compaction.enabled."
+    },
+    "fusion": {
+      "description": "Più modelli in una sola chat.",
+      "anyOf": [
+        {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "object",
+          "description": "Impostazioni di Fusion.",
+          "properties": {
+            "routes": {
+              "type": [
+                "array",
+                "string"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 15,
+              "description": "Modelli da usare, come servizio/modello."
+            },
+            "gate": {
+              "type": "string",
+              "enum": [
+                "guard",
+                "auto"
+              ],
+              "description": "Quando intervenire."
+            },
+            "focus": {
+              "type": "boolean",
+              "description": "Concentra il lavoro un passo alla volta."
+            },
+            "decisionModel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Modello che decide, come servizio/modello."
+            },
+            "mainModel": {
+              "type": "string",
+              "description": "Vecchia forma: usa routes."
+            },
+            "workerModel": {
+              "type": "string",
+              "description": "Vecchia forma: usa routes."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "user-guide": {
+      "description": "Guida vocale e a schermo.",
+      "anyOf": [
+        {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "object",
+          "description": "Impostazioni della guida.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Accende la guida."
+            },
+            "speech": {
+              "description": "Servizio che trascrive la voce: un nome pronto o le singole voci.",
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "description": "Servizio vocale.",
+                  "properties": {
+                    "preset": {
+                      "type": "string",
+                      "description": "Servizio pronto da cui partire."
+                    },
+                    "provider": {
+                      "type": "string",
+                      "description": "Tipo di servizio."
+                    },
+                    "model": {
+                      "type": "string",
+                      "description": "Modello vocale."
+                    },
+                    "baseUrl": {
+                      "type": "string",
+                      "description": "Indirizzo del servizio."
+                    },
+                    "apiKeyEnv": {
+                      "type": "string",
+                      "description": "Nome della variabile d'ambiente con la chiave, mai la chiave."
+                    },
+                    "language": {
+                      "type": "string",
+                      "description": "Lingua parlata, per esempio it."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "decisionModel": {
+              "type": "string",
+              "description": "Modello che decide, oppure off."
+            },
+            "microphone": {
+              "type": "string",
+              "description": "Microfono da usare."
+            },
+            "pushToTalk": {
+              "type": "boolean",
+              "description": "Ascolta solo mentre tieni premuto il tasto."
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "permMode": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "dontAsk",
+        "bypassPermissions"
+      ],
+      "description": "Quando chiedere conferma."
+    },
+    "bypassLevel": {
+      "type": "string",
+      "enum": [
+        "safe",
+        "risk"
+      ],
+      "description": "Protezioni che restano senza conferme."
+    },
+    "contextFiles": {
+      "type": [
+        "array",
+        "string"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "File di istruzioni del progetto da leggere all'avvio."
+    },
+    "systemAppend": {
+      "type": "string",
+      "description": "Istruzioni aggiunte a quelle di Talos."
+    },
+    "sessionDir": {
+      "type": "string",
+      "description": "Cartella delle chat salvate."
+    },
+    "statusLine": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Voci della riga di stato."
+    },
+    "vibeMode": {
+      "type": "string",
+      "description": "Profilo di lavoro: classic o custom-<nome>."
+    },
+    "vibeProfiles": {
+      "type": "object",
+      "description": "Profili di lavoro creati da te.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 6000
+          },
+          "checks": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "label",
+          "summary",
+          "instructions",
+          "checks"
+        ]
+      }
+    },
+    "ui": {
+      "type": "object",
+      "description": "Aspetto del terminale.",
+      "properties": {
+        "banner": {
+          "type": "string",
+          "enum": [
+            "gobidgroup-terminal",
+            "minimal",
+            "custom",
+            "none"
+          ],
+          "description": "Intestazione all'avvio."
+        },
+        "logoLines": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Righe del logo quando banner è custom."
+        },
+        "title": {
+          "type": "string",
+          "description": "Titolo mostrato all'avvio."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Sottotitolo mostrato all'avvio."
+        },
+        "prompt": {
+          "type": "string",
+          "description": "Simbolo davanti a quello che scrivi."
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": [
+            "blue",
+            "cyan",
+            "dim",
+            "gray",
+            "green",
+            "magenta",
+            "red",
+            "white",
+            "yellow"
+          ],
+          "description": "Colore principale."
+        },
+        "mutedColor": {
+          "type": "string",
+          "enum": [
+            "blue",
+            "cyan",
+            "dim",
+            "gray",
+            "green",
+            "magenta",
+            "red",
+            "white",
+            "yellow"
+          ],
+          "description": "Colore dei testi secondari."
+        },
+        "showMeta": {
+          "type": "boolean",
+          "description": "Mostra modello e cartella all'avvio."
+        },
+        "theme": {
+          "type": "string",
+          "description": "Nome del tema."
+        },
+        "pets": {
+          "type": "boolean",
+          "description": "Mostra l'animaletto."
+        },
+        "verbosity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "description": "Quanti dettagli mostrare."
+        },
+        "reducedMotion": {
+          "type": "string",
+          "enum": [
+            "system",
+            "on",
+            "off"
+          ],
+          "description": "Riduce le animazioni."
+        },
+        "screenReader": {
+          "type": "boolean",
+          "description": "Adatta l'interfaccia ai lettori di schermo."
+        },
+        "maxWidth": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "Larghezza massima della chat in colonne, almeno 40. auto: tutto lo schermo."
+        }
+      },
+      "additionalProperties": false
+    },
+    "notifications": {
+      "type": "object",
+      "description": "Notifiche del computer.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Mostra le notifiche."
+        },
+        "sound": {
+          "type": "boolean",
+          "description": "Riproduce un suono."
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "talos",
+            "system"
+          ],
+          "description": "Aspetto delle notifiche."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "desktop",
+            "osc777",
+            "osc9",
+            "osc99"
+          ],
+          "description": "Come mostrarle: sul computer o tramite il terminale."
+        }
+      },
+      "additionalProperties": false
+    },
+    "keepAwake": {
+      "type": "boolean",
+      "description": "Tiene sveglio il computer mentre Talos lavora."
+    },
+    "sendKey": {
+      "type": "string",
+      "enum": [
+        "enter",
+        "ctrl-enter"
+      ],
+      "description": "Tasto che invia il messaggio. Con ctrl-enter, Invio va a capo."
+    },
+    "vimKeys": {
+      "type": "boolean",
+      "description": "Usa i tasti di Vim."
+    },
+    "cacheWarm": {
+      "type": "boolean",
+      "description": "Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."
+    },
+    "update": {
+      "type": "string",
+      "enum": [
+        "disable",
+        "notify",
+        "auto"
+      ],
+      "description": "Aggiornamenti di Talos."
+    },
+    "autoupdate": {
+      "type": [
+        "boolean",
+        "string"
+      ],
+      "description": "Vecchia forma: usa update."
+    },
+    "ignoreUpdates": {
+      "type": "boolean",
+      "description": "Vecchia forma: usa update."
+    },
+    "cleanupPeriodDays": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Giorni dopo i quali le vecchie chat vengono eliminate."
+    },
+    "providers": {
+      "type": "object",
+      "description": "Accessi ai servizi. Si salvano con talos auth login o /login.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "description": "Chiave del servizio. Non condividere questo file."
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "Indirizzo del servizio."
+          }
+        }
+      }
+    },
+    "customProviders": {
+      "type": "object",
+      "description": "Servizi aggiunti da te, compatibili con OpenAI.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "apiKey": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "keyHeader": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "baseUrl",
+          "apiKey",
+          "models"
+        ]
+      }
+    },
+    "prependPlugins": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Plugin da caricare per primi.",
+      "maxItems": 128
+    },
+    "appendPlugins": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Plugin da caricare per ultimi.",
+      "maxItems": 128
+    },
+    "pluginConfigs": {
+      "type": "object",
+      "description": "Opzioni dei plugin, per nome.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

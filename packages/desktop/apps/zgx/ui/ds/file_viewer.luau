@@ -8,6 +8,7 @@ local IconButton = IconButtonModule.IconButton
 local ToggleButton = require("@self/toggle_button")
 local Segmented = require("@self/segmented")
 local Markdown = require("@self/markdown")
+local DocPreview = require("@self/doc_preview")
 local Menu = require("@self/menu")
 local banner = require("@self/banner")
 local badge = require("@self/badge")
@@ -25,6 +26,7 @@ export type Doc = {
 	state: string,
 	text: string?,
 	image: string?,
+	office: string?,
 	width: number?,
 	height: number?,
 	size: number?,
@@ -54,6 +56,8 @@ export type Props = {
 	reveal_line: State<any>?,
 	escape_hint: string?,
 	picture: ((path: string, src: string) -> string?)?,
+	load_office: ((path: string) -> any)?,
+	load_page: ((text: string) -> any)?,
 	on_link: ((path: string, target: string) -> ())?,
 	readonly: boolean?,
 	blocks: any?,
@@ -145,6 +149,10 @@ end
 local function is_markdown(path: string): boolean
 	local e = ext(path)
 	return e == "md" or e == "markdown" or e == "mdx"
+end
+local function is_page(path: string): boolean
+	local e = ext(path)
+	return e == "html" or e == "htm" or e == "xhtml"
 end
 local function lines_in(text: string): number
 	local _, n = string.gsub(text, "\n", "")
@@ -585,8 +593,14 @@ local function component(props: Props): Node
 		if d.image then
 			return "image"
 		end
+		if d.office then
+			return "office"
+		end
 		if is_markdown(d.path) then
 			return "markdown"
+		end
+		if props.load_page and is_page(d.path) then
+			return "page"
 		end
 		return "code"
 	end
@@ -667,6 +681,21 @@ local function component(props: Props): Node
 				text:set(d.text)
 				stale:set(not now.deleted and d.base ~= (now.text or ""))
 			end)
+		end)
+	end
+	if props.reveal_line then
+		local wanted = props.reveal_line
+		local source_for: string? = nil
+		ui.effect(function()
+			local now = doc()
+			local path = if now then now.path else nil
+			if wanted:get() ~= nil and kind() == "page" then
+				source_for = path
+				rendered:set(false)
+			elseif source_for and source_for ~= path then
+				source_for = nil
+				rendered:set(true)
+			end
 		end)
 	end
 	local function disk(): string
@@ -936,7 +965,7 @@ local function component(props: Props): Node
 	end
 	local function editing(): boolean
 		local k = kind()
-		return k == "code" or (k == "markdown" and not rendered:get())
+		return k == "code" or ((k == "markdown" or k == "page") and not rendered:get())
 	end
 	local function zoom(name: string): () -> ()
 		return function()
@@ -1244,14 +1273,14 @@ local function component(props: Props): Node
 			ui.show(editing, ui.row {
 				gap = "$zeron.space.hair",
 				mr = function(): any
-					return if shows({ "markdown" })() then "$space.1" else 0
+					return if shows({ "markdown", "page" })() then "$space.1" else 0
 				end,
 				toggle("ds.file_viewer.find", "search", find_open, "cmd+f"),
 				ui.show(function(): boolean
 					return room() >= ROOM_TOOLS
 				end, toggle("ds.file_viewer.wrap_lines", "wrap-text", wrap, "alt+z")),
 			}),
-			ui.show(shows({ "markdown" }), source_switch()),
+			ui.show(shows({ "markdown", "page" }), source_switch()),
 			ui.show(shows({ "image" }), zoom_controls()),
 			ui.show(function(): boolean
 				return has_file() and room() >= ROOM_ALL
@@ -1386,6 +1415,31 @@ local function component(props: Props): Node
 			h_full = true,
 		}
 	end
+	local function unreadable(d: Doc, reason: string): Node
+		local ways: { Way } = {}
+		if props.on_open_default and openable() and not is_page(d.path) then
+			table.insert(ways, {
+				label = locale.t("ds.file_viewer.binary.open_default"),
+				primary = true,
+				on_click = function()
+					(props.on_open_default :: (string) -> ())(d.absolute or d.path)
+				end,
+			})
+		end
+		if props.on_retry then
+			table.insert(ways, {
+				label = locale.t("common.try_again"),
+				on_click = function()
+					(props.on_retry :: (string) -> ())(d.path)
+				end,
+			})
+		end
+		return notice("danger-triangle", function(): string
+			return locale.s("ds.doc_preview.failed.title", { name = base_name(d.path) })
+		end, function(): string
+			return reason
+		end, ways)
+	end
 	local body = ui.presence(function(): string
 		local d = doc()
 		local size = if props.code_size then props.code_size() else nil
@@ -1477,6 +1531,23 @@ local function component(props: Props): Node
 			)
 		elseif k == "image" then
 			return image_view(doc_, zoom_label, image_commands)
+		elseif k == "office" then
+			return DocPreview.View {
+				name = name,
+				load = function(): any
+					local now = doc()
+					local load_office = props.load_office
+					return if now and now.office and load_office then load_office(now.path) else nil
+				end,
+				on_open_default = if props.on_open_default and openable()
+					then function()
+						(props.on_open_default :: (string) -> ())(doc_.absolute or doc_.path)
+					end
+					else nil,
+				failed = function(reason: string): Node
+					return unreadable(doc_, reason)
+				end,
+			}
 		end
 		local language = Syntax.language(doc_.path)
 		if readonly and (doc_.text or "") == "" then
@@ -1531,6 +1602,28 @@ local function component(props: Props): Node
 				mode = "wait",
 			})
 		end
+		if k == "page" then
+			return ui.presence(rendered, function(on: boolean): Node
+				if not on then
+					return code(language, doc_.path)
+				end
+				return DocPreview.View {
+					name = name,
+					page = true,
+					load = function(): any
+						return (props.load_page :: (string) -> any)(text:get())
+					end,
+					on_link = if props.on_link
+						then function(target: string)
+							(props.on_link :: any)(doc_.path, target)
+						end
+						else nil,
+					failed = function(reason: string): Node
+						return unreadable(doc_, reason)
+					end,
+				}
+			end, { w_full = true, h_full = true, mode = "wait" })
+		end
 		return code(language, doc_.path)
 	end, {
 		w_full = true,
@@ -1564,7 +1657,9 @@ local function component(props: Props): Node
 						table.insert(parts, `{d.width} × {d.height}`)
 					end
 					table.insert(parts, string.upper(ext(d.path)))
-				elseif k == "code" or k == "markdown" then
+				elseif k == "office" then
+					table.insert(parts, string.upper(ext(d.path)))
+				elseif k == "code" or k == "markdown" or k == "page" then
 					local lang = Syntax.name(Syntax.language(d.path))
 					if lang ~= "" then
 						table.insert(parts, lang)
@@ -1590,7 +1685,7 @@ local function component(props: Props): Node
 
 	local box: { [any]: any } = {}
 	for k, v in props do
-		if k ~= "doc" and k ~= "root" and k ~= "limit" and k ~= "readonly" and k ~= "blocks" and k ~= "block_view" and k ~= "head" and k ~= "lead" and k ~= "hooks" and k ~= "drafts" and k ~= "places" and k ~= "openable" and k ~= "more_menu" and k ~= "wrap_default" and k ~= "autosave" and k ~= "code_size" and k ~= "picture" and k ~= "reveal_line" and k ~= "escape_hint" and string.sub(tostring(k), 1, 3) ~= "on_" and k ~= "children" then
+		if k ~= "doc" and k ~= "root" and k ~= "limit" and k ~= "readonly" and k ~= "blocks" and k ~= "block_view" and k ~= "head" and k ~= "lead" and k ~= "hooks" and k ~= "drafts" and k ~= "places" and k ~= "openable" and k ~= "more_menu" and k ~= "wrap_default" and k ~= "autosave" and k ~= "code_size" and k ~= "picture" and k ~= "load_office" and k ~= "load_page" and k ~= "reveal_line" and k ~= "escape_hint" and string.sub(tostring(k), 1, 3) ~= "on_" and k ~= "children" then
 			box[k] = v
 		end
 	end
@@ -1601,7 +1696,7 @@ local function component(props: Props): Node
 	box[#box + 1] = body
 	box[#box + 1] = ui.show(function(): boolean
 		local k = kind()
-		return k == "image" or (k == "markdown" and rendered:get())
+		return k == "image" or k == "office" or ((k == "markdown" or k == "page") and rendered:get())
 	end, foot)
 	return ui.column(box)
 end

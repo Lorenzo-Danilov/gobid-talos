@@ -5,6 +5,7 @@ import { taskCountLabel } from "./task-labels.js";
 import { oneLine, truncateCells } from "./terminal-text.js";
 import { modelCompleteArg } from "./model-complete-presentation.js";
 import { joinDotted } from "../core/text.js";
+import { patchPaths } from "../tools/patch-format.js";
 import { fallbackArg, fallbackLabel, wordArg, wordLabel } from "./tool-words.js";
 import { readableToolArg, readableToolLabel } from "./readable-tool-presentation.js";
 
@@ -107,6 +108,7 @@ export function toolArg(call: ToolCallPart): string {
     const code = String(call.input["code"] ?? "");
     return tr("JavaScript · {count} righe", "JavaScript · {count} lines", { count: code.split("\n").length });
   }
+  if (call.name === "apply_patch") return truncateCells(patchPaths(String(call.input["input"] ?? "")).map(name => fileLabel(name)).join(", "), 90);
   if (call.name === "tool_invoke") {
     const inner = String(call.input["name"] ?? ""), args = call.input["args"];
     const input = args && typeof args === "object" && !Array.isArray(args) ? args as Record<string, unknown> : {};

@@ -1,8 +1,16 @@
-import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { mkdirSync, statSync } from "node:fs";
+import { permissionGlob } from "./permission-glob.js";
+export { permissionGlob } from "./permission-glob.js";
+import { managedAllowFile, managedPolicy, managedPolicyPath } from "./managed-policy.js";
+import { commandBanned, readCommand } from "./command-bans.js";
+import { callPathBanned, commandTouchesBannedPath, pathRuleCovers } from "./file-bans.js";
+import { quoteForShell } from "./text.js";
+import { dirname, join } from "node:path";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
-import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
+import { talosConfigDir } from "./env-paths.js";
 import type { ToolCallPart } from "./types.js";
+import { registryRules } from "./registry-policy.js";
+import { inputParameterMatch, mcpRuleMatch, type RuleMatch } from "./mcp-rule-params.js";
 
 export interface PermissionRules { readonly allow: readonly string[]; readonly ask: readonly string[]; readonly deny: readonly string[] }
 const sessionRules = new WeakMap<object, PermissionRules>();
@@ -15,40 +23,6 @@ export type RuleDecision = "allow" | "ask" | "deny" | "none";
 const aliases: Readonly<Record<string, string>> = { Bash: "bash", Read: "read_file", Write: "write_file", Edit: "edit_file", Grep: "grep", Glob: "glob", Agent: "agent", WebFetch: "web_fetch", WebSearch: "web_search", Skill: "skill_invoke", Monitor: "monitor" };
 const parseRule = (rule: string) => /^([A-Za-z_*][\w*:.-]*)(?:\(([^\r\n]*)\))?$/.exec(rule);
 
-export function permissionGlob(pattern: string, text: string, path = false): boolean {
-  let previous = new Uint8Array(text.length + 1); previous[0] = 1;
-  for (let index = 0; index < pattern.length; index++) {
-    const token = pattern[index]!, next = new Uint8Array(text.length + 1);
-    if (token === "*") {
-      const double = pattern[index + 1] === "*"; if (double) index++;
-      if (double && path && pattern[index + 1] === "/") {
-        index++; let seen = false;
-        for (let offset = 0; offset <= text.length; offset++) { next[offset] = previous[offset]! || seen && text[offset - 1] === "/" ? 1 : 0; seen ||= previous[offset] === 1; }
-      } else {
-        next[0] = previous[0]!;
-        for (let offset = 1; offset <= text.length; offset++) next[offset] = previous[offset]! || next[offset - 1] && (!path || double || text[offset - 1] !== "/") ? 1 : 0;
-      }
-    } else for (let offset = 1; offset <= text.length; offset++) next[offset] = previous[offset - 1] && (token === "?" && (!path || text[offset - 1] !== "/") || token === text[offset - 1]) ? 1 : 0;
-    previous = next;
-  }
-  return previous[text.length] === 1;
-}
-function shellText(command: string): { text: string; opaque: boolean } {
-  const tokens: string[] = []; let token = "", quote = "", escape = false, opaque = false;
-  for (const char of command) {
-    if (escape) { token += char; escape = false; continue; }
-    if (char === "\\" && quote !== "'") { escape = true; continue; }
-    if (quote) { if (char === quote) quote = ""; else { if (quote === '"' && /[$`]/.test(char)) opaque = true; token += char; } continue; }
-    if (char === "'" || char === '"') { quote = char; continue; }
-    if (/[;&|><`$()\r\n]/.test(char)) opaque = true;
-    if (/\s/.test(char)) { if (token) tokens.push(token); token = ""; } else token += char;
-  }
-  if (token) tokens.push(token); if (escape || quote) opaque = true;
-  while (tokens.length && /^[A-Za-z_][\w]*=/.test(tokens[0]!)) tokens.shift();
-  if (["env", "sudo", "doas", "command", "exec", "sh", "bash", "zsh", "dash", "powershell", "pwsh", "cmd", "xargs", "timeout", "nice", "nohup", "time", "stdbuf", "ionice", "watch", "parallel"].includes(tokens[0] ?? "")) opaque = true;
-  if (tokens[0] === "find" && tokens.some(part => ["-exec", "-execdir", "-ok", "-okdir", "-delete"].includes(part))) opaque = true;
-  return { text: tokens.join(" "), opaque };
-}
 export function normalizePermissionRules(value: unknown): PermissionRules {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Regole dei permessi non valide");
   const raw = value as Record<string, unknown>, result = { allow: [] as string[], ask: [] as string[], deny: [] as string[] };
@@ -76,43 +50,58 @@ function cachedRuleFile(file: string): PermissionRules | undefined {
   return rules;
 }
 export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted = false, session?: object): PermissionRules {
-  const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...(env["TALOS_MANAGED_PERMISSIONS"] ? [env["TALOS_MANAGED_PERMISSIONS"]] : [])];
+  const managedPath = managedPolicyPath(env);
+  const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...(managedPath ? [managedPath] : [])];
   const sets = files.flatMap(file => { const rules = cachedRuleFile(file); return rules ? [rules] : []; });
+  const registry = registryRules(env, normalizePermissionRules);
+  if (registry) sets.push(registry);
   if (session) sets.push(sessionPermissionRules(session));
-  return { allow: sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
+  const adminFile = managedAllowFile(env), managedOnly = managedPolicy(env).managedRulesOnly;
+  return { allow: managedOnly ? [...(adminFile ? cachedRuleFile(adminFile)?.allow ?? [] : []), ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
-export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, () => ({ ...normalizePermissionRules(rules) })); }
-function canonicalRulePath(path: string): string {
-  let parent = path; const tail: string[] = [];
-  while (!existsSync(parent) && dirname(parent) !== parent) { tail.unshift(parent.slice(dirname(parent).length + 1)); parent = dirname(parent); }
-  try { return resolve(realpathSync(parent), ...tail); } catch { return path; }
-}
+export function schemaReference(current: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> { return typeof current["$schema"] === "string" ? { $schema: current["$schema"] } : {}; }
+export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, current => ({ ...schemaReference(current), ...normalizePermissionRules(rules) })); }
 export function personalPermissionRules(env: NodeJS.ProcessEnv): PermissionRules {
   return normalizePermissionRules(readConfigObject(join(talosConfigDir(env), "permissions.json")));
 }
+function commandText(call: ToolCallPart): string {
+  return ["process_run", "process_spawn"].includes(call.name) && Array.isArray(call.input["argv"]) ? call.input["argv"].map(arg => quoteForShell(String(arg))).join(" ") : String(call.input["command"] ?? "");
+}
+function siteMatches(pattern: string, url: unknown): boolean {
+  try { return permissionGlob(pattern.toLowerCase(), new URL(String(url)).hostname.replace(/\.$/, "")); } catch { return false; }
+}
+export function readBanned(decide: ((call: ToolCallPart) => RuleDecision) | undefined, path: string): boolean {
+  return decide?.({ type: "tool_call", id: "read-ban", name: "read_file", input: { path } }) === "deny";
+}
 export function permissionDecision(rules: PermissionRules, call: ToolCallPart, cwd: string, env: NodeJS.ProcessEnv): RuleDecision {
-  const matches = (rule: string, kind: RuleDecision) => {
+  const bannedElsewhere = (name: string, pattern: string, toolName: string, kind: "ask" | "deny"): boolean => {
+    if (name === "web_fetch" && toolName === "browser_open" && pattern.startsWith("domain:")) return siteMatches(pattern.slice(7), call.input["url"]);
+    if (toolName === "bash") return ["read_file", "write_file", "edit_file"].includes(name) && commandTouchesBannedPath(name, pattern, commandText(call), cwd, env, kind);
+    return pathRuleCovers(name, toolName, kind) && callPathBanned(pattern, toolName, call.input["path"], cwd, env, kind);
+  };
+  const matches = (rule: string, kind: "allow" | "ask" | "deny"): RuleMatch => {
     const match = parseRule(rule)!; const name = aliases[match[1]!] ?? match[1]!;
     const toolName = call.name === "file_stat" ? "read_file" : ["process_run","process_spawn"].includes(call.name) || call.name === "monitor" && call.input["command"] ? "bash" : call.name;
-    if (!permissionGlob(name, toolName)) return false;
-    const pattern = match[2]; if (pattern === undefined) return true;
+    const pattern = match[2];
+    if (!permissionGlob(name, toolName)) return pattern !== undefined && kind !== "allow" && bannedElsewhere(name, pattern, toolName, kind);
+    if (pattern === undefined) return true;
+    if (toolName.startsWith("mcp__")) return mcpRuleMatch(pattern, call.input, kind);
     if (toolName === "command_run") return permissionGlob(pattern, String(call.input["command"] ?? ""));
     if (toolName === "bash") {
-      const command = shellText(["process_run","process_spawn"].includes(call.name) && Array.isArray(call.input.argv) ? call.input.argv.map(arg => "'" + String(arg).replace(/'/g, "'\\''") + "'").join(" ") : String(call.input["command"] ?? ""));
-      if (command.opaque) return kind === "deny" || kind === "ask";
-      const normalized = pattern.replace(/:\*$/, " *"); return normalized.endsWith(" *") && command.text === normalized.slice(0, -2) || permissionGlob(normalized, command.text);
+      if (kind !== "allow") return commandBanned(pattern, commandText(call), call.input["shell"]);
+      const command = readCommand(commandText(call)), normalized = pattern.replace(/:\*$/, " *");
+      return !command.opaque && !command.altered && (normalized.endsWith(" *") && command.text === normalized.slice(0, -2) || permissionGlob(normalized, command.text));
     }
-    if (toolName === "web_fetch" && pattern.startsWith("domain:")) { try { return permissionGlob(pattern.slice(7), new URL(String(call.input["url"])).hostname); } catch { return false; } }
-    if (["read_file", "write_file", "edit_file", "grep", "glob"].includes(toolName)) {
-      const path = resolve(cwd, String(call.input["path"] ?? ".")), home = homeDirFromEnv(env);
-      const rooted = pattern.startsWith("//") ? pattern.slice(1) : pattern.startsWith("~/") ? join(home, pattern.slice(2)) : resolve(cwd, pattern.replace(/^\//, ""));
-      const matchesPath = (candidate: string) => permissionGlob(rooted.replace(/\\/g, "/"), candidate.replace(/\\/g, "/"), true)
-        || !pattern.includes("/") && permissionGlob(pattern, relative(cwd, candidate).split(/[\\/]/).at(-1) ?? "", true);
-      const actual = canonicalRulePath(path);
-      return kind === "allow" ? matchesPath(path) && matchesPath(actual) : matchesPath(path) || matchesPath(actual);
-    }
-    return permissionGlob(pattern, String(call.input["subagent_type"] ?? call.input["name"] ?? ""));
+    if (toolName === "web_fetch" && pattern.startsWith("domain:")) return siteMatches(pattern.slice(7), call.input["url"]);
+    if (toolName === "write_file" || pathRuleCovers("read_file", toolName, "deny")) return callPathBanned(pattern, toolName, call.input["path"], cwd, env, kind);
+    return permissionGlob(pattern, String(call.input["subagent_type"] ?? call.input["name"] ?? "")) || kind !== "allow" && inputParameterMatch(pattern, call.input);
   };
-  for (const kind of ["deny", "ask", "allow"] as const) if (rules[kind].some(rule => matches(rule, kind))) return kind;
+  let unsure = false;
+  for (const kind of ["deny", "ask", "allow"] as const) {
+    const results = rules[kind].map(rule => matches(rule, kind));
+    if (results.includes(true)) return kind;
+    unsure ||= results.includes("unsure");
+    if (kind === "ask" && unsure) return "ask";
+  }
   return "none";
 }

@@ -4,6 +4,7 @@ import type { ContentPart, Message } from "./types.js";
 import type { Session } from "./session.js";
 import type { ToolContext } from "./types.js";
 import { redactToolResult } from "./secrets.js";
+import { unmarkPasted } from "./pasted-text.js";
 
 export type PromptOrigin = { readonly kind: "plugin"; readonly name: string } | { readonly kind: "composer" | "sdk" | "bridge" | "system" };
 
@@ -20,7 +21,7 @@ export function promptParts(parts: readonly ContentPart[], origin: PromptOrigin 
 export function visiblePromptText(message: Message): string {
   const first = message.content[0], origin = message.origin;
   const labelled = origin?.kind === "plugin" && first?.type === "text" && (first.text === heading(origin, false) || first.text === heading(origin, true));
-  return (labelled ? message.content.slice(1) : message.content).flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
+  return (labelled ? message.content.slice(1) : message.content).flatMap(part => part.type === "text" ? [unmarkPasted(part.text)] : []).join("\n");
 }
 
 export function promptMessage(parts: readonly ContentPart[], origin?: PromptOrigin, context = false): Message {

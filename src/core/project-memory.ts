@@ -309,7 +309,7 @@ export function clipLine(line: string): string {
   return clipEnd(line, MAX_INDEX_LINE_CHARS);
 }
 
-export function truncatedIndex(index: string, maxLines = MAX_INDEX_LINES): string {
+function shownIndex(index: string, maxLines: number): { readonly kept: readonly string[]; readonly total: number } {
   const lines = index.replace(/\s+$/, "").split(/\r?\n/);
   const shown = Math.min(lines.length, maxLines);
   const fits = lines.slice(0, shown)
@@ -323,10 +323,20 @@ export function truncatedIndex(index: string, maxLines = MAX_INDEX_LINES): strin
     kept.push(line);
     size += line.length + 1;
   }
-  const hidden = lines.length - kept.length;
+  return { kept, total: lines.length };
+}
+
+export function indexOverflow(index: string): { readonly hidden: number; readonly total: number } | undefined {
+  const { kept, total } = shownIndex(index, MAX_INDEX_LINES);
+  return total > kept.length ? { hidden: total - kept.length, total } : undefined;
+}
+
+export function truncatedIndex(index: string, maxLines = MAX_INDEX_LINES): string {
+  const { kept, total } = shownIndex(index, maxLines);
+  const hidden = total - kept.length;
   if (!hidden) return kept.join("\n");
   const reason = kept.length >= maxLines
     ? `troncato a ${maxLines} righe`
-    : `troncato a ${kept.length} righe su ${lines.length} (limite di ${MAX_INDEX_CHARS} caratteri)`;
+    : `troncato a ${kept.length} righe su ${total} (limite di ${MAX_INDEX_CHARS} caratteri)`;
   return `${kept.join("\n")}\n\n> MEMORY.md ${reason}: ${hidden} righe non mostrate. Le altre memorie si trovano con memory_read e query; accorcia le righe o accorpa le memorie.`;
 }

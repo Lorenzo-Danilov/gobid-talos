@@ -1,4 +1,5 @@
 import type { Message } from "../core/types.js";
+import { unmarkPasted } from "../core/pasted-text.js";
 import { imagesOfResult, type RpcImage } from "./library.js";
 
 export type RpcHistoryEntry =
@@ -30,12 +31,12 @@ function visibleMessageText(message: Message): string {
   return message.content.flatMap((part) => (part.type === "text" && !part.attachment ? [part.text] : [])).join("\n").trim();
 }
 
-export function historyEntries(messages: readonly Message[]): RpcHistoryEntry[] {
+export function historyEntries(messages: readonly Message[], maxOutput = HISTORY_MAX_OUTPUT, maxImages = HISTORY_MAX_IMAGES): RpcHistoryEntry[] {
   const entries: RpcHistoryEntry[] = [];
   for (const message of messages) {
     if (!visible(message)) continue;
     if (message.role === "user") {
-      const text = visibleMessageText(message);
+      const text = unmarkPasted(visibleMessageText(message));
       const images = message.content.flatMap((part) => (part.type === "image" && part.data ? [{ mime: part.mime, data: part.data, ...(part.filename ? { name: part.filename } : {}) }] : []));
       if (text || images.length) entries.push({ kind: "user", text, ...(images.length ? { images } : {}) });
       continue;
@@ -51,11 +52,11 @@ export function historyEntries(messages: readonly Message[]): RpcHistoryEntry[] 
       for (const part of message.content) {
         if (part.type !== "tool_result") continue;
         const images = imagesOfResult(part);
-        entries.push({ kind: "tool_result", callId: part.callId, output: clipHistory(part.output, HISTORY_MAX_OUTPUT), isError: part.isError, ...(images.length ? { images } : {}) });
+        entries.push({ kind: "tool_result", callId: part.callId, output: clipHistory(part.output, maxOutput), isError: part.isError, ...(images.length ? { images } : {}) });
       }
     }
   }
-  return keepRecentImages(entries, HISTORY_MAX_IMAGES);
+  return keepRecentImages(entries, maxImages);
 }
 
 function keepRecentImages(entries: readonly RpcHistoryEntry[], limit: number): RpcHistoryEntry[] {

@@ -24,7 +24,7 @@ export function outputArtifact(input: Record<string, unknown>, ctx: ToolContext)
   if (scope !== own) {
     const importKey = createHash("sha256").update(JSON.stringify([scope, id, entry.sha256 ?? entry.at])).digest("hex");
     entry = ToolOutputStore.open(ctx.sessionDir, own).put(`import-${importKey}`,
-      entry.name, text, source.result(id) ?? undefined);
+      entry.name, text, source.result(id) ?? undefined, entry.pageChars);
     if (!entry) return fail("impossibile conservare il riferimento condiviso nella sessione");
   }
   const ref = { id: entry.id, scope: own, name: entry.name, sha256: entry.sha256 ?? "", chars: entry.chars };
@@ -66,5 +66,5 @@ export function outputArtifact(input: Record<string, unknown>, ctx: ToolContext)
     return { output: JSON.stringify(data), structuredContent: data, _meta: meta };
   }
   const page = Math.max(1, bounded(input["page"], 1, Number.MAX_SAFE_INTEGER));
-  return { output: pageOf(text, `${entry.name} archiviato`, page, entry.id), _meta: meta };
+  return { output: pageOf(text, `${entry.name} archiviato`, page, entry.id, entry.pageChars), _meta: meta };
 }

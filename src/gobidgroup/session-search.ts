@@ -1,6 +1,8 @@
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync, type Stats } from "node:fs";
+import { unmarkPasted } from "../core/pasted-text.js";
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import { redactSecrets } from "../core/secrets.js";
+import { readAt } from "../core/fs-checks.js";
 
 const INDEX_FILE = "session-index.json";
 const INDEX_VERSION = 2;
@@ -71,7 +73,7 @@ function lineText(line: string): { readonly role: string; readonly text: string;
     if (String(item.type ?? "") === "text" && typeof item.text === "string") parts.push(item.text);
   }
   if (typeof message.content === "string") parts.push(message.content);
-  const text = parts.join(" ").replace(/\s+/g, " ").trim();
+  const text = unmarkPasted(parts.join(" ")).replace(/\s+/g, " ").trim();
   if (!text) return null;
   return { role, text, ts: Number(row["ts"]) || 0 };
 }
@@ -121,16 +123,6 @@ function scanKey(file: string, stat: Stats): string {
   return `${file}\0${stat.ino}\0${stat.dev}\0${stat.size}\0${stat.mtimeMs}`;
 }
 
-function readBlock(fd: number, buffer: Buffer, position: number): number {
-  let read = 0;
-  while (read < buffer.length) {
-    const n = readSync(fd, buffer, read, buffer.length - read, position + read);
-    if (n <= 0) break;
-    read += n;
-  }
-  return read;
-}
-
 function messageLine(data: Buffer, start: number, end: number): string | null {
   if (end <= start || end - start > MAX_LINE_BYTES) return null;
   const at = data.indexOf(MESSAGE_KEY, start);
@@ -149,7 +141,7 @@ function scanMessageLines(file: string, from: number, visit: (line: string) => b
     let skipping = false;
     let position = from;
     for (;;) {
-      const read = readBlock(fd, buffer, position);
+      const read = readAt(fd, buffer, position);
       if (read <= 0) break;
       const chunk = buffer.subarray(0, read);
       const chunkOffset = position;

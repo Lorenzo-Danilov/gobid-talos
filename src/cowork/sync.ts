@@ -1,24 +1,11 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
+import { appendFileSync, mkdirSync, watch, type FSWatcher } from "node:fs";
 import { dirname } from "node:path";
 import type { CoworkSyncEvent, CoworkSyncListener, CoworkSyncType } from "./types.js";
-import { withCoworkLock } from "./store.js";
-
-function readSyncLog(file: string): CoworkSyncEvent[] {
-  if (!existsSync(file)) return [];
-  const out: CoworkSyncEvent[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      out.push(JSON.parse(line) as CoworkSyncEvent);
-    } catch {
-    }
-  }
-  return out;
-}
+import { readJsonl, withCoworkLock } from "./store.js";
 
 function maxSeq(file: string): number {
   let max = 0;
-  for (const e of readSyncLog(file)) if (e.seq > max) max = e.seq;
+  for (const e of readJsonl<CoworkSyncEvent>(file)) if (e.seq > max) max = e.seq;
   return max;
 }
 
@@ -69,7 +56,7 @@ export class CoworkSyncChannel {
 
   private drain(): void {
     if (this.closed) return;
-    const events = readSyncLog(this.file).filter((e) => e.seq > this.lastSeq);
+    const events = readJsonl<CoworkSyncEvent>(this.file).filter((e) => e.seq > this.lastSeq);
     if (events.length === 0) return;
     for (const ev of events.sort((a, b) => a.seq - b.seq)) {
       if (ev.seq > this.lastSeq) this.lastSeq = ev.seq;

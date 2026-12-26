@@ -1,11 +1,10 @@
 import {validateStoreObservation} from "./mod-store-observation.js";
 import {clientData} from "./mod-client-data.js";
 import { validModSummary } from "./mod-summary-result.js";
-import { isString, isRecord } from "../core/values.js";
+import { isString, isRecord, isFiniteNumber } from "../core/values.js";
 type Data = Record<string, unknown>;
 
-const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-const nonnegative = (value: unknown) => finite(value) && value >= 0;
+const nonnegative = (value: unknown) => isFiniteNumber(value) && value >= 0;
 const kind = (value: unknown) => value === "file" || value === "dir" || value === "other";
 const optional = (value: Data, key: string, check: (value: unknown) => boolean) => value[key] === undefined || check(value[key]);
 
@@ -48,7 +47,7 @@ export function validateModResult(event: string, input: Data, value: unknown): v
       break;
     case "fs.stat":
       valid = isRecord(value) && value.exists === true && kind(value.kind) && nonnegative(value.size)
-        && finite(value.mtimeMs) && boolean(value.isLink) && optional(value, "realPath", isString);
+        && isFiniteNumber(value.mtimeMs) && boolean(value.isLink) && optional(value, "realPath", isString);
       break;
     case "fs.ancestors":
       valid = allItems(value, entry => isRecord(entry) && isString(entry.dir) && isString(entry.name) && isString(entry.content)

@@ -1,7 +1,9 @@
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { quoteForPowerShell, quoteForShell } from "../core/text.js";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { isDirectory } from "../core/fs-checks.js";
+import { isInside } from "../core/path-inside.js";
 
 
 export type ShellKind = "posix" | "msys" | "powershell" | "cmd";
@@ -13,11 +15,6 @@ const trackingDirectories = new Map<string, string>();
 
 function cwdKey(sessionId: string | undefined, runCwd: string): string {
   return `${sessionId ?? ""}\u0000${resolve(runCwd)}`;
-}
-
-function withinResolved(root: string, target: string): boolean {
-  const rel = relative(resolve(root), resolve(target));
-  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) && !rel.startsWith("../"));
 }
 
 export function shellKindOf(shell: string): ShellKind {
@@ -40,23 +37,23 @@ export function trackCwd(kind: ShellKind, command: string, from?: string): { rea
   catch (error) { rmSync(directory, { recursive: true, force: true }); throw error; }
   trackingDirectories.set(file, directory);
   if (kind === "powershell") {
-    const enter = from ? `Set-Location -LiteralPath '${from.replace(/'/g, "''")}'\n` : "";
+    const enter = from ? `Set-Location -LiteralPath ${quoteForPowerShell(from)}\n` : "";
     return { file, command: `${enter}${command}\n$__talos_ok = $?\n`
       + `try { (Get-Location).ProviderPath | Out-File -LiteralPath $env:${SHELL_CWD_ENV} -Encoding utf8 } catch {}\n`
       + "if (-not $__talos_ok) { exit 1 }" };
   }
   const target = from && kind === "msys" ? from.replace(/\\/g, "/") : from;
-  const enter = target ? `cd -- '${target.replace(/'/g, "'\\''")}' 2>/dev/null\n` : "";
+  const enter = target ? `cd -- ${quoteForShell(target)} 2>/dev/null\n` : "";
   const pwd = kind === "msys" ? "pwd -W" : "pwd -P";
   return { file, command: `${enter}{ ${command}\n}\n__talos_ec=$?\n${pwd} > "$${SHELL_CWD_ENV}" 2>/dev/null\nexit $__talos_ec` };
 }
 
 export function startIn(kind: ShellKind, command: string, from?: string): string {
   if (!from) return command;
-  if (kind === "powershell") return `Set-Location -LiteralPath '${from.replace(/'/g, "''")}'\n${command}`;
+  if (kind === "powershell") return `Set-Location -LiteralPath ${quoteForPowerShell(from)}\n${command}`;
   if (kind === "cmd") return `cd /d "${from}" & ${command}`;
   const target = kind === "msys" ? from.replace(/\\/g, "/") : from;
-  return `cd -- '${target.replace(/'/g, "'\\''")}' 2>/dev/null\n${command}`;
+  return `cd -- ${quoteForShell(target)} 2>/dev/null\n${command}`;
 }
 
 export type CwdOutcome = { readonly changed?: string; readonly reset?: string };
@@ -69,7 +66,7 @@ export function settleCwd(file: string | undefined, sessionId: string | undefine
   if (!reported || !isDirectory(reported)) return {};
   const previous = shellCwd(sessionId, runCwd);
   const next = realpathSync(reported);
-  if (![runCwd, ...roots].some(root => {try{return withinResolved(realpathSync(root), next);}catch{return false;}})) {
+  if (![runCwd, ...roots].some(root => {try{return isInside(realpathSync(root), next);}catch{return false;}})) {
     cwds.delete(cwdKey(sessionId, runCwd));
     return { reset: next, ...(resolve(previous) !== resolve(runCwd) ? {changed: resolve(runCwd)} : {}) };
   }

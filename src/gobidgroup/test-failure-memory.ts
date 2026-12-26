@@ -1,3 +1,4 @@
+import { MemoryEventSink } from "./memory-event-sink.js";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -165,21 +166,7 @@ export class RoomMemoryTestSink implements TestEventSink {
   }
 }
 
-export class InMemoryTestSink implements TestEventSink {
-  private readonly events: TestFailureEvent[] = [];
-
-  emit(event: TestFailureEvent): void {
-    this.events.push(event);
-  }
-
-  all(): readonly TestFailureEvent[] {
-    return this.events;
-  }
-
-  ofType(type: TestEventType): readonly TestFailureEvent[] {
-    return this.events.filter((e) => e.type === type);
-  }
-}
+export class InMemoryTestSink extends MemoryEventSink<TestFailureEvent> implements TestEventSink {}
 
 function reduceEvent(prev: FailureRecord | undefined, event: TestFailureEvent): FailureRecord {
   if (!prev) {

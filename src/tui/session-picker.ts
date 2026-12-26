@@ -52,7 +52,7 @@ export function renderSessionPicker<T>(opts: SelectorRenderOptions<T>, hits: Ses
   const meter = count + " · " + complete;
   lines.push(row([{ text: "─".repeat(Math.max(0, width - meter.length - 2)), fg: p.line }, { text: " " + meter, fg: p.faint }]));
   const actions: (readonly [string, string])[] = opts.sessionControls
-    ? [[tr("Invio", "Enter"), tr("riprendi", "resume")], ["^A", tr("archivia/ripristina", "archive/restore")], ["Tab", tr("filtri", "filters")], ["Esc", tr("chiudi", "close")]]
+    ? [[tr("Invio", "Enter"), tr("riprendi", "resume")], ["^A", tr("archivia/ripristina", "archive/restore")], ...(opts.sessionControls.pin ? [["^F", tr("fissa/togli", "pin/unpin")] as const] : []), ["Tab", tr("filtri", "filters")], ["Esc", tr("chiudi", "close")]]
     : [[tr("Invio", "Enter"), tr("riprendi", "resume")], ["Tab", tr("dettagli", "details")], ["Esc", tr("indietro", "back")]];
   lines.push(row([{ text: " " }, ...fitKeyHints(actions, p, width - 2)]));
   if (layout.footerRows >= 3) lines.push(row([{ text: " " }, ...fitKeyHints(opts.sessionControls

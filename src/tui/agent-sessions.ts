@@ -1,5 +1,7 @@
 import {GenerationProgressTracker,type GenerationProgress} from "./generation-progress.js";
 import type { ContextLedger } from "../core/context-ledger.js";
+import { addSpend, agentCost, type AgentCost, type ModelSpend } from "./agent-cost.js";
+import type { EstimateCostFn } from "./cost-tracker.js";
 import { WorkerTranscripts } from "./worker-transcripts.js";
 import type { AgentEvent, CompactionReason, Usage } from "../core/types.js";
 import type { SessionUsageRecord } from "../core/session-usage.js";
@@ -29,11 +31,13 @@ export interface AgentSession {
   readonly outputTokens: number;
   readonly usageKnown: boolean;
   readonly usageMissing: boolean;
+  readonly cost?: AgentCost;
   readonly transcript: readonly string[];
 }
 
 interface Totals { readonly input: number; readonly output: number }
-interface StoredSession extends Omit<AgentSession, "inputTokens" | "outputTokens" | "usageKnown" | "elapsedMs"> {
+interface StoredSession extends Omit<AgentSession, "inputTokens" | "outputTokens" | "usageKnown" | "elapsedMs" | "cost"> {
+  readonly spend: readonly ModelSpend[];
   readonly elapsedMs: number;
   readonly ledger: Totals;
   readonly fallback: Totals;
@@ -51,7 +55,7 @@ const add = (a: Totals, b: Totals): Totals => ({ input: a.input + b.input, outpu
 function fresh(id: string, actor: string, goal = ""): StoredSession {
   return { id, actor, goal, activity: "", live: true, running: false, elapsedMs: 0,
     ledger: EMPTY, fallback: EMPTY, ledgerSeen: false, usageKnown: false, usageMissing: false,
-    streaming: "", transcript: [] };
+    spend: [], streaming: "", transcript: [] };
 }
 
 export class AgentSessions {
@@ -64,6 +68,8 @@ export class AgentSessions {
   private viewed: string | undefined;
   private listeners = new Set<() => void>();
   private messageListeners = new Set<(id: string, messageId: string) => void>();
+  private estimate: EstimateCostFn = () => ({ inputCost: 0, outputCost: 0, totalCost: 0, known: false });
+  priceWith(estimate: EstimateCostFn): void { this.estimate = estimate; }
   onMessage(listener: (id: string, messageId: string) => void): () => void {
     this.messageListeners.add(listener); return () => { this.messageListeners.delete(listener); };
   }
@@ -111,7 +117,7 @@ export class AgentSessions {
     const usage = s.ledgerSeen ? s.ledger : s.fallback;
     return { chat: s.chat, generation: s.generation, kingdomId: s.kingdomId, context: s.context, compacting: s.compacting, compactingAt: s.compactingAt, compactingReason: s.compactingReason, notice: s.notice, id: s.id, actor: s.actor, goal: s.goal, activity: s.activity, live: s.live, running: s.running,
       startedAt: s.startedAt, elapsedMs: s.elapsedMs + (s.startedAt === undefined ? 0 : Math.max(0, now - s.startedAt)),
-      inputTokens: usage.input, outputTokens: usage.output, usageKnown: s.usageKnown, usageMissing: s.usageMissing,
+      inputTokens: usage.input, outputTokens: usage.output, usageKnown: s.usageKnown, usageMissing: s.usageMissing, cost: s.id === MAIN ? undefined : agentCost(s.spend, this.estimate),
       transcript: s.streaming ? [...s.transcript, s.streaming] : s.transcript };
   }
 
@@ -222,7 +228,7 @@ export class AgentSessions {
       if (this.seenUsage.has(event.record.id)) return;
       this.seenUsage.add(event.record.id);
       s = { ...s, ledgerSeen: s.ledgerSeen || !!event.record.usage, ledger: event.record.usage ? add(s.ledger, usageTotals(event.record.usage)) : s.ledger,
-        usageKnown: s.usageKnown || !!event.record.usage, usageMissing: s.usageMissing || !event.record.usage };
+        spend: addSpend(s.spend, event.record), usageKnown: s.usageKnown || !!event.record.usage, usageMissing: s.usageMissing || !event.record.usage };
     } else if (event.type === "turn_end") {
       s = { ...s, fallback: event.usage ? add(s.fallback, usageTotals(event.usage)) : s.fallback,
         usageKnown: s.usageKnown || !!event.usage };

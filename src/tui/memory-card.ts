@@ -1,12 +1,12 @@
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import type { ButtonPalette } from "./link-button.js";
-import { detailButton, keyedDetail } from "./detail-modal.js";
+import { keyedDetail } from "./detail-modal.js";
 import { moreLinesLabel, showDetailsLabel } from "./details-label.js";
 import { toolLabel } from "./tool-presentation.js";
 import { MemoryModalScreen, memoryLinks, memoryTypeLabel, memoryViewOfInput, type MemoryLibrary } from "./memory-modal.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
-import { fitLine, oneLine, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, terminalWidth, wrapText, printableText, hyperlink } from "./terminal-text.js";
 
 const RESET = "\x1b[0m";
 
@@ -50,7 +50,7 @@ export interface MemoryCard {
 
 export function memoryDetailsButton(href: string, hidden: number, palette: MemoryPalette = DEFAULT_MEMORY_PALETTE): string {
   const label = hidden ? moreLinesLabel(hidden) : showDetailsLabel(tr("apri memoria", "open memory"));
-  return detailButton(href, (palette.accent ?? palette.muted) + label + RESET);
+  return hyperlink(href, (palette.accent ?? palette.muted) + label + RESET);
 }
 
 function linkedTags(tags: string, links: readonly string[], linkHref: (name: string) => string): string {

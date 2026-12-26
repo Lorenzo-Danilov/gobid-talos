@@ -20,7 +20,7 @@ export function wordLabel(name: string): string | null {
   switch (name) {
     case "read_file": return tr("Legge", "Reads");
     case "write_file": return tr("Scrive", "Writes");
-    case "edit_file": return tr("Modifica", "Edits");
+    case "edit_file": case "apply_patch": return tr("Modifica", "Edits");
     case "list_dir": return tr("Guarda la cartella", "Looks in folder");
     case "grep": return tr("Cerca", "Searches");
     case "glob": return tr("Cerca i file", "Finds files");
@@ -33,6 +33,11 @@ export function wordLabel(name: string): string | null {
     case "execute": case "run_program": return tr("Operazione", "Operation");
     case "process_monitor": return tr("Comandi avviati", "Started commands");
     case "process_stop": return tr("Ferma il comando", "Stops the command");
+    case "terminal_open": return tr("Apre un terminale", "Opens a terminal");
+    case "terminal_read": return tr("Guarda il terminale", "Looks at the terminal");
+    case "terminal_write": return tr("Scrive nel terminale", "Types in the terminal");
+    case "terminal_handover": return tr("Ti passa il terminale", "Hands you the terminal");
+    case "terminal_close": return tr("Chiude il terminale", "Closes the terminal");
     case "output_page": return tr("Rilegge un risultato", "Rereads a result");
     case "monitor": return tr("Tiene d'occhio", "Watches");
     case "tool_search": case "tool_list": case "tool_describe": case "tool_check": return tr("Cerca uno strumento", "Looks for a tool");
@@ -41,6 +46,9 @@ export function wordLabel(name: string): string | null {
     case "skill_load": return tr("Usa la skill", "Uses the skill");
     case "skill_create": return tr("Crea la skill", "Creates the skill");
     case "image_generate": return tr("Crea un'immagine", "Creates an image");
+    case "video_generate": return tr("Crea un video", "Creates a video");
+    case "speech_generate": return tr("Crea una voce", "Creates speech");
+    case "audio_transcribe": return tr("Trascrive un audio", "Transcribes audio");
     case "mermaid_render": return tr("Disegna un diagramma", "Draws a diagram");
     case "code_search": return tr("Cerca nel codice", "Searches the code");
     case "code_map": case "architecture_map": return tr("Mappa del codice", "Code map");
@@ -106,8 +114,13 @@ export function wordArg(name: string, input: Input): string | null {
     }
     case "vault_request": return joinDotted([clip(input["name"], 40), clip(input["reason"], 60)]);
     case "process_run": return processPhrase(input["argv"]);
+    case "terminal_open": return clip(input["description"] ?? input["command"], 70);
+    case "terminal_read": case "terminal_close": return clip(input["id"], 20);
+    case "terminal_write": return joinDotted([quoted(input["text"], 60), Array.isArray(input["keys"]) ? clip(input["keys"].join(" "), 40) : ""]);
+    case "terminal_handover": return clip(input["reason"], 90);
     case "gobidgroup_mark": return joinDotted([clip(input["task"], 12).toUpperCase() + " " + taskState(input["status"]), clip(input["next"], 12) ? tr("poi {task}", "then {task}", { task: clip(input["next"], 12).toUpperCase() }) : ""]);
-    case "image_generate": return clip(input["prompt"], 70);
+    case "image_generate": case "video_generate": return clip(input["prompt"] ?? input["job_id"], 70);
+    case "speech_generate": return clip(input["text"], 70);
     case "suggest_prompt": return clip(input["text"] ?? input["prompt"], 70);
     case "wait": {
       const until = clip(input["until"], 44);

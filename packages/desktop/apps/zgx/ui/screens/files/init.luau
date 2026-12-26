@@ -413,6 +413,10 @@ local function folder(w: Workspace, v: View, props: Props, here: () -> Where?): 
 			picture = function(path: string, src: string): string?
 				return Workspace.picture(w, path, src)
 			end,
+			load_office = function(path: string): any
+				return api.office(w.target, path)
+			end,
+			load_page = api.page,
 			on_link = function(path: string, target: string)
 				local to = Workspace.relative(path, target)
 				if not to or to == path then

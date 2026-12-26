@@ -1,6 +1,7 @@
 import * as readline from "node:readline";
 import { TALOS_VERSION } from "../core/version.js";
-import { AcpAuthRequiredError, AcpPromptError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
+import { AcpAuthRequiredError, AcpPromptError, AcpQuotaError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
+import { AcpClientError, AcpEditor, editorCapabilities, type AcpClientCall, type AcpEditorCapabilities } from "./editor.js";
 import { ACP_PROTOCOL_VERSION, mcpConnections, promptAttachments, promptImages, promptText, sessionModes, type AcpContentBlock, type AcpStopReason } from "./translate.js";
 import { AcpV2Translator, isV2Request, supportsFormElicitation, v1AuthMethods, v1Update, wantsPromptSuggestions, v2AuthMethods, v2ConfigOptions, v2PermissionParams, type AcpAuthMethod } from "./v2.js";
 
@@ -38,12 +39,13 @@ export const ACP_ERRORS = Object.freeze({
   invalidParams: -32602,
   internal: -32603,
   authRequired: -32000,
+  quotaExhausted: -32003,
 });
 
 export const ACP_CLOSE_WAIT_MS = 8000;
 
 class AcpRequestError extends Error {
-  constructor(readonly code: number, message: string) {
+  constructor(readonly code: number, message: string, readonly data?: Readonly<Record<string, unknown>>) {
     super(message);
   }
 }
@@ -70,6 +72,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
   let v2 = false;
   let suggestions = false;
   let forms = false;
+  let editing: AcpEditorCapabilities = editorCapabilities(undefined);
 
   const send = (message: Readonly<Record<string, unknown>>): void => {
     options.io.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
@@ -89,12 +92,24 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
     return translator;
   };
 
-  const callClient = (method: string, params: Readonly<Record<string, unknown>>): Promise<unknown> => {
+  const callClient: AcpClientCall = (method, params, { timeoutMs, signal } = {}) => {
+    if (closed) return Promise.reject(new AcpClientError(undefined, "connessione chiusa"));
+    if (signal?.aborted) return Promise.reject(new AcpClientError(undefined, "richiesta interrotta"));
     outgoingCounter += 1;
     const id = outgoingCounter;
     return new Promise((resolve, reject) => {
+      const giveUp = (reason: string): void => {
+        outgoing.delete(id);
+        settled();
+        reject(new AcpClientError(undefined, reason));
+      };
+      const aborted = (): void => giveUp("richiesta interrotta");
+      const timer = timeoutMs ? setTimeout(() => giveUp("il client non ha risposto in tempo"), timeoutMs) : undefined;
+      const settled = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", aborted); };
+      signal?.addEventListener("abort", aborted, { once: true });
       outgoing.set(id, (message) => {
-        if (message.error) reject(new Error(message.error.message ?? "errore del client"));
+        settled();
+        if (message.error) reject(new AcpClientError(message.error.code, message.error.message ?? "errore del client"));
         else resolve(message.result);
       });
       send({ id, method, params });
@@ -120,6 +135,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
       return chosen ? chosen.optionId as AcpPermissionAnswer : "cancelled";
     },
     canElicit: () => forms,
+    openEditor: (session) => editing.read || editing.write || editing.terminal ? new AcpEditor(callClient, editing, session) : undefined,
     elicit: async (sessionId, form, toolCallId) => {
       const result = await callClient("elicitation/create", {
         sessionId,
@@ -217,12 +233,14 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
       touched();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      const code = err instanceof AcpQuotaError ? ACP_ERRORS.quotaExhausted : ACP_ERRORS.internal;
+      const data = err instanceof AcpQuotaError ? err.data : undefined;
       touched();
       if (v2) {
-        notify(session.id, { sessionUpdate: "state_update", state: "idle", stopReason: "error", error: { code: ACP_ERRORS.internal, message } });
+        notify(session.id, { sessionUpdate: "state_update", state: "idle", stopReason: "error", error: { code, message, ...(data ? { data } : {}) } });
         return {};
       }
-      if (err instanceof AcpPromptError) throw new AcpRequestError(ACP_ERRORS.internal, message);
+      if (err instanceof AcpPromptError) throw new AcpRequestError(code, message, data);
       throw err;
     } finally {
       entry.running = null;
@@ -289,6 +307,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
     v2 = isV2Request(params);
     suggestions = wantsPromptSuggestions(params);
     forms = supportsFormElicitation(params);
+    editing = editorCapabilities(v2 ? undefined : params);
     if (v2) {
       return {
         protocolVersion: 2,
@@ -391,7 +410,8 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
       (result) => send({ id, result: result ?? null }),
       (err: unknown) => {
         const code = err instanceof AcpRequestError ? err.code : ACP_ERRORS.internal;
-        send({ id, error: { code, message: err instanceof Error ? err.message : String(err) } });
+        const data = err instanceof AcpRequestError ? err.data : undefined;
+        send({ id, error: { code, message: err instanceof Error ? err.message : String(err), ...(data ? { data } : {}) } });
       },
     );
   };

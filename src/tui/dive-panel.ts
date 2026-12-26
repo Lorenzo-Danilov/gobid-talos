@@ -11,7 +11,9 @@ import { DEDICATED_SPEECH_KEY_ENV, DEDICATED_SPEECH_KEY_ID, DEDICATED_SPEECH_URL
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption, type SelectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { getLanguage, tr } from "./i18n.js";
+import { microphoneLease } from "./dictation.js";
 
 type Row = "listen" | "talk" | "mode" | "speech" | "key" | "language" | "decision" | "decisionKey" | "microphone" | "help";
 
@@ -67,6 +69,7 @@ function sessionFor(harness: Harness, ctl: InputControl): DiveSession {
     env: () => harness.env,
     language: () => getLanguage(),
     submit: diveSubmitter(ctl),
+    lease: microphoneLease("dive"),
     status: status => {
       // While Dive listens, what Talos does on the desktop shows (cursor and keys) and what it hears is in the island at the top.
       showDiveVoice(status);
@@ -221,9 +224,7 @@ export async function showDivePanel(opts: DivePanelOptions, choose = selectOptio
     mouse: true, wide: true, commandList: true, striped: true, coloredRows: true, fullHeight: true, labelRatio: .4 };
   let notice = "";
   const running = (): boolean => session.state !== "idle";
-  const message = async (title: string, detail: string): Promise<void> => {
-    await choose({ ...common, title, initialDetails: true, messageView: true, options: [{ label: "", detail, value: "close" }] });
-  };
+  const message = (title: string, detail: string) => showMessage(common, title, detail, choose);
   const start = async (): Promise<string | undefined> => {
     let guide = guideOf(harness);
     if (!guide.enabled) guide = persist(harness, ctl, { ...guide, enabled: true });

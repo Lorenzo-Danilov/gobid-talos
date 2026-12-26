@@ -2,8 +2,15 @@ import { release } from "node:os";
 import { basename } from "node:path";
 import type { ExecutionTarget } from "./execution-target.js";
 
+const MODEL_LINE = "- Model: ";
+
+export function withModelName(system: string, model: string): string {
+  return system.replace(/^(# Environment\n- Model: ).*$/m, (_, lead: string) => lead + model);
+}
+
 export function environmentBlock(options: {
   readonly cwd: string;
+  readonly model?: string;
   readonly roots?: readonly string[];
   readonly target?: ExecutionTarget;
   readonly localShell: string;
@@ -23,6 +30,7 @@ export function environmentBlock(options: {
   const extraRoots = (options.roots ?? []).filter(root => root !== options.cwd);
   return [
     "# Environment",
+    ...(options.model ? [MODEL_LINE + options.model] : []),
     `- Working directory: ${options.cwd}`,
     "  Shell commands and relative paths start here. A cd carries over to the next commands of this",
     "  session while it stays inside the authorized folders; background commands do not move it.",

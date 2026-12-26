@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { Message } from "../core/types.js";
 import { sanitizeText } from "../core/text-sanitize.js";
 import type { RoomRecord } from "./room-memory.js";
-import { distinctNonEmpty } from "../core/values.js";
+import { searchEvents, type EventSearchHit } from "./event-search.js";
 import { sanitizedLine, sanitizedQuote, splitSentences, normalizeKey } from "../core/text.js";
 import { asciiTerms } from "./ascii-terms.js";
 import { joinedTextParts } from "../core/message-text.js";
@@ -265,10 +265,7 @@ function contractTerms(ev: ContractEvent): readonly string[] {
 }
 
 
-export interface ContractSearchHit {
-  readonly event: ContractEvent;
-  readonly score: number;
-}
+export type ContractSearchHit = EventSearchHit<ContractEvent>;
 
 export class ContractStore {
   private events: ContractEvent[] = [];
@@ -328,30 +325,8 @@ export class ContractStore {
   }
 
   search(query: string, limit = 5): readonly ContractSearchHit[] {
-    const qTokens = distinctNonEmpty(contractTokens(query));
-    if (!qTokens.length) {
-      return this.events.slice(-limit).reverse().map((event) => ({ event, score: 0 }));
-    }
-    const n = this.events.length || 1;
-    const df = new Map<string, number>();
-    const docTokens = this.events.map((e) => {
-      const toks = contractTokens(`${e.symbol} ${e.before} ${e.after} ${e.callsites.join(" ")} ${e.testsRequired.join(" ")} ${e.docsToUpdate.join(" ")} ${e.context} ${e.kind}`);
-      for (const t of new Set(toks)) df.set(t, (df.get(t) ?? 0) + 1);
-      return toks;
-    });
-    const hits: ContractSearchHit[] = this.events.map((event, i) => {
-      const toks = docTokens[i] ?? [];
-      const tf = new Map<string, number>();
-      for (const t of toks) tf.set(t, (tf.get(t) ?? 0) + 1);
-      let score = 0;
-      for (const q of qTokens) {
-        const f = tf.get(q) ?? 0;
-        if (!f) continue;
-        score += (f / (f + 1.2)) * Math.log(1 + n / (df.get(q) ?? 1));
-      }
-      return { event, score };
-    });
-    return hits.filter((h) => h.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+    return searchEvents(this.events, contractTokens(query), (e) =>
+      contractTokens(`${e.symbol} ${e.before} ${e.after} ${e.callsites.join(" ")} ${e.testsRequired.join(" ")} ${e.docsToUpdate.join(" ")} ${e.context} ${e.kind}`), limit);
   }
 
   indexBlock(): string {

@@ -1,6 +1,7 @@
 import { redactSecrets } from "../core/secrets.js";
 import { getLanguage, tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
+import { lastPathPart } from "../core/text.js";
 
 const MAX_SOURCE = 8000;
 const MAX_DEPTH = 2;
@@ -74,15 +75,13 @@ function operands(words: readonly string[], options?: RegExp): readonly string[]
   return found;
 }
 
-const baseName = (path: string): string => path.replace(/\\/g, "/").split("/").filter(Boolean).at(-1) ?? "";
-
 function clean(text: string, max: number): string {
   const value = oneLine(redactSecrets(plainText(text))).trim();
   return value.length <= max ? value : value.slice(0, max - 1).trimEnd() + "…";
 }
 
 function fileNames(paths: readonly string[]): string {
-  const names = [...new Set(paths.filter(path => !/[$`]/.test(path) && path !== "-").map(path => clean(baseName(path.replace(/\/?[^/]*[*?][^/]*(?:\/.*)?$/, "")), 32)).filter(name => name && name !== "." && name !== ".." && name !== "~"))];
+  const names = [...new Set(paths.filter(path => !/[$`]/.test(path) && path !== "-").map(path => clean(lastPathPart(path.replace(/\/?[^/]*[*?][^/]*(?:\/.*)?$/, "")), 32)).filter(name => name && name !== "." && name !== ".." && name !== "~"))];
   return names.length > 2 ? `${names[0]}, ${names[1]} +${names.length - 2}` : names.join(", ");
 }
 
@@ -130,7 +129,7 @@ function dockerPurpose(args: readonly string[]): string {
   const words = operands(args, VALUE_OPTIONS["docker"]);
   const grouped = words[0] === "compose" || words[0] === "container" || words[0] === "service";
   const action = (grouped ? words[1] : words[0]) ?? "", raw = words[grouped ? 2 : 1] ?? "";
-  const name = /[$`{]/.test(raw) ? "" : clean(baseName(raw), 32);
+  const name = /[$`{]/.test(raw) ? "" : clean(lastPathPart(raw), 32);
   switch (action) {
     case "ps": case "ls": case "stats": case "inspect": case "top": return name ? tr("Controlla il container {name}", "Check the container {name}", { name }) : tr("Controlla i container", "Check the containers");
     case "logs": return name ? tr("Legge i log di {name}", "Read the logs of {name}", { name }) : tr("Legge i log dei container", "Read the container logs");
@@ -155,7 +154,7 @@ function packagePurpose(tool: string, args: readonly string[]): string {
   if (/^test/.test(script)) return tr("Esegue i test", "Run the tests");
   if (/^build/.test(script)) return tr("Compila il progetto", "Build the project");
   if (/^lint/.test(script)) return tr("Controlla lo stile del codice", "Check the code style");
-  return namedPurpose(script ? baseName(script) : tool);
+  return namedPurpose(script ? lastPathPart(script) : tool);
 }
 
 function namedPurpose(name: string): string {
@@ -167,7 +166,7 @@ function scriptPurpose(language: string, args: readonly string[]): string {
   if (module >= 0 && args[module + 1]) return /pytest|unittest/.test(args[module + 1]!) ? tr("Esegue i test", "Run the tests") : namedPurpose(args[module + 1]!);
   const inline = args.some(arg => /^(?:-c|-e|-p|--eval|--print|-)$/.test(arg));
   const [file = ""] = inline ? [] : operands(args);
-  return file && !/[$`]/.test(file) ? namedPurpose(baseName(file)) : tr("Esegue uno script {language}", "Run a {language} script", { language });
+  return file && !/[$`]/.test(file) ? namedPurpose(lastPathPart(file)) : tr("Esegue uno script {language}", "Run a {language} script", { language });
 }
 
 function addressPurpose(args: readonly string[]): string {
@@ -206,7 +205,7 @@ function unwrapped(source: readonly string[]): readonly string[] {
 }
 
 function stepPurposes(step: Step, depth: number): readonly string[] {
-  const words = unwrapped(step.words), tool = baseName(words[0] ?? "").replace(/\.exe$/i, ""), args = words.slice(1);
+  const words = unwrapped(step.words), tool = lastPathPart(words[0] ?? "").replace(/\.exe$/i, ""), args = words.slice(1);
   if (!tool || SILENT.has(tool) || /\(\)$/.test(tool)) return [];
   switch (tool) {
     case "rg": case "grep": case "egrep": case "fgrep": case "ag": return [searchPurpose(args)];
@@ -268,7 +267,7 @@ function purposesOf(command: string, depth: number): readonly string[] {
   const wait = tr("Attende un momento", "Wait a moment");
   const looks = (step: Step): boolean => {
     const [tool = "", ...args] = unwrapped(step.words);
-    return LOOKING.has(baseName(tool)) || tool === "sed" && !changesInPlace(args);
+    return LOOKING.has(lastPathPart(tool)) || tool === "sed" && !changesInPlace(args);
   };
   const ordered = [...steps.filter(step => !looks(step)), ...steps.filter(looks)];
   const all = [...new Set(ordered.flatMap(step => stepPurposes(step, depth)))];

@@ -1,7 +1,8 @@
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
 import { globalConfigFile } from "./global-config-file.js";
+import { normalizeGatewayAuth, type GatewayAuth } from "../providers/gateway-presets.js";
 
-export interface StoredCustomProvider {
+export interface StoredCustomProvider extends GatewayAuth {
   readonly id: string;
   readonly label: string;
   readonly baseUrl: string;
@@ -22,7 +23,8 @@ function valid(input: StoredCustomProvider): StoredCustomProvider {
   const label = input.label.trim(), models = [...new Set(input.models.map(model => model.trim()).filter(Boolean))];
   if (!label || label.length > 80 || /[\x00-\x1f\x7f]/.test(label)) throw new Error("Nome provider non valido.");
   if (!models.length || models.length > 500 || models.some(model => model.length > 200 || /[\s\x00-\x1f\x7f]/.test(model))) throw new Error("Specifica almeno un ID modello valido (massimo 500).");
-  return { id: input.id, label, baseUrl: normalizeProviderEndpoint(input.baseUrl), apiKey: input.apiKey.trim(), models };
+  return { id: input.id, label, baseUrl: normalizeProviderEndpoint(input.baseUrl), apiKey: input.apiKey.trim(), models,
+    ...normalizeGatewayAuth({ keyHeader: input.keyHeader, headers: input.headers }) };
 }
 export function loadCustomProviders(env: NodeJS.ProcessEnv): readonly StoredCustomProvider[] {
   try {

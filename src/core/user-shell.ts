@@ -6,6 +6,7 @@ import { redactToolResult } from "./secrets.js";
 import type { Session } from "./session.js";
 import type { AgentEvent, ContentPart, ToolContext } from "./types.js";
 import { paginate } from "../tools/pagination.js";
+import { collapseProgress } from "../tools/progress-lines.js";
 import { resolveShell } from "../tools/builtin.js";
 import { shellEnvironment } from "../tools/shell-env.js";
 
@@ -180,8 +181,8 @@ export function formatShellMessage(
   const outcome = shellOutcome(result);
   const cover = (text: string) => store?.cwd
     ? redactToolResult({ cwd: store.cwd, env: store.env }, { type: "tool_result", callId: "user-shell", output: text, isError: false }).output : text;
-  const stdout = paginate(cover(result.stdout.replace(/\s+$/, "")), "stdout shell", ctx);
-  const stderr = paginate(cover([result.stderr.replace(/\s+$/, ""), outcome ? `[${outcome}]` : ""].filter(Boolean).join("\n")),
+  const stdout = paginate(collapseProgress(cover(result.stdout.replace(/\s+$/, ""))), "stdout shell", ctx);
+  const stderr = paginate(cover([collapseProgress(result.stderr.replace(/\s+$/, "")), outcome ? `[${outcome}]` : ""].filter(Boolean).join("\n")),
     "stderr shell", ctx);
   return [
     "L'utente ha eseguito questo comando nel terminale della sessione (modalita' shell). "

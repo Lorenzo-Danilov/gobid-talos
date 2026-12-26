@@ -3,6 +3,7 @@ import { buildConfig, DEFAULT_UI, InvalidConfigError } from "../core/config.js";
 import { resetInvalidConfig } from "../core/config-storage.js";
 import { makeTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { startupLinear } from "./screen-reader.js";
 
 export type RecoveryChoice = "reset" | "manual";
 export const recoveryOptions = () => [
@@ -17,6 +18,7 @@ async function chooseRecovery(): Promise<RecoveryChoice | null> {
     options: recoveryOptions(), current: "manual", theme: makeTheme(DEFAULT_UI),
     filterable: false, terminalColumns: () => process.stdout.columns || 80,
     ctl: {
+      linear: startupLinear(process.env),
       pause() {}, resume() {}, write: (text) => { process.stdout.write(text); },
       setOverlay(lines) {
         if (rows) process.stdout.write(`\x1b[${rows}A\r\x1b[J`);

@@ -1,5 +1,6 @@
 import { runClipboardImageHelper } from "./clipboard-windows.js";
 import { spawn } from "node:child_process";
+import { clipboardIsRemote, copyThroughTerminal, type ClipboardTerminal } from "./terminal-clipboard.js";
 import type { Message } from "../core/types.js";
 
 export interface ClipboardCommand {
@@ -52,11 +53,43 @@ export async function copyText(
   run = runClipboardCommand,
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
+  terminal: ClipboardTerminal = process.stdout,
 ): Promise<boolean> {
-  for (const command of clipboardCommands(platform, env)) {
+  const commands = clipboardCommands(platform, env), remote = clipboardIsRemote(env);
+  const sent = (remote || !commands.length) && copyThroughTerminal(text, env, terminal);
+  if (sent) return true;
+  for (const command of commands) {
     if (await run(command, text)) return true;
   }
   return false;
+}
+
+function primaryBackends(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): { readonly copy: readonly ClipboardCommand[]; readonly read: readonly ClipboardCommand[] } {
+  if (platform !== "linux" || env.WSL_DISTRO_NAME || env.WSL_INTEROP) return { copy: [], read: [] };
+  const wayland = Boolean(env.WAYLAND_DISPLAY), x11 = Boolean(env.DISPLAY);
+  return {
+    copy: [...(wayland ? [{ command: "wl-copy", args: ["--primary"] }] : []),
+      ...(x11 ? [{ command: "xclip", args: ["-selection", "primary"] }, { command: "xsel", args: ["--primary", "--input"] }] : [])],
+    read: [...(wayland ? [{ command: "wl-paste", args: ["--primary", "--no-newline", "--type", "text"] }] : []),
+      ...(x11 ? [{ command: "xclip", args: ["-selection", "primary", "-o"] }, { command: "xsel", args: ["--primary", "--output"] }] : [])],
+  };
+}
+
+export function primaryAvailable(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): boolean {
+  return primaryBackends(platform, env).read.length > 0;
+}
+
+export async function copyPrimary(text: string, run = runClipboardCommand, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  for (const command of primaryBackends(platform, env).copy) if (await run(command, text)) return true;
+  return false;
+}
+
+export async function readPrimaryText(run = runClipboardImageHelper, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  for (const command of primaryBackends(platform, env).read) {
+    const result = await run(command.command, command.args, 3000);
+    if (result.status === 0 && !result.failure) return result.bytes.toString("utf8");
+  }
+  return null;
 }
 
 export async function readClipboardText(platform: NodeJS.Platform = process.platform,

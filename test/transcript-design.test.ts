@@ -44,8 +44,9 @@ for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) {
   });
   test(`${spec.name}: changed rows have old and new line numbers and an unboxed header`, () => {
     const diff = renderDiffParts("a\nb\nc", "a\nc", theme, { path: "test.ts", columns: 80 })!;
-    assert.match(plainText(diff.body), /│\s+2 - b/);
-    assert.match(plainText(diff.body), /│\s+2\s+c/);
+    assert.match(plainText(diff.body), /^ {4}2 - b/m);
+    assert.match(plainText(diff.body), /^ {4}2 {3}c/m);
+    assert.doesNotMatch(plainText(diff.body), /│/);
     assert.match(plainText(diff.header), /● .*test.ts/);
     const verb = /\x1b\[24m(\x1b\[48;[0-9;]+m)(\x1b\[38;[0-9;]+m)\[ modificato \]\x1b\[0m/.exec(diff.header);
     assert.ok(verb, "diff verb drawn as a button");

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { internalEnvironment } from "../core/internal-env.js";
 
 
 export interface GitResult {
@@ -28,7 +29,7 @@ export function runGit(cwd: string, args: readonly string[], signal?: AbortSigna
     let stderr = "";
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn("git", args, { cwd, windowsHide: true });
+      child = spawn("git", args, { cwd, windowsHide: true, env: internalEnvironment() });
     } catch (err) {
       resolve({ code: -1, stdout: "", stderr: String(err) });
       return;

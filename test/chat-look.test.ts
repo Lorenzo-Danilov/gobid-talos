@@ -7,11 +7,11 @@ import { buildContextBar } from "../src/tui/context-bar.js";
 import { chatButtonPalette, errorFace, renderLinkButtons } from "../src/tui/link-button.js";
 import { renderTable } from "../src/tui/markdown-table.js";
 import { memoryCard } from "../src/tui/memory-card.js";
-import { luminance } from "../src/tui/pet-landscape.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { BUILTIN_THEMES, GOBIDGROUP_DARK, colorRgb } from "../src/tui/theme.js";
 import { renderWaitingTip, waitingTip } from "../src/tui/waiting-tip.js";
+import { luminance } from "../src/tui/rgb.js";
 
 const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
 const contrast = (a: Rgb, b: Rgb): number => {

@@ -1,8 +1,10 @@
+export const FRONTMATTER_LIMIT = 64_000;
+
 export function parseFrontmatterDocument(text: string): { fields: Record<string, unknown>; body: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(text);
   if (!match) return { fields: {}, body: text };
   const head = match[1]!;
-  if (head.length > 64000) throw new Error("Frontmatter troppo grande");
+  if (head.length > FRONTMATTER_LIMIT) throw new Error("Frontmatter troppo grande");
   const lines = head.split(/\r?\n/); let cursor = 0, nodes = 0;
   const indent = (line: string) => line.match(/^ */)![0].length;
   const scalar = (raw: string): unknown => {

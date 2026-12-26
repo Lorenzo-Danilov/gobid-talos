@@ -264,7 +264,7 @@ export function canAppendConversationSystem(messages: readonly unknown[]): boole
 }
 
 export function supportsConversationSystem(model: string): boolean {
-  return /^claude-(?:opus-(?:5(?:-\d)?|4-8)|(?:fable|mythos)-5(?:-\d)?)(?:-\d{8})?$/.test(model);
+  return /^claude-(?:opus-(?:5(?:-\d)?|4-8)|(?:fable|mythos)-5(?:-\d)?|sonnet-5-[56]|haiku-5-5)(?:-\d{8})?$/.test(model);
 }
 
 export function withSystemCache(system: string, turnContext = "", ttl: CacheTtl = "5m"): unknown[] {
@@ -413,6 +413,7 @@ export function claudePrompt(req: CompletionRequest, ttl: CacheTtl = "5m", keepL
   };
 }
 
+import { MESSAGE_THREADS_BETA, MessageThreads, wantsMessageThreads } from "./message-thread.js";
 import { anthropicEffort } from "./effort.js";
 import { thinkingBindingBeta, withHistoryBinding } from "./thinking-binding.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
@@ -460,12 +461,13 @@ export class AnthropicProvider implements Provider {
   countTokens(request: import("../core/types.js").TokenCountRequest) { return countAnthropicTokens(request,{"x-api-key":this.apiKey}); }
 
   private readonly advisorRefusals = new AdvisorRefusals();
+  private readonly threads = new MessageThreads();
 
   complete(req: CompletionRequest): Promise<ModelTurn> {
     return resumePausedTurns(this.advisorRefusals.attach(req), r => this.completeOnce(r));
   }
 
-  private async completeOnce(req: CompletionRequest): Promise<ModelTurn> {
+  private async completeOnce(req: CompletionRequest, threadMode: "auto" | "replay" | "without-thread" = "auto"): Promise<ModelTurn> {
     const body: Record<string, unknown> = {
       model: req.model,
       max_tokens: resolveMaxTokens(req.maxTokens, `anthropic/${req.model}`),
@@ -488,9 +490,12 @@ export class AnthropicProvider implements Provider {
       advisorBeta(req),
       thinkingBindingBeta(req.model),
     );
-    if (beta) headers["anthropic-beta"] = beta;
+    const complete = withHistoryBinding(body, req.model);
+    const thread = threadMode !== "without-thread" && this.baseUrl === DEFAULT_BASE_URL && wantsMessageThreads(process.env) ? this.threads.plan(complete, beta, threadMode === "replay") : undefined;
+    const betas = anthropicBetaHeader(beta, thread && MESSAGE_THREADS_BETA);
+    if (betas) headers["anthropic-beta"] = betas;
 
-    const json = JSON.stringify(withHistoryBinding(body, req.model));
+    const json = JSON.stringify(thread?.body ?? complete);
     const res = await sendAnthropicJson(json, process.env, gzip => {
       const encoded = encodeRequestBody(json, gzip);
       req.onTransport?.({ phase: "request", bytes: encoded.sent, rawBytes: encoded.raw });
@@ -500,6 +505,8 @@ export class AnthropicProvider implements Provider {
     const limits = planLimitsFromHeaders(this.id, res.headers);
     if (!res.ok || !res.body) {
       const detail = await res.text().catch(() => res.statusText);
+      const recovery = thread && this.threads.recover(thread, detail);
+      if (recovery) return this.completeOnce(req, recovery);
       if (this.advisorRefusals.refuse(req, res.status, detail)) return this.completeOnce(withoutAdvisor(req));
       return {
         text: messaggioErroreTurno("provider Anthropic", res.status, detail),
@@ -509,7 +516,9 @@ export class AnthropicProvider implements Provider {
       };
     }
 
-    const turn = await parseAnthropicStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta,req.model,req.onToolReady,req.onTransport,advisorSink(req));
+    let messageId = "";
+    const turn = await parseAnthropicStream(res.body, req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta,req.model,req.onToolReady,req.onTransport,advisorSink(req), id => { messageId = id; });
+    if (thread && messageId && turn.nativeContent && !turn.refusal && !turn.paused && (turn.stopReason === "end" || turn.stopReason === "tool_use")) this.threads.record(thread, messageId, turn.nativeContent.blocks);
     return limits ? { ...turn, limits } : turn;
   }
 }
@@ -550,6 +559,7 @@ export async function parseAnthropicStream(
   onToolReady?: CompletionRequest["onToolReady"],
   onTransport?: CompletionRequest["onTransport"],
   onAdvisor?: (event: AdvisorEvent) => void,
+  onMessageId?: (id: string) => void,
 ): Promise<ModelTurn> {
   onTransport?.({ phase: "connected" });
   let paused = false;
@@ -584,6 +594,7 @@ export async function parseAnthropicStream(
     }
     debugStreamEvent(evt);
     nativeCollector.push(evt);
+    if (evt["type"] === "message_start") onMessageId?.(String((evt["message"] as Record<string, unknown> | undefined)?.["id"] ?? ""));
 
     const providerError = readAnthropicError(evt);
     if (providerError) {

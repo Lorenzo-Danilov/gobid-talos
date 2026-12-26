@@ -62,7 +62,7 @@ type RpcRequest =
   | { readonly id: string; readonly type: "ui_pane_event"; readonly paneId?: unknown; readonly kind?: unknown; readonly key?: unknown; readonly value?: unknown }
   | { readonly id: string; readonly type: "rename"; readonly name?: unknown }
   | { readonly id: string; readonly type: "configure"; readonly permissions?: unknown; readonly toolDeltas?: unknown; readonly permMode?: unknown; readonly computerUse?: unknown; readonly profile?: unknown }
-  | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown }
+  | { readonly id: string; readonly type: "permission"; readonly requestId?: unknown; readonly allow?: unknown; readonly mode?: unknown; readonly note?: unknown }
   | { readonly id: string; readonly type: "model"; readonly model?: unknown; readonly effort?: unknown; readonly refresh?: unknown };
 
 type RpcEvent =
@@ -203,7 +203,7 @@ export function startRpc(
     set: (mode) => {
       if (hostModes.get() === mode) return;
       hostModes.set(mode);
-      emit(queue.runningId, { type: "perm_mode", mode });
+      emit(queue.runningId, { type: "perm_mode", mode: hostModes.get() });
     },
     bypassLevel: () => hostModes.bypassLevel(),
     ...(hostModes.review ? { review: (action: string, detail: string, signal: AbortSignal, goal: string) => hostModes.review!(action, detail, signal, goal) } : {}),
@@ -390,7 +390,7 @@ export function startRpc(
         const requestId = typeof req.requestId === "string" ? req.requestId : "";
         const allow = req.allow === true;
         const chosen = permModes ? parsePermMode(req.mode) : null;
-        if (!permissions.answer(requestId, allow, chosen)) {
+        if (!permissions.answer(requestId, allow, chosen, typeof req.note === "string" ? req.note : undefined)) {
           emit(id, { type: "error", message: "richiesta di permesso sconosciuta", code: "RPC_UNKNOWN_PERMISSION" });
           return;
         }
@@ -492,7 +492,7 @@ export function startRpc(
               emit(id, { type: "done" });
               return;
             }
-            const panel: RpcPanelHost = { ask, emit: (event) => emit(id, event as RpcEvent), signal, ...(opts.models ? { models: opts.models } : {}), ...(permModes ? { permModes } : {}) };
+            const panel: RpcPanelHost = { ask, emit: (event) => emit(id, event as RpcEvent), signal, ...(opts.models ? { models: opts.models } : {}), ...(permModes ? { permModes } : {}), ...(turnAgent.budget ? { budget: turnAgent.budget } : {}) };
             if (RPC_PANEL_COMMANDS.has(slash.command)) {
               try { await runSettingPanel(slash.command, slash.args, panel); }
               catch (err) { emit(id, { type: "error", message: (err as Error).message, code: "RPC_COMMAND" }); return; }

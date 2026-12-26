@@ -102,6 +102,11 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
         async move { f.image(arg).await }
     });
     let f = files.clone();
+    host.async_action("files.office", move |arg| {
+        let f = f.clone();
+        async move { f.office(arg).await }
+    });
+    let f = files.clone();
     host.async_action("files.artwork", move |arg| {
         let f = f.clone();
         async move { f.artwork(arg).await }
@@ -643,6 +648,16 @@ impl Files {
             params.insert("expectedContentHash".into(), Json::String(hash.clone().unwrap_or_default()));
         }
         Err("The image is too large to show.".into())
+    }
+
+    async fn office(&self, arg: Value) -> Result<Value, String> {
+        let target = arg.field("target").ok_or("no target")?;
+        if !self.is_local(target).await {
+            return Err("elsewhere".into());
+        }
+        let root = opt_text(target.field("root")).ok_or("This session's folder isn't known")?;
+        let path = inside(Path::new(&root), &text(arg.field("path")))?;
+        crate::doc_preview::office_file(path).await
     }
 
     async fn artwork(&self, arg: Value) -> Result<Value, String> {

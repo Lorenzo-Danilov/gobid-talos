@@ -6,6 +6,7 @@ import {startupThemeSpec} from "./startup-theme.js";
 import {initializeLanguage} from "./language-preference.js";
 import {tr} from "./i18n.js";
 import {selectOption} from "./selector.js";
+import {startupLinear} from "./screen-reader.js";
 
 export async function promptProjectTrust(input:{cwd:string;resources:readonly string[];env:NodeJS.ProcessEnv},
   select:typeof selectOption=selectOption, interactive=Boolean(stdin.isTTY&&stdout.isTTY)):Promise<boolean>{
@@ -19,7 +20,7 @@ export async function promptProjectTrust(input:{cwd:string;resources:readonly st
       {value:false,label:tr("Continua senza risorse locali","Continue without local resources"),detail:tr("Le risorse elencate non vengono caricate.","The listed resources will not be loaded.")},
       {value:true,label:tr("Mi fido di questo progetto","I trust this project"),detail:tr("Carica le risorse locali in Talos.","Load the local resources into Talos.")},
     ],terminalColumns:()=>stdout.columns||80,
-    ctl:{pause(){},resume(){},write:text=>{stdout.write(text);},setOverlay(lines){
+    ctl:{linear:startupLinear(input.env),pause(){},resume(){},write:text=>{stdout.write(text);},setOverlay(lines){
       if(rows)stdout.write(`\x1b[${rows}A\r\x1b[J`);
       rows=lines?.length??0;
       if(lines)stdout.write(lines.join("\n")+"\n");

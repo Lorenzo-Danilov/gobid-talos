@@ -1,7 +1,7 @@
 import { wrapStyledLine } from "./sidebar-layout.js";
 import { redactSecrets } from "../core/secrets.js";
 import { fitLine, oneLine, plainText, wrapText } from "./terminal-text.js";
-import { runtimeError } from "./runtime-error.js";
+import { budgetError, repeatError, runtimeError } from "./runtime-error.js";
 import { tr } from "./i18n.js";
 
 export interface RuntimeFailure {
@@ -27,6 +27,15 @@ export function unavailableModel(text: string): string | undefined {
 export function runtimeFailure(message: string): RuntimeFailure {
   const text = plainText(message).replace(/^\s*(?:[×✗!]\s*)?(?:Error|Errore):\s*/i, "").trim();
   const hint = tr("Le operazioni già eseguite restano conservate.", "Operations already completed are preserved.");
+  const limit = budgetError(text);
+  if (limit) return { title: tr("Tetto raggiunto", "Limit reached"), detail: limit,
+    hint: tr("Il conteggio riparte quando scrivi una nuova richiesta.", "The count starts again when you write a new request."), resumable: / raggiunto: /.test(text) };
+  const repeated = repeatError(text);
+  if (repeated) return { title: tr("Stavo girando a vuoto", "I was going in circles"), detail: repeated,
+    hint: tr("Dimmi come procedere, oppure scegli Continua.", "Tell me how to proceed, or choose Continue."), resumable: true };
+  if (/sospensione del computer|computer si e' sospeso/i.test(text)) return {
+    title: tr("Il PC si è sospeso più volte", "Your computer kept going to sleep"),
+    detail: tr("Ho già ripreso da solo più volte; mi sono fermato per non ripetere ancora la stessa richiesta.", "I already resumed several times; I stopped so the same request is not repeated again."), hint, resumable: true };
   if (/EOF prematuro|premature EOF|connection (?:closed|reset)|ECONNRESET|socket hang up/i.test(text))
     return { title: tr("Risposta interrotta", "Response interrupted"),
       detail: tr("La connessione al provider si è chiusa prima della fine della risposta.", "The provider connection closed before the response finished."), hint, resumable: true };

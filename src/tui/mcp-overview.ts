@@ -5,8 +5,10 @@ import type { SidebarMcpState } from "./session-sidebar.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { fitLine, oneLine, overlayRow, terminalWidth } from "./terminal-text.js";
 import { dimBackdropRows } from "./modal-backdrop.js";
+import { insideBox, regionAt, scrolledOffset } from "./modal-region.js";
 import { type PanelPalette } from "./panel-kit.js";
 import { fgRgb } from "./rgb.js";
+import { mcpStateLabel } from "./session-sidebar.js";
 
 const RESET = "\x1b[0m";
 export const MCP_OVERVIEW_HREF = "talos-mcp:open";
@@ -29,17 +31,9 @@ export function mcpOverviewEntries(runtimes: readonly McpOverviewRuntime[], tool
   }));
 }
 
-export function mcpStateLabel(state: SidebarMcpState): string {
-  if (state === "connected") return tr("Collegato", "Connected");
-  if (state === "failed") return tr("Errore", "Error");
-  if (state === "auth") return tr("Accesso richiesto", "Sign-in required");
-  if (state === "disabled") return tr("Disattivato", "Disabled");
-  return tr("Da collegare", "Not connected");
-}
-
 const DOTS: Readonly<Record<SidebarMcpState, readonly [string, string]>> = {
   connected: ["●", "\x1b[38;2;86;196;124m"], failed: ["●", "\x1b[38;2;235;96;96m"], auth: ["●", "\x1b[38;2;235;190;72m"],
-  pending: ["●", "\x1b[38;2;235;190;72m"], disabled: ["○", ""],
+  pending: ["●", "\x1b[38;2;235;190;72m"], disabled: ["○", ""], resting: ["○", ""],
 };
 
 export interface McpOverviewOptions {
@@ -95,18 +89,15 @@ export class McpOverviewScreen implements TerminalScreen {
   }
 
   scroll(delta: number): void {
-    const limit = Math.max(0, this.total - this.page);
-    this.offset = Math.max(0, Math.min(limit, Number.isFinite(delta) ? this.offset + delta : delta > 0 ? limit : 0));
+    this.offset = scrolledOffset(this.offset, delta, this.total, this.page);
   }
 
   pointer(x: number, y: number, press: boolean): boolean {
-    const column = x - 1, row = y - 1;
-    const region = this.regions.find(item => item.row === row && column >= item.start && column <= item.end);
+    const region = regionAt(this.regions, x, y);
     const changed = region?.key !== this.hover;
     this.hover = region?.key;
     if (!press) return changed;
-    const inside = column >= this.box.left && column < this.box.left + this.box.width && row >= this.box.top && row < this.box.top + this.box.height;
-    if (!region && !inside) { this.options.close?.(); return true; }
+    if (!region && !insideBox(this.box, x, y)) { this.options.close?.(); return true; }
     if (region && this.run(region.action) === "close") this.options.close?.();
     return true;
   }
@@ -136,7 +127,7 @@ export class McpOverviewScreen implements TerminalScreen {
       const at = this.offset + index, key = "server:" + at, active = this.focus === at || this.hover === key;
       const [dot, fixedInk] = DOTS[server.state], tones = this.options.panel?.();
       const ink = tones ? server.state === "connected" ? fgRgb(tones.success) : server.state === "failed" ? fgRgb(tones.error)
-        : server.state === "disabled" ? "" : fgRgb(tones.warning) : fixedInk;
+        : server.state === "disabled" || server.state === "resting" ? "" : fgRgb(tones.warning) : fixedInk;
       const right = (server.state === "connected" ? "" : mcpStateLabel(server.state) + (server.tools ? " · " : ""))
         + (server.tools ? tr("{count} strumenti", "{count} tools", { count: server.tools }) : "");
       const name = fitLine(server.name, Math.max(4, Math.floor(inner * 0.45)));

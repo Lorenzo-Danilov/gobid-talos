@@ -11,11 +11,14 @@ import type { RpcModelControl } from "./model-control.js";
 import type { RpcPermModeHost } from "./perm-modes.js";
 import { workflowRunLine, workflowRunsText, type RpcWorkflowCatalog } from "./slash-commands.js";
 import type { RpcAsk } from "./user-ask.js";
+import type { RunBudget } from "../core/run-budget.js";
+import { runLimitsPanel } from "./limits-panel.js";
 import type { RpcPlanGroup } from "./plan-watch.js";
 import type { PlanTaskStatus } from "../gobidgroup/plan-store.js";
+import { durationLabel } from "../core/duration.js";
 
 /** The terminal's setting panels over ACP: each is a choice the client shows as a question (an elicitation). */
-export const RPC_PANEL_COMMANDS: ReadonlySet<string> = new Set(["model", "effort", "permissions"]);
+export const RPC_PANEL_COMMANDS: ReadonlySet<string> = new Set(["model", "effort", "permissions", "limits"]);
 
 type Emit = (event: { readonly type: string } & Record<string, unknown>) => void;
 
@@ -25,6 +28,7 @@ export interface RpcPanelHost {
   readonly signal: AbortSignal;
   readonly models?: RpcModelControl;
   readonly permModes?: RpcPermModeHost;
+  readonly budget?: RunBudget;
 }
 
 function say(emit: Emit, command: string, text: string): void {
@@ -34,6 +38,7 @@ function say(emit: Emit, command: string, text: string): void {
 /** `/model`, `/effort`, `/permissions`: with an argument they apply it, without they ask. */
 export async function runSettingPanel(command: string, args: string, host: RpcPanelHost): Promise<void> {
   const value = args.trim();
+  if (command === "limits") return runLimitsPanel(value, { ask: host.ask, signal: host.signal, say: (text) => say(host.emit, command, text), ...(host.budget ? { budget: host.budget } : {}) });
   if (command === "permissions") {
     if (!host.permModes) return say(host.emit, command, "Modalita' dei permessi non disponibile in questa sessione.");
     const current = host.permModes.get();
@@ -46,7 +51,7 @@ export async function runSettingPanel(command: string, args: string, host: RpcPa
     }
     if (!mode) return;
     host.permModes.set(mode as TalosPermMode);
-    return say(host.emit, command, `Permessi: **${permModeLabel(mode)}**`);
+    return say(host.emit, command, `Permessi: **${permModeLabel(host.permModes.get())}**`);
   }
   if (!host.models) return say(host.emit, command, "Modello non modificabile in questa sessione.");
   const state = await host.models.describe(false);
@@ -133,14 +138,10 @@ export function runsOutput(catalog: RpcWorkflowCatalog, name?: string): string {
   return workflowRunsText(catalog, name);
 }
 
-function duration(ms: number | undefined): string {
-  return ms === undefined ? "" : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} min ${Math.round(ms % 60000 / 1000)} s`;
-}
-
 function stepLine(step: StepRecord, index: number): string {
   const head = `${stepSymbol(step.state)} ${index + 1}. ${step.name}`;
   if (step.state === "running") return `${head} …`;
-  const facts = [duration(step.duration_ms), step.exit_code !== undefined && step.exit_code !== null ? `exit ${step.exit_code}` : "",
+  const facts = [durationLabel(step.duration_ms), step.exit_code !== undefined && step.exit_code !== null ? `exit ${step.exit_code}` : "",
     step.reason && step.reason !== `exit ${step.exit_code}` ? step.reason : ""].filter(Boolean).join(" · ");
   const lines = [facts ? `${head} (${facts})` : head];
   if (step.state === "failed" && step.output.trim()) lines.push(...step.output.trim().split("\n").slice(-8).map((line) => `    ${line}`));
@@ -206,7 +207,7 @@ function runSummary(run: CommandWorkflowRun): string {
   const done = run.steps.filter((step) => step.state === "succeeded").length;
   const failed = run.steps.find((step) => step.state === "failed");
   const tail = failed?.output.trim() ? `\n\n**${failed.name}** · ultime righe:\n\n\`\`\`text\n${failed.output.trim().split("\n").slice(-12).join("\n")}\n\`\`\`` : "";
-  return `${stepSymbol(run.state)} **${run.workflow}** · ${run.state} · ${done}/${run.steps.length} passi · ${duration(ended - started)}${run.result ? `\n\n${run.result}` : ""}${tail}`;
+  return `${stepSymbol(run.state)} **${run.workflow}** · ${run.state} · ${done}/${run.steps.length} passi · ${durationLabel(ended - started)}${run.result ? `\n\n${run.result}` : ""}${tail}`;
 }
 
 /** A saved workflow started from the chat, like the terminal's panel: no model turn, its steps as the chat's activity. */

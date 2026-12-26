@@ -1,6 +1,7 @@
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { listVibeModes } from "../core/vibe-modes.js";
 import { loadVibeProfiles, saveVibeProfile, deleteVibeProfile, type VibeProfile } from "../core/vibe-profiles.js";
 import { tr } from "./i18n.js";
@@ -11,7 +12,7 @@ export async function showVibeMenu(opts: {
 }): Promise<void> {
   const { ctl, theme, terminalColumns, signal, env } = opts;
   const common = { ctl, theme, terminalColumns, signal, commandList: true, fullHeight: true, wide: true, striped: true, coloredRows: true, accentRows: true, labelRatio: .3 };
-  const show = (title: string, detail: string) => selectOption({ ...common, title, messageView: true, initialDetails: true, options: [{ label: "", detail, value: true }] });
+  const show = (title: string, detail: string) => showMessage(common, title, detail);
   const edit = async (previous?: VibeProfile) => {
     const panelTitle = previous ? tr("Modifica profilo", "Edit profile") : tr("Crea profilo", "Create profile");
     const label = await ctl.promptInput(tr("Nome del profilo", "Profile name"), { panelTitle, initialValue: previous?.label, maxLength: 80 });

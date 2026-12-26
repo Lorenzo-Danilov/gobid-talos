@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { motionClock } from "./reduced-motion.js";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { TuiTheme } from "./branding.js";
@@ -6,6 +7,7 @@ import type { ContextArchiveBlock } from "./context-meter.js";
 import { formatCost, formatTokenCount, type CostSnapshot } from "./cost-tracker.js";
 import { activeActivity } from "../gobidgroup/activity-status.js";
 import { fitLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
+import { roundTokenCount } from "./token-format.js";
 
 
 export interface StatusData {
@@ -40,7 +42,7 @@ export const DEFAULT_ORDER: readonly string[] = ["usage", "ctx", "cost", "improv
 
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 function spinGlyph(): string {
-  return SPIN[Math.floor(Date.now() / 90) % SPIN.length]!;
+  return SPIN[Math.floor(motionClock() / 90) % SPIN.length]!;
 }
 
 function elapsed(since: number): string {
@@ -54,11 +56,6 @@ function elapsed(since: number): string {
 function shortModel(model: string): string {
   const slash = model.lastIndexOf("/");
   return (slash >= 0 ? model.slice(slash + 1) : model).replace(/-\d{8}$/, "");
-}
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) { const v = n / 1_000_000; return `${Number.isInteger(v) ? v : v.toFixed(1)}M`; }
-  return n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`;
 }
 
 function findGitEntry(start: string): string | null {
@@ -110,7 +107,7 @@ export const BUILTIN_SEGMENTS: Readonly<Record<string, SegmentRender>> = {
     if (d.contextTokens === undefined || !d.contextWindow) return null;
     const limit = d.contextAutoCompactAt && d.contextAutoCompactAt < d.contextWindow ? d.contextAutoCompactAt : d.contextWindow;
     const pct = Math.min(100, Math.round((d.contextTokens / limit) * 100));
-    return t.muted(`ctx~ ${formatTokenCount(d.contextTokens)}/${fmtTokens(d.contextWindow)}`) + t.dark(` ${pct}%`);
+    return t.muted(`ctx~ ${formatTokenCount(d.contextTokens)}/${roundTokenCount(d.contextWindow)}`) + t.dark(` ${pct}%`);
   },
   regno: (d, t) => {
     if (!d.regno || !d.regno.total) return null;

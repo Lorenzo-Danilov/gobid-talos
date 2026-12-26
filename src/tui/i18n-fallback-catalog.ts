@@ -1,0 +1,17 @@
+export const FALLBACK_TRANSLATIONS: readonly (readonly [string, string, string])[] = [
+  ["{from} has no quota left · continuing with {to}", "{from} se ha quedado sin cuota · sigo con {to}", "{from} hat kein Kontingent mehr · weiter mit {to}"],
+  ["{from} is overloaded · continuing with {to}", "{from} está saturado · sigo con {to}", "{from} ist überlastet · weiter mit {to}"],
+  ["No fallback", "Sin reserva", "Kein Ersatz"],
+  ["No fallback model", "Sin modelo de reserva", "Kein Ersatzmodell"],
+  ["If the model does not answer, Talos waits and retries", "Si el modelo no responde, Talos espera y vuelve a intentarlo", "Wenn das Modell nicht antwortet, wartet Talos und versucht es erneut"],
+  ["Fallback model not available: {names}. Write it as provider/model and check that you have access.", "Modelo de reserva no disponible: {names}. Escríbelo como servicio/modelo y comprueba que tienes acceso.", "Ersatzmodell nicht verfügbar: {names}. Schreibe es als Dienst/Modell und prüfe deinen Zugang."],
+  ["Fallback models: {names} · /fallback off to remove them", "Modelos de reserva: {names} · /fallback off para quitarlos", "Ersatzmodelle: {names} · /fallback off zum Entfernen"],
+  ["No fallback model · /fallback provider/model to choose one", "Sin modelo de reserva · /fallback servicio/modelo para elegir uno", "Kein Ersatzmodell · /fallback Dienst/Modell zum Auswählen"],
+  ["You can set at most {count} fallback models", "Puedes indicar como máximo {count} modelos de reserva", "Du kannst höchstens {count} Ersatzmodelle angeben"],
+  ["{model} is already the model in use: choose another one as fallback", "{model} ya es el modelo en uso: elige otro como reserva", "{model} wird bereits verwendet: Wähle ein anderes als Ersatz"],
+  ["If {model} is overloaded or its quota runs out, I continue with {names}", "Si {model} está saturado o se queda sin cuota, sigo con {names}", "Wenn {model} überlastet ist oder das Kontingent endet, mache ich mit {names} weiter"],
+  ["[provider/model|off]", "[servicio/modelo|off]", "[Dienst/Modell|off]"],
+  ["A fallback model when the chosen one is overloaded or out of quota", "Un modelo de reserva si el elegido está saturado o sin cuota", "Ein Ersatzmodell, wenn das gewählte überlastet ist oder kein Kontingent hat"],
+  ["Fallback model", "Modelo de reserva", "Ersatzmodell"],
+  ["Takes over when the chosen model is overloaded or out of quota, then the first one returns", "Sustituye al modelo elegido cuando está saturado o sin cuota; luego vuelve el primero", "Springt ein, wenn das gewählte Modell überlastet ist oder kein Kontingent hat; danach kommt das erste zurück"],
+];

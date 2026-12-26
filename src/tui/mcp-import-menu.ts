@@ -4,16 +4,14 @@ import type { McpRuntime } from "../mcp/runtime.js";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";
+import { showMessage } from "./menu-dialogs.js";
 import { tr } from "./i18n.js";
 
 export async function showMcpImportMenu(opts: { ctl: InputControl; theme: TuiTheme; terminalColumns: () => number;
   env: NodeJS.ProcessEnv; cwd: string; signal: AbortSignal; runtime?: McpRuntime }): Promise<void> {
   const common = { ctl: opts.ctl, theme: opts.theme, terminalColumns: opts.terminalColumns, signal: opts.signal,
     commandList: true, wide: true, striped: true, coloredRows: true, fullHeight: true };
-  const notify = async (lines: readonly string[]) => {
-    await selectOption({ ...common, title: tr("Importazione MCP", "MCP import"), messageView: true, initialDetails: true,
-      options: [{ label: "", detail: lines.join("\n"), value: "close" }] });
-  };
+  const notify = (lines: readonly string[]) => showMessage(common, tr("Importazione MCP", "MCP import"), lines.join("\n"));
   const selected = await selectOption({ ...common, title: tr("Importa server MCP", "Import MCP servers"), filterable: true,
     searchPlaceholder: tr("Cerca una sorgente", "Search sources"),
     options: [...mcpImportSources(opts.env, opts.cwd).map(source => ({ label: source.label, detail: source.path, value: source.path })),

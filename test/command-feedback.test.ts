@@ -53,6 +53,13 @@ test("agent status and raw errors never pollute conversation; compaction and a f
   assert.ok(chat.join("").includes("Useful answer"));
 });
 
+test("the warning before a limit stays in the conversation", () => {
+  const { ctl, chat } = control();
+  const sink = makeSink(theme, () => 90, process.cwd(), {}, new Proxy(ctl, { get(target, prop) { return Reflect.get(target, prop) ?? (() => {}); } }) as unknown as InputControl);
+  sink({ type: "budget_warning", kind: "costUsd", threshold: 70, used: 3.6, limit: 5 });
+  assert.match(chat.join(""), /72%.*3\.6.*5/);
+});
+
 test("opening and closing help-like overlays leaves the native chat unchanged", () => {
   const ui = new BottomInput({ promptText: () => "> ", footerLines: () => [], hint: () => "", completion: () => null,
     onSubmit: async () => {}, onQuit: () => {} });

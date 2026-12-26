@@ -24,5 +24,8 @@ return ui.row {
 		on_compaction = hear("compaction"),
 		on_mcp = hear("mcp"),
 		on_model = hear("model"),
+		on_limit = function(kind: string, value: number?)
+			heard:set(`{heard:peek()}{kind}={if value then value else "none"};`)
+		end,
 	},
 }

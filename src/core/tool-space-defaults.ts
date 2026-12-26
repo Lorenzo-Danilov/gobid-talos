@@ -32,6 +32,11 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   bash_output: { shell: 0.9, lettura: 0.6, automazione: 0.3 },
   process_monitor: { shell: 0.9, lettura: 0.7 },
   process_stop: { shell: 0.9, scrittura: 0.4 },
+  terminal_open: { shell: 0.7, utente: 0.5 },
+  terminal_read: { shell: 0.6, lettura: 0.5, utente: 0.4 },
+  terminal_write: { shell: 0.6, scrittura: 0.6, utente: 0.4 },
+  terminal_handover: { shell: 0.6, utente: 0.8, segreti: 0.5 },
+  terminal_close: { shell: 0.7, utente: 0.3, automazione: 0.3 },
   process_run: { shell: 1 },
   run_program: { shell: 0.7, automazione: 0.6, codice: 0.3 },
   command_run: { shell: 0.6, estensioni: 0.6 },
@@ -125,6 +130,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   mcp_get_prompt: { estensioni: 0.9, rete: 0.5, lettura: 0.8 },
   mcp_list_resources: { estensioni: 0.9, rete: 0.5, lettura: 0.6, ricerca: 0.3, file: 0.3 },
   mcp_read_resource: { estensioni: 0.9, rete: 0.5, lettura: 0.8, file: 0.3 },
+  mcp_read_skill: { estensioni: 1, rete: 0.5, lettura: 0.8 },
   mcp_tasks: { estensioni: 0.8, rete: 0.4, automazione: 0.5 },
   mcp_events: { estensioni: 0.8, rete: 0.5, automazione: 0.7 },
   hooks_list: { estensioni: 1, automazione: 0.5, lettura: 0.6 },
@@ -161,6 +167,9 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   mermaid_render: { media: 1, codice: 0.4 },
   market_compare: { ricerca: 0.6, rete: 0.4, lettura: 0.3 },
   image_generate: { media: 1, scrittura: 0.5 },
+  speech_generate: { media: 1, scrittura: 0.5, rete: 0.2 },
+  video_generate: { media: 1, scrittura: 0.5, rete: 0.3 },
+  audio_transcribe: { media: 1, lettura: 0.7 },
 };
 
 const FAMILY_AXES: Readonly<Record<string, AxisCoords>> = {

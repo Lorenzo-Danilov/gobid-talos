@@ -50,6 +50,20 @@ async function main(): Promise<void> {
     await runLiveMcp(process.env);
     return;
   }
+  if (raw[0] === "code-review" && raw[1] === "eval") {
+    const { runReviewEvalCommand } = await import("./tui/review-eval-command.js");
+    const controller = new AbortController(), interrupt = () => controller.abort();
+    process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
+    try { process.exitCode = await runReviewEvalCommand(raw.slice(2), { cwd: process.cwd(), env: process.env, tr: await cliTranslator(), write: text => process.stdout.write(text + "\n"), signal: controller.signal }); }
+    finally { process.removeListener("SIGINT", interrupt); process.removeListener("SIGTERM", interrupt); }
+    return;
+  }
+  if (raw[0] === "mcp" && raw[1] === "add-json") {
+    const { runMcpAddCommand, readPipedText } = await import("./tui/mcp-add-command.js");
+    process.exitCode = await runMcpAddCommand(raw.slice(2), { env: process.env, tr: await cliTranslator(),
+      write: text => process.stdout.write(text + "\n"), read: () => readPipedText(process.stdin) });
+    return;
+  }
   if (raw[0] === "update") {
     const { runTalosUpdateCommand } = await import("./tui/talos-update.js");
     const { updatePaint } = await import("./tui/update-prompt.js");
@@ -61,6 +75,10 @@ async function main(): Promise<void> {
     const tr = await cliTranslator();
     const { runStorageCommand } = await import("./core/storage-clean.js");
     process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"), tr);
+    return;
+  }
+  if (["auth", "sessions", "schema"].includes(raw[0] ?? "")) {
+    process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
     return;
   }
   let args: ReturnType<typeof parseCliArgs>;
@@ -119,9 +137,17 @@ async function main(): Promise<void> {
     }
   }
   if (args.vibeMode) env.TALOS_VIBE_MODE = args.vibeMode;
-  if (args.yolo) env.TALOS_PERM_MODE = "bypassPermissions";
+  const yolo = args.yolo && (await import("./core/managed-policy.js")).permitsBypass(env);
+  if (yolo) env.TALOS_PERM_MODE = "bypassPermissions";
+  else if (args.yolo) process.stderr.write((await cliTranslator())("Le regole aziendali non permettono --yolo: le conferme restano attive", "Company rules do not allow --yolo: confirmations stay on") + "\n");
+  if (args.maxTurns) env.TALOS_LIMIT_TURNS = String(args.maxTurns);
+  if (args.maxTokens) env.TALOS_LIMIT_TOKENS = String(args.maxTokens);
+  if (args.maxCost) env.TALOS_LIMIT_COST = String(args.maxCost);
   if (args.dev) env.TALOS_NO_ONBOARDING = "1";
   if (args.advisor !== undefined) env.TALOS_ADVISOR_MODEL = args.advisor;
+  if (args.effort) env.TALOS_EFFORT = args.effort;
+  if (args.fallbackModel) env.TALOS_FALLBACK_MODEL = args.fallbackModel;
+  if (args.tools !== undefined) env.TALOS_TOOLS = args.tools.join(",") || "none";
   if (args.excludeTools.length) {
     env.TALOS_EXCLUDE_TOOLS = [env.TALOS_EXCLUDE_TOOLS, ...args.excludeTools].filter(Boolean).join(",");
   }
@@ -130,6 +156,7 @@ async function main(): Promise<void> {
     env.HTTPS_PROXY = env.HTTPS_PROXY || proxy;
     env.HTTP_PROXY = env.HTTP_PROXY || proxy;
   }
+  (await import("./core/network.js")).applyNetworkSettings(env);
   if (args.approve) env.TALOS_DEFAULT_TRUST = "trust";
   else if (args.noApprove) env.TALOS_DEFAULT_TRUST = "deny";
 
@@ -158,7 +185,7 @@ async function main(): Promise<void> {
     const { acpAuthMethods, acpHarnessOpener, acpSessionForker, acpSessionLister, acpSessionRemover } = await import("./acp/harness-opener.js");
     startAcpServer({
       io: { input: process.stdin, write: (line) => { process.stdout.write(line); } },
-      open: acpHarnessOpener({ env, yolo: args.yolo, ...(args.model ? { model: args.model } : {}), fsRoots: args.addDirs }),
+      open: acpHarnessOpener({ env, yolo, ...(args.model ? { model: args.model } : {}), ...(args.effort ? { effort: args.effort } : {}), fsRoots: args.addDirs }),
       list: acpSessionLister(env),
       fork: acpSessionForker(env),
       remove: acpSessionRemover(env),
@@ -185,6 +212,24 @@ async function main(): Promise<void> {
     continueLast: args.continueLast,
     sessionName: args.name,
   });
+
+  if (args.effort) {
+    const refusal = await (await import("./providers/effort-choice.js")).checkEffortChoice(harness, args.effort);
+    if (refusal) {
+      const tr = await cliTranslator();
+      const { effortRefusalText } = await import("./tui/cli-effort.js");
+      process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: effortRefusalText(refusal, tr) }) + "\n");
+      process.exitCode = 2;
+      return finishOneShot(harness);
+    }
+  }
+
+  if (args.fallbackModel) {
+    const [{ unavailableFallback }, { fallbackNames }] = await Promise.all([import("./tui/fallback-command.js"), import("./core/model-fallback.js")]);
+    (await import("./tui/cli-text.js")).useCliLanguage();
+    const reason = unavailableFallback(fallbackNames(args.fallbackModel), name => harness.providers.resolve(name)?.modelId);
+    if (reason) { process.stderr.write(reason + "\n"); process.exitCode = 2; return finishOneShot(harness); }
+  }
 
   if (args.advisor !== undefined && !advisorDisabled(env)) {
     const advisor = resolveAdvisorModel(args.advisor);
@@ -227,7 +272,7 @@ async function main(): Promise<void> {
     const { startRpc } = await import("./rpc/server.js");
     const { createModelControl } = await import("./rpc/model-control.js");
     const { commandSourcesFrom } = await import("./rpc/slash-commands.js");
-    startRpc(harness.deps(async () => args.yolo), { autoApprove: args.yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host,
+    startRpc(harness.deps(async () => yolo), { autoApprove: yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host,
       onClose: () => { void finishOneShot(harness); },
       permModes: {
         get: () => harness.config.permMode,
@@ -242,42 +287,72 @@ async function main(): Promise<void> {
         },
       } });
     await harness.host.emit("session_start", { reason: "startup" });
+    if (args.sessionId || args.continueLast) (await import("./rpc/session-notices.js")).announceSessionNotices(harness);
     return;
   }
 
   if (args.mode === "print") {
     const tr = await cliTranslator();
+    const { runtimeError } = await import("./tui/runtime-error.js");
     const prompt = args.prompt || readStdin();
     if (!prompt) {
       process.stderr.write(tr("Manca la richiesta: scrivi talos -p \"richiesta\"", "The request is missing: type talos -p \"request\"") + "\n");
       process.exit(1);
     }
+    const { requestedSkill, skillAvailable } = await import("./core/print-skill.js");
+    const skillName = requestedSkill(prompt);
+    if (skillName !== undefined && !skillAvailable(skillName, harness)) {
+      const message = tr("Skill non trovata: {name}", "Skill not found: {name}", { name: skillName });
+      if (args.json) process.stdout.write(JSON.stringify({ type: "error", message } satisfies AgentEvent) + "\n");
+      else process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: message }) + "\n");
+      process.exitCode = 1;
+      return finishOneShot(harness);
+    }
+    for (const notice of (await import("./tui/session-notices.js")).sessionNotices(harness)) process.stderr.write(notice + "\n");
+    const seenNodes = new Set(harness.session.nodeChain().map((node) => node.id));
     const controller = new AbortController();
     let finalText = "";
     let failed = false;
+    const { budgetWarningText } = await import("./tui/budget-warning.js");
+    const { fallbackNotice } = await import("./tui/fallback-command.js");
     const sink = (event: AgentEvent) => {
-      if (args.json) {
+      if (event.type === "status" && event.category === "fallback" && !args.json) {
+        process.stderr.write(fallbackNotice(event) + "\n");
+      } else if (event.type === "budget_warning") {
+        process.stderr.write(budgetWarningText(event) + "\n");
+      } else if (args.json) {
         process.stdout.write(JSON.stringify(event) + "\n");
       } else if (event.type === "text") {
         finalText += event.delta;
       } else if (event.type === "error") {
-        process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: event.message }) + "\n");
+        process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: runtimeError(event.message) }) + "\n");
       }
       if (event.type === "error") failed = true;
     };
-    const deps = harness.deps(async () => args.yolo);
+    const deps = harness.deps(async () => yolo);
     const { runTurn } = await import("./core/agent.js");
-    await runTurn(deps, prompt, sink, controller.signal);
+    let input: Parameters<typeof runTurn>[1] = prompt;
+    if (args.prompt && skillName === undefined && prompt.includes("@")) {
+      const { attachPrintedFiles } = await import("./tui/print-attachments.js");
+      const request = await attachPrintedFiles(prompt, harness, controller.signal);
+      input = request.input;
+      if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
+    }
+    await runTurn(deps, input, sink, controller.signal).catch((error: unknown) => {
+      if (skillName === undefined) throw error;
+      sink({ type: "error", message: error instanceof Error ? error.message : String(error) });
+    });
     if (!failed) {
       const { finishPrintedWork } = await import("./gobidgroup/print-end-of-work.js");
       await finishPrintedWork({ harness, prompt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
         resume: async (steer) => {
           if (finalText) finalText += "\n\n";
-          await runTurn({ ...harness.deps(async () => args.yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
+          await runTurn({ ...harness.deps(async () => yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
           return !failed;
         } });
     }
     if (!args.json && finalText.trim()) process.stdout.write(finalText.trim() + "\n");
+    if (args.json) process.stdout.write(JSON.stringify((await import("./core/print-result.js")).printResult(harness.session, seenNodes, !failed)) + "\n");
     if (failed) process.exitCode = 1;
     await finishOneShot(harness);
     return;
@@ -302,7 +377,7 @@ async function main(): Promise<void> {
     const report = await runWorkLoop({
       queue,
       owner: `cli-${process.pid}`,
-      runItem: createFreshAgentRunner(harness.deps(async () => args.yolo), {
+      runItem: createFreshAgentRunner(harness.deps(async () => yolo), {
         memoryScopeId: args.workScope ?? "default",
       }),
       ...(gate ? {
@@ -338,7 +413,7 @@ async function main(): Promise<void> {
   let currentHarness = harness;
   let initialWorkspace = true;
   for (;;) {
-    const replacement = await startRepl({ harness: currentHarness, resumePicker: initialWorkspace && args.resumePicker,
+    const replacement = await startRepl({ harness: currentHarness, launch: args, resumePicker: initialWorkspace && args.resumePicker,
       recoverQueue: initialWorkspace && !args.sessionId && !args.continueLast && !args.resumePicker && !args.name });
     if (!replacement) break;
     currentHarness = replacement; initialWorkspace = false;
@@ -348,6 +423,8 @@ async function main(): Promise<void> {
 async function finishOneShot(harness: Pick<Harness, "host" | "dispose">): Promise<never> {
   await Promise.race([harness.host?.emit("session_shutdown", { reason: "other" }) ?? Promise.resolve(),
     new Promise(resolve => setTimeout(resolve, 2500).unref())]).catch(() => {});
+  await (await import("./core/turn-traces.js")).flushTraces();
+  (await import("./core/foreground-limit.js")).stopMovedCommands((await import("./core/background.js")).backgroundManager);
   try { harness.dispose?.(); } catch { }
   const code = typeof process.exitCode === "number" ? process.exitCode : 0;
   await new Promise<void>(resolve => process.stdout.write("", () => resolve()));
@@ -360,6 +437,11 @@ main().catch(async (err) => {
     return;
   }
   const tr = await cliTranslator();
+  if (err instanceof Error && ["ManagedPolicyError", "RunBudgetError"].includes(err.name)) {
+    process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: err.message }) + "\n");
+    process.exitCode = 2;
+    return;
+  }
   if (err instanceof InvalidConfigError) {
     process.stderr.write(
       tr("Errore: {reason}", "Error: {reason}", { reason: err.message }) + "\n" +

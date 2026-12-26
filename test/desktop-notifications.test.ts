@@ -102,14 +102,14 @@ test("su Linux usa notify-send con separatore prima del testo", () => {
 
 test("impostazioni: accese di default, salvate in config.json e forzabili da TALOS_NOTIFICATIONS", () => {
   const env = configEnv();
-  assert.deepEqual(readNotificationSettings(env), { enabled: true, sound: true, style: "talos", forcedByEnv: false });
+  assert.deepEqual(readNotificationSettings(env), { enabled: true, sound: true, style: "talos", forcedByEnv: false, method: "auto", methodForced: false });
   assert.ok(saveNotificationSettings(env, { enabled: false }));
   assert.equal(readNotificationSettings(env).enabled, false);
   assert.ok(saveNotificationSettings(env, { enabled: true }));
   assert.ok(saveNotificationSettings(env, { sound: false }));
   assert.ok(saveNotificationSettings(env, { style: "system" }));
   assert.deepEqual(JSON.parse(readFileSync(join(env["TALOS_CONFIG_DIR"]!, "config.json"), "utf8")).notifications, { enabled: true, sound: false, style: "system" });
-  assert.deepEqual(readNotificationSettings(env), { enabled: true, sound: false, style: "system", forcedByEnv: false });
+  assert.deepEqual(readNotificationSettings(env), { enabled: true, sound: false, style: "system", forcedByEnv: false, method: "auto", methodForced: false });
   assert.equal(readNotificationSettings({ ...env, TALOS_NOTIFICATIONS: "off" }).enabled, false);
   assert.equal(readNotificationSettings({ ...env, TALOS_NOTIFICATIONS: "off" }).forcedByEnv, true);
 });

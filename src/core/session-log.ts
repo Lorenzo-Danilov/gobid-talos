@@ -1,6 +1,7 @@
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, statSync, unlinkSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { prepareSessionFile, sessionFilePath, tornLinePrefix, validateSessionId } from "./session.js";
+import { unlinkQuiet, readAt } from "./fs-checks.js";
 
 
 export const SESSION_RECORD_TYPES = [
@@ -121,16 +122,6 @@ function ingest(cache: Cached, chunk: Buffer, chunkOffset: number): void {
     start = end + 1;
   }
   cache.partial = Buffer.from(data.subarray(start));
-}
-
-function readAt(fd: number, buffer: Buffer, position: number): number {
-  let read = 0;
-  while (read < buffer.length) {
-    const n = readSync(fd, buffer, read, buffer.length - read, position + read);
-    if (n <= 0) break;
-    read += n;
-  }
-  return read;
 }
 
 function refresh(file: string, maxBytes = Infinity): Cached | null {
@@ -462,10 +453,6 @@ function readFileUtf8(path: string, size: number): string {
     closeSync(fd);
   }
   return buffer.subarray(0, read).toString("utf8");
-}
-
-function unlinkQuiet(path: string): void {
-  try { unlinkSync(path); } catch { }
 }
 
 export function parseJsonLines(raw: string): unknown[] {

@@ -16,7 +16,7 @@ export interface ProcessOutcome {
 
 const HEAD = /^(?:shell|bg)\d+ \[(running|done|failed|killed)(?: · uscita (-?\d+))?\] ?(.*)/;
 const GONE = /^task non trovato(?::| in questa sessione)/;
-const RUNTIME_LINE = /^(?:Limite background: |Interrotto |\(nessun output\)$)/;
+const RUNTIME_LINE = /^(?:Limite background: |Interrotto |Ha superato il tempo massimo |\(nessun output\)$)/;
 const MIN_TITLE = 12;
 
 export function processOutcome(output: string, isError: boolean): ProcessOutcome {

@@ -2,6 +2,7 @@ import type { CodeSymbol } from "./code-graph-types.js";
 import { normalizeRelPath } from "./architecture-map.js";
 import type { ExportRule, ImportResolve, LanguageSpec } from "./code-wiki-languages.js";
 import { blank } from "./code-wiki-mask.js";
+import { sharedPathDepth } from "../core/path-inside.js";
 
 export class LanguageSpecError extends Error {}
 
@@ -274,15 +275,8 @@ export function genericIndex(files: Iterable<string>): GenericIndex {
   return { files: all, byStem, byDir };
 }
 
-function shared(a: string, b: string): number {
-  const x = a.split("/"), y = b.split("/");
-  let n = 0;
-  while (n < x.length && n < y.length && x[n] === y[n]) n++;
-  return n;
-}
-
 function closest(from: string, list: readonly string[]): string | undefined {
-  return [...list].sort((a, b) => shared(b, from) - shared(a, from) || a.length - b.length)[0];
+  return [...list].sort((a, b) => sharedPathDepth(b, from) - sharedPathDepth(a, from) || a.length - b.length)[0];
 }
 
 function rustModuleDir(file: string): string {

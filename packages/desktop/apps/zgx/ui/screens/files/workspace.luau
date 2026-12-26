@@ -65,6 +65,7 @@ export type View = {
 }
 
 local IMAGE = { png = true, jpg = true, jpeg = true, gif = true, webp = true }
+local OFFICE = { docx = true, docm = true, xlsx = true, xlsm = true, pptx = true, pptm = true }
 local function ext(path: string): string
 	return string.lower(string.match(path, "%.([^%./]+)$") or "")
 end
@@ -640,6 +641,8 @@ local function doc_from(w: Workspace, path: string, f: api.File): Doc
 		else
 			d.state = "loading"
 		end
+	elseif f.encoding == "binary" and OFFICE[ext(path)] then
+		d.office = `{f.hash or ""}:{if f.here then "here" else "away"}`
 	elseif f.encoding == "binary" then
 		d.state = "binary"
 	elseif f.readonly == "tooLarge" or f.truncated then

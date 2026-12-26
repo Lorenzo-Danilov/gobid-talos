@@ -21,7 +21,7 @@ export function defaultCoworkDir(env: NodeJS.ProcessEnv = process.env): string {
   return env["TALOS_COWORK_DIR"] ?? join(env["TALOS_HOME"] ?? join(homedir(), ".talos"), "cowork");
 }
 
-function readJsonl<T>(file: string): T[] {
+export function readJsonl<T>(file: string): T[] {
   if (!existsSync(file)) return [];
   const out: T[] = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {

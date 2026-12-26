@@ -62,6 +62,24 @@ pub fn install(host: &ScriptHost) {
             Ok(json_value(&reply))
         }
     });
+    host.async_action("talos_live.schedules", |args| {
+        let args = value_json(&args);
+        async move {
+            let instance = text(&args, "instance")?;
+            let tab = args.get("tab").and_then(Json::as_str).unwrap_or_default().to_owned();
+            let reply = blocking(move || known(call(&instance, "schedules", json!({ "tab": tab })))).await?;
+            Ok(json_value(&reply))
+        }
+    });
+    host.async_action("talos_live.schedule_request", |args| {
+        let args = value_json(&args);
+        async move {
+            let instance = text(&args, "instance")?;
+            let params = schedule_params(&args);
+            let reply = blocking(move || known(call(&instance, "schedule_request", params))).await?;
+            Ok(json_value(&reply))
+        }
+    });
     host.async_action("talos_live.stop", |args| {
         let args = value_json(&args);
         async move {
@@ -71,6 +89,20 @@ pub fn install(host: &ScriptHost) {
             Ok(json_value(&reply))
         }
     });
+}
+
+const SCHEDULE_FIELDS: [&str; 9] = ["tab", "action", "id", "prompt", "workflow", "inputs", "every_seconds", "cron", "at"];
+
+fn schedule_params(args: &Json) -> Json {
+    let given = SCHEDULE_FIELDS.iter().filter_map(|key| args.get(*key).filter(|v| !v.is_null()).map(|v| ((*key).to_owned(), v.clone())));
+    Json::Object(given.collect())
+}
+
+fn known(reply: Result<Json, String>) -> Result<Json, String> {
+    match reply {
+        Err(error) if error.contains("unknown method") || error.contains("not supported by this terminal") => Ok(json!({ "unsupported": true })),
+        other => other,
+    }
 }
 
 fn text(args: &Json, key: &str) -> Result<String, String> {
@@ -267,6 +299,20 @@ mod tests {
         let read = session(&instance, "read", json!({ "tab": "main" })).unwrap();
         assert_eq!(read["messages"][0]["text"], "ciao");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_older_talos_says_it_has_no_schedules_instead_of_failing() {
+        assert_eq!(known(Err("unknown method: schedules".into())).unwrap()["unsupported"], true);
+        assert_eq!(known(Err("schedules not supported by this terminal".into())).unwrap()["unsupported"], true);
+        assert_eq!(known(Err("schedule request pending".into())).unwrap_err(), "schedule request pending");
+        assert_eq!(known(Ok(json!({ "schedules": [] }))).unwrap(), json!({ "schedules": [] }));
+    }
+
+    #[test]
+    fn a_schedule_request_carries_only_its_own_fields() {
+        let args = json!({ "instance": "x", "tab": "main", "action": "create", "prompt": "p", "every_seconds": 60, "cron": null, "expires_at": "2099" });
+        assert_eq!(schedule_params(&args), json!({ "tab": "main", "action": "create", "prompt": "p", "every_seconds": 60 }));
     }
 
     #[test]

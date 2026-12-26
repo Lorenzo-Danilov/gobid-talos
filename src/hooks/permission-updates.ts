@@ -5,6 +5,7 @@ import { readConfigObject, updateConfigObject } from "../core/config-storage.js"
 import { normalizePermissionRules, sessionPermissionRules, setSessionPermissionRules, permissionDecision, loadPermissionRules, type PermissionRules } from "../core/permission-rules.js";
 import type { ToolContext } from "../core/types.js";
 import { validatePermissionStateUpdates } from "./permission-state.js";
+import { ruleHasSecret } from "../core/permission-secrets.js";
 
 type Destination = "session" | "user" | "project" | "local";
 interface Update { readonly destination: Destination; readonly type: "addRules" | "replaceRules" | "removeRules"; readonly behavior: "allow" | "deny" | "ask"; readonly rules: readonly string[] }
@@ -33,6 +34,12 @@ function apply(previous: PermissionRules, operations: readonly Update[]): Permis
   }
   return next;
 }
+function keepSecretsInSession(operations: readonly Update[], env: NodeJS.ProcessEnv): readonly Update[] {
+  return operations.flatMap(operation => {
+    const secret = operation.destination === "session" || operation.type === "removeRules" ? [] : operation.rules.filter(rule => ruleHasSecret(rule, env));
+    return secret.length ? [{ ...operation, rules: operation.rules.filter(rule => !secret.includes(rule)) }, { ...operation, destination: "session" as const, type: "addRules" as const, rules: secret }] : [operation];
+  });
+}
 function safeAncestors(file: string): void {
   for (let path = file; ; path = dirname(path)) { if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error("Symlink nelle impostazioni dei permessi"); if (dirname(path) === path) return; }
 }
@@ -46,7 +53,7 @@ export async function applyHookPermissionUpdates(options: { env: NodeJS.ProcessE
     if (permissionDecision(loadPermissionRules(options.env, options.cwd, options.trusted, options.session), call, options.cwd, options.env) === "deny") throw new Error("Modifica permessi negata dalla policy");
   };
   revalidate();
-  const operations = updates(options.values.filter(value => !state.includes(value))), grouped = new Map<Destination, Update[]>();
+  const requested = updates(options.values.filter(value => !state.includes(value))), operations = keepSecretsInSession(requested, options.env), grouped = new Map<Destination, Update[]>();
   for (const operation of operations) grouped.set(operation.destination, [...grouped.get(operation.destination) ?? [], operation]);
   const plans = [...grouped].map(([destination, changes]) => {
     if (["project", "local"].includes(destination) && !options.trusted) throw new Error("Impostazioni del progetto non fidate: aggiornamento permessi rifiutato");
@@ -59,7 +66,7 @@ export async function applyHookPermissionUpdates(options: { env: NodeJS.ProcessE
   }).filter(plan => JSON.stringify(plan.previous) !== JSON.stringify(plan.next));
   if (!plans.length) { if (state.length) await options.applyState!(state); return; }
   options.signal.throwIfAborted();
-  if (!await options.confirm("permission_rule_ask", "L’hook propone modifiche ai permessi:\n" + JSON.stringify(operations, null, 2), options.signal)) throw new Error("Modifica dei permessi non autorizzata");
+  if (!await options.confirm("permission_rule_ask", "L’hook propone modifiche ai permessi:\n" + JSON.stringify(operations, null, 2) + (operations.length > requested.length ? "\nLe regole con un segreto valgono solo in questa sessione e non vengono salvate." : ""), options.signal)) throw new Error("Modifica dei permessi non autorizzata");
   options.signal.throwIfAborted();
   for (const plan of plans.filter(plan => plan.file)) {
     revalidate();

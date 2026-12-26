@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { stdin, stdout } from "node:process";
 import type { CliArgs } from "../core/cli-args.js";
 import { TALOS_VERSION } from "../core/version.js";
+import { withResumeToken } from "../core/resume-token.js";
 import { cachedTalosUpdate, checkForTalosUpdate, dismissUpdate, isDismissedUpdate, parseUpdateVersion, readUpdateCheck, shouldCheckForUpdate, TALOS_RELEASES_URL, UPDATE_CHECK_INTERVAL_MS, writeUpdateCheck, type TalosUpdate, type UpdateSource } from "../core/update-check.js";
 import { installTalosUpdate, TALOS_INSTALL_ROOT, type UpdateResult, type UpdateFailure } from "../core/self-update.js";
 import { detectInstallMethod, effectivePolicy, updatePolicy, type InstallMethod, type UpdatePolicy } from "../core/update-policy.js";
@@ -184,7 +185,7 @@ function installedLabel(update: TalosUpdate, outcome: UpdateResult): string | nu
 function restartTalos(env: NodeJS.ProcessEnv): Promise<number> {
   return new Promise(resolve => {
     const child = spawn(process.execPath, process.argv.slice(1), {
-      cwd: process.cwd(), env: { ...env, TALOS_NO_UPDATE_CHECK: "1" }, stdio: "inherit", shell: false,
+      cwd: process.cwd(), env: withResumeToken({ ...env, TALOS_NO_UPDATE_CHECK: "1" }), stdio: "inherit", shell: false,
     });
     const ignore = (): void => {};
     process.on("SIGINT", ignore);

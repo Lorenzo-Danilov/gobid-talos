@@ -6,10 +6,10 @@ import { chatAccents, edgeLight } from "../src/tui/chat-accents.js";
 import { shimmerText } from "../src/tui/compaction-status.js";
 import { renderLinkButtons } from "../src/tui/link-button.js";
 import { renderMarkdown } from "../src/tui/markdown.js";
-import { luminance } from "../src/tui/pet-landscape.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { BUILTIN_THEMES, GOBIDGROUP_AMETHYST, GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { luminance } from "../src/tui/rgb.js";
 
 const SAMPLE = "# Titolo `codice`\n\n### Sezione\n\n> citazione\n\n- [x] fatto\n- [ ] da fare con un testo abbastanza lungo\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n```ts\nconst x = 1\n```";
 

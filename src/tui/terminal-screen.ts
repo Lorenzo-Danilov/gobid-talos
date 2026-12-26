@@ -14,6 +14,7 @@ export interface TerminalScreen {
   render(width: number, height: number): readonly string[];
   key(text: string, key: ScreenKey): "close" | void;
   scroll(delta: number): void;
+  scrollHorizontal?(direction: -1 | 1): void;
   paste?(text: string): void;
   pointerEvent?(x:number,y:number,event:ScreenPointer):boolean;
   pointer?(x: number, y: number, press: boolean): boolean;

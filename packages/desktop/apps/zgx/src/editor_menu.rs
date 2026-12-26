@@ -19,6 +19,7 @@ struct Opened {
 type Current = Rc<RefCell<Option<Opened>>>;
 
 pub fn install(host: &ScriptHost, ui: WeakUi, platform: Platform) {
+    let ui = crate::chat_windows::Focused::or(ui);
     let current: Current = Rc::default();
     let said = host.shared("editor_menu", Value::Nil);
     {

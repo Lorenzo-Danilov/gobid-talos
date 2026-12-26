@@ -2,6 +2,7 @@ import type { TuiTheme } from "./branding.js";
 import type { ChatState } from "./parallel-chats.js";
 import { fitLine, hyperlink, oneLine, spreadRow, terminalWidth } from "./terminal-text.js";
 import { tr } from "./i18n.js";
+import { pinnedLabel } from "../core/session-order.js";
 
 export type SidebarView = "session" | "chats";
 
@@ -18,6 +19,7 @@ export interface SidebarSavedChat {
   readonly id: string;
   readonly title: string;
   readonly updatedAt: number;
+  readonly pinned?: boolean;
 }
 
 export interface SidebarChats {
@@ -99,7 +101,7 @@ export function chatListRows(chats: SidebarChats, width: number, t: TuiTheme): s
     rows.push("", spreadRow(t.bold(t.silver(tr("Recenti in questa cartella", "Recent in this folder"))), t.dark(String(chats.saved.length)), width));
     for (const chat of saved) {
       const age = t.dark(relativeAge(chat.updatedAt, chats.now));
-      const title = fitLine(oneLine(chat.title) || chat.id, Math.max(1, width - 5 - terminalWidth(age)));
+      const title = fitLine(pinnedLabel(oneLine(chat.title) || chat.id, chat.pinned), Math.max(1, width - 5 - terminalWidth(age)));
       rows.push(spreadRow(hyperlink(chatResumeHref(chat.id), "    " + t.muted(title)), age, width));
     }
   }

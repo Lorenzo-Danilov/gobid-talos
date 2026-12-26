@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { bootstrap, type Harness } from "../core/bootstrap.js";
 import { compactNow, runTurn } from "../core/agent.js";
 import { listSessions, type Session, type SessionSummary } from "../core/session.js";
+import { pinnedFirst } from "../core/session-order.js";
 import type { AgentDeps } from "../core/agent.js";
 import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import type { AgentEvent, ConfirmOrigin, EventSink } from "../core/types.js";
@@ -108,8 +109,8 @@ export class ParallelChatHost {
   private shareSettings(harness: Harness): void {
     const { config } = this.o.main();
     if (harness.config.model !== config.model) harness.setModel(config.model);
-    const { permMode, bypassLevel, effort, fast, advisorModel, vibeMode, contextWindow, compaction, ui } = config;
-    harness.config = { ...harness.config, permMode, bypassLevel, effort, fast, advisorModel, vibeMode, contextWindow, compaction, ui };
+    const { permMode, bypassLevel, effort, fast, advisorModel, fallbackModel, vibeMode, contextWindow, compaction, ui } = config;
+    harness.config = { ...harness.config, permMode, bypassLevel, effort, fast, advisorModel, fallbackModel, vibeMode, contextWindow, compaction, ui };
   }
 
   reloadProviders(): void {
@@ -220,8 +221,8 @@ export class ParallelChatHost {
         { id: "main", title: main.session.name ?? "", state: state.running ? "running" : "idle", preview: state.preview, active: active === "main", main: true },
         ...open.map(chat => ({ id: chat.id, title: chat.title, state: chat.state, preview: chat.preview, active: active === chat.id })),
       ],
-      saved: this.savedSessions().filter(item => !openIds.has(item.id) && !busyElsewhere.has(item.id) && item.messages > 0)
-        .map(item => ({ id: item.id, title: item.name ?? item.preview, updatedAt: item.updatedAt })),
+      saved: pinnedFirst(this.savedSessions()).filter(item => !openIds.has(item.id) && !busyElsewhere.has(item.id) && item.messages > 0)
+        .map(item => ({ id: item.id, title: item.name ?? item.preview, updatedAt: item.updatedAt, ...(item.pinned ? { pinned: true } : {}) })),
     };
   }
 }

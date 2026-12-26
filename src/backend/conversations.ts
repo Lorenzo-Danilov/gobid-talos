@@ -1,17 +1,10 @@
-import { appendFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { appendDelete, appendUpsert, loadOpLog } from "./op-log.js";
 import { Session } from "../core/session.js";
 import { newId } from "./crypto.js";
 import { HttpError, type Conversation, type ConversationMessage } from "./types.js";
 import type { Message } from "../core/types.js";
-
-type ConvEntry =
-  | (Conversation & { readonly op?: "upsert" })
-  | { readonly op: "delete"; readonly id: string };
-
-function isConversationDelete(e: ConvEntry): e is { op: "delete"; id: string } {
-  return (e as { op?: string }).op === "delete";
-}
 
 export class ConversationStore {
   private readonly byId = new Map<string, Conversation>();
@@ -25,17 +18,7 @@ export class ConversationStore {
     mkdirSync(dataDir, { recursive: true });
     mkdirSync(sessionDir, { recursive: true });
     const store = new ConversationStore(join(dataDir, "conversations.jsonl"), sessionDir);
-    if (existsSync(store.file)) {
-      const raw = readFileSync(store.file, "utf8");
-      for (const line of raw.split("\n")) {
-        if (!line.trim()) continue;
-        try {
-          const e = JSON.parse(line) as ConvEntry;
-          if (isConversationDelete(e)) store.byId.delete(e.id);
-          else store.byId.set(e.id, conversationOf(e as Conversation & { op?: string }));
-        } catch { }
-      }
-    }
+    for (const [id, item] of loadOpLog<Conversation>(store.file)) store.byId.set(id, item);
     return store;
   }
 
@@ -84,7 +67,7 @@ export class ConversationStore {
   delete(id: string, userId: string): void {
     this.require(id, userId);
     this.byId.delete(id);
-    appendFileSync(this.file, JSON.stringify({ op: "delete", id }) + "\n", "utf8");
+    appendDelete(this.file, id);
   }
 
   openSession(id: string): Session {
@@ -99,15 +82,10 @@ export class ConversationStore {
 
   private persist(conv: Conversation): void {
     this.byId.set(conv.id, conv);
-    appendFileSync(this.file, JSON.stringify({ ...conv, op: "upsert" }) + "\n", "utf8");
+    appendUpsert(this.file, conv);
   }
 }
 
-function conversationOf(e: Conversation & { op?: string }): Conversation {
-  const { op, ...conv } = e as Conversation & { op?: string };
-  void op;
-  return conv;
-}
 
 function projectMessage(m: Message): ConversationMessage | null {
   if (m.role === "system") return null;

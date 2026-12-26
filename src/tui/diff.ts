@@ -2,8 +2,8 @@ import { fitPath } from "./file-label.js";
 import { tr } from "./i18n.js";
 import type { TuiTheme } from "./branding.js";
 import { buttonFace } from "./link-button.js";
-import { themeChat } from "./chat-accents.js";
 import { codePieces, diffLanguage, paintCode, pairedChanges } from "./diff-code.js";
+import { themeDiff } from "./diff-palette.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText, wrappedLineCount } from "./terminal-text.js";
 
 
@@ -15,7 +15,10 @@ export interface DiffOptions {
   readonly wrapLines?: boolean;
   readonly maxRows?: number;
   readonly addedOnly?: boolean;
+  readonly fresh?: boolean;
 }
+
+const ROW_MARGIN = "  ";
 
 export interface RenderedDiff {
   readonly header: string;
@@ -96,7 +99,11 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
   const verb = opts.verb ?? "modificato";
   const path = plainText(opts.path ?? "file").replace(/[\r\n]/g, " ");
   const bodyWidth = Math.max(1, cols - numW - 6);
-  const pad = (s: string): string => padLine(s, cols);
+  const drawRow = (kind: Op["kind"], number: string, code: string): string => {
+    const shown = opts.fresh ? "eq" : kind;
+    const row = padLine(` ${number} ${shown === "add" ? "+" : shown === "del" ? "-" : " "} ${code}`, cols - ROW_MARGIN.length);
+    return ROW_MARGIN + (shown === "add" ? theme.diffAdded(row) : shown === "del" ? theme.diffRemoved(row) : theme.diffContext(row));
+  };
   const counts = opts.addedOnly ? `+${added}` : `+${added} −${deleted}`;
   const displayVerb = terminalWidth(`  ${verb}   ${counts}`) <= cols ? verb : `${verb.slice(0, 3)}.`;
   const chip = theme.bold("x") !== "x";
@@ -106,11 +113,10 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
   const header = fitLine(" " + (chip ? theme.green("● ") + (theme.diffVerb ?? theme.button ?? buttonFace)(displayVerb) : theme.green("● " + displayVerb))
     + (displayPath ? " " + theme.bold(theme.silver(displayPath)) : "") + theme.dim(`   ${counts}`), cols);
   const out: string[] = [];
-  const chat = themeChat(theme);
-  const language = chat ? diffLanguage(path) : undefined;
-  const changes = chat ? pairedChanges(rows) : undefined;
+  const palette = themeDiff(theme);
+  const language = palette ? diffLanguage(path) : undefined;
+  const changes = palette ? pairedChanges(rows) : undefined;
   const maxRows = opts.maxRows === undefined ? Infinity : Math.max(0, Math.floor(opts.maxRows));
-  const markChange = (value: string, kind: "add" | "del"): string => chat!.diffMark(kind, value);
   let hiddenRows = 0;
   let gap = 0;
   rows.forEach((r, i) => {
@@ -127,21 +133,18 @@ export function renderDiffParts(oldText: string, newText: string, theme: TuiThem
     if (Number.isFinite(maxRows) && (remaining === 0 || lines.length === remaining)) {
       hiddenRows += (opts.wrapLines ? wrappedLineCount(text, bodyWidth) : 1) - lines.length;
     }
-    const pieces = chat && r.kind !== "eq" && lines.length ? codePieces(text, language) : undefined;
+    const pieces = palette && lines.length ? codePieces(text, r.kind === "del" ? undefined : language) : undefined;
     let offset = 0;
     lines.forEach((shown, part) => {
       const number = part ? " ".repeat(numW) : numStr;
       const plain = plainText(shown);
       const cut = !text.startsWith(plain, offset);
       const end = offset + plain.length - (cut ? 1 : 0);
-      const line = pieces && r.kind !== "eq"
-        ? paintCode(pieces, { start: offset, end }, (kind, value) => kind === "text" || !theme.codeToken ? theme.silver(value) : theme.codeToken(kind, value),
-          changes?.get(i), value => markChange(value, r.kind === "add" ? "add" : "del")) + (cut ? "…" : "")
+      const line = palette && pieces
+        ? paintCode(pieces, { start: offset, end }, palette.code, changes?.get(i), value => palette.mark(r.kind === "add" ? "add" : "del", value)) + (cut ? "…" : "")
         : shown;
       offset = end;
-      if (r.kind === "add") out.push(theme.diffAdded(pad(` │ ${number} + ${line}`)));
-      else if (r.kind === "del") out.push(theme.diffRemoved(pad(` │ ${number} - ${line}`)));
-      else out.push(theme.diffContext(pad(` │ ${number}   ${line}`)));
+      out.push(drawRow(r.kind, number, line));
     });
   });
   return { header, body: out.join("\n") + "\n", added, deleted, ...(opts.maxRows === undefined ? {} : { hiddenRows }) };

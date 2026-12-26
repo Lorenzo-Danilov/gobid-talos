@@ -1,5 +1,6 @@
 import { PLAIN_PAINT, type UpdatePaint } from "./update-prompt.js";
 import { tr } from "./i18n.js";
+import { reducedMotion } from "./reduced-motion.js";
 
 const SPINNER_FRAMES = ["◒", "◐", "◓", "◑"] as const;
 const SPINNER_INTERVAL_MS = 90;
@@ -24,9 +25,9 @@ export function updateSteps(write: (text: string) => void, options: { readonly t
     async task(label, run, doneLabel) {
       let frame = 0;
       const paintFrame = (): void => write(`\r\x1b[2K${paint.accent(SPINNER_FRAMES[frame++ % SPINNER_FRAMES.length]!)}  ${label}`);
-      const timer = options.tty ? setInterval(paintFrame, SPINNER_INTERVAL_MS) : undefined;
+      const timer = options.tty && !reducedMotion() ? setInterval(paintFrame, SPINNER_INTERVAL_MS) : undefined;
       if (options.tty) paintFrame();
-      const clear = (): void => { if (timer) { clearInterval(timer); write("\r\x1b[2K"); } };
+      const clear = (): void => { if (timer) clearInterval(timer); if (options.tty) write("\r\x1b[2K"); };
       try {
         const value = await run();
         clear();

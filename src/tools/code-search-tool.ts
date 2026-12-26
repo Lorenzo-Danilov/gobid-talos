@@ -1,9 +1,12 @@
 import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import type { Tool, ToolContext } from "../core/types.js";
 import { paginate } from "./pagination.js";
 import { extensionOf, findFilesAsync, grepProjectAsync, outlineSource, readSourceText, type OutlineSymbol } from "./code-search.js";
 import { renderMermaidSvg, renderMermaidTerminal, MermaidSyntaxError } from "../mermaid/index.js";
 import { toolError } from "./tool-result.js";
+import { agentVisible } from "../core/credential-files.js";
+import { readBanned } from "../core/permission-rules.js";
 
 export type CodeSearchPathGate = (ctx: ToolContext, raw: string, mode?: "read" | "write") => Promise<string>;
 
@@ -52,7 +55,7 @@ export function createCodeSearchTool(safeToolPath: CodeSearchPathGate): Tool {
       let target: string;
       try { target = await safeToolPath(ctx, typeof input["path"] === "string" && input["path"].trim() ? input["path"] : "."); }
       catch (error) { return toolError(`errore percorso: ${(error as Error).message}`, "path"); }
-      const visible = ctx.filePolicy?.visible;
+      const visible = agentVisible(ctx.env, ctx.filePolicy?.visible);
       if (action === "outline") {
         try { if (!(await stat(target)).isFile()) return toolError(`outline richiede un file: ${target}`, "not_file"); }
         catch { return toolError(`file inesistente: ${target}`, "not_found"); }
@@ -65,28 +68,29 @@ export function createCodeSearchTool(safeToolPath: CodeSearchPathGate): Tool {
       }
       const query = typeof input["query"] === "string" ? input["query"] : "";
       if (!query.trim()) return toolError("query vuota", "invalid");
-      const glob = globPattern(input["glob"]);
+      const glob = globPattern(input["glob"]), readable = (file: { readonly rel: string }): boolean => !readBanned(ctx.permissionDecision, resolve(target, file.rel));
       if (action === "grep") {
         let report;
         try {
           report = await grepProjectAsync(target, { query, regex: input["regex"] === true, ignoreCase: input["ignore_case"] === true, glob,
-            limit: boundedInt(input["limit"], 60, 500), ...(visible ? { visible } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) });
+            limit: boundedInt(input["limit"], 60, 500), visible, ...(ctx.signal ? { signal: ctx.signal } : {}) });
         } catch (error) { return toolError(`errore regex: ${(error as Error).message}`, "regex"); }
-        const lines = [`grep ${JSON.stringify(query)}: ${report.matches} occorrenze in ${report.files.length} file (letti ${report.scanned})`];
-        for (const file of report.files) {
+        const files = report.files.filter(readable), matches = report.matches - report.files.filter(file => !files.includes(file)).reduce((sum, file) => sum + file.total, 0);
+        const lines = [`grep ${JSON.stringify(query)}: ${matches} occorrenze in ${files.length} file (letti ${report.scanned})`];
+        for (const file of files) {
           lines.push(`${file.rel} (${file.total})`);
           for (const hit of file.hits) lines.push(`  ${hit.line}${hit.scope ? ` [${hit.scope}]` : ""}  ${hit.text}`);
           if (file.total > file.hits.length) lines.push(`  …${file.total - file.hits.length} altre`);
         }
-        return { output: paginate(lines.join("\n"), `code_search grep ${query}`, ctx), structuredContent: { status: "ok", matches: report.matches, files: report.files.length, truncated: report.truncated } };
+        return { output: paginate(lines.join("\n"), `code_search grep ${query}`, ctx), structuredContent: { status: "ok", matches, files: files.length, truncated: report.truncated } };
       }
-      const report = await findFilesAsync(target, { terms: [query], limit: boundedInt(input["limit"], 10, 100), glob, ...(visible ? { visible } : {}) });
-      const lines = [`find ${JSON.stringify(query)}: ${report.results.length} file pertinenti (letti ${report.scanned})`];
-      for (const result of report.results) {
+      const report = await findFilesAsync(target, { terms: [query], limit: boundedInt(input["limit"], 10, 100), glob, visible });
+      const results = report.results.filter(readable), lines = [`find ${JSON.stringify(query)}: ${results.length} file pertinenti (letti ${report.scanned})`];
+      for (const result of results) {
         lines.push(`${result.rel}  score ${result.score}  ${result.reasons.join(" ")}`);
         for (const symbol of result.symbols) lines.push(`  ${symbol.line}  ${symbol.kind} ${symbol.name}`);
       }
-      return { output: paginate(lines.join("\n"), `code_search find ${query}`, ctx), structuredContent: { status: "ok", results: report.results.map(result => result.rel) } };
+      return { output: paginate(lines.join("\n"), `code_search find ${query}`, ctx), structuredContent: { status: "ok", results: results.map(result => result.rel) } };
     },
   };
 }

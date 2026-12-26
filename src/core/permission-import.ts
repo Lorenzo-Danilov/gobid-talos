@@ -2,8 +2,9 @@ import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { homeDirFromEnv, talosConfigDir } from "./env-paths.js";
-import { normalizePermissionRules, type PermissionRules } from "./permission-rules.js";
+import { normalizePermissionRules, schemaReference, type PermissionRules } from "./permission-rules.js";
 import { updateConfigObject } from "./config-storage.js";
+import { splitSecretRules } from "./permission-secrets.js";
 export type PermissionScope = "user" | "project" | "local";
 export interface PermissionImport { readonly source: string; readonly destination: string; readonly scope: PermissionScope; readonly digest: string; readonly rules: PermissionRules; readonly warnings: readonly string[] }
 export function previewPermissionImport(env: NodeJS.ProcessEnv, cwd: string, scope: PermissionScope, file?: string): PermissionImport {
@@ -26,10 +27,11 @@ export function applyPermissionImport(env: NodeJS.ProcessEnv, cwd: string, plan:
   if (fresh.digest !== plan.digest || fresh.destination !== plan.destination) throw new Error("Impostazioni cambiate durante la conferma: riesamina l’importazione");
   mkdirSync(dirname(fresh.destination), { recursive: true, mode: 0o700 });
   let merged!: PermissionRules;
+  const { saved } = splitSecretRules(fresh.rules, env);
   updateConfigObject(fresh.destination, current => {
     const previous = normalizePermissionRules(current);
-    merged = normalizePermissionRules(Object.fromEntries((["deny", "ask", "allow"] as const).map(kind => [kind, [...new Set([...previous[kind], ...fresh.rules[kind]])]])));
-    return { ...merged };
+    merged = normalizePermissionRules(Object.fromEntries((["deny", "ask", "allow"] as const).map(kind => [kind, [...new Set([...previous[kind], ...saved[kind]])]])));
+    return { ...schemaReference(current), ...merged };
   });
   return merged;
 }

@@ -1,7 +1,7 @@
 import { padLine, plainText } from "./terminal-text.js";
 import type { ReviewState } from "./review-store.js";
-import { DEFAULT_PANEL_PALETTE, bgRgb, type PanelPalette } from "./panel-kit.js";
-import { fgRgb, mixRgb } from "./rgb.js";
+import { DEFAULT_PANEL_PALETTE, type PanelPalette } from "./panel-kit.js";
+import { fgRgb, mixRgb, bgRgb } from "./rgb.js";
 
 export function reviewButton(label: string, selected: boolean, hovered = false, p: PanelPalette = DEFAULT_PANEL_PALETTE): string {
   const code = selected ? bgRgb(p.primary) + fgRgb(p.onPrimary) : hovered ? bgRgb(p.focus) + fgRgb(p.text) : bgRgb(p.chip) + fgRgb(p.muted);

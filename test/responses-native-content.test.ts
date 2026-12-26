@@ -37,6 +37,20 @@ test('Responses keeps final encrypted reasoning, message phase and tool identity
   assert.ok(!JSON.stringify(toResponsesInput(changed,'chatgpt')).includes('FINAL_CIPHER'));
 });
 
+test('encrypted content is dropped when the ChatGPT account changes and kept otherwise',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});const bodies:any[]=[];
+ globalThis.fetch=async(_url,init)=>{bodies.push(JSON.parse(String(init?.body)));return new Response(events().map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''));};
+ const account=(accountId?:string)=>new OpenAIOAuthProvider({accessToken:'fixture',refreshToken:'',expiresAt:0,...(accountId?{accountId}:{})},{}),req=request();
+ const turn=await account('first').complete(req),follow={...req,messages:[...req.messages,row(turn)]};
+ assert.match(turn.nativeContent!.account!,/^[a-f0-9]{64}$/);assert.ok(!JSON.stringify(turn.nativeContent).includes('first'));
+ const cipherSent=async(id:string|undefined,value=follow)=>{await account(id).complete(value);return JSON.stringify(bodies.at(-1).input).includes('FINAL_CIPHER');};
+ assert.equal(await cipherSent('first'),true);assert.equal(await cipherSent('second'),false);
+ assert.ok(JSON.stringify(bodies.at(-1).input).includes('Answer'),'the readable answer stays');
+ assert.equal(await cipherSent(undefined),true);
+ const old=await account().complete(req);assert.equal(old.nativeContent!.account,undefined);
+ assert.equal(await cipherSent('second',{...req,messages:[...req.messages,row(old)]}),true,'records saved before this check stay valid');
+});
+
 test('only completed, coherent and bounded native item sets can be replayed',async()=>{
  for(const values of [events().slice(0,-1),[...events().slice(0,-1),{type:'response.incomplete',response:{incomplete_details:{reason:'max_output_tokens'}}}],
   [...events().slice(0,-1),{type:'response.failed',response:{error:{message:'failed'}}}],

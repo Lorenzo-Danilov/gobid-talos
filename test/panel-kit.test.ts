@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN_THEMES, GOBIDGROUP_DARK, GOBIDGROUP_WHITE, colorRgb } from "../src/tui/theme.js";
 import { bandRow, columnRuleAnsi, fitKeyHints, hintPairs, hintRow, paintSpans, panelPalette, scrollMark, spanWidth, themePanel, DEFAULT_PANEL_PALETTE } from "../src/tui/panel-kit.js";
-import { luminance } from "../src/tui/pet-landscape.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
+import { luminance } from "../src/tui/rgb.js";
 
 test("the palette follows the theme: background, text and surfaces step from light to dark", () => {
   for (const spec of BUILTIN_THEMES) {

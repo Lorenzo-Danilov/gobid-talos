@@ -107,6 +107,16 @@ function fakeTalos(log: Json[], opened: Json[] = []): AcpTalosOpener {
             running = null;
             return;
           }
+          if (req.text === "quota") {
+            emit(req.id, { type: "error", message: "Limite raggiunto.", quota: true, providerId: "chatgpt", resetAt: Date.parse("2026-12-26T09:00:00.000Z") });
+            running = null;
+            return;
+          }
+          if (req.text === "guasto") {
+            emit(req.id, { type: "error", message: "rete assente", providerId: "chatgpt" });
+            running = null;
+            return;
+          }
           if (req.text === "ricco") {
             emit(req.id, { type: "usage", persisted: true, record: { id: "u1", sessionId: "sess-1", model: "m", providerId: "p", at: 1, usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 5, costUsd: 0.01 } } });
             emit(req.id, { type: "usage", persisted: true, record: { id: "u2", sessionId: "sess-1", model: "m", providerId: "p", at: 2, usage: { inputTokens: 50, outputTokens: 10, costUsd: 0.02 } } });
@@ -231,6 +241,20 @@ describe("server ACP", () => {
     expect(h.log.find((r) => r.type === "permission")).toMatchObject({ requestId: "perm-1", allow: true, mode: "acceptEdits" });
     expect(h.updates()).toContainEqual(expect.objectContaining({ sessionUpdate: "tool_call", toolCallId: "call-1", kind: "edit", locations: [{ path: "/repo/a.ts" }], content: [{ type: "diff", path: "/repo/a.ts", oldText: "a", newText: "b" }] }));
     expect(h.updates()).toContainEqual(expect.objectContaining({ sessionUpdate: "tool_call_update", toolCallId: "call-1", status: "completed" }));
+  });
+
+  test("la quota esaurita arriva all'editor con un codice suo, gli altri errori no", async () => {
+    const prompt = (text: string) => ({ sessionId: "sess-1", prompt: [{ type: "text", text }] });
+    const data = { kind: "quota_exhausted", providerId: "chatgpt", resetAt: "2026-12-26T09:00:00.000Z" };
+    const h = harness();
+    await h.call("session/new", { cwd: "/repo" });
+    expect((await h.call("session/prompt", prompt("quota"))).error).toEqual({ code: -32003, message: "Limite raggiunto.", data });
+    expect((await h.call("session/prompt", prompt("guasto"))).error).toEqual({ code: -32603, message: "rete assente" });
+    const next = harness();
+    await next.call("initialize", { protocolVersion: 2, clientInfo: { name: "x", version: "1" }, capabilities: {} });
+    await next.call("session/new", { cwd: "/repo" });
+    await next.call("session/prompt", prompt("quota"));
+    expect(next.updates()).toContainEqual({ sessionUpdate: "state_update", state: "idle", stopReason: "error", error: { code: -32003, message: "Limite raggiunto.", data } });
   });
 
   test("un permesso annullato viene negato", async () => {

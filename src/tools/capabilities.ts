@@ -7,7 +7,8 @@ export const BUILTIN_CAPABILITIES: Readonly<Record<string, readonly string[]>> =
   suggest_prompt: ["chat.suggest"],
   read_file: ["files.read", "image.view"], write_file: ["files.write"], edit_file: ["files.edit"],
   grep: ["files.search"], glob: ["files.find"], list_dir: ["files.list"], file_activity: ["files.activity"],
-  bash: ["process.run"], bash_output: ["process.observe"], process_monitor: ["process.monitor"], process_stop: ["process.stop"], wait: ["process.wait"],
+  bash: ["process.run"], bash_output: ["process.observe"], process_monitor: ["process.monitor"], process_stop: ["process.stop"],
+  terminal_open: ["terminal.open"], terminal_read: ["terminal.read"], terminal_write: ["terminal.write"], terminal_handover: ["terminal.handover"], terminal_close: ["terminal.close"], wait: ["process.wait"],
   output_page: ["output.read"], recall: ["memory.recall"], session_actions: ["memory.actions", "workspace.actions"], user_profile: ["memory.profile"],
   gobidgroup_plan: ["plan.create"], gobidgroup_mark: ["plan.update"], gobidgroup_status: ["plan.inspect"],
   gobidgroup_note: ["plan.note"], gobidgroup_addtasks: ["plan.extend"], work_queue: ["plan.queue"],
@@ -33,6 +34,7 @@ export const BUILTIN_CONTINUATIONS: Readonly<Record<string, readonly string[]>> 
   browser_click: ["browser_read"], browser_type: ["browser_read"],
   bash: ["bash_output", "process_monitor", "process_stop"],
   process_monitor: ["process_stop"], bash_output: ["process_stop"],
+  terminal_open: ["terminal_read", "terminal_write", "terminal_handover", "terminal_close"],
   gobidgroup_plan: ["gobidgroup_mark", "gobidgroup_status"],
   skill_search: ["skill_load"], team_engage: ["team_say", "team_inbox", "team_report"],
   agent: ["send_message", "list_agents", "agent_stop"],
@@ -93,6 +95,8 @@ Prefer process.run with bash for rg, rg --files and git.
 To interrupt your own foreground or background shell, use process.stop (process_stop)
 with its shell ID from process_monitor; do not run OS kill commands or restart an intentionally stopped shell.
 For long commands that may need intervention, use bash background=true so control returns to you.
+For programs that need a keyboard (shells, REPLs, editors, menus, guided sign-ins) use terminal.open, then terminal.write and
+terminal.read; terminal.handover lets the user type passwords or codes privately; finish with terminal.close.
 Unknown or unavailable
 capabilities require catalog inspection or independent work, never invented tool names.
 The revision checks catalog freshness, not permission. All existing permission gates

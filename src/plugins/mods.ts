@@ -29,6 +29,7 @@ import { createModProcessChildren } from "./mod-process-children.js";
 import { createVcsCore } from "./mod-vcs.js";
 import { createModThemeAudio } from "./mod-theme-audio.js";
 import { maxConcurrentSubagents } from "../core/subagent-limit.js";
+import { withFinalResult } from "../core/foreground-limit.js";
 import { configuredTeamDepth } from "../gobidgroup/granular-kingdom.js";
 import { takeChild } from "../tools/mod-process-children.js";
 import { CC_TOOL_NAMES } from "../core/mod-native-events.js";
@@ -315,7 +316,7 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
       const windows = process.platform === "win32";
       const command = typeof value === "string" ? value : (value as Data).command;
       if (typeof command !== "string" || !command.trim()) throw new Error("process.run richiede argv o command");
-      const result = await perform("bash", { command, structured: true, background: false, shell: windows ? "powershell" : "sh", ...(options.timeoutMs !== undefined ? { timeout_seconds: Number(options.timeoutMs) / 1000 } : {}) }, ctx);
+      const result = await withFinalResult(() => perform("bash", { command, structured: true, background: false, shell: windows ? "powershell" : "sh", ...(options.timeoutMs !== undefined ? { timeout_seconds: Number(options.timeoutMs) / 1000 } : {}) }, ctx));
       if (!result.structuredContent) throw new Error(result.output);
       return result.structuredContent;
     } }),

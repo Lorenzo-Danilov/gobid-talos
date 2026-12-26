@@ -1,6 +1,9 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { backgroundCompletionContext } from "./background-events.js";
+import { stopForegroundProcesses, type SurvivingProcess } from "./foreground-processes.js";
+import { omittedMiddle } from "../tools/head-tail.js";
+import { awakeTimeout, sleepWatch, type AwakeTimer } from "./sleep-watch.js";
 
 export const PROCESS_TAG_ENV = "TALOS_PROCESS_TAG";
 
@@ -78,6 +81,7 @@ export interface BgTask {
   deadlineAt?: number;
   terminationReason?: "timeout" | "user" | "aborted" | "signal";
   timeoutPhase?: "foreground" | "background";
+  foregroundLimitMs?: number;
   readonly cwd?: string;
   readonly sessionId?: string;
   readonly startedAt: number;
@@ -87,6 +91,7 @@ export interface BgTask {
   exitCode?: number;
   output: string;
   detached?: boolean;
+  survivors?: readonly SurvivingProcess[];
 }
 export type CompletionDelivery = (text: string) => boolean | (() => void);
 export interface BackgroundCompletion {
@@ -109,20 +114,34 @@ interface Foreground {
 
 const MAX_BG_OUTPUT = 50_000;
 const MAX_COMPLETED_BACKGROUND = 20;
+const KEPT_HEAD = 20_000;
 
 export type BackgroundChange = "state" | "output";
 
 class OutputBuffer {
   private parts: string[] = [];
   private length = 0;
+  private head = "";
+  private total = 0;
   push(chunk: string): void {
     if (!chunk) return;
-    if (chunk.length >= MAX_BG_OUTPUT) { this.set(chunk); return; }
+    this.total += chunk.length;
+    if (this.head.length < KEPT_HEAD) this.head += chunk.slice(0, KEPT_HEAD - this.head.length);
+    if (chunk.length >= MAX_BG_OUTPUT) { this.keep(chunk); return; }
     this.parts.push(chunk);
     this.length += chunk.length;
     if (this.length > MAX_BG_OUTPUT * 2) this.compact();
   }
-  set(text: string): void { this.parts = text ? [text.slice(-MAX_BG_OUTPUT)] : []; this.length = this.parts[0]?.length ?? 0; }
+  set(text: string): void { this.head = text.slice(0, KEPT_HEAD); this.total = text.length; this.keep(text); }
+  ends(): string {
+    const all = this.text();
+    if (this.total <= all.length) return all;
+    const head = this.head.replace(/[\u{D800}-\u{DBFF}]$/u, "");
+    const tail = all.slice(Math.max(all.length - (MAX_BG_OUTPUT - head.length), all.length - (this.total - head.length))).replace(/^[\u{DC00}-\u{DFFF}]/u, "");
+    const omitted = this.total - head.length - tail.length;
+    return omitted > 0 ? head + omittedMiddle(omitted) + tail : head + tail;
+  }
+  private keep(text: string): void { this.parts = text ? [text.slice(-MAX_BG_OUTPUT)] : []; this.length = this.parts[0]?.length ?? 0; }
   text(): string {
     if (this.parts.length > 1 || this.length > MAX_BG_OUTPUT) this.compact();
     return this.parts[0] ?? "";
@@ -138,8 +157,9 @@ export class BackgroundManager {
   private readonly tasks = new Map<string, BgTask>();
   private readonly children = new Map<string, ChildProcess>();
   private readonly processGroups = new Set<string>();
+  private readonly sparing = new Set<string>();
   private readonly trees = new Map<string, ProcessTree>();
-  private readonly deadlines = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly deadlines = new Map<string, AwakeTimer>();
   private readonly completions = new Map<string, readonly BackgroundCompletion[]>();
   private readonly completionChannels = new Map<string, CompletionDelivery>();
   private readonly waiters = new Map<string, number>();
@@ -178,6 +198,8 @@ export class BackgroundManager {
     this.emitChange();
   }
 
+  spareBackgroundOnTimeout(id: string): void { this.sparing.add(id); }
+
   appendOutput(id: string, chunk: string): void {
     const t = this.tasks.get(id);
     if (!t) return;
@@ -185,6 +207,11 @@ export class BackgroundManager {
     if (buffer) buffer.push(chunk); else t.output = (t.output + chunk).slice(-MAX_BG_OUTPUT);
     for (const callback of this.outputCallbacks) { try { callback(t, chunk); } catch {} }
     this.emitChange("output");
+  }
+
+  outputEnds(target: string | BgTask): string {
+    const task = typeof target === "string" ? this.get(target) : target;
+    return task ? this.buffers.get(task)?.ends() ?? task.output : "";
   }
 
   finishTask(id: string, status: BgStatus, exitCode?: number, reason?: BgTask["terminationReason"]): void {
@@ -198,7 +225,8 @@ export class BackgroundManager {
     this.children.delete(id);
     this.processGroups.delete(id);
     this.trees.delete(id);
-    clearTimeout(this.deadlines.get(id)); this.deadlines.delete(id);
+    this.sparing.delete(id);
+    this.deadlines.get(id)?.clear(); this.deadlines.delete(id);
     if (t.detached && t.sessionId && !this.waiters.get(id)) {
       const item: BackgroundCompletion = { id, command: t.command.slice(0, 2000), description: t.description, status, exitCode,
         terminationReason: t.terminationReason, backgroundTimeoutMs: t.backgroundTimeoutMs, endedAt: t.endedAt };
@@ -256,11 +284,12 @@ export class BackgroundManager {
     id = this.get(id)?.id ?? id;
     const task = this.tasks.get(id);
     if (!task?.detached || task.status !== "running" || !Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_BACKGROUND_TIMEOUT_MS) return false;
-    clearTimeout(this.deadlines.get(id)); this.deadlines.delete(id);
+    this.deadlines.get(id)?.clear(); this.deadlines.delete(id);
     task.backgroundTimeoutMs = timeoutMs === 0 ? 0 : Math.max(1, Math.round(timeoutMs));
-    task.deadlineAt = task.backgroundTimeoutMs ? (task.backgroundStartedAt ?? Date.now()) + task.backgroundTimeoutMs : undefined;
+    const countedFrom = task.backgroundStartedAt ?? Date.now();
+    task.deadlineAt = task.backgroundTimeoutMs ? countedFrom + sleepWatch.sleptSince(countedFrom) + task.backgroundTimeoutMs : undefined;
     if (task.deadlineAt !== undefined) {
-      const timer = setTimeout(() => { task.timeoutPhase = "background"; this.kill(id, "timeout"); }, Math.max(0, task.deadlineAt - Date.now()));
+      const timer = awakeTimeout(() => { task.timeoutPhase = "background"; this.kill(id, "timeout"); }, Math.max(0, task.deadlineAt - Date.now()));
       timer.unref(); this.deadlines.set(id, timer);
     }
     this.emitChange(); return true;
@@ -292,7 +321,10 @@ export class BackgroundManager {
     id = this.get(id)?.id ?? id;
     const child = this.children.get(id);
     if (!child) return false;
-    terminateChildProcess(child, this.processGroups.has(id), this.trees.get(id));
+    const survivors = reason === "timeout" && this.sparing.has(id) && child.pid ? stopForegroundProcesses(child.pid) : undefined;
+    const task = this.tasks.get(id);
+    if (survivors && task) task.survivors = survivors;
+    else terminateChildProcess(child, this.processGroups.has(id), this.trees.get(id));
     this.finishTask(id, "killed", undefined, reason);
     return true;
   }

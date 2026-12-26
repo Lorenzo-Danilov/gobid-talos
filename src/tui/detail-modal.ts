@@ -2,8 +2,8 @@ import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
 import { tr } from "./i18n.js";
 import { fitLine, overlayRow, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { dimBackdropRows } from "./modal-backdrop.js";
-import { DEFAULT_PANEL_PALETTE, bgRgb, type PanelPalette } from "./panel-kit.js";
-import { fgRgb } from "./rgb.js";
+import { DEFAULT_PANEL_PALETTE, type PanelPalette } from "./panel-kit.js";
+import { fgRgb, bgRgb } from "./rgb.js";
 
 export const DETAIL_HREF = "talos-detail:";
 const MAX_ENTRIES = 200;
@@ -41,10 +41,6 @@ export function keyedDetail(key: string, create: () => DetailEntry): string {
   keyedHrefs.set(key, href);
   if (keyedHrefs.size > MAX_ENTRIES * 2) keyedHrefs.delete(keyedHrefs.keys().next().value!);
   return href;
-}
-
-export function detailButton(href: string, face: string): string {
-  return "\x1b]8;;" + href + "\x1b\\" + face + "\x1b]8;;\x1b\\";
 }
 
 export function plainDetailBody(text: string): (width: number) => readonly string[] {
