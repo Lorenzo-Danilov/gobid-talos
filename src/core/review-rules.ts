@@ -1,4 +1,5 @@
-import { userSettings } from "./user-setting.js";
+import { readConfigObject } from "./config-storage.js";
+import { globalConfigPath } from "./global-config-file.js";
 import { managedPolicy } from "./managed-policy.js";
 import { isRecord } from "./values.js";
 
@@ -27,7 +28,8 @@ export function mergedReviewRules(first: ReviewRules, second: ReviewRules): Revi
 }
 
 export function reviewRules(env: NodeJS.ProcessEnv): ReviewRules {
-  return mergedReviewRules(managedPolicy(env).autoReview ?? NONE, parseReviewRules(userSettings(env)["autoReview"]));
+  const personal = globalConfigPath(env);
+  return mergedReviewRules(managedPolicy(env).autoReview ?? NONE, personal === null ? NONE : parseReviewRules(readConfigObject(personal)["autoReview"]));
 }
 
 const numbered = (letter: string, items: readonly string[]): readonly string[] => items.map((text, index) => `${letter}${index + 1}: ${JSON.stringify(text)}`);

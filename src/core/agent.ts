@@ -59,6 +59,7 @@ import { mcpInstructionsBlock, type McpServerInstructions } from "../mcp/server-
 import { replaceSkillCatalog } from "../skills/worker-catalog.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
 import { responseLanguageBlock } from "./response-language.js";
+import { folderReferences } from "./folder-references.js";
 import { responseStyleBlock } from "./response-style.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
@@ -569,7 +570,7 @@ async function runAgentLoop(
     runDeferredLearning();
   };
 
-  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [],
+  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [], references: folderReferences(config.cwd, env, deps.fsRoots ?? []),
     target: deps.executionTarget, localShell: deps.defaultShell ?? (process.platform === "win32" ? "cmd" : "sh"), scratchpad })}`;
   const activeGoal = !deps.kingdom ? new GoalStore(config.sessionDir, session.id).read() : undefined;
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;

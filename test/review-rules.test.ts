@@ -45,6 +45,9 @@ test("an answer that skips the rules or a broken setting ends in a question", as
   const { review } = setup(t, { block: ["x"] });
   for (const matched of [undefined, "B1", ["B9"], [1]]) assert.equal((await review({ decision: "allow", reason: "ok", matched })).decision, "ask");
   assert.equal((await setup(t, { block: "x" }).review({ decision: "allow", reason: "ok" })).decision, "ask");
+  const damaged = setup(t, {});
+  writeFileSync(join(damaged.root, "config", "config.json"), "{");
+  assert.equal((await damaged.review({ decision: "allow", reason: "ok" })).decision, "ask");
 });
 
 test("without rules the prompt and the decisions stay the same", async t => {

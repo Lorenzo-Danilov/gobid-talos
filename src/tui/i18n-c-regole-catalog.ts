@@ -37,4 +37,12 @@ export const RULES_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Auto mode: always asks", "Modo automático: siempre pregunta", "Auto-Modus: fragt immer nach"],
   ["Auto mode: information for the reviewer", "Modo automático: información para quien evalúa", "Auto-Modus: Information für die Prüfung"],
   ["Invalid auto mode rules: it always asks", "Reglas del modo automático no válidas: siempre pregunta", "Ungültige Regeln für den Auto-Modus: fragt immer nach"],
+  ["What do you call this folder? Leave empty to remove the name", "¿Cómo llamas a esta carpeta? Déjalo vacío para quitar el nombre", "Wie nennst du diesen Ordner? Leer lassen, um den Namen zu entfernen"],
+  ["For example: documentation", "Por ejemplo: documentación", "Zum Beispiel: Dokumentation"],
+  ["Name removed", "Nombre quitado", "Name entfernt"],
+  ["What is it for? Talos reads this to know when to look there", "¿Para qué sirve? Talos lo lee para saber cuándo mirar ahí", "Wofür ist er da? Talos liest das, um zu wissen, wann es dort nachsieht"],
+  ["For example: the style rules of the website", "Por ejemplo: las reglas de estilo del sitio", "Zum Beispiel: die Stilregeln der Website"],
+  ["Talos now knows this folder as {name}", "Talos ahora conoce esta carpeta como {name}", "Talos kennt diesen Ordner jetzt als {name}"],
+  ["Name and description", "Nombre y descripción", "Name und Beschreibung"],
+  ["So Talos knows when to look there", "Así Talos sabe cuándo buscar ahí", "So weiß Talos, wann es dort suchen soll"],
 ];
