@@ -1,3 +1,4 @@
+import { keyName } from "./computer-presentation.js";
 import { redactSecrets } from "../core/secrets.js";
 import { joinDotted } from "../core/text.js";
 import { commandPhrase } from "./command-title.js";
@@ -117,8 +118,8 @@ export function wordArg(name: string, input: Input): string | null {
     case "vault_request": return joinDotted([clip(input["name"], 40), clip(input["reason"], 60)]);
     case "process_run": return processPhrase(input["argv"]);
     case "terminal_open": return clip(input["description"] ?? input["command"], 70);
-    case "terminal_read": case "terminal_close": return clip(input["id"], 20);
-    case "terminal_write": return joinDotted([quoted(input["text"], 60), Array.isArray(input["keys"]) ? clip(input["keys"].join(" "), 40) : ""]);
+    case "terminal_read": case "terminal_close": return "";
+    case "terminal_write": return joinDotted([quoted(input["text"], 60), Array.isArray(input["keys"]) ? clip(input["keys"].map(key => String(key).split("+").map(keyName).join("+")).join(", "), 40) : ""]);
     case "terminal_handover": return clip(input["reason"], 90);
     case "gobidgroup_mark": return joinDotted([clip(input["task"], 12).toUpperCase() + " " + taskState(input["status"]), clip(input["next"], 12) ? tr("poi {task}", "then {task}", { task: clip(input["next"], 12).toUpperCase() }) : ""]);
     case "image_generate": case "video_generate": return clip(input["prompt"] ?? input["job_id"], 70);

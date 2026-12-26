@@ -34,7 +34,7 @@ function chat(level: TranscriptVerbosity = "low", theme: TuiTheme = plain) {
     send({ type: "tool_call", call: { type: "tool_call", id, name, input: args } });
     send({ type: "tool_result", result: { type: "tool_result", callId: id, output, isError } });
   };
-  return { send, run, view: () => { p.render(); return p.paintedRows.map(plainText).join("\n"); },
+  return { send, run, turn: (active: boolean) => input.setTurnActive(active), view: () => { p.render(); return p.paintedRows.map(plainText).join("\n"); },
     close: () => { input.setStatus(null); p.active = false; sink.close(); setLanguage(language); } };
 }
 
@@ -147,6 +147,37 @@ test("a question stays with its answer and an automatic summary says why it happ
     assert.match(view, /※ Riepilogo · chat riassunta per fare spazio\n {3}182\.000 → 24\.000 token\n {3}uno\n {3}due\n {3}tre/);
     assert.doesNotMatch(view, /risposta utente|\/compact|\/expand/);
   } finally { f.close(); }
+});
+
+const SCREEN = "shell86 [in corso] bash /tmp/talos-1000/lab/avvia.sh\n100x44, cursore alla riga 4, colonna 1\n\n$ npm test\n12 pass";
+
+test("a program that keeps typing and looking at a terminal takes one row per kind of step", () => {
+  const f = chat();
+  try {
+    f.turn(true);
+    f.send({ type: "tool_call", call: { type: "tool_call", id: "p", name: "execute", input: { mode: "program", code: "await tools.terminal_read({})" } } });
+    f.run("terminal_write", { id: "shell86", text: "controlla i test", wait_ms: 600 }, SCREEN);
+    f.run("terminal_write", { id: "shell86", keys: ["enter"], wait_ms: 5000 }, SCREEN);
+    for (let look = 0; look < 12; look++) f.run("terminal_read", { id: "shell86", wait_ms: 200 + look }, SCREEN);
+    const working = f.view();
+    assert.equal(working.match(/Guarda il terminale/g)?.length, 1); assert.match(working, /Guarda il terminale +×12 · 12 pass/);
+    assert.match(working, /Scrive nel terminale “controlla i test”/); assert.match(working, /Scrive nel terminale Invio/);
+    assert.doesNotMatch(working, /shell86|avvia\.sh|prima/);
+    f.send({ type: "tool_result", result: { type: "tool_result", callId: "p", output: "ok" } });
+    f.send({ type: "text", delta: "Fatto." }); f.send({ type: "done" }); f.turn(false);
+    assert.equal(f.view().match(/^ ▸ /gm)?.length, 1);
+  } finally { f.close(); }
+});
+
+test("repeated calls to the same server share a row, a single one keeps its card", () => {
+  for (const [times, rows] of [[1, 0], [4, 1]] as const) {
+    const f = chat();
+    try {
+      for (let call = 0; call < times; call++) f.run("mcp__dokploy__run", { command: "stato " + call }, "riga uno\nriga due\nriga tre");
+      f.send({ type: "text", delta: "Fatto." }); f.send({ type: "done" });
+      assert.equal(f.view().match(/^ ▸ dokploy[^\n]*altre?/gm)?.length ?? 0, rows);
+    } finally { f.close(); }
+  }
 });
 
 test("a workflow that waited for its end keeps the failed step in the chat", () => {

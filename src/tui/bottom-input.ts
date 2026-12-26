@@ -3,7 +3,7 @@ import { entryOutput, entryTaskId } from "./entry-facts.js";
 import { enterAction, lineFeedKey, type SendKey } from "../core/send-key.js";
 import { parseShellInput } from "../core/user-shell.js";
 import { VIM_START, vimKey, vimSubmitted, type VimKey, type VimState } from "./vim-keys.js";
-import { computerDetails, isComputerTool } from "./computer-presentation.js";
+import { computerDetails } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
 import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
 import { KeyRemapper, withKeys } from "./key-bindings.js";
@@ -77,12 +77,12 @@ import { SESSION_CONTROL_METHODS, SessionViews, type ConversationFolds } from ".
 import { AgentDirectoryScreen } from "./agent-directory-screen.js";
 import { SessionNamingNotice } from "./session-naming-notice.js";
 import { backgroundRows } from "./command-transcript.js";
-import { isWorkflowCheck } from "./workflow-tool-presentation.js";
 import { renderCompactionStatus, shimmerText } from "./compaction-status.js";
 import { composeUnderlay } from "./underlay-composite.js";
 import { markSecretPlaceholders } from "./secret-mark.js";
 import { VoiceCaptureIndicator } from "./voice-capture.js";
 import { reflowStyledLine } from "./reflow-line.js";
+import { joinsOthers, liveRows, repeatedOperations, type LiveRows } from "./operation-grouping.js";
 import type { ThemeSpec } from "./theme.js";
 import { TerminalTitle, terminalTitleEnabled, type TitleContext } from "./terminal-title.js";
 import { instantTitleSaved } from "./instant-frame.js";
@@ -281,8 +281,6 @@ export function changedFrameRows(
   return changed;
 }
 
-const QUIET_TOOLS: ReadonlySet<string> = new Set(["output_page", "web_search", "code_search", "code_map", "architecture_map", "file_activity", "memory_read", "memory_recall",
-  "gobidgroup_status", "gobidgroup_note", "process_monitor", "process_run", "tool_list", "tool_describe", "skill_list", "vault_list", "list_agents"]);
 
 export class BottomInput extends ConversationHost {
   readonly handlesInterruptionNotice = true;
@@ -1693,19 +1691,22 @@ export class BottomInput extends ConversationHost {
     const muted = this.h.queueStyle?.muted ?? ((text: string) => text);
     const indices = new Map(this.logIds.map((id, index) => [id, index]));
     const headers = new Map<number, string>();
-    const seen = new Set<string>();
+    const seen = new Set<string>(), regionEnds = new Map<string, number>();
     for (const region of this.toolRegions) {
+      const end = indices.get(region.end);
+      if (end !== undefined) regionEnds.set(region.callId, Math.max(end, regionEnds.get(region.callId) ?? end));
       if (seen.has(region.callId)) continue;
       let index = indices.get(region.start);
-      const end = indices.get(region.end);
       if (index === undefined || end === undefined) continue;
       while (index <= end && isBlankText(this.log[index] ?? "")) index++;
       if (index <= end) { headers.set(index, region.callId); seen.add(region.callId); }
     }
-    const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && (isComputerTool(entry.tool ?? "") || isWorkflowCheck(entry.tool, entry.input) || [
-      "resolve", "bash", "run_program", "execute", "read_file", "list_dir", "grep", "glob",
-      "recall", "tool_search", "skill_search", "web_fetch", "model_complete",
-    ].includes(entry.tool ?? "") || verbosity === "low" && QUIET_TOOLS.has(entry.tool ?? "")));
+    const placed = verbosity !== "low" || this.nativeScroll ? [] : [...headers].sort(([a], [b]) => a - b).flatMap(([start, callId]) => {
+      const entry = this.toolEntry(callId);
+      return entry ? [{ entry, start, end: regionEnds.get(callId) ?? start }] : [];
+    });
+    const repeated = repeatedOperations(placed, (from, to) => this.log.slice(from, to).every(isBlankText));
+    const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && (joinsOthers(entry, verbosity) || repeated.has(entry)));
     if (verbosity === "low" && !this.nativeScroll) {
       const rows = [...headers.keys()].sort((a, b) => a - b);
       let from = 0;
@@ -1784,6 +1785,7 @@ export class BottomInput extends ConversationHost {
       const chapter = this.chapters.length ? chapterAt(this.chapters, this.logIds[index]!) : undefined;
       return !chapter || chapter.state === "running" || this.chaptersHeld.has(chapter.serial);
     };
+    const liveRuns = new Map<readonly number[], LiveRows>();
     let i = 0, fi = 0;
     while (i < this.log.length) {
       this.railInset = this.insetOf(this.logIds[i]!);
@@ -1882,20 +1884,22 @@ export class BottomInput extends ConversationHost {
         if (!group && firstOfRun === i && out.length && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
         const ownRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
         if (ownRun && followed(i) && !this.openRuns.has(headers.get(ownRun[0]!)!) && !ownRun.some(index => this.expandedTools.has(headers.get(index)!))) {
-          const hidden = Math.max(0, ownRun.length - LIVE_RUN_ROWS), state = this.rowState(entry), room = this.displayCols() - 3;
+          const live = liveRuns.get(ownRun) ?? liveRows(ownRun, index => this.toolEntry(headers.get(index)!), LIVE_RUN_ROWS);
+          liveRuns.set(ownRun, live);
+          const hidden = live.hidden, times = live.times.get(i), state = this.rowState(entry), room = this.displayCols() - 3;
           if (hidden && i === ownRun[0]) {
             const summaryId = -300000 - id;
             this.runSummaries.set(summaryId, headers.get(ownRun[0]!)!);
             append(" " + detailsFace(showDetailsLabel(hidden === 1 ? tr("un'altra prima", "1 more before") : tr("altre {count} prima", "{count} more before", { count: hidden })), this.h.buttonPalette?.()), summaryId);
           }
-          if (i >= ownRun[hidden]!) {
+          if (times) {
             const failed = state === "error", item = this.activityItem(entry), name = commandTitle(item) || label;
             const told = failed ? item.reason || tr("non riuscito", "failed")
               : state === "ok" && entry.output && call.name !== "resolve" && !modelCall && computer === null
                 ? this.resultPreview(callId, publicOutput, room, false, { name: inner.name, input: inner.input }).headline : "";
             const free = Math.max(failed ? Math.floor(room / 2) : 0, room - terminalWidth(plainText(name)) - 8);
             const outcome = told && free >= 10 && !name.includes(told) ? fitLine(oneLine(plainText(told)), Math.min(free, Math.floor(room / 2))) : "";
-            const trailing = !outcome ? "" : muted("· ") + (failed ? errorFace(outcome, terminalWidth(outcome), this.h.buttonPalette?.()) : muted(outcome));
+            const trailing = (times > 1 ? muted(`×${times} `) : "") + (!outcome ? "" : muted("· ") + (failed ? errorFace(outcome, terminalWidth(outcome), this.h.buttonPalette?.()) : muted(outcome)));
             append(this.h.operationRow ? " " + this.h.operationRow(state, name, room, false, trailing) : fitLine(disclosureRow(name, room, false) + (trailing ? "  " + trailing : ""), room), id, undefined, state === "running");
           }
           i++;

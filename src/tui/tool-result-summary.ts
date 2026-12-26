@@ -90,6 +90,14 @@ export function resultSummary(call: Call | undefined, output: string): string | 
   }
 }
 
+function terminalSummary(out: string): string | null {
+  const [head = "", size = "", ...screen] = out.split("\n"), closed = /^\S+ \[chiuso(?:, uscita (-?\d+))?\]/.exec(head);
+  if (closed) return joinDotted([tr("Concluso", "Finished"), closed[1] === undefined ? "" : tr("uscita {code}", "exit {code}", { code: closed[1] })]);
+  if (!/^\S+ \[in corso\]/.test(head)) return null;
+  const last = screen.findLast(line => line.trim());
+  return /schermo intero/.test(size) || !last ? tr("In corso", "Running") : oneLine(last);
+}
+
 function ownSummary(call: Call, out: string): string | null {
   switch (call.name) {
     case "edit_file": {
@@ -112,6 +120,7 @@ function ownSummary(call: Call, out: string): string | null {
     case "process_run": return exitSummary(parsedJson(out));
     case "vault_request": return vaultSummary(parsedJson(out));
     case "ask_user": { const answer = /^risposta utente: ([\s\S]+)$/.exec(out)?.[1]; return answer ? tr("Risposta: {answer}", "Answer: {answer}", { answer: oneLine(answer) }) : null; }
+    case "terminal_open": case "terminal_read": case "terminal_write": return terminalSummary(out);
     case "bash_output": return backgroundSummary(out);
     default: return null;
   }
