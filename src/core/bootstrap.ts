@@ -71,6 +71,7 @@ import { offlineMode } from "./offline.js";
 import { chosenMainAgent } from "./main-agent.js";
 import { safeMode } from "./safe-mode.js";
 import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
+import { askInheritedSkills } from "./inherited-skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
 import { resolvePackages, type PackageResources } from "../packages/packages.js";
 import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens } from "./compaction.js";
@@ -222,6 +223,7 @@ export async function bootstrap(opts: {
   if (foldersWithSaved.length > fsRoots.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: foldersWithSaved, env: {} }); rootsConfigured = true; }
   env = pluginScopeEnvironment(env, config.cwd, projectTrusted);
   if (trust.persist) writeTrustDecision(env, config.cwd, projectTrusted ? "trust" : "deny");
+  if (projectTrusted && !safeMode(env) && env["TALOS_NO_SKILLS"] !== "1") await askInheritedSkills(config.cwd, env, opts.trustPrompt);
 
   const packages = resolvePackages(env, [], { cwd: config.cwd, projectTrusted });
 

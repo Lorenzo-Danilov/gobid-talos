@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { runTurn } from "../src/core/agent.js";
 import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
-import { resourcesRequiringTrust } from "../src/core/trust.js";
+import { askInheritedSkills } from "../src/core/inherited-skills.js";
+import { projectAlreadyTrusted, readTrustStore, resourcesRequiringTrust, writeTrustDecision } from "../src/core/trust.js";
 import { FolderSkills } from "../src/skills/folder-skills.js";
 import { discoverSkills } from "../src/skills/skills.js";
 import { builtinTools } from "../src/tools/builtin.js";
@@ -25,10 +26,10 @@ function monorepo(t: TestContext) {
 test("opening a subfolder finds the skills of its repository, after trust, and the nearest one wins", t => {
   const f = monorepo(t);
   f.skill(join(f.root, ".agents/skills"), "shared"); f.skill(join(f.root, ".talos/skills"), "release"); f.skill(join(f.app, ".talos/skills"), "release"); f.skill(join(f.base, ".talos/skills"), "outside");
+  writeTrustDecision(f.env, f.root, "trust");
   const found = discoverSkills(f.app, { env: f.env, projectTrusted: true });
   assert.deepEqual(found.map(skill => skill.name).sort(), ["release", "shared"]);
   assert.equal(found.find(skill => skill.name === "release")!.path, join(f.app, ".talos/skills/release/SKILL.md"));
-  assert.deepEqual(resourcesRequiringTrust(join(f.root, "packages")), ["../.agents/skills", "../.talos/skills"]);
   assert.deepEqual(discoverSkills(f.app, { env: f.env, projectTrusted: false }), []);
 });
 
@@ -59,4 +60,32 @@ test("the model sees the folder's skills after reading a file there, only in a t
     return contexts.at(-1)!;
   };
   assert.match(await seen(true), /app-deploy/); assert.doesNotMatch(await seen(false), /app-deploy/);
+});
+
+test("trusting a subfolder never loads the skills above it without their own approval", async t => {
+  const f = monorepo(t), names = () => discoverSkills(f.app, { env: f.env, projectTrusted: true }).map(skill => skill.name).sort();
+  f.skill(join(f.root, ".agents/skills"), "shared"); f.skill(join(f.app, ".talos/skills"), "own");
+  writeTrustDecision(f.env, f.app, "trust");
+  assert.deepEqual(names(), ["own"]);
+  const asked: (readonly string[])[] = [];
+  await askInheritedSkills(f.app, f.env); assert.deepEqual(names(), ["own"]);
+  await askInheritedSkills(f.app, f.env, async resources => { asked.push(resources); return true; });
+  await askInheritedSkills(f.app, f.env, async resources => { asked.push(resources); return false; });
+  assert.deepEqual(asked, [["../../.agents/skills"]]); assert.deepEqual(names(), ["own", "shared"]);
+  assert.equal(readTrustStore(f.env)[f.root], undefined);
+});
+
+test("a refused repository keeps its skills out of a trusted subfolder", async t => {
+  const f = monorepo(t);
+  f.skill(join(f.root, ".agents/skills"), "shared"); f.skill(join(f.app, ".talos/skills"), "own");
+  writeTrustDecision(f.env, f.root, "deny"); writeTrustDecision(f.env, f.app, "trust");
+  await askInheritedSkills(f.app, f.env, async () => { throw new Error("not asked"); });
+  assert.deepEqual(discoverSkills(f.app, { env: f.env, projectTrusted: true }).map(skill => skill.name), ["own"]);
+});
+
+test("skills above a plain subfolder do not change whether that subfolder is trusted", t => {
+  const f = monorepo(t);
+  f.skill(join(f.root, ".agents/skills"), "shared");
+  assert.deepEqual(resourcesRequiringTrust(join(f.root, "packages")), []);
+  assert.equal(projectAlreadyTrusted(join(f.root, "packages"), f.env), true);
 });

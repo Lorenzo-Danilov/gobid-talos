@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { homeDirFromEnv } from "../core/env-paths.js";
 import { safeMode } from "../core/safe-mode.js";
-import { repositoryParents } from "../core/repository-folders.js";
+import { trustedInheritedSkillRoots } from "../core/inherited-skills.js";
 import { escapeXml } from "../core/text.js";
 
 export interface Skill {
@@ -91,7 +91,7 @@ export function folderSkillRoots(folder: string): readonly string[] {
 }
 
 function projectRootDirs(cwd: string, env?: NodeJS.ProcessEnv): readonly string[] {
-  return [...repositoryParents(cwd, env ? homeDirFromEnv(env) : homedir()), cwd].flatMap(folderSkillRoots);
+  return [...trustedInheritedSkillRoots(cwd, env ?? process.env, env ? homeDirFromEnv(env) : homedir()), ...folderSkillRoots(cwd)];
 }
 
 function discoverInRoot(root: string, into: Map<string, Skill>, source: string): void {
