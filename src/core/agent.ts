@@ -110,6 +110,7 @@ import { scheduleToolCalls, toolConcurrency } from "./tool-scheduler.js";
 import { ExecutionGuidance, smallChangeGuidance } from "./execution-guidance.js";
 import { COMPACT_TOOL_GUIDANCE } from "../tools/capabilities.js";
 import { delegationGuidance } from "./delegation-guidance.js";
+import { refuseBannedChange, snapshotChange } from "./file-change-guard.js";
 import { environmentBlock, withModelName } from "./environment-block.js";
 import { RunTiming } from "./run-timing.js";
 import { queuedConfirmation } from "./permission-queue.js";
@@ -1118,6 +1119,10 @@ async function runAgentLoop(
       },
       ensureFsAccess: (path, mode, accessSignal, revalidate, outsideRoots) => (mode === "write" ? writeScope : readScope).ensure(path, accessSignal, revalidate, outsideRoots),
       beforeMutation: async (call, callSignal = signal) => {
+        if (call.name === "file_change") {
+          refuseBannedChange(call, config.cwd, target => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), target, config.cwd, env));
+          snapshotChange(call, config.cwd, "before", [turnRewind(), ...parentRewinds]);
+        }
         if (["write_file", "edit_file"].includes(call.name)) {
         const input = fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema);
         const targetCall = {...call, input};
@@ -1131,7 +1136,7 @@ async function runAgentLoop(
         await writeScope.ensure(path, callSignal, revalidate);
         turnRewind()?.before(path); for (const store of parentRewinds) if (store.includes(path)) store.before(path);
       } },
-      afterMutation: call => { if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
+      afterMutation: call => { if (call.name === "file_change") snapshotChange(call, config.cwd, "after", [turnRewind(), ...parentRewinds]); if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
       waitInterrupted: () => Boolean(deps.inbox?.pending || deps.inbox?.pendingCompactions),
       ...(deps.workspaceSession ? { workspaceSession: deps.workspaceSession } : {}),
       ...(deps.executionTarget ? { executionTarget: deps.executionTarget } : {}),

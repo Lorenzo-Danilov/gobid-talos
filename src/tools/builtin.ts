@@ -55,6 +55,7 @@ import { fitLines, readCharBudget, readRangeNote } from "./read-budget.js";
 import { expectedFields, missingFieldError, missingParamError, normalizeToolInput } from "./normalize-input.js";
 import { collapseProgress } from "./progress-lines.js";
 import { editDiff, type EditStep } from "./edit-diff.js";
+import { similarPath } from "./similar-path.js";
 import { CELL_SCHEMA, completeCellEdit, editNotebook, isNotebook, notebookText } from "./notebook.js";
 import { teamTools } from "./team-tools.js";
 import { ramificationTools } from "./ramification-tools.js";
@@ -673,8 +674,13 @@ export const readTool: Tool = {
   },
   handler: async (input, ctx) => {
     try {
-      const rel = String(input["path"] ?? "").trim();
-      if (!rel) return toolFailure(missingFieldError("path", input, readTool.schema));
+      const asked = String(input["path"] ?? "").trim();
+      if (!asked) return toolFailure(missingFieldError("path", input, readTool.schema));
+      const similar = await similarPath(await safeToolPath(ctx, asked, "read", true), asked, ctx.filePolicy?.visible);
+      if (similar && !["allow", "none", undefined].includes(ctx.permissionDecision?.({ type: "tool_call", id: "similar-path", name: "read_file", input: { path: similar } }))) {
+        return toolFailure(`errore lettura: ${asked} non esiste. Il nome sul disco e' ${JSON.stringify(similar)}: rileggilo con quel percorso`);
+      }
+      const rel = similar ?? asked;
       const abs = await safeToolPath(ctx, rel, "read", true);
       const conflicts = ctx.fileCoordination?.hub.observe(abs, ctx.fileCoordination.actor) ?? [];
       if (conflicts.length) {
@@ -690,9 +696,9 @@ export const readTool: Tool = {
       const allowLarge = input["allow_large"] === true;
       const budget = readCharBudget(allowLarge);
       const taglia = (await stat(abs)).size;
-      const notaPresenza = conflicts.length
+      const notaPresenza = (similar ? `\n[${asked} non esiste: letto ${JSON.stringify(similar)}, il file con il nome quasi uguale]` : "") + (conflicts.length
         ? `\n[coordinamento file: ${formatFileConflicts(conflicts)}. Leggi pure, ma non scrivere finche' la modifica e' attiva.]`
-        : "";
+        : "");
       const mime = IMAGE_MIME[extname(abs).toLowerCase()];
       if (input["structured"] === true && input["as"] === "bytes") {
         if (taglia > READ_FINESTRA_BYTES || secretKindFor(ctx, abs)) return toolFailure("Lettura binaria oltre il limite o di un file di segreti non consentita");
