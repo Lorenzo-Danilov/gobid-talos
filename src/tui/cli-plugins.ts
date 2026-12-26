@@ -109,7 +109,6 @@ async function remove(name: string, { context, questions }: Work): Promise<numbe
   const { env, tr, write, warn } = context;
   installed(env, name);
   if (!await agrees(questions, tr("Rimuovere {name} con le sue impostazioni? [s/N]", "Remove {name} with its settings? [y/N]", { name }))) { warn(tr("Nessuna modifica.", "Nothing changed.")); return 1; }
-  updatePlugin(env, name, { enabled: false });
   uninstallPlugin(env, name);
   write(tr("{name} rimosso.", "{name} removed.", { name }));
   return 0;
