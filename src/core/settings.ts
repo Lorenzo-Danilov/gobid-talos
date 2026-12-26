@@ -1,3 +1,4 @@
+import type { UiPreferences } from "./ui-preferences.js";
 import { updateConfigObject } from "./config-storage.js";
 import type { FusionConfig } from "./fusion.js";
 import { userGuideSettings, type UserGuideConfig } from "./user-guide.js";
@@ -14,7 +15,7 @@ export interface PersistableSettings {
   readonly fusion?: FusionConfig | null;
   readonly userGuide?: UserGuideConfig;
   readonly model?: string;
-  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high"; readonly reducedMotion?: "system" | "on" | "off"; readonly screenReader?: boolean; readonly maxWidth?: number };
+  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high"; readonly reducedMotion?: "system" | "on" | "off"; readonly screenReader?: boolean; readonly maxWidth?: number } & UiPreferences;
   readonly effort?: string;
   readonly fast?: boolean;
   readonly advisorModel?: string;

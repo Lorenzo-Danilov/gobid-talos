@@ -2,11 +2,13 @@ import { tr } from "./i18n.js";
 import { fitLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { PLAIN_QUEUE_STYLE, type QueueStyle } from "./queue-screen.js";
 import type { ScreenKey } from "./terminal-screen.js";
-import { QUESTION_CHAT, QUESTION_SKIPPED } from "../core/user-input.js";
+import { joinAnswers, QUESTION_CHAT, QUESTION_SKIPPED } from "../core/user-input.js";
 
 interface PendingQuestion {
   readonly title: string;
   readonly options: readonly string[];
+  readonly multiple: boolean;
+  chosen: ReadonlySet<number>;
   readonly finish: (answer: string | null) => void;
   index: number;
   text: string;
@@ -25,11 +27,11 @@ export class QueuedQuestions {
   get count(): number { return this.pending.length; }
   get position(): number { return this.current; }
 
-  enqueue(title: string, options: readonly string[] = [], signal?: AbortSignal): Promise<string | null> {
+  enqueue(title: string, options: readonly string[] = [], signal?: AbortSignal, multiple = false): Promise<string | null> {
     if (signal?.aborted) return Promise.resolve(null);
     return new Promise(resolve => {
       const question: PendingQuestion = {
-        title, options: [...options], index: 0, text: "", cursor: 0, offset: 0,
+        title, options: [...options], multiple: multiple && options.length > 1, chosen: new Set(), index: 0, text: "", cursor: 0, offset: 0,
         finish: answer => {
           signal?.removeEventListener("abort", abort);
           const index = this.pending.indexOf(question);
@@ -69,6 +71,16 @@ export class QueuedQuestions {
     this.changed();
   }
 
+  private toggle(question: PendingQuestion, index: number): void {
+    question.chosen = question.chosen.has(index) ? new Set([...question.chosen].filter(value => value !== index)) : new Set([...question.chosen, index]);
+  }
+
+  private reply(question: PendingQuestion): string {
+    const typed = question.text.trim();
+    if (!question.multiple || !question.chosen.size) return question.options[question.index] ?? typed;
+    return joinAnswers([...question.options.filter((_, index) => question.chosen.has(index)), ...(typed ? [typed] : [])]);
+  }
+
   paste(text: string): void {
     const q = this.openQuestion();
     if (!q || !this.focused) return;
@@ -89,10 +101,11 @@ export class QueuedQuestions {
     if (key.name === "return" || key.name === "enter") {
       if (q.index === other + 1) { this.answer(q, QUESTION_SKIPPED); return; }
       if (q.index === other + 2) { this.answer(q, QUESTION_CHAT); return; }
-      const answer = q.options[q.index] ?? q.text.trim();
+      const answer = this.reply(q);
       if (answer) this.answer(q, answer);
       return;
     }
+    if (q.multiple && text === " " && q.index < other) { this.toggle(q, q.index); this.changed(); return; }
     const editing = q.index === other && q.text.length > 0;
     if ((key.name === "left" || key.name === "right") && !editing && !key.shift) {
       this.select(this.current + (key.name === "left" ? -1 : 1));
@@ -124,6 +137,7 @@ export class QueuedQuestions {
     const question = this.openQuestion();
     if (index === undefined || !question) return;
     question.index = index;
+    if (question.multiple && index < question.options.length) this.toggle(question, index);
     question.offset = -1;
     this.changed();
   }
@@ -172,7 +186,8 @@ export class QueuedQuestions {
       if (index === q.options.length && q.options.length) body.push(style.muted("┄".repeat(inner)));
       const start = body.length;
       const selected = index === q.index;
-      const prefix = `${selected ? "›" : " "} ${index + 1}. `;
+      const mark = q.multiple && index < q.options.length ? q.chosen.has(index) ? "[x] " : "[ ] " : "";
+      const prefix = `${selected ? "›" : " "} ${index + 1}. ${mark}`;
       const available = Math.max(1, inner - terminalWidth(prefix));
       if (selected) selectedRow = body.length;
       if (index === q.options.length && selected) {
@@ -190,7 +205,7 @@ export class QueuedQuestions {
       if (selected) selectedEnd = body.length;
     });
 
-    const shortcuts = tr("Click / ↑↓ scegli · Invio invia · Canc salta · Alt+↓ prompt", "Click / ↑↓ select · Enter submit · Del skip · Alt+↓ main prompt")
+    const shortcuts = (q.multiple ? tr("Click / Spazio segna · ↑↓ scorri · Invio invia le scelte · Canc salta · Alt+↓ prompt", "Click / Space tick · ↑↓ move · Enter submit choices · Del skip · Alt+↓ main prompt") : tr("Click / ↑↓ scegli · Invio invia · Canc salta · Alt+↓ prompt", "Click / ↑↓ select · Enter submit · Del skip · Alt+↓ main prompt"))
       + (this.count > 1 ? " · " + tr("←→ altre domande", "←→ other questions") : "");
     const footer = wrapText(shortcuts, Math.max(2, width - 3), true).map(row => fitLine(style.muted("   " + row), width))
       .slice(0, Math.max(0, maxRows - 3));

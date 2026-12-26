@@ -498,6 +498,53 @@
             "string"
           ],
           "description": "Larghezza massima della chat in colonne, almeno 40. auto: tutto lo schermo."
+        },
+        "wheelSpeed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Righe per ogni scatto della rotella."
+        },
+        "mouse": {
+          "type": "boolean",
+          "description": "Usa il mouse dentro Talos. Spento: resta al terminale."
+        },
+        "cursorShape": {
+          "type": "string",
+          "enum": [
+            "block",
+            "bar",
+            "underline",
+            "terminal"
+          ],
+          "description": "Forma del cursore."
+        },
+        "timestamps": {
+          "type": "boolean",
+          "description": "Mostra gli orari dei messaggi."
+        },
+        "recapMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 240,
+          "description": "Minuti di assenza dopo i quali Talos riassume al rientro cosa ha finito; 0 lo spegne."
+        },
+        "themeLight": {
+          "type": "string",
+          "description": "Tema usato da auto quando il terminale è chiaro."
+        },
+        "themeDark": {
+          "type": "string",
+          "description": "Tema usato da auto quando il terminale è scuro."
+        },
+        "tabProgress": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "description": "Avanzamento del lavoro nella scheda del terminale (OSC 9;4)."
         }
       },
       "additionalProperties": false

@@ -1,3 +1,4 @@
+import { CURSOR_SHAPES, TAB_PROGRESS } from "./ui-preferences.js";
 import { EFFORT_LEVELS } from "../providers/model-effort.js";
 import { NOTIFICATION_METHODS } from "../notifications/terminal.js";
 import { PERMISSION_MODES } from "./permission-policy.js";
@@ -52,6 +53,14 @@ const ui = group("Aspetto del terminale.", {
   reducedMotion: choice("Riduce le animazioni.", ["system", "on", "off"]),
   screenReader: flag("Adatta l'interfaccia ai lettori di schermo."),
   maxWidth: { type: ["integer", "string"], description: "Larghezza massima della chat in colonne, almeno 40. auto: tutto lo schermo." },
+  wheelSpeed: { type: "integer", minimum: 1, maximum: 20, description: "Righe per ogni scatto della rotella." },
+  mouse: flag("Usa il mouse dentro Talos. Spento: resta al terminale."),
+  cursorShape: choice("Forma del cursore.", CURSOR_SHAPES),
+  timestamps: flag("Mostra gli orari dei messaggi."),
+  recapMinutes: { type: "integer", minimum: 0, maximum: 240, description: "Minuti di assenza dopo i quali Talos riassume al rientro cosa ha finito; 0 lo spegne." },
+  themeLight: text("Tema usato da auto quando il terminale è chiaro."),
+  themeDark: text("Tema usato da auto quando il terminale è scuro."),
+  tabProgress: choice("Avanzamento del lavoro nella scheda del terminale (OSC 9;4).", TAB_PROGRESS),
 });
 
 const compaction = group("Riassunto automatico delle chat lunghe.", {

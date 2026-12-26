@@ -130,3 +130,10 @@ test("skip and chat about this reach the model as distinct outcomes, other asker
   assert.equal(plainAnswer(QUESTION_SKIPPED, { outcomes: true }), QUESTION_SKIPPED);
   assert.equal(plainAnswer("si"), "si");
 });
+
+test("several answers are asked only when the options allow a choice", async () => {
+  const requests: unknown[] = [], ctx = context({ ask: async (_question, _options, _signal, request) => { requests.push(request?.multiple); return "A; B"; } });
+  assert.match((await ask({ question: "Quali?", options: ["A", "B"], multiple: true }, ctx)).output!, /risposta utente: A; B/);
+  await ask({ question: "Quale?", options: ["A", "B"] }, ctx); await ask({ question: "Quale?", multiple: true }, ctx); assert.deepEqual(requests, [true, undefined, undefined]);
+  assert.equal((await ask({ question: "Quali?", options: ["A", "B"], multiple: "si" }, ctx)).isError, true);
+});

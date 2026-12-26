@@ -14,7 +14,7 @@ export function renderMermaidSvg(source: string): string {
 export function renderMermaidTree(source: string, maxWidth: number): string[] | null {
   try {
     const diagram = parseMermaid(source);
-    return diagram.kind === "sequence" ? null : graphTree(diagram, maxWidth);
+    return diagram.kind === "sequence" || diagram.kind === "pie" ? null : graphTree(diagram, maxWidth);
   } catch (error) {
     if (error instanceof MermaidSyntaxError) return null;
     throw error;

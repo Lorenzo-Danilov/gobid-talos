@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { TuiTheme } from "./branding.js";
 import type { ChatState } from "./parallel-chats.js";
 import { fitLine, hyperlink, oneLine, spreadRow, terminalWidth } from "./terminal-text.js";
@@ -95,7 +96,7 @@ function chatEntry(chat: SidebarChat, index: number, width: number, t: TuiTheme,
 export function chatListRows(chats: SidebarChats, width: number, t: TuiTheme): string[] {
   const rows: string[] = [];
   chats.open.forEach((chat, index) => { if (index) rows.push(""); rows.push(...chatEntry(chat, index, width, t, true)); });
-  rows.push("", spreadRow(hyperlink(CHAT_NEW_HREF, " " + t.bold(t.accent("+ " + tr("Nuova chat", "New chat")))), t.dark("Alt+N"), width));
+  rows.push("", spreadRow(hyperlink(CHAT_NEW_HREF, " " + t.bold(t.accent("+ " + tr("Nuova chat", "New chat")))), t.dark(withKeys("Alt+N")), width));
   const saved = chats.saved.slice(0, SIDEBAR_SAVED_VISIBLE);
   if (saved.length) {
     rows.push("", spreadRow(t.bold(t.silver(tr("Recenti in questa cartella", "Recent in this folder"))), t.dark(String(chats.saved.length)), width));

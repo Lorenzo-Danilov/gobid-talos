@@ -16,12 +16,16 @@ export type ShellPrefix = "!" | ">";
 export interface ShellInput {
   readonly prefix: ShellPrefix;
   readonly command: string;
+  readonly silent?: true;
 }
+
+export const SILENT_SHELL_TIMEOUT_MS = 30 * 60_000;
 
 export function parseShellInput(raw: string): ShellInput | null {
   const text = String(raw ?? "");
   const first = text.charAt(0);
   if (first !== "!" && first !== ">") return null;
+  if (text.startsWith("!!")) return { prefix: "!", command: text.slice(2).trim(), silent: true };
   return { prefix: first, command: text.slice(1).trim() };
 }
 

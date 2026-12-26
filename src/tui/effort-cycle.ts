@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { Harness } from "../core/bootstrap.js";
 import { saveGlobalSettings } from "../core/settings.js";
 import { modelEfforts, type ModelEffort } from "../providers/model-effort.js";
@@ -29,6 +30,6 @@ export function cycleEffort(harness: Harness, ctl: InputControl, busy: boolean):
   const effort = nextEffort(modelEfforts(model, cachedModelCatalog(harness.env).get(model)), harness.config.effort);
   if (effort === undefined) { notifyStatus(ctl, tr("Questo modello non ha livelli di effort tra cui scegliere.", "This model has no effort levels to choose from.")); return; }
   const warned = applyEffort(harness, ctl, effort);
-  if (!warned) notifyStatus(ctl, tr("Effort: {level} · Alt+E per cambiarlo ancora", "Effort: {level} · Alt+E to change it again", { level: effort || "default" }));
+  if (!warned) notifyStatus(ctl, withKeys(tr("Effort: {level} · Alt+E per cambiarlo ancora", "Effort: {level} · Alt+E to change it again", { level: effort || "default" })));
   ctl.refresh?.();
 }

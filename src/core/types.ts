@@ -170,7 +170,7 @@ export interface ToolContext {
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: (request:{name?:string;reason?:string},signal:AbortSignal)=>Promise<{status:"saved"|"cancelled"|"unavailable";name?:string}>;
   readonly handTerminal?: (request: { readonly terminal: import("./interactive-terminal.js").InteractiveTerminal; readonly reason: string }, signal: AbortSignal) => Promise<"returned" | "declined" | "unavailable">;
-  readonly askLater?: (question: string, options?: readonly string[]) => void;
+  readonly askLater?: (question: string, options?: readonly string[], request?: import("./user-input.js").AskRequest) => void;
   readonly spawnKingdom?: SpawnKingdom;
   readonly kingdom?: { readonly id: string; readonly self: string; readonly isolated?: boolean; readonly peers?: readonly string[] };
   readonly sessionId?: string;

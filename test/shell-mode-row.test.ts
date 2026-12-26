@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BackgroundManager } from "../src/core/background.js";
 import { runShellLine } from "../src/tui/shell-mode.js";
 import { commandHeader } from "../src/tui/command-transcript.js";
 import { Session } from "../src/core/session.js";
@@ -62,4 +63,13 @@ test("a command moved to background is one row: command and receipt side by side
   const row = plainText(commandHeader("Bash  sleep 30", "background", theme, 120, note));
   assert.match(row, /limit.*sleep 30/);
   assert.equal(backgroundNote("done", false), undefined); assert.equal(backgroundNote(receipt, true), undefined);
+});
+
+test("a command written with !! is shown with its mark and never reaches the background list the model reads", { skip: process.platform === "win32" }, async () => {
+  const manager = new BackgroundManager(), dir = mkdtempSync(join(tmpdir(), "talos-shell-silent-")), written: string[] = [], status: (string | null)[] = [];
+  const session = Session.create(join(dir, "s"), "t");
+  const result = await runShellLine({ shell: { prefix: "!", command: "echo privato", silent: true }, theme, columns: () => 60, session, config: { cwd: dir }, signal: new AbortController().signal, manager,
+    ctl: { write: text => { written.push(text); }, setStatus: label => { status.push(label); } } });
+  assert.equal(result!.stdout.trim(), "privato"); assert.match(written.join(""), /!!/); assert.match(written.join(""), /privato/);
+  assert.equal(manager.snapshots(session.id).length, 0); assert.equal(session.history().length, 0); assert.doesNotMatch(status[0]!, /Ctrl\+B/);
 });

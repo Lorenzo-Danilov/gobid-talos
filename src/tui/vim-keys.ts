@@ -1,10 +1,13 @@
+import { isVisual, visualKey, type VisualMode } from "./vim-visual.js";
+
 export interface VimKey { readonly name?: string; readonly text?: string }
 interface Snapshot { readonly text: string; readonly cursor: number }
 interface Find { readonly kind: string; readonly char: string }
 interface Change { readonly keys: string; readonly inserted?: string }
 interface Insertion extends Snapshot { readonly keys: string; readonly undo: Snapshot }
 export interface VimState {
-  readonly mode: "insert" | "normal";
+  readonly mode: "insert" | "normal" | VisualMode;
+  readonly anchor?: number;
   readonly pending: string;
   readonly register: string;
   readonly undo: readonly Snapshot[];
@@ -59,7 +62,7 @@ function findChar(text: string, at: number, find: Find, count: number, repeated:
   return { to: until ? index - step : index, inclusive: forward };
 }
 
-function motion(state: VimState, text: string, cursor: number, command: Command): Motion | undefined {
+export function motion(state: VimState, text: string, cursor: number, command: Command): Motion | undefined {
   const { key, count, argument } = command, big = key !== key.toLowerCase();
   switch (key) {
     case "h": return { to: Math.max(0, cursor - count) };
@@ -78,7 +81,7 @@ function motion(state: VimState, text: string, cursor: number, command: Command)
   }
 }
 
-function textObject(text: string, cursor: number, around: boolean, object: string): readonly [number, number] | undefined {
+export function textObject(text: string, cursor: number, around: boolean, object: string): readonly [number, number] | undefined {
   if (object === "w" || object === "W") {
     const big = object === "W", kind = kindOf(text[cursor], big);
     let start = cursor, end = cursor;
@@ -106,7 +109,7 @@ function textObject(text: string, cursor: number, around: boolean, object: strin
   return around ? [start, end + 1] : [start + 1, end];
 }
 
-function parse(keys: string): Command | "incomplete" {
+export function parseCommand(keys: string): Command | "incomplete" {
   const [, first, operator, second, rest = ""] = /^([1-9]\d*)?(?:([dcy])([1-9]\d*)?)?([^]*)$/.exec(keys)!;
   const key = rest[0] ?? "", argument = rest.slice(1);
   if (!key || !argument && (NEEDS_ARGUMENT.has(key) && !(operator && key === "r") || operator && (key === "i" || key === "a"))) return "incomplete";
@@ -123,8 +126,8 @@ function range(state: VimState, text: string, cursor: number, command: Command):
   return [Math.min(cursor, from.to), Math.min(text.length, Math.max(cursor, from.to) + (from.inclusive && from.to >= cursor ? 1 : 0))];
 }
 
-const changed = (state: VimState, before: Snapshot, keys: string): VimState => ({ ...state, undo: [...state.undo, before].slice(-MAX_UNDO), redo: [], last: { keys } });
-const insertAt = (state: VimState, before: Snapshot, text: string, cursor: number, keys: string): VimResult => ({ state: { ...state, mode: "insert", insertion: { text, cursor, keys, undo: before } }, text, cursor });
+export const changed = (state: VimState, before: Snapshot, keys: string): VimState => ({ ...state, undo: [...state.undo, before].slice(-MAX_UNDO), redo: [], last: { keys } });
+export const insertAt = (state: VimState, before: Snapshot, text: string, cursor: number, keys: string): VimResult => ({ state: { ...state, mode: "insert", insertion: { text, cursor, keys, undo: before } }, text, cursor });
 
 function operate(state: VimState, text: string, cursor: number, command: Command, keys: string): VimResult {
   const span = range(state, text, cursor, command), before = { text, cursor };
@@ -153,10 +156,10 @@ function repeat(state: VimState, text: string, cursor: number): VimResult {
 const ALIASES: Readonly<Record<string, string>> = { x: "dl", X: "dh", D: "d$", C: "c$", s: "cl", S: "cc", Y: "yy" };
 
 function run(state: VimState, text: string, cursor: number, keys: string): VimResult {
-  const parsed = parse(keys);
+  const parsed = parseCommand(keys);
   if (parsed === "incomplete") return { state: { ...state, pending: keys }, text, cursor };
   const idle = { ...state, pending: "" }, before = { text, cursor }, alias = parsed.operator ? undefined : ALIASES[parsed.key];
-  if (alias) return operate(idle, text, cursor, { ...(parse(alias) as Command), count: parsed.count }, keys);
+  if (alias) return operate(idle, text, cursor, { ...(parseCommand(alias) as Command), count: parsed.count }, keys);
   if (parsed.operator) return operate(idle, text, cursor, parsed, keys);
   switch (parsed.key) {
     case "i": return insertAt(idle, before, text, cursor, keys);
@@ -196,11 +199,13 @@ function leaveInsert(state: VimState, text: string, cursor: number): VimResult {
 }
 
 export function vimKey(state: VimState, text: string, cursor: number, key: VimKey): VimResult | undefined {
+  if (isVisual(state.mode)) return visualKey(state, text, cursor, key);
   if (state.mode === "insert") return key.name === "escape" ? leaveInsert(state, text, cursor) : undefined;
   if (key.name === "escape") return state.pending ? { state: { ...state, pending: "" }, text, cursor } : undefined;
   const typed = key.name === "backspace" ? "h" : key.text;
   if (!typed) return undefined;
   if (!text && !state.pending && (typed === "/" || typed === "!" || typed === "@")) return { state: { ...state, mode: "insert" }, text, cursor, passThrough: true };
+  if (!state.pending && text && (typed === "v" || typed === "V")) return { state: { ...state, mode: typed === "v" ? "visual" : "visual-line", anchor: Math.min(cursor, text.length - 1) }, text, cursor: Math.min(cursor, text.length - 1) };
   return run(state, text, Math.min(cursor, text.length), state.pending + typed);
 }
 

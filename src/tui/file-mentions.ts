@@ -1,3 +1,4 @@
+import { folderListing } from "./folder-mention.js";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { insideStrict } from "../core/path-inside.js";
@@ -45,7 +46,7 @@ function resolveMention(path: string, cwd: string, roots: readonly string[], hom
   try { real = realpathSync(expanded); } catch { return null; }
   const allowed = [cwd, ...roots].flatMap((root) => { try { return [realpathSync(root)]; } catch { return []; } });
   if (!allowed.some((root) => insideStrict(root, real))) return null;
-  try { return statSync(real).isFile() ? real : null; } catch { return null; }
+  try { const found = statSync(real); return found.isFile() || found.isDirectory() ? real : null; } catch { return null; }
 }
 
 export interface MentionCandidate { readonly mention: FileMention; readonly file: string }
@@ -80,12 +81,16 @@ function renderMentions(text: string, cwd: string, candidates: readonly MentionC
   let total = 0;
   for (const { mention, file } of candidates) {
     if (blocks.length >= MAX_FILES) break;
-    const label = relative(cwd, file) || file;
+    const label = relative(cwd, file) || file, found = statSync(file), size = found.size;
+    if (found.isDirectory()) {
+      const listing = folderListing(file, label);
+      if (listing) { blocks.push(listing); total += listing.length; }
+      continue;
+    }
     if (isPdfPath(file)) {
       blocks.push(`<file path="${label}" note="PDF: leggilo con read_file, che te lo allega o te ne da' il testo; con pages scegli le pagine"></file>`);
       continue;
     }
-    const size = statSync(file).size;
     if (size > MAX_FILE_BYTES * 80) continue;
     if (size > MAX_FILE_BYTES && !mention.start) {
       blocks.push(`<file path="${label}" note="troppo grande: indica le righe con #inizio-fine o leggilo con read_file"></file>`);

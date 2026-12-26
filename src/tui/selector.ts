@@ -6,6 +6,7 @@ import { stdin, stdout } from "node:process";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { tr } from "./i18n.js";
+import { mouseEnabled } from "./ui-preferences.js";
 import { SelectorMouseInput, selectorMouseIndex, selectorOverlayTop } from "./selector-mouse.js";
 import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
@@ -268,7 +269,7 @@ async function openSelector<T>(opts: SelectorRequest<T>): Promise<SelectOption<T
   };
   let activePointerModes = "";
   const pointerModes = (modes: string): void => {
-    if (opts.mouse === false || modes === activePointerModes) return;
+    if (opts.mouse === false || !mouseEnabled() || modes === activePointerModes) return;
     activePointerModes = modes;
     stdout.write(modes);
   };

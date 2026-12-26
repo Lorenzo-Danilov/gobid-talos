@@ -7,7 +7,13 @@ export type UserAnswer = { readonly status: "answered"; readonly answer: string 
 export const QUESTION_SKIPPED = "\u0000talos:question-skipped";
 export const QUESTION_CHAT = "\u0000talos:question-chat";
 
-export interface AskRequest { readonly outcomes?: boolean }
+export interface AskRequest { readonly outcomes?: boolean; readonly multiple?: boolean }
+
+export const joinAnswers = (answers: readonly string[]): string => answers.join("; ");
+
+export function severalAnswersPrompt(question: string, options: readonly string[], hint: string): string {
+  return [question, ...options.map((option, index) => `${index + 1}. ${option}`), hint].join("\n");
+}
 
 export function plainAnswer(answer: string | null, request?: AskRequest): string | null {
   return !request?.outcomes && (answer === QUESTION_SKIPPED || answer === QUESTION_CHAT) ? null : answer;
@@ -15,13 +21,13 @@ export function plainAnswer(answer: string | null, request?: AskRequest): string
 
 const questionQueues = new WeakMap<Ask, Promise<void>>();
 
-export async function requestAnswer(ask: Ask, question: string, options: readonly string[] | undefined, signal: AbortSignal): Promise<UserAnswer> {
+export async function requestAnswer(ask: Ask, question: string, options: readonly string[] | undefined, signal: AbortSignal, multiple = false): Promise<UserAnswer> {
   if (signal.aborted) return { status: "cancelled" };
   const previous = questionQueues.get(ask) ?? Promise.resolve();
   const pending = previous.then(async (): Promise<UserAnswer> => {
     if (signal.aborted) return { status: "cancelled" };
     try {
-      const answer = await ask(question, options, signal, { outcomes: true });
+      const answer = await ask(question, options, signal, { outcomes: true, ...(multiple ? { multiple } : {}) });
       if (signal.aborted) return { status: "cancelled" };
       if (answer === QUESTION_SKIPPED) return { status: "skipped" };
       if (answer === QUESTION_CHAT) return { status: "chat" };
