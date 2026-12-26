@@ -40,6 +40,7 @@ export class McpClient {
   private helperHeaders?: Record<string, string>;
   private readonly oauth: McpOAuth;
   private capabilities: Record<string, unknown> = {};
+  instructions = "";
   private readonly notifications = new Set<(method: string, params: Record<string, unknown>) => void>();
   private readonly interactions = new Set<McpInteraction>();
   onNotification(listener: (method: string, params: Record<string, unknown>) => void): () => void {
@@ -274,6 +275,7 @@ export class McpClient {
       await this.send({ jsonrpc: "2.0", method: "notifications/initialized" },
         AbortSignal.any([AbortSignal.timeout(10_000), ...(signal ? [signal] : [])]));
       this.capabilities = recordOrEmpty(initialized["capabilities"]);
+      this.instructions = typeof initialized["instructions"] === "string" ? initialized["instructions"].slice(0, 20_000) : "";
       return (await this.list("tools", signal)).flatMap(tool => typeof tool["name"] === "string" && /^[\w.-]{1,100}$/.test(tool["name"])
         ? [{ name: tool["name"], description: typeof tool["description"] === "string" ? tool["description"] : "", inputSchema: recordOrEmpty(tool["inputSchema"]) }] : []);
     } catch (error) { clearInterval(watchdog); this.close(); throw error; }

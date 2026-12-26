@@ -55,6 +55,7 @@ import { matchesSkillGrant } from "../skills/skill-permissions.js";
 import { join as skillJoin } from "node:path";
 import { scopedHookHost, type ScopedHook, type HookHost } from "../hooks/scoped.js";
 import { prepareSkill } from "../skills/skill-runtime.js";
+import { mcpInstructionsBlock, type McpServerInstructions } from "../mcp/server-instructions.js";
 import { replaceSkillCatalog } from "../skills/worker-catalog.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
 import { backgroundManager } from "./background.js";
@@ -180,6 +181,7 @@ export interface AgentDeps {
   readonly interruptTurn?: () => void;
   readonly evaluateHook?: import("../hooks/bind.js").HookBindingOptions["evaluate"];
   readonly currentSkills?: () => readonly import("../skills/skills.js").Skill[] | undefined;
+  readonly mcpInstructions?: () => readonly McpServerInstructions[];
   readonly inbox?: UserInbox;
 }
 
@@ -609,6 +611,11 @@ async function runAgentLoop(
   if (delegation) {
     runtimeSystem += `\n\n${delegation}`;
     systemBlocks.push({ key: "delegation", label: "Delega", text: delegation, cacheable: true });
+  }
+  const serverInstructions = mcpInstructionsBlock(deps.mcpInstructions?.() ?? [], tools.names());
+  if (serverInstructions) {
+    runtimeSystem += `\n\n${serverInstructions}`;
+    systemBlocks.push({ key: "mcp-instructions", label: "Istruzioni dei server MCP", text: serverInstructions, cacheable: true });
   }
   let persistenceReminder = "";
   let prefixUpdates: readonly PrefixUpdate[] = [];

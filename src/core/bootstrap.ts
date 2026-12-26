@@ -597,6 +597,7 @@ export async function bootstrap(opts: {
         modelContextConfig:{system:config.system,model:config.model},
         confirm,
         host,
+        mcpInstructions: () => [...mcp.instructions(), ...plugins.mcp.instructions()],
         resolveSkillModel: model => providers.resolve(model) ?? undefined, evaluateHook: hookEvaluator,
         resolveCommand: async (input, beforeExpand) => {
           const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(input); if (!match) return;

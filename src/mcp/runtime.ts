@@ -19,6 +19,7 @@ import { recordOrEmpty } from "../core/values.js";
 import { offerMcpSignIn } from "./sign-in-offer.js";
 import { runSampling, samplingEnabled, type SamplingModel } from "./sampling.js";
 import type { ToolContext } from "../core/types.js";
+import type { McpServerInstructions } from "./server-instructions.js";
 import { readSavedCatalog, saveCatalog, startsOnFirstUse } from "./tool-cache.js";
 import { McpSkillReader, parseSkillCatalog, skillCommands, type McpSkillEntry, type McpSkillText } from "./skill-catalog.js";
 
@@ -34,6 +35,8 @@ export class McpRuntime {
     const results = await Promise.allSettled(entries.map(([, client]) => client.notifyRootsChanged(signal)));
     return results.flatMap((result, index) => result.status === "rejected" ? [entries[index]![0]] : []);
   }
+  private readonly serverInstructions = new Map<string, string>();
+  instructions(): readonly McpServerInstructions[] { return [...this.serverInstructions].map(([server, text]) => ({ server, text })); }
   private readonly promptCatalogs = new Map<string, readonly McpPromptCommand[]>();
   private readonly promptRefreshes = new Map<string, { client: McpClient; promise: Promise<void>; dirty: boolean }>();
   readonly promptErrors = new Map<string, string>();
@@ -114,13 +117,14 @@ export class McpRuntime {
     const saved = readSavedCatalog({ name, cwd: this.cwd, config, env: this.env });
     if (!saved || saved.needsConnection) return false;
     try { this.installTools(name, undefined, saved.tools); } catch { return false; }
+    if (saved.instructions) this.serverInstructions.set(name, saved.instructions);
     this.promptCatalogs.set(name, saved.prompts); this.resting.set(name, fingerprint);
     this.errors.delete(name); this.authRequired.delete(name);
     return true;
   }
   private remember(name: string, config: McpConnectionConfig, client: McpClient, tools: readonly McpToolDefinition[]): void {
     if (this.firstUse(config) && this.clients.get(name) === client)
-      saveCatalog({ name, cwd: this.cwd, config, env: this.env }, { tools, prompts: this.promptCatalogs.get(name) ?? [], needsConnection: client.needsConnection() });
+      saveCatalog({ name, cwd: this.cwd, config, env: this.env }, { tools, prompts: this.promptCatalogs.get(name) ?? [], needsConnection: client.needsConnection(), instructions: client.instructions });
   }
   private async wake(name: string, signal: AbortSignal): Promise<McpClient> {
     const ready = this.clients.get(name); if (ready) return ready;
@@ -173,7 +177,7 @@ export class McpRuntime {
   }
   eventSubscriptions(sessionId: string): readonly import("./events.js").McpEventSubscription[] { return [...this.clients.values()].flatMap(client => client.events.listSubscriptions(sessionId)); }
   disconnect(name: string): void {
-    this.resting.delete(name);
+    this.resting.delete(name); this.serverInstructions.delete(name);
     this.promptCatalogs.delete(name); this.skillCatalogs.delete(name); this.skillErrors.delete(name); this.promptRefreshes.delete(name); this.promptErrors.delete(name);
     this.serverEpoch.set(name, (this.serverEpoch.get(name) ?? 0) + 1);
     const client = this.clients.get(name); this.clients.delete(name); client?.close();
@@ -298,6 +302,7 @@ export class McpRuntime {
           if (method === "notifications/prompts/list_changed") void this.refreshPrompts(name, client);
           if (method === "notifications/claude/channel" && JSON.stringify(data).length <= 48000) for (const session of this.channels.get(name) ?? []) runtimeEvents.publish(session, "mcp_channel", { server: name, data });
         });
+        if (client.instructions) this.serverInstructions.set(name, client.instructions); else this.serverInstructions.delete(name);
         this.clients.set(name, client); this.resting.delete(name); this.errors.delete(name); this.authRequired.delete(name);
         if (rootsAtStart !== this.rootRevision) { try { await client.notifyRootsChanged(signal); } catch { if (this.clients.get(name) === client) this.errors.set(name, "Notifica root MCP non inviata; elenco aggiornato al prossimo roots/list"); } }
         await this.refreshPrompts(name, client, signal);
@@ -311,7 +316,7 @@ export class McpRuntime {
     }
   }
   close(): void {
-    this.promptCatalogs.clear(); this.skillCatalogs.clear(); this.skillErrors.clear(); this.promptRefreshes.clear(); this.promptErrors.clear();
+    this.serverInstructions.clear(); this.promptCatalogs.clear(); this.skillCatalogs.clear(); this.skillErrors.clear(); this.promptRefreshes.clear(); this.promptErrors.clear();
     this.epoch++; this.serverEpoch.clear(); this.channels.clear(); for (const timer of this.reconnecting.values()) clearTimeout(timer); this.reconnecting.clear();
     for (const client of this.connectingClients.values()) client.close(); this.connectingClients.clear();
     for (const client of this.clients.values()) client.close();
