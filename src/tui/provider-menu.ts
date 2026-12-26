@@ -2,6 +2,7 @@ import { loadCustomProviders, saveCustomProvider, removeCustomProvider } from ".
 import { tr } from "./i18n.js";
 
 import { PROVIDER_CATALOG, type ProviderSpec } from "../providers/catalog.js";
+import { CLOUDFLARE_ID, filledBaseUrl } from "../providers/hosted-providers.js";
 import { BEDROCK_ID, VERTEX_ID } from "../providers/anthropic-cloud.js";
 import { AZURE_ID } from "../providers/azure-openai.js";
 import type { ProviderRegistry } from "../providers/registry.js";
@@ -46,7 +47,7 @@ function currentBaseUrl(env: NodeJS.ProcessEnv, spec: ProviderSpec): string | nu
     if (host) return /\/v\d+\/?$/.test(host) ? host.replace(/\/$/, "") : `${host.replace(/\/$/, "")}/v1`;
     return spec.defaultBaseUrl ?? null;
   }
-  return spec.baseUrl ?? null;
+  return filledBaseUrl(spec.baseUrl ?? "", env) || null;
 }
 
 export function providerRows(
@@ -61,7 +62,7 @@ export function providerRows(
     const inRegistry = Boolean(registry.get(spec.id));
     const needsKey = Boolean(spec.envKey);
     const baseUrl = currentBaseUrl(env, spec);
-    const source = spec.optionalEndpoint && !baseUrl
+    const source = !baseUrl && spec.kind !== "anthropic"
       ? null
       : keySource(env, spec, Boolean(saved[spec.id]?.apiKey));
     return {
@@ -128,6 +129,8 @@ export function providerKeyHint(spec: ProviderSpec): string {
       return tr("collega l'endpoint /v1 di Unsloth, vLLM, llama.cpp o qualsiasi server OpenAI-compatible", "Connect the /v1 endpoint of Unsloth, vLLM, llama.cpp or any OpenAI-compatible server");
     case "xai":
       return tr("ottieni la chiave xAI per Grok su https://console.x.ai (XAI_API_KEY)", "Get an xAI key for Grok at https://console.x.ai (XAI_API_KEY)");
+    case CLOUDFLARE_ID:
+      return tr("imposta la API key e, nell'ambiente, il codice dell'account (CLOUDFLARE_ACCOUNT_ID)", "Set the API key and, in the environment, the account ID (CLOUDFLARE_ACCOUNT_ID)");
     default:
       return spec.envKey ? tr("imposta la API key (variabile {p0})", "Set the API key ({p0} variable)", { p0: spec.envKey }) : tr("provider locale: nessuna chiave", "Local provider: no key required");
   }

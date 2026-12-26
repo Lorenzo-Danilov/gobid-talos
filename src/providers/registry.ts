@@ -14,6 +14,7 @@ import { GeminiOAuthProvider, readGeminiCreds } from "./gemini-oauth.js";
 import { cachedCliModels } from "./cli-models.js";
 import { readOpenRouterCreds } from "./openrouter-auth.js";
 import { LOCAL_PROVIDER_IDS, PROVIDER_CATALOG } from "./catalog.js";
+import { filledBaseUrl, HOSTED_PROVIDERS } from "./hosted-providers.js";
 import { retryConfigFromEnv, withRetry } from "./retry.js";
 import { withLoopGuard,LoopGuardProvider } from "./degeneration.js";
 
@@ -105,7 +106,8 @@ export class ProviderRegistry {
 
   firstAvailableModel(): string | null {
     const priority = ["claude-code", "anthropic", "openai", "openrouter"];
-    const rank = (id: string): number => LOCAL_PROVIDER_IDS.has(id) ? priority.length + 1 : priority.includes(id) ? priority.indexOf(id) : priority.length;
+    const shared = new Set(HOSTED_PROVIDERS.filter(spec => spec.sharedKey).map(spec => spec.id));
+    const rank = (id: string): number => shared.has(id) ? priority.length + 2 : LOCAL_PROVIDER_IDS.has(id) ? priority.length + 1 : priority.includes(id) ? priority.indexOf(id) : priority.length;
     const ordered = [...this.providers.values()].sort((a, b) => rank(a.id) - rank(b.id));
     for (const p of ordered) {
       const first = p.models.find(model => this.permits(`${p.id}/${model}`));
@@ -201,8 +203,8 @@ export function defaultRegistry(
     }
     if (spec.envKey && !key) continue;
     const baseUrl = providerEnvBaseUrl(env, spec.id)
-      || (spec.baseUrlEnv ? localBase(env, spec.baseUrlEnv, spec.defaultBaseUrl ?? "") : (spec.baseUrl ?? ""));
-    if (spec.optionalEndpoint && !baseUrl) continue;
+      || (spec.baseUrlEnv ? localBase(env, spec.baseUrlEnv, spec.defaultBaseUrl ?? "") : filledBaseUrl(spec.baseUrl ?? "", env));
+    if (!baseUrl) continue;
     const keyInput = spec.id === "openrouter" && scopedKeys.length > 1 ? scopedKeys : key;
     add(new OpenAICompatProvider(spec.id, spec.label, baseUrl, keyInput, [...spec.models, ...extraModels]));
   }

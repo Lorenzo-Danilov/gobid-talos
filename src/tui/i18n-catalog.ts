@@ -2,6 +2,7 @@ import { CONTEXT_TRANSLATIONS } from "./i18n-context-catalog.js";
 import { SETUP_TRANSLATIONS } from "./i18n-setup-catalog.js";
 import { UPDATE_TRANSLATIONS } from "./i18n-update-catalog.js";
 import { FALLBACK_TRANSLATIONS } from "./i18n-fallback-catalog.js";
+import { PROVIDER_FEATURE_TRANSLATIONS } from "./i18n-c-provider-catalog.js";
 import { HOOK_TRANSLATIONS } from "./i18n-hooks-catalog.js";
 import { PANEL_TRANSLATIONS } from "./i18n-panels-catalog.js";
 import { WORKSPACE_TRANSLATIONS } from "./i18n-workspace-catalog.js";
@@ -49,6 +50,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...TERMINAL_AGENT_TRANSLATIONS,
   ...COMPOSER_TRANSLATIONS,
   ...FALLBACK_TRANSLATIONS, ...UPDATE_TRANSLATIONS,
+  ...PROVIDER_FEATURE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,
   ...ACTIVITY_TRANSLATIONS, ...ACTIVITY_SCREEN_TRANSLATIONS, ...PARITY_TRANSLATIONS,
   ...PARITY_SECURITY_TRANSLATIONS,

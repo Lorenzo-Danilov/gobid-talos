@@ -156,6 +156,23 @@ Le metriche partono alla fine di ogni turno, in OTLP/HTTP JSON con temporalita' 
 | `GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_LOCATION` | Progetto e regione. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | File delle credenziali. Senza, valgono quelle di `gcloud`. |
 
+## Altri fornitori gia' pronti
+
+Basta la chiave, nell'ambiente oppure salvata da `/providers` o con `talos auth login <servizio>`.
+
+| Servizio | Variabile | I modelli si scrivono |
+|---|---|---|
+| Kimi | `MOONSHOT_API_KEY` | `moonshotai/<modello>` |
+| Groq | `GROQ_API_KEY` | `groq/<modello>` |
+| Cerebras | `CEREBRAS_API_KEY` | `cerebras/<modello>` |
+| Fireworks AI | `FIREWORKS_API_KEY` | `fireworks-ai/<modello>` |
+| Baseten | `BASETEN_API_KEY` | `baseten/<modello>` |
+| Vercel AI Gateway | `AI_GATEWAY_API_KEY` | `vercel/<fornitore>/<modello>` |
+| Hugging Face | `HF_TOKEN` | `huggingface/<autore>/<modello>` |
+| Cloudflare Workers AI | `CLOUDFLARE_API_KEY` e `CLOUDFLARE_ACCOUNT_ID` | `cloudflare-workers-ai/<modello>` |
+
+Hugging Face e Cloudflare usano chiavi che spesso servono ad altro: Talos non li sceglie da solo come primo modello se c'e' un'alternativa.
+
 ## OpenAI su Azure
 
 | Variabile | Effetto |
