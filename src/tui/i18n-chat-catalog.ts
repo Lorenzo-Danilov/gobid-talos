@@ -130,5 +130,7 @@ export const CHAT_TRANSLATIONS: readonly (readonly [string, string, string])[] =
   ["In the message field: Esc for commands, i to type", "En el campo de escritura: Esc para los comandos, i para escribir", "Im Eingabefeld: Esc für Befehle, i zum Schreiben"],
   ["Vim keys on: Esc for commands, i to type", "Teclas Vim activadas: Esc para los comandos, i para escribir", "Vim-Tasten an: Esc für Befehle, i zum Schreiben"],
   ["Vim keys off", "Teclas Vim desactivadas", "Vim-Tasten aus"],
+  ["Send key", "Tecla de envío", "Sendetaste"],
+  ["enter: Enter sends, Ctrl+J adds a line · ctrl-enter: Enter adds a line, Ctrl+Enter, Ctrl+J or Alt+Enter sends", "enter: Intro envía, Ctrl+J añade una línea · ctrl-enter: Intro añade una línea, Ctrl+Intro, Ctrl+J o Alt+Intro envía", "enter: Enter sendet, Strg+J neue Zeile · ctrl-enter: Enter neue Zeile, Strg+Enter, Strg+J oder Alt+Enter sendet"],
   ["Turn Vim keys in the message field on or off", "Activa o desactiva las teclas Vim en el campo de escritura", "Vim-Tasten im Eingabefeld ein- oder ausschalten"],
 ];

@@ -254,6 +254,7 @@ import { schedulePromptMemoryPrewarm } from "../core/prompt-memory-prewarm.js";
 import { bypassAccepts, guardPermissionMode, PERMISSION_MODES } from "../core/permission-policy.js";
 import { canonicalProviderId } from "../providers/canonical-provider.js";
 import { switchEnabled, VIM_KEYS } from "../core/saved-switch.js";
+import { parseSendKey, savedSendKey, SEND_KEYS, type SendKey } from "../core/send-key.js";
 import { managedPolicy, permittedModel, permittedModes } from "../core/managed-policy.js";
 import { trackSessionUsage } from "../core/session-usage.js";
 import { askSideQuestion } from "../core/side-question.js";
@@ -411,6 +412,7 @@ export interface InputControl {
   searchableLines?(): readonly import("./native-scrollback.js").ScrollbackLine[];
   showLineInChat?(id: number): boolean;
   setVimKeys?(enabled: boolean): void;
+  setSendKey?(key: SendKey): void;
   logLength(): number;
   fold(start: number, end: number, summary: string): number;
   openFold(start: number, summary: string): number;
@@ -1410,6 +1412,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     });
     activeInput = input;
     input.setVimKeys(switchEnabled(harness.env, VIM_KEYS));
+    input.setSendKey(savedSendKey(harness.env));
     const requireIdleWorkspace = (): void => {
       if (sessioneRemota() || parallelChats.chats.list().some(chat => parallelChats.chats.busy(chat.id)) || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
         || (harness.workSessionIds?.() ?? [harness.session.id]).some(id => workflowJobs.list(id).some(job => job.status === "running") || monitors.list(id).some(item => item.status === "running")
@@ -3885,6 +3888,7 @@ async function handleSlashCommand(
           { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassume da solo le parti vecchie della chat", "Summarizes the older parts of the chat by itself"), value: "autocompact" },
           { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: ti avvisa e chiede · auto: installa alla chiusura", "disable: never · notify: tells you and asks · auto: installs when you quit"), value: "updates" },
           { key: "chatWidth", label: tr("Larghezza della chat", "Chat width"), detail: tr("Quante colonne usa il testo sugli schermi larghi · auto: tutte", "How many columns the text uses on wide screens · auto: all"), value: "chatWidth" },
+          { key: "sendKey", label: tr("Tasto di invio", "Send key"), detail: tr("enter: Invio manda, Ctrl+J va a capo · ctrl-enter: Invio va a capo, Ctrl+Invio, Ctrl+J o Alt+Invio manda", "enter: Enter sends, Ctrl+J adds a line · ctrl-enter: Enter adds a line, Ctrl+Enter, Ctrl+J or Alt+Enter sends"), value: "sendKey" },
           { key: "vimKeys", label: tr("Tasti Vim", "Vim keys"), detail: tr("Nel campo di scrittura: Esc per i comandi, i per scrivere", "In the message field: Esc for commands, i to type"), value: "vimKeys" },
           { key: "keepAwake", label: tr("PC sveglio", "Keep awake"), detail: tr("Mentre Talos lavora il computer non si sospende da solo", "While Talos works the computer does not go to sleep by itself"), value: "keepAwake" },
           { key: "cacheWarm", label: tr("Cache calda", "Warm cache"), detail: tr("Con Claude: piccole richieste a pagamento durante le attese lunghe, per non ripagare tutta la chat", "With Claude: small paid requests during long waits, so the chat is not billed in full again"), value: "cacheWarm" },
@@ -3911,7 +3915,7 @@ async function handleSlashCommand(
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.isLocked ? [] : ["off", "on"];
-          if (option.value === "updates" || option.value === "chatWidth") return row?.isLocked ? [] : row?.options ?? [];
+          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
           return [];
@@ -3924,7 +3928,7 @@ async function handleSlashCommand(
           if (option.value === "language") return languageChoice;
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
-          if (option.value === "updates" || option.value === "chatWidth") return String(row?.value ?? "");
+          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return String(row?.value ?? "");
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.value ? "on" : "off";
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
@@ -3937,6 +3941,7 @@ async function handleSlashCommand(
               signal: changeSignal, origin: { kind: "composer" }, confirm: async () => true });
             if (result.deny) throw new Error(String(result.deny));
             if (key === "vimKeys") ctl.setVimKeys?.(value === "on");
+            if (key === "sendKey") ctl.setSendKey?.(parseSendKey(value) ?? SEND_KEYS[0]);
             const row = describedByKey.get(key); if (row && Object.hasOwn(result, "value")) describedByKey.set(key, { ...row, value: result.value as typeof row.value });
             ctl.refresh?.(); return;
           }

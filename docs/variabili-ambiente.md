@@ -184,6 +184,7 @@ Si cambiano anche da `/config`. La variabile, se presente, vince.
 
 | Variabile | Predefinito | Effetto |
 |---|---|---|
+| `TALOS_SEND_KEY` | `enter` | Tasto che invia: `enter` (Ctrl+J va a capo) oppure `ctrl-enter` (Invio va a capo; mandano Ctrl+Invio, Ctrl+J e Alt+Invio). |
 | `TALOS_NOTIFICATION_METHOD` | `auto` | Come arrivano le notifiche: `auto`, `desktop`, `osc777`, `osc9`, `osc99`. Si cambia anche con `/notification method`. |
 | `TALOS_PROGRAM_STATUS` | automatico | Comunica al terminale se Talos lavora, aspetta o ha finito (OSC 7501). Automatico: solo se il terminale dice di supportarlo. `1` lo invia sempre, `0` mai. |
 

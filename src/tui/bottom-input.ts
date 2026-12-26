@@ -1,4 +1,5 @@
 import { entryOutput, entryTaskId } from "./entry-facts.js";
+import { enterAction, lineFeedKey, type SendKey } from "../core/send-key.js";
 import { VIM_START, vimKey, vimSubmitted, type VimKey, type VimState } from "./vim-keys.js";
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
@@ -313,6 +314,7 @@ export class BottomInput extends ConversationHost {
   private readonly sessionDrafts = new Map<string, { buffer: string; cursor: number; history: string[]; histIdx: number; draft: string }>();
   private histIdx = -1;
   private vim: VimState | undefined;
+  private sendKey: SendKey = "enter";
   private draft = "";
   private clearedDraft: { buffer: string; cursor: number } | null = null;
   private active = false;
@@ -1348,6 +1350,10 @@ export class BottomInput extends ConversationHost {
     return shown;
   }
   get vimMode(): VimState["mode"] | undefined { return this.vim?.mode; }
+  setSendKey(key: SendKey): void { this.sendKey = key; }
+  private insertNewline(): void {
+    this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor) + "\n" + this.buffer.slice(this.cursor); this.cursor += 1; });
+  }
   setVimKeys(enabled: boolean): void { this.vim = enabled ? this.vim ?? VIM_START : undefined; this.render(); }
   private readonly composerHistory = new ComposerHistory();
   private insertRun = 0;
@@ -2828,7 +2834,8 @@ export class BottomInput extends ConversationHost {
         continue;
       }
       const code = ch.charCodeAt(0);
-      if (code === 13 || code === 10) { this.dispatchKey("", { name: "return" }); i += 1; continue; }
+      if (code === 10) { this.dispatchKey("", { name: "return", ...(this.editsMessage && !this.queueEditor ? lineFeedKey(this.sendKey) : {}) }); i += 1; continue; }
+      if (code === 13) { this.dispatchKey("", { name: "return" }); i += 1; continue; }
       if (code === 9) { this.dispatchKey("\t", { name: "tab" }); i += 1; continue; }
       if (code === 127) { this.dispatchKey("", { name: "backspace" }); i += 1; continue; }
       if (code === 8) { this.dispatchKey("\x08", { name: "backspace", ctrl: true }); i += 1; continue; }
@@ -3046,7 +3053,10 @@ export class BottomInput extends ConversationHost {
       this.jumpToBottom(); return;
     }
     if (k.meta && k.name === "s") return this.submit(true);
-    if (k.name === "return" || k.name === "enter") return this.submit(Boolean(k.meta || k.ctrl));
+    if (k.name === "return" || k.name === "enter") {
+      const action = this.modal || this.queueEditor ? k.meta || k.ctrl ? "send-now" : "send" : enterAction(this.sendKey, k, this.buffer);
+      return action === "newline" ? this.insertNewline() : this.submit(action === "send-now");
+    }
     if (k.shift && k.name === "tab") { this.h.onCycleMode?.(); this.render(); return; }
     if (k.name === "tab" && !k.ctrl && !k.meta && !this.modal && !this.queueEditor) {
       if (this.buffer.trim() && !this.buffer.trimStart().startsWith("/")) return this.submit(false, "after-turn");

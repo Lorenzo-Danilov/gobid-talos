@@ -117,6 +117,7 @@ const CONFIG: Fields = {
     method: choice("Come mostrarle: sul computer o tramite il terminale.", NOTIFICATION_METHODS),
   }),
   keepAwake: flag("Tiene sveglio il computer mentre Talos lavora."),
+  sendKey: choice("Tasto che invia il messaggio. Con ctrl-enter, Invio va a capo.", ["enter", "ctrl-enter"]),
   vimKeys: flag("Usa i tasti di Vim."),
   cacheWarm: flag("Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."),
   update: choice("Aggiornamenti di Talos.", ["disable", "notify", "auto"]),

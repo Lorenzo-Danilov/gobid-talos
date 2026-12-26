@@ -457,6 +457,14 @@
       "type": "boolean",
       "description": "Tiene sveglio il computer mentre Talos lavora."
     },
+    "sendKey": {
+      "type": "string",
+      "enum": [
+        "enter",
+        "ctrl-enter"
+      ],
+      "description": "Tasto che invia il messaggio. Con ctrl-enter, Invio va a capo."
+    },
     "vimKeys": {
       "type": "boolean",
       "description": "Usa i tasti di Vim."
