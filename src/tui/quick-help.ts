@@ -48,10 +48,13 @@ Scrivi una richiesta e premi **Invio**. Talos mostra la risposta nella chat; l'i
 ### Leggere e navigare
 - Con collaboratori attivi, **Giù** dal prompt vuoto seleziona le sessioni; **Alt+A** o **/agents** attiva lo stesso elenco. **Su/Giù** seleziona e **Invio** apre. Ogni riga mostra attività, durata e token. Per tornare scegli **main** e premi **Invio**; se il collaboratore visualizzato viene rimosso, il ritorno a **main** è automatico. Nella sua vista **PageUp/PageDown** scorre l'output e **End** riprende il seguito automatico.
 - **PageUp / PageDown**, rotella o **Shift+Su/Giù** scorrono la conversazione senza spostare l'input. **Alt+Su/Giù** salta da una tua richiesta all'altra.
-- Nelle richieste di permesso i tasti **1-4** rispondono subito; il bypass chiede anche **Invio**.
+- Nelle richieste di permesso i tasti con il numero della voce rispondono subito; il bypass chiede anche **Invio**.
 - **Su/Giù** in fondo alla chat richiamano le richieste precedenti. **Tab** completa i comandi.
+- **Alt+R** o **/history** cerca fra i messaggi scritti nelle chat di questo progetto; **Invio** ne rimette uno nel campo senza inviarlo.
+- **Ctrl+X Ctrl+E** o **/editor** apre il messaggio nel tuo editor (**VISUAL** o **EDITOR**, altrimenti nano o vi). Quando salvi e chiudi, il testo torna nel campo.
+- In una richiesta di permesso, **No, e di' cosa fare invece** blocca l'azione e manda a Talos le tue istruzioni.
 - **Ctrl+R** o **/agents** apre le chat dei sub agent: Invio o clic entra nella conversazione, dove puoi scrivere all'agente. La chat principale resta nell'elenco e ogni chat conserva la propria bozza. **Ctrl+O** apre i file modificati; **Ctrl+G** o **/todo** apre le attività.
 - **/commands** apre tutti i comandi, con ricerca. **/help** riapre questa guida.
 
-Le scorciatoie descritte valgono nella TUI interattiva. In terminali remoti, copia e selezione dipendono anche dal client; /copy usa gli appunti della macchina dove gira Talos.
+Le scorciatoie descritte valgono nella TUI interattiva. In terminali remoti, copia e selezione dipendono anche dal client; via SSH /copy manda il testo agli appunti del tuo terminale, se accetta OSC 52.
 `;

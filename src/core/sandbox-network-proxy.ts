@@ -20,7 +20,7 @@ export async function startSandboxNetworkProxy(socketPath: string, input: Sandbo
     if (closed) throw new Error("Sandbox network proxy closed");
     return address;
   };
-  const reject = (response: ServerResponse) => { if (!response.headersSent) response.writeHead(403, { Connection: "close" }); response.end("Sandbox network destination denied: Talos asks the user whether to allow it after the turn"); };
+  const reject = (response: ServerResponse) => { if (!response.headersSent) response.writeHead(403, { Connection: "close" }); response.end(options.onDenied ? "Sandbox network destination denied: Talos asks the user whether to allow it after the turn" : "Sandbox network destination denied by the sandbox rules"); };
   const forward = async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (!request.url || !/^https?:\/\//.test(request.url)) throw new Error("Richiesta proxy assoluta richiesta");

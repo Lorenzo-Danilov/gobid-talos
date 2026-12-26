@@ -107,6 +107,8 @@ import { storageWarning } from "./storage-warning.js";
 import { ContextMeter } from "./context-meter.js";
 import { composerUsageHint, buildUsageFooter } from "./usage-footer.js";
 import { copyText, lastAssistantText } from "./clipboard-text.js";
+import { askRefusalNote, REFUSE_WITH_NOTE, refusalOptions } from "./refusal-choice.js";
+import { clipboardIsRemote } from "./terminal-clipboard.js";
 import { requestedCode } from "./code-copy.js";
 import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
 import { TurnSummary } from "./turn-summary.js";
@@ -207,6 +209,8 @@ import { notificationModal, runNotificationCommand } from "./notification-comman
 import { bindDesktopNotifications } from "./desktop-notifications-binding.js";
 import { DesktopNotifier } from "../notifications/desktop.js";
 import { advisorTranscriptLine, runAdvisorCommand } from "./advisor-command.js";
+import { fallbackNotice, noFallbackChoice, runFallbackCommand } from "./fallback-command.js";
+import { fullModelName } from "../core/model-fallback.js";
 import { ADVISOR_PROVIDERS, advisorDisabled } from "../providers/advisor.js";
 import { runKingdomWarm, warmConcurrency, decomposeKingdom, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../gobidgroup/kingdom.js";
 import { worktreeMode } from "../gobidgroup/worktree.js";
@@ -252,6 +256,7 @@ import { schedulePromptMemoryPrewarm } from "../core/prompt-memory-prewarm.js";
 import { bypassAccepts, guardPermissionMode, PERMISSION_MODES } from "../core/permission-policy.js";
 import { canonicalProviderId } from "../providers/canonical-provider.js";
 import { switchEnabled, VIM_KEYS } from "../core/saved-switch.js";
+import { parseSendKey, savedSendKey, SEND_KEYS, type SendKey } from "../core/send-key.js";
 import { managedPolicy, permittedModel, permittedModes } from "../core/managed-policy.js";
 import { trackSessionUsage } from "../core/session-usage.js";
 import { askSideQuestion } from "../core/side-question.js";
@@ -408,7 +413,11 @@ export interface InputControl {
   promptInput(label: string, options?: PanelInputOptions): Promise<string | null>;
   searchableLines?(): readonly import("./native-scrollback.js").ScrollbackLine[];
   showLineInChat?(id: number): boolean;
+  readonly screenKey?: object;
+  composerText?(): string | undefined;
+  replaceComposer?(text: string): boolean;
   setVimKeys?(enabled: boolean): void;
+  setSendKey?(key: SendKey): void;
   logLength(): number;
   fold(start: number, end: number, summary: string): number;
   openFold(start: number, summary: string): number;
@@ -1242,6 +1251,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       boxStyle: (s) => theme.chatBorder(s),
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
       onFind: () => { void import("./chat-search.js").then(({ showChatSearch }) => showChatSearch(input, { ctl: input, theme: liveTheme, terminalColumns })).catch(() => {}); },
+      onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
+      onPromptHistory: () => { void import("./prompt-history.js").then(({ showPromptHistory }) => showPromptHistory(input, { ctl: input, theme: liveTheme, terminalColumns }, harness.config.sessionDir)).catch(() => {}); },
       onShowPlan: task => {
         const viewed = viewedHarness(), main = viewed === harness, chat = input.viewedSession;
         input.showScreen(new ActivityScreen(main ? activityGroups : storedPlanReader(() => viewed), () => theme, task, {
@@ -1408,6 +1419,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     });
     activeInput = input;
     input.setVimKeys(switchEnabled(harness.env, VIM_KEYS));
+    input.setSendKey(savedSendKey(harness.env));
     const requireIdleWorkspace = (): void => {
       if (sessioneRemota() || parallelChats.chats.list().some(chat => parallelChats.chats.busy(chat.id)) || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
         || (harness.workSessionIds?.() ?? [harness.session.id]).some(id => workflowJobs.list(id).some(job => job.status === "running") || monitors.list(id).some(item => item.status === "running")
@@ -1821,7 +1833,7 @@ async function drive(
     return confirmInTui(action, detail, requestSignal, origin);
   };
   const confirmInTui = async (action: string, detail: string, requestSignal: AbortSignal, origin?: import("../core/types.js").ConfirmOrigin): Promise<boolean> => {
-    const choice = await selectOption<boolean | PermMode>({
+    const choice = await selectOption<boolean | PermMode | typeof REFUSE_WITH_NOTE>({
       signal: requestSignal,
       permissionText: !isCommandPermission(action),
       get title() { return permissionQuestion(action) + " · " + tr("modalità {mode}", "{mode} mode", { mode: permModeLabel(getPermMode()) }); },
@@ -1848,12 +1860,14 @@ async function drive(
             detail: tr("non chiede più conferme: usalo solo se ti fidi del progetto", "never asks again: use it only in projects you trust"), value: "bypassPermissions" as const, enterOnly: true },
         ] : []),
         { key: "no", label: tr("No, annulla", "No, cancel"), detail: tr("blocca l'azione", "block the action"), value: false },
-      ].filter(option => typeof option.value !== "string" || permittedModes(deps.harness.env).includes(option.value)),
+        ...refusalOptions(),
+      ].filter(option => typeof option.value !== "string" || option.value === REFUSE_WITH_NOTE || permittedModes(deps.harness.env).includes(option.value)),
       currentKey: "yes",
       ctl,
       theme,
       terminalColumns,
     });
+    if (choice?.value === REFUSE_WITH_NOTE) return await askRefusalNote(ctl, requestSignal) === "back" ? confirmInTui(action, detail, requestSignal, origin) : false;
     if (typeof choice?.value === "string") {
       for (let i = 0; i < PERMISSION_MODES.length && getPermMode() !== choice.value; i++) ctl.cyclePermissionMode?.();
       return confirm(action, detail, requestSignal, origin);
@@ -2306,6 +2320,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "status":
         if(display!==undefined){if(display)ctl.write("\n"+display+"\n");break;}
         if (event.category === "context") break;
+        if (event.category === "fallback") { flushText(); writeWarning(fallbackNotice(event)); break; }
         if (event.category === "sleep") { flushText(); ctl.write(sleepNotice(event.sleptMs ?? 0, terminalColumns(), theme.dim)); break; }
         ctl.setStatus(event.label);
         {
@@ -2352,7 +2367,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ctl.setStatus(tr("Controllo comando", "Checking command"));
           break;
         }
-        if (event.call.name === "execute" || event.call.name === "tool_invoke" || event.call.name === "run_program") {
+        if (event.call.name === "execute" || event.call.name === "tool_invoke" || event.call.name === "run_program" || event.call.name === "apply_patch") {
           if (textBuffer.trim()) { flushText(); }
           wrappers.set(event.call.id, { child: false });
           ctl.setStatus(activities.start(event.call));
@@ -2869,7 +2884,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         group.pending.add(event.call.id);
         const label = code ? codeActivityLabel(event.call.name, event.call.input) : memory ? String(event.call.input["name"] ?? event.call.input["query"] ?? tr("indice", "index")) : event.call.name === "bash" ? String(event.call.input["command"] ?? "") : toolLabel(event.call.name);
         group.labels.push(label);
-      } else if (!["execute", "tool_invoke", "run_program"].includes(event.call.name)) finishActivityGroup();
+      } else if (!["execute", "tool_invoke", "run_program", "apply_patch"].includes(event.call.name)) finishActivityGroup();
     }
     if(event.type==='tool_result'&&group?.pending.has(event.result.callId))group.title=groupTitle;
     if (event.type === "tool_call") toolStarts.set(event.call.id, { start: ctl.logLength(), end: ctl.logLength() });
@@ -3486,6 +3501,16 @@ async function handleSlashCommand(
       notifyStatus(ctl, switchEnabled(harness.env, VIM_KEYS) ? tr("Tasti Vim accesi: Esc per i comandi, i per scrivere", "Vim keys on: Esc for commands, i to type") : tr("Tasti Vim spenti", "Vim keys off"));
       return null;
     }
+    case "editor": {
+      const { editMessage } = await import("./external-editor.js");
+      await editMessage(ctl, harness.env, signal, args);
+      return null;
+    }
+    case "history": {
+      const { showPromptHistory } = await import("./prompt-history.js");
+      await showPromptHistory(ctl, { ctl, theme, terminalColumns, signal }, harness.config.sessionDir, args);
+      return null;
+    }
     case "find": {
       const { showChatSearch } = await import("./chat-search.js");
       await showChatSearch(ctl, { ctl, theme, terminalColumns, signal }, args);
@@ -3563,7 +3588,7 @@ async function handleSlashCommand(
       if (!text) { ctl.write(theme.dim(`\n  ${tr("Nessuna risposta da copiare. Usa /copy una frase.", "No response to copy. Use /copy some text.")}\n`)); return null; }
       const copied = await copyText(text);
       ctl.write(copied
-        ? theme.green(`\n  ${code ? tr("Codice copiato negli appunti.", "Code copied to the clipboard.") : tr("Testo copiato negli appunti.", "Text copied to the clipboard.")}\n`)
+        ? theme.green(`\n  ${clipboardIsRemote(harness.env) ? tr("Testo mandato agli appunti del tuo terminale. Se non arriva, il terminale non accetta OSC 52.", "Text sent to your terminal's clipboard. If it does not arrive, the terminal does not accept OSC 52.") : code ? tr("Codice copiato negli appunti.", "Code copied to the clipboard.") : tr("Testo copiato negli appunti.", "Text copied to the clipboard.")}\n`)
         : theme.yellow(`\n  ${tr("Appunti non disponibili. Seleziona con Shift+trascina e copia dal terminale (Ctrl+Shift+C o Cmd+C).", "Clipboard unavailable. Select with Shift+drag and copy from the terminal (Ctrl+Shift+C or Cmd+C).")}\n`));
       return null;
     }
@@ -3882,6 +3907,7 @@ async function handleSlashCommand(
           { key: "autocompact", label: tr("Compattazione automatica", "Auto-compact"), detail: tr("Riassume da solo le parti vecchie della chat", "Summarizes the older parts of the chat by itself"), value: "autocompact" },
           { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: ti avvisa e chiede · auto: installa alla chiusura", "disable: never · notify: tells you and asks · auto: installs when you quit"), value: "updates" },
           { key: "chatWidth", label: tr("Larghezza della chat", "Chat width"), detail: tr("Quante colonne usa il testo sugli schermi larghi · auto: tutte", "How many columns the text uses on wide screens · auto: all"), value: "chatWidth" },
+          { key: "sendKey", label: tr("Tasto di invio", "Send key"), detail: tr("enter: Invio manda, Ctrl+J va a capo · ctrl-enter: Invio va a capo, Ctrl+Invio, Ctrl+J o Alt+Invio manda", "enter: Enter sends, Ctrl+J adds a line · ctrl-enter: Enter adds a line, Ctrl+Enter, Ctrl+J or Alt+Enter sends"), value: "sendKey" },
           { key: "vimKeys", label: tr("Tasti Vim", "Vim keys"), detail: tr("Nel campo di scrittura: Esc per i comandi, i per scrivere", "In the message field: Esc for commands, i to type"), value: "vimKeys" },
           { key: "keepAwake", label: tr("PC sveglio", "Keep awake"), detail: tr("Mentre Talos lavora il computer non si sospende da solo", "While Talos works the computer does not go to sleep by itself"), value: "keepAwake" },
           { key: "cacheWarm", label: tr("Cache calda", "Warm cache"), detail: tr("Con Claude: piccole richieste a pagamento durante le attese lunghe, per non ripagare tutta la chat", "With Claude: small paid requests during long waits, so the chat is not billed in full again"), value: "cacheWarm" },
@@ -3908,7 +3934,7 @@ async function handleSlashCommand(
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.isLocked ? [] : ["off", "on"];
-          if (option.value === "updates" || option.value === "chatWidth") return row?.isLocked ? [] : row?.options ?? [];
+          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
           return [];
@@ -3921,7 +3947,7 @@ async function handleSlashCommand(
           if (option.value === "language") return languageChoice;
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
-          if (option.value === "updates" || option.value === "chatWidth") return String(row?.value ?? "");
+          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return String(row?.value ?? "");
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.value ? "on" : "off";
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
@@ -3934,6 +3960,7 @@ async function handleSlashCommand(
               signal: changeSignal, origin: { kind: "composer" }, confirm: async () => true });
             if (result.deny) throw new Error(String(result.deny));
             if (key === "vimKeys") ctl.setVimKeys?.(value === "on");
+            if (key === "sendKey") ctl.setSendKey?.(parseSendKey(value) ?? SEND_KEYS[0]);
             const row = describedByKey.get(key); if (row && Object.hasOwn(result, "value")) describedByKey.set(key, { ...row, value: result.value as typeof row.value });
             ctl.refresh?.(); return;
           }
@@ -4680,6 +4707,24 @@ async function handleSlashCommand(
         const screen = notificationModal(notificationHost, () => ctl.dismissScreen!(screen), () => theme.memory ?? DEFAULT_MEMORY_PALETTE);
         ctl.showScreen(screen);
       } else runNotificationCommand(args, notificationHost);
+      return null;
+    }
+    case "fallback": {
+      const fullName = (model: string) => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; };
+      const models = () => {
+        const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
+        return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
+          .filter(option => permittedModel(harness.env, option.value, policy));
+      };
+      await runFallbackCommand(args, { mainModel: fullName(harness.config.model) ?? harness.config.model, current: harness.config.fallbackModel ?? "", fullName,
+        save: value => { harness.config = { ...harness.config, fallbackModel: value }; saveGlobalSettings(harness.env, { fallbackModel: value }); },
+        notify: (message, error) => notifyStatus(ctl, message, error),
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async current => (await selectOption({ ctl, theme, terminalColumns, signal,
+          title: "/fallback", commandList: true, wide: true, striped: true, filterable: true,
+          searchPlaceholder: tr("Cerca un modello", "Search models"),
+          hint: tr("Prende il posto del modello scelto quando è sovraccarico o la quota è finita, poi si torna al primo", "Takes over when the chosen model is overloaded or out of quota, then the first one returns"),
+          currentKey: current, options: [noFallbackChoice(), ...models()] }))?.value ?? null } : {}) });
+      ctl.refresh?.();
       return null;
     }
     case "advisor": {

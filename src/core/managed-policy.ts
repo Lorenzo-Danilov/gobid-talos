@@ -15,6 +15,7 @@ export interface ManagedSandbox {
   readonly network?: boolean;
   readonly protectCredentials?: boolean;
   readonly networkRules?: SandboxNetworkRules;
+  readonly deniedDomains?: readonly string[];
   readonly denyReadPaths: readonly string[];
 }
 
@@ -57,6 +58,7 @@ interface SandboxLimits {
   readonly network: boolean;
   readonly protectCredentials: boolean;
   readonly allowedDomains?: readonly string[] | null;
+  readonly deniedDomains?: readonly string[];
   readonly denyReadPaths: readonly string[];
 }
 
@@ -116,13 +118,14 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
   };
   const sandboxRules = (from: Fields): ManagedSandbox => {
     const allowedDomains = texts(from, "allowedDomains");
-    let networkRules: SandboxNetworkRules | undefined;
+    let networkRules: SandboxNetworkRules | undefined, deniedDomains: readonly string[] | undefined;
     try {
       networkRules = allowedDomains && normalizeSandboxNetworkRules({ allowedDomains, allowedPorts: from["allowedPorts"] as number[] | undefined,
         allowPrivateNetwork: flag(from, "allowPrivateNetwork") });
+      deniedDomains = normalizeSandboxNetworkRules({ allowedDomains: [], deniedDomains: texts(from, "deniedDomains") }).deniedDomains;
     } catch { throw invalid(source, "sandbox"); }
     return { enabled: flag(from, "enabled"), network: flag(from, "network"), protectCredentials: flag(from, "protectCredentials"),
-      ...(networkRules ? { networkRules } : {}), denyReadPaths: texts(from, "denyReadPaths") ?? [] };
+      ...(networkRules ? { networkRules } : {}), ...(deniedDomains ? { deniedDomains } : {}), denyReadPaths: texts(from, "denyReadPaths") ?? [] };
   };
   const text = (from: Fields, field: string): string | undefined => {
     const value = from[field];
@@ -227,7 +230,8 @@ export function permittedMcpServers<T extends McpTarget>(env: NodeJS.ProcessEnv,
 
 export function withManagedSandbox<T extends SandboxLimits>(env: NodeJS.ProcessEnv, policy: T, managed = managedPolicy(env).sandbox): T {
   if (!managed) return policy;
-  return { ...policy, ...managed.networkRules,
+  const deniedDomains = [...new Set([...managed.deniedDomains ?? [], ...policy.deniedDomains ?? []])];
+  return { ...policy, ...managed.networkRules, ...(deniedDomains.length ? { deniedDomains } : {}),
     enabled: managed.enabled === true || policy.enabled,
     network: managed.network !== false && policy.network,
     protectCredentials: managed.protectCredentials === true || policy.protectCredentials,

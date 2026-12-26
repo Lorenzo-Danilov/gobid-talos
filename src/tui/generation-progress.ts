@@ -6,6 +6,7 @@ import {generationActivity,preparedScriptKind,type PreparedScriptKind} from './g
 
 export interface PreparedScript {readonly kind:PreparedScriptKind;readonly live?:LiveScriptText}
 export interface GenerationProgress {tokens:number;estimated:boolean;activity?:string;active:boolean;files?:readonly PreparedFile[];scripts?:readonly PreparedScript[];phase?:'waiting'|'reasoning'|'text'|'tool'}
+const patchedPath=(json:string):string|undefined=>[...json.matchAll(/\*\*\* (?:Add|Update|Delete) File: ([^"\\]+)\\n/g)].at(-1)?.[1]?.trim();
 const FILE_TOOLS:ReadonlySet<string>=new Set(['write_file','edit_file','execute','tool_invoke','run_program']);
 export class GenerationProgressTracker {
   private characters=0;
@@ -22,7 +23,7 @@ export class GenerationProgressTracker {
     const live=new Map([...this.tools.values()].flatMap(entry=>[...entry.content?.files()??[]]));
     for(const entry of this.tools.values()){
       const operation=entry.operation??entry.name;
-      if(['write_file','edit_file','image_generate'].includes(operation)&&entry.path)files.set(entry.path,{path:entry.path,operation:operation==='edit_file'?'edit':'write'});
+      if(['write_file','edit_file','image_generate','apply_patch'].includes(operation)&&entry.path)files.set(entry.path,{path:entry.path,operation:operation==='edit_file'||operation==='apply_patch'?'edit':'write'});
       if(operation==='run_program')for(const file of entry.program?.files??[])if(files.size<64)files.set(file.path,file);
     }
     const scripts=[...this.tools.values()].flatMap(entry=>{
@@ -56,7 +57,7 @@ export class GenerationProgressTracker {
         const match=pattern.exec(scan.slice(0,4096))??pattern.exec(scan.slice(-4096));
         try{return match?JSON.parse(match[1]!) as string:undefined;}catch{return undefined;}
       };
-      entry.path=field('path')??field('file_path')??entry.path;
+      entry.path=(entry.name==='apply_patch'?patchedPath(scan):field('path')??field('file_path'))??entry.path;
       if(['execute','tool_invoke'].includes(entry.name.replace(/^(?:functions|tools)\./,'')))
         entry.operation??=field('tool')??field('name')??(field('mode')==='program'?'run_program':undefined);
       if(['execute','tool_invoke','run_program'].includes(entry.name.replace(/^(?:functions|tools)\./,''))){

@@ -19,6 +19,7 @@ function commandTitle(name: string): string | undefined {
     case "vibe": return tr("Profilo di lavoro", "Work profile");
     case "language": return tr("Lingua", "Language");
     case "theme": return tr("Tema", "Theme");
+    case "fallback": return tr("Modello di riserva", "Fallback model");
     case "advisor": return tr("Secondo modello che consiglia", "Second model for advice");
     case "config": case "settings": return tr("Impostazioni", "Settings");
     case "workspace": return tr("Progetto e cartelle", "Project and folders");

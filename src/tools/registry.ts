@@ -8,6 +8,7 @@ export interface ToolRegistryOptions {
   readonly canRegister?: (name: string) => boolean;
   readonly directTools?: ReadonlySet<string>;
   readonly compact?: boolean;
+  readonly neverDefer?: boolean;
 }
 
 export interface ToolScope {
@@ -71,6 +72,7 @@ export class ToolRegistry {
       else { this.deferred.add(tool.name); this.baselineDeferred.add(tool.name); }
       return;
     }
+    if (this.options.neverDefer) return;
     if (this.options.directTools !== undefined) {
       if (this.options.directTools.has(tool.name)) this.deferred.delete(tool.name);
       else this.deferred.add(tool.name);
@@ -174,7 +176,7 @@ export class ToolRegistry {
     const allow = scope.allow ? new Set(scope.allow) : null;
     const deny = new Set(scope.deny ?? []);
     const compact = this.compact && [...PROTOCOL_TOOLS].every(name => this.get(name) && !deny.has(name));
-    const next = new ToolRegistry({ compact, canRegister: name => (!this.options.canRegister || this.options.canRegister(name)) && !deny.has(name) && (!allow || allow.has(name) || compact && PROTOCOL_TOOLS.has(name)) }, this.middleware);
+    const next = new ToolRegistry({ compact, ...(this.options.neverDefer ? { neverDefer: true } : {}), canRegister: name => (!this.options.canRegister || this.options.canRegister(name)) && !deny.has(name) && (!allow || allow.has(name) || compact && PROTOCOL_TOOLS.has(name)) }, this.middleware);
     for (const [name, tool] of this.tools) {
       if ((allow && !allow.has(name) && !(compact && PROTOCOL_TOOLS.has(name))) || deny.has(name)) continue;
       next.register(tool, this.compact && !compact ? false : this.deferred.has(name));

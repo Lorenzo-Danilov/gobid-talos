@@ -20,7 +20,7 @@ export function wordLabel(name: string): string | null {
   switch (name) {
     case "read_file": return tr("Legge", "Reads");
     case "write_file": return tr("Scrive", "Writes");
-    case "edit_file": return tr("Modifica", "Edits");
+    case "edit_file": case "apply_patch": return tr("Modifica", "Edits");
     case "list_dir": return tr("Guarda la cartella", "Looks in folder");
     case "grep": return tr("Cerca", "Searches");
     case "glob": return tr("Cerca i file", "Finds files");

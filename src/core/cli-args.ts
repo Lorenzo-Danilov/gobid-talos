@@ -18,6 +18,7 @@ export interface CliArgs {
   readonly model?: string;
   readonly effort?: string;
   readonly advisor?: string;
+  readonly fallbackModel?: string;
   readonly cwd?: string;
   readonly addDirs: readonly string[];
   readonly config?: string;
@@ -38,6 +39,7 @@ export interface CliArgs {
   readonly resumePicker?: boolean;
   readonly name?: string;
   readonly excludeTools: readonly string[];
+  readonly tools?: readonly string[];
   readonly vibeMode?: VibeModeSelection;
   readonly help: boolean;
   readonly version: boolean;
@@ -77,6 +79,7 @@ interface MutableArgs {
   model?: string;
   effort?: string;
   advisor?: string;
+  fallbackModel?: string;
   cwd?: string;
   addDirs: string[];
   config?: string;
@@ -97,6 +100,7 @@ interface MutableArgs {
   resumePicker?: boolean;
   name?: string;
   excludeTools: string[];
+  tools?: string[];
   vibeMode?: VibeModeSelection;
   help: boolean;
   version: boolean;
@@ -227,6 +231,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         args.model = requireValue(i, token);
         i += 1;
         break;
+      case "--fallback-model":
+        args.fallbackModel = requireValue(i, token);
+        i += 1;
+        break;
       case "--effort": {
         const level = requireValue(i, token).trim().toLowerCase();
         if (!EFFORT_LEVELS.some(known => known === level)) throw new CliArgumentError("livello di ragionamento sconosciuto: {name}. Usa uno di questi: {levels}", "unknown reasoning level: {name}. Use one of: {levels}", { name: level, levels: EFFORT_LEVELS.join(", ") });
@@ -311,6 +319,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       }
       case "--name":
         args.name = requireValue(i, token);
+        i += 1;
+        break;
+      case "--tools":
+        args.tools = [...(args.tools ?? []), ...(argv[i + 1] === "" ? [] : requireValue(i, token).split(",").map((value) => value.trim()).filter(Boolean))];
         i += 1;
         break;
       case "--exclude-tools":

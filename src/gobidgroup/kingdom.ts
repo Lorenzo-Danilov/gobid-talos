@@ -914,6 +914,7 @@ async function runVassal(
     ask: opts.ask,
     host: hookScope.host,
     currentSkills: () => skillCatalog.current(),
+    mcpInstructions: () => [...harness.mcp?.instructions() ?? [], ...harness.plugins?.mcp.instructions() ?? [], ...scopedRuntime.mcpInstructions()],
     permissionState: {
       sessionId: session.id,
       get: () => ({ mode: scopedRuntime.config.permMode, roots: workerRoots ?? [] }),

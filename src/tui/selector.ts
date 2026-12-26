@@ -195,6 +195,7 @@ function closeSelectorSoon(ctl: SelectorControl): void {
   const previous = pendingClose.get(ctl); if (previous) clearImmediate(previous);
   pendingClose.set(ctl, setImmediate(() => { pendingClose.delete(ctl); ctl.setOverlay(null); }));
 }
+export function selectorClosed(): Promise<void> { return new Promise(resolve => { setImmediate(resolve); }); }
 function claimSelector(ctl: SelectorControl): void {
   const pending = pendingClose.get(ctl);
   if (pending) { clearImmediate(pending); pendingClose.delete(ctl); }

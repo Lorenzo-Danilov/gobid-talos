@@ -16,6 +16,7 @@ import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from '.
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
+import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
 import { startInEditor } from "./editor-process.js";
 import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { structuredHttpRequest } from "./http-request.js";
@@ -29,7 +30,7 @@ import { processMonitorTool } from "./process-monitor.js";
 import { findPromptMemories, readPromptMemories } from "../core/prompt-memories.js";
 import { outputArtifact } from "./output-artifact.js";
 import { spawn } from "node:child_process";
-import { open, readFile, writeFile, readdir, stat, mkdir, realpath, lstat, readlink, chmod } from "node:fs/promises";
+import { open, readFile, writeFile, readdir, stat, mkdir, realpath, lstat, readlink, chmod, unlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import {normalizeFsPath, expandHomePath, resolveFsPath} from "../core/fs-path.js";
 import { basename, join, dirname, resolve, isAbsolute, extname } from "node:path";
@@ -54,6 +55,7 @@ import { fitLines, readCharBudget, readRangeNote } from "./read-budget.js";
 import { expectedFields, missingFieldError, missingParamError, normalizeToolInput } from "./normalize-input.js";
 import { collapseProgress } from "./progress-lines.js";
 import { editDiff, type EditStep } from "./edit-diff.js";
+import { similarPath } from "./similar-path.js";
 import { CELL_SCHEMA, completeCellEdit, editNotebook, isNotebook, notebookText } from "./notebook.js";
 import { teamTools } from "./team-tools.js";
 import { ramificationTools } from "./ramification-tools.js";
@@ -183,14 +185,14 @@ export async function safeToolPath(ctx: ToolContext, raw: string, mode: "read" |
 
 type SecretView = Pick<ToolContext, "filePolicy" | "env"> | undefined;
 
-function secretKindFor(ctx: SecretView, abs: string): SecretFileKind | null {
+export function secretKindFor(ctx: SecretView, abs: string): SecretFileKind | null {
   if (isTalosSettings(abs, ctx?.env)) return "env";
   const host = ctx?.filePolicy?.secret;
   if (host) return host(abs) ? secretFileKind(abs) ?? "env" : null;
   return secretMaskEnabled(ctx?.env) ? secretFileKind(abs) : null;
 }
 
-function agentView(ctx: SecretView, abs: string, text: string): string {
+export function agentView(ctx: SecretView, abs: string, text: string): string {
   if (isTalosSettings(abs, ctx?.env)) return maskTalosSettings(text);
   const kind = secretKindFor(ctx, abs);
   if (kind) return maskSecretFile(kind, text);
@@ -672,8 +674,13 @@ export const readTool: Tool = {
   },
   handler: async (input, ctx) => {
     try {
-      const rel = String(input["path"] ?? "").trim();
-      if (!rel) return toolFailure(missingFieldError("path", input, readTool.schema));
+      const asked = String(input["path"] ?? "").trim();
+      if (!asked) return toolFailure(missingFieldError("path", input, readTool.schema));
+      const similar = await similarPath(await safeToolPath(ctx, asked, "read", true), asked, ctx.filePolicy?.visible);
+      if (similar && !["allow", "none", undefined].includes(ctx.permissionDecision?.({ type: "tool_call", id: "similar-path", name: "read_file", input: { path: similar } }))) {
+        return toolFailure(`errore lettura: ${asked} non esiste. Il nome sul disco e' ${JSON.stringify(similar)}: rileggilo con quel percorso`);
+      }
+      const rel = similar ?? asked;
       const abs = await safeToolPath(ctx, rel, "read", true);
       const conflicts = ctx.fileCoordination?.hub.observe(abs, ctx.fileCoordination.actor) ?? [];
       if (conflicts.length) {
@@ -689,9 +696,9 @@ export const readTool: Tool = {
       const allowLarge = input["allow_large"] === true;
       const budget = readCharBudget(allowLarge);
       const taglia = (await stat(abs)).size;
-      const notaPresenza = conflicts.length
+      const notaPresenza = (similar ? `\n[${asked} non esiste: letto ${JSON.stringify(similar)}, il file con il nome quasi uguale]` : "") + (conflicts.length
         ? `\n[coordinamento file: ${formatFileConflicts(conflicts)}. Leggi pure, ma non scrivere finche' la modifica e' attiva.]`
-        : "";
+        : "");
       const mime = IMAGE_MIME[extname(abs).toLowerCase()];
       if (input["structured"] === true && input["as"] === "bytes") {
         if (taglia > READ_FINESTRA_BYTES || secretKindFor(ctx, abs)) return toolFailure("Lettura binaria oltre il limite o di un file di segreti non consentita");
@@ -825,9 +832,10 @@ export const writeTool: Tool = {
       content: { type: "string" },
       vault_env: VAULT_ENV_SCHEMA,
       append: { type: "boolean", description: "se true accoda invece di sovrascrivere (default false)" },
+      delete: { type: "boolean", description: "se true elimina il file, senza content (annullabile come le altre modifiche)" },
     },
     required: ["path"],
-    anyOf: [{required:["content"]},{required:["vault_env"]}],
+    anyOf: [{required:["content"]},{required:["vault_env"]},{required:["delete"]}],
   },
   handler: async (input, ctx) => {
     try {
@@ -840,7 +848,9 @@ export const writeTool: Tool = {
       }
       const fromVault = input["vault_env"] !== undefined;
       if (fromVault && (input["content"] !== undefined || input["append"] === true || secretFileKind(rel) !== "env")) return toolFailure("vault_env richiede un file .env, senza content e senza append.");
-      if (!fromVault && (input["content"] === undefined || input["content"] === null)) {
+      const removing = input["delete"] === true;
+      if (removing && (fromVault || input["append"] === true || input["content"])) return toolFailure("errore: delete elimina il file intero: va usato senza content, append e vault_env");
+      if (!removing && !fromVault && (input["content"] === undefined || input["content"] === null)) {
         return toolFailure("errore: campo 'content' mancante (passa il contenuto del file)");
       }
       const abs = await safeToolPath(ctx, rel, "write");
@@ -850,9 +860,11 @@ export const writeTool: Tool = {
       const append = input["append"] === true;
       try {
         const before = await fileVersion(abs);
-        const inEditor = fromVault || secretKindFor(ctx, abs) ? undefined : await editorFile(ctx, abs, append ? "edit" : "overwrite");
+        if (removing && !(await lstat(abs).catch(() => undefined))?.isFile()) return toolFailure("errore: niente da eliminare: il file non esiste o non e' un file normale");
+        const inEditor = fromVault || secretKindFor(ctx, abs) ? undefined : await editorFile(ctx, abs, append || removing ? "edit" : "overwrite");
+        if (removing && inEditor?.unsaved) return toolFailure("errore: il file ha modifiche non salvate nell'editor: salvale o annullale prima di eliminarlo");
         ctx.signal.throwIfAborted();
-        const ok = await ctx.confirm("write_file", `${append ? "append " : ""}${rel}`);
+        const ok = await ctx.confirm("write_file", `${append ? "append " : removing ? "elimina " : ""}${rel}`);
         ctx.signal.throwIfAborted();
         if (!ok) return toolFailure("scrittura rifiutata dall'utente");
         await safeToolPath(ctx, rel, "write");
@@ -862,6 +874,7 @@ export const writeTool: Tool = {
           return { output: diskConflict(ctx, abs), isError: true };
         }
         ctx.signal.throwIfAborted();
+        if (removing) { await unlink(abs); return `eliminato: ${rel}`; }
         await mkdir(dirname(abs), { recursive: true });
         ctx.signal.throwIfAborted();
         if (fromVault && before.exists) await safeToolPath(ctx,rel,"read");
@@ -888,106 +901,7 @@ export const writeTool: Tool = {
   },
 };
 
-function dominantEol(text: string): "\r\n" | "\n" {
-  let crlf = 0;
-  let lf = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] === "\n") {
-      if (text[i - 1] === "\r") crlf += 1;
-      else lf += 1;
-    }
-  }
-  return crlf > lf ? "\r\n" : "\n";
-}
-
-function toLF(text: string): string {
-  return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-}
-
-function stripTrailingWs(text: string): string {
-  return toLF(text).replace(/[ \t]+(?=\n)/g, "").replace(/[ \t]+$/, "");
-}
-
-export interface EditMatch {
-  readonly result: string;
-  readonly via: "exact" | "eol" | "whitespace";
-  readonly note?: string;
-}
-
-function lfIndexToOriginal(orig: string): number[] {
-  const map: number[] = [];
-  for (let i = 0; i < orig.length; i += 1) {
-    if (orig[i] === "\r" && orig[i + 1] === "\n") continue;
-    map.push(i);
-  }
-  map.push(orig.length);
-  return map;
-}
-
-function strippedIndexToOriginal(orig: string): number[] {
-  const map: number[] = [];
-  for (let i = 0; i < orig.length; i += 1) {
-    const c = orig[i]!;
-    if (c === "\r" && orig[i + 1] === "\n") continue;
-    if (c === " " || c === "\t") {
-      let j = i;
-      while (orig[j] === " " || orig[j] === "\t") j += 1;
-      const atLineEnd = j >= orig.length || orig[j] === "\n" || (orig[j] === "\r" && orig[j + 1] === "\n");
-      if (atLineEnd) continue;
-    }
-    map.push(i);
-  }
-  map.push(orig.length);
-  return map;
-}
-
-export function findEditMatch(cur: string, old: string, next: string): EditMatch | string {
-  if (old === "") return "errore: old_string vuota";
-  {
-    const count = cur.split(old).length - 1;
-    if (count === 1) {
-      const idx = cur.indexOf(old);
-      const result = cur.slice(0, idx) + next + cur.slice(idx + old.length);
-      return { result, via: "exact" };
-    }
-    if (count > 1) return `errore: old_string presente ${count} volte, deve essere unica`;
-  }
-  const fileEol = dominantEol(cur);
-  const nextEolFixed = toLF(next).replace(/\n/g, fileEol);
-  {
-    const curLF = toLF(cur);
-    const oldLF = toLF(old);
-    const count = curLF.split(oldLF).length - 1;
-    if (count === 1) {
-      const idxLF = curLF.indexOf(oldLF);
-      const map = lfIndexToOriginal(cur);
-      const startOrig = map[idxLF]!;
-      const endOrig = map[idxLF + oldLF.length]!;
-      const result = cur.slice(0, startOrig) + nextEolFixed + cur.slice(endOrig);
-      return { result, via: "eol" };
-    }
-    if (count > 1) return `errore: old_string presente ${count} volte (ignorando CRLF/LF), deve essere unica`;
-  }
-  {
-    const curWs = stripTrailingWs(cur);
-    const oldWs = stripTrailingWs(old);
-    const count = oldWs ? curWs.split(oldWs).length - 1 : 0;
-    if (count === 1) {
-      const idxWs = curWs.indexOf(oldWs);
-      const map = strippedIndexToOriginal(cur);
-      const startOrig = map[idxWs]!;
-      const endOrig = map[idxWs + oldWs.length]!;
-      const result = cur.slice(0, startOrig) + nextEolFixed + cur.slice(endOrig);
-      return { result, via: "whitespace" };
-    }
-    if (count > 1) return `errore: old_string presente ${count} volte (ignorando spazi a fine riga), deve essere unica`;
-  }
-  return (
-    "errore: old_string non trovata. Verifica di aver copiato il testo ESATTO dal file " +
-    "(inclusa l'indentazione). Questo tool tollera gia' CRLF/LF e spazi a fine riga: " +
-    "se ancora non trova, la stringa differisce nel contenuto, non solo negli a-capo."
-  );
-}
+export { findEditMatch };
 
 export function editFragments(input: Readonly<Record<string, unknown>>): { readonly before: string; readonly after: string } {
   const edits = Array.isArray(input["edits"]) && input["edits"].length
@@ -1000,7 +914,7 @@ export function editFragments(input: Readonly<Record<string, unknown>>): { reado
 export const editTool: Tool = {
   name: "edit_file",
   description:
-    "Sostituisce una stringa esatta in un file. La stringa deve essere unica. Per piu' modifiche allo stesso file " +
+    "Sostituisce una stringa esatta in un file. La stringa deve essere unica, salvo replace_all. Per piu' modifiche allo stesso file " +
     "passa edits (applicate in ordine, tutte o nessuna). Piu' edit_file su file DIVERSI nella stessa risposta girano in parallelo. " +
     "In un notebook .ipynb scrivi il testo della cella come lo mostra read_file: il resto del file non cambia.",
   execution: "per-file",
@@ -1010,13 +924,14 @@ export const editTool: Tool = {
       path: { type: "string" },
       old_string: { type: "string" },
       new_string: { type: "string" },
+      replace_all: { type: "boolean", description: "sostituisce tutte le occorrenze di old_string (default false)" },
       ...CELL_SCHEMA,
       edits: {
         type: "array",
         description: "piu' sostituzioni nello stesso file, in ordine; ognuna vede il risultato delle precedenti",
         items: {
           type: "object",
-          properties: { old_string: { type: "string" }, new_string: { type: "string" }, cell: { type: "string" }, cell_action: { type: "string" }, cell_type: { type: "string" } },
+          properties: { old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" }, cell: { type: "string" }, cell_action: { type: "string" }, cell_type: { type: "string" } },
         },
       },
     },
@@ -1050,14 +965,19 @@ export const editTool: Tool = {
           + "Risana il file rimuovendo i NUL (o riscrivilo con write_file).");
       }
       let result = cur;
-      const vie: EditMatch["via"][] = [], steps: EditStep[] = [];
+      const vie: EditVia[] = [], steps: EditStep[] = [];
+      let replaced = 0;
       for (const [index, { old, next }] of pulite.entries()) {
-        const match = notebook ? editNotebook(result, { ...edits[index], old_string: old.testo, new_string: next.testo }, findEditMatch) : findEditMatch(result, old.testo, next.testo);
+        const all = [edits[index]!["replace_all"], input["replace_all"]].some((value) => value === true || value === "true");
+        const find = (text: string, wanted: string, written: string) => findEditMatch(text, wanted, written, all);
+        const match = notebook ? editNotebook(result, { ...edits[index], old_string: old.testo, new_string: next.testo }, find) : find(result, old.testo, next.testo);
         if (typeof match === "string") {
-          const reason = segreto ? "errore: old_string non applicabile a questo file di segreti (i valori non sono leggibili: per cambiare un valore che non conosci chiedi all'utente)" : match;
+          const near = segreto || notebook || isTalosSettings(abs, ctx.env) || !match.startsWith("errore: old_string non trovata") ? undefined : closestText(result, old.testo);
+          const reason = segreto ? "errore: old_string non applicabile a questo file di segreti (i valori non sono leggibili: per cambiare un valore che non conosci chiedi all'utente)" : match + (near ? "\n" + agentView(ctx, abs, near) : "");
           return toolFailure(pulite.length > 1 ? `edits[${index}]: ${reason}` : reason);
         }
-        steps.push({ before: result, after: match.result });
+        steps.push(...match.steps ?? [{ before: result, after: match.result }]);
+        replaced += match.count ?? 0;
         result = match.result;
         vie.push(match.via);
         if (match.note) cellNotes.push(match.note);
@@ -1076,7 +996,7 @@ export const editTool: Tool = {
       let notaEditor = "";
       if (inEditor) notaEditor = await inEditor.write(result);
       else await writeFile(abs, result, "utf8");
-      const hint = vie.includes("eol") ? " (match tollerante CRLF/LF)" : vie.includes("whitespace") ? " (match ignorando spazi a fine riga)" : "";
+      const hint = (replaced ? ` (${replaced} occorrenze sostituite)` : "") + [...new Set(vie.map((via) => EDIT_HINTS[via]))].join("");
       const diff = segreto || isTalosSettings(abs, ctx.env) ? "" : agentView(ctx, abs, editDiff(steps));
       const notaNul = pulite.some(({ old, next }) => old.rimossi || next.rimossi)
         ? " [prevenzione: byte NUL rimossi dagli argomenti]"

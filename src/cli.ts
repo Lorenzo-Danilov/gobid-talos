@@ -146,6 +146,8 @@ async function main(): Promise<void> {
   if (args.dev) env.TALOS_NO_ONBOARDING = "1";
   if (args.advisor !== undefined) env.TALOS_ADVISOR_MODEL = args.advisor;
   if (args.effort) env.TALOS_EFFORT = args.effort;
+  if (args.fallbackModel) env.TALOS_FALLBACK_MODEL = args.fallbackModel;
+  if (args.tools !== undefined) env.TALOS_TOOLS = args.tools.join(",") || "none";
   if (args.excludeTools.length) {
     env.TALOS_EXCLUDE_TOOLS = [env.TALOS_EXCLUDE_TOOLS, ...args.excludeTools].filter(Boolean).join(",");
   }
@@ -220,6 +222,13 @@ async function main(): Promise<void> {
       process.exitCode = 2;
       return finishOneShot(harness);
     }
+  }
+
+  if (args.fallbackModel) {
+    const [{ unavailableFallback }, { fallbackNames }] = await Promise.all([import("./tui/fallback-command.js"), import("./core/model-fallback.js")]);
+    (await import("./tui/cli-text.js")).useCliLanguage();
+    const reason = unavailableFallback(fallbackNames(args.fallbackModel), name => harness.providers.resolve(name)?.modelId);
+    if (reason) { process.stderr.write(reason + "\n"); process.exitCode = 2; return finishOneShot(harness); }
   }
 
   if (args.advisor !== undefined && !advisorDisabled(env)) {
@@ -305,8 +314,11 @@ async function main(): Promise<void> {
     let finalText = "";
     let failed = false;
     const { budgetWarningText } = await import("./tui/budget-warning.js");
+    const { fallbackNotice } = await import("./tui/fallback-command.js");
     const sink = (event: AgentEvent) => {
-      if (event.type === "budget_warning") {
+      if (event.type === "status" && event.category === "fallback" && !args.json) {
+        process.stderr.write(fallbackNotice(event) + "\n");
+      } else if (event.type === "budget_warning") {
         process.stderr.write(budgetWarningText(event) + "\n");
       } else if (args.json) {
         process.stdout.write(JSON.stringify(event) + "\n");
@@ -319,7 +331,14 @@ async function main(): Promise<void> {
     };
     const deps = harness.deps(async () => yolo);
     const { runTurn } = await import("./core/agent.js");
-    await runTurn(deps, prompt, sink, controller.signal).catch((error: unknown) => {
+    let input: Parameters<typeof runTurn>[1] = prompt;
+    if (args.prompt && skillName === undefined && prompt.includes("@")) {
+      const { attachPrintedFiles } = await import("./tui/print-attachments.js");
+      const request = await attachPrintedFiles(prompt, harness, controller.signal);
+      input = request.input;
+      if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
+    }
+    await runTurn(deps, input, sink, controller.signal).catch((error: unknown) => {
       if (skillName === undefined) throw error;
       sink({ type: "error", message: error instanceof Error ? error.message : String(error) });
     });

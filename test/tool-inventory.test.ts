@@ -36,7 +36,7 @@ test("discovery: one primary entry point preserves old calls, all-tools mode and
     assert.equal(excluded.get("tool_invoke"), undefined);
   }
   const all = createToolRegistry({ TALOS_DEFER_TOOLS: "0" });
-  assert.equal(all.defs().length, all.names().length);
+  assert.deepEqual(all.names().filter(name => !all.defs().some(tool => tool.name === name)), ["apply_patch"]);
 });
 
 test("tool_search: complete paginated inventory without schema activation", async () => {

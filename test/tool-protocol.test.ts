@@ -51,7 +51,7 @@ test("compact: two stable entries, standard/full rollback and host compatibility
   assert.deepEqual(f.tools.defs().map(t => t.name), ["resolve", "execute"]);
   assert.equal(createToolRegistry({ TALOS_TOOL_PROFILE: "standard" }).defs().length, 24);
   const full = createToolRegistry({ TALOS_DEFER_TOOLS: "0" });
-  assert.equal(full.defs().length, full.names().length);
+  assert.deepEqual(full.names().filter(name => !full.defs().some(tool => tool.name === name)), ["apply_patch"]);
   assert.throws(() => createToolRegistry({ TALOS_TOOL_PROFILE: "compact", TALOS_EXCLUDE_TOOLS: "execute" }), /requires/);
   assert.equal(createToolRegistry({ TALOS_EXCLUDE_TOOLS: "execute" }).compact, false);
 });
@@ -85,7 +85,7 @@ test("resolve: complete paginated extension inventory and dynamic capabilities",
     for (const entry of data.entries) seen.add(entry.name);
     offset = data.next_offset;
   } while (offset !== null);
-  assert.equal(seen.size, f.tools.names().length - 2);
+  assert.deepEqual(f.tools.names().filter(name => !seen.has(name)).sort(), ["apply_patch", "execute", "resolve"]);
   assert.equal(f.tools.defs().length, 2);
   assert.equal((await f.resolve({ names: ["custom_69"] })).data.contracts[0].name, "custom_69");
 });

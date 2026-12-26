@@ -12,9 +12,10 @@ const SHARED = new Set(["voult", "vault", "workspace", "add-dir", "remove-dir", 
   "mcp", "memory", "memoria", "feedback", "changelog", "release-notes", "doctor", "checkup", "remote", "remoto", "dive", "model", "models",
   "theme", "themes", "login", "arch", "architettura", "settings", "config", "vibe", "profile", "reload", "reload-ext", "hook", "hooks",
   "reload-plugins", "plugins", "plugin", "extensions", "ext", "finestra", "window", "verbosity", "reduced-motion", "screen-reader", "autocompact", "language", "lang", "lingua",
-  "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "effort", "quit", "exit"]);
+  "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "fallback", "effort", "quit", "exit"]);
 const SIGN_IN = new Set(["login", "setup", "onboarding", "model", "models", "config", "settings"]);
 const OPENS_ELSEWHERE = new Set(["new", "resume", "chats", "sessions"]);
+const FILLS_FIELD = new Set(["editor", "history", "cronologia"]);
 const NOTICE_MS = 8000;
 const PROGRESS_MS = 600_000;
 
@@ -47,7 +48,7 @@ export function chatCommandContext(id: string, nav: ChatNavigation, main: () => 
       const target = commandTarget(name);
       if (target === "main") return tr("/{command} funziona solo nella chat principale: aprila con Alt+1", "/{command} only works in the main chat: open it with Alt+1", { command: name });
       if (target === "shared") return mainBusy() ? tr("/{command} cambia tutte le chat: riprova quando la principale ha finito", "/{command} changes every chat: try again when the main one has finished", { command: name }) : undefined;
-      return working() && !OPENS_ELSEWHERE.has(name) ? tr("/{command}: disponibile quando questa chat ha finito. Esc la interrompe", "/{command}: available when this chat has finished. Esc stops it", { command: name }) : undefined;
+      return working() && !OPENS_ELSEWHERE.has(name) && !FILLS_FIELD.has(name) ? tr("/{command}: disponibile quando questa chat ha finito. Esc la interrompe", "/{command}: available when this chat has finished. Esc stops it", { command: name }) : undefined;
     },
     open: async sessionId => {
       const replace = disposable();

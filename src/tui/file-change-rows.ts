@@ -25,6 +25,7 @@ export function fileChangeDiff(call: Pick<ToolCallPart, "name" | "input">, befor
     const verb = append ? tr("aggiunto", "appended") : unknown ? tr("scritto", "written") : before ? tr("modificato", "modified") : tr("creato", "created");
     return renderDiffParts(append ? "" : before ?? "", String(input["content"] ?? ""), theme, { ...options, verb, addedOnly: unknown, fresh: !append && !before }) ?? undefined;
   }
+  if (call.name === "write_file" && before && output.startsWith("eliminato:")) return renderDiffParts(before, "", theme, { ...options, verb: tr("file eliminato", "file deleted") }) ?? undefined;
   if (call.name !== "edit_file" || !output.startsWith("modificato:")) return undefined;
   const fragments = editFragments(input);
   return renderDiffParts(fragments.before, fragments.after, theme, { ...options, verb: tr("modificato", "modified"), context: 2 }) ?? undefined;

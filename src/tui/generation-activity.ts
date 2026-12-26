@@ -15,7 +15,7 @@ export function preparedScriptKind(tool:string):PreparedScriptKind|undefined {
 export function generationActivity(tool:string,path?:string):string {
   const name=toolName(tool);
   let label:string,showPath=false;
-  if(['write_file','edit_file','image_generate'].includes(name)){label=tr('Prepara file','Preparing file');showPath=true;}
+  if(['write_file','edit_file','image_generate','apply_patch'].includes(name)){label=tr('Prepara file','Preparing file');showPath=true;}
   else if(COMMAND_TOOLS.has(name))label=tr('Prepara comando','Preparing command');
   else if(name==='run_program')label=tr('Prepara programma','Preparing program');
   else if(['read_file','file_stat','file_activity'].includes(name)){label=tr('Prepara lettura','Preparing read');showPath=true;}

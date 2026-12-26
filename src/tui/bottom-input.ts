@@ -1,4 +1,5 @@
 import { entryOutput, entryTaskId } from "./entry-facts.js";
+import { enterAction, lineFeedKey, type SendKey } from "../core/send-key.js";
 import { VIM_START, vimKey, vimSubmitted, type VimKey, type VimState } from "./vim-keys.js";
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
@@ -177,6 +178,8 @@ export interface BottomInputHandlers {
   readonly onHotkey?: (name: string) => string | null;
   readonly onShowPlan?: (task?: string) => void;
   readonly onFind?: () => void;
+  readonly onEditMessage?: () => void;
+  readonly onPromptHistory?: () => void;
   readonly onCycleMode?: () => void;
   readonly onCycleEffort?: (busy: boolean) => void;
   readonly onDictate?: () => void;
@@ -296,6 +299,15 @@ export class BottomInput extends ConversationHost {
     return { isFilled: true, text: this.buffer, cursor: this.cursor };
   }
 
+  composerText(): string | undefined { return this.active && !this.quitting && this.editsMessage && !this.queueEditor ? this.buffer : undefined; }
+
+  replaceComposer(text: string): boolean {
+    if (this.composerText() === undefined) return false;
+    this.histIdx = -1; this.promptSuggestion = null;
+    this.edit(() => { this.buffer = text; this.cursor = text.length; });
+    return true;
+  }
+
   suggestPromptBox(text: string): { isShown: boolean } {
     const suggestion = normalizePromptSuggestion(text);
     if (!suggestion || !this.active || this.quitting || this.composerSession !== "main" || this.running || this.commandPending || this.buffer || this.modal || this.overlay || this.screen || this.queueEditor || this.workerVisible || this.questions.count || this.composerQueue.length) return { isShown: false };
@@ -308,11 +320,13 @@ export class BottomInput extends ConversationHost {
       && !this.composerQueue.length ? this.promptSuggestion : null;
   }
   private cursor = 0;
+  readonly screenKey: object = {};
   private history: string[] = [];
   private composerSession = "main";
   private readonly sessionDrafts = new Map<string, { buffer: string; cursor: number; history: string[]; histIdx: number; draft: string }>();
   private histIdx = -1;
   private vim: VimState | undefined;
+  private sendKey: SendKey = "enter";
   private draft = "";
   private clearedDraft: { buffer: string; cursor: number } | null = null;
   private active = false;
@@ -1348,6 +1362,10 @@ export class BottomInput extends ConversationHost {
     return shown;
   }
   get vimMode(): VimState["mode"] | undefined { return this.vim?.mode; }
+  setSendKey(key: SendKey): void { this.sendKey = key; }
+  private insertNewline(): void {
+    this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor) + "\n" + this.buffer.slice(this.cursor); this.cursor += 1; });
+  }
   setVimKeys(enabled: boolean): void { this.vim = enabled ? this.vim ?? VIM_START : undefined; this.render(); }
   private readonly composerHistory = new ComposerHistory();
   private insertRun = 0;
@@ -2828,7 +2846,8 @@ export class BottomInput extends ConversationHost {
         continue;
       }
       const code = ch.charCodeAt(0);
-      if (code === 13 || code === 10) { this.dispatchKey("", { name: "return" }); i += 1; continue; }
+      if (code === 10) { this.dispatchKey("", { name: "return", ...(this.editsMessage && !this.queueEditor ? lineFeedKey(this.sendKey) : {}) }); i += 1; continue; }
+      if (code === 13) { this.dispatchKey("", { name: "return" }); i += 1; continue; }
       if (code === 9) { this.dispatchKey("\t", { name: "tab" }); i += 1; continue; }
       if (code === 127) { this.dispatchKey("", { name: "backspace" }); i += 1; continue; }
       if (code === 8) { this.dispatchKey("\x08", { name: "backspace", ctrl: true }); i += 1; continue; }
@@ -2913,6 +2932,7 @@ export class BottomInput extends ConversationHost {
       if(k.ctrl&&k.name==="x"){this.abovePromptPrefix=Date.now();return;}
       if(this.abovePromptPrefix){
         const pending=Date.now()-this.abovePromptPrefix<1500;this.abovePromptPrefix=0;
+        if(pending&&k.ctrl&&k.name==="e"&&this.h.onEditMessage){this.h.onEditMessage();return;}
         if(pending&&this.h.abovePrompt?.visible){
           if(k.name==="tab"){this.abovePromptFocused=!this.abovePromptFocused;this.render();return;}
           if(k.ctrl&&k.name==="a"){this.abovePromptFocused=false;this.h.abovePrompt.toggle();this.render();return;}
@@ -3017,6 +3037,7 @@ export class BottomInput extends ConversationHost {
     if (k.meta && !k.ctrl && k.name === "e" && !this.modal && !this.overlay && !this.queueEditor) { this.h.onCycleEffort?.(this.running); return; }
     if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "f" && !this.modal && this.h.onFind) { this.h.onFind(); return; }
+    if (k.meta && !k.ctrl && k.name === "r" && this.composerText() !== undefined && this.h.onPromptHistory) { this.h.onPromptHistory(); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
       if (k.name === "end") this.jumpToBottom(); else { this.scrollOffset = Number.MAX_SAFE_INTEGER; this.render(); }
@@ -3046,7 +3067,10 @@ export class BottomInput extends ConversationHost {
       this.jumpToBottom(); return;
     }
     if (k.meta && k.name === "s") return this.submit(true);
-    if (k.name === "return" || k.name === "enter") return this.submit(Boolean(k.meta || k.ctrl));
+    if (k.name === "return" || k.name === "enter") {
+      const action = this.modal || this.queueEditor ? k.meta || k.ctrl ? "send-now" : "send" : enterAction(this.sendKey, k, this.buffer);
+      return action === "newline" ? this.insertNewline() : this.submit(action === "send-now");
+    }
     if (k.shift && k.name === "tab") { this.h.onCycleMode?.(); this.render(); return; }
     if (k.name === "tab" && !k.ctrl && !k.meta && !this.modal && !this.queueEditor) {
       if (this.buffer.trim() && !this.buffer.trimStart().startsWith("/")) return this.submit(false, "after-turn");

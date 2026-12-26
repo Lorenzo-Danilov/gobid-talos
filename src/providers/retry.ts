@@ -23,6 +23,8 @@ export interface RetryConfig {
 }
 
 const MAX_SLEEP_RESUMES = 3;
+const FAILOVER_ATTEMPTS = 3;
+const FAILOVER_MAX_WAIT_MS = 15_000;
 const NETWORK_RETRIES_AFTER_SLEEP = 30;
 
 export const DEFAULT_RETRY: RetryConfig = {
@@ -253,15 +255,24 @@ export class RetryProvider implements Provider {
     return Math.min(cap, base * 2 ** Math.max(0, retryNumber - 1));
   }
 
+  private overloadAttempts(req: CompletionRequest): number {
+    return req.failover ? Math.min(FAILOVER_ATTEMPTS, this.overloadMaxAttempts) : this.overloadMaxAttempts;
+  }
+
+  private retriesOverload(req: CompletionRequest, attempt: number, providerText: string): boolean {
+    return isOverloadError(providerText) && attempt < this.overloadAttempts(req)
+      && !(req.failover && this.overloadDelay(attempt, providerText) > FAILOVER_MAX_WAIT_MS);
+  }
+
   private async waitForOverload(req: CompletionRequest, nextAttempt: number, providerText: string): Promise<void> {
     const waitMs = this.overloadDelay(nextAttempt - 1, providerText);
     await delayWithCountdown(waitMs, req.signal, (seconds) => {
-      req.onActivity?.(`Modello sovraccarico · nuovo tentativo (${nextAttempt}/${this.overloadMaxAttempts}) · ${seconds}s`);
+      req.onActivity?.(`Modello sovraccarico · nuovo tentativo (${nextAttempt}/${this.overloadAttempts(req)}) · ${seconds}s`);
     });
   }
 
   private async waitForSessionReset(req: CompletionRequest, limits?: PlanLimits): Promise<CompletionRequest | undefined> {
-    if (this.cfg.autoResumeSession === false) return undefined;
+    if (this.cfg.autoResumeSession === false || req.failover) return undefined;
     const rejected = rejectedQuotaWindows(limits);
     const resetAt = quotaResetAt(limits);
     const session = rejected.find(w => w.id === "5h");
@@ -384,7 +395,7 @@ export class RetryProvider implements Provider {
             continue;
           }
           if (delivered) return result;
-          if (isOverloadError(result.text) && attempt < this.overloadMaxAttempts && !req.signal.aborted) {
+          if (!req.signal.aborted && this.retriesOverload(req, attempt, result.text)) {
             const nextAttempt = attempt + 1;
             recoveringFromOverload = true;
             tm.cleanup();
@@ -398,7 +409,7 @@ export class RetryProvider implements Provider {
             await retryDelay(this.netDelay, req.signal);
             continue;
           }
-          if (isTransientError(result.text) && genAttempt < this.cfg.maxRetries && !req.signal.aborted) {
+          if (isTransientError(result.text) && genAttempt < this.cfg.maxRetries && !req.signal.aborted && !(req.failover && isOverloadError(result.text))) {
             genAttempt += 1;
             req.onActivity?.(isUpstreamRouterError(result.text)
               ? `il modello a monte ha fallito, riprovo (${genAttempt}/${this.cfg.maxRetries})…`
@@ -445,7 +456,7 @@ export class RetryProvider implements Provider {
             : "Streaming senza dati: tentativi di riconnessione esauriti. Riprova o cambia provider.", toolCalls: [], stopReason: "error" };
         }
         if (delivered) throw err;
-        if (!userAbort && !isQuotaError(thrownText) && isOverloadError(thrownText) && attempt < this.overloadMaxAttempts) {
+        if (!userAbort && !isQuotaError(thrownText) && this.retriesOverload(req, attempt, thrownText)) {
           const nextAttempt = attempt + 1;
           recoveringFromOverload = true;
           tm.cleanup();
@@ -459,7 +470,7 @@ export class RetryProvider implements Provider {
           await retryDelay(this.netDelay, req.signal);
           continue;
         }
-        if (!userAbort && !isAbort(err) && isTransientError(thrownText) && genAttempt < this.cfg.maxRetries) {
+        if (!userAbort && !isAbort(err) && isTransientError(thrownText) && genAttempt < this.cfg.maxRetries && !(req.failover && isOverloadError(thrownText))) {
           genAttempt += 1;
           await retryDelay(this.backoff(genAttempt), req.signal);
           continue;

@@ -7,6 +7,7 @@ import { listVibeModes, parseVibeMode } from "./vibe-modes.js";
 import { saveUpdatePolicy, UPDATE_POLICIES, updatePolicyState, type UpdatePolicy } from "./update-policy.js";
 import { globalConfigPath } from "./global-config-file.js";
 import { chatWidthChoices, chatWidthLabel, parseChatWidth } from "./chat-width.js";
+import { parseSendKey, savedSendKey, SEND_KEYS } from "./send-key.js";
 import { CACHE_WARM, KEEP_AWAKE, switchEnabled, switchForced, VIM_KEYS } from "./saved-switch.js";
 
 export function registerCoreConfiguration(registry: ConfigurationRegistry, options: {
@@ -36,6 +37,8 @@ export function registerCoreConfiguration(registry: ConfigurationRegistry, optio
       write: (value, signal) => { signal.throwIfAborted(); saveUpdatePolicy(options.env, String(value) as UpdatePolicy); } },
     { key: "keepAwake", label: "Keep awake", kind: "boolean", provider: owner, read: () => switchEnabled(options.env, KEEP_AWAKE), isLocked: () => switchForced(options.env, KEEP_AWAKE),
       write: (value, signal) => save({ keepAwake: value === true }, signal) },
+    { key: "sendKey", label: "Send key", kind: "choice", provider: owner, options: () => [...SEND_KEYS], read: () => savedSendKey(options.env), isLocked: () => parseSendKey(options.env["TALOS_SEND_KEY"]) !== undefined,
+      write: (value, signal) => { const sendKey = parseSendKey(value); if (!sendKey) throw new Error("Tasto di invio non valido"); save({ sendKey }, signal); } },
     { key: "vimKeys", label: "Vim keys", kind: "boolean", provider: owner, read: () => switchEnabled(options.env, VIM_KEYS), isLocked: () => switchForced(options.env, VIM_KEYS),
       write: (value, signal) => save({ vimKeys: value === true }, signal) },
     { key: "cacheWarm", label: "Warm cache", kind: "boolean", provider: owner, read: () => switchEnabled(options.env, CACHE_WARM), isLocked: () => switchForced(options.env, CACHE_WARM),

@@ -41,8 +41,13 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_EFFORT` | quello di `/effort` | Livello di ragionamento del modello: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. `--effort` lo imposta per un solo avvio e segnala i livelli che il modello non accetta. |
+| `TALOS_FALLBACK_MODEL` | quello di `/fallback`, altrimenti nessuno | Modelli di riserva, fino a tre separati da virgola, come `servizio/modello`. Talos li usa quando il modello scelto è sovraccarico o la quota è finita. Dopo un sovraccarico riprova il primo modello passati 5 minuti; dopo una quota finita al suo reset, o passati 15 minuti se il servizio non lo comunica. `--fallback-model` li imposta per un solo avvio. |
+| `TALOS_ANTHROPIC_THREADS` | spento | Con `1`, sull'API Anthropic con chiave i turni successivi mandano solo i messaggi nuovi. Il servizio conserva la conversazione fino a un'ora: non adatto a chi ha la conservazione zero dei dati. |
+| `TALOS_APPLY_PATCH` | acceso con i modelli GPT dalla versione 5 | `1` offre `apply_patch` a ogni modello, `0` a nessuno. |
 | `TALOS_EFFORT_ROUTING` | acceso | Abbassa l'impegno nei passi di sola lettura. Non vale per Anthropic e Claude Code. |
 | `TALOS_SUBAGENT_EFFORT` | nessuno | Impegno dei sub agent: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
+| `TALOS_TOOLS` | tutti | Gli unici strumenti concessi, separati da virgola. `mcp__server__*` indica tutti quelli di un server MCP, `none` nessuno. Vale anche per sub agent, plugin e server MCP. `--tools` lo imposta per un solo avvio. |
+| `TALOS_EXCLUDE_TOOLS` | nessuno | Strumenti tolti, separati da virgola. Vince su `TALOS_TOOLS`. `--exclude-tools` lo imposta per un solo avvio. |
 | `TALOS_KINGDOM_CONCURRENCY` | 8 | Collaboratori di un piano al lavoro insieme. |
 | `TALOS_MAX_CONCURRENT_SUBAGENTS` | 64, 32 con poca memoria | Sub agent attivi insieme, da 1 a 256. |
 | `TALOS_TOOL_CONCURRENCY` | 4 | Strumenti eseguiti insieme, al massimo 16. |
@@ -182,6 +187,8 @@ Si cambiano anche da `/config`. La variabile, se presente, vince.
 
 | Variabile | Predefinito | Effetto |
 |---|---|---|
+| `VISUAL`, `EDITOR` | nano o vi | Programma con cui scrivere il messaggio (`/editor`, Ctrl+X Ctrl+E). `VISUAL` viene prima. Per VS Code: `code --wait`. |
+| `TALOS_SEND_KEY` | `enter` | Tasto che invia: `enter` (Ctrl+J va a capo) oppure `ctrl-enter` (Invio va a capo; mandano Ctrl+Invio, Ctrl+J e Alt+Invio). |
 | `TALOS_NOTIFICATION_METHOD` | `auto` | Come arrivano le notifiche: `auto`, `desktop`, `osc777`, `osc9`, `osc99`. Si cambia anche con `/notification method`. |
 | `TALOS_PROGRAM_STATUS` | automatico | Comunica al terminale se Talos lavora, aspetta o ha finito (OSC 7501). Automatico: solo se il terminale dice di supportarlo. `1` lo invia sempre, `0` mai. |
 

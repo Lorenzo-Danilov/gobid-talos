@@ -1,10 +1,11 @@
 import type { Harness } from "../core/bootstrap.js";
 import { sessionAccountChanged } from "../core/session-account.js";
+import { unknownAllowedTools } from "../core/allowed-tools.js";
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
 
-export type NoticeHarness = Pick<Harness, "session" | "workspaceSession" | "config" | "providers" | "env">;
+export type NoticeHarness = Pick<Harness, "session" | "workspaceSession" | "config" | "providers" | "env"> & Partial<Pick<Harness, "tools">>;
 
 export function openElsewhereNotice(harness: NoticeHarness): string {
   const id = harness.session.id;
@@ -37,8 +38,13 @@ export function accountChangedNotice(harness: NoticeHarness): string {
     : "";
 }
 
+export function missingToolsNotice(harness: NoticeHarness): string {
+  const names = unknownAllowedTools(harness.env, harness.tools?.names() ?? []);
+  return names.length ? tr("Strumenti di --tools che non esistono: {names}", "Tools named in --tools that do not exist: {names}", { names: names.join(", ") }) : "";
+}
+
 export function sessionNotices(harness: NoticeHarness): readonly string[] {
-  return [openElsewhereNotice, accountChangedNotice].flatMap((notice) => {
+  return [openElsewhereNotice, accountChangedNotice, missingToolsNotice].flatMap((notice) => {
     try { return [notice(harness)].filter(Boolean); } catch { return []; }
   });
 }

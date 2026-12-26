@@ -57,6 +57,7 @@ Le regole possono solo stringere quelle dell'utente, mai allargarle, tranne `all
 | `network` | `false`: niente rete. |
 | `protectCredentials` | `true`: le credenziali restano nascoste ai comandi. |
 | `allowedDomains` | Siti raggiungibili. |
+| `deniedDomains` | Siti vietati, sottodomini compresi, in aggiunta a quelli dell'utente. Vincono su `allowedDomains`. |
 | `allowedPorts`, `allowPrivateNetwork` | Porte e rete interna. Contano solo insieme ad `allowedDomains`. |
 | `denyReadPaths` | Percorsi che i comandi non possono leggere, in aggiunta a quelli dell'utente. |
 

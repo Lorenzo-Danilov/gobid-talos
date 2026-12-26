@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "./types.js";
 import { sandboxPolicy, sandboxProcess } from "./sandbox.js";
+import { deniedDomain, filtersNetwork, proxyRules } from "./denied-domains.js";
 import { sandboxNetworkSeccomp } from "./sandbox-network-seccomp.js";
 import { startSandboxNetworkProxy } from "./sandbox-network-proxy.js";
 import { startSandboxNetworkBridge } from "./sandbox-network-bridge.js";
@@ -12,7 +13,7 @@ import { recordDeniedSandboxHost, sessionSandboxHosts } from "./sandbox-network-
 export async function prepareSandboxProcess(command: string, args: readonly string[], ctx: Pick<ToolContext, "cwd" | "env" | "fsRoots" | "isolatedEnvironment" | "readOnlyFsRoots"> & { signal?: AbortSignal },
   options: { escape?: boolean; force?: boolean; readOnlyPaths?: readonly string[]; readWriteFiles?: readonly string[]; grantReadPaths?: readonly string[] } = {}): Promise<ReturnType<typeof sandboxProcess> & { extraFds: readonly number[] }> {
   const policy = sandboxPolicy(ctx.env);
-  if (!policy.enabled || policy.allowedDomains == null || options.force || options.escape) return { ...sandboxProcess(command, args, ctx, options), extraFds: [] };
+  if (!policy.enabled || !filtersNetwork(policy) || options.force || options.escape) return { ...sandboxProcess(command, args, ctx, options), extraFds: [] };
   if (!policy.network && process.platform !== "linux") return { ...sandboxProcess(command, args, ctx, options), extraFds: [] };
   if (process.platform !== "linux") throw new Error("Allowlist di rete sandbox disponibile soltanto su Linux/WSL; nessun ripiego con rete libera");
   ctx.signal?.throwIfAborted();
@@ -25,7 +26,8 @@ export async function prepareSandboxProcess(command: string, args: readonly stri
     void (proxy?.close() ?? Promise.resolve()).finally(() => rmSync(directory, { recursive: true, force: true })).catch(() => {});
   };
   try {
-    proxy = await startSandboxNetworkProxy(join(directory, "proxy.sock"), { allowedDomains: policy.network ? [...new Set([...policy.allowedDomains, ...sessionSandboxHosts()])].slice(0, 100) : [], allowedPorts: policy.allowedPorts, allowPrivateNetwork: policy.allowPrivateNetwork }, policy.network ? { onDenied: recordDeniedSandboxHost } : {});
+    proxy = await startSandboxNetworkProxy(join(directory, "proxy.sock"), proxyRules(policy, sessionSandboxHosts()),
+      policy.network && policy.allowedDomains ? { onDenied: host => { if (!deniedDomain(policy.deniedDomains, host)) recordDeniedSandboxHost(host); } } : {});
     ctx.signal?.throwIfAborted(); bridge = startSandboxNetworkBridge(proxy.socketPath, directory);
     const filterFile = join(directory, "network.bpf"); writeFileSync(filterFile, filter, { mode: 0o600 }); fd = openSync(filterFile, "r");
     wrapper = sandboxProcess(process.execPath, [bridge.script, command, ...args], { ...ctx, env: helperRuntimeEnv(ctx.env ?? process.env) }, { ...options, networkBridge: true, readOnlyPaths: [...options.readOnlyPaths ?? [], ...bridge.paths] });

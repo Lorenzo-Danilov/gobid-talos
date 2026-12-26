@@ -214,6 +214,7 @@ export interface PiConfig {
   readonly effort: TalosEffort;
   readonly fast?: boolean;
   readonly advisorModel?: string;
+  readonly fallbackModel?: string;
   readonly permMode: TalosPermMode;
   readonly bypassLevel?: TalosBypassLevel;
   readonly statusLine?: readonly string[];
@@ -249,6 +250,7 @@ interface ConfigPatch {
   readonly effort?: TalosEffort;
   readonly fast?: boolean;
   readonly advisorModel?: string;
+  readonly fallbackModel?: string;
   readonly permMode?: TalosPermMode;
   readonly bypassLevel?: TalosBypassLevel;
   readonly statusLine?: readonly string[];
@@ -271,6 +273,7 @@ interface ConfigAccumulator {
   readonly effort: TalosEffort;
   readonly fast: boolean;
   readonly advisorModel: string;
+  readonly fallbackModel: string;
   readonly permMode: TalosPermMode;
   readonly bypassLevel: TalosBypassLevel;
   readonly statusLine?: readonly string[];
@@ -431,6 +434,8 @@ function parseConfigFile(path: string): ConfigPatch {
     effort: effort(raw["effort"]),
     fast: parseBool(raw["fast"]),
     advisorModel: typeof raw["advisorModel"] === "string" ? raw["advisorModel"].trim() : undefined,
+    fallbackModel: Array.isArray(raw["fallbackModel"]) ? raw["fallbackModel"].filter(item => typeof item === "string").join(",")
+      : typeof raw["fallbackModel"] === "string" ? raw["fallbackModel"].trim() : undefined,
     permMode: permMode(raw["permMode"]),
     bypassLevel: bypassLevel(raw["bypassLevel"]),
     statusLine: Array.isArray(raw["statusLine"]) ? (raw["statusLine"] as unknown[]).map(String) : undefined,
@@ -473,6 +478,7 @@ function envPatch(env: NodeJS.ProcessEnv): ConfigPatch {
     effort: effort(env["TALOS_EFFORT"]),
     fast: parseBool(env["TALOS_FAST"]),
     advisorModel: nonEmptyString(env["TALOS_ADVISOR_MODEL"]?.trim()),
+    fallbackModel: nonEmptyString(env["TALOS_FALLBACK_MODEL"]?.trim()),
     permMode: permMode(env["TALOS_PERM_MODE"]),
     bypassLevel: bypassLevel(env["TALOS_BYPASS_LEVEL"]),
     vibeMode: parseVibeMode(env["TALOS_VIBE_MODE"]),
@@ -530,6 +536,7 @@ function mergeConfig(base: ConfigAccumulator, patch: ConfigPatch): ConfigAccumul
     effort: patch.effort ?? base.effort,
     fast: patch.fast ?? base.fast,
     advisorModel: patch.advisorModel ?? base.advisorModel,
+    fallbackModel: patch.fallbackModel ?? base.fallbackModel,
     permMode: patch.permMode ?? base.permMode,
     bypassLevel: patch.bypassLevel ?? base.bypassLevel,
     statusLine: patch.statusLine ?? base.statusLine,
@@ -581,6 +588,7 @@ export function buildConfig(opts: {
     effort: "",
     fast: false,
     advisorModel: "",
+    fallbackModel: "",
     permMode: "normal",
     bypassLevel: "safe",
     vibeMode: "classic",
@@ -615,6 +623,7 @@ export function buildConfig(opts: {
     effort: finalConfig.effort,
     fast: finalConfig.fast,
     advisorModel: finalConfig.advisorModel,
+    fallbackModel: finalConfig.fallbackModel,
     permMode: finalConfig.permMode,
     bypassLevel: finalConfig.bypassLevel,
     statusLine: finalConfig.statusLine,

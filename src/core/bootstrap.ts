@@ -43,6 +43,7 @@ import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js";
+import { allowedToolNames, toolAllowed } from "./allowed-tools.js";
 import { approvedProjectServers } from "../mcp/project-servers.js";
 import type { PiConfig } from "./config.js";
 import { Session, listSessions, latestSessionId } from "./session.js";
@@ -54,6 +55,8 @@ import { maintainSessionStorage, protectSessionStorage } from "./storage-retenti
 import { applyStoredCredentials } from "./credentials.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { builtinTools, resolveShell } from "../tools/builtin.js";
+import { applyPatchTool } from "../tools/apply-patch.js";
+import { forgetPausedModels } from "./model-fallback.js";
 import { registerComputerUse } from "../tools/computer-use.js";
 import { resolveTool } from "../tools/resolve.js";
 import { executeTool } from "../tools/execute.js";
@@ -129,15 +132,16 @@ export function createToolRegistry(env: NodeJS.ProcessEnv): ToolRegistry {
   if (/^(1|true|yes|on)$/i.test((env["TALOS_DISABLE_WEB_FETCH"] ?? "").trim()) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
   const profile = env["TALOS_TOOL_PROFILE"]?.trim().toLowerCase();
   if (profile && profile !== "compact" && profile !== "standard") throw new Error("TALOS_TOOL_PROFILE must be compact or standard");
-  const compact = profile === "compact" || (!profile && deferTools
-    && !excluded.includes("resolve") && !excluded.includes("execute"));
-  if (compact && (excluded.includes("resolve") || excluded.includes("execute"))) {
+  const only = allowedToolNames(env), offered = (name: string): boolean => !excluded.includes(name) && (!only || toolAllowed(only, name));
+  const compact = profile === "compact" || (!profile && deferTools && offered("resolve") && offered("execute"));
+  if (compact && !(offered("resolve") && offered("execute"))) {
     throw new Error("The compact profile requires resolve and execute. Use TALOS_TOOL_PROFILE=standard for this exclusion.");
   }
   const directTools = new Set(CLI_DIRECT_TOOL_NAMES);
   if (excluded.includes("bash")) for (const name of FILE_DISCOVERY_TOOL_NAMES) directTools.add(name);
-  const tools = new ToolRegistry(compact ? { compact: true } : deferTools ? { directTools } : undefined);
-  for (const tool of builtinTools) {
+  const canRegister = only && ((name: string): boolean => toolAllowed(only, name));
+  const tools = new ToolRegistry(compact ? { compact: true, ...(canRegister ? { canRegister } : {}) } : canRegister ? { canRegister, neverDefer: true } : deferTools ? { directTools } : undefined);
+  for (const tool of [...builtinTools, applyPatchTool]) {
     tools.register(tool);
   }
   tools.register(toolListTool, deferTools);
@@ -507,6 +511,7 @@ export async function bootstrap(opts: {
       const previous = config.model;
       void host.emit("lifecycle", { event: "PreModelSwitch", data: { model, previous } });
       config = { ...config, model };
+      forgetPausedModels();
       preferredModel = model;
       sessionModel = undefined;
       void host.emit("lifecycle", { event: "PostModelSwitch", data: { model, previous } });
@@ -523,6 +528,7 @@ export async function bootstrap(opts: {
       if(!execution.busy&&startup.model!==config.model)config={...config,model:startup.model};
     },
     reloadProviders() {
+      forgetPausedModels();
       const fresh = applyStoredCredentials(env);modelAccountStamp=accountStamp();
       providers = defaultRegistry(fresh, { budget });
       for (const [name, cfg] of host.providerDefinitions) {
@@ -591,6 +597,7 @@ export async function bootstrap(opts: {
         modelContextConfig:{system:config.system,model:config.model},
         confirm,
         host,
+        mcpInstructions: () => [...mcp.instructions(), ...plugins.mcp.instructions()],
         resolveSkillModel: model => providers.resolve(model) ?? undefined, evaluateHook: hookEvaluator,
         resolveCommand: async (input, beforeExpand) => {
           const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(input); if (!match) return;

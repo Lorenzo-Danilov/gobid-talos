@@ -18,6 +18,8 @@ export interface PersistableSettings {
   readonly effort?: string;
   readonly fast?: boolean;
   readonly advisorModel?: string;
+  readonly fallbackModel?: string;
+  readonly sendKey?: string;
   readonly permMode?: string;
   readonly bypassLevel?: string;
   readonly vibeMode?: string;
@@ -73,6 +75,11 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
     if (patch.advisorModel.trim()) next["advisorModel"] = patch.advisorModel.trim();
     else delete next["advisorModel"];
   }
+  if (patch.fallbackModel !== undefined) {
+    if (patch.fallbackModel.trim()) next["fallbackModel"] = patch.fallbackModel.trim();
+    else delete next["fallbackModel"];
+  }
+  if (patch.sendKey !== undefined) next["sendKey"] = patch.sendKey;
   if (patch.permMode !== undefined) next["permMode"] = patch.permMode;
   if (patch.bypassLevel !== undefined) next["bypassLevel"] = patch.bypassLevel;
   if (patch.vibeMode !== undefined) next["vibeMode"] = patch.vibeMode;

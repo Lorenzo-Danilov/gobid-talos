@@ -1,4 +1,5 @@
 import { normalizeSandboxNetworkRules } from "./sandbox-network-policy.js";
+import { filtersNetwork } from "./denied-domains.js";
 import { assertSandboxExit, managedPolicy, withManagedSandbox } from "./managed-policy.js";
 import { processEnvironment } from "./runtime-environment.js";
 import { existsSync, lstatSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
@@ -9,11 +10,16 @@ import { readConfigObject, updateConfigObject } from "./config-storage.js";
 import { talosConfigDir, homeDirFromEnv } from "./env-paths.js";
 import type { ToolContext } from "./types.js";
 
-export interface SandboxPolicy { readonly allowedDomains?: readonly string[] | null; readonly allowedPorts?: readonly number[]; readonly allowPrivateNetwork?: boolean; readonly enabled: boolean; readonly network: boolean; readonly protectCredentials: boolean; readonly writePaths: readonly string[]; readonly denyReadPaths: readonly string[]; readonly askReadPaths?: readonly string[] }
+export interface SandboxPolicy { readonly allowedDomains?: readonly string[] | null; readonly deniedDomains?: readonly string[]; readonly allowedPorts?: readonly number[]; readonly allowPrivateNetwork?: boolean; readonly enabled: boolean; readonly network: boolean; readonly protectCredentials: boolean; readonly writePaths: readonly string[]; readonly denyReadPaths: readonly string[]; readonly askReadPaths?: readonly string[] }
+function networkLimits(source: Pick<SandboxPolicy, "allowedDomains" | "deniedDomains" | "allowedPorts" | "allowPrivateNetwork">): Partial<SandboxPolicy> {
+  if (source.allowedDomains == null && !source.deniedDomains?.length) return {};
+  const { allowedDomains, ...rules } = normalizeSandboxNetworkRules({ ...source, allowedDomains: source.allowedDomains ?? [] });
+  return { ...(source.allowedDomains == null ? {} : { allowedDomains }), ...rules };
+}
 const sandboxFile = (env: NodeJS.ProcessEnv) => join(talosConfigDir(env), "sandbox.json");
 export function sandboxPolicy(env: NodeJS.ProcessEnv = process.env): SandboxPolicy {
   const stored = env["TALOS_NO_GLOBAL_CONFIG"] === "1" ? {} : readConfigObject(sandboxFile(env));
-  const network = stored["allowedDomains"] == null ? {} : normalizeSandboxNetworkRules({ allowedDomains: stored["allowedDomains"] as string[], ...(stored["allowedPorts"] !== undefined ? { allowedPorts: stored["allowedPorts"] as number[] } : {}), ...(stored["allowPrivateNetwork"] !== undefined ? { allowPrivateNetwork: stored["allowPrivateNetwork"] as boolean } : {}) });
+  const { allowedDomains, deniedDomains, allowedPorts, allowPrivateNetwork } = stored as Partial<SandboxPolicy>, network = networkLimits({ allowedDomains, deniedDomains, allowedPorts, allowPrivateNetwork });
   return withManagedSandbox<SandboxPolicy>(env, { ...network, enabled: env["TALOS_SANDBOX"] !== undefined ? /^(1|true|on)$/.test(env["TALOS_SANDBOX"]!) : stored["enabled"] === true,
     network: env["TALOS_SANDBOX_NETWORK"] !== undefined ? /^(1|true|on)$/.test(env["TALOS_SANDBOX_NETWORK"]!) : stored["network"] === true,
     protectCredentials: stored["protectCredentials"] !== false,
@@ -24,7 +30,7 @@ export function sandboxPolicy(env: NodeJS.ProcessEnv = process.env): SandboxPoli
 export function saveSandboxPolicy(env: NodeJS.ProcessEnv, policy: SandboxPolicy): void {
   if (typeof policy.enabled !== "boolean" || typeof policy.network !== "boolean" || typeof policy.protectCredentials !== "boolean"
     || [policy.writePaths, policy.denyReadPaths, policy.askReadPaths ?? []].some(paths => !Array.isArray(paths) || paths.length > 100 || paths.some(path => typeof path !== "string" || path.includes("\0")))) throw new Error("Policy sandbox non valida");
-  const network = policy.allowedDomains == null ? {} : normalizeSandboxNetworkRules({ allowedDomains: policy.allowedDomains, allowedPorts: policy.allowedPorts, allowPrivateNetwork: policy.allowPrivateNetwork });
+  const { allowedDomains, deniedDomains, allowedPorts, allowPrivateNetwork } = policy, network = networkLimits({ allowedDomains, deniedDomains, allowedPorts, allowPrivateNetwork });
   updateConfigObject(sandboxFile(env), () => ({ enabled: policy.enabled, network: policy.network, protectCredentials: policy.protectCredentials, writePaths: policy.writePaths, denyReadPaths: policy.denyReadPaths, ...(policy.askReadPaths?.length ? { askReadPaths: policy.askReadPaths } : {}), ...network }));
 }
 const contains = (parent: string, path: string): boolean => path === parent || path.startsWith(parent.endsWith(sep) ? parent : parent + sep);
@@ -49,7 +55,7 @@ export function sandboxProcess(command: string, args: readonly string[], ctx: Pi
   const env = processEnvironment(ctx.env, {}, ctx.isolatedEnvironment), policy = sandboxPolicy(ctx.env);
   if (options.escape) assertSandboxExit(ctx.env ?? process.env);
   if ((!policy.enabled && !options.force) || options.escape) return { command, args, env, cleanup: () => {} };
-  if (policy.network && policy.allowedDomains != null && !options.force && !options.networkBridge) throw new Error("Allowlist di rete richiesta: usa la preparazione asincrona del sandbox");
+  if (policy.network && filtersNetwork(policy) && !options.force && !options.networkBridge) throw new Error("Allowlist di rete richiesta: usa la preparazione asincrona del sandbox");
   const backend = sandboxBackend(env); if (!backend) throw new Error("Sandbox richiesta ma backend non disponibile: installa bubblewrap su Linux/WSL oppure usa sandbox-exec su macOS. Nessuna esecuzione senza isolamento.");
   const homes = [...new Set([homeDirFromEnv(env), homeDirFromEnv(process.env)])], protectedPaths = policy.protectCredentials ? homes.flatMap(home => [".aws", ".ssh", ".gnupg", ".azure", ".kube", ".codex", ".claude", ".config/gcloud"].map(path => join(home, path))) : [];
   if (policy.protectCredentials) {

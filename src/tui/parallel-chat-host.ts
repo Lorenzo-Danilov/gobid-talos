@@ -109,8 +109,8 @@ export class ParallelChatHost {
   private shareSettings(harness: Harness): void {
     const { config } = this.o.main();
     if (harness.config.model !== config.model) harness.setModel(config.model);
-    const { permMode, bypassLevel, effort, fast, advisorModel, vibeMode, contextWindow, compaction, ui } = config;
-    harness.config = { ...harness.config, permMode, bypassLevel, effort, fast, advisorModel, vibeMode, contextWindow, compaction, ui };
+    const { permMode, bypassLevel, effort, fast, advisorModel, fallbackModel, vibeMode, contextWindow, compaction, ui } = config;
+    harness.config = { ...harness.config, permMode, bypassLevel, effort, fast, advisorModel, fallbackModel, vibeMode, contextWindow, compaction, ui };
   }
 
   reloadProviders(): void {

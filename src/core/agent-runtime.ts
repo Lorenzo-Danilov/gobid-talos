@@ -15,7 +15,7 @@ import { prepareSkill } from "../skills/skill-runtime.js";
 import type { ToolContext } from "./types.js";
 
 export async function prepareAgentRuntime(options: AgentOptions, name: string, config: PiConfig, tools: ToolRegistry,
-  skills: readonly Skill[], ctx: ToolContext, authorization: { warn?(message: string): void; parentMode?(): TalosPermMode; inheritedMcp?: Readonly<Record<string, McpConnectionConfig>>; review?: Parameters<typeof workerConfirmation>[0]["review"] } = {}): Promise<{ config: PiConfig; tools: ToolRegistry; confirm: ToolContext["confirm"]; guard: (call: import("./types.js").ToolCallPart) => void; setPermissionMode(mode: TalosPermMode): void; updateRoots(roots: readonly string[], signal: AbortSignal): Promise<void>; prompts(): readonly import("../mcp/prompt-commands.js").McpPromptCommand[] | undefined; close(): void }> {
+  skills: readonly Skill[], ctx: ToolContext, authorization: { warn?(message: string): void; parentMode?(): TalosPermMode; inheritedMcp?: Readonly<Record<string, McpConnectionConfig>>; review?: Parameters<typeof workerConfirmation>[0]["review"] } = {}): Promise<{ config: PiConfig; tools: ToolRegistry; confirm: ToolContext["confirm"]; guard: (call: import("./types.js").ToolCallPart) => void; setPermissionMode(mode: TalosPermMode): void; updateRoots(roots: readonly string[], signal: AbortSignal): Promise<void>; mcpInstructions(): readonly import("../mcp/server-instructions.js").McpServerInstructions[]; prompts(): readonly import("../mcp/prompt-commands.js").McpPromptCommand[] | undefined; close(): void }> {
   ctx.signal.throwIfAborted();
   const sanitized = name.replace(/[^a-zA-Z0-9_-]/g, "-");
   const safe = sanitized === name ? name : sanitized + "-" + createHash("sha256").update(name).digest("hex").slice(0, 8);
@@ -53,5 +53,6 @@ export async function prepareAgentRuntime(options: AgentOptions, name: string, c
     setPermissionMode: next => { ctx.signal.throwIfAborted(); permissionMode = next; },
     updateRoots: (roots, signal) => workspace.update(roots, signal),
     prompts: () => mcp?.prompts(),
+    mcpInstructions: () => mcp?.instructions() ?? [],
     close: () => { ctx.signal.removeEventListener("abort", abort); workspace.close(); } };
 }

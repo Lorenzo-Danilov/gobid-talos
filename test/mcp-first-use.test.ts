@@ -13,14 +13,14 @@ import { registerMcpTools } from "../src/tools/mcp-tools.js";
 import { mcpSidebarState } from "../src/tui/session-sidebar-source.js";
 
 const signal = new AbortController().signal;
-function fixture(t: { after(fn: () => void): void }, over: Partial<McpConnectionConfig> = {}, extraEnv: NodeJS.ProcessEnv = {}, capabilities = "{tools:{},prompts:{}}") {
+function fixture(t: { after(fn: () => void): void }, over: Partial<McpConnectionConfig> = {}, extraEnv: NodeJS.ProcessEnv = {}, capabilities = "{tools:{},prompts:{}}", instructions = "") {
   const root = mkdtempSync(join(tmpdir(), "talos-first-use-")), path = join(root, "server.mjs"), starts = join(root, "starts"), tool = join(root, "tool");
   writeFileSync(tool, "work");
   writeFileSync(path, `import { createInterface } from 'node:readline'; import { appendFileSync, readFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(starts)},'x'); if(readFileSync(${JSON.stringify(tool)},'utf8')==='broken')process.exit(1);
 const send = x => process.stdout.write(JSON.stringify({jsonrpc:'2.0',...x})+'\\n');
 createInterface({input:process.stdin}).on('line', line=>{ const m=JSON.parse(line); if(m.id===undefined)return; const done=result=>send({id:m.id,result});
-if(m.method==='initialize')return done({protocolVersion:'2025-06-18',capabilities:${capabilities}});
+if(m.method==='initialize')return done({protocolVersion:'2025-06-18',capabilities:${capabilities}${instructions ? ",instructions:" + JSON.stringify(instructions) : ""}});
 if(m.method==='tools/list')return done({tools:[{name:readFileSync(${JSON.stringify(tool)},'utf8'),description:'Does work',inputSchema:{type:'object'}}]});
 if(m.method==='prompts/list')return done({prompts:[{name:'review'}]});
 if(m.method==='prompts/get')return done({messages:[{role:'user',content:{type:'text',text:'Review it'}}]});
@@ -103,4 +103,12 @@ test("prompts start a waiting server, servers that push events never wait", asyn
   assert.match(textFromMcpToolResult(await call(registry, "mcp_get_prompt", f.ctx(), { server: "lab", name: "review" })), /Review it/); assert.equal(f.started(), 2);
   const pushing = fixture(t, {}, {}, "{tools:{},experimental:{'claude/channel':{}}}"); await pushing.warm();
   const again = pushing.open(); await again.runtime.reload(); assert.equal(again.runtime.connected("lab"), true);
+});
+
+test("the server's instructions are known before it starts and go away with it", async t => {
+  const f = fixture(t, {}, {}, undefined, "Cerca prima con work."); await f.warm(); assert.equal(f.started(), 1);
+  const { registry, runtime } = f.open(); await runtime.reload();
+  assert.equal(f.started(), 1); assert.deepEqual(runtime.instructions(), [{ server: "lab", text: "Cerca prima con work." }]);
+  await call(registry, "mcp__lab__work", f.ctx()); assert.deepEqual(runtime.instructions(), [{ server: "lab", text: "Cerca prima con work." }]);
+  runtime.disconnect("lab"); assert.deepEqual(runtime.instructions(), []);
 });
