@@ -15,7 +15,7 @@ const SHARED = new Set(["voult", "vault", "workspace", "add-dir", "remove-dir", 
   "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "fallback", "effort", "quit", "exit"]);
 const SIGN_IN = new Set(["login", "setup", "onboarding", "model", "models", "config", "settings"]);
 const OPENS_ELSEWHERE = new Set(["new", "resume", "chats", "sessions"]);
-const FILLS_FIELD = new Set(["editor", "history", "cronologia"]);
+const FILLS_FIELD = new Set(["editor", "history", "cronologia", "drafts", "bozze"]);
 const NOTICE_MS = 8000;
 const PROGRESS_MS = 600_000;
 

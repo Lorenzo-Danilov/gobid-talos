@@ -25,6 +25,7 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
   { id: "find", defaults: ["ctrl+f"], label: () => tr("Cerca nella chat", "Search the chat") },
   { id: "history", defaults: ["alt+r"], label: () => tr("Riprendi un messaggio già scritto", "Reuse a message you wrote before") },
   { id: "editor", defaults: ["ctrl+x ctrl+e"], label: () => tr("Scrivi il messaggio nel tuo editor", "Write the message in your editor") },
+  { id: "stash", defaults: ["ctrl+s"], label: () => tr("Metti da parte la bozza o riprendine una", "Put the draft aside or get one back") },
   { id: "background", defaults: ["ctrl+b"], label: () => tr("Sposta il comando in background", "Move the command to the background") },
   { id: "send-now", defaults: ["alt+s"], label: () => tr("Invia subito, anche durante la risposta", "Send right away, even during the answer") },
   { id: "team", defaults: ["alt+t"], label: () => tr("Invia la coda al team", "Send the queue to the team") },

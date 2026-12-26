@@ -185,6 +185,7 @@ export interface BottomInputHandlers {
   readonly onShowPlan?: (task?: string) => void;
   readonly onFind?: () => void;
   readonly onEditMessage?: () => void;
+  readonly onStashDraft?: (list: boolean) => Promise<void>;
   readonly onPromptHistory?: () => void;
   readonly onCycleMode?: () => void;
   readonly onCycleEffort?: (busy: boolean) => void;
@@ -306,6 +307,8 @@ export class BottomInput extends ConversationHost {
   }
 
   composerText(): string | undefined { return this.active && !this.quitting && this.editsMessage && !this.queueEditor ? this.buffer : undefined; }
+
+  async openDrafts(): Promise<void> { await this.h.onStashDraft?.(true); }
 
   replaceComposer(text: string): boolean {
     if (this.composerText() === undefined) return false;
@@ -3059,6 +3062,7 @@ export class BottomInput extends ConversationHost {
     if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "f" && !this.modal && this.h.onFind) { this.h.onFind(); return; }
     if (k.meta && !k.ctrl && k.name === "r" && this.composerText() !== undefined && this.h.onPromptHistory) { this.h.onPromptHistory(); return; }
+    if (k.ctrl && !k.meta && k.name === "s" && this.composerText() !== undefined && this.h.onStashDraft) { void this.h.onStashDraft(false).catch(() => {}); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
       if (k.name === "end") this.jumpToBottom(); else { this.scrollOffset = Number.MAX_SAFE_INTEGER; this.render(); }

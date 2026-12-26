@@ -366,6 +366,7 @@ export interface InputControl {
   cyclePermissionMode?(): void;
   draftActivity?(): import("./permission-hold.js").DraftActivity;
   pressShortcut?(key: ShortcutKey): void;
+  openDrafts?(): Promise<void>;
   redraw?(): void;
   writeConversation?(text: string): void;
   clearConversation?(): void;
@@ -1258,6 +1259,11 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
       onFind: () => { void import("./chat-search.js").then(({ showChatSearch }) => showChatSearch(input, { ctl: input, theme: liveTheme, terminalColumns })).catch(() => {}); },
       onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
+      onStashDraft: async list => {
+        const [{ showDrafts, stashDraft }, { DraftStash }, { portableDraft, restoredDraft }] = await Promise.all([import("./draft-menu.js"), import("./draft-stash.js"), import("./draft-attachments.js")]);
+        await (list ? showDrafts : stashDraft)({ ctl: input, stash: new DraftStash(harness.config.sessionDir), frame: { ctl: input, theme: liveTheme, terminalColumns },
+          portable: text => portableDraft(text, imageRegistry, pasteRegistry), restored: draft => restoredDraft(draft, imageRegistry) });
+      },
       onPromptHistory: () => { void import("./prompt-history.js").then(({ showPromptHistory }) => showPromptHistory(input, { ctl: input, theme: liveTheme, terminalColumns }, harness.config.sessionDir)).catch(() => {}); },
       onShowPlan: task => {
         const viewed = viewedHarness(), main = viewed === harness, chat = input.viewedSession;
@@ -3524,6 +3530,10 @@ async function handleSlashCommand(
     case "history": {
       const { showPromptHistory } = await import("./prompt-history.js");
       await showPromptHistory(ctl, { ctl, theme, terminalColumns, signal }, harness.config.sessionDir, args);
+      return null;
+    }
+    case "drafts": {
+      await ctl.openDrafts?.();
       return null;
     }
     case "find": {

@@ -22,7 +22,7 @@ Scrivi una richiesta e premi **Invio**. Talos mostra la risposta nella chat; l'i
 - Primo **Ctrl+C**: avviso, nessuna azione. Secondo **Ctrl+C entro 2 secondi**: conferma l'azione indicata (fermare il lavoro, svuotare la bozza o uscire).
 - Un altro tasto annulla la conferma. **Esc** ferma subito il lavoro; in un menu o una domanda chiude solo quel pannello.
 - Fermare il lavoro conserva i messaggi in coda e li mette in pausa. **Alt+Q** apre la gestione per riprenderli o eliminarli. I processi in background si gestiscono con **/shell**.
-- **/quit** esce direttamente. Le chat già inviate restano salvate; le bozze non sono salvate.
+- **/quit** esce direttamente. Le chat già inviate restano salvate; una bozza si conserva solo se la metti da parte con **Ctrl+S** (**/drafts** la riprende, anche dopo la chiusura).
 
 ### Messaggi in attesa
 - Le domande di Talos compaiono subito in una card sopra l'input. **Invio** invia la risposta; **Canc** o la voce **Salta** saltano la domanda aperta; **Parlane in chat** la lascia senza risposta e torna al prompt per discuterne. Con piu' domande, **←/→** passa dall'una all'altra. **Alt+↓** torna al prompt conservando la domanda e la bozza della risposta; **Alt+↑** o un clic la riaprono.
