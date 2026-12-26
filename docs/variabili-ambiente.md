@@ -45,6 +45,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_TITLE_MODEL` | quello di `/model title`, altrimenti il modello della chat | Modello che scrive i titoli delle chat, come `servizio/modello`: conviene uno economico. Se non e' disponibile si usa quello della chat. |
 | `TALOS_ANTHROPIC_THREADS` | spento | Con `1`, sull'API Anthropic con chiave i turni successivi mandano solo i messaggi nuovi. Il servizio conserva la conversazione fino a un'ora: non adatto a chi ha la conservazione zero dei dati. |
 | `TALOS_APPLY_PATCH` | acceso con i modelli GPT dalla versione 5 | `1` offre `apply_patch` a ogni modello, `0` a nessuno. |
+| `TALOS_STRICT_TOOLS` | quello di `strictTools`, altrimenti spento | `1` chiede a OpenAI, Anthropic (con chiave) e Cerebras di rispettare alla lettera lo schema degli strumenti che lo permettono. La prima richiesta puo' essere piu' lenta. Se il servizio rifiuta uno schema, Talos rimanda senza e non riprova con quel modello fino al riavvio. |
 | `TALOS_EFFORT_ROUTING` | acceso | Abbassa l'impegno nei passi di sola lettura. Non vale per Anthropic e Claude Code. |
 | `TALOS_SUBAGENT_EFFORT` | nessuno | Impegno dei sub agent: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `TALOS_TOOLS` | tutti | Gli unici strumenti concessi, separati da virgola. `mcp__server__*` indica tutti quelli di un server MCP, `none` nessuno. Vale anche per sub agent, plugin e server MCP. `--tools` lo imposta per un solo avvio. |

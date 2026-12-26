@@ -485,6 +485,10 @@
       "type": "boolean",
       "description": "Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."
     },
+    "strictTools": {
+      "type": "boolean",
+      "description": "Chiede a OpenAI, Anthropic e Cerebras di rispettare alla lettera lo schema degli strumenti che lo permettono."
+    },
     "update": {
       "type": "string",
       "enum": [

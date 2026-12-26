@@ -19,6 +19,7 @@ import type {
   ImagePart,
 } from "../core/types.js";
 import { providerReasoningField } from "./effort.js";
+import { NO_STRICT, strictPlan, type StrictPlan } from "./strict-tools.js";
 import { requestSettings } from "./model-settings.js";
 import { openRouterRules } from "./openrouter-rules.js";
 import { CompatReasoningCollector, compatScope, carriesReasoning, nextReasoningReplay, reasoningReplay, rememberReasoningReplay, replayedReasoning, type ReasoningReplay } from "./compat-reasoning.js";
@@ -57,12 +58,14 @@ export class OpenAICompatProvider implements Provider {
     return request=>{const key=(Array.isArray(this.apiKey)?this.apiKey:[this.apiKey]).find(value=>value.trim())??'';return countOpenAITokens(request,key);};
   }
 
+  private strict(req: CompletionRequest): StrictPlan { return strictPlan(req.tools, this.baseUrl, req.model, this.env); }
+
   listModels(signal:AbortSignal){
     const key=Array.isArray(this.apiKey)?this.apiKey[0]??'':this.apiKey as string;
     return fetchProviderModels(this.baseUrl,gatewayHeaders(key,this.auth),signal);
   }
 
-  private async completeResponses(req: CompletionRequest, key: string): Promise<ModelTurn> {
+  private async completeResponses(req: CompletionRequest, key: string, strict: StrictPlan = this.strict(req)): Promise<ModelTurn> {
     const reasoning = providerReasoningField(this.id, this.reasoningBase, req.effort, this.env, req.model);
     const res = await fetch(`${this.baseUrl}/responses`, {
       method: "POST",
@@ -79,21 +82,27 @@ export class OpenAICompatProvider implements Provider {
         input: toResponsesInput(req),
         stream: true,
         store: false,
-        tools: req.tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.inputSchema, strict: false })),
+        tools: req.tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: strict.schemas.get(t.name) ?? t.inputSchema, strict: strict.schemas.has(t.name) })),
         ...(req.tools.length ? { tool_choice: req.toolChoice ?? "auto" } : {}),
         ...requestSettings(`${this.id}/${req.model}`, this.env),
       }),
     });
-    const limits = planLimitsFromHeaders(this.id, res.headers);
+    const limits = planLimitsFromHeaders(this.id, res.headers), detail = res.ok && res.body ? "" : await res.text().catch(() => res.statusText);
+    if (!res.ok && strict.refuse(res.status, detail)) return this.completeResponses(req, key, NO_STRICT);
     const turn: ModelTurn = res.ok && res.body
       ? await parseResponsesStream(res.body, req.onDelta, req.onToolDelta, req)
-      : { text: messaggioErroreTurno(`provider ${this.id}`, res.status, await res.text().catch(() => res.statusText)), toolCalls: [], stopReason: "error" };
+      : { text: messaggioErroreTurno(`provider ${this.id}`, res.status, detail), toolCalls: [], stopReason: "error" };
     return limits ? { ...turn, limits } : turn;
   }
 
   async complete(req: CompletionRequest): Promise<ModelTurn> {
     const responsesKey = (Array.isArray(this.apiKey) ? this.apiKey : [this.apiKey]).find((value) => value.trim())?.trim() ?? "";
     if (this.openaiApi && RESPONSES_ONLY_MODELS.has(req.model)) return this.completeResponses(req, responsesKey);
+    const strict = this.strict(req);
+    const tools = ({ schemas }: StrictPlan): unknown[] | undefined => req.tools.length ? req.tools.map((t) => ({
+      type: "function",
+      function: { name: t.name, description: t.description, parameters: schemas.get(t.name) ?? t.inputSchema, ...(schemas.has(t.name) ? { strict: true } : {}) },
+    })) : undefined;
     const body: Record<string, unknown> = {
       model: req.model,
       ...(this.supportsFastMode && req.serviceTier ? { service_tier: req.serviceTier } : {}),
@@ -102,16 +111,7 @@ export class OpenAICompatProvider implements Provider {
       stream_options: { include_usage: true },
       messages: this.messages(req,{gemini:this.id==='google'}),
       ...(req.toolChoice==='none'?{tool_choice:'none'}:{}),
-      tools: req.tools.length
-        ? req.tools.map((t) => ({
-            type: "function",
-            function: {
-              name: t.name,
-              description: t.description,
-              parameters: t.inputSchema,
-            },
-          }))
-        : undefined,
+      tools: tools(strict),
     };
     if (req.sessionId && /openai\.com/i.test(this.baseUrl)) {
       body["prompt_cache_key"] = req.sessionId;
@@ -179,6 +179,11 @@ export class OpenAICompatProvider implements Provider {
         if (this.openaiApi && res.status === 400 && detail.includes("/v1/responses")) {
           RESPONSES_ONLY_MODELS.add(req.model);
           return this.completeResponses(req, responsesKey);
+        }
+        if (strict.refuse(res.status, detail)) {
+          body["tools"] = tools(NO_STRICT);
+          retrySameEndpoint = true;
+          continue;
         }
         if (!omitImages && requestHasImages(req) && rejectsImageInput(res.status, detail)) {
           omitImages = true;

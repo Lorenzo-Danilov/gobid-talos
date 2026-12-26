@@ -35,7 +35,7 @@ const OTHER_READERS: Readonly<Record<string, readonly string[]>> = {
   "providers/key-command.ts": ["apiKeyCommands"],
   "core/hidden-models.ts": ["hiddenModels"],
   "core/send-key.ts": ["sendKey"],
-  "core/saved-switch.ts": ["keepAwake", "vimKeys", "cacheWarm"],
+  "core/saved-switch.ts": ["keepAwake", "vimKeys", "cacheWarm", "strictTools"],
   "notifications/settings.ts": ["notifications"],
   "core/storage-retention.ts": ["cleanupPeriodDays"],
   "plugins/plugin-policy.ts": ["prependPlugins", "appendPlugins", "pluginConfigs"],
