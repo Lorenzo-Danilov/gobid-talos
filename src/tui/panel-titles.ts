@@ -26,6 +26,7 @@ function commandTitle(name: string): string | undefined {
     case "collab": return tr("Collaboratori", "Helpers");
     case "arch": return tr("Struttura del progetto", "Project structure");
     case "mcp-tasks": return tr("Lavori remoti", "Remote jobs");
+    case "redo": return tr("Annulla il ritorno indietro", "Undo going back");
     case "rewind": return tr("Torna indietro", "Go back");
     case "todo": return tr("Attività", "Tasks");
     case "doctor": return tr("Controllo di Talos", "Talos check");

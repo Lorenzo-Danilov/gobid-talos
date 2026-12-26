@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { workspaceDiffs } from "../src/core/workspace-diff.js";
+import { MAIN_BRANCH, workspaceDiffs } from "../src/core/workspace-diff.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DiffScreen, diffText } from "../src/tui/diff-screen.js";
 import { sliceCells } from "../src/tui/horizontal-scroll.js";
@@ -37,6 +37,36 @@ test("each repository among the project and the added folders is read once", asy
   assert.ok(diffs[0]!.files[0]!.lines.includes("+DUE"));
   assert.deepEqual(diffs[1]!.files.map(file => [file.path, file.state]), [["agg iunto.txt", "added"], ["via.txt", "deleted"]]);
   assert.deepEqual(await workspaceDiffs({ cwd: plain, env }), []);
+});
+
+test("the comparison with the main branch starts where the branch left it", async () => {
+  const root = repository();
+  git(root, "checkout", "-q", "-b", "lavoro"); writeFileSync(join(root, "a.txt"), "uno\nDUE\ntre\n"); git(root, "commit", "-q", "-am", "sul ramo");
+  git(root, "checkout", "-q", "main"); writeFileSync(join(root, "altro.txt"), "di altri\n"); git(root, "add", "."); git(root, "commit", "-q", "-m", "dopo");
+  git(root, "checkout", "-q", "lavoro"); writeFileSync(join(root, "via.txt"), "non salvato\n");
+  const names = async (base?: string | typeof MAIN_BRANCH) => (await workspaceDiffs({ cwd: root, env }, undefined, base))[0]!;
+  assert.deepEqual((await names()).files.map(file => file.path), ["via.txt"]);
+  const all = await names(MAIN_BRANCH);
+  assert.equal(all.base, "main"); assert.deepEqual(all.files.map(file => file.path), ["a.txt", "via.txt"]);
+  assert.match(diffText([all]), /lavoro ← main/);
+  for (const wrong of ["manca", "--output=x", "-h"]) {
+    const missing = await names(wrong);
+    assert.equal(missing.missingBase, true); assert.deepEqual(missing.files.map(file => file.path), ["via.txt"]);
+  }
+  git(root, "update-ref", "refs/remotes/origin/sviluppo", "lavoro"); git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/sviluppo");
+  const published = await names(MAIN_BRANCH);
+  assert.equal(published.base, "origin/sviluppo"); assert.deepEqual(published.files.map(file => file.path), ["via.txt"]);
+});
+
+test("B switches between uncommitted changes and the main branch", async () => {
+  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK), asked: unknown[] = [];
+  const row = { root: "/a", name: "a", branch: "x", truncated: false, files: [] };
+  const screen = new DiffScreen([row], () => theme, async base => { asked.push(base); return [base ? { ...row, base: "main" } : row]; });
+  for (const expected of [/x ← main/, /· x\s/]) {
+    screen.key("b", { name: "b" }); await new Promise(resolve => setImmediate(resolve));
+    assert.match(plainText(screen.render(90, 12)[0]!), expected);
+  }
+  assert.deepEqual(asked, [MAIN_BRANCH, undefined]);
 });
 
 test("a repository without commits shows its staged files", async () => {

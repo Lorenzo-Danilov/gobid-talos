@@ -5,6 +5,7 @@ import { invokeToolCall } from "../core/tool-executor.js";
 import type { Tool, ToolContext, ToolDef } from "../core/types.js";
 import { agentView, safeToolPath, secretKindFor } from "./builtin.js";
 import { closestText } from "./edit-match.js";
+import { postponeFormatting } from "./format-file.js";
 import { editorFile } from "./editor-files.js";
 import { isNotebook } from "./notebook.js";
 import { parsePatch, PatchError, type PatchOperation } from "./patch-format.js";
@@ -111,7 +112,8 @@ export const applyPatchTool: Tool = {
     const outputs: string[] = [];
     for (const [index, call] of calls.entries()) {
       ctx.signal.throwIfAborted();
-      const result = await invokeToolCall({ type: "tool_call", id: "patch-" + randomUUID(), name: call.name, input: { ...call.input } }, ctx);
+      const result = await postponeFormatting(calls.slice(index + 1).some(later => later.path === call.path), () =>
+        invokeToolCall({ type: "tool_call", id: "patch-" + randomUUID(), name: call.name, input: { ...call.input } }, ctx));
       if (result.isError) return toolFailure(`errore: patch interrotta su ${call.path}: ${result.output}\nGia' applicati: ${listed(calls.slice(0, index))}. Non applicati: ${listed(calls.slice(index))}.`);
       await call.after?.();
       outputs.push(result.output);

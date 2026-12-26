@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { insideStrict } from "../core/path-inside.js";
+import { isPdfPath } from "../tools/pdf-read.js";
+import { unquotePath } from "./images.js";
 
 
 const MENTION = /(?<![\p{L}\p{N}_@`])@(?:"([^"\n]+)"|((?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?[^\s#@`'"<>|;]+))(?:#L?(\d+)(?:-L?(\d+))?)?/gu;
@@ -25,6 +27,15 @@ export function parseFileMentions(text: string): readonly FileMention[] {
     out.push({ raw: match[0], path, ...(start ? { start, end: Math.max(start, end ?? start) } : {}) });
   }
   return out;
+}
+
+export function pdfMention(pasted: string, cwd: string): string | null {
+  const text = unquotePath(pasted);
+  if (!text || text.length > 4_096 || /[\n"]/.test(text) || !isPdfPath(text)) return null;
+  const path = [text, text.replace(/\\([ ()&'[\]])/g, "$1")].map(item => resolve(cwd, item)).find(item => { try { return statSync(item).isFile(); } catch { return false; } });
+  if (!path) return null;
+  const inside = relative(cwd, path), shown = insideStrict(cwd, path) ? inside : path;
+  return /[\s#@`'<>|;]/.test(shown) ? `@"${shown}"` : `@${shown}`;
 }
 
 function resolveMention(path: string, cwd: string, roots: readonly string[], home: string): string | null {
@@ -70,6 +81,10 @@ function renderMentions(text: string, cwd: string, candidates: readonly MentionC
   for (const { mention, file } of candidates) {
     if (blocks.length >= MAX_FILES) break;
     const label = relative(cwd, file) || file;
+    if (isPdfPath(file)) {
+      blocks.push(`<file path="${label}" note="PDF: leggilo con read_file, che te lo allega o te ne da' il testo; con pages scegli le pagine"></file>`);
+      continue;
+    }
     const size = statSync(file).size;
     if (size > MAX_FILE_BYTES * 80) continue;
     if (size > MAX_FILE_BYTES && !mention.start) {

@@ -25,13 +25,19 @@ export interface RepositoryDiff {
   readonly files: readonly FileDiff[];
   readonly truncated: boolean;
   readonly error?: string;
+  readonly base?: string;
+  readonly missingBase?: true;
 }
+
+export const MAIN_BRANCH = Symbol("main-branch");
+export type DiffBase = string | typeof MAIN_BRANCH;
 
 const MAX_OUTPUT = 16 * 1024 * 1024;
 const MAX_FILE_LINES = 3000;
 const MAX_UNTRACKED = 300;
 const MAX_UNTRACKED_BYTES = 256 * 1024;
 const GIT_TIMEOUT_MS = 30_000;
+const MAIN_NAMES = ["main", "master", "trunk", "develop"];
 const UNSAFE = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu;
 
 const visible = (text: string): string => text.replace(/\t/g, "    ")
@@ -134,10 +140,21 @@ function untrackedFile(source: WorkspaceDiffSource, root: string, path: string, 
   finally { if (fd !== undefined) closeSync(fd); }
 }
 
-async function repositoryDiff(source: WorkspaceDiffSource, root: string, values: readonly string[], signal?: AbortSignal): Promise<RepositoryDiff> {
-  const base = source.env ?? process.env, env = gitEnv(base, await neutralFilters(root, base, signal));
+async function branchPoint(root: string, base: DiffBase, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<{ readonly name: string; readonly commit: string } | undefined> {
+  const published = typeof base === "string" ? "" : (await git(root, ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"], env, signal)).stdout.trim();
+  const names = typeof base === "string" ? [base, `origin/${base}`] : [published, ...MAIN_NAMES.flatMap(name => [`origin/${name}`, name])];
+  for (const name of names.filter(item => item && !item.startsWith("-"))) {
+    const found = await git(root, ["merge-base", "HEAD", name], env, signal);
+    if (found.ok && found.stdout.trim()) return { name, commit: found.stdout.trim().split("\n")[0]! };
+  }
+  return undefined;
+}
+
+async function repositoryDiff(source: WorkspaceDiffSource, root: string, values: readonly string[], signal?: AbortSignal, base?: DiffBase): Promise<RepositoryDiff> {
+  const outer = source.env ?? process.env, env = gitEnv(outer, await neutralFilters(root, outer, signal));
   const [branch, head] = await Promise.all([git(root, ["symbolic-ref", "--short", "-q", "HEAD"], env, signal), git(root, ["rev-parse", "--verify", "-q", "HEAD"], env, signal)]);
-  const against = head.ok ? head.stdout.trim() : (await git(root, ["hash-object", "-t", "tree", "--stdin"], env, signal)).stdout.trim();
+  const point = base !== undefined && head.ok ? await branchPoint(root, base, env, signal) : undefined;
+  const against = point ? point.commit : head.ok ? head.stdout.trim() : (await git(root, ["hash-object", "-t", "tree", "--stdin"], env, signal)).stdout.trim();
   const [patch, others] = await Promise.all([
     git(root, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--ignore-submodules=dirty", "--submodule=short",
       "--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", against, "--"], env, signal),
@@ -149,12 +166,13 @@ async function repositoryDiff(source: WorkspaceDiffSource, root: string, values:
     files: [...parsePatch(patch.stdout, source, root, values), ...extra.slice(0, MAX_UNTRACKED).map(path => untrackedFile(source, root, path, values))],
     truncated: patch.truncated || others.truncated || extra.length > MAX_UNTRACKED,
     ...(patch.ok ? {} : { error: visible(patch.stderr.split("\n")[0] ?? "") }),
+    ...(point ? { base: visible(point.name) } : base !== undefined ? { missingBase: true as const } : {}),
   };
 }
 
-export async function workspaceDiffs(source: WorkspaceDiffSource, signal?: AbortSignal): Promise<readonly RepositoryDiff[]> {
+export async function workspaceDiffs(source: WorkspaceDiffSource, signal?: AbortSignal, base?: DiffBase): Promise<readonly RepositoryDiff[]> {
   const env = gitEnv(source.env ?? process.env, []), folders = [...new Set([source.cwd, ...source.fsRoots ?? []])];
   const roots = await Promise.all(folders.map(async folder => (await git(folder, ["rev-parse", "--show-toplevel"], env, signal)).stdout.replace(/\r?\n$/, "")));
   const live = liveSecretValues(source), values = [...live.vault, ...live.other];
-  return Promise.all([...new Set(roots.filter(Boolean))].map(root => repositoryDiff(source, root, values, signal)));
+  return Promise.all([...new Set(roots.filter(Boolean))].map(root => repositoryDiff(source, root, values, signal, base)));
 }

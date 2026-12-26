@@ -1,3 +1,4 @@
+import { isPdfPath } from "../tools/pdf-read.js";
 import { readdir } from "node:fs/promises";
 import { basename, join, posix } from "node:path";
 import { insideStrict } from "../core/path-inside.js";
@@ -40,7 +41,7 @@ export async function listProjectPaths(root: string, signal?: AbortSignal, max =
             if (CODE_SEARCH_IGNORE.has(entry.name) || entry.name.startsWith(".")) continue;
             found.push({ path, directory });
             next.push({ rel: path, rules });
-          } else if (entry.isFile() && !isBinaryName(entry.name)) found.push({ path, directory });
+          } else if (entry.isFile() && (!isBinaryName(entry.name) || isPdfPath(entry.name))) found.push({ path, directory });
         }
       });
     }

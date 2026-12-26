@@ -15,6 +15,10 @@ import { commitSecretCheckEnabled, commitSecretNote, gitStagingCommand, stagedSe
 import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from './image-read-dedupe.js';
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
+import { formatWritten } from "./format-file.js";
+import { capMemory, commandMemoryMb, memoryNote, type MemoryLaunch } from "./memory-cap.js";
+import { imageTooLarge, MAX_SOURCE_IMAGE_BYTES, shrinkImage } from "../core/image-shrink.js";
+import { isPdfPath, readPdf } from "./pdf-read.js";
 import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
 import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
 import { startInEditor } from "./editor-process.js";
@@ -338,6 +342,9 @@ async function runBashSpawn(
     hosted = await startInEditor(ctx, { shell, args, spawned: sandbox, extraEnv: tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {},
       localOnly: Boolean(options.background || options.structured || options.unsandboxed || Object.keys(options.vaultEnvironment ?? {}).length) });
   } catch (error) { sandbox.cleanup(); discardCwdFile(tracked.file); ctx.signal.throwIfAborted(); return toolFailure(`errore: ${(error as Error).message}`); }
+  const memoryMb = hosted ? 0 : commandMemoryMb(ctx.env ?? process.env);
+  const launch: MemoryLaunch = memoryMb ? await capMemory(sandbox.command, sandbox.args, { mb: memoryMb, env: sandbox.env ?? process.env, sessionId: ctx.sessionId }) : sandbox;
+  if (ctx.signal.aborted) { sandbox.cleanup(); discardCwdFile(tracked.file); ctx.signal.throwIfAborted(); }
   const task = mgr.createTask(command, { cwd: ctx.cwd, description: options.description, ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}) });
   const timeoutMs = options.timeoutMs, moveAfterMs = autoBackgroundMs(ctx.env ?? process.env);
 
@@ -353,7 +360,7 @@ async function runBashSpawn(
     const tree = newProcessTree(shell);
     let child: import("node:child_process").ChildProcessWithoutNullStreams;
     try {
-      child = hosted ?? spawn(sandbox.command, sandbox.args, { cwd: ctx.cwd, windowsHide: true, env: unattendedEnvironment(shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) })), stdio: [options.background ? "pipe" : "ignore", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
+      child = hosted ?? spawn(launch.command, launch.args, { cwd: ctx.cwd, windowsHide: true, env: unattendedEnvironment(shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) })), stdio: [options.background ? "pipe" : "ignore", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
     } catch (error) {
       sandbox.cleanup();
       discardCwdFile(tracked.file);
@@ -438,6 +445,7 @@ async function runBashSpawn(
       if (expiry && !settled) finishExpired();
       outputChunk("stdout","",true); outputChunk("stderr","",true);
       completedCode = code; completedSignal = sig;
+      const memory = memoryNote(launch, task.status === "running" ? code : null, task.status === "running" ? sig : null);
       const noMatch = !sig && isNoMatchExit(command, code, stderrSeen);
       const status = sig ? "killed" : code === 0 || noMatch ? "done" : "failed";
       const cwdChange = task.detached ? (discardCwdFile(tracked.file), {}) : await settleAuthorizedCwd(tracked.file, ctx.sessionId, ctx.cwd, () => ctx.currentFsRoots?.() ?? ctx.fsRoots ?? [], ctx.authorizeShellCwd);
@@ -462,7 +470,7 @@ async function runBashSpawn(
         changedNote += commitSecretNote(stagingVerb, await stagedSecretFiles(from, stagingVerb).catch(() => []));
       }
       finish((body ? (exit ? `${body.replace(/\s+$/, "")}\n${exit}` : body) : exit || "(nessun output)")
-        + (stopped ? `\nShell ${task.id} interrotta.` : "") + resetNote + changedNote, stopped || status !== "done");
+        + (stopped ? `\nShell ${task.id} interrotta.` : "") + memory + resetNote + changedNote, stopped || status !== "done");
     });
 
     const moveToBackground = (expired = false): void => {
@@ -659,7 +667,8 @@ export const readTool: Tool = {
     "solo per file molto grandi o quando ti serve davvero un intervallo. `allow_large` legge fino a circa 100k token. " +
     "NON serve bash/head/cat. " +
     "Un'immagine (png, jpg, gif, webp) viene mostrata come input visivo: puoi guardarla davvero. " +
-    "Un notebook .ipynb viene mostrato cella per cella, con i risultati.",
+    "Un notebook .ipynb viene mostrato cella per cella, con i risultati. " +
+    "Un PDF viene allegato se il modello lo accetta, altrimenti ne ricevi il testo; con `pages` leggi solo alcune pagine.",
   schema: {
     type: "object",
     properties: {
@@ -668,6 +677,7 @@ export const readTool: Tool = {
       as: { type: "string", enum: ["text", "bytes"] },
       offset: { type: "number", description: "riga di partenza (1-based), default 1" },
       limit: { type: "number", description: "numero massimo di righe da leggere (default: tutto il file entro circa 25k token)" },
+      pages: { type: "string", description: 'Solo PDF: pagine da leggere, per esempio "3" o "1-5", al massimo 20 per volta' },
       allow_large: { type: "boolean", description: "Legge un file intero o un intervallo lungo fino a circa 100k token. Usalo quando serve davvero tutto il testo" },
     },
     required: ["path"],
@@ -709,16 +719,21 @@ export const readTool: Tool = {
       }
       if (input["structured"] === true && (mime || taglia > READ_FINESTRA_BYTES)) return toolFailure("Lettura strutturata disponibile solo per file di testo entro il limite integrale");
       if (mime) {
-        if (taglia > MAX_READ_IMAGE_BYTES) {
+        const original = taglia <= MAX_SOURCE_IMAGE_BYTES ? await readFile(abs) : undefined;
+        const shrunk = original && imageTooLarge(original) ? await shrinkImage(original, ctx) : undefined;
+        if (!shrunk && taglia > MAX_READ_IMAGE_BYTES) {
           return toolFailure(`errore lettura: immagine troppo grande (${(taglia / 1024 / 1024).toFixed(1)} MB, massimo ${MAX_READ_IMAGE_BYTES / 1024 / 1024} MB)`);
         }
-        const bytes = await readFile(abs);
+        const bytes = shrunk?.bytes ?? original!;
         if (ctx.sessionId && imageReadDedupeEnabled(ctx.env ?? process.env)
           && !imageReadDedupe.shouldAttach(ctx.sessionId, abs, bytes)) return imageAlreadySeenNote(rel) + notaPresenza;
         const data = bytes.toString("base64");
-        return { output: `immagine ${rel} (${mime}, ${Math.max(1, Math.round(taglia / 1024))} KB): allegata come input visivo${notaPresenza}`,
-          media: [{ type: "image", data, mime, source: abs }] };
+        return { output: `immagine ${rel} (${mime}, ${Math.max(1, Math.round(taglia / 1024))} KB): allegata come input visivo${shrunk ? `, ${shrunk.note}` : ""}${notaPresenza}`,
+          media: [{ type: "image", data, mime: shrunk?.mime ?? mime, source: abs }] };
       }
+      const pdf = isPdfPath(abs) && input["structured"] !== true && !secretKindFor(ctx, abs) ? await readPdf(abs, rel, input, ctx) : undefined;
+      if (pdf !== undefined) return typeof pdf === "string" ? pdf + notaPresenza : pdf;
+      if (input["pages"] !== undefined) return toolFailure("pages vale solo per i PDF: per gli altri file usa offset e limit");
       const segreto = secretKindFor(ctx, abs);
       if (segreto && taglia > READ_FINESTRA_BYTES) return toolFailure(`errore lettura: ${rel} e' un file di segreti troppo grande per essere mostrato mascherato`);
       const notebook = input["structured"] === true ? undefined : await notebookText(abs, taglia);
@@ -888,10 +903,11 @@ export const writeTool: Tool = {
         let notaEditor = "";
         if (inEditor) notaEditor = await inEditor.write((append ? inEditor.text ?? "" : "") + contenuto);
         else await writeFile(abs, contenuto, { encoding: "utf8", flag: append ? "a" : "w", ...(fromVault ? {mode:0o600} : {}) });
+        const formatted = inEditor || append || fromVault || secretKindFor(ctx, abs) || isTalosSettings(abs, ctx.env) ? "" : (await formatWritten(abs, ctx)).note;
         const notaNul = rimossi
           ? `\n[prevenzione: rimossi ${rimossi} byte NUL dal contenuto (mai legittimi in un file di testo)]`
           : "";
-        return `${append ? "accodato" : "scritto"}: ${rel}${notaNul}${notaEditor}${fromVault ? " · Vault: " + Object.keys(input["vault_env"] as object).join(", ") + " (valori nascosti)" : ""}`;
+        return `${append ? "accodato" : "scritto"}: ${rel}${notaNul}${notaEditor}${fromVault ? " · Vault: " + Object.keys(input["vault_env"] as object).join(", ") + " (valori nascosti)" : ""}${formatted}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }
@@ -996,12 +1012,13 @@ export const editTool: Tool = {
       let notaEditor = "";
       if (inEditor) notaEditor = await inEditor.write(result);
       else await writeFile(abs, result, "utf8");
+      const formatted = inEditor || segreto || isTalosSettings(abs, ctx.env) ? undefined : await formatWritten(abs, ctx);
       const hint = (replaced ? ` (${replaced} occorrenze sostituite)` : "") + [...new Set(vie.map((via) => EDIT_HINTS[via]))].join("");
-      const diff = segreto || isTalosSettings(abs, ctx.env) ? "" : agentView(ctx, abs, editDiff(steps));
+      const diff = segreto || isTalosSettings(abs, ctx.env) ? "" : agentView(ctx, abs, editDiff(formatted?.text !== undefined ? [{ before: cur, after: formatted.text }] : steps));
       const notaNul = pulite.some(({ old, next }) => old.rimossi || next.rimossi)
         ? " [prevenzione: byte NUL rimossi dagli argomenti]"
         : "";
-      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${cellNotes.length ? ` (${cellNotes.join("; ")})` : ""}${hint}${notaNul}${notaEditor}${diff ? "\n" + diff : ""}`;
+      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${cellNotes.length ? ` (${cellNotes.join("; ")})` : ""}${hint}${notaNul}${notaEditor}${formatted?.note ?? ""}${diff ? "\n" + diff : ""}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }

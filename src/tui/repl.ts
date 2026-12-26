@@ -67,7 +67,7 @@ import { rememberComputerTargets } from "./computer-presentation.js";
 import { processRow } from "./process-row.js";
 import { followTheme } from "./theme-recolor.js";
 import { composeFeedbackDraft } from "./feedback-draft.js";
-import { expandFileMentions, expandFileMentionsWith } from "./file-mentions.js";
+import { expandFileMentions, expandFileMentionsWith, pdfMention } from "./file-mentions.js";
 import { FileSuggestions } from "./file-suggestions.js";
 import { loadModelPreferences, saveModelPreferences, withFavoriteToggled, withRecentModel, type ModelPreferences } from "../core/model-preferences.js";
 import { needsSetup } from "./setup-state.js";
@@ -799,6 +799,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const onPasteInput = (text: string): string | null => {
     const src = detectImageSource(text, harness.config.cwd);
     if (src) return imageRegistry.add(src).ref;
+    const pdf = pdfMention(text, harness.config.cwd);
+    if (pdf) return pdf;
     if (!shouldCollapsePaste(text)) { pasteRegistry.noteShort(text); return null; }
     return pasteRegistry.add(text).ref;
   };
@@ -3421,6 +3423,11 @@ async function handleSlashCommand(
       if (await (await loadRewindMenu()).showRewindMenu(harness, { ctl, theme, terminalColumns, signal })) { redraw(); ctl.refresh?.(); }
       return null;
     }
+    case "redo": {
+      const outcome = await (await loadRewindMenu()).redoRewind(harness, { ctl, theme, terminalColumns, signal });
+      if (outcome) { redraw(); ctl.refresh?.(); notifyStatus(ctl, outcome); }
+      return null;
+    }
     case "mcp-tasks": { await (await loadMcpTasksMenu()).showMcpTasksMenu(harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "mcp": {
       const management = (await loadMcpAuthMenu()).mcpManagement({ harness, ctl, theme, terminalColumns, signal,
@@ -3486,7 +3493,7 @@ async function handleSlashCommand(
       return null;
     }
     case "diff": {
-      await (await import("./diff-command.js")).showWorkspaceDiff({ harness, ctl, theme: () => theme, signal });
+      await (await import("./diff-command.js")).showWorkspaceDiff({ harness, ctl, theme: () => theme, signal, args });
       return null;
     }
     case "feedback": {
@@ -4490,21 +4497,21 @@ async function handleSlashCommand(
         return null;
       }
       if (sub) {
-        const targetId = sub;
-        const previousHead = harness.session.head;
-        if (!harness.session.checkout(targetId)) {
+        const [targetId = "", keep] = sub.split(/\s+/), summarize = /^(?:summary|riassunto|resumen|zusammenfassung)$/i.test(keep ?? "");
+        if (!harness.session.tree().some(node => node.id === targetId)) {
           ctl.write(theme.yellow(`\n  ${tr("Punto della chat non trovato: {p0}", "Point in the chat not found: {p0}", { p0: targetId })}\n`));
           return null;
         }
-        if (previousHead && previousHead !== targetId && harness.providers.resolve(harness.config.model)) {
-          const ancestor = harness.session.commonAncestor(previousHead, targetId);
-          const abandoned = harness.session.branchMessages(previousHead, ancestor);
-          if (abandoned.length) {
-            ctl.write(theme.dim(`  ${tr("Sei tornato al punto {p0}; il resto della chat è conservato.", "You are back at point {p0}; the rest of the chat is kept.", { p0: targetId })}\n`));
-          }
-        }
+        const { canSummarize, moveTo } = await import("./branch-choice.js"), leaving = canSummarize(harness, targetId);
+        await moveTo(harness, targetId, { summarize: summarize && leaving, filesRestored: false }, { ctl, signal });
+        if (leaving) ctl.write(theme.dim(`  ${tr("Sei tornato al punto {p0}; il resto della chat è conservato.", "You are back at point {p0}; the rest of the chat is kept.", { p0: targetId })}\n`));
         ctl.write(theme.green(`\n  ${tr("Sei tornato al punto {p0}", "You are back at point {p0}", { p0: targetId })}\n`));
         redraw();
+        return null;
+      }
+      if (ctl.showScreen && ctl.dismissScreen) {
+        const move = await (await import("./tree-command.js")).showChatTree(harness, { ctl, theme, terminalColumns, signal });
+        if (move) { redraw(); if (move.prompt) ctl.fillPromptBox?.(move.prompt, "replace"); }
         return null;
       }
       const nodes = harness.session.tree();

@@ -79,6 +79,8 @@ import { contextWindowFor, IMAGE_TOKEN_ESTIMATE } from "./compaction.js";
 import { withUserGuide } from "./user-guide.js";
 import { RoomMemory, formatRoomRecord } from "../gobidgroup/room-memory.js";
 import { type ContextPackStats, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
+import { shrinkPromptImages } from "./image-shrink.js";
+import { acceptsDocuments, projectToolDocuments } from "./tool-documents.js";
 import { applyMediaEviction, applyToolResultDemotion, mediaBudgetPolicy, planMediaEviction, planToolResultDemotion, slimMessageForSession, toolIndexPolicy, EMPTY_PLAN } from "./tool-result-index.js";
 import { createToolExecutor, invokeToolCall } from "./tool-executor.js";
 import { ToolOutputStore } from "./tool-result-store.js";
@@ -525,8 +527,10 @@ async function runAgentLoop(
   const append = (message:Message,id?:string)=>appendSessionObserved(session,message,
     deps.createExtensionToolContext?.(signal)??{cwd:config.cwd,tools,signal,sessionId:session.id,confirm:deps.confirm},
     {id,model:config.model,agentId:deps.kingdom?.self});
+  const fitImages = (parts: readonly ContentPart[]): Promise<readonly ContentPart[]> => shrinkPromptImages(parts,
+    { cwd: config.cwd, env, signal, fsRoots: deps.fsRoots, sessionId: session.id, confirm: deps.confirm }, label => sink({ type: "status", label, category: "context" }));
   const rawUserParts: readonly ContentPart[] =
-    typeof userInput === "string" ? [{ type: "text", text: userInput }] : userInput;
+    typeof userInput === "string" ? [{ type: "text", text: userInput }] : userInput.some(part => part.type === "image") ? await fitImages(userInput) : userInput;
   const userText = rawUserParts
     .filter((p): p is Extract<ContentPart, { type: "text" }> => p.type === "text" && !p.attachment)
     .map((p) => p.text)
@@ -813,7 +817,7 @@ async function runAgentLoop(
       steeringPending = true;
     }
     for (const message of arrivals) {
-      await append({ role: "user", content: message.parts });
+      await append({ role: "user", content: message.parts.some(part => part.type === "image") ? await fitImages(message.parts) : message.parts });
       sink({ type: "user_message", id: message.id, text: unmarkPasted(pendingText(message)), at: Date.now(),
         ...(message.immediate ? { immediate: true } : {}) });
     }
@@ -1055,6 +1059,7 @@ async function runAgentLoop(
         category: "context",
       });
     }
+    messages = projectToolDocuments(messages, acceptsDocuments(config.model.startsWith(deps.provider.id + "/") ? config.model : deps.provider.id + "/" + config.model, env));
     const demotion = planDemotion(messages);
     if (demotion.refs.length) {
       messages = applyToolResultDemotion(messages, demotion);
