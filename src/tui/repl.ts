@@ -1,6 +1,6 @@
 import { requestVaultSecret } from "./vault-request.js";
 import { terminalHandover } from "./terminal-handover.js";
-import { plainAnswer, type AskRequest } from "../core/user-input.js";
+import { plainAnswer, severalAnswersPrompt, type AskRequest } from "../core/user-input.js";
 import { failureTrace } from "./runtime-failure-card.js";
 import { authenticationRecovery, authRecoveryOptions, authRecoveryNotice, type AuthRecovery, type AuthRecoveryAction } from "./auth-recovery.js";
 import {ReasoningTranscript,keepsReasoningOpen} from "./reasoning-transcript.js";
@@ -380,7 +380,7 @@ export interface InputControl {
   replayConversation?(renderer: (columns: number) => string): void;
   readonly userInbox?: UserInbox;
   showQueue?(): void;
-  queueQuestion?(title: string, options?: readonly string[], signal?: AbortSignal): Promise<string | null>;
+  queueQuestion?(title: string, options?: readonly string[], signal?: AbortSignal, multiple?: boolean): Promise<string | null>;
   submitExternal?(line: string, immediate?: boolean): boolean;
   restoreQueue?(): void;
   acceptQueuedMessage?(id: string): string | undefined;
@@ -1920,7 +1920,7 @@ async function drive(
     const originalQuestion=question,questionId=randomUUID();
     const presentation=await drawing.questionPresentation(originalQuestion,options,questionId);
     question=presentation.title;
-    if(presentation.tree&&ctl.showScreen&&ctl.dismissScreen){
+    if(presentation.tree&&!request?.multiple&&ctl.showScreen&&ctl.dismissScreen){
       try{
         const result=await (await loadModQuestion()).showModQuestion({owner:ctl,title:question,tree:presentation.tree,choices:options,signal:questionSignal,theme,
           show:screen=>ctl.showScreen!(screen),dismiss:screen=>ctl.dismissScreen!(screen),refresh:()=>ctl.refresh?.(),
@@ -1932,8 +1932,9 @@ async function drive(
       }catch{questionSignal.throwIfAborted();}
     }
     questionSignal.throwIfAborted();
-    if (ctl.queueQuestion) return plainAnswer(await ctl.queueQuestion(question, options, questionSignal), request);
-    if (options && options.length) {
+    if (ctl.queueQuestion) return plainAnswer(await ctl.queueQuestion(question, options, questionSignal, request?.multiple), request);
+    if (options?.length && request?.multiple) question = severalAnswersPrompt(question, options, tr("Puoi indicarne più di una.", "You can name more than one."));
+    else if (options && options.length) {
       const choice = await selectOption<string>({
         signal: questionSignal,
         title: question,

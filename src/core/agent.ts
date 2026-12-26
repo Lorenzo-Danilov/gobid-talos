@@ -165,7 +165,7 @@ export interface AgentDeps {
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: ToolContext["requestVaultSecret"];
   readonly handTerminal?: ToolContext["handTerminal"];
-  readonly askLater?: (question: string, options?: readonly string[]) => void;
+  readonly askLater?: (question: string, options?: readonly string[], request?: import("./user-input.js").AskRequest) => void;
   readonly spawnKingdom?: ToolContext["spawnKingdom"];
   readonly kingdom?: ToolContext["kingdom"];
   readonly host?: HookHost;

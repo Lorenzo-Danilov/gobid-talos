@@ -3710,9 +3710,9 @@ export class BottomInput extends ConversationHost {
     if (queued) this.setRoomStatus(withKeys(tr("Lavoro interrotto. {queued} messaggi conservati in pausa · Alt+Q o /queue per gestirli.", "Work interrupted. {queued} messages paused · Alt+Q or /queue to manage.", { queued })), "done");
   }
 
-  queueQuestion(title: string, options?: readonly string[], signal?: AbortSignal): Promise<string | null> {
+  queueQuestion(title: string, options?: readonly string[], signal?: AbortSignal, multiple = false): Promise<string | null> {
     if (!this.active) return Promise.resolve(null);
-    return this.questions.enqueue(title, options, signal);
+    return this.questions.enqueue(title, options, signal, multiple);
   }
 
   promptInput(label: string, options?: PanelInputOptions): Promise<string | null> {

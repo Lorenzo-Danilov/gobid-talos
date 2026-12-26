@@ -72,4 +72,6 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["When the theme is auto and the terminal is light", "Cuando el tema es auto y el terminal es claro", "Wenn das Theme auto ist und das Terminal hell"],
   ["Dark auto theme", "Tema auto oscuro", "Dunkles Auto-Theme"],
   ["When the theme is auto and the terminal is dark", "Cuando el tema es auto y el terminal es oscuro", "Wenn das Theme auto ist und das Terminal dunkel"],
+  ["Click / Space tick · ↑↓ move · Enter submit choices · Del skip · Alt+↓ main prompt", "Clic / Espacio marca · ↑↓ mover · Intro envía las opciones · Supr omite · Alt+↓ prompt", "Klick / Leertaste markiert · ↑↓ bewegen · Enter sendet die Auswahl · Entf überspringt · Alt+↓ Prompt"],
+  ["You can name more than one.", "Puedes indicar más de una.", "Du kannst mehrere nennen."],
 ];
