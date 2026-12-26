@@ -30,6 +30,7 @@ const OTHER_READERS: Readonly<Record<string, readonly string[]>> = {
   "core/custom-providers.ts": ["customProviders"],
   "core/credentials.ts": ["providers"],
   "providers/openrouter-rules.ts": ["openrouter"],
+  "core/title-model.ts": ["titleModel"],
   "core/send-key.ts": ["sendKey"],
   "core/saved-switch.ts": ["keepAwake", "vimKeys", "cacheWarm"],
   "notifications/settings.ts": ["notifications"],

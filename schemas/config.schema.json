@@ -43,6 +43,10 @@
       },
       "description": "Modelli di riserva, fino a tre in ordine, come servizio/modello: li usa quando quello scelto è sovraccarico o la quota è finita."
     },
+    "titleModel": {
+      "type": "string",
+      "description": "Modello che scrive i titoli delle chat, come servizio/modello. Vuoto: quello della chat."
+    },
     "maxTokens": {
       "type": "integer",
       "minimum": 1,

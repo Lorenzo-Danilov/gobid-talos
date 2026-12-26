@@ -249,6 +249,7 @@ import { Session, listSessions, sessionFilePath, type SessionSummary } from "../
 import { forkSession } from "../core/session-fork.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
+import { runModelSetting, type ModelSettingChoice } from "./model-settings-command.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { saveGlobalSettings } from "../core/settings.js";
 import { findPromptMemories, promptMemoryIndex } from "../core/prompt-memories.js";
@@ -1064,8 +1065,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
     const fileSuggestions = new FileSuggestions({ roots: () => [harness.config.cwd, ...harness.fsRoots], lifetime: siteLifetime.signal, changed: () => activeInput?.refresh() });
     const argumentSuggestions = new ArgumentSuggestions(argumentSources(harness, () => {
-      const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
-      return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ value: option.value.fullModel, description: option.group ?? "" }));
+      return modelChoices(harness).map(option => ({ value: option.value, description: option.detail }));
     }));
     const modAutocomplete=new ModAutocomplete({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
     const tipChoice=new ModTipChoice({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
@@ -3807,7 +3807,14 @@ async function handleSlashCommand(
         await pickModel(harness, ctl, theme, terminalColumns, signal);
         return null;
       }
-      if (args.trim().toLowerCase() === "fusion") await (await loadFusionMenu()).pickFusion(harness, ctl, theme, terminalColumns);
+      if (await runModelSetting(args, {
+        env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error), save: patch => saveGlobalSettings(harness.env, patch),
+        fullName: model => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; },
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async (title: string, current: string, first: ModelSettingChoice) => (await selectOption({ ctl, theme, terminalColumns, signal, title,
+          commandList: true, wide: true, striped: true, filterable: true, searchPlaceholder: tr("Cerca un modello", "Search models"),
+          currentKey: current, options: [first, ...modelChoices(harness)] }))?.value ?? null } : {}),
+      })) ctl.refresh?.();
+      else if (args.trim().toLowerCase() === "fusion") await (await loadFusionMenu()).pickFusion(harness, ctl, theme, terminalColumns);
       else await applyModelChoice(args, harness, ctl, theme, terminalColumns);
       return null;
     }
@@ -4711,11 +4718,6 @@ async function handleSlashCommand(
     }
     case "fallback": {
       const fullName = (model: string) => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; };
-      const models = () => {
-        const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
-        return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
-          .filter(option => permittedModel(harness.env, option.value, policy));
-      };
       await runFallbackCommand(args, { mainModel: fullName(harness.config.model) ?? harness.config.model, current: harness.config.fallbackModel ?? "", fullName,
         save: value => { harness.config = { ...harness.config, fallbackModel: value }; saveGlobalSettings(harness.env, { fallbackModel: value }); },
         notify: (message, error) => notifyStatus(ctl, message, error),
@@ -4723,7 +4725,7 @@ async function handleSlashCommand(
           title: "/fallback", commandList: true, wide: true, striped: true, filterable: true,
           searchPlaceholder: tr("Cerca un modello", "Search models"),
           hint: tr("Prende il posto del modello scelto quando è sovraccarico o la quota è finita, poi si torna al primo", "Takes over when the chosen model is overloaded or out of quota, then the first one returns"),
-          currentKey: current, options: [noFallbackChoice(), ...models()] }))?.value ?? null } : {}) });
+          currentKey: current, options: [noFallbackChoice(), ...modelChoices(harness)] }))?.value ?? null } : {}) });
       ctl.refresh?.();
       return null;
     }
@@ -5518,6 +5520,13 @@ interface DynModel {
   readonly id: string;
   readonly detail?: string;
   readonly modelInfo?: SelectOption<unknown>["modelInfo"];
+}
+
+function modelChoices(harness: Harness): readonly ModelSettingChoice[] {
+  const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
+  return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)
+    .map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
+    .filter(option => permittedModel(harness.env, option.value, policy));
 }
 
 export function modelOptions(
