@@ -3,8 +3,9 @@ import { dirname, join, resolve } from "node:path";
 import { homeDirFromEnv, talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { recordOrEmpty } from "../core/values.js";
+import { mcpTimeLimits, type McpTimeLimits } from "./time-limits.js";
 
-export interface McpConnectionConfig {
+export interface McpConnectionConfig extends McpTimeLimits {
   readonly startup?: "eager" | "lazy";
   readonly enabled?: boolean;
   readonly oauth?: { readonly clientId?: string; readonly callbackPort?: number; readonly authServerMetadataUrl?: string; readonly scopes?: string; readonly clientMetadataUrl?: string };
@@ -36,7 +37,7 @@ export function normalizeMcpConfig(value: unknown): McpConnectionConfig {
   if (item["authCommand"] !== undefined && (typeof auth["command"] !== "string" || !auth["command"].trim()
     || auth["args"] !== undefined && (!Array.isArray(auth["args"]) || auth["args"].some(arg => typeof arg !== "string")))) throw new Error("Comando di autenticazione non valido");
   if (item["startup"] !== undefined && item["startup"] !== "eager" && item["startup"] !== "lazy") throw new Error("startup deve essere eager oppure lazy");
-  const shared = { ...(!enabled ? { enabled: false } : {}), ...(item["startup"] !== undefined ? { startup: item["startup"] as "eager" | "lazy" } : {}), ...(typeof auth["command"] === "string" ? { authCommand: { command: auth["command"], args: auth["args"] as string[] | undefined } } : {}) };
+  const shared = { ...mcpTimeLimits(item), ...(!enabled ? { enabled: false } : {}), ...(item["startup"] !== undefined ? { startup: item["startup"] as "eager" | "lazy" } : {}), ...(typeof auth["command"] === "string" ? { authCommand: { command: auth["command"], args: auth["args"] as string[] | undefined } } : {}) };
   if (typeof item["url"] === "string") {
     const url = new URL(item["url"]);
     if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) throw new Error("URL MCP non valido");

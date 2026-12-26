@@ -13,6 +13,7 @@ import type { ToolRegistry } from "../tools/registry.js";
 import { configuredMcpServers, normalizeMcpConfig, mcpOAuthConfig, type McpConnectionConfig } from "./config.js";
 import { McpClient } from "./client.js";
 import { McpAuthRequired } from "./oauth.js";
+import { MCP_STARTUP_MS, startupExpired } from "./time-limits.js";
 import type { McpInteraction } from "./ssh-auth.js";
 import { normalizePromptCatalog, type McpPromptCommand } from "./prompt-commands.js";
 import { recordOrEmpty } from "../core/values.js";
@@ -311,6 +312,7 @@ export class McpRuntime {
       } catch (error) { client.close();
         if (epoch !== this.epoch || generation !== this.serverEpoch.get(name) || signal?.aborted) continue;
         if (error instanceof McpAuthRequired) { this.authRequired.set(name, error.challenge); this.errors.set(name, error.message); }
+        else if (startupExpired(error)) this.errors.set(name, `Il server non ha risposto entro ${Math.round((config.startupTimeout ?? MCP_STARTUP_MS) / 100) / 10} secondi; se è lento ad avviarsi aumenta startupTimeout nella sua configurazione`);
         else this.errors.set(name, "Connessione non riuscita; controlla comando, ambiente e autenticazione in /mcp"); }
       finally { if (this.connectingClients.get(name) === client) this.connectingClients.delete(name); }
     }

@@ -15,10 +15,11 @@ import { mcpHeadersHelper } from "./credentials-command.js";
 import { sshAskpass, type AskpassBridge, type McpInteraction } from "./ssh-auth.js";
 import { terminalInteraction } from "./terminal-prompt.js";
 import { basename } from "node:path";
+import { MCP_STARTUP_MS } from "./time-limits.js";
 
 const CLIENT_INFO = { name: "gobidgroup-talos", version: "0.1.14" };
 const INPUT_ROUNDS = 8;
-interface CallScope { readonly timeout?: number; readonly tracker?: ProgressTracker; readonly interaction?: McpInteraction }
+interface CallScope { readonly timeout?: number; readonly fixed?: boolean; readonly tracker?: ProgressTracker; readonly interaction?: McpInteraction }
 
 export class McpClient {
   private readonly progress = new ProgressRegistry();
@@ -92,7 +93,7 @@ export class McpClient {
   private async exchange(method: string, params: Record<string, unknown>, signal: AbortSignal, scope: CallScope = {}): Promise<Record<string, unknown>> {
     let extra: Record<string, unknown> = {};
     for (let round = 1; round <= INPUT_ROUNDS; round++) {
-      const result = recordOrEmpty(await this.request(method, { ...params, ...extra }, signal, scope.timeout, scope.tracker));
+      const result = recordOrEmpty(await this.request(method, { ...params, ...extra }, signal, scope.timeout, scope.tracker, scope.fixed));
       if (result["resultType"] !== "input_required") return result;
       const bound = AbortSignal.any([this.lifetime.signal, signal]);
       const responses = await answerInputRequests(result["inputRequests"], { interaction: scope.interaction, roots: () => this.roots?.() ?? mcpRoots(this.cwd), signal: bound });
@@ -110,7 +111,7 @@ export class McpClient {
     if (kind === "skills" ? !this.offersSkills() : !this.supports(capability)) return [];
     const items: Record<string, unknown>[] = []; const cursors = new Set<string>(); let cursor: string | undefined;
     for (let page = 0; page < 20; page++) {
-      const result = recordOrEmpty(await this.request(method, cursor ? { cursor } : {}, signal));
+      const result = recordOrEmpty(await this.request(method, cursor ? { cursor } : {}, signal, kind === "tools" ? this.startupMs : undefined));
       if (!Array.isArray(result[kind])) throw new Error("Catalogo MCP non valido");
       items.push(...(result[kind] as unknown[]).map(recordOrEmpty));
       if (items.length > 2000) throw new Error("Catalogo MCP troppo grande");
@@ -140,6 +141,7 @@ export class McpClient {
     this.tasks = new McpTasks(name, (method, params, signal) => this.request(method, params, signal), this.lifetime.signal, cwd, env, JSON.stringify(config), () => this.roots?.() ?? mcpRoots(this.cwd));
     this.events = new McpEvents(name, (method, params, signal) => this.request(method, params, signal, 60_000), this.lifetime.signal);
   }
+  private get startupMs(): number { return this.config.startupTimeout ?? MCP_STARTUP_MS; }
   needsConnection(): boolean { return this.offersEvents() || this.offersSkills() || Object.hasOwn(recordOrEmpty(this.capabilities["experimental"]), "claude/channel"); }
   offersEvents(): boolean { return mcpServerOffersEvents(this.capabilities); }
   async notifyRootsChanged(signal?: AbortSignal): Promise<void> {
@@ -205,12 +207,12 @@ export class McpClient {
   private async connectLegacy(signal?: AbortSignal): Promise<void> {
     const bound = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
     const { headers } = await this.authHeaders(bound); headers.set("Accept", "text/event-stream");
-    const headerAbort = new AbortController(), headerTimer = setTimeout(() => headerAbort.abort(), 10000);
+    const headerAbort = new AbortController(), headerTimer = setTimeout(() => headerAbort.abort(), this.startupMs);
     let response: Response;
     try { response = await fetch(this.expand(this.config.url!), { headers, redirect: "error", signal: AbortSignal.any([bound, headerAbort.signal]) }); }
     finally { clearTimeout(headerTimer); }
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Endpoint SSE MCP non ricevuto")), 10000);
+      const timer = setTimeout(() => reject(new Error("Endpoint SSE MCP non ricevuto")), this.startupMs);
       void consumeEventStream(response, async event => {
         if (!event.data) return;
         if (event.type === "endpoint") {
@@ -225,7 +227,7 @@ export class McpClient {
     if (this.config.type === "ws") {
       const bound = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]), { headers } = await this.authHeaders(bound);
       this.socket = new McpWebSocket(text => this.receiveText(text), () => { if (!this.lifetime.signal.aborted) { this.fail(new Error("WebSocket MCP disconnesso")); this.disconnected?.(); } });
-      await this.socket.connect(this.expand(this.config.url!), Object.fromEntries(headers.entries()), bound);
+      await this.socket.connect(this.expand(this.config.url!), Object.fromEntries(headers.entries()), bound, this.startupMs);
     } else if (this.config.type === "sse") await this.connectLegacy(signal);
     if (this.config.command) {
       const command = this.expand(this.config.command), ssh = /^(?:ssh|ssh.exe)$/i.test(basename(command));
@@ -261,12 +263,13 @@ export class McpClient {
       });
     }
     const idle = new AbortController(), bridge = this.askpass;
-    const watchdog = bridge && !this.interaction ? setInterval(() => { if (!bridge.busy() && Date.now() - bridge.lastActivity() > 10_000) idle.abort(); }, 250) : undefined;
+    const ownLimit = this.config.startupTimeout !== undefined;
+    const watchdog = bridge && (ownLimit || !this.interaction) ? setInterval(() => { if (!bridge.busy() && Date.now() - bridge.lastActivity() > this.startupMs) idle.abort(); }, Math.min(250, this.startupMs)) : undefined;
     watchdog?.unref();
     try {
       const initialized = recordOrEmpty(await this.request("initialize", { protocolVersion: this.version,
         capabilities: this.clientCapabilities(), clientInfo: CLIENT_INFO },
-        AbortSignal.any([idle.signal, ...(signal ? [signal] : [])]), this.interaction || bridge ? 180_000 : 10_000));
+        AbortSignal.any([idle.signal, ...(signal ? [signal] : [])]), bridge || this.interaction && !ownLimit ? Math.max(180_000, this.startupMs) : this.startupMs));
       clearInterval(watchdog);
       const version = initialized["protocolVersion"];
       if (!["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"].includes(String(version)))
@@ -286,7 +289,7 @@ export class McpClient {
     const unsubscribe = tracker.subscribe(progress => display?.update(progressText(progress)));
     let handedOver = false;
     try {
-      const result = await this.exchange("tools/call", { name, arguments: args }, signal, { timeout: MCP_CALL_IDLE_MS, tracker, interaction });
+      const result = await this.exchange("tools/call", { name, arguments: args }, signal, { timeout: this.config.timeout ?? MCP_CALL_IDLE_MS, fixed: this.config.timeout !== undefined, tracker, interaction });
       if (result["resultType"] === "task") {
         const started = this.tasks.start(result, sessionId ?? "", !!sessionId && this.env["TALOS_MCP_TASK_BACKGROUND"] !== "0", interaction, { tracker, show: display?.update });
         handedOver = true;
@@ -302,11 +305,11 @@ export class McpClient {
       if (interaction) this.interactions.delete(interaction);
     }
   }
-  private async request(method: string, input: unknown, signal?: AbortSignal, timeout = 10_000, tracker?: ProgressTracker): Promise<unknown> {
+  private async request(method: string, input: unknown, signal?: AbortSignal, timeout = 10_000, tracker?: ProgressTracker, fixed = false): Promise<unknown> {
     const deadline = tracker && new RenewableDeadline(timeout, Math.max(timeout, progressMaxMs(this.env)));
     const id = ++this.id, bound = AbortSignal.any([deadline?.signal ?? AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]);
     const params = method === "initialize" ? input : { ...recordOrEmpty(input), ...this.requestMeta(tracker) };
-    const unsubscribe = deadline && tracker?.subscribe(() => deadline.renew());
+    const unsubscribe = deadline && !fixed && tracker?.subscribe(() => deadline.renew());
     tracker?.restart();
     if (deadline) this.deadlines.add(deadline);
     let abort: (() => void) | undefined;
@@ -321,7 +324,7 @@ export class McpClient {
       });
     } finally {
       this.pending.delete(id); if (abort) bound.removeEventListener("abort", abort);
-      unsubscribe?.(); if (deadline) { deadline.close(); this.deadlines.delete(deadline); }
+      if (unsubscribe) unsubscribe(); if (deadline) { deadline.close(); this.deadlines.delete(deadline); }
     }
   }
   private async send(message: Record<string, unknown>, signal?: AbortSignal, retried = false): Promise<unknown> {

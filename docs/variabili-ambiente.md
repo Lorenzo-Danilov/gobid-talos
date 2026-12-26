@@ -78,6 +78,8 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | `TALOS_MCP_SAMPLING_MAX_REQUESTS` | 10 | Richieste massime per server in una sessione. |
 | `TALOS_MCP_CLIENT_METADATA_URL` | quello di Talos | Indirizzo pubblico del documento con cui Talos si presenta ai server con accesso OAuth. `off` lo spegne e usa la registrazione. Per un solo server: `oauth.clientMetadataUrl`. |
 
+Ogni server puo' avere i suoi tempi nella configurazione, in millisecondi: `"startupTimeout"` per l'avvio (predefinito 10000) e `"timeout"` per ogni chiamata. Senza `"timeout"` una chiamata si ferma dopo 2 minuti di silenzio; con `"timeout"` si ferma a quel tempo anche se il server manda avanzamenti. Il tempo in cui il server aspetta una tua risposta non conta.
+
 Il documento da pubblicare e' pronto in [oauth/talos-mcp-client.json](oauth/talos-mcp-client.json), ma non e' ancora online: finche' non lo e', lascia vuota la variabile. L'indirizzo pubblicato deve essere identico al campo `client_id` del file.
 
 ## Editor collegati (ACP)
