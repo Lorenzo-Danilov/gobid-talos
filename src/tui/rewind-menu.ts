@@ -28,8 +28,25 @@ export async function showRewindMenu(harness: Harness, opts: PluginPanelOptions)
   const approved = await selectOption({ ...common, title: tr("/rewind · confermi?", "/rewind · confirm?"), hint: `${checkpoint.prompt}\n${files.join("\n")}`,
     options: [{ label: "Ripristina", detail: action.label, value: true }, { label: tr("Annulla", "Cancel"), detail: tr("Lascia tutto com'è", "Leave everything as it is"), value: false }] });
   if (!approved?.value || opts.signal.aborted) return false;
-  if (action.value !== "chat") store.restore(checkpoint.id);
-  if (action.value !== "code" && !harness.session.checkout(checkpoint.head)) throw new Error(tr("Questo punto della chat non è più disponibile", "This point in the chat is no longer available"));
-  await show([tr("Fatto, sei tornato indietro: {p0}", "Done, you are back: {p0}", { p0: action.label }), ...files]);
+  const chat = action.value !== "code";
+  if (chat && checkpoint.head !== null && !harness.session.tree().some(node => node.id === checkpoint.head)) throw new Error(tr("Questo punto della chat non è più disponibile", "This point in the chat is no longer available"));
+  store.leave(checkpoint.id, { head: harness.session.head, label: checkpoint.prompt, files: action.value !== "chat", chat });
+  if (chat) harness.session.checkout(checkpoint.head);
+  await show([tr("Fatto, sei tornato indietro: {p0}", "Done, you are back: {p0}", { p0: action.label }), tr("/redo annulla, finché non mandi un'altra richiesta", "/redo undoes this, until you send another request"), ...files]);
   return true;
+}
+
+export async function redoRewind(harness: Harness, opts: PluginPanelOptions): Promise<string | null> {
+  const store = new RewindStore(harness.config.cwd, harness.config.sessionDir, harness.session.id, harness.fsRoots), state = store.abandoned();
+  if (!state) return tr("Niente da ripetere: /redo annulla l'ultimo /rewind, finché non mandi un'altra richiesta.", "Nothing to redo: /redo undoes the last /rewind, until you send another request.");
+  const files = state.files.map(file => relative(harness.config.cwd, file.path));
+  const approved = await selectOption({ ...opts, commandList: true, wide: true, fullHeight: true, title: tr("/redo · confermi?", "/redo · confirm?"), hint: [state.label, ...files].filter(Boolean).join("\n"),
+    options: [
+      { label: tr("Riporta tutto com'era prima di /rewind", "Bring back everything as it was before /rewind"), detail: state.restoresChat ? files.length ? tr("File e conversazione", "Files and conversation") : tr("Solo la conversazione", "Conversation only") : tr("Solo i file", "Files only"), value: true },
+      { label: tr("Annulla", "Cancel"), detail: tr("Lascia tutto com'è", "Leave everything as it is"), value: false },
+    ] });
+  if (!approved?.value || opts.signal.aborted) return null;
+  store.redo();
+  if (state.restoresChat) harness.session.checkout(state.head);
+  return tr("Fatto: sei di nuovo al punto lasciato con /rewind.", "Done: you are back where you left with /rewind.");
 }

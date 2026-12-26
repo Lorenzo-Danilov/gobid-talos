@@ -66,6 +66,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "monitor", hint: "", get desc() { return tr("Vedi e ferma ciò che Talos sta tenendo d'occhio", "See and stop what Talos is watching"); }, category: "attivita" },
   { name: "mcp-tasks", hint: "", desc: "Task MCP remoti, risultati e cancellazione", category: "sessione" },
   { name: "workflow", aliases: ["workflows"], hint: "", get desc() { return tr("Pannello dei workflow del progetto: avvia procedure ripetibili e controlla l'esito di ogni passo", "Project workflow panel: start repeatable procedures and check each step's result"); }, category: "attivita" },
+  { name: "redo", hint: "", get desc() { return tr("Annulla l'ultimo /rewind: file e chat tornano al punto lasciato", "Undo the last /rewind: files and chat return to where you left"); }, category: "sessione" },
   { name: "rewind", hint: "", get desc() { return tr("Torna indietro: file e chat com'erano prima di una richiesta", "Go back: files and chat as they were before a request"); }, category: "sessione" },
   { name: "rename", get hint() { return tr("[titolo]", "[title]"); }, get desc() { return tr("Rinomina la chat: scegli se rigenerare dall'ultimo prompt o scrivere il titolo", "Rename the chat: regenerate from the latest prompt or enter a title"); }, category: "sessione" },
   { name: "commands", hint: "", get desc() { return tr("Cerca e apri tutti i comandi", "Search and open all commands"); }, category: "sistema", aliases: ["cmd"] },

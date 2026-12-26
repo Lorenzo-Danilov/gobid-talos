@@ -3421,6 +3421,11 @@ async function handleSlashCommand(
       if (await (await loadRewindMenu()).showRewindMenu(harness, { ctl, theme, terminalColumns, signal })) { redraw(); ctl.refresh?.(); }
       return null;
     }
+    case "redo": {
+      const outcome = await (await loadRewindMenu()).redoRewind(harness, { ctl, theme, terminalColumns, signal });
+      if (outcome) { redraw(); ctl.refresh?.(); notifyStatus(ctl, outcome); }
+      return null;
+    }
     case "mcp-tasks": { await (await loadMcpTasksMenu()).showMcpTasksMenu(harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "mcp": {
       const management = (await loadMcpAuthMenu()).mcpManagement({ harness, ctl, theme, terminalColumns, signal,
