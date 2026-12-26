@@ -61,7 +61,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "help", category: "sistema", output: "navigable", mechanism: "picker", argDependent: false, longOutput: false, note: "palette comandi temporanea, Esc chiude senza lasciare testo" },
   { name: "copy", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "copia testo negli appunti locali; conferma solo se il helper riesce" },
   { name: "active", category: "attivita", output: "navigable", mechanism: "panel", argDependent: false, longOutput: true, note: "elenco in sola lettura di processi, collaboratori, workflow, monitor, richieste programmate e obiettivo" },
-  { name: "export", category: "sessione", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "salva la chat in Markdown o JSON con i segreti mascherati, senza sovrascrivere file" },
+  { name: "export", category: "sessione", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "salva la chat in Markdown, JSON o HTML con i segreti mascherati, senza sovrascrivere file" },
   { name: "editor", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "apre l'editor esterno e riporta il testo nel campo senza inviarlo" },
   { name: "history", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "elenco dei messaggi già scritti; Invio riempie il campo senza inviare" },
   { name: "find", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "elenco dei risultati a schermo; Invio sposta la chat senza scrivere nulla" },
