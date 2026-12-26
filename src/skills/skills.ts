@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { homeDirFromEnv } from "../core/env-paths.js";
 import { escapeXml } from "../core/text.js";
+import { approvedRemoteSkills } from "../core/remote-texts.js";
 
 export interface Skill {
   readonly source?: string;
@@ -134,6 +135,8 @@ export interface SkillDiscoveryOptions {
 export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): readonly Skill[] {
   const byName = new Map<string, Skill>();
   if (!opts.disabled) {
+    for (const { name, description, body, url, userOnly } of approvedRemoteSkills(opts.env ?? process.env))
+      byName.set(name, { name, description, body, path: url, allowedTools: null, disableModelInvocation: userOnly, source: "remote" });
     for (const root of globalRootDirs(opts.env)) discoverInRoot(root, byName, "userSettings");
     if (opts.projectTrusted !== false) {
       for (const root of projectRootDirs(cwd)) discoverInRoot(root, byName, "projectSettings");

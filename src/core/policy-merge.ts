@@ -67,6 +67,8 @@ export function strictestPolicy(preferred: ManagedPolicy, other: ManagedPolicy):
     permissionModes: both(preferred.permissionModes, other.permissionModes, narrowed(same)),
     allowedModels: both(preferred.allowedModels, other.allowedModels, everyList),
     deniedModels: both(preferred.deniedModels, other.deniedModels, everyList),
+    remoteInstructions: both(preferred.remoteInstructions, other.remoteInstructions, everyList),
+    remoteSkills: both(preferred.remoteSkills, other.remoteSkills, everyList),
     autoReview: both(preferred.autoReview, other.autoReview, mergedReviewRules),
     maxEffort: both(preferred.maxEffort, other.maxEffort, (first, second) => cappedLevel(first, second) ?? second),
     allowedMarketplaces: both(preferred.allowedMarketplaces, other.allowedMarketplaces, everyList),

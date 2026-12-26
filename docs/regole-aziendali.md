@@ -48,6 +48,7 @@ Tutti facoltativi: quello che non scrivi resta libero.
 | `allowedMcpServers` | Server MCP permessi: il nome, oppure un oggetto con `name`, `url` o `command`. Se ne scrivi più d'uno devono valere tutti. `command` è l'elenco esatto di programma e argomenti. |
 | `permissions` | Regole `allow`, `ask` e `deny`, con la stessa forma di quelle dell'utente. |
 | `autoReview` | Regole a parole per chi valuta le azioni in modalità `auto`: `block` rifiuta sempre, `ask` chiede sempre conferma, `context` spiega l'ambiente. Possono solo stringere e si sommano a quelle dell'utente, che le scrive nello stesso modo in `config.json`. Le riconosce un modello: per un divieto certo usa `permissions`. |
+| `remoteInstructions`, `remoteSkills` | Indirizzi https di istruzioni e di skill (un file `SKILL.md` ciascuno), al massimo 10 per tipo. Contano solo dopo che l'utente ha visto il testo e l'impronta e li ha approvati in `/instructions`; se il testo cambia resta quello approvato finché non conferma il nuovo. Indirizzi di rete interna e rimandi sono rifiutati. |
 | `allowManagedPermissionRulesOnly` | `true`: valgono solo le regole di questo file. |
 | `hooks` | Hook sempre attivi, che l'utente non può modificare. |
 | `allowManagedHooksOnly` | `true`: funzionano solo gli hook di questo file. |
@@ -91,6 +92,7 @@ Valgono entrambi, e dove dicono cose diverse vince la regola più severa.
 |---|---|
 | `permissionModes`, `allowedModels`, `allowedMcpServers` | Passa solo ciò che è permesso da tutti e due. |
 | `deniedModels`, `autoReview` | I divieti si sommano. |
+| `remoteInstructions`, `remoteSkills` | Gli indirizzi si sommano. |
 | `allowedMarketplaces` | Passa solo ciò che è permesso da tutti e due. |
 | `limits`, `maxEffort` | Il tetto più basso. |
 | `minimumVersion` | La versione più alta. |

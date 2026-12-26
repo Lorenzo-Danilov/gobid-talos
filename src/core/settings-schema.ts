@@ -113,6 +113,8 @@ const CONFIG: Fields = {
   responseLanguage: text("Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."),
   sessionDir: text("Cartella delle chat salvate."),
   autoReview: autoReview("Vale solo nelle impostazioni personali."),
+  remoteInstructions: texts("Indirizzi https di istruzioni da seguire in ogni progetto. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.", { maxItems: 10 }),
+  remoteSkills: texts("Indirizzi https di skill, un file SKILL.md ciascuno. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.", { maxItems: 10 }),
   statusLine: { type: "array", items: { type: "string" }, description: "Voci della riga di stato." },
   vibeMode: text("Profilo di lavoro: classic o custom-<nome>."),
   vibeProfiles: table("Profili di lavoro creati da te.", { type: "object", properties: {
@@ -149,6 +151,8 @@ const managedList = (description: string): Schema => texts(description, { maxIte
 
 const MANAGED: Fields = {
   autoReview: autoReview("Si sommano a quelle dell'utente."),
+  remoteInstructions: managedList("Indirizzi https di istruzioni aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
+  remoteSkills: managedList("Indirizzi https di skill aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
   permissionModes: { type: "array", maxItems: 256, items: { type: "string", enum: [...PERMISSION_MODES] }, description: "Modalità permesse. normal e plan lo sono sempre." },
   allowedModels: managedList("Modelli permessi, come servizio/modello. * vale per qualsiasi testo."),
   deniedModels: managedList("Modelli vietati, come servizio/modello. Vince su allowedModels."),

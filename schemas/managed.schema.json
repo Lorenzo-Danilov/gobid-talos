@@ -41,6 +41,24 @@
       },
       "additionalProperties": false
     },
+    "remoteInstructions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di istruzioni aziendali, al massimo 10. L'utente le vede e le approva in /instructions.",
+      "maxItems": 256
+    },
+    "remoteSkills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di skill aziendali, al massimo 10. L'utente le vede e le approva in /instructions.",
+      "maxItems": 256
+    },
     "permissionModes": {
       "type": "array",
       "maxItems": 256,

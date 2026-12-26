@@ -19,7 +19,7 @@ function currentText(ctx: ToolContext): string | undefined {
   }
 }
 
-function changedLines(before: string, after: string): string {
+export function changedLines(before: string, after: string): string {
   const old = before.replace(/\r\n/g, "\n").trimEnd().split("\n"), next = after.trimEnd().split("\n"), shared = Math.min(old.length, next.length);
   let start = 0, end = 0;
   while (start < shared && old[start] === next[start]) start += 1;

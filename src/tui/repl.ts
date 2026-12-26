@@ -1655,6 +1655,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       }).catch(error => input.setRoomStatus(String(error), "failed")).finally(() => { startingMonitors = false; });
     }, 500); monitorTimer.unref();
     const running = input.start();
+    void loadRemoteTextsMenu().then(menu => menu.announceRemoteTexts(harness.env, siteLifetime.signal, text => { input.setRoomStatus(text, "done", MCP_STARTUP_NOTICE_MS); input.refresh(); })).catch(() => {});
     const stopPrewarm = schedulePromptMemoryPrewarm({ sessionDir: harness.config.sessionDir, sessionId: harness.session.id, memoryDir: harness.config.memoryDir, roomStoreId: harness.config.roomStoreId }, { env: harness.env });
     void harness.mcpStartup?.then(() => {
       const notice = mcpStartupNotice(failedMcpServers(harness.mcp, harness.plugins?.mcp));
@@ -3421,6 +3422,7 @@ async function handleSlashCommand(
       if (await (await loadRewindMenu()).showRewindMenu(harness, { ctl, theme, terminalColumns, signal })) { redraw(); ctl.refresh?.(); }
       return null;
     }
+    case "instructions": { await (await loadRemoteTextsMenu()).showRemoteTextsMenu(harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "mcp-tasks": { await (await loadMcpTasksMenu()).showMcpTasksMenu(harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "mcp": {
       const management = (await loadMcpAuthMenu()).mcpManagement({ harness, ctl, theme, terminalColumns, signal,
@@ -5772,6 +5774,7 @@ const loadKingdomKpi = () => import("../gobidgroup/kingdom-kpi.js");
 const loadKingdomRun = () => import("../gobidgroup/kingdom-run.js");
 const loadMcpAuthMenu = () => import("./mcp-auth-menu.js");
 const loadMcpTasksMenu = () => import("./mcp-tasks-menu.js");
+const loadRemoteTextsMenu = () => import("./remote-texts-menu.js");
 const loadMemoryMenu = () => import("./memory-menu.js");
 const loadModQuestion = () => import("./mod-question.js");
 const loadMonitorsMenu = () => import("./monitors-menu.js");

@@ -47,6 +47,8 @@ export interface ManagedPolicy {
   readonly permissionModes?: readonly string[];
   readonly allowedModels?: readonly (readonly string[])[];
   readonly deniedModels?: readonly string[];
+  readonly remoteInstructions?: readonly string[];
+  readonly remoteSkills?: readonly string[];
   readonly maxEffort?: Exclude<ModelEffort, "">;
   readonly autoReview?: ReviewRules;
   readonly allowedMarketplaces?: readonly (readonly string[])[];
@@ -186,6 +188,8 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
     ...(allowedModels ? { allowedModels: [allowedModels] } : {}),
     ...(review ? { autoReview: reviewLists(review) } : {}),
     deniedModels: texts(raw, "deniedModels"),
+    remoteInstructions: texts(raw, "remoteInstructions"),
+    remoteSkills: texts(raw, "remoteSkills"),
     ...(maxEffort ? { maxEffort } : {}),
     ...(allowedMarketplaces ? { allowedMarketplaces: [allowedMarketplaces] } : {}),
     ...(minimumVersion ? { minimumVersion } : {}),

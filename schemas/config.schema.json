@@ -315,6 +315,24 @@
       },
       "additionalProperties": false
     },
+    "remoteInstructions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di istruzioni da seguire in ogni progetto. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.",
+      "maxItems": 10
+    },
+    "remoteSkills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di skill, un file SKILL.md ciascuno. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.",
+      "maxItems": 10
+    },
     "statusLine": {
       "type": "array",
       "items": {

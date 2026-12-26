@@ -62,6 +62,7 @@ import { responseLanguageBlock } from "./response-language.js";
 import { INSTRUCTIONS_TOOL } from "../tools/project-instructions.js";
 import { folderReferences } from "./folder-references.js";
 import { responseStyleBlock } from "./response-style.js";
+import { remoteInstructionsBlock } from "./remote-texts.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
 import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
@@ -577,6 +578,8 @@ async function runAgentLoop(
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;
   const replyRules = deps.kingdom ? "" : [responseLanguageBlock(env), responseStyleBlock(env)].filter(Boolean).join("\n\n");
   if (replyRules) runtimeSystem += `\n\n${replyRules}`;
+  const remoteInstructions = remoteInstructionsBlock(env);
+  if (remoteInstructions) runtimeSystem += `\n\n${remoteInstructions}`;
   const systemBlocks: ContextBlockInput[] = [
     { key: "instructions", label: "Istruzioni di base", text: runtimeSystem, cacheable: true },
   ];
