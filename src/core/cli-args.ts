@@ -11,6 +11,8 @@ export interface ExtensionFlagArg {
   readonly value?: string;
 }
 
+export interface SystemPromptArg { readonly flag: "--system-prompt" | "--system-prompt-file" | "--append-system-prompt" | "--append-system-prompt-file"; readonly value: string }
+
 export interface CliArgs {
   readonly mode: CliMode;
   readonly setup?: "init" | "maintenance";
@@ -53,6 +55,7 @@ export interface CliArgs {
   readonly maxCost?: number;
   readonly workMinutes?: number;
   readonly login?: boolean;
+  readonly systemPrompts?: readonly SystemPromptArg[];
 }
 
 export class CliArgumentError extends Error {
@@ -65,6 +68,7 @@ export class CliArgumentError extends Error {
 
 interface MutableArgs {
   mode: CliMode;
+  systemPrompts?: SystemPromptArg[];
   login?: boolean;
   workList?: boolean;
   workScope?: string;
@@ -269,6 +273,13 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         break;
       case "--config":
         args.config = requireValue(i, token);
+        i += 1;
+        break;
+      case "--system-prompt":
+      case "--system-prompt-file":
+      case "--append-system-prompt":
+      case "--append-system-prompt-file":
+        args.systemPrompts = [...(args.systemPrompts ?? []), { flag: token, value: requireValue(i, token) }];
         i += 1;
         break;
       case "--prompt-template":

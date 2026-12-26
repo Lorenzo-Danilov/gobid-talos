@@ -136,6 +136,9 @@ async function main(): Promise<void> {
       return;
     }
   }
+  const launch = (await import("./tui/cli-launch.js")).launchEnvironment(args, { env, cwd: process.cwd(), warn: text => process.stderr.write(text + "\n") });
+  if (!launch) { process.exitCode = 2; return; }
+  Object.assign(env, launch);
   if (args.vibeMode) env.TALOS_VIBE_MODE = args.vibeMode;
   const yolo = args.yolo && (await import("./core/managed-policy.js")).permitsBypass(env);
   if (yolo) env.TALOS_PERM_MODE = "bypassPermissions";

@@ -27,6 +27,7 @@ const listed = (value: string | undefined, separator: string): readonly string[]
 export function resumeCommand(context: ResumeContext): readonly string[] | undefined {
   const { env, userEnv, launch } = context;
   if (UNPORTABLE.some(name => userEnv[name]) || userEnv["TALOS_PERM_MODE"] && userEnv["TALOS_PERM_MODE"] !== "bypassPermissions") return undefined;
+  if (env["TALOS_SYSTEM_PROMPT"] !== userEnv["TALOS_SYSTEM_PROMPT"] || env["TALOS_SYSTEM_APPEND"] !== userEnv["TALOS_SYSTEM_APPEND"]) return undefined;
   if (launch?.pluginUrls.length || launch?.extensionFlags.length || !isAbsolute(context.launchCwd) || !SESSION.test(context.sessionId)) return undefined;
   const pairs = [
     ...VALUES.flatMap(([name, flag]) => env[name] ? [[flag, env[name]!]] : []),
