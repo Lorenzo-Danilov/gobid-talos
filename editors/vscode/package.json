@@ -2,7 +2,7 @@
   "name": "talos",
   "displayName": "GobidGroup Talos",
   "description": "%description%",
-  "version": "0.14.13",
+  "version": "0.14.14",
   "icon": "media/gobid-icon.png",
   "publisher": "gobidgroup",
   "license": "SEE LICENSE IN LICENSE.txt",
