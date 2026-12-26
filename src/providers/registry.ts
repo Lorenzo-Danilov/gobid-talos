@@ -14,6 +14,7 @@ import { GeminiOAuthProvider, readGeminiCreds } from "./gemini-oauth.js";
 import { cachedCliModels } from "./cli-models.js";
 import { readOpenRouterCreds } from "./openrouter-auth.js";
 import { LOCAL_PROVIDER_IDS, PROVIDER_CATALOG } from "./catalog.js";
+import { aliasedModel, sentModel } from "./model-settings.js";
 import { filledBaseUrl, HOSTED_PROVIDERS } from "./hosted-providers.js";
 import { retryConfigFromEnv, withRetry } from "./retry.js";
 import { withLoopGuard,LoopGuardProvider } from "./degeneration.js";
@@ -49,7 +50,11 @@ export function parseModelId(model: string): ParsedModelId {
 export class ProviderRegistry {
   private readonly providers = new Map<string, Provider>();
 
-  constructor(private readonly permits: (model: string) => boolean = () => true, readonly budget?: RunBudget) {}
+  constructor(private readonly permits: (model: string) => boolean = () => true, readonly budget?: RunBudget, private readonly env: NodeJS.ProcessEnv = {}) {}
+
+  private permitted(provider: Provider, modelId: string): boolean {
+    return [modelId, sentModel(provider.id, modelId, this.env)].every(name => this.permits(`${provider.id}/${name}`));
+  }
 
   register(provider: Provider): void {
     const current=provider instanceof LoopGuardProvider&&provider.underlyingProvider() instanceof LiveModelsProvider;
@@ -84,8 +89,10 @@ export class ProviderRegistry {
   }
 
   private find(model: string): Resolved | null {
+    const renamed = aliasedModel(model, this.env);
+    if (renamed) return this.find(renamed);
     const parsed = parseModelId(model);
-    const permitted = (provider: Provider, modelId: string): boolean => this.permits(`${provider.id}/${modelId}`);
+    const permitted = (provider: Provider, modelId: string): boolean => this.permitted(provider, modelId);
     if (parsed.provider && parsed.modelId) {
       const provider = this.providers.get(parsed.provider);
       if (provider) return permitted(provider, parsed.modelId) ? { provider, modelId: parsed.modelId } : null;
@@ -110,7 +117,7 @@ export class ProviderRegistry {
     const rank = (id: string): number => shared.has(id) ? priority.length + 2 : LOCAL_PROVIDER_IDS.has(id) ? priority.length + 1 : priority.includes(id) ? priority.indexOf(id) : priority.length;
     const ordered = [...this.providers.values()].sort((a, b) => rank(a.id) - rank(b.id));
     for (const p of ordered) {
-      const first = p.models.find(model => this.permits(`${p.id}/${model}`));
+      const first = p.models.find(model => this.permitted(p, model));
       if (first) return `${p.id}/${first}`;
     }
     return null;
@@ -184,7 +191,7 @@ export function defaultRegistry(
   env: NodeJS.ProcessEnv,
   opts: RegistryOptions = {},
 ): ProviderRegistry {
-  const reg = new ProviderRegistry(model => permittedModel(env, model), opts.budget);
+  const reg = new ProviderRegistry(model => permittedModel(env, model), opts.budget, env);
   const customModels = parseCustomModels(env);
   const retry = retryConfigFromEnv(env);
   const add = (p: Provider): void => reg.register(withRetry(p, retry));

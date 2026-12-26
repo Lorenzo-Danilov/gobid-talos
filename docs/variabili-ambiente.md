@@ -174,6 +174,23 @@ Basta la chiave, nell'ambiente oppure salvata da `/providers` o con `talos auth 
 
 Hugging Face e Cloudflare usano chiavi che spesso servono ad altro: Talos non li sceglie da solo come primo modello se c'e' un'alternativa.
 
+## Impostazioni per modello
+
+Si scrivono in `models` nella configurazione personale (`~/.talos/config.json`), una voce per `servizio/modello`. Quella di un progetto non le cambia.
+
+```json
+{ "models": {
+  "custom-ditta/llm-interno": { "contextWindow": "256k", "maxOutput": 32000, "temperature": 0.2, "efforts": ["low", "high"],
+    "params": { "top_p": 0.9 }, "alias": "interno", "price": { "input": 0.4, "output": 1.2 } },
+  "amazon-bedrock/anthropic.claude-opus-5-5": { "sendAs": "arn:aws:bedrock:eu-west-1:000000000000:application-inference-profile/esempio" }
+} }
+```
+
+- `price` e' in dollari per milione di token, anche con `cacheRead` e `cacheWrite`: vale per spesa mostrata, tracce e tetti. Se il servizio dichiara la spesa, vince quella. La spesa mostrata nel terminale segue un cambio dal prossimo avvio.
+- `sendAs` e' il nome mandato al servizio. Se un'azienda limita i modelli, devono essere permessi entrambi i nomi.
+- `temperature` e `params` valgono solo per i servizi compatibili con OpenAI. `params` non puo' cambiare modello, messaggi, strumenti, instradamento e lunghezza.
+- `efforts` dice quali livelli mostrare in `/effort`; ai servizi compatibili arrivano come `reasoning_effort`.
+
 ## Regole per OpenRouter
 
 Si scrivono in `openrouter` nella configurazione personale (`~/.talos/config.json`). Quella di un progetto non puo' cambiarle.

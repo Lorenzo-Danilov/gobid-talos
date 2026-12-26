@@ -46,7 +46,7 @@ async function hideModels(written: string, host: ModelSettingsHost): Promise<voi
   const rule = chosen.includes("*") || host.providers().some(({ id }) => id === chosen) ? chosen : host.fullName(chosen);
   if (!rule) { host.notify(tr("Modello o servizio sconosciuto: {name}", "Unknown model or service: {name}", { name: chosen }), true); return; }
   stored(host, host.save({ hiddenModels: withModelHidden(hiddenModelRules(host.env), rule) }),
-    tr("Nascosto dagli elenchi: {name}. Si può ancora usare con /model {name}", "Hidden from the lists: {name}. You can still use it with /model {name}", { name: rule }));
+    tr("Nascosto dagli elenchi: {name}. Si può ancora usare scrivendo il nome intero dopo /model", "Hidden from the lists: {name}. You can still use it by typing the full name after /model", { name: rule }));
 }
 
 async function showModels(written: string, host: ModelSettingsHost): Promise<void> {

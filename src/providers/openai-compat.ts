@@ -18,7 +18,8 @@ import type {
   ToolCallPart,
   ImagePart,
 } from "../core/types.js";
-import { compatReasoningField } from "./effort.js";
+import { providerReasoningField } from "./effort.js";
+import { requestSettings } from "./model-settings.js";
 import { openRouterRules } from "./openrouter-rules.js";
 import { CompatReasoningCollector, compatScope, carriesReasoning, nextReasoningReplay, reasoningReplay, rememberReasoningReplay, replayedReasoning, type ReasoningReplay } from "./compat-reasoning.js";
 import { gatewayHeaders, hasGatewayHeaders, type GatewayAuth } from "./gateway-presets.js";
@@ -62,7 +63,7 @@ export class OpenAICompatProvider implements Provider {
   }
 
   private async completeResponses(req: CompletionRequest, key: string): Promise<ModelTurn> {
-    const reasoning = compatReasoningField(this.reasoningBase, req.effort, this.env, req.model);
+    const reasoning = providerReasoningField(this.id, this.reasoningBase, req.effort, this.env, req.model);
     const res = await fetch(`${this.baseUrl}/responses`, {
       method: "POST",
       signal: req.signal,
@@ -80,6 +81,7 @@ export class OpenAICompatProvider implements Provider {
         store: false,
         tools: req.tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.inputSchema, strict: false })),
         ...(req.tools.length ? { tool_choice: req.toolChoice ?? "auto" } : {}),
+        ...requestSettings(`${this.id}/${req.model}`, this.env),
       }),
     });
     const limits = planLimitsFromHeaders(this.id, res.headers);
@@ -119,8 +121,9 @@ export class OpenAICompatProvider implements Provider {
       const rules = openRouterRules(this.env);
       if (rules) body["provider"] = rules;
     }
-    const reasoning = compatReasoningField(this.reasoningBase, req.effort, this.env, req.model);
+    const reasoning = providerReasoningField(this.id, this.reasoningBase, req.effort, this.env, req.model);
     if (reasoning) body[reasoning.key] = reasoning.value;
+    Object.assign(body, requestSettings(`${this.id}/${req.model}`, this.env));
 
     const keys = (Array.isArray(this.apiKey) ? this.apiKey : [this.apiKey])
       .map((item) => String(item || "").trim()).filter(Boolean);

@@ -57,6 +57,7 @@ export class ModelCatalog {
   get models(): readonly CatalogModel[] {
     return this.all ??= this.source.names.flatMap(name => this.provider(name).list);
   }
+  get providers(): readonly string[] { return this.source.names; }
   hasModels(): boolean {
     return this.source.names.some(name => this.provider(name).list.length > 0);
   }

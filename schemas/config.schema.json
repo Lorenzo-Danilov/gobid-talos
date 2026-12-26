@@ -527,6 +527,91 @@
         }
       }
     },
+    "models": {
+      "type": "object",
+      "description": "Impostazioni di un modello. La chiave è servizio/modello.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Voci del modello.",
+        "properties": {
+          "contextWindow": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Finestra di contesto, per esempio 256k."
+          },
+          "maxOutput": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Lunghezza massima di una risposta, in token."
+          },
+          "price": {
+            "type": "object",
+            "description": "Prezzi in dollari per milione di token, usati per spesa e tetti.",
+            "properties": {
+              "input": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Testo inviato."
+              },
+              "output": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Testo ricevuto."
+              },
+              "cacheRead": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Lettura dalla cache."
+              },
+              "cacheWrite": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Scrittura nella cache."
+              }
+            },
+            "additionalProperties": false
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Temperatura. Solo servizi compatibili con OpenAI."
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "description": "Livelli di ragionamento accettati. Vuoto: nessuno."
+          },
+          "params": {
+            "type": "object",
+            "description": "Altri campi da mandare così come sono. Solo servizi compatibili con OpenAI."
+          },
+          "alias": {
+            "type": "string",
+            "description": "Nome breve, per esempio veloce: poi basta /model veloce."
+          },
+          "sendAs": {
+            "type": "string",
+            "description": "Nome da mandare al servizio, se diverso: distribuzione, ARN o nome interno."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "openrouter": {
       "type": "object",
       "description": "Come OpenRouter sceglie chi risponde.",

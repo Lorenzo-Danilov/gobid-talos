@@ -1,4 +1,5 @@
 import { modelCapabilities } from "../providers/models-dev.js";
+import { limitSetting } from "../providers/model-settings.js";
 import type { Message, Provider, ToolDef } from "./types.js";
 import { estimateTokens } from "./token-estimate.js";
 import { flattenMessage } from "./message-text.js";
@@ -71,7 +72,7 @@ export function estimateToolDefinitionTokens(tools: readonly ToolDef[]): number 
 
 export function contextWindowFor(model: string, override = 0): number {
   if (override > 0) return override;
-  const catalogLimit = modelCapabilities(model)?.context;
+  const catalogLimit = limitSetting(model, "context") ?? modelCapabilities(model)?.context;
   if (catalogLimit && catalogLimit > 0) return catalogLimit;
   const m = model.toLowerCase();
   if (m.includes("1m")) return 1_000_000;

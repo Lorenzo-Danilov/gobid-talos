@@ -7,6 +7,7 @@ import { awsEventsAsSse } from "./aws-event-stream.js";
 import { anthropicEffort } from "./effort.js";
 import { GoogleTokenSource, googleProject } from "./google-auth.js";
 import { cachedModelCatalog } from "./models-dev.js";
+import { sentModel } from "./model-settings.js";
 
 export interface CloudCall { readonly url: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }
 export interface ClaudeCloud {
@@ -102,7 +103,7 @@ export class ClaudeCloudProvider implements Provider {
       ...(req.toolChoice === "none" && tools.length ? { tool_choice: { type: "none" } } : {}), ...anthropicEffort(req.effort, req.model) };
     const beta = anthropicBetaHeader(wants1m(req.model, this.env, req.contextWindow) && CONTEXT_1M_BETA, wantsFineToolStreaming(this.env) && FINE_TOOL_STREAMING_BETA);
     const send = async (fresh: boolean): Promise<Response> => {
-      const call = await this.cloud.call(req.model, body, beta, req.signal, fresh), bytes = Buffer.byteLength(call.body);
+      const call = await this.cloud.call(sentModel(this.id, req.model, this.env), body, beta, req.signal, fresh), bytes = Buffer.byteLength(call.body);
       req.onTransport?.({ phase: "request", bytes, rawBytes: bytes });
       return fetch(call.url, { method: "POST", headers: call.headers, body: call.body, signal: req.signal });
     };

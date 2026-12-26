@@ -129,6 +129,19 @@ const CONFIG: Fields = {
   providers: table("Accessi ai servizi. Si salvano con talos auth login o /login.", { type: "object", properties: {
     apiKey: text("Chiave del servizio. Non condividere questo file."), baseUrl: text("Indirizzo del servizio."),
   } }),
+  models: table("Impostazioni di un modello. La chiave è servizio/modello.", group("Voci del modello.", {
+    contextWindow: tokens("Finestra di contesto, per esempio 256k."),
+    maxOutput: tokens("Lunghezza massima di una risposta, in token."),
+    price: group("Prezzi in dollari per milione di token, usati per spesa e tetti.", {
+      input: { type: "number", minimum: 0, description: "Testo inviato." }, output: { type: "number", minimum: 0, description: "Testo ricevuto." },
+      cacheRead: { type: "number", minimum: 0, description: "Lettura dalla cache." }, cacheWrite: { type: "number", minimum: 0, description: "Scrittura nella cache." },
+    }),
+    temperature: { type: "number", minimum: 0, description: "Temperatura. Solo servizi compatibili con OpenAI." },
+    efforts: { type: "array", items: { type: "string", enum: [...EFFORT_LEVELS] }, description: "Livelli di ragionamento accettati. Vuoto: nessuno." },
+    params: { type: "object", description: "Altri campi da mandare così come sono. Solo servizi compatibili con OpenAI." },
+    alias: text("Nome breve, per esempio veloce: poi basta /model veloce."),
+    sendAs: text("Nome da mandare al servizio, se diverso: distribuzione, ARN o nome interno."),
+  })),
   openrouter: group("Come OpenRouter sceglie chi risponde.", {
     order: texts("Fornitori da provare per primi, in ordine."),
     only: texts("Unici fornitori ammessi."),

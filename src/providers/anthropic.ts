@@ -1,5 +1,6 @@
 import {AnthropicContentCollector,nativeAnthropicReplay,ADVISOR_BLOCK_TYPES} from "./anthropic-native-content.js";
 import {fetchProviderModels} from "./provider-models.js";
+import { sentModel } from "./model-settings.js";
 import {explicitModelBlocks} from '../core/model-text-blocks.js';
 import { retireStaleAttachments } from "./attachment-history.js";
 import {forkRequestParts} from '../core/model-fork-context.js';
@@ -469,7 +470,7 @@ export class AnthropicProvider implements Provider {
 
   private async completeOnce(req: CompletionRequest, threadMode: "auto" | "replay" | "without-thread" = "auto"): Promise<ModelTurn> {
     const body: Record<string, unknown> = {
-      model: req.model,
+      model: sentModel("anthropic", req.model, process.env),
       max_tokens: resolveMaxTokens(req.maxTokens, `anthropic/${req.model}`),
       ...claudePrompt(req, claudeCacheTtl(process.env)),
       stream: true,
