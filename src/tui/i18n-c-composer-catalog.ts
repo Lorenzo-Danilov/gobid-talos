@@ -83,4 +83,8 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["a question is waiting for you", "una pregunta te espera", "eine Frage wartet auf dich"],
   ["While you were away ({time})", "Mientras no estabas ({time})", "Während du weg warst ({time})"],
   ["Last answer:", "Última respuesta:", "Letzte Antwort:"],
+  ["hand the work to an agent", "encarga el trabajo a un colaborador", "übergibt die Arbeit an einen Agenten"],
+  ["bring in another conversation", "trae otra conversación", "holt ein anderes Gespräch dazu"],
+  ["resources of the MCP server", "recursos del servidor MCP", "Ressourcen des MCP-Servers"],
+  ["agent", "colaborador", "Agent"],
 ];

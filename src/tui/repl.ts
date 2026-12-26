@@ -69,6 +69,9 @@ import { followTheme } from "./theme-recolor.js";
 import { composeFeedbackDraft } from "./feedback-draft.js";
 import { expandFileMentions, expandFileMentionsWith } from "./file-mentions.js";
 import { FileSuggestions } from "./file-suggestions.js";
+import { SourceSuggestions } from "./source-suggestions.js";
+import { readSourceBlocks, sourceBlocks } from "./mention-sources.js";
+import { harnessMentions, harnessResourceReader, harnessResources } from "./harness-mentions.js";
 import { loadModelPreferences, saveModelPreferences, withFavoriteToggled, withRecentModel, type ModelPreferences } from "../core/model-preferences.js";
 import { needsSetup } from "./setup-state.js";
 import { ModPaneScreen } from "./mod-pane-screen.js";
@@ -797,8 +800,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
 
   const imageRegistry = new ImageRegistry({ saveDir: () => sessionImagesDir(env, harness.config.sessionDir, harness.session.id) });
   const pasteRegistry = new PasteRegistry();
+  const mentionSources = harnessMentions(harness);
   const expandForModel = (text: string): string =>
-    expandFileMentions(pasteRegistry.expandMarked(imageRegistry.withPaths(text)), harness.config.cwd, harness.fsRoots);
+    expandFileMentions(pasteRegistry.expandMarked(imageRegistry.withPaths(text)), harness.config.cwd, harness.fsRoots) + sourceBlocks(text, mentionSources);
 
   const resetSessionUi = (ctl: InputControl): void => {
     kingdomLive.clearAll();
@@ -886,7 +890,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         if(signal.aborted||harness.session.id!==userSession)return;
         const imageParts = queued ? queued.parts.filter(part => part.type === "image") : imageRegistry.imagePartsFor(line);
         const prepared = gobidgroup.prepareUserInput(queued ? pendingText(queued) : await expandFileMentionsWith(pasteRegistry.expandMarked(imageRegistry.withPaths(line)),
-          harness.config.cwd, harness.fsRoots, modMentionGate(harness.tools.middleware, signal)));
+          harness.config.cwd, harness.fsRoots, modMentionGate(harness.tools.middleware, signal)) + await readSourceBlocks(line, mentionSources, harnessResourceReader(harness, signal)));
+        if (signal.aborted) return;
         await drive(deps, prepared.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, prepared.active ? gobidgroup : undefined, line, imageParts);
         return;
       }
@@ -1085,6 +1090,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const promptChanges=new PromptChangeFeed(harness.tools.middleware,siteLifetime.signal);
     const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
     const fileSuggestions = new FileSuggestions({ roots: () => [harness.config.cwd, ...harness.fsRoots], lifetime: siteLifetime.signal, changed: () => activeInput?.refresh() });
+    const sourceSuggestions = new SourceSuggestions({ sources: mentionSources, resources: server => harnessResources(harness, server), changed: () => activeInput?.refresh() });
     const themeFollow = new ThemeFollow({ wanted: () => autoTheme, answers: () => detectedMode !== null, write: text => { stdout.write(text); }, changed: mode => {
       detectedMode = mode;
       if (autoThemeName() !== activeName && themeCtl.apply("auto", false)) activeInput?.refresh();
@@ -1128,7 +1134,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onStop:event=>observeModEvent(harness.tools.middleware,"session.stop",{...event},siteLifetime.signal),
       modCompletions:(buffer,cursor)=>modAutocomplete.suggestions(buffer,cursor),
       onShellTab: (buffer, cursor, place) => { void shellSuggestions.complete(buffer, cursor, place).catch(() => {}); },
-      fileSuggestions: (buffer, cursor) => { const shell = shellSuggestions.suggestions(buffer, cursor); if (shell.length) return shell; const values = argumentSuggestions.suggestions(buffer, cursor); return values.length ? values : fileSuggestions.suggestions(buffer, cursor); },
+      fileSuggestions: (buffer, cursor) => { const shell = shellSuggestions.suggestions(buffer, cursor); if (shell.length) return shell; const values = argumentSuggestions.suggestions(buffer, cursor); return values.length ? values : sourceSuggestions.merge(fileSuggestions.suggestions(buffer, cursor), buffer, cursor); },
       onPromptEdit:async event=>{
         if(!harness.tools.middleware.has("prompt.edit"))return{text:event.text.slice(0,event.start)+event.inputText+event.text.slice(event.end),cursor:event.start+event.inputText.length};
         const controller=new AbortController();
