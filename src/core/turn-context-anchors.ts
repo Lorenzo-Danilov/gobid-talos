@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "./replace-file.js";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Message } from "./types.js";
 
@@ -121,9 +122,15 @@ export class TurnContextAnchors {
     this.sent = wanted;
     this.length = messages.length;
     if (this.notes.length) this.persist?.(this.state());
+    const placed = new Map<number, { readonly type: "text"; readonly text: string }[]>();
+    for (const { index, text } of this.notes) {
+      const row = placed.get(index) ?? [];
+      row.push({ type: "text", text });
+      placed.set(index, row);
+    }
     return messages.flatMap((message, index): readonly Message[] => {
-      const extra = this.notes.filter((note) => note.index === index).map((note) => ({ type: "text" as const, text: note.text }));
-      if (!extra.length) return [message];
+      const extra = placed.get(index);
+      if (!extra) return [message];
       return anchorable(message) ? [{ ...message, content: [...message.content, ...extra] }] : [message, { role: "user" as const, content: extra }];
     });
   }
@@ -147,9 +154,7 @@ function readAnchorState(path: string): AnchorState | undefined {
 
 function writeAnchorState(path: string, state: AnchorState): void {
   try {
-    const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, JSON.stringify(state), "utf8");
-    renameSync(temporary, path);
+    replaceTextFile(path, JSON.stringify(state));
   } catch {
   }
 }

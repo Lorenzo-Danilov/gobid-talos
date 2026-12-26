@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import { terminalWidth } from "./terminal-text.js";
@@ -10,8 +11,8 @@ function shortcuts(): readonly (readonly [string, string])[] {
     ["/", tr("comandi", "commands")],
     ["@", tr("file", "files")],
     ["!", tr("terminale", "shell")],
-    ["Shift+Tab", tr("permessi", "permissions")],
-    ["Ctrl+O", tr("modifiche", "changes")],
+    [withKeys("Shift+Tab"), tr("permessi", "permissions")],
+    [withKeys("Ctrl+O"), tr("modifiche", "changes")],
   ];
 }
 

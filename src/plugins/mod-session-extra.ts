@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { arch, release, type } from "node:os";
 import { delimiter, join } from "node:path";
@@ -82,7 +83,7 @@ export function createModSessionExtra(options: { plugin: string; api: ExtensionA
       const to = typeof input.to === "string" ? input.to : input.to && typeof input.to === "object" ? (input.to as Data).sessionId : undefined;
       if (typeof to !== "string" || !to || typeof input.text !== "string" || !input.text) throw new Error("session.send richiede to e text");
       try { await options.invoke("send_message", { to, message: input.text }); return { isDelivered: true }; }
-      catch (error) { options.lifetime.throwIfAborted(); return { isDelivered: false, reason: (error instanceof Error ? error.message : String(error)).slice(0, 500) }; }
+      catch (error) { options.lifetime.throwIfAborted(); return { isDelivered: false, reason: (errorText(error)).slice(0, 500) }; }
     },
   };
 }

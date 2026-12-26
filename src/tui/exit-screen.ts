@@ -66,7 +66,7 @@ export class ExitScreen implements TerminalScreen {
     const cap = Math.max(0, h - 14);
     resources.slice(0, cap).forEach((item, index) => {
       const text = item.kind === "shell" ? `● ${oneLine(item.label)}` : `◆ ${item.id}  ${oneLine(item.label)}`;
-      const fitted = fitLine(text, w), padded = fitted + " ".repeat(Math.max(0, w - terminalWidth(fitted)));
+      const fitted = fitLine(text, w);
       lines[5 + index] = " " + filledRow(ink(item.kind === "shell" ? p.success : p.accent, text.slice(0, 1)) + ink(p.text, fitted.slice(1)), w, index % 2 ? p.card : p.base, p.text);
     });
     const start = Math.max(4, h - 8);

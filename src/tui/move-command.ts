@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { existsSync } from "node:fs";
 import { bootstrap, type Harness } from "../core/bootstrap.js";
 import { buildConfig } from "../core/config.js";
@@ -18,7 +19,6 @@ export interface MoveChatOptions {
   readonly factory?: typeof bootstrap;
 }
 
-const message = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
 function movedRoots(harness: Harness, root: string, dir: string, cwd: string): readonly string[] {
   const roots = harness.fsRoots.filter(existsSync);
@@ -63,8 +63,8 @@ export async function moveChat(name: string, options: MoveChatOptions): Promise<
     replacement?.dispose?.();
     undoSession();
     if (error instanceof KeptBackupError) throw error;
-    await prepared.discard().catch(failure => { throw new Error(`${message(error)}. ${message(failure)}`); });
-    throw new Error(tr("Chat non spostata, la cartella è rimasta com'era: {reason}", "Chat not moved, the folder is as it was: {reason}", { reason: message(error) }), { cause: error });
+    await prepared.discard().catch(failure => { throw new Error(`${errorText(error)}. ${errorText(failure)}`); });
+    throw new Error(tr("Chat non spostata, la cartella è rimasta com'era: {reason}", "Chat not moved, the folder is as it was: {reason}", { reason: errorText(error) }), { cause: error });
   }
 }
 

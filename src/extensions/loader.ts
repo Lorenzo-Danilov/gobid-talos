@@ -1,3 +1,5 @@
+import { errorText } from "../core/values.js";
+import { safeMode } from "../core/safe-mode.js";
 import {loadNativeExtensionEntry} from "../plugins/native-entry.js";
 import { talosConfigDir } from "../core/env-paths.js";
 import { invalidateToolDescriptions } from "./tool-descriptions.js";
@@ -231,7 +233,7 @@ export class ExtensionHost {
     if (!shadowed && this.settingsFor(id).isEnabled(id)) {
       const previous = this.currentExt; this.currentExt = id;
       try { await this.loadModule(path, true); }
-      catch (error) { this.unloadOne(id); this.extensionErrors.set(id, error instanceof Error ? error.message : String(error)); }
+      catch (error) { this.unloadOne(id); this.extensionErrors.set(id, errorText(error)); }
       finally { this.currentExt = previous; }
     }
     return this.inventory().find(entry => entry.id === id)!;
@@ -580,6 +582,7 @@ export class ExtensionHost {
   async loadDir(_cacheBust = false, includeProject = this.projectExtensionsAllowed): Promise<void> {
     this.projectExtensionsAllowed = includeProject;
     this.knownFiles = []; this.extensionFiles.clear(); this.extensionErrors.clear();
+    if (safeMode(this.extensionEnv)) return;
     const localDir = this.extensionDirectory("project");
     const local = includeProject && existsSync(localDir) ? readdirSync(localDir).filter(name => /\.(ts|js|mjs)$/.test(name)) : [];
     if (this.extensionEnv && this.extensionEnv["TALOS_NO_GLOBAL_CONFIG"] !== "1") {

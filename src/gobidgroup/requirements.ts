@@ -1,6 +1,3 @@
-import type { Harness } from "../core/bootstrap.js";
-
-
 export type RequirementPriority = "must" | "should" | "could";
 
 export interface AcceptanceCriterion {
@@ -30,54 +27,6 @@ export function requirementsMax(env: NodeJS.ProcessEnv): number {
   return Number.isInteger(n) && n >= 1 ? n : 12;
 }
 
-const EXTRACTOR_SYSTEM = `# Estrattore di requisiti
-INDICE
-1 = obiettivo
-2 = requisito
-3 = criterio
-
-DEFINIZIONI
-@obiettivo[fonte]: la richiesta dell'utente, da scomporre senza inventare
-@requisito[misurabile]: cosa va consegnato, in forma OSSERVABILE e verificabile; priorita' must/should/could
-@criterio[accettazione]: condizione BINARIA (vera/falsa) che prova il requisito soddisfatto; concreta, non vaga
-@rigore[essenziale]: SOLO requisiti realmente impliciti/espliciti nel goal; niente nice-to-have, niente perfezionismo
-
-RELAZIONI
-@R1: @obiettivo[fonte] -> @requisito[misurabile]  [ scomponi il goal in requisiti misurabili ]
-@R2: @requisito[misurabile] -> @criterio[accettazione]  [ ogni requisito ha 1+ criteri verificabili ]
-
-OUTPUT: SOLO JSON {"requirements": [{"id": "R1", "text": "...", "priority": "must|should|could", "criteria": [{"id": "R1.1", "text": "..."}]}]}. Niente prosa, niente markdown.`;
-
-export async function judgeRequirements(opts: {
-  readonly harness: Harness;
-  readonly goal: string;
-  readonly signal: AbortSignal;
-  readonly env?: NodeJS.ProcessEnv;
-}): Promise<RequirementChecklist> {
-  const { harness, goal, signal } = opts;
-  const resolved = harness.providers.resolve(harness.config.model);
-  if (!resolved) return { goal, requirements: [] };
-  const max = requirementsMax(opts.env ?? process.env);
-  const user = `OBIETTIVO dell'utente:\n${goal}\n\n` +
-    `Estrai una checklist di al massimo ${max} requisiti MISURABILI, ognuno con i suoi ` +
-    `criteri di accettazione verificabili. Rispondi SOLO JSON ` +
-    `{"requirements": [{"id","text","priority","criteria":[{"id","text"}]}]}.`;
-  try {
-    const res = await resolved.provider.complete({
-      system: EXTRACTOR_SYSTEM,
-      messages: [{ role: "user", content: [{ type: "text", text: user }] }],
-      tools: [],
-      model: resolved.modelId,
-      maxTokens: harness.config.maxTokens,
-      signal,
-      sessionId: `requirements-${harness.session.id}`,
-    });
-    return parseChecklist(goal, res.text, max);
-  } catch {
-    return { goal, requirements: [] };
-  }
-}
-
 const PRIORITIES: ReadonlySet<RequirementPriority> = new Set(["must", "should", "could"]);
 
 function normalizePriority(v: unknown): RequirementPriority {
@@ -99,27 +48,25 @@ function normalizeCriteria(raw: unknown, reqId: string): readonly AcceptanceCrit
   return out;
 }
 
+export function normalizeRequirements(raw: unknown, max: number): readonly Requirement[] {
+  const requirements: Requirement[] = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const row = item as { id?: unknown; text?: unknown; priority?: unknown; criteria?: unknown } | null;
+    const text = String(row?.text ?? "").trim();
+    if (!text) continue;
+    const id = String(row?.id ?? "").trim() || `R${requirements.length + 1}`;
+    requirements.push({ id, text, priority: normalizePriority(row?.priority), criteria: normalizeCriteria(row?.criteria, id) });
+    if (requirements.length >= max) break;
+  }
+  return requirements;
+}
+
 export function parseChecklist(goal: string, text: string, max = 12): RequirementChecklist {
   const m = /\{[\s\S]*\}/.exec(text);
   if (!m) return { goal, requirements: [] };
   try {
     const root = JSON.parse(m[0]) as { requirements?: unknown };
-    const list = Array.isArray(root.requirements) ? root.requirements : [];
-    const requirements: Requirement[] = [];
-    for (const r of list) {
-      const obj = r as { id?: unknown; text?: unknown; priority?: unknown; criteria?: unknown };
-      const text = String(obj?.text ?? "").trim();
-      if (!text) continue;
-      const id = String(obj?.id ?? "").trim() || `R${requirements.length + 1}`;
-      requirements.push({
-        id,
-        text,
-        priority: normalizePriority(obj?.priority),
-        criteria: normalizeCriteria(obj?.criteria, id),
-      });
-      if (requirements.length >= max) break;
-    }
-    return { goal, requirements };
+    return { goal, requirements: normalizeRequirements(root.requirements, max) };
   } catch {
     return { goal, requirements: [] };
   }

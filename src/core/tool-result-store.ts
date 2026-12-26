@@ -1,9 +1,11 @@
-import { createHash } from "node:crypto";
+import { replaceTextFile } from "./replace-file.js";
+import { sha256Hex } from "./sha256.js";
 import { withLockSync } from "../gobidgroup/file-lock.js";
 import type { ToolResultPart } from "./types.js";
 import { sessionArtifactDir } from "./session-layout.js";
+import { oncePerPass } from "./read-pass.js";
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export interface StoredToolOutput {
@@ -41,7 +43,7 @@ export class ToolOutputStore {
     if (!key || !output) return null;
     try {
       return withLockSync(join(this.dir, "index.json"), () => {
-        this.index = this.read(true);
+        this.reload(true);
         const existing = Object.hasOwn(this.index.entries, key) ? this.index.entries[key] : undefined;
         if (existing) return existing;
         const id = `tr${this.index.nextSeq}`;
@@ -52,7 +54,7 @@ export class ToolOutputStore {
           name: String(name || "strumento"),
           chars: output.length,
           at: Date.now(),
-          sha256: createHash("sha256").update(output).digest("hex"),
+          sha256: sha256Hex(output),
           ...(pageChars ? { pageChars } : {}),
         };
         this.index = {
@@ -74,7 +76,7 @@ export class ToolOutputStore {
     if (!key) return null;
     try {
       return withLockSync(join(this.dir, "index.json"), () => {
-        this.index = this.read(true);
+        this.reload(true);
         const existing = Object.hasOwn(this.index.entries, key) ? this.index.entries[key] : undefined;
         if (existing) return existing;
         const target = Object.values(this.index.entries).find((entry) => entry.id === id);
@@ -94,7 +96,7 @@ export class ToolOutputStore {
   }
 
   byCallId(callId: string): StoredToolOutput | null {
-    this.refresh();
+    oncePerPass(this, () => { this.refresh(); });
     return Object.hasOwn(this.index.entries, callId) ? this.index.entries[callId] ?? null : null;
   }
 
@@ -122,20 +124,35 @@ export class ToolOutputStore {
     catch { return null; }
   }
 
-  private refresh(): void {
+  private fileSignature(): string {
     try {
-      const stat = statSync(join(this.dir, "index.json"));
-      const signature = stat.size + ":" + stat.mtimeMs + ":" + stat.ctimeMs;
-      if (signature !== this.signature) { this.index = this.read(); this.signature = signature; }
-    } catch { }
+      const stat = statSync(join(this.dir, "index.json"), { bigint: true });
+      return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
+    } catch { return ""; }
+  }
+
+  private reload(strict: boolean): void {
+    const signature = this.fileSignature();
+    if (signature && signature === this.signature) return;
+    this.signature = "";
+    if (!signature && !strict) return;
+    try {
+      this.index = this.read(true);
+      this.signature = signature;
+    } catch (error) {
+      if (strict) throw error;
+      this.index = EMPTY;
+    }
+  }
+
+  private refresh(): void {
+    this.reload(false);
   }
 
   private writeIndex(): void {
     const path = join(this.dir, "index.json");
-    const temp = path + "." + process.pid + ".tmp";
-    writeFileSync(temp, JSON.stringify(this.index), "utf8");
-    renameSync(temp, path);
-    this.signature = "";
+    replaceTextFile(path, JSON.stringify(this.index));
+    this.signature = this.fileSignature();
   }
 
   private read(strict = false): IndexFile {

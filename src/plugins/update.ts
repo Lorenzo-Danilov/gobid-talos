@@ -3,7 +3,8 @@ import { pluginScopeGraphSnapshot } from "./scope-transaction.js";
 import { installPluginPlan } from "./install-plan.js";
 import { join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
-import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
+import { offlineMode } from "../core/offline.js";
+import { readConfigObject } from "../core/config-storage.js";
 import type { ToolContext } from "../core/types.js";
 import { pluginName } from "./paths.js";
 import { inspectPlugin } from "./manifest.js";
@@ -46,6 +47,7 @@ export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string
 }
 
 export function startMarketplaceUpdates(env: NodeJS.ProcessEnv, cwd: string): () => void {
+  if (offlineMode(env)) return () => {};
   const controller = new AbortController(); let running = false;
   const update = async () => {
     if (running || controller.signal.aborted) return; running = true;

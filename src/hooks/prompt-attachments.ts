@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { ContentPart } from "../core/types.js";
@@ -10,7 +10,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = { "image/png": ".png", "ima
 function savedImage(data: string, mime: string, directory: string | null | undefined): string | undefined {
   if (!directory) return undefined;
   try {
-    const folder = join(directory, "prompt-images"), file = join(folder, createHash("sha256").update(data).digest("hex").slice(0, 24) + (EXTENSIONS[mime] ?? ".img"));
+    const folder = join(directory, "prompt-images"), file = join(folder, sha256Hex(data).slice(0, 24) + (EXTENSIONS[mime] ?? ".img"));
     if (!existsSync(file)) { mkdirSync(folder, { recursive: true, mode: 0o700 }); writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 }); }
     return file;
   } catch { return undefined; }

@@ -45,7 +45,6 @@ export function computeContextRegret(input: RegretInput): ContextRegret {
   const weights = input.weights ?? DEFAULT_REGRET_WEIGHTS;
   const scored = input.scored;
 
-  const highValue = scored.filter((s) => s.tier === "high");
   const included = input.includedIds
     ? scored.filter((score) => input.includedIds?.has(score.candidate.id))
     : scored.filter((s) => s.tier !== "low");

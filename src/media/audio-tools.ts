@@ -1,8 +1,9 @@
+import { trimmedField } from "../tools/input-fields.js";
 import { basename } from "node:path";
 import { boundedResponseBytes, boundedResponseText } from "../core/bounded-response.js";
 import type { Tool } from "../core/types.js";
 import { recordOrEmpty } from "../core/values.js";
-import { MEDIA_URLS, audioMime, checkExtension, confirmMedia, mediaError, mediaKey, modelInput, readMediaFile, saveMedia, textInput, type PathResolver } from "./media-files.js";
+import { MEDIA_URLS, audioMime, checkExtension, confirmMedia, mediaError, mediaKey, modelInput, readMediaFile, saveMedia, type PathResolver } from "./media-files.js";
 
 const TRANSCRIBE_MODEL = "gpt-transcribe", SPEECH_MODEL = "elevenlabs/eleven-v4-turbo", SPEECH_VOICE = "sarah";
 const MAX_TRANSCRIBE_MB = 25, MAX_TEXT = 20_000, MAX_AUDIO = 200 * 1024 * 1024, MAX_TRANSCRIPT = 8 * 1024 * 1024;
@@ -15,11 +16,11 @@ export function transcribeTool(resolvePath: PathResolver, fetcher?: typeof fetch
     schema: { type: "object", properties: { path: { type: "string", description: "File audio" }, language: { type: "string", description: "Codice della lingua, es. it" },
       prompt: { type: "string", description: "Contesto utile: argomento, nomi propri" }, model: { type: "string" } }, required: ["path"] },
     handler: async (input, ctx) => {
-      const env = ctx.env ?? process.env, key = mediaKey(env, "openai"), language = textInput(input, "language"), prompt = textInput(input, "prompt");
+      const env = ctx.env ?? process.env, key = mediaKey(env, "openai"), language = trimmedField(input, "language"), prompt = trimmedField(input, "prompt");
       if (!key) throw new Error("Nessuna chiave per la trascrizione: imposta OPENAI_API_KEY");
       if (language && !/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/.test(language)) throw new Error("Codice della lingua non valido");
-      const model = modelInput(textInput(input, "model") || env["TALOS_TRANSCRIBE_MODEL"]?.trim() || TRANSCRIBE_MODEL);
-      const path = await resolvePath(ctx, textInput(input, "path"), "read");
+      const model = modelInput(trimmedField(input, "model") || env["TALOS_TRANSCRIBE_MODEL"]?.trim() || TRANSCRIBE_MODEL);
+      const path = await resolvePath(ctx, trimmedField(input, "path"), "read");
       await confirmMedia(ctx, "audio_transcribe", { service: "openai", model, text: "Trascrizione di un file audio", files: [path] });
       const audio = await readMediaFile(path, MAX_TRANSCRIBE_MB, audioMime, "un file audio supportato");
       const form = new FormData();
@@ -44,15 +45,15 @@ export function speechTool(resolvePath: PathResolver, fetcher?: typeof fetch): T
     schema: { type: "object", properties: { text: { type: "string" }, path: { type: "string", description: "File di output (default: speech-<ts>.mp3)" }, voice: { type: "string", description: `Voce del modello (default ${SPEECH_VOICE})` },
       format: { type: "string", enum: SPEECH_FORMATS }, instructions: { type: "string", description: "Tono e stile" }, speed: { type: "number", minimum: 0.25, maximum: 4 }, model: { type: "string" } }, required: ["text"] },
     handler: async (input, ctx) => {
-      const env = ctx.env ?? process.env, key = mediaKey(env, "openrouter"), text = textInput(input, "text"), format = textInput(input, "format") || "mp3", speed = input["speed"];
+      const env = ctx.env ?? process.env, key = mediaKey(env, "openrouter"), text = trimmedField(input, "text"), format = trimmedField(input, "format") || "mp3", speed = input["speed"];
       if (!key) throw new Error("Nessuna chiave per la voce: imposta OPENROUTER_API_KEY");
       if (!text || text.length > MAX_TEXT) throw new Error(`Il testo deve avere da 1 a ${MAX_TEXT} caratteri`);
       if (!SPEECH_FORMATS.includes(format)) throw new Error("format deve essere " + SPEECH_FORMATS.join(", "));
       if (speed !== undefined && (typeof speed !== "number" || !(speed >= 0.25 && speed <= 4))) throw new Error("speed deve essere tra 0.25 e 4");
-      const path = textInput(input, "path") || `speech-${Date.now()}.${format}`;
+      const path = trimmedField(input, "path") || `speech-${Date.now()}.${format}`;
       checkExtension(path, format === "opus" ? ["opus", "ogg"] : [format]);
-      const requested = textInput(input, "model") || env["TALOS_SPEECH_MODEL"]?.trim() || "", model = modelInput(requested || SPEECH_MODEL);
-      const voice = textInput(input, "voice") || (model === SPEECH_MODEL ? SPEECH_VOICE : ""), instructions = textInput(input, "instructions");
+      const requested = trimmedField(input, "model") || env["TALOS_SPEECH_MODEL"]?.trim() || "", model = modelInput(requested || SPEECH_MODEL);
+      const voice = trimmedField(input, "voice") || (model === SPEECH_MODEL ? SPEECH_VOICE : ""), instructions = trimmedField(input, "instructions");
       if (!voice) throw new Error("Indica voice: con questo modello non c'è una voce predefinita");
       const output = await resolvePath(ctx, path, "write");
       await confirmMedia(ctx, "speech_generate", { service: "openrouter", model, text: `Voce ${voice}, ${text.length} caratteri: ${text}`, files: [], output });

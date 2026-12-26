@@ -229,7 +229,6 @@ function renderMermaid(lines: readonly string[], opts: MarkdownRenderOptions): r
     tree?.length ? tree.map((line) => opts.theme.silver(line)) :
     kind === "flowchart" ? renderFlowchartView(lines, opts) :
     kind === "sequence" ? renderSequenceView(lines, opts) :
-    kind === "pie" ? renderPieView(lines, opts) :
     null;
   const body = view && view.length ? view : (lines.length ? lines.map((l) => opts.theme.accent(l)) : [opts.theme.dim("(vuoto)")]);
   return [
@@ -299,24 +298,6 @@ function renderSequenceView(lines: readonly string[], opts: MarkdownRenderOption
     }
   }
   return out;
-}
-
-function renderPieView(lines: readonly string[], opts: MarkdownRenderOptions): readonly string[] {
-  const slices: { label: string; value: number }[] = [];
-  for (const raw of lines) {
-    const line = raw.trim();
-    const m = /^"([^"]+)"\s*:\s*([\d.]+)$/.exec(line);
-    if (m) slices.push({ label: m[1] ?? "", value: Number(m[2] ?? 0) });
-  }
-  if (!slices.length) return [];
-  const total = slices.reduce((a, s) => a + s.value, 0) || 1;
-  const labelWidth = Math.min(20, Math.max(...slices.map((s) => s.label.length)));
-  return slices.map((s) => {
-    const pct = s.value / total;
-    const bars = Math.round(pct * 24);
-    const label = s.label.padEnd(labelWidth).slice(0, labelWidth);
-    return opts.theme.accent(label) + " " + opts.theme.silver("█".repeat(bars)) + opts.theme.dim(` ${Math.round(pct * 100)}%`);
-  });
 }
 
 function detectMermaidKind(lines: readonly string[]): string {

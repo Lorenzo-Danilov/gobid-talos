@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import { inlineText } from "./markdown-inline.js";
 import { HORIZONTAL_STEP, HorizontalOffset, sliceCells } from "./horizontal-scroll.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
@@ -9,7 +9,7 @@ import { showInvisibles } from "./visible-invisibles.js";
 export const WIDE_BLOCK_HREF = "talos-wide:";
 const MAX_BLOCKS = 200;
 const blocks = new Map<string, { readonly source: string; readonly text: string }>();
-const digest = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 20);
+const digest = (text: string): string => sha256Hex(text).slice(0, 20);
 
 export function wideBlockHref(text: string, source = text, seed = source): string {
   const shared = digest(seed), known = blocks.get(shared);

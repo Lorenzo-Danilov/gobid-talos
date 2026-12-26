@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { freePath, parseChatExport } from "./chat-export.js";
@@ -74,6 +75,6 @@ export function runContextExport(args: string, numbers: ContextNumbers, cwd: str
     return { text: tr("Numeri del contesto esportati in {path}.", "Context numbers exported to {path}.", { path }), failed: false };
   } catch (error) {
     return { text: (error as NodeJS.ErrnoException).code === "EEXIST" ? tr("Il file esiste già: scegli un altro nome.", "The file already exists: choose another name.")
-      : tr("Esportazione non riuscita: {error}", "Export failed: {error}", { error: error instanceof Error ? error.message : String(error) }), failed: true };
+      : tr("Esportazione non riuscita: {error}", "Export failed: {error}", { error: errorText(error) }), failed: true };
   }
 }

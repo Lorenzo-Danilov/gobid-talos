@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync, renameSync, realpathSync } from "node:fs";
+import { foldPathCase } from "./path-inside.js";
+import { replaceTextFile } from "./replace-file.js";
+import { sha256Hex } from "./sha256.js";
+import { readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
 import { withLock, withLockSync } from "../gobidgroup/file-lock.js";
 import type { FileLease, FilePresence } from "./file-coordination.js";
 import { executionTargetKey, localExecutionTarget, type ExecutionTarget } from "./execution-target.js";
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { processAlive } from "./process-alive.js";
 
@@ -14,8 +15,8 @@ type Records = Record<string, RecordLease>;
 export function workspaceLeaseDirectory(cwd: string, target: ExecutionTarget = localExecutionTarget()): string {
   let root = resolve(cwd);
   try { root = realpathSync(root); } catch { }
-  const workspace = createHash("sha256").update(process.platform === "win32" ? root.toLowerCase() : root).digest("hex");
-  return join(tmpdir(), "talos-file-leases", workspace, createHash("sha256").update(executionTargetKey(target)).digest("hex").slice(0, 24));
+  const workspace = sha256Hex(foldPathCase(root));
+  return join(tmpdir(), "talos-file-leases", workspace, sha256Hex(executionTargetKey(target)).slice(0, 24));
 }
 
 export class FileLeaseStore {
@@ -71,9 +72,7 @@ export class FileLeaseStore {
     const records = this.read();
     for (const [key, record] of Object.entries(records)) if (!processAlive(record.pid)) delete records[key];
     const value = fn(records);
-    const temp = this.path + "." + randomUUID() + ".tmp";
-    writeFileSync(temp, JSON.stringify(records), "utf8");
-    renameSync(temp, this.path);
+    replaceTextFile(this.path, JSON.stringify(records));
     return value;
   }
 

@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -152,7 +153,7 @@ export async function runPluginTests(root: string, options: { readonly filter?: 
         const started = Date.now();
         let result: PluginTestResult;
         try { await runOne(root, test, collected.tier as ModTier, scratch); result = { file: name, name: test.name, ok: true, ms: Date.now() - started }; }
-        catch (error) { result = { file: name, name: test.name, ok: false, error: error instanceof Error ? error.message : String(error), ms: Date.now() - started }; }
+        catch (error) { result = { file: name, name: test.name, ok: false, error: errorText(error), ms: Date.now() - started }; }
         results.push(result); options.report?.(result);
       }
     }

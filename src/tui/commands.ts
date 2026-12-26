@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { liveDescriptions } from "./key-bindings.js";
 
 export type CommandCategory = "sessione" | "modello" | "vibe" | "gobidgroup" | "attivita" | "interfaccia" | "sistema";
 
@@ -30,7 +31,7 @@ export const CATEGORY_ORDER: readonly CommandCategory[] = [
   "sistema",
 ];
 
-export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
+export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = liveDescriptions<BuiltinCommand>([
   { name: "voult", aliases:["vault"], hint:"", get desc() { return tr("Password e chiavi del progetto, mai mostrate in chat", "Project passwords and keys, never shown in the chat"); }, category:"sistema" },
   { name: "workspace", hint: "", get desc() { return tr("Progetto e directory aggiuntive", "Project and additional directories"); }, category: "sistema" },
   { name: "add-dir", hint: "[path] [--save]", get desc() { return tr("Aggiungi una directory al workspace", "Add a directory to the workspace"); }, category: "sistema" },
@@ -40,7 +41,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "split", aliases: ["affianca"], hint: "[1-9|swap|close]", get desc() { return tr("Due chat affiancate: apri o chiudi (Alt+L), scambia (Alt+X)", "Two chats side by side: open or close (Alt+L), swap (Alt+X)"); }, category: "sessione" },
   { name: "setup", hint: "", get desc() { return tr("Configura provider, modello e aspetto", "Set up provider, model and appearance"); }, category: "sistema", aliases: ["onboarding"] },
   { name: "feedback", get hint() { return tr("[descrizione]", "[description]"); }, get desc() { return tr("Apri il modulo per segnalare un problema con Talos", "Open the form to report a problem with Talos"); }, category: "sistema" },
-  { name: "import", hint: "[codex|antigravity|cursor|claude] [file]", get desc() { return tr("Importa una conversazione da un altro assistente", "Import a conversation from another assistant"); }, category: "sessione" },
+  { name: "import", hint: "[codex|antigravity|cursor|claude|talos] [file]", get desc() { return tr("Importa una chat da un altro assistente o da un file di /export", "Import a chat from another assistant or from an /export file"); }, category: "sessione" },
   { name: "skills", hint: "", get desc() { return tr("Elenca, usa e importa le skill da altri assistenti", "List, use and import skills from other assistants"); }, category: "sistema" },
   { name: "memory", hint: "[open]", get desc() { return tr("Mostra la memoria del progetto; open apre la cartella", "Show project memory; open opens the folder"); }, category: "sistema", aliases: ["memoria"] },
   { name: "mcp", hint: "[server|reconnect all]", get desc() { return tr("Sfoglia server MCP, strumenti e parametri", "Browse MCP servers, tools and parameters"); }, category: "sistema" },
@@ -51,9 +52,11 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "doctor", aliases: ["checkup"], hint: "", get desc() { return tr("Controlla provider, MCP, hook, skill e file di istruzioni", "Check provider, MCP, hooks, skills and instruction files"); }, category: "sistema" },
   { name: "btw", get hint() { return tr("<domanda>", "<question>"); }, get desc() { return tr("Domanda veloce a lato: senza strumenti, non entra nella conversazione", "Quick side question: no tools, not added to the conversation"); }, category: "interfaccia" },
   { name: "copy", get hint() { return tr("[code [n] | testo]", "[code [n] | text]"); }, get desc() { return tr("Copia l’ultima risposta, il suo codice (/copy code) o il testo indicato", "Copy the last response, its code (/copy code) or the specified text"); }, category: "interfaccia" },
-  { name: "export", get hint() { return tr("[md|json] [file]", "[md|json] [file]"); }, get desc() { return tr("Salva questa chat in un file Markdown o JSON", "Save this chat to a Markdown or JSON file"); }, category: "sessione", aliases: ["esporta"] },
+  { name: "export", get hint() { return tr("[md|json|html] [file]", "[md|json|html] [file]"); }, get desc() { return tr("Salva questa chat in un file Markdown, JSON o HTML", "Save this chat to a Markdown, JSON or HTML file"); }, category: "sessione", aliases: ["esporta"] },
   { name: "editor", get hint() { return tr("[testo]", "[text]"); }, get desc() { return tr("Scrivi il messaggio nel tuo editor (VISUAL o EDITOR) · Ctrl+X Ctrl+E", "Write the message in your editor (VISUAL or EDITOR) · Ctrl+X Ctrl+E"); }, category: "interfaccia" },
   { name: "history", aliases: ["cronologia"], get hint() { return tr("[testo]", "[text]"); }, get desc() { return tr("Riprendi un messaggio già scritto in questo progetto · Alt+R", "Reuse a message you wrote in this project · Alt+R"); }, category: "interfaccia" },
+  { name: "drafts", aliases: ["bozze"], hint: "", get desc() { return tr("Riprendi o elimina una bozza messa da parte · Ctrl+S", "Get back or delete a draft you put aside · Ctrl+S"); }, category: "interfaccia" },
+  { name: "suspend", aliases: ["sospendi"], hint: "", get desc() { return tr("Sospendi Talos e torna alla shell: fg lo riprende", "Suspend Talos and go back to the shell: fg resumes it"); }, category: "sistema" },
   { name: "find", aliases: ["cerca"], get hint() { return tr("[testo]", "[text]"); }, get desc() { return tr("Cerca nella chat e vai a quel punto · Ctrl+F", "Search the chat and go to that point · Ctrl+F"); }, category: "interfaccia" },
   { name: "vim", hint: "", get desc() { return tr("Accendi o spegni i tasti Vim nel campo di scrittura", "Turn Vim keys in the message field on or off"); }, category: "interfaccia" },
   { name: "pr", aliases: ["mr"], hint: "", get desc() { return tr("Pull request o merge request del ramo: controlli, revisione e correzioni", "The branch's pull request or merge request: checks, review and fixes"); }, category: "sessione" },
@@ -66,10 +69,11 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "monitor", hint: "", get desc() { return tr("Vedi e ferma ciò che Talos sta tenendo d'occhio", "See and stop what Talos is watching"); }, category: "attivita" },
   { name: "mcp-tasks", hint: "", desc: "Task MCP remoti, risultati e cancellazione", category: "sessione" },
   { name: "workflow", aliases: ["workflows"], hint: "", get desc() { return tr("Pannello dei workflow del progetto: avvia procedure ripetibili e controlla l'esito di ogni passo", "Project workflow panel: start repeatable procedures and check each step's result"); }, category: "attivita" },
+  { name: "redo", hint: "", get desc() { return tr("Annulla l'ultimo /rewind: file e chat tornano al punto lasciato", "Undo the last /rewind: files and chat return to where you left"); }, category: "sessione" },
   { name: "rewind", hint: "", get desc() { return tr("Torna indietro: file e chat com'erano prima di una richiesta", "Go back: files and chat as they were before a request"); }, category: "sessione" },
   { name: "rename", get hint() { return tr("[titolo]", "[title]"); }, get desc() { return tr("Rinomina la chat: scegli se rigenerare dall'ultimo prompt o scrivere il titolo", "Rename the chat: regenerate from the latest prompt or enter a title"); }, category: "sessione" },
   { name: "commands", hint: "", get desc() { return tr("Cerca e apri tutti i comandi", "Search and open all commands"); }, category: "sistema", aliases: ["cmd"] },
-  { name: "model", aliases: ["models"], get hint() { return tr("[servizio/modello]", "[provider/model]"); }, get desc() { return tr("Scegli o imposta il modello", "Choose or set the model"); }, category: "modello" },
+  { name: "model", aliases: ["models"], get hint() { return tr("[servizio/modello|title|hide|show]", "[provider/model|title|hide|show]"); }, get desc() { return tr("Scegli o imposta il modello", "Choose or set the model"); }, category: "modello" },
   { name: "dive", hint: "[on|off|stop]", get desc() { return tr("Pannello gobid-dive: guida il computer a voce", "gobid-dive panel: guide the computer by voice"); }, category: "modello" },
   { name: "login", hint: "", get desc() { return tr("Gestisci accessi e abbonamenti", "Manage sign-ins and subscriptions"); }, category: "modello" },
   { name: "usage", hint: "", get desc() { return tr("Token della sessione, quote dell'abbonamento e reset", "Session tokens, subscription limits and resets"); }, category: "modello", aliases: ["tokens"] },
@@ -78,16 +82,22 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "fallback", get hint() { return tr("[servizio/modello|off]", "[provider/model|off]"); }, get desc() { return tr("Un modello di riserva se quello scelto è sovraccarico o la quota finisce", "A fallback model when the chosen one is overloaded or out of quota"); }, category: "modello" },
   { name: "fast", hint: "[on|off|status]", get desc() { return tr("Gestisci la modalità veloce e il relativo indicatore", "Manage fast mode and its indicator"); }, category: "modello" },
   { name: "vibe", get hint() { return tr("[auto|profilo]", "[auto|profile]"); }, get desc() { return tr("Scegli il profilo di lavoro", "Choose a work profile"); }, category: "vibe", aliases: ["profile"] },
-  { name: "diff", hint: "", get desc() { return tr("Vedi le modifiche non ancora salvate in git, una scheda per repository", "See uncommitted changes, one tab per repository"); }, category: "interfaccia" },
+  { name: "diff", get hint() { return tr("[base|ramo]", "[base|branch]"); }, get desc() { return tr("Vedi le modifiche non salvate in git; con base, tutte quelle dal ramo principale", "See uncommitted changes; with base, everything since the main branch"); }, category: "interfaccia" },
   { name: "context", hint: "[settings|details|export|pin|unpin|reset|close]", get desc() { return tr("Gestisci contesto e informazioni da conservare", "Manage context and pinned information"); }, category: "vibe", aliases: ["ctx"] },
   { name: "arch", hint: "[depth|close]", get desc() { return tr("Esplora moduli e dipendenze del progetto", "Explore project modules and dependencies"); }, category: "vibe", aliases: ["architettura"] },
   { name: "notification", aliases: ["notifications", "notifiche"], hint: "[on|off|status|test|sound on|off|style talos|system]", get desc() { return tr("Notifiche desktop quando Talos finisce, chiede un permesso o fa una domanda", "Desktop notifications when Talos finishes, needs a permission or asks a question"); }, category: "interfaccia" },
   { name: "theme", get hint() { return tr("[nome]", "[name]"); }, get desc() { return tr("Personalizza l'aspetto del terminale", "Customize terminal appearance"); }, category: "interfaccia", aliases: ["themes"] },
   { name: "language", hint: "[system|it|en|es|de]", get desc() { return tr("Scegli la lingua dell'interfaccia o segui il sistema", "Choose the interface language or follow the system"); }, category: "interfaccia", aliases: ["lang", "lingua", "idioma", "sprache"] },
+  { name: "style", hint: "[default|concise|explanatory|learning|formal]", get desc() { return tr("Scegli come scrive il modello: conciso, didattico, formale…", "Choose how the model writes: concise, learning, formal…"); }, category: "modello", aliases: ["output-style", "stile"] },
+  { name: "init", get hint() { return tr("[richiesta]", "[request]"); }, get desc() { return tr("Studia il progetto e propone le sue istruzioni in AGENTS.md", "Study the project and propose its instructions in AGENTS.md"); }, category: "attivita" },
+  { name: "instructions", hint: "", get desc() { return tr("Istruzioni e skill da un indirizzo web, dopo la tua approvazione", "Instructions and skills from a web address, after you approve them"); }, category: "sistema" },
+  { name: "learn", get hint() { return tr("[richiesta]", "[request]"); }, get desc() { return tr("Propone di aggiungere ad AGENTS.md ciò che è emerso in questa chat", "Propose adding what came up in this chat to AGENTS.md"); }, category: "attivita" },
+  { name: "reply-language", get hint() { return tr("[lingua|auto]", "[language|auto]"); }, get desc() { return tr("Scegli in che lingua risponde il modello", "Choose which language the model replies in"); }, category: "modello" },
   { name: "review", get hint() { return tr("[attività|modifiche|team|problemi]", "[activity|changes|team|problems]"); }, get desc() { return tr("Esamina attività e modifiche", "Review tasks and changes"); }, category: "interfaccia", aliases: ["revisione"] },
   { name: "agents", hint: "", get desc() { return tr("Apri le chat dei collaboratori · Ctrl+R", "Open the agents' chats · Ctrl+R"); }, category: "interfaccia", aliases: ["agenti"] },
   { name: "window", hint: "[1m|500k|200000|auto]", get desc() { return tr("Scegli quanto testo il modello può tenere a mente (fino a 1M token)", "Choose how much text the model can keep in mind (up to 1M tokens)"); }, category: "gobidgroup", aliases: ["finestra"] },
   { name: "dictate", hint: "", aliases: ["dettatura"], get desc() { return tr("Detta il messaggio a voce: il testo entra nella bozza · Alt+D", "Dictate the message: the text goes into the draft · Alt+D"); }, category: "interfaccia" },
+  { name: "keys", aliases: ["tasti", "keybindings"], get hint() { return tr("[azione tasti|reset]", "[action keys|reset]"); }, get desc() { return tr("Vedi e cambia le scorciatoie da tastiera", "See and change the keyboard shortcuts"); }, category: "interfaccia" },
   { name: "screen-reader", hint: "[on|off]", get desc() { return tr("Testo lineare e scelte numerate per i lettori di schermo", "Linear text and numbered choices for screen readers"); }, category: "interfaccia" },
   { name: "reduced-motion", hint: "[system|on|off]", get desc() { return tr("Ferma le animazioni dell'interfaccia o segui la scelta del sistema", "Stop interface animations or follow the system choice"); }, category: "interfaccia" },
   { name: "verbosity", hint: "[low|medium|high]", get desc() { return tr("Quanto dettaglio mostrare in chat: low riassume, medium una riga per operazione, high anche i risultati", "How much detail to show in the chat: low summarizes, medium one row per operation, high also the results"); }, category: "sistema" },
@@ -104,7 +114,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "img", hint: "<path>", get desc() { return tr("Allega un'immagine · Ctrl+V per incollare", "Attach an image; Ctrl+V to paste"); }, category: "interfaccia" },
   { name: "config", aliases: ["settings"], hint: "[details]", get desc() { return tr("Personalizza le impostazioni", "Customize settings"); }, category: "sistema" },
   { name: "cwd", hint: "[path]", get desc() { return tr("Mostra il progetto aperto e come passare a un altro", "Show the open project and how to switch to another"); }, category: "sistema", aliases: ["cd"] },
-  { name: "tree", hint: "[id|close]", get desc() { return tr("Vedi i punti della chat e torna a uno di essi", "See the points in the chat and go back to one"); }, category: "sessione" },
+  { name: "tree", get hint() { return tr("[id [riassunto]|close]", "[id [summary]|close]"); }, get desc() { return tr("Vedi i punti della chat e torna a uno di essi", "See the points in the chat and go back to one"); }, category: "sessione" },
   { name: "sessions", hint: "[close]", get desc() { return tr("Elenca le chat salvate", "List the saved chats"); }, category: "sessione" },
   { name: "chat", hint: "[new|1-9|close [1-9]]", get desc() { return tr("Chat parallele nella stessa cartella: elenco, nuova (Alt+N), cambio (Alt+1..9), chiudi", "Parallel chats in the same folder: list, new (Alt+N), switch (Alt+1..9), close"); }, category: "sessione" },
   { name: "resume", hint: "[id]", get desc() { return tr("Cerca e riapri le chat salvate", "Find and reopen saved chats"); }, category: "sessione", aliases: ["chats"] },
@@ -113,7 +123,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "new", hint: "", get desc() { return tr("Apri una chat vuota; la precedente resta salvata", "Start an empty chat; the previous chat stays saved"); }, category: "sessione" },
   { name: "remote", hint: "[status|off]", get desc() { return tr("controllo remoto del provider (Claude Code: claude remote-control): /remote, /remote status, /remote off", "Provider remote control (Claude Code: claude remote-control): /remote, /remote status, /remote off"); }, category: "sistema", aliases: ["remoto"] },
   { name: "quit", hint: "", get desc() { return tr("esci", "Exit Talos"); }, category: "sistema", aliases: ["exit"] },
-];
+]);
 
 export function builtinNames(): readonly string[] {
   return BUILTIN_COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]);

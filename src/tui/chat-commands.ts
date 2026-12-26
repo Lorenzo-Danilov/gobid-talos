@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import type { AgentDeps } from "../core/agent.js";
 import type { Harness } from "../core/bootstrap.js";
 import type { ConversationFolds } from "./session-views.js";
@@ -12,10 +13,10 @@ const SHARED = new Set(["voult", "vault", "workspace", "add-dir", "remove-dir", 
   "mcp", "memory", "memoria", "feedback", "changelog", "release-notes", "doctor", "checkup", "remote", "remoto", "dive", "model", "models",
   "theme", "themes", "login", "arch", "architettura", "settings", "config", "vibe", "profile", "reload", "reload-ext", "hook", "hooks",
   "reload-plugins", "plugins", "plugin", "extensions", "ext", "finestra", "window", "verbosity", "reduced-motion", "screen-reader", "autocompact", "language", "lang", "lingua",
-  "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "fallback", "effort", "quit", "exit"]);
+  "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "fallback", "effort", "reply-language", "style", "output-style", "stile", "quit", "exit"]);
 const SIGN_IN = new Set(["login", "setup", "onboarding", "model", "models", "config", "settings"]);
 const OPENS_ELSEWHERE = new Set(["new", "resume", "chats", "sessions"]);
-const FILLS_FIELD = new Set(["editor", "history", "cronologia"]);
+const FILLS_FIELD = new Set(["editor", "history", "cronologia", "suspend", "sospendi", "drafts", "bozze"]);
 const NOTICE_MS = 8000;
 const PROGRESS_MS = 600_000;
 
@@ -60,7 +61,7 @@ export function chatCommandContext(id: string, nav: ChatNavigation, main: () => 
         if (replace) host.close(id);
         return true;
       } catch (error) {
-        nav.notify(tr("Chat non riaperta: {error}", "Chat not reopened: {error}", { error: error instanceof Error ? error.message : String(error) }), true);
+        nav.notify(tr("Chat non riaperta: {error}", "Chat not reopened: {error}", { error: errorText(error) }), true);
         return false;
       }
     },
@@ -74,7 +75,7 @@ export function chatCommandContext(id: string, nav: ChatNavigation, main: () => 
     compact: instructions => {
       void host.compact(id, instructions).then(done => {
         if (!done) nav.notify(tr("Nessuna compattazione necessaria; contesto conservato.", "No compaction needed; context preserved."));
-      }, error => nav.notify(tr("Compattazione non riuscita: {detail}", "Compaction failed: {detail}", { detail: error instanceof Error ? error.message : String(error) }), true));
+      }, error => nav.notify(tr("Compattazione non riuscita: {detail}", "Compaction failed: {detail}", { detail: errorText(error) }), true));
     },
     settled: name => {
       if (SIGN_IN.has(name)) host.reloadProviders();

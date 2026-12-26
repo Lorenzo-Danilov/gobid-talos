@@ -1,3 +1,4 @@
+import { pieSvg } from "./pie.js";
 import { layoutGraph, type PlacedNode, type Point, type Size } from "./layout.js";
 import type { EdgeMarker, GraphDiagram, GraphNode, MermaidDiagram, SequenceDiagram } from "./model.js";
 import { escapeXml } from "../core/text.js";
@@ -220,5 +221,9 @@ function sequenceSvg(diagram: SequenceDiagram): string {
 }
 
 export function renderDiagramSvg(diagram: MermaidDiagram): string {
+  if (diagram.kind === "pie") {
+    const { width, height, body } = pieSvg(diagram, textWidth);
+    return svgDocument(width, height, body);
+  }
   return diagram.kind === "sequence" ? sequenceSvg(diagram) : graphSvg(diagram);
 }

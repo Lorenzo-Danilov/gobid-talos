@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import type { Tool, ToolContext } from "../core/types.js";
 import { paginate } from "./pagination.js";
 import { extensionOf, findFilesAsync, grepProjectAsync, outlineSource, readSourceText, type OutlineSymbol } from "./code-search.js";
-import { renderMermaidSvg, renderMermaidTerminal, MermaidSyntaxError } from "../mermaid/index.js";
 import { toolError } from "./tool-result.js";
 import { agentVisible } from "../core/credential-files.js";
 import { readBanned } from "../core/permission-rules.js";
@@ -100,7 +99,7 @@ export function createMermaidRenderTool(safeToolPath: CodeSearchPathGate): Tool 
     name: "mermaid_render",
     execution: "parallel",
     description:
-      "Disegna un diagramma Mermaid (flowchart/graph, sequenceDiagram, classDiagram, stateDiagram) senza browser, in meno di 2 ms. " +
+      "Disegna un diagramma Mermaid (flowchart/graph, sequenceDiagram, classDiagram, stateDiagram, pie) senza browser, in meno di 2 ms. " +
       "format=text restituisce il disegno a caratteri per il terminale, format=svg il codice SVG da salvare con write_file. " +
       "Passa `source` oppure `path` di un file .mmd.",
     schema: {
@@ -122,6 +121,7 @@ export function createMermaidRenderTool(safeToolPath: CodeSearchPathGate): Tool 
       }
       if (!source.trim()) return toolError("diagramma vuoto: passa source o path", "invalid");
       const format = input["format"] === "svg" ? "svg" : "text";
+      const { renderMermaidSvg, renderMermaidTerminal, MermaidSyntaxError } = await import("../mermaid/index.js");
       try {
         if (format === "svg") {
           const svg = renderMermaidSvg(source);

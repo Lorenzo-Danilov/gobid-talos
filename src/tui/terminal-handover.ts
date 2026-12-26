@@ -10,6 +10,7 @@ const GIVE_BACK = /\x14|\x1b\[116(?::\d*)*;5(?::1)?u|\x1b\[27;5;116~/;
 const SCREEN_SWITCH = /\x1b\[\?(?:1049|1047|47)[hl]/g;
 const ENTER = "\x1b[?1049h\x1b[0m\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?2004l\x1b[2J\x1b[H";
 const LEAVE = "\x1b[0m\x1b[r\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?2004l\x1b[?1l\x1b>\x1b[?7h\x1b[?25h\x1b[=0u\x1b[>4m\x1b[2J\x1b[H\x1b[?1049l";
+export const RELEASE_SCREEN = LEAVE;
 export const FULL_SCREEN_MODES = "\x1b[?1049h\x1b[?2004h";
 const NATIVE_SCROLL_MODES = "\x1b[?2004h";
 

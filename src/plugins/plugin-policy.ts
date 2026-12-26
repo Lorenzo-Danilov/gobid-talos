@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { managedPolicyPath } from "../core/managed-policy.js";
+import { managedPolicyFiles } from "../core/managed-policy.js";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { readConfigObject } from "../core/config-storage.js";
 import type { ModTier } from "./mod-engine.js";
 import { managedModTiers } from "./mod-policy.js";
 import { recordOrEmpty } from "../core/values.js";
+import { safeMode } from "../core/safe-mode.js";
 import { registryPolicy } from "../core/registry-policy.js";
 import { globalConfigPath } from "../core/global-config-file.js";
 
@@ -12,6 +13,7 @@ export interface PluginPolicy {
   readonly tiers: ReadonlyMap<string, ModTier>;
   readonly managedOnly: boolean;
   readonly safeMode: boolean;
+  readonly companyPlugins: ReadonlySet<string>;
   readonly configs: ReadonlyMap<string, Readonly<Record<string, string>>>;
   readonly dirs: readonly string[];
 }
@@ -45,16 +47,17 @@ function pluginConfigs(settings: Record<string, unknown>, into: Map<string, Reco
 }
 
 export function pluginPolicy(env: NodeJS.ProcessEnv, cwd = process.cwd()): PluginPolicy {
-  const managedPath = managedPolicyPath(env);
+  const [managedPath, ...extraPaths] = managedPolicyFiles(env), extras = extraPaths.map(readPolicy);
   const registry = registryPolicy(env), strict = registry !== undefined && registry.state !== "ready";
   const managed = { ...readPolicy(managedPath), ...(registry?.state === "ready" ? registry.settings : {}) }, user = readPolicy(globalConfigPath(env));
   const hasManaged = registry !== undefined || Boolean(managedPath && existsSync(managedPath));
   const tiers = new Map<string, ModTier>(managedModTiers(env));
-  listedTiers(hasManaged ? managed : user, tiers);
+  for (const settings of hasManaged ? [managed, ...extras] : [user]) listedTiers(settings, tiers);
+  const companyPlugins = new Set(hasManaged ? tiers.keys() : managedModTiers(env).keys());
   const configs = new Map<string, Record<string, string>>();
   pluginConfigs(user, configs);
-  if (hasManaged) pluginConfigs(managed, configs);
+  if (hasManaged) for (const settings of [...extras, managed]) pluginConfigs(settings, configs);
   const dirs = [env["CLAUDE_CODE_PLUGIN_DIRS"], env["TALOS_PLUGIN_DIRS"]].flatMap(value => (value ?? "").split(delimiter))
     .map(dir => dir.trim()).filter(Boolean).map(dir => isAbsolute(dir) ? dir : resolve(cwd, dir));
-  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || readPolicy(managedPath)["allowManagedModsOnly"] === true), safeMode: env["TALOS_SAFE_MODE"] === "1", configs, dirs: [...new Set(dirs)] };
+  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || [readPolicy(managedPath), ...extras].some(settings => settings["allowManagedModsOnly"] === true)), safeMode: safeMode(env), companyPlugins, configs, dirs: [...new Set(dirs)] };
 }

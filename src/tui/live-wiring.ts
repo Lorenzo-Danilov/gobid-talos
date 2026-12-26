@@ -10,7 +10,7 @@ import { runLiveSchedule, type LivePerson } from "./live-schedule-consent.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
 import { planGroups } from "../rpc/plan-watch.js";
 import { CommandWorkflowStore, commandWorkflowJobs } from "../core/command-workflows.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { permissionDecision, ruleDecision } from "../core/permission-rules.js";
 import type { ToolContext } from "../core/types.js";
 import { modelCompleter, startCommandWorkflow } from "../tools/command-workflow-tool.js";
 import { workflowRunText } from "../rpc/panels.js";
@@ -196,7 +196,7 @@ export function liveHost(w: LiveWiring): LiveHost {
       const ctx = {
         cwd, env, signal: new AbortController().signal, sessionId: harness.session.id, sessionDir: harness.config.sessionDir, tools: harness.tools,
         ...(harness.fsRoots ? { fsRoots: harness.fsRoots } : {}),
-        permissionDecision: (call: Parameters<typeof permissionDecision>[1]) => permissionDecision(loadPermissionRules(env, cwd, harness.projectTrusted, harness.session), call, cwd, env),
+        permissionDecision: (call: Parameters<typeof permissionDecision>[1]) => ruleDecision({ env, cwd, trusted: harness.projectTrusted, session: harness.session }, call),
         confirm: async (action: string) => {
           if (action === "workflow" && !approved) { approved = true; return true; }
           return false;

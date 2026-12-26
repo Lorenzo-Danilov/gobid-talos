@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { ToolCallPart } from "../core/types.js";
 import { editFragments } from "../tools/builtin.js";
 import type { TuiTheme } from "./branding.js";
@@ -34,8 +35,8 @@ export function fileChangeDiff(call: Pick<ToolCallPart, "name" | "input">, befor
 function previewRows(diff: RenderedDiff, theme: TuiTheme, width: number): readonly string[] {
   const rows = diff.body.trimEnd().split("\n"), hidden = Math.max(0, rows.length - MAX_ROWS) + (diff.hiddenRows ?? 0);
   if (!hidden) return rows;
-  const hint = tr("  … altre {count} righe · Ctrl+O scegli file", "  … {count} more lines · Ctrl+O choose file", { count: hidden });
-  const short = tr("  Ctrl+O · +{count} righe", "  Ctrl+O · +{count} lines", { count: hidden });
+  const hint = withKeys(tr("  … altre {count} righe · Ctrl+O scegli file", "  … {count} more lines · Ctrl+O choose file", { count: hidden }));
+  const short = withKeys(tr("  Ctrl+O · +{count} righe", "  Ctrl+O · +{count} lines", { count: hidden }));
   return [...rows.slice(0, MAX_ROWS), theme.dim(fitLine(terminalWidth(hint) <= width ? hint : short, width))];
 }
 

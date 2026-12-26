@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { inspect } from "node:util";
 
 type Check = (received: unknown) => boolean;
@@ -48,7 +49,7 @@ type Constructor = abstract new (...args: never[]) => unknown;
 type ThrowExpectation = string | RegExp | Constructor | { message: string } | undefined;
 
 function thrownMatches(error: unknown, expected: ThrowExpectation): boolean {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   if (expected === undefined) return true;
   if (typeof expected === "string") return message.includes(expected);
   if (expected instanceof RegExp) return expected.test(message);

@@ -77,3 +77,9 @@ describe("ask RPC: domande normali", () => {
     expect(parseComputerUse(true)).toBeNull();
   });
 });
+
+test("dove non si possono segnare piu' risposte la domanda diventa libera con l'elenco", async () => {
+  const { ask, ui } = harness("normal");
+  expect(await ask("Quali?", ["A", "B"], undefined, { multiple: true })).toBe("risposta");
+  expect(ui).toEqual(["input:Quali?\n1. A\n2. B\nPuoi indicarne più di una."]);
+});

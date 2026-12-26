@@ -1,3 +1,4 @@
+import { pinnedRunner } from "./pinned-runner.js";
 import { randomUUID } from "node:crypto";
 import { runtimeEvents } from "../core/runtime-events.js";
 import { hookToolContext } from "../hooks/tool-context.js";
@@ -37,7 +38,7 @@ export function commandRunTool(queue: CommandQueue, middleware: MiddlewareRegist
       const deferred = input.defer === true;
       if (ctx.dependsOnTurn && !deferred) throw new Error("command.run non può attendere la fine del turno da cui dipende questa chiamata");
       if (typeof input.command !== "string" || !/^[\w:-]{1,128}$/.test(input.command) || input.args !== undefined && (typeof input.args !== "string" || input.args.length > 30000 || input.args.includes("\0"))) throw new Error("Richiesta comando non valida");
-      const client = ctx.commandClient, currentRunner = () => client ? ctx.commandClient === client ? client.runner : undefined : runner();
+      const client = ctx.commandClient, currentRunner = pinnedRunner(ctx, runner);
       const targetQueue = client?.queue ?? queue;
       const host = currentRunner(); if (targetQueue.ownsCurrent && !deferred) throw new Error("command.run non può attendere la propria coda attiva");
       if (host?.ready?.() === false) throw new Error("Client comandi non attivo");

@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { McpWebSocket } from "../mcp/websocket.js";
 import type { SpeechConfig } from "../core/user-guide.js";
 
@@ -139,7 +140,7 @@ export async function openRealtimeTranscriber(speech: SpeechConfig, apiKey: stri
   const send = (event: Record<string, unknown>): void => {
     if (!open) return;
     try { socket.send(JSON.stringify(event)); }
-    catch (error) { open = false; handlers.error(error instanceof Error ? error.message : String(error)); }
+    catch (error) { open = false; handlers.error(errorText(error)); }
   };
   send(realtimeSessionUpdate(speech));
   const segmenter = new SpeechSegmenter({ rate: REALTIME_RATE, silenceMs: 600, listener: {
@@ -292,7 +293,7 @@ export function openChunkedTranscriber(speech: SpeechConfig, apiKey: string | un
         const text = await transcribeSegment(speech, apiKey, pcm, CHUNKED_RATE, signal, deps.fetchImpl);
         if (open && text) handlers.final(text);
       } catch (error) {
-        if (open && !signal.aborted) handlers.error(error instanceof Error ? error.message : String(error));
+        if (open && !signal.aborted) handlers.error(errorText(error));
       }
     });
   };

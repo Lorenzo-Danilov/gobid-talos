@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { talosConfigDir } from "../core/env-paths.js";
 import { permittedHooks } from "../core/managed-policy.js";
+import { safeMode } from "../core/safe-mode.js";
 import { runtimeEnvironmentView } from "../core/runtime-environment.js";
 import { dirname, join } from "node:path";
 import type { ExtensionHost } from "../extensions/loader.js";
@@ -37,8 +38,8 @@ export class HookRuntime {
   async reload(): Promise<void> {
     this.abort.abort(); this.abort = new AbortController(); this.errors.clear();
     for (const id of this.registrations) await this.host.setBundle(id, null);
-    this.registrations.clear(); const entries: HookStatus[] = [];
-    for (const scope of ["managed", ...permittedHooks(this.env, ["user", "project"] as const)] as const) {
+    this.registrations.clear(); const entries: HookStatus[] = [], safe = safeMode(this.env);
+    for (const scope of ["managed", ...permittedHooks(this.env, safe ? [] : ["user", "project"] as const)] as const) {
       let hooks: readonly CommandHook[];
       try { hooks = readHooks(this.env, this.cwd, scope); } catch { this.errors.set(scope, "Configurazione hook non leggibile o non valida; il file è stato conservato"); continue; }
       for (const hook of hooks) {

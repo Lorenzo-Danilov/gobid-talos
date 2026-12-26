@@ -1,21 +1,24 @@
-import { resolveEvalPluginGraph } from "../plugins/eval-plugin-graph.js";
 import { pluginDigest } from "../plugins/files.js";
 import { writeFileSync } from "node:fs";
-import { summarizeEvals, renderEvalReport } from "../plugins/eval-report.js";
-import { renderEvalHtml } from "../plugins/eval-report-html.js";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ToolRegistry } from "./registry.js";
 import type { AgentDeps } from "../core/agent.js";
-import { loadEvalCases, runEvalSuite, type EvalArmResult } from "../plugins/evals.js";
-import { executePluginEval } from "../plugins/eval-runtime.js";
+import type { EvalArmResult } from "../plugins/evals.js";
 import { talosConfigDir } from "../core/env-paths.js";
 import { updateConfigObject } from "../core/config-storage.js";
+const evalModules = async () => {
+  const [graph, report, html, evals, runtime] = await Promise.all([import("../plugins/eval-plugin-graph.js"), import("../plugins/eval-report.js"),
+    import("../plugins/eval-report-html.js"), import("../plugins/evals.js"), import("../plugins/eval-runtime.js")]);
+  return { ...graph, ...report, ...html, ...evals, ...runtime };
+};
+
 export function registerPluginEvalTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, getBase: (model?: string) => Pick<AgentDeps, "provider" | "config">): void {
   tools.register({ name: "plugin_eval", execution: "serial", capabilities: ["plugins.evaluate"],
     description: "Valuta un plugin con evals/case/prompt.md, case.yaml e graders Markdown. list valida la suite senza chiamare modelli; run esegue realmente i case in workspace separati con/senza plugin, salva JSON e punteggi. Supporta regex, tool_used, tool_order, file_exists e giudici llm. MCP mock fixed/agent, _server e schemi reali; history e fixture read-only. Scaffold solo con scaffold=true e consenso esplicito. Il modello under test è quello corrente. Richiede consenso per consumo modello e grant espliciti per tool di scrittura/shell.",
     schema: { type: "object", properties: { action: { type: "string", enum: ["list", "run"] }, path: { type: "string" }, baseline: { type: "boolean" }, threshold: { type: "number", minimum: 0, maximum: 1 }, scaffold: { type: "boolean" }, runs: { type: "integer", minimum: 1, maximum: 50 }, granted_tools: { type: "array", items: { type: "string" } } }, required: ["action", "path"] },
     handler: async (input, ctx) => {
+      const { resolveEvalPluginGraph, summarizeEvals, renderEvalReport, renderEvalHtml, loadEvalCases, runEvalSuite, executePluginEval } = await evalModules();
       const path = resolve(ctx.cwd, String(input["path"])), cases = loadEvalCases(join(path, "evals"));
       if (!["list", "run"].includes(String(input["action"]))) throw new Error("Azione eval non valida");
       const graphs = new Map(cases.map(test => [test.directory, resolveEvalPluginGraph(path, test.directory, test.plugins)]));

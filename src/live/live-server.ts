@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { createServer, type Server, type Socket } from "node:net";
 import { chmodSync } from "node:fs";
 import { liveBridgeRequest } from "./live-bridge.js";
@@ -101,7 +102,7 @@ export class LiveControlServer {
         }
         if (request.method === "subscribe") { this.subscribers.add(socket); this.reply(socket, { id: request.id, result: { ok: true } }); continue; }
         void this.handle(request).then(result => this.reply(socket, { id: request.id, result }),
-          (error: unknown) => this.reply(socket, { id: request.id, error: error instanceof Error ? error.message : String(error) }));
+          (error: unknown) => this.reply(socket, { id: request.id, error: errorText(error) }));
       }
     });
   }

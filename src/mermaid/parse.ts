@@ -13,6 +13,7 @@ import {
   type SequenceParticipant,
   type SequenceStep,
 } from "./model.js";
+import { parsePie } from "./pie.js";
 
 interface Cursor {
   readonly text: string;
@@ -340,5 +341,6 @@ export function parseMermaid(source: string): MermaidDiagram {
   if (/^sequenceDiagram\b/i.test(header)) return parseSequence(lines);
   if (/^stateDiagram(-v2)?\b/i.test(header)) return parseState(lines);
   if (/^classDiagram(-v2)?\b/i.test(header)) return parseClass(lines);
+  if (/^pie\b/i.test(header)) return parsePie(lines);
   throw new MermaidSyntaxError(`unsupported diagram: ${header.split(/\s/)[0] || "empty"}`);
 }

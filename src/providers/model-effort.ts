@@ -1,13 +1,21 @@
 import { modelCapabilities } from "./models-dev.js";
+import { modelSetting } from "./model-settings.js";
 import { catalogProvider, type CatalogModel } from "./model-catalog.js";
 
 export const EFFORT_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export const DECLARED_EFFORT_PROVIDERS: readonly string[] = ["moonshotai", "groq", "cerebras", "google-vertex"];
 export type ModelEffort = "" | typeof EFFORT_LEVELS[number];
+
+export function cappedLevel<T extends ModelEffort | undefined>(effort: T, cap: Exclude<ModelEffort, ""> | undefined): T | Exclude<ModelEffort, ""> {
+  return cap && effort && EFFORT_LEVELS.indexOf(effort as Exclude<ModelEffort, "">) > EFFORT_LEVELS.indexOf(cap) ? cap : effort;
+}
 
 export function modelEfforts(fullModel: string, metadata: CatalogModel | undefined = modelCapabilities(fullModel)): readonly ModelEffort[] {
   const slash = fullModel.indexOf("/"), provider = catalogProvider(fullModel.slice(0, slash));
   const id = fullModel.slice(slash + 1);
-  if (slash < 0 || !["anthropic", "openai", "google", "openrouter", "togetherai"].includes(provider)) return [""];
+  const own = modelSetting(fullModel)?.efforts;
+  if (own) return ["", ...EFFORT_LEVELS.filter(level => own.includes(level))];
+  if (slash < 0 || !["anthropic", "openai", "google", "openrouter", "togetherai"].includes(provider) && !DECLARED_EFFORT_PROVIDERS.includes(fullModel.slice(0, slash))) return [""];
   if (metadata?.reasoning === false) return [""];
   if (metadata?.reasoningOptions !== undefined) {
     const declared = metadata.reasoningOptions.flatMap(o => o.type === "effort" ? o.values : []);

@@ -1,6 +1,6 @@
+import { sha256Hex } from "../core/sha256.js";
 import { existsSync, lstatSync, realpathSync, mkdirSync, statSync } from "node:fs";
 import { isAbsolute, resolve, join, dirname } from "node:path";
-import { createHash } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import type { HookHost } from "../hooks/scoped.js";
 import type { ToolContext } from "../core/types.js";
@@ -12,7 +12,7 @@ const failedGit = (reason: unknown): GitResult => ({ code: 1, stdout: "", stderr
 async function worktreeRecordFile(root: string, dir: string): Promise<string> {
   const git = await runGit(root, ["rev-parse", "--git-common-dir"]);
   if (git.code) throw new Error("Repository worktree non disponibile");
-  const id = createHash("sha256").update(resolve(dir)).digest("hex");
+  const id = sha256Hex(resolve(dir));
   const file = join(resolve(root, git.stdout), "talos-worktrees", id + ".json");
   for (let path = file; ; path = dirname(path)) { if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error("Symlink nel registro ownership worktree"); if (dirname(path) === path) break; }
   return file;

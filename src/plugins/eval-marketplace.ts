@@ -1,6 +1,6 @@
+import { sha256Hex } from "../core/sha256.js";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname } from "node:path";
-import { createHash } from "node:crypto";
 import { pluginPath } from "./paths.js";
 import type { PluginDescriptor } from "./manifest.js";
 import { recordOrEmpty } from "../core/values.js";
@@ -25,7 +25,7 @@ export function evalMarketplace(plugin: PluginDescriptor, name: string, roots: r
         if (typeof path !== "string" || /^(?:https?|git):/.test(path)) throw new Error("La dipendenza eval deve essere inclusa come directory locale");
         const target = pluginPath(directory, path);
         if (!existsSync(target) || realpathSync(target) !== plugin.root) throw new Error("La dipendenza eval non corrisponde alla sorgente del marketplace");
-        return { file, name, digest: createHash("sha256").update(bytes).digest("hex") };
+        return { file, name, digest: sha256Hex(bytes) };
       }
     }
     if (directory === boundary || dirname(directory) === directory) break;

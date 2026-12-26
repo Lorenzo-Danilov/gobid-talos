@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {Session,listSessions} from '../src/core/session.js';
 import {buildConfig} from '../src/core/config.js';
-import {saveSessionModelContext,sessionModelContext,captureModelRequest} from '../src/core/session-model-context.js';
+import {MODEL_FRAME_INTERVAL_MS,flushSessionModelContext,saveSessionModelContext,sessionModelContext,captureModelRequest} from '../src/core/session-model-context.js';
 import {MODEL_FRAME_MAX_BYTES,restoreSessionModelFrame} from '../src/core/session-model-store.js';
 import {compiledForkMessages} from '../src/core/model-fork-context.js';
 import {storageHealth} from '../src/core/storage-health.js';
@@ -110,4 +110,22 @@ test('a capture serializes the request once and keeps the frozen session history
  const value=JSON.parse(readFileSync(f.file,'utf8'));
  assert.equal(readFileSync(f.file,'utf8'),JSON.stringify({checksum:createHash('sha256').update(JSON.stringify(value.payload)).digest('hex'),payload:value.payload}));
  assert.deepEqual(restoreSessionModelFrame(Session.load(f.session.directory,f.session.id))?.context.compiled?.request,captureModelRequest(f.req));
+});
+
+test('during a run the frame is written at most once per interval and the flush stores the latest request',t=>{
+ const f=fixture(t),stored=()=>restoreSessionModelFrame(Session.load(f.session.directory,f.session.id))?.context.compiled?.request.maxTokens;
+ const save=(maxTokens:number,now:number)=>saveSessionModelContext(f.session,f.config,{model:'fixture/model',system:f.req.system,messages:f.session.history()},{...f.req,maxTokens},f.config,now);
+ save(1,1000);assert.equal(stored(),1);
+ save(2,2000);save(3,3000);assert.equal(stored(),1);assert.equal(sessionModelContext(f.session,f.config).compiled?.request.maxTokens,3);
+ flushSessionModelContext(f.session);assert.equal(stored(),3);
+ writeFileSync(f.file,'intatto');flushSessionModelContext(f.session);assert.equal(readFileSync(f.file,'utf8'),'intatto');
+ save(4,Date.now()+MODEL_FRAME_INTERVAL_MS);assert.equal(stored(),4);
+});
+
+test('una richiesta salvata non cambia se il messaggio originale cambia dopo',()=>{
+ const part={type:'text' as const,text:'prima'},message={role:'user' as const,content:[part]};
+ const request={model:'m',system:'s',messages:[message],tools:[],maxTokens:1,signal:new AbortController().signal} as CompletionRequest;
+ const saved=captureModelRequest(request);part.text='dopo';
+ assert.equal(JSON.stringify(saved.messages),JSON.stringify([{role:'user',content:[{type:'text',text:'prima'}]}]));
+ assert.deepEqual(Object.keys(saved),['model','system','messages','tools','maxTokens']);
 });

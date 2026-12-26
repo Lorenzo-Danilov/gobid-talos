@@ -1,5 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "../core/replace-file.js";
+import { sha256Hex } from "../core/sha256.js";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withLock, withLockSync, type FileLockOptions } from "./file-lock.js";
 import { createStatCache } from "./stat-cache.js";
@@ -46,9 +47,7 @@ function writeHandoff(directory: string, team: Omit<TeamHandoff, "version" | "re
   const previous = readTeamHandoff(directory, team.sessionId);
   const result: TeamHandoff = { ...team, version: 1, revision: (previous?.revision ?? 0) + 1, updatedAt: Date.now() };
   for (const target of [handoffPath(directory, team.sessionId, team.id), path]) {
-    const temp = target + "." + randomUUID() + ".tmp";
-    writeFileSync(temp, JSON.stringify(result), "utf8");
-    renameSync(temp, target);
+    replaceTextFile(target, JSON.stringify(result));
   }
   return result;
 }
@@ -77,7 +76,7 @@ const handoffCache = createStatCache<TeamHandoff | null>((raw) => {
 }, 512);
 
 function handoffPath(directory: string, owner: string, teamId?: string): string {
-  return join(directory, "team-handoffs", createHash("sha256").update(teamId ? owner + "\0" + teamId : owner).digest("hex") + ".json");
+  return join(directory, "team-handoffs", sha256Hex(teamId ? owner + "\0" + teamId : owner) + ".json");
 }
 
 export function teamHandoffs(directory: string, sessionId: string): TeamHandoff[] {

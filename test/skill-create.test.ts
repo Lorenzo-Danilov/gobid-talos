@@ -75,7 +75,7 @@ test("defaultSkillScope: progetto dentro un repo git, altrimenti utente", () => 
 
 function ctxFor(cwd: string, answer: boolean, seen: string[]): ToolContext {
   return {
-    cwd,
+    cwd, projectTrusted: true,
     signal: new AbortController().signal,
     confirm: async (action, detail) => { seen.push(`${action} ${detail}`); return answer; },
   };

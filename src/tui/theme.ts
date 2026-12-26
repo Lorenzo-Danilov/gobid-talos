@@ -376,6 +376,9 @@ export function colorRgb(spec: ThemeSpec, value: string | number | undefined, de
   return colorRgb(spec, spec.vars[raw], depth + 1);
 }
 
+export const themeColorOr = (spec: ThemeSpec) => (token: ThemeToken, fallback: readonly [number, number, number]): readonly [number, number, number] =>
+  colorRgb(spec, spec.colors[token]) ?? fallback;
+
 export function ansiFor(spec: ThemeSpec, value: string | number, background = false): string {
   if (typeof value === "number") {
     return Number.isInteger(value) && value >= 0 && value <= 255

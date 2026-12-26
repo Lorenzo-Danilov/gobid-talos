@@ -34,7 +34,7 @@ export function azureDeployments(env: NodeJS.ProcessEnv): readonly string[] {
 export class AzureOpenAIProvider implements Provider {
   readonly id = AZURE_ID;
   readonly label = LABEL;
-  constructor(private readonly endpoint: () => string, private readonly key: string, readonly models: readonly string[], private readonly tokens: AzureTokenSource) {}
+  constructor(private readonly endpoint: () => string, private readonly key: string, readonly models: readonly string[], private readonly tokens: AzureTokenSource, private readonly env: NodeJS.ProcessEnv = process.env) {}
 
   async complete(req: CompletionRequest): Promise<ModelTurn> {
     if (this.key) return this.api(this.key, { keyHeader: KEY_HEADER }).complete(req);
@@ -44,12 +44,12 @@ export class AzureOpenAIProvider implements Provider {
   }
 
   private api(secret: string, auth: { readonly keyHeader?: string } = {}): OpenAICompatProvider {
-    return new OpenAICompatProvider(AZURE_ID, LABEL, this.endpoint(), secret, this.models, auth, "openai");
+    return new OpenAICompatProvider(AZURE_ID, LABEL, this.endpoint(), secret, this.models, auth, "openai", this.env);
   }
 }
 
 export function azureProvider(env: NodeJS.ProcessEnv, saved: { readonly key?: string; readonly baseUrl?: string; readonly models?: readonly string[] } = {}): AzureOpenAIProvider | undefined {
   if (!writtenEndpoint(env, saved.baseUrl ?? "")) return undefined;
   const models = [...new Set([...azureDeployments(env), ...(saved.models ?? [])])];
-  return new AzureOpenAIProvider(() => azureEndpoint(env, saved.baseUrl) ?? "", saved.key || env["AZURE_OPENAI_API_KEY"]?.trim() || "", models, new AzureTokenSource(env));
+  return new AzureOpenAIProvider(() => azureEndpoint(env, saved.baseUrl) ?? "", saved.key || env["AZURE_OPENAI_API_KEY"]?.trim() || "", models, new AzureTokenSource(env), env);
 }

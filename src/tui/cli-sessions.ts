@@ -1,3 +1,4 @@
+import { parseListOptions } from "./cli-list-options.js";
 import { CliArgumentError } from "../core/cli-args.js";
 import { homeDirFromEnv } from "../core/env-paths.js";
 import type { Translator } from "../core/translator.js";
@@ -7,24 +8,6 @@ import { padRight, terminalWidth, truncateCells } from "./terminal-text.js";
 import { sanitizeText } from "../core/text-sanitize.js";
 
 const DEFAULT_LIMIT = 20, GAP = 2, DATE_WIDTH = 16, MODEL_WIDTH = 28, FOLDER_WIDTH = 32, TITLE_MIN = 24, TITLE_TIGHT = 14;
-
-interface SessionsRequest { readonly json: boolean; readonly folder?: string; readonly limit: number }
-
-function parseRequest(argv: readonly string[]): SessionsRequest {
-  let request: SessionsRequest = { json: false, limit: DEFAULT_LIMIT };
-  for (let i = 0; i < argv.length; i += 1) {
-    const flag = argv[i]!;
-    if (flag === "--json") { request = { ...request, json: true }; continue; }
-    if (flag !== "--limit" && flag !== "-C" && flag !== "--cwd") throw new CliArgumentError("opzione sconosciuta: {name}", "unknown option: {name}", { name: flag });
-    const value = argv[++i];
-    if (!value || value.startsWith("-")) throw new CliArgumentError("{flag} richiede un valore", "{flag} needs a value", { flag });
-    if (flag !== "--limit") { request = { ...request, folder: value }; continue; }
-    const limit = Number(value);
-    if (!Number.isSafeInteger(limit) || limit < 1) throw new CliArgumentError("{flag} richiede un numero maggiore di zero", "{flag} needs a number greater than zero", { flag });
-    request = { ...request, limit };
-  }
-  return request;
-}
 
 function localDate(iso: string): string {
   const date = new Date(iso), two = (value: number): string => String(value).padStart(2, "0");
@@ -63,8 +46,8 @@ export async function runSessionsCommand(argv: readonly string[], context: CliCo
     return 0;
   }
   if (argv[0] !== "list") throw new CliArgumentError("comando sconosciuto: {name}. Scrivi talos {command} --help", "unknown command: {name}. Type talos {command} --help", { name: argv[0]!, command: "sessions" });
-  const request = parseRequest(argv.slice(1));
-  const sessions = listStoredSessions({ cwd, env, limit: request.limit, ...(request.folder !== undefined ? { folder: request.folder } : {}) });
+  const request = parseListOptions(argv.slice(1), "--limit");
+  const sessions = listStoredSessions({ cwd, env, limit: request.amount ?? DEFAULT_LIMIT, ...(request.folder !== undefined ? { folder: request.folder } : {}) });
   if (request.json) write(JSON.stringify(sessions, null, 2));
   else if (!sessions.length) write(tr("Nessuna chat salvata.", "No saved chats."));
   else write(sessionsTable(sessions, context.columns, homeDirFromEnv(env), tr).join("\n"));

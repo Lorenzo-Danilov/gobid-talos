@@ -1,3 +1,4 @@
+import { isDirectory } from "./fs-checks.js";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { normalizeHook } from "../hooks/definition.js";
@@ -8,7 +9,7 @@ import { readConfigObject } from "./config-storage.js";
 import { homeDirFromEnv, talosConfigDir } from "./env-paths.js";
 import { parseFrontmatterDocument } from "./frontmatter.js";
 import { inItalian, type Translator } from "./translator.js";
-import { recordOrEmpty } from "./values.js";
+import { recordOrEmpty, errorText, listOrEmpty } from "./values.js";
 import { discoverWorkflows } from "./workflows.js";
 
 export type ConfigFileKind = "skill" | "agent" | "command" | "workflow" | "hook";
@@ -32,7 +33,6 @@ const MAX_DEPTH = 8;
 const SKILL_NAME = /^[a-z0-9-]{1,64}$/;
 const COMPANION = /^(?:readme|changelog|license|contributing|notice)\b/i;
 
-const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const startsFrontmatter = (raw: string): boolean => /^---\r?\n/.test(raw);
 const closesFrontmatter = (raw: string): boolean => /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.test(raw);
 
@@ -40,13 +40,9 @@ function names(dir: string): readonly string[] {
   try { return readdirSync(dir).sort(); } catch { return []; }
 }
 
-function isDirectory(path: string): boolean {
-  try { return statSync(path).isDirectory(); } catch { return false; }
-}
-
 function readText(path: string, tr: Translator): { readonly raw: string } | { readonly reason: string } {
   try { return { raw: readFileSync(path, "utf8") }; }
-  catch (error) { return { reason: tr("non si può leggere: {reason}", "cannot be read: {reason}", { reason: messageOf(error) }) }; }
+  catch (error) { return { reason: tr("non si può leggere: {reason}", "cannot be read: {reason}", { reason: errorText(error) }) }; }
 }
 
 function headerProblem(raw: string, tr: Translator): string | undefined {
@@ -64,7 +60,7 @@ function skillProblem(path: string, main: boolean, tr: Translator): string | und
     if (typeof fields["description"] !== "string" || !fields["description"].trim()) return tr("manca la description", "the description is missing");
     if (typeof fields["name"] === "string" && !SKILL_NAME.test(fields["name"])) return tr("il nome {name} non è valido: viene usato quello del file", "the name {name} is not valid: the file name is used", { name: fields["name"].slice(0, 80) });
     return undefined;
-  } catch (error) { return messageOf(error); }
+  } catch (error) { return errorText(error); }
 }
 
 function auditSkills(root: string, tr: Translator, depth = 0): BrokenConfigFile[] {
@@ -92,7 +88,7 @@ function agentProblem(path: string, tr: Translator): string | undefined {
   if (header) return header;
   try {
     return parseAgentFile(file.raw, basename(path).replace(/\.md$/, ""), "user") ? undefined : tr("il nome dell'agente non è valido", "the agent name is not valid");
-  } catch (error) { return messageOf(error); }
+  } catch (error) { return errorText(error); }
 }
 
 function auditAgents(dir: string, tr: Translator): BrokenConfigFile[] {
@@ -112,8 +108,8 @@ function commandProblem(path: string, tr: Translator): string | undefined {
 function auditWorkflows(input: ConfigFileAuditInput): BrokenConfigFile[] {
   const commands = new CommandWorkflowStore(input.cwd, input.env);
   return [
-    ...safely(() => commands.list().errors).map((error) => ({ path: join(commands.directory, error.split(": ")[0]!), reason: error.slice(error.indexOf(": ") + 2) })),
-    ...safely(() => discoverWorkflows(input.cwd, input.env, input.trusted).errors).map((error) => {
+    ...listOrEmpty(() => commands.list().errors).map((error) => ({ path: join(commands.directory, error.split(": ")[0]!), reason: error.slice(error.indexOf(": ") + 2) })),
+    ...listOrEmpty(() => discoverWorkflows(input.cwd, input.env, input.trusted).errors).map((error) => {
       const [, path, reason] = /^(.*?\.m?js): (?:\w*Error: )?([\s\S]*)$/.exec(error) ?? [undefined, "", error];
       return { path: path!, reason: reason! };
     }),
@@ -127,20 +123,16 @@ function auditHooks(input: ConfigFileAuditInput, scope: "user" | "project"): Bro
     try {
       path = hooksPath(input.env, input.cwd, scope);
       const each = Object.entries(recordOrEmpty(readConfigObject(path)["hooks"])).flatMap(([id, value]) => {
-        try { normalizeHook(value, id); return []; } catch (problem) { return broken("hook", path, `${id}: ${messageOf(problem)}`); }
+        try { normalizeHook(value, id); return []; } catch (problem) { return broken("hook", path, `${id}: ${errorText(problem)}`); }
       });
       if (each.length) return each;
     } catch { }
-    return broken("hook", path, messageOf(error));
+    return broken("hook", path, errorText(error));
   }
 }
 
 function broken(kind: ConfigFileKind, path: string, reason: string | undefined): BrokenConfigFile[] {
   return reason ? [{ kind, path, reason }] : [];
-}
-
-function safely<T>(read: () => readonly T[]): readonly T[] {
-  try { return read(); } catch { return []; }
 }
 
 export function auditConfigFiles(input: ConfigFileAuditInput): readonly BrokenConfigFile[] {

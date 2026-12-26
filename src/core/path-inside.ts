@@ -1,4 +1,5 @@
-import { isAbsolute, relative, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export function isInside(root: string, path: string): boolean {
   const rel = relative(root, path);
@@ -23,4 +24,16 @@ export function sharedPathDepth(a: string, b: string): number {
 export function insideStrict(root: string, path: string): boolean {
   const rel = relative(root, path);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+export function startsInside(root: string, path: string): boolean {
+  return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+}
+
+export function realOrResolved(path: string): string {
+  try { return realpathSync.native(path); } catch { return resolve(path); }
+}
+
+export function foldPathCase(path: string): string {
+  return process.platform === "win32" ? path.toLowerCase() : path;
 }

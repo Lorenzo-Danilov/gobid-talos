@@ -24,8 +24,8 @@ export interface SessionListOptions {
   readonly limit: number;
 }
 
-interface Source { readonly dir: string; readonly cwd: string | null; readonly changedAt: number }
-interface Found { readonly source: Source; readonly summary: SessionSummary }
+export interface SessionSource { readonly dir: string; readonly cwd: string | null; readonly changedAt: number }
+interface Found { readonly source: SessionSource; readonly summary: SessionSummary }
 
 const CUT_SECRET = /(^|[\s"'=:])(?:sk-|rk-|sk_|rk_|pk_|gh[pousr]_|github_pat_|AKIA|xox[abprs]-|AIza|eyJ)[A-Za-z0-9_.-]{8,}(?=\W*$)/;
 const FIRST_SESSION_AT = Date.UTC(2020, 0, 1);
@@ -45,7 +45,7 @@ function lastChange(dir: string): number {
   return latest;
 }
 
-function sources(options: SessionListOptions): readonly Source[] {
+export function sessionSources(options: Omit<SessionListOptions, "limit">): readonly SessionSource[] {
   const folder = resolve(options.cwd, options.folder ?? ".");
   const active = resolve(buildConfig({ cwd: folder, env: options.env }).sessionDir);
   const standard = active === defaultSessionDir(folder, options.env);
@@ -70,7 +70,7 @@ function createdAt(dir: string, id: string, updatedAt: number): string | null {
 
 export function listStoredSessions(options: SessionListOptions): readonly ListedSession[] {
   let found: readonly Found[] = [];
-  for (const source of sources(options)) {
+  for (const source of sessionSources(options)) {
     const oldestShown = found[options.limit - 1];
     if (oldestShown && oldestShown.summary.updatedAt >= source.changedAt) break;
     const added = listSessions(source.dir).filter(summary => summary.messages > 0).map(summary => ({ source, summary }));

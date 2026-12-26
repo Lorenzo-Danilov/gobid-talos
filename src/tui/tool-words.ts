@@ -53,12 +53,14 @@ export function wordLabel(name: string): string | null {
     case "code_search": return tr("Cerca nel codice", "Searches the code");
     case "code_map": case "architecture_map": return tr("Mappa del codice", "Code map");
     case "file_activity": case "file_change": return tr("Controlla chi modifica i file", "Checks who is editing files");
+    case "project_instructions": return tr("Propone le istruzioni del progetto", "Proposes the project instructions");
     case "suggest_prompt": return tr("Propone il prossimo passo", "Suggests the next step");
     case "user_profile": return tr("Preferenze personali", "Personal preferences");
     case "vault_env_import": return tr("Importa i segreti", "Imports secrets");
     case "market_compare": return tr("Confronta le offerte", "Compares offers");
     case "session_actions": case "session_append": return tr("Aggiorna la sessione", "Updates the session");
     case "gobidgroup_note": return tr("Annota", "Notes down");
+    case "gobidgroup_vision": return tr("Obiettivo e requisiti", "Goal and requirements");
     case "gobidgroup_mark": return tr("Attività", "Task");
     default: return null;
   }
@@ -121,6 +123,7 @@ export function wordArg(name: string, input: Input): string | null {
     case "gobidgroup_mark": return joinDotted([clip(input["task"], 12).toUpperCase() + " " + taskState(input["status"]), clip(input["next"], 12) ? tr("poi {task}", "then {task}", { task: clip(input["next"], 12).toUpperCase() }) : ""]);
     case "image_generate": case "video_generate": return clip(input["prompt"] ?? input["job_id"], 70);
     case "speech_generate": return clip(input["text"], 70);
+    case "project_instructions": return clip(input["reason"], 90);
     case "suggest_prompt": return clip(input["text"] ?? input["prompt"], 70);
     case "wait": {
       const until = clip(input["until"], 44);

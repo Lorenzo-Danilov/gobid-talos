@@ -1,7 +1,9 @@
+import { errorText } from "./values.js";
 import {hookPermissionPrompt,hookPermissionText} from "./hook-permission-prompt.js";
 import {runAgentSpawn} from "./agent-spawn.js";
 import { toolRuleDecision, managedConnectorDecision } from "./connector-policy.js";
 import { checkTool, type ToolCheckResult } from "./tool-check.js";
+import { normalizedToolDocuments } from "./tool-documents.js";
 import { normalizedToolMedia } from "./tool-result-media.js";
 import { mcpImageFilesEnabled, mcpImageNote, saveMcpImages } from "./mcp-image-files.js";
 import { isDeepStrictEqual } from "node:util";
@@ -149,6 +151,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
       const legacyMedia = typeof handled === "object" && handled !== null && "media" in handled
         ? handled.media : undefined;
       const media = normalizedToolMedia(legacyMedia ?? mcp.content);
+      const documents = typeof handled === "object" && handled !== null && "documents" in handled ? normalizedToolDocuments(handled.documents) : undefined;
       const imageFiles = call.name.startsWith("mcp__") && mcpImageFilesEnabled(ctx.env ?? process.env)
         ? saveMcpImages(mcp.content, { toolName: call.name, callId: call.id, sessionId: ctx.sessionId }) : [];
       result = {
@@ -157,11 +160,12 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
         ...(mcp.structuredContent ? { structuredContent: mcp.structuredContent } : {}),
         ...(mcp._meta ? { _meta: mcp._meta } : {}),
         ...(media ? { media } : {}),
+        ...(documents ? { documents } : {}),
       };
       break;
       }
     } catch (error) {
-      const output = (argsRetry ? "da rifare: " : "eccezione: ") + (error instanceof Error ? error.message : String(error));
+      const output = (argsRetry ? "da rifare: " : "eccezione: ") + (errorText(error));
       result = { type: "tool_result", callId: call.id, output, isError: true, content: [{ type: "text", text: output }],
         ...(argsRetry ? { _meta: { talosArgsRetry: true } } : {}) };
     }
@@ -172,7 +176,7 @@ export function createToolExecutor(ctx: ToolContext, hooks: ToolExecutionHooks =
       if (hooks.after) result = await hooks.after(call, result);
       result = hooks.finalize?.(call, result) ?? result;
     } catch (error) {
-      const note = "Post-elaborazione del risultato fallita: " + (error instanceof Error ? error.message : String(error))
+      const note = "Post-elaborazione del risultato fallita: " + (errorText(error))
         + ". L'azione potrebbe essere gia' completata: verificane l'esito prima di ripeterla.";
       result = { ...result, isError: true, output: result.output + "\n" + note,
         content: [...(result.content ?? [{ type: "text", text: result.output }]), { type: "text", text: note }],

@@ -1,8 +1,9 @@
 import { mkdirSync, statSync } from "node:fs";
 import { permissionGlob } from "./permission-glob.js";
 export { permissionGlob } from "./permission-glob.js";
-import { managedAllowFile, managedPolicy, managedPolicyPath } from "./managed-policy.js";
+import { managedAllowFiles, managedPolicy, managedPolicyFiles } from "./managed-policy.js";
 import { commandBanned, readCommand } from "./command-bans.js";
+import { readPass } from "./read-pass.js";
 import { callPathBanned, commandTouchesBannedPath, pathRuleCovers } from "./file-bans.js";
 import { quoteForShell } from "./text.js";
 import { dirname, join } from "node:path";
@@ -22,6 +23,10 @@ export function setSessionPermissionRules(session: object, rules: PermissionRule
 export type RuleDecision = "allow" | "ask" | "deny" | "none";
 const aliases: Readonly<Record<string, string>> = { Bash: "bash", Read: "read_file", Write: "write_file", Edit: "edit_file", Grep: "grep", Glob: "glob", Agent: "agent", WebFetch: "web_fetch", WebSearch: "web_search", Skill: "skill_invoke", Monitor: "monitor" };
 const parseRule = (rule: string) => /^([A-Za-z_*][\w*:.-]*)(?:\(([^\r\n]*)\))?$/.exec(rule);
+export function ruleParts(rule: string): { readonly tool: string; readonly pattern?: string } | undefined {
+  const match = parseRule(rule);
+  return match ? { tool: aliases[match[1]!] ?? match[1]!, ...(match[2] !== undefined ? { pattern: match[2] } : {}) } : undefined;
+}
 
 export function normalizePermissionRules(value: unknown): PermissionRules {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Regole dei permessi non valide");
@@ -50,14 +55,16 @@ function cachedRuleFile(file: string): PermissionRules | undefined {
   return rules;
 }
 export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted = false, session?: object): PermissionRules {
-  const managedPath = managedPolicyPath(env);
-  const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...(managedPath ? [managedPath] : [])];
+  return readPass(() => readPermissionRules(env, cwd, trusted, session));
+}
+function readPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted: boolean, session?: object): PermissionRules {
+  const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...managedPolicyFiles(env)];
   const sets = files.flatMap(file => { const rules = cachedRuleFile(file); return rules ? [rules] : []; });
   const registry = registryRules(env, normalizePermissionRules);
   if (registry) sets.push(registry);
   if (session) sets.push(sessionPermissionRules(session));
-  const adminFile = managedAllowFile(env), managedOnly = managedPolicy(env).managedRulesOnly;
-  return { allow: managedOnly ? [...(adminFile ? cachedRuleFile(adminFile)?.allow ?? [] : []), ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
+  const managedOnly = managedPolicy(env).managedRulesOnly;
+  return { allow: managedOnly ? [...managedAllowFiles(env).flatMap(file => cachedRuleFile(file)?.allow ?? []), ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
 export function schemaReference(current: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> { return typeof current["$schema"] === "string" ? { $schema: current["$schema"] } : {}; }
 export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, current => ({ ...schemaReference(current), ...normalizePermissionRules(rules) })); }
@@ -72,6 +79,15 @@ function siteMatches(pattern: string, url: unknown): boolean {
 }
 export function readBanned(decide: ((call: ToolCallPart) => RuleDecision) | undefined, path: string): boolean {
   return decide?.({ type: "tool_call", id: "read-ban", name: "read_file", input: { path } }) === "deny";
+}
+export interface RuleScope {
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+  readonly trusted?: boolean;
+  readonly session?: object;
+}
+export function ruleDecision({ env, cwd, trusted, session }: RuleScope, call: ToolCallPart): RuleDecision {
+  return permissionDecision(loadPermissionRules(env, cwd, trusted, session), call, cwd, env);
 }
 export function permissionDecision(rules: PermissionRules, call: ToolCallPart, cwd: string, env: NodeJS.ProcessEnv): RuleDecision {
   const bannedElsewhere = (name: string, pattern: string, toolName: string, kind: "ask" | "deny"): boolean => {

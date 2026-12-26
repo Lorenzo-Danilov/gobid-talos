@@ -1,7 +1,8 @@
+import { sha256Hex } from "./sha256.js";
 import {closeSync,fsyncSync,lstatSync,openSync,readSync,renameSync,unlinkSync,writeFileSync,fstatSync,constants} from 'node:fs';
 import {nativeContentDigest} from './native-content-digest.js';
 import {join} from 'node:path';
-import {createHash,randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {prepareSessionFile,type Session} from './session.js';
 import {ensureSessionDataDir,sessionDataDir} from './session-log.js';
 import {storageHealth} from './storage-health.js';
@@ -12,7 +13,7 @@ type Context=NonNullable<ToolContext['modelContext']>;
 type Key=Pick<PiConfig,'model'|'system'>;
 export interface SessionModelFrame {runtime:Key;owner:Key;context:Context}
 export const MODEL_FRAME_MAX_BYTES=64*1024*1024;
-const name='model-request.json';
+export const MODEL_FRAME_FILE='model-request.json';
 const text=(value:unknown):value is string=>typeof value==='string';
 const fail=(code:string)=>Object.assign(Error('Checkpoint del modello non valido'),{code});
 const target=(session:Session)=>({directory:session.directory,sessionId:session.id,kind:'model-context' as const});
@@ -20,7 +21,7 @@ function snapshotPath(session:Session,create:boolean):string{
  if(create){prepareSessionFile(session.directory,session.id);ensureSessionDataDir(session.directory,session.id);}
  const dir=sessionDataDir(session.directory,session.id),info=lstatSync(dir);
  if(info.isSymbolicLink()||!info.isDirectory())throw fail('EACCES');
- return join(dir,name);
+ return join(dir,MODEL_FRAME_FILE);
 }
 function part(value:unknown):boolean{
  if(!isLooseRecord(value))return false;
@@ -66,7 +67,7 @@ export function persistSessionModelFrame(session:Session,frame:SessionModelFrame
  try{
   const payload={version:1,sessionId:session.id,runtime:frame.runtime,owner:frame.owner,model:frame.context.model,
    request:compiled.request,history:{count:compiled.history.length,digest:nativeContentDigest(compiled.history)},...(frame.context.sources?{sources:frame.context.sources}:{})};
-  const serialized=JSON.stringify(payload),checksum=createHash('sha256').update(serialized).digest('hex');
+  const serialized=JSON.stringify(payload),checksum=sha256Hex(serialized);
   const data='{"checksum":'+JSON.stringify(checksum)+',"payload":'+serialized+'}';
   if(Buffer.byteLength(data)>MODEL_FRAME_MAX_BYTES)throw fail('EFBIG');
   storageHealth.write(target(session),()=>{

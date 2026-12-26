@@ -6,9 +6,11 @@ import { stdin, stdout } from "node:process";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { tr } from "./i18n.js";
+import { leaveInstantFrame } from "./instant-frame.js";
+import { mouseEnabled } from "./ui-preferences.js";
 import { SelectorMouseInput, selectorMouseIndex, selectorOverlayTop } from "./selector-mouse.js";
 import type { TuiTheme } from "./branding.js";
-import { fitLine, oneLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { renderQuestionChoices } from "./question.js";
 import { renderSettingsPicker, settingsDetailLines } from "./settings-picker.js";
 import { renderPermissionPanel, type PermissionOptionRange } from "./permission-panel.js";
@@ -229,6 +231,7 @@ async function openSelector<T>(opts: SelectorRequest<T>): Promise<SelectOption<T
     await waitForDraft(opts.ctl, opts.signal);
     if (opts.signal?.aborted) return null;
   }
+  leaveInstantFrame();
   claimSelector(opts.ctl);
   const filterable = opts.filterable ?? Boolean(opts.commandList && !opts.messageView && opts.options.length > LONG_LIST);
   const keys = new PassThrough();
@@ -268,7 +271,7 @@ async function openSelector<T>(opts: SelectorRequest<T>): Promise<SelectOption<T
   };
   let activePointerModes = "";
   const pointerModes = (modes: string): void => {
-    if (opts.mouse === false || modes === activePointerModes) return;
+    if (opts.mouse === false || !mouseEnabled() || modes === activePointerModes) return;
     activePointerModes = modes;
     stdout.write(modes);
   };

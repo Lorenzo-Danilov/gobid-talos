@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import {windowsPathFromWsl, isWsl, captureWslDesktop, prewarmWslHost, runWslPowerShell, wslComputerStatus, type WindowsScriptRunner} from "./computer-wsl.js";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -34,13 +35,13 @@ async function bindVaultSecrets(name: string, original: Record<string, unknown>,
       const spec = item && typeof item === "object" ? vaultFieldSpec(item) : undefined;
       if (spec) wanted.push({ item, spec });
     }
-  } catch (error) { return error instanceof Error ? error.message : String(error); }
+  } catch (error) { return errorText(error); }
   if (!wanted.length) return { input, names: [], values: [] };
   if (wanted.some(({ item }) => typeof item["text"] === "string" && item["text"] !== "")) return "Usa vault_secret o vault_text oppure text, non insieme.";
   const names = [...new Set(wanted.flatMap(({ spec }) => spec.kind === "name" ? [spec.name] : spec.names))];
   let values: Record<string, string>;
   try { values = new ProjectVault(ctx.cwd, ctx.env ?? process.env).resolve(Object.fromEntries(names.map((value) => [value, value]))); }
-  catch (error) { return error instanceof Error ? error.message : String(error); }
+  catch (error) { return errorText(error); }
   const typed = wanted.map(({ spec }) => spec.kind === "name" ? values[spec.name]! : fillVaultTemplate(spec.template, values));
   const fields = wanted.map(({ item, spec }) => `${spec.kind === "name" ? spec.name : spec.names.join("+")} → campo ${String(item["target_id"] ?? "?")}`).join(", ");
   if (ctx.signal.aborted || !await ctx.confirm("computer_use_secret", `Digita nei campi della finestra collegata i valori del vault (${fields}). I valori non compaiono in chat, nei log o negli appunti.`, ctx.signal)) {
@@ -145,7 +146,7 @@ export function registerComputerUse(
                 if (!response.ok) nativeFailure ??= response.error || "Controllo Windows via WSL non riuscito";
                 return response;
               } catch (error) {
-                nativeFailure ??= error instanceof Error ? error.message : String(error);
+                nativeFailure ??= errorText(error);
                 return {ok: false, error: nativeFailure};
               }
             }, invoke)

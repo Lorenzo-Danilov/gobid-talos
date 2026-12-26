@@ -3,7 +3,6 @@ import { permittedHooks } from "../core/managed-policy.js";
 import {pluginPolicy} from "./plugin-policy.js";
 import {loadNativePluginEntry} from "./native-entry.js";
 import {settleModEngines} from "./mod-engine.js";
-import {managedModTiers} from "./mod-policy.js";
 import { ModStateRegistry } from "./mod-state.js";
 import { cloneRuntimeEnvironment, runtimeEnvironmentView } from "../core/runtime-environment.js";
 import { registerPluginConfiguration } from "./configuration.js";
@@ -20,18 +19,17 @@ import { PluginLsp, lspTool } from "./lsp.js";
 import { parseFrontmatterDocument } from "../core/frontmatter.js";
 import { resolvePluginDependencies } from "./dependencies.js";
 import { parseAgentFile } from "../core/agent-types.js";
-import { basename, dirname, join, relative, delimiter } from "node:path";
+import { basename, join, delimiter } from "node:path";
 import { mkdirSync, readFileSync } from "node:fs";
 import type { ExtensionHost } from "../extensions/loader.js";
 import type { Extension } from "../extensions/types.js";
 import { discoverSkills, skillFromFile, renderSkillInvocation, type Skill } from "../skills/skills.js";
-import { renderTemplate } from "../prompts/templates.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import type { McpConnectionConfig } from "../mcp/config.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import { migratePluginConfigSecrets, installedPlugins, updatePlugin, type InstalledPlugin } from "./store.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
-import { pluginPath, pluginsRoot } from "./paths.js";
+import { pluginsRoot } from "./paths.js";
 import { expandPluginValue, promptPluginOptions } from "./hooks.js";
 import { bindCommandHook, type HookRun } from "../hooks/bind.js";
 import { recordOrEmpty } from "../core/values.js";
@@ -163,7 +161,7 @@ export class PluginRuntime {
       if (signal?.aborted) break;
       try {
         const tier = modTiers.get(plugin.name) ?? "user";
-        if (policy.safeMode && tier === "user") { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
+        if (policy.safeMode && !policy.companyPlugins.has(plugin.name)) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
         const engineError = pluginEngineError(plugin.engines, TALOS_VERSION);
         if (engineError) throw new Error(engineError);
         const unavailable = (plugin.dependencies ?? []).find(dependency => !dependency.optional && !this.loaded.some(entry => entry.record.name === dependency.name));

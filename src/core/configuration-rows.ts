@@ -8,6 +8,7 @@ import { saveUpdatePolicy, UPDATE_POLICIES, updatePolicyState, type UpdatePolicy
 import { globalConfigPath } from "./global-config-file.js";
 import { chatWidthChoices, chatWidthLabel, parseChatWidth } from "./chat-width.js";
 import { parseSendKey, savedSendKey, SEND_KEYS } from "./send-key.js";
+import { preferenceRows } from "./preference-rows.js";
 import { CACHE_WARM, KEEP_AWAKE, switchEnabled, switchForced, VIM_KEYS } from "./saved-switch.js";
 
 export function registerCoreConfiguration(registry: ConfigurationRegistry, options: {
@@ -47,6 +48,7 @@ export function registerCoreConfiguration(registry: ConfigurationRegistry, optio
       read: () => chatWidthLabel(options.get().ui.maxWidth), isLocked: () => parseChatWidth(options.env["TALOS_MAX_WIDTH"]) !== undefined,
       write: (value, signal) => { const maxWidth = parseChatWidth(value); if (maxWidth === undefined) throw new Error("Larghezza non valida");
         save({ ui: { maxWidth } }, signal); options.set({ ...options.get(), ui: { ...options.get().ui, maxWidth } }); } },
+    ...preferenceRows(options, owner, save),
     { key: "theme", label: "Theme", kind: "text", provider: owner, read: () => options.get().ui.theme ?? "", isLocked: true },
   ];
   for (const row of rows) registry.register(row);

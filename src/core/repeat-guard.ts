@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import { effectiveToolInput, effectiveToolName } from "./effort.js";
 import type { ToolCallPart, ToolResultPart } from "./types.js";
 
@@ -27,7 +27,7 @@ function ordered(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => [key, ordered(item)]));
 }
 
-const digest = (value: unknown): string => createHash("sha256").update((JSON.stringify(ordered(value)) ?? "").replace(ARCHIVED_PAGE, "output_page")).digest("hex");
+const digest = (value: unknown): string => sha256Hex((JSON.stringify(ordered(value)) ?? "").replace(ARCHIVED_PAGE, "output_page"));
 const resultDigest = (name: string, result: ToolResultPart): string => digest([result.output, result.isError === true, result.media, ...(PROGRAMS.has(name) ? [] : [result.content, result.structuredContent])]);
 
 function isWaiting(name: string, input: Readonly<Record<string, unknown>>, failed: boolean): boolean {

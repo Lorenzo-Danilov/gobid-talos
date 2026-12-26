@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { spawn } from "node:child_process";
 import { basename } from "node:path";
 import type { Extension } from "../extensions/types.js";
@@ -108,7 +109,7 @@ export class DesktopNotifier {
       child.unref();
       return { sent: true, backend: spec.backend };
     } catch (error) {
-      return { sent: false, reason: "failed", detail: error instanceof Error ? error.message : String(error) };
+      return { sent: false, reason: "failed", detail: errorText(error) };
     }
   }
 }

@@ -5,14 +5,14 @@ import {setTimeout as delay} from "node:timers/promises";
 import {BottomInput} from "../src/tui/bottom-input.js";
 function fixture(t:{after(fn:()=>void):void}){
  const input=new BottomInput({promptText:()=>"> ",footerLines:()=>[],hint:()=>"",completion:()=>null,onSubmit:async()=>{},onQuit:()=>{}});
- const probe=input as unknown as {active:boolean;buffer:string;render():void;feed(text:string,flush?:boolean):void;inputActivatedAt:number;terminalFocused:boolean;running:boolean;runAbort:AbortController};
+ const probe=input as unknown as {active:boolean;buffer:string;render():void;feed(text:string,flush?:boolean):void;inputActivatedAt:number;terminalFocus(focused:boolean):void;running:boolean;runAbort:AbortController};
  probe.active=true;probe.render=()=>{};t.after(()=>{probe.active=false;input.requestQuit();});return {input,probe};
 }
 test("delayed focus and ANSI report fragments stay out of a rapidly typed prompt",async t=>{
- const {probe}=fixture(t);
+ const {probe}=fixture(t),focus:boolean[]=[];probe.terminalFocus=focused=>{focus.push(focused);};
  probe.feed("hello\x1b[");await delay(70);probe.feed("I world\x1b[?10");await delay(70);probe.feed("04;1$y\x1b[6m!");
- assert.equal(probe.buffer,"hello world!");assert.equal(probe.terminalFocused,true);
- probe.feed("\x1b[");await delay(70);probe.feed("O\x1b[Iagain");assert.equal(probe.buffer,"hello world!again");
+ assert.equal(probe.buffer,"hello world!");assert.deepEqual(focus,[true]);
+ probe.feed("\x1b[");await delay(70);probe.feed("O\x1b[Iagain");assert.equal(probe.buffer,"hello world!again");assert.deepEqual(focus,[true,false,true]);
 });
 test("startup gives a split Escape prefix time to complete, while literal bracketed text remains editable",async t=>{
  const {probe}=fixture(t);probe.inputActivatedAt=Date.now();

@@ -2,22 +2,23 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { createHash, randomBytes } from "node:crypto";
 import type { Duplex } from "node:stream";
+import { ReceiveBuffer } from "../core/receive-buffer.js";
 
 export class McpWebSocket {
   private socket?: Duplex;
-  private buffer = Buffer.alloc(0);
+  private readonly incoming = new ReceiveBuffer();
   private fragments: Buffer[] = [];
   private fragmentBytes = 0;
   private closed = false;
   constructor(private readonly receive: (text: string) => void, private readonly disconnected: () => void) {}
-  async connect(url: string, headers: Readonly<Record<string, string>>, signal: AbortSignal): Promise<void> {
+  async connect(url: string, headers: Readonly<Record<string, string>>, signal: AbortSignal, waitMs = 10_000): Promise<void> {
     const target = new URL(url), key = randomBytes(16).toString("base64"), secure = target.protocol === "wss:";
     if (!["ws:", "wss:"].includes(target.protocol) || target.username || target.password) throw new Error("URL WebSocket MCP non valido");
     await new Promise<void>((resolve, reject) => {
       const request = (secure ? httpsRequest : httpRequest)({ protocol: secure ? "https:" : "http:", hostname: target.hostname,
         port: target.port || (secure ? 443 : 80), path: target.pathname + target.search, method: "GET", signal,
         headers: { ...headers, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Key": key, "Sec-WebSocket-Version": "13" } });
-      const timer = setTimeout(() => { request.destroy(); reject(new Error("Connessione WebSocket MCP scaduta")); }, 10000);
+      const timer = setTimeout(() => { request.destroy(); reject(new Error("Connessione WebSocket MCP scaduta")); }, waitMs);
       request.once("error", error => { clearTimeout(timer); reject(error); });
       request.once("response", response => { clearTimeout(timer); response.destroy(); reject(new Error(`WebSocket MCP HTTP ${response.statusCode}`)); });
       request.once("upgrade", (response, socket, head) => {
@@ -43,17 +44,17 @@ export class McpWebSocket {
   }
   send(text: string): void { if (this.closed || !this.socket?.writable) throw new Error("WebSocket MCP disconnesso"); this.socket.write(this.frame(1, Buffer.from(text))); }
   private consume(chunk: Buffer): void {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-    if (this.buffer.length > 8 * 1024 * 1024 + 14) { this.close(); return; }
-    while (this.buffer.length >= 2) {
-      const first = this.buffer[0]!, second = this.buffer[1]!, opcode = first & 15, fin = !!(first & 0x80);
+    let buffer = this.incoming.add(chunk);
+    if (this.incoming.size > 8 * 1024 * 1024 + 14) { this.close(); return; }
+    while (buffer && buffer.length >= 2) {
+      const first = buffer[0]!, second = buffer[1]!, opcode = first & 15, fin = !!(first & 0x80);
       if (first & 0x70 || second & 0x80) { this.close(); return; }
       let length = second & 127, offset = 2;
-      if (length === 126) { if (this.buffer.length < 4) return; length = this.buffer.readUInt16BE(2); offset = 4; }
-      if (length === 127) { if (this.buffer.length < 10) return; const size = this.buffer.readBigUInt64BE(2); if (size > 8n * 1024n * 1024n) { this.close(); return; } length = Number(size); offset = 10; }
+      if (length === 126) { if (buffer.length < 4) return; length = buffer.readUInt16BE(2); offset = 4; }
+      if (length === 127) { if (buffer.length < 10) return; const size = buffer.readBigUInt64BE(2); if (size > 8n * 1024n * 1024n) { this.close(); return; } length = Number(size); offset = 10; }
       if (opcode >= 8 && (!fin || length > 125) || length > 8 * 1024 * 1024) { this.close(); return; }
-      if (this.buffer.length < offset + length) return;
-      const payload = this.buffer.subarray(offset, offset + length); this.buffer = this.buffer.subarray(offset + length);
+      if (buffer.length < offset + length) { this.incoming.keep(buffer, offset + length); return; }
+      const payload: Buffer = buffer.subarray(offset, offset + length); buffer = buffer.subarray(offset + length); this.incoming.keep(buffer, 0);
       if (opcode === 8) { this.close(); return; }
       if (opcode === 9) { this.socket?.write(this.frame(10, payload)); continue; }
       if (opcode === 10) continue;

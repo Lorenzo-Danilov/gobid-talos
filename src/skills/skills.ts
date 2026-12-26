@@ -5,7 +5,10 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { homeDirFromEnv } from "../core/env-paths.js";
+import { safeMode } from "../core/safe-mode.js";
+import { trustedInheritedSkillRoots } from "../core/inherited-skills.js";
 import { escapeXml } from "../core/text.js";
+import { approvedRemoteSkills } from "../core/remote-texts.js";
 
 export interface Skill {
   readonly source?: string;
@@ -78,13 +81,18 @@ export function skillFromFile(path: string, fallbackName: string, fallbackDescri
 function globalRootDirs(env?: NodeJS.ProcessEnv): readonly string[] {
   const home = env ? homeDirFromEnv(env) : homedir();
   return [
+    join(home, ".agents", "skills"),
     join(home, ".talos", "agent", "skills"),
     join(home, ".talos", "skills"),
   ];
 }
 
-function projectRootDirs(cwd: string): readonly string[] {
-  return [join(cwd, ".talos", "skills")];
+export function folderSkillRoots(folder: string): readonly string[] {
+  return [join(folder, ".agents", "skills"), join(folder, ".talos", "skills")];
+}
+
+function projectRootDirs(cwd: string, env?: NodeJS.ProcessEnv): readonly string[] {
+  return [...trustedInheritedSkillRoots(cwd, env ?? process.env, env ? homeDirFromEnv(env) : homedir()), ...folderSkillRoots(cwd)];
 }
 
 function discoverInRoot(root: string, into: Map<string, Skill>, source: string): void {
@@ -134,9 +142,13 @@ export interface SkillDiscoveryOptions {
 export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): readonly Skill[] {
   const byName = new Map<string, Skill>();
   if (!opts.disabled) {
+    for (const { name, description, body, url, userOnly } of approvedRemoteSkills(opts.env ?? process.env))
+      byName.set(name, { name, description, body, path: url, allowedTools: null, disableModelInvocation: userOnly, source: "remote" });
+  }
+  if (!opts.disabled && !safeMode(opts.env)) {
     for (const root of globalRootDirs(opts.env)) discoverInRoot(root, byName, "userSettings");
     if (opts.projectTrusted !== false) {
-      for (const root of projectRootDirs(cwd)) discoverInRoot(root, byName, "projectSettings");
+      for (const root of projectRootDirs(cwd, opts.env)) discoverInRoot(root, byName, "projectSettings");
     }
   }
   for (const path of opts.extraPaths ?? []) {
@@ -172,6 +184,7 @@ export function skillsSystemBlock(skills: readonly Skill[]): string {
 export const SKILL_AUTHORING_GUIDANCE = [
   "# Creare una skill",
   "Quando l'utente chiede di creare una skill (\"crea una skill per X\", \"fanne una skill\"), usa skill_create.",
+  "Creala anche di tua iniziativa quando un procedimento si ripete e tornera' utile: scope=project, script fra i file di supporto, una frase all'utente, prova reale e poi uso.",
   "- description: una riga che dice cosa fa e QUANDO usarla, con le parole che l'utente userebbe per chiederla.",
   "- body: istruzioni concise e operative (passi, comandi, percorsi, verifiche); niente spiegazioni ovvie.",
   "- file di supporto (script, modelli) solo se servono davvero; mai segreti: usa variabili d'ambiente.",

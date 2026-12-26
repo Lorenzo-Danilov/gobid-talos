@@ -1,4 +1,4 @@
-import { recordOrEmpty } from "../core/values.js";
+import { recordOrEmpty, nonNegativeNumber } from "../core/values.js";
 export type ReasoningOption =
   | { readonly type: "effort"; readonly values: readonly string[] }
   | { readonly type: "toggle" }
@@ -32,16 +32,13 @@ export interface CatalogModel {
 function cleanString(value: unknown): string | undefined {
   return typeof value === "string" ? value.replace(/[\x00-\x1f\x7f-\x9f]/g, " ").slice(0, 4000) : undefined;
 }
-function nonNegative(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
 function boolOrUndefined(value: unknown): boolean | undefined { return typeof value === "boolean" ? value : undefined; }
 function cleanStrings(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.flatMap(v => typeof v === "string" ? [cleanString(v)!] : []) : [];
 }
 
 export function catalogProvider(provider: string): string {
-  return ({ "claude-code": "anthropic", chatgpt: "openai", gemini: "google", together: "togetherai" } as Record<string, string>)[provider] ?? provider;
+  return ({ "claude-code": "anthropic", chatgpt: "openai", gemini: "google", together: "togetherai", "amazon-bedrock-chat": "amazon-bedrock" } as Record<string, string>)[provider] ?? provider;
 }
 
 type ProviderSource = { readonly names: readonly string[]; readonly parse: (provider: string) => readonly CatalogModel[] };
@@ -57,6 +54,7 @@ export class ModelCatalog {
   get models(): readonly CatalogModel[] {
     return this.all ??= this.source.names.flatMap(name => this.provider(name).list);
   }
+  get providers(): readonly string[] { return this.source.names; }
   hasModels(): boolean {
     return this.source.names.some(name => this.provider(name).list.length > 0);
   }
@@ -112,7 +110,7 @@ function parseCatalogModels(provider: string, rawProvider: unknown): readonly Ca
       const option = recordOrEmpty(rawOption);
       if (option["type"] === "effort") options.push({ type: "effort", values: cleanStrings(option["values"]) });
       if (option["type"] === "toggle") options.push({ type: "toggle" });
-      if (option["type"] === "budget_tokens") options.push({ type: "budget_tokens", min: nonNegative(option["min"]), max: nonNegative(option["max"]) });
+      if (option["type"] === "budget_tokens") options.push({ type: "budget_tokens", min: nonNegativeNumber(option["min"]), max: nonNegativeNumber(option["max"]) });
     }
     out.push({ provider, id, name: cleanString(m["name"]) ?? id,
       description: cleanString(m["description"]), family: cleanString(m["family"]),
@@ -120,8 +118,8 @@ function parseCatalogModels(provider: string, rawProvider: unknown): readonly Ca
       toolCall: boolOrUndefined(m["tool_call"]), structuredOutput: boolOrUndefined(m["structured_output"]),
       temperature: boolOrUndefined(m["temperature"]), attachment: boolOrUndefined(m["attachment"]), openWeights: boolOrUndefined(m["open_weights"]),
       inputModalities: cleanStrings(modalities["input"]), outputModalities: cleanStrings(modalities["output"]),
-      context: nonNegative(limit["context"]), inputLimit: nonNegative(limit["input"]), outputLimit: nonNegative(limit["output"]),
-      cost: Object.fromEntries(Object.entries(recordOrEmpty(m["cost"])).flatMap(([k, v]) => nonNegative(v) === undefined ? [] : [[k, nonNegative(v)!]])),
+      context: nonNegativeNumber(limit["context"]), inputLimit: nonNegativeNumber(limit["input"]), outputLimit: nonNegativeNumber(limit["output"]),
+      cost: Object.fromEntries(Object.entries(recordOrEmpty(m["cost"])).flatMap(([k, v]) => nonNegativeNumber(v) === undefined ? [] : [[k, nonNegativeNumber(v)!]])),
       releaseDate: cleanString(m["release_date"]), updatedAt: cleanString(m["last_updated"]), knowledge: cleanString(m["knowledge"]), status: cleanString(m["status"]),
     });
   }

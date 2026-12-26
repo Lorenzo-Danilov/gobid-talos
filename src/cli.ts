@@ -1,3 +1,4 @@
+import { errorText } from "./core/values.js";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { installCrashMonitor, writeCrashReport } from "./core/crash-report.js";
@@ -64,6 +65,14 @@ async function main(): Promise<void> {
       write: text => process.stdout.write(text + "\n"), read: () => readPipedText(process.stdin) });
     return;
   }
+  if (raw[0] === "plugin" && ["list", "install", "update", "enable", "disable", "remove"].includes(raw[1] ?? "")) {
+    process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
+    return;
+  }
+  if (raw[0] === "mcp" && ["list", "login", "logout"].includes(raw[1] ?? "")) {
+    process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
+    return;
+  }
   if (raw[0] === "update") {
     const { runTalosUpdateCommand } = await import("./tui/talos-update.js");
     const { updatePaint } = await import("./tui/update-prompt.js");
@@ -77,7 +86,7 @@ async function main(): Promise<void> {
     process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"), tr);
     return;
   }
-  if (["auth", "sessions", "schema"].includes(raw[0] ?? "")) {
+  if (["auth", "models", "sessions", "schema", "stats"].includes(raw[0] ?? "")) {
     process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
     return;
   }
@@ -104,7 +113,7 @@ async function main(): Promise<void> {
   }
 
   const { offerStartupUpdate } = await import("./tui/talos-update.js");
-  const updateExitCode = args.initOnly ? null : await offerStartupUpdate(args, process.env);
+  const updateExitCode = args.initOnly ? null : await offerStartupUpdate(args, args.offline ? { ...process.env, TALOS_OFFLINE: "1" } : process.env);
   if (updateExitCode !== null) {
     process.exitCode = updateExitCode;
     return;
@@ -123,6 +132,8 @@ async function main(): Promise<void> {
   }
   if (args.noSkills) env.TALOS_NO_SKILLS = "1";
   if (args.safeMode) env.TALOS_SAFE_MODE = "1";
+  if (args.offline) env.TALOS_OFFLINE = "1";
+  if (args.agent) env.TALOS_AGENT = args.agent;
   if (args.pluginDirs.length || args.pluginUrls.length) {
     const { sessionPluginDirs } = await import("./plugins/session-plugin-dirs.js");
     try {
@@ -136,6 +147,9 @@ async function main(): Promise<void> {
       return;
     }
   }
+  const launch = (await import("./tui/cli-launch.js")).launchEnvironment(args, { env, cwd: process.cwd(), warn: text => process.stderr.write(text + "\n") });
+  if (!launch) { process.exitCode = 2; return; }
+  Object.assign(env, launch);
   if (args.vibeMode) env.TALOS_VIBE_MODE = args.vibeMode;
   const yolo = args.yolo && (await import("./core/managed-policy.js")).permitsBypass(env);
   if (yolo) env.TALOS_PERM_MODE = "bypassPermissions";
@@ -201,7 +215,7 @@ async function main(): Promise<void> {
       return promptProjectTrust({cwd:resolve(args.cwd ?? process.cwd()),resources,env});
     }
     : undefined;
-  const harness = await bootstrap({
+  const opened = await bootstrap({
     clientMode: args.mode === "tui" ? "tui" : args.mode === "print" ? "print" : args.mode === "rpc" ? "rpc" : "sdk",
     cwd: args.cwd,
     fsRoots: args.addDirs,
@@ -210,8 +224,20 @@ async function main(): Promise<void> {
     trustPrompt,
     sessionId: args.sessionId,
     continueLast: args.continueLast,
+    forkSession: args.fork,
     sessionName: args.name,
   });
+
+  const harness = args.worktree === undefined ? opened : await (await import("./tui/launch-worktree.js")).openInWorktree(opened, { name: args.worktree, sessionName: args.name });
+  if (harness !== opened && args.mode === "print") process.stderr.write((await cliTranslator())("Copia di lavoro: {path}", "Working copy: {path}", { path: harness.config.cwd }) + "\n");
+
+  const fileTools = args.files ? await import("./tui/launch-files.js") : undefined;
+  const attached = fileTools?.launchFiles(args.files!, harness === opened ? process.cwd() : harness.config.cwd, harness);
+  if (attached?.problem) {
+    process.stderr.write((await cliTranslator())("Errore: {reason}", "Error: {reason}", { reason: attached.problem }) + "\n");
+    process.exitCode = 2;
+    return finishOneShot(harness);
+  }
 
   if (args.effort) {
     const refusal = await (await import("./providers/effort-choice.js")).checkEffortChoice(harness, args.effort);
@@ -283,7 +309,7 @@ async function main(): Promise<void> {
           if (!resolved) return null;
           const { reviewPermission } = await import("./core/permission-review.js");
           return reviewPermission({ provider: resolved.provider, model: resolved.modelId, cwd: harness.config.cwd, action, detail,
-            history: harness.session.history(), goal, signal });
+            history: harness.session.history(), goal, signal, env: harness.env });
         },
       } });
     await harness.host.emit("session_start", { reason: "startup" });
@@ -338,13 +364,19 @@ async function main(): Promise<void> {
       input = request.input;
       if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
     }
+    if (attached) {
+      const request = await fileTools!.withLaunchFiles(input, attached.files, harness, controller.signal);
+      input = request.input;
+      if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
+    }
+    const startedAt = Date.now();
     await runTurn(deps, input, sink, controller.signal).catch((error: unknown) => {
       if (skillName === undefined) throw error;
-      sink({ type: "error", message: error instanceof Error ? error.message : String(error) });
+      sink({ type: "error", message: errorText(error) });
     });
     if (!failed) {
       const { finishPrintedWork } = await import("./gobidgroup/print-end-of-work.js");
-      await finishPrintedWork({ harness, prompt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
+      await finishPrintedWork({ harness, prompt, startedAt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
         resume: async (steer) => {
           if (finalText) finalText += "\n\n";
           await runTurn({ ...harness.deps(async () => yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
@@ -414,6 +446,7 @@ async function main(): Promise<void> {
   let initialWorkspace = true;
   for (;;) {
     const replacement = await startRepl({ harness: currentHarness, launch: args, resumePicker: initialWorkspace && args.resumePicker,
+      ...(initialWorkspace && attached ? { draft: fileTools!.launchDraft(attached.files) } : {}),
       recoverQueue: initialWorkspace && !args.sessionId && !args.continueLast && !args.resumePicker && !args.name });
     if (!replacement) break;
     currentHarness = replacement; initialWorkspace = false;
@@ -442,6 +475,11 @@ main().catch(async (err) => {
     process.exitCode = 2;
     return;
   }
+  if (err instanceof CliArgumentError) {
+    process.stderr.write(tr("Errore: {reason}", "Error: {reason}", { reason: (await import("./tui/cli-text.js")).cliArgumentText(err) }) + "\n");
+    process.exitCode = err.exitCode;
+    return;
+  }
   if (err instanceof InvalidConfigError) {
     process.stderr.write(
       tr("Errore: {reason}", "Error: {reason}", { reason: err.message }) + "\n" +
@@ -451,7 +489,7 @@ main().catch(async (err) => {
     return;
   }
   const report = writeCrashReport(err, "main");
-  process.stderr.write(tr("Talos si è chiuso per un errore imprevisto: {reason}", "Talos closed because of an unexpected error: {reason}", { reason: err instanceof Error ? err.message : String(err) }) + "\n");
+  process.stderr.write(tr("Talos si è chiuso per un errore imprevisto: {reason}", "Talos closed because of an unexpected error: {reason}", { reason: errorText(err) }) + "\n");
   if (report) process.stderr.write(tr("I dettagli per segnalarlo sono in {path}", "The details to report it are in {path}", { path: report }) + "\n");
   else if (err instanceof Error && err.stack) process.stderr.write(err.stack + "\n");
   process.exit(1);

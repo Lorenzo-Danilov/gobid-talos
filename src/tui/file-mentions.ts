@@ -1,6 +1,9 @@
+import { folderListing } from "./folder-mention.js";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { insideStrict } from "../core/path-inside.js";
+import { isPdfPath } from "../tools/pdf-path.js";
+import { unquotePath } from "./images.js";
 
 
 const MENTION = /(?<![\p{L}\p{N}_@`])@(?:"([^"\n]+)"|((?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?[^\s#@`'"<>|;]+))(?:#L?(\d+)(?:-L?(\d+))?)?/gu;
@@ -27,6 +30,15 @@ export function parseFileMentions(text: string): readonly FileMention[] {
   return out;
 }
 
+export function pdfMention(pasted: string, cwd: string): string | null {
+  const text = unquotePath(pasted);
+  if (!text || text.length > 4_096 || /[\n"]/.test(text) || !isPdfPath(text)) return null;
+  const path = [text, text.replace(/\\([ ()&'[\]])/g, "$1")].map(item => resolve(cwd, item)).find(item => { try { return statSync(item).isFile(); } catch { return false; } });
+  if (!path) return null;
+  const inside = relative(cwd, path), shown = insideStrict(cwd, path) ? inside : path;
+  return /[\s#@`'<>|;]/.test(shown) ? `@"${shown}"` : `@${shown}`;
+}
+
 function resolveMention(path: string, cwd: string, roots: readonly string[], home: string): string | null {
   const expanded = /^~[\\/]/.test(path) ? resolve(home, path.slice(2)) : resolve(cwd, path);
   if (!existsSync(expanded)) return null;
@@ -34,7 +46,7 @@ function resolveMention(path: string, cwd: string, roots: readonly string[], hom
   try { real = realpathSync(expanded); } catch { return null; }
   const allowed = [cwd, ...roots].flatMap((root) => { try { return [realpathSync(root)]; } catch { return []; } });
   if (!allowed.some((root) => insideStrict(root, real))) return null;
-  try { return statSync(real).isFile() ? real : null; } catch { return null; }
+  try { const found = statSync(real); return found.isFile() || found.isDirectory() ? real : null; } catch { return null; }
 }
 
 export interface MentionCandidate { readonly mention: FileMention; readonly file: string }
@@ -69,8 +81,16 @@ function renderMentions(text: string, cwd: string, candidates: readonly MentionC
   let total = 0;
   for (const { mention, file } of candidates) {
     if (blocks.length >= MAX_FILES) break;
-    const label = relative(cwd, file) || file;
-    const size = statSync(file).size;
+    const label = relative(cwd, file) || file, found = statSync(file), size = found.size;
+    if (found.isDirectory()) {
+      const listing = folderListing(file, label);
+      if (listing) { blocks.push(listing); total += listing.length; }
+      continue;
+    }
+    if (isPdfPath(file)) {
+      blocks.push(`<file path="${label}" note="PDF: leggilo con read_file, che te lo allega o te ne da' il testo; con pages scegli le pagine"></file>`);
+      continue;
+    }
     if (size > MAX_FILE_BYTES * 80) continue;
     if (size > MAX_FILE_BYTES && !mention.start) {
       blocks.push(`<file path="${label}" note="troppo grande: indica le righe con #inizio-fine o leggilo con read_file"></file>`);

@@ -25,6 +25,8 @@ test("shell: ! e > valgono solo come primo carattere", () => {
   assert.deepEqual(parseShellInput("> ls"), { prefix: ">", command: "ls" });
   assert.deepEqual(parseShellInput("!"), { prefix: "!", command: "" });
   assert.deepEqual(parseShellInput(">   "), { prefix: ">", command: "" });
+  assert.deepEqual(parseShellInput("!! npm login"), { prefix: "!", command: "npm login", silent: true });
+  assert.deepEqual(parseShellInput("!!"), { prefix: "!", command: "", silent: true });
   assert.equal(parseShellInput("  !ls"), null);
   assert.equal(parseShellInput(" >ls"), null);
   assert.equal(parseShellInput("vedi a > b"), null);

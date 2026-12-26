@@ -3,7 +3,7 @@ import { listMemories, readMemory, type MemoryEntry } from "../core/project-memo
 import { tr } from "./i18n.js";
 import { fitLine, oneLine, overlayRow, plainText, terminalWidth, wrapText, printableText } from "./terminal-text.js";
 import { dimBackdropRows } from "./modal-backdrop.js";
-import { insideBox, regionAt, scrolledOffset } from "./modal-region.js";
+import { RegionScreen } from "./region-screen.js";
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 
 export interface MemoryView {
@@ -66,27 +66,19 @@ export function projectMemoryLibrary(dir: string | undefined): MemoryLibrary | u
 
 type Action = { readonly kind: "open"; readonly name: string } | { readonly kind: "back" | "prev" | "next" | "close" };
 interface Span { readonly start: number; readonly end: number; readonly action: Action; readonly key: string }
-interface Region extends Span { readonly row: number }
 interface Line { readonly content: string; readonly bg: string; readonly fg: string; readonly spans: readonly Span[] }
 interface Chip { readonly label: string; readonly key: string; readonly action?: Action; readonly face?: string }
 
-export class MemoryModalScreen implements TerminalScreen {
-  readonly capturesPointer = true;
+export class MemoryModalScreen extends RegionScreen<Action> implements TerminalScreen {
   private current: MemoryView;
   private readonly history: MemoryView[] = [];
-  private offset = 0;
-  private page = 1;
-  private total = 0;
-  private focus = -1;
-  private hover: string | undefined;
   private notice = "";
-  private regions: Region[] = [];
-  private box = { left: 0, top: 0, width: 0, height: 0 };
   private all: readonly MemoryView[] | undefined;
   private bodyCache: { key: string; rows: readonly string[] } | undefined;
   private readonly backdrop: readonly string[];
 
   constructor(private readonly options: MemoryModalOptions) {
+    super();
     const fresh = options.library?.read(options.start.name);
     this.current = fresh ? { ...fresh, title: options.start.title || fresh.title } : options.start;
     this.backdrop = options.backdrop ?? [];
@@ -113,7 +105,9 @@ export class MemoryModalScreen implements TerminalScreen {
     this.notice = "";
   }
 
-  private run(action: Action): "close" | void {
+  protected dismiss(): void { this.options.close?.(); }
+
+  protected run(action: Action): "close" | void {
     if (action.kind === "close") return "close";
     if (action.kind === "back") { const previous = this.history.pop(); if (previous) this.go(previous, false); return; }
     if (action.kind === "open") {
@@ -148,20 +142,6 @@ export class MemoryModalScreen implements TerminalScreen {
     const steps: Record<string, number> = { up: -1, down: 1, pageup: -this.page, pagedown: this.page, space: this.page, home: -Infinity, end: Infinity };
     const step = steps[name];
     if (step !== undefined) this.scroll(step);
-  }
-
-  scroll(delta: number): void {
-    this.offset = scrolledOffset(this.offset, delta, this.total, this.page);
-  }
-
-  pointer(x: number, y: number, press: boolean): boolean {
-    const region = regionAt(this.regions, x, y);
-    const changed = region?.key !== this.hover;
-    this.hover = region?.key;
-    if (!press) return changed;
-    if (!region && !insideBox(this.box, x, y)) { this.options.close?.(); return true; }
-    if (region && this.run(region.action) === "close") this.options.close?.();
-    return true;
   }
 
   private body(width: number): readonly string[] {

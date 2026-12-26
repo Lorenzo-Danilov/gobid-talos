@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { AgentSession, AgentSessions } from "./agent-sessions.js";
 import { formatCost } from "./cost-tracker.js";
 import { tr } from "./i18n.js";
@@ -130,7 +131,7 @@ export class AgentSessionsScreen implements TerminalScreen {
         : tr("[Canc: elimina sessione]", "[Del: delete session]") : "";
     const help = this.focused
       ? `${deletion ? deletion + " · " : ""}${tr("↑↓ seleziona · Invio apri", "↑↓ select · Enter open")}`
-      : idleHelp ?? tr("↓ sessioni · Alt+A seleziona", "↓ sessions · Alt+A select");
+      : idleHelp ?? withKeys(tr("↓ sessioni · Alt+A seleziona", "↓ sessions · Alt+A select"));
     const range = sessions.length > capacity ? ` [${start + 1}–${Math.min(sessions.length, start + capacity)}/${sessions.length}]` : "";
     const rows = [this.style.muted(fitLine(`  ${help}${range}`, width - 1))];
     for (const s of sessions.slice(start, start + capacity)) {

@@ -252,20 +252,19 @@ test("model completions group with fetches and show the model and site instead o
 
 test("a permission overlay paints immediately after focus-out and during a paused resize", () => {
   const f = fixture();
-  const p = f.p as typeof f.p & { paused: boolean; terminalFocused: boolean; resizeTimer?: ReturnType<typeof setTimeout> };
+  const p = f.p as typeof f.p & { paused: boolean; leftAt?: number; resizeTimer?: ReturnType<typeof setTimeout> };
   try {
     p.render();
-    p.terminalFocused = false;
+    p.feed("\x1b[O");
+    assert.ok(p.leftAt, "focus-out not received");
     p.paused = true;
     p.resizeTimer = setTimeout(() => {}, 1000);
     f.input.setOverlay(["ALLOW COMMAND", "Yes, run it", "No, cancel"]);
-    assert.equal(p.terminalFocused, true);
     assert.equal(p.resizeTimer, undefined);
     assert.match(p.paintedRows.map(plainText).join("\n"), /ALLOW COMMAND.*\nYes, run it/);
     assert.equal(p.buffer, "bozza intatta");
-    p.terminalFocused = false;
+    p.paintedRows = [];
     f.input.redraw();
-    assert.equal(p.terminalFocused, true);
     assert.match(p.paintedRows.map(plainText).join("\n"), /No, cancel/);
   } finally { if (p.resizeTimer) clearTimeout(p.resizeTimer); p.active = false; }
 });

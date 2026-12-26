@@ -1,25 +1,25 @@
+import { CURSOR_SHAPES, oneOf, parseRecapMinutes, parseWheelSpeed, TAB_PROGRESS, type UiPreferences } from "./ui-preferences.js";
 import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
 import { parseChatWidth } from "./chat-width.js";
 import { InstructionRuntime } from "./instructions.js";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DEFAULT_COMPACTION, type CompactionConfig } from "./compaction.js";
 import { parseTokenCount } from "./context-policy.js";
-import { GOBIDGROUP_SYSTEM_BLOCK } from "../gobidgroup/runtime.js";
 import { listVibeModes, parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
 import { defaultMemoryDir, defaultSessionDir, homeDirFromEnv, talosConfigDir } from "./env-paths.js";
 import { EXECUTION_GUIDANCE } from "./execution-guidance.js";
 import { fusionFromEnv, parseFusion, type FusionConfig } from "./fusion.js";
 import { parseUserGuide, userGuideFromEnv, type UserGuideConfig } from "./user-guide.js";
 import { mergePlainSettings, type SettingsSources, type SettingsSource } from "./settings-view.js";
-import { isRecord } from "./values.js";
+import { isRecord, errorText } from "./values.js";
 import { insideStrict } from "./path-inside.js";
 
 export class InvalidConfigError extends Error {
   readonly path: string;
 
   constructor(path: string, cause: unknown) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
+    const detail = errorText(cause);
     super(`config Talos non valida: ${path} — ${detail}`);
     this.name = "InvalidConfigError";
     this.path = path;
@@ -47,6 +47,8 @@ DEFINIZIONI
 @strumento[collaboratori]: chiama team_engage soltanto quando l'utente chiede esplicitamente piu' agenti, sub-agent o lavoro parallelo; una domanda informativa, un controllo del workspace o un task semplice restano sempre sul singolo agente principale
 @strumento[ripresa]: gobidgroup_status legge task, dipendenze, note e prove persistite; riprendi il piano esistente dopo resume/compattazione. Una lista per lavoro: una nuova richiesta va in un gruppo nuovo con gobidgroup_plan, e le liste future si accodano in ordine con after; gobidgroup_addtasks solo per passi dello stesso lavoro aperto, gobidgroup_note conserva decisioni. replace=true ridefinisce esplicitamente un piano, perdendo i suoi progressi
 @strumento[verifica]: definisci passi con un risultato osservabile e una verifica pertinente; running prima del lavoro, completed solo dopo verifica. Le shell in background notificano automaticamente conclusione, errore o interruzione e svegliano la sessione. Non rileggerne stato/output a ogni nuovo prompt: prosegui il lavoro indipendente. Usa bash_output solo se il passo corrente richiede il risultato ora o l’utente chiede avanzamento; non dichiarare riuscita una shell ancora attiva. Le prove salvate sono evidenze da controllare, non certificazioni
+@strumento[visione]: per un lavoro ampio fissa con gobidgroup_vision obiettivo, valore e requisiti con criteri verificabili prima di pianificare; chiudi ogni criterio con la prova osservata
+@azione[automiglioramento]: se un passaggio manuale tornera' ancora, creati di tua iniziativa uno script, una skill (skill_create, scope=project) o un'estensione, dillo in una frase, provalo e usalo; se un tuo aiuto si rivela incompleto, correggilo. Non farlo per lavori unici
 @azione[proporzione]: mantieni piano, strumenti e verifiche proporzionati al compito; le richieste semplici o a singolo passo non richiedono piano ne' collaboratori
 @azione[distruttiva]: spiega prima cosa stai per fare
 @azione[fine]: a compito finito fermati, niente riepiloghi superflui
@@ -99,6 +101,11 @@ Tools
   you expect to need ("names" when you know them, "query" otherwise): they become callable
   directly, by name. Do not search again for a tool you loaded. Calling tool_search without
   names/query lists the inventory without activating it; continue with offset=next_offset.
+- Improve your own means as you work: when a manual step will come back, build a small helper on
+  your own initiative (a project skill with its script, or an extension tool), tell the user in one
+  sentence, test it on a real case, then use it. Fix a helper that proves incomplete. Skip one-off work.
+- For broad work, first agree the goal, its value and requirements with checkable criteria through
+  gobidgroup_vision; close each criterion only with observed evidence.
 - Missing a capability? Inspect the actual catalog before assuming a host integration exists.
   If custom-tool authoring is available, follow its guide. Ask the user only for information
   or decisions that the available tools and project context cannot resolve.
@@ -170,7 +177,7 @@ export type TalosColor =
   | "white"
   | "yellow";
 
-export interface TalosUiConfig {
+export interface TalosUiConfig extends UiPreferences {
   readonly banner: TalosBanner;
   readonly logoLines: readonly string[];
   readonly title: string;
@@ -342,10 +349,6 @@ function bypassLevel(value: unknown): TalosBypassLevel | undefined {
   return v === "safe" || v === "risk" ? v : undefined;
 }
 
-function resolveFrom(cwd: string, path: string): string {
-  return isAbsolute(path) ? path : resolve(cwd, path);
-}
-
 function loadProjectContext(cwd: string, contextFiles: readonly string[], env: NodeJS.ProcessEnv = process.env): {text:string;files:readonly {path:string;text:string;type:string}[]} {
   const blocks: string[] = [];
   const files: string[] = [];
@@ -356,7 +359,7 @@ function loadProjectContext(cwd: string, contextFiles: readonly string[], env: N
   const instructions = new InstructionRuntime(cwd, [], files);
   for (const file of [...new Set(files)].filter(existsSync)) { const context = instructions.expand(file).trim(); if (context) blocks.push(`# Da ${file}\n\n${context}`); }
   for (const name of contextFiles) {
-    const p = resolveFrom(cwd, name);
+    const p = resolve(cwd, name);
     if (!insideStrict(cwd, p)) continue;
     if (existsSync(p)) {
       blocks.push(`# Da ${name}\n\n${instructions.expand(p).trim()}`);
@@ -390,6 +393,14 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     reducedMotion: motionSetting(raw["reducedMotion"]),
     screenReader: parseBool(raw["screenReader"]),
     maxWidth: parseChatWidth(raw["maxWidth"]),
+    wheelSpeed: parseWheelSpeed(raw["wheelSpeed"]),
+    mouse: parseBool(raw["mouse"]),
+    cursorShape: oneOf(CURSOR_SHAPES, raw["cursorShape"]),
+    timestamps: parseBool(raw["timestamps"]),
+    recapMinutes: parseRecapMinutes(raw["recapMinutes"]),
+    themeLight: nonEmptyString(raw["themeLight"]),
+    themeDark: nonEmptyString(raw["themeDark"]),
+    tabProgress: oneOf(TAB_PROGRESS, raw["tabProgress"]),
   };
 }
 
@@ -514,6 +525,14 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     reducedMotion: patch.reducedMotion ?? base.reducedMotion,
     screenReader: patch.screenReader ?? base.screenReader,
     maxWidth: patch.maxWidth ?? base.maxWidth,
+    wheelSpeed: patch.wheelSpeed ?? base.wheelSpeed,
+    mouse: patch.mouse ?? base.mouse,
+    cursorShape: patch.cursorShape ?? base.cursorShape,
+    timestamps: patch.timestamps ?? base.timestamps,
+    recapMinutes: patch.recapMinutes ?? base.recapMinutes,
+    themeLight: patch.themeLight ?? base.themeLight,
+    themeDark: patch.themeDark ?? base.themeDark,
+    tabProgress: patch.tabProgress ?? base.tabProgress,
   };
 }
 
@@ -553,7 +572,7 @@ function configFiles(cwd: string, env: NodeJS.ProcessEnv): readonly string[] {
 
   const explicit = nonEmptyString(env["TALOS_CONFIG"]);
   if (!explicit) return discovered;
-  const explicitPath = resolveFrom(cwd, explicit);
+  const explicitPath = resolve(cwd, explicit);
   if (!existsSync(explicitPath)) throw new Error(`config Talos non trovata: ${explicitPath}`);
   return [...discovered, explicitPath];
 }
@@ -562,7 +581,7 @@ function applyConfigFiles(cwd: string, env: NodeJS.ProcessEnv, initial: ConfigAc
   return configFiles(cwd, env).reduce((acc, file, index, files) => {
     const patch = parseConfigFile(file);
     const next = mergeConfig(acc, patch);
-    const source: SettingsSource = env["TALOS_CONFIG"] && index === files.length - 1 && file === resolveFrom(cwd, env["TALOS_CONFIG"]!) ? "flag"
+    const source: SettingsSource = env["TALOS_CONFIG"] && index === files.length - 1 && file === resolve(cwd, env["TALOS_CONFIG"]!) ? "flag"
       : file === join(talosConfigDir(env), "config.json") ? "user" : "project";
     const settingsSources = { ...acc.settingsSources, [source]: mergePlainSettings(acc.settingsSources?.[source] ?? {}, patch) };
     return { ...next, settingsSources, loadedConfigFiles: [...next.loadedConfigFiles, file] };
@@ -599,7 +618,7 @@ export function buildConfig(opts: {
   const projectCtx = loadProjectContext(cwd, finalConfig.contextFiles, opts.env);
   const userGuide = userGuideFromEnv(opts.env, finalConfig.userGuide);
   const system = [
-    TALOS_SYSTEM,
+    opts.env["TALOS_SYSTEM_PROMPT"]?.trim() || TALOS_SYSTEM,
     projectCtx.text ? `[PROJECT_INSTRUCTIONS]\n${projectCtx.text}\n[/PROJECT_INSTRUCTIONS]` : "",
     finalConfig.systemAppend ? `---\n\n# Da configurazione Talos\n\n${finalConfig.systemAppend}` : "",
   ].filter(Boolean).join("\n\n");
@@ -613,7 +632,7 @@ export function buildConfig(opts: {
     system,
     contextSources:{memoryFiles:projectCtx.files,agents:[]},
     autoDelegatePlans: false,
-    sessionDir: resolveFrom(cwd, finalConfig.sessionDir),
+    sessionDir: resolve(cwd, finalConfig.sessionDir),
     memoryDir: defaultMemoryDir(cwd, opts.env),
     contextFiles: finalConfig.contextFiles,
     loadedConfigFiles: finalConfig.loadedConfigFiles,

@@ -1,7 +1,9 @@
 import { CONTEXT_TRANSLATIONS } from "./i18n-context-catalog.js";
 import { SETUP_TRANSLATIONS } from "./i18n-setup-catalog.js";
 import { UPDATE_TRANSLATIONS } from "./i18n-update-catalog.js";
+import { RULES_TRANSLATIONS } from "./i18n-c-regole-catalog.js";
 import { FALLBACK_TRANSLATIONS } from "./i18n-fallback-catalog.js";
+import { PROVIDER_FEATURE_TRANSLATIONS } from "./i18n-c-provider-catalog.js";
 import { HOOK_TRANSLATIONS } from "./i18n-hooks-catalog.js";
 import { PANEL_TRANSLATIONS } from "./i18n-panels-catalog.js";
 import { WORKSPACE_TRANSLATIONS } from "./i18n-workspace-catalog.js";
@@ -36,11 +38,17 @@ import { TERMINAL_AGENT_TRANSLATIONS } from "./i18n-agenti-terminali-catalog.js"
 import { COMPOSER_TRANSLATIONS } from "./i18n-agenti-composer-catalog.js";
 import { AGENT_COMMAND_TRANSLATIONS } from "./i18n-agenti-comandi-catalog.js";
 import { AGENT_SCREEN_TRANSLATIONS } from "./i18n-agenti-schermi-catalog.js";
+import { TOOLING_TRANSLATIONS } from "./i18n-c-strumenti-catalog.js";
+import { CLI_AREA_TRANSLATIONS } from "./i18n-c-cli-catalog.js";
+import { MESSAGE_FIELD_TRANSLATIONS } from "./i18n-c-composer-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...AGENT_COMMAND_TRANSLATIONS,
+  ...CLI_AREA_TRANSLATIONS,
   ...PARITY_INTERFACE_TRANSLATIONS,
   ...AGENT_CORE_TRANSLATIONS,
   ...AGENT_SCREEN_TRANSLATIONS,
+  ...TOOLING_TRANSLATIONS,
+  ...MESSAGE_FIELD_TRANSLATIONS,
   ...SETUP_TRANSLATIONS,
   ...ACP_TRANSLATIONS,
   ...AGENT_MCP_TRANSLATIONS,
@@ -48,7 +56,9 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...PARITY_SESSION_TRANSLATIONS,
   ...TERMINAL_AGENT_TRANSLATIONS,
   ...COMPOSER_TRANSLATIONS,
+  ...RULES_TRANSLATIONS,
   ...FALLBACK_TRANSLATIONS, ...UPDATE_TRANSLATIONS,
+  ...PROVIDER_FEATURE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,
   ...ACTIVITY_TRANSLATIONS, ...ACTIVITY_SCREEN_TRANSLATIONS, ...PARITY_TRANSLATIONS,
   ...PARITY_SECURITY_TRANSLATIONS,
@@ -713,7 +723,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
     ["You've hit your session limit · resets {time}", "Has alcanzado el límite de la sesión · se restablece {time}", "Sitzungslimit erreicht · wird zurückgesetzt {time}"],
     ["Continuing automatically at {time} · esc to cancel", "Continúo automáticamente a las {time} · esc para cancelar", "Automatische Fortsetzung um {time} · Esc zum Abbrechen"],
     ["You've hit your session limit · resets {time}\nContinuing automatically at {clock} · esc to cancel", "Has alcanzado el límite de la sesión · se restablece {time}\nContinúo automáticamente a las {clock} · esc para cancelar", "Sitzungslimit erreicht · wird zurückgesetzt {time}\nAutomatische Fortsetzung um {clock} · Esc zum Abbrechen"],
-    ["  ! shell mode · Enter runs in the session folder", "  ! modo shell · Intro ejecuta en la carpeta de la sesión", "  ! Shell-Modus · Enter führt im Sitzungsordner aus"],
+    ["  ! shell mode · Enter runs in the session folder · Tab completes", "  ! modo shell · Intro ejecuta en la carpeta de la sesión · Tab completa", "  ! Shell-Modus · Enter führt im Sitzungsordner aus · Tab vervollständigt"],
     ["Shell command running · Esc or Ctrl+C to stop", "Comando de shell en ejecución · Esc o Ctrl+C para detener", "Shell-Befehl läuft · Esc oder Strg+C zum Stoppen"],
     ["Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop", "Comando de shell en ejecución · Ctrl+B a segundo plano · Esc o Ctrl+C para detener", "Shell-Befehl läuft · Strg+B in den Hintergrund · Esc oder Strg+C zum Stoppen"],
     ["⤓ in background [{id}] · /bg to view or stop it", "⤓ en segundo plano [{id}] · /bg para verlo o detenerlo", "⤓ im Hintergrund [{id}] · /bg zum Anzeigen oder Stoppen"],

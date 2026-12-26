@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { createInterface } from "node:readline";
 import { basename } from "node:path";
 import { connectLive, type LiveConnection } from "./live-client.js";
@@ -83,7 +84,7 @@ export class TalosLiveMcp {
       return { jsonrpc: "2.0", id, result: await this.dispatch(message.method ?? "", message.params ?? {}) };
     } catch (error) {
       const code = error instanceof MethodNotFound ? -32601 : -32603;
-      return { jsonrpc: "2.0", id, error: { code, message: error instanceof Error ? error.message : String(error) } };
+      return { jsonrpc: "2.0", id, error: { code, message: errorText(error) } };
     }
   }
 
@@ -142,7 +143,7 @@ export class TalosLiveMcp {
       return toolResult(result);
     } catch (error) {
       record(false);
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorText(error);
       if (method === "poll") return appResult({ error: message, actions: this.actions });
       return toolResult({ error: message }, true);
     }

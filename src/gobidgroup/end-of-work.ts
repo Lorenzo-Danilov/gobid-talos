@@ -3,9 +3,13 @@ import { reviewContinuation } from "../core/continuation-review.js";
 import type { Message } from "../core/types.js";
 import type { UserInbox } from "../core/user-inbox.js";
 import { buildCompletenessSteer, completenessEnabled, completenessRounds, judgeCompleteness } from "./completeness.js";
-import { looksBigGoal } from "./kingdom.js";
+import { looksBigGoal } from "./goal-size.js";
+import { buildReopenSteer, objectiveRevisionEnabled } from "./objective-revision.js";
+import { requirementsEnabled } from "./requirements.js";
 import { reviewOptions, shouldReview } from "./reviewer.js";
 import { buildValidationSteer, validateKingdom, type GobidGroupRuntime, type GobidGroupVerdict } from "./runtime.js";
+import { blockingCriteria, reviseObjective, saveVision, settleCriteria, visionTouchedSince } from "./task-vision.js";
+import type { Vision } from "./vision.js";
 
 const MAX_WAKE = 2;
 
@@ -22,6 +26,7 @@ export interface EndOfWork {
   readonly sessionId: string;
   readonly request: string;
   readonly goal?: string;
+  readonly startedAt?: number;
   readonly env: NodeJS.ProcessEnv;
   readonly signal: AbortSignal;
   readonly inbox?: UserInbox;
@@ -43,6 +48,11 @@ function planDigest(plan: GobidGroupRuntime): string {
   return plan.state().kingdom.castles.map(castle => `${castle.title}: ${castle.tasks
     .map(task => `${task.id} [${task.status}] ${task.title}${task.evidence?.length ? ` evidence=${task.evidence.join(" | ")}` : ""}`)
     .join("; ")}`).join("\n");
+}
+
+function agreedVision(work: EndOfWork): Vision | undefined {
+  if (work.startedAt === undefined || !requirementsEnabled(work.env) || !objectiveRevisionEnabled(work.env)) return undefined;
+  return visionTouchedSince(work.harness.config.sessionDir, work.sessionId, work.startedAt);
 }
 
 async function mayContinue(work: EndOfWork, trigger: string): Promise<boolean> {
@@ -79,17 +89,24 @@ export async function finishOpenWork(work: EndOfWork): Promise<void> {
     if (!await work.resume(buildValidationSteer(verdict))) return;
   }
 
-  if (!work.goal || !completenessEnabled(env) || !looksBigGoal(work.goal)) return;
+  if (!completenessEnabled(env)) return;
+  const agreed = agreedVision(work), big = Boolean(work.goal && looksBigGoal(work.goal));
+  const goal = agreed ? work.goal ?? agreed.goal : work.goal;
+  if (!goal || !big && !(agreed && blockingCriteria(agreed).length)) return;
   for (let round = 0; round < completenessRounds(env) && !signal.aborted; round += 1) {
     reload();
+    const vision = agreedVision(work);
     notify({ type: "goal_check", running: true });
-    const verdict = await judgeCompleteness({ harness: work.harness, goal: work.goal, signal,
+    const verdict = await judgeCompleteness({ harness: work.harness, goal, signal, ...(vision ? { vision } : {}),
       evidence: `${completionEvidence(work.harness.session.history())}\n\nSTATO PIANO:\n${planDigest(plan)}` });
     notify({ type: "goal_check", running: false });
     if (verdict.uncertain) { notify({ type: "goal_uncertain", reason: verdict.reason || "evidenze insufficienti" }); return; }
-    if (verdict.complete) return;
-    if (!await mayContinue(work, `A completeness check suggests: ${verdict.missing.join("; ")}`)) return;
-    notify({ type: "goal_incomplete", missing: verdict.missing });
-    if (!await work.resume(buildCompletenessSteer(work.goal, verdict.missing))) return;
+    const proven = vision && verdict.met?.length ? saveVision(work.harness.config.sessionDir, work.sessionId, settleCriteria(vision, verdict.met)) : vision;
+    const revision = proven && reviseObjective(proven, verdict.missing);
+    if (revision ? revision.complete : verdict.complete) return;
+    const missing = revision ? revision.residuals.map(residual => residual.text) : verdict.missing;
+    if (!await mayContinue(work, `A completeness check suggests: ${missing.join("; ")}`)) return;
+    notify({ type: "goal_incomplete", missing });
+    if (!await work.resume(revision ? buildReopenSteer(goal, revision) : buildCompletenessSteer(goal, missing))) return;
   }
 }

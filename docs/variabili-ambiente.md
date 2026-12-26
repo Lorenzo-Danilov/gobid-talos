@@ -14,6 +14,10 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_COMPLETENESS_ROUNDS` | 2 | Quante volte al massimo ripete il controllo. |
 | `TALOS_REVIEWER` | acceso | Riorganizza le attivita rimaste in un piano. Solo nel terminale. |
 | `TALOS_REVIEWER_MIN_ROOMS` | 5 | Attivita minime nel piano perche' il revisore parta. |
+| `TALOS_REQUIREMENTS` | acceso | Con una richiesta ampia invita a fissare obiettivo e requisiti con `gobidgroup_vision`; i criteri aperti contano nel controllo di fine lavoro. |
+| `TALOS_REQUIREMENTS_MAX` | 12 | Requisiti al massimo in una visione. |
+| `TALOS_OBJECTIVE_REVISION` | acceso | A fine lavoro confronta il risultato con la visione e riprende dai requisiti aperti. I giri sono quelli di `TALOS_COMPLETENESS_ROUNDS`. |
+| `TALOS_PROACTIVE_TOOLS` | acceso | Quando lo stesso comando a mano, la stessa sequenza o lo stesso errore torna tre volte, invita l'agente a crearsi uno script, una skill o un'estensione. Al massimo tre inviti per sessione. |
 | `TALOS_SELF_IMPROVE` | spento | Confronta il lavoro con la Vision e propone miglioramenti. |
 | `TALOS_SELF_IMPROVE_ROUNDS` | 2 | Giri di miglioramento. |
 | `TALOS_SELF_IMPROVE_THRESHOLD` | 85 | Allineamento, da 0 a 100, oltre il quale si ferma. |
@@ -28,6 +32,10 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_CONTEXT_PACK_INLINE` | spento | Mette nel prompt i ricordi scelti. Da spento il modello riceve solo un rimando a `recall` e la selezione non viene calcolata. |
+| `TALOS_AGENT` | nessuno | Agente principale della chat, come `--agent`. Nel file di impostazioni dell'utente: `agent`. |
+| `TALOS_OFFLINE` | spento | Nessuna rete non necessaria: niente controllo aggiornamenti, novita', catalogo dei modelli e aggiornamento dei marketplace. Come `--offline`. |
+| `TALOS_SYSTEM_PROMPT` | istruzioni di Talos | Testo che sostituisce le istruzioni di base, come `--system-prompt`. |
+| `TALOS_SYSTEM_APPEND` | vuoto | Istruzioni aggiunte a quelle di base, come `--append-system-prompt`. |
 | `TALOS_CTX_LEARN` | `deferred` | Come si adattano i pesi della selezione: `online`, `deferred`, oppure spento. Serve solo con la variabile sopra. |
 | `TALOS_CTX_PLACEMENT` | `turn` | `system` sposta il contesto variabile nel prompt di sistema e perde la cache a ogni turno. |
 | `TALOS_SHARED_PROJECT_MEMORY` | spento | `1` condivide la memoria fra le sessioni dello stesso progetto. |
@@ -42,8 +50,12 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 |---|---|---|
 | `TALOS_EFFORT` | quello di `/effort` | Livello di ragionamento del modello: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. `--effort` lo imposta per un solo avvio e segnala i livelli che il modello non accetta. |
 | `TALOS_FALLBACK_MODEL` | quello di `/fallback`, altrimenti nessuno | Modelli di riserva, fino a tre separati da virgola, come `servizio/modello`. Talos li usa quando il modello scelto è sovraccarico o la quota è finita. Dopo un sovraccarico riprova il primo modello passati 5 minuti; dopo una quota finita al suo reset, o passati 15 minuti se il servizio non lo comunica. `--fallback-model` li imposta per un solo avvio. |
+| `TALOS_TITLE_MODEL` | quello di `/model title`, altrimenti il modello della chat | Modello che scrive i titoli delle chat, come `servizio/modello`: conviene uno economico. Se non e' disponibile si usa quello della chat. |
+| `TALOS_RESPONSE_STYLE` | quello di `/style`, altrimenti `default` | Come scrive il modello: `default`, `concise`, `explanatory`, `learning`, `formal`. |
+| `TALOS_RESPONSE_LANGUAGE` | quella di `/reply-language`, altrimenti quella in cui scrivi | Lingua delle risposte del modello, separata da quella dell'interfaccia. `auto` segue la tua. |
 | `TALOS_ANTHROPIC_THREADS` | spento | Con `1`, sull'API Anthropic con chiave i turni successivi mandano solo i messaggi nuovi. Il servizio conserva la conversazione fino a un'ora: non adatto a chi ha la conservazione zero dei dati. |
 | `TALOS_APPLY_PATCH` | acceso con i modelli GPT dalla versione 5 | `1` offre `apply_patch` a ogni modello, `0` a nessuno. |
+| `TALOS_STRICT_TOOLS` | quello di `strictTools`, altrimenti spento | `1` chiede a OpenAI, Anthropic (con chiave) e Cerebras di rispettare alla lettera lo schema degli strumenti che lo permettono. La prima richiesta puo' essere piu' lenta. Se il servizio rifiuta uno schema, Talos rimanda senza e non riprova con quel modello fino al riavvio. |
 | `TALOS_EFFORT_ROUTING` | acceso | Abbassa l'impegno nei passi di sola lettura. Non vale per Anthropic e Claude Code. |
 | `TALOS_SUBAGENT_EFFORT` | nessuno | Impegno dei sub agent: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `TALOS_TOOLS` | tutti | Gli unici strumenti concessi, separati da virgola. `mcp__server__*` indica tutti quelli di un server MCP, `none` nessuno. Vale anche per sub agent, plugin e server MCP. `--tools` lo imposta per un solo avvio. |
@@ -52,6 +64,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_MAX_CONCURRENT_SUBAGENTS` | 64, 32 con poca memoria | Sub agent attivi insieme, da 1 a 256. |
 | `TALOS_TOOL_CONCURRENCY` | 4 | Strumenti eseguiti insieme, al massimo 16. |
 | `TALOS_REPEAT_STOP` | 6 | Dopo quante chiamate uguali di fila, con lo stesso risultato, l'agente si ferma e lo spiega. Prima riceve due richiami. Minimo 3; `off` lo spegne. Le attese (processi, monitor, `sleep`) non contano. |
+| `TALOS_COMMAND_MEMORY_MB` | `commandMemoryMb` in config.json, altrimenti nessuno | Memoria massima, in MB, di un comando avviato da Talos e dei processi che apre; minimo 128. Serve Linux con systemd e cgroup v2: altrove il comando parte senza tetto e Talos lo segnala una volta. Non vale per i comandi scritti da te con `!` ne' per quelli eseguiti dentro l'editor. |
 | `TALOS_TERMINAL_MAX` | 4 | Terminali interattivi aperti insieme, al massimo 16. |
 
 ## Ricerca web e contenuti multimediali
@@ -72,11 +85,16 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_MCP_LAZY` | spento | `1` avvia i server locali solo quando serve un loro strumento. Per un solo server si sceglie in `/mcp` oppure con `"startup": "lazy"` nella sua configurazione. |
-| `TALOS_MCP_PROGRESS_MAX_MINUTES` | 30 | Durata massima di una richiesta che continua a mandare avanzamenti. Senza avanzamenti si ferma dopo 2 minuti. |
+| `TALOS_MCP_PROGRESS_MAX_MINUTES` | 30 | Durata massima di una richiesta che continua a mandare avanzamenti. Senza avanzamenti si ferma dopo 2 minuti, o dopo 30 se la chiamata può proseguire in background. |
+| `TALOS_MCP_BACKGROUND_SECONDS` | 120 | Dopo quanti secondi una chiamata MCP lenta prosegue in background: il risultato arriva da solo e `/mcp-tasks` la mostra o la ferma. `0` la tiene in attesa. Vale nel terminale, non per i sub agent né con `--print`. |
 | `TALOS_MCP_SAMPLING` | acceso | `0` impedisce ai server di chiedere testo al tuo modello. Da acceso ogni richiesta chiede conferma; senza nessuno che risponde viene rifiutata, a meno di una regola `mcp_sampling(nome-server)`. |
 | `TALOS_MCP_SAMPLING_MAX_TOKENS` | 4096 | Lunghezza massima di ogni risposta data a un server. |
 | `TALOS_MCP_SAMPLING_MAX_REQUESTS` | 10 | Richieste massime per server in una sessione. |
 | `TALOS_MCP_CLIENT_METADATA_URL` | quello di Talos | Indirizzo pubblico del documento con cui Talos si presenta ai server con accesso OAuth. `off` lo spegne e usa la registrazione. Per un solo server: `oauth.clientMetadataUrl`. |
+
+Ogni server puo' avere i suoi tempi nella configurazione, in millisecondi: `"startupTimeout"` per l'avvio (predefinito 10000) e `"timeout"` per ogni chiamata. Senza `"timeout"` una chiamata si ferma dopo 2 minuti di silenzio; con `"timeout"` si ferma a quel tempo anche se il server manda avanzamenti. Il tempo in cui il server aspetta una tua risposta non conta.
+
+Con `"alwaysLoad": true` gli strumenti di un server sono sempre visibili al modello, che li chiama subito invece di cercarli: ogni richiesta usa pero' piu' token. Si sceglie anche in `/mcp`. Gli strumenti con un nome oltre 64 caratteri o con un punto restano da cercare.
 
 Il documento da pubblicare e' pronto in [oauth/talos-mcp-client.json](oauth/talos-mcp-client.json), ma non e' ancora online: finche' non lo e', lascia vuota la variabile. L'indirizzo pubblicato deve essere identico al campo `client_id` del file.
 
@@ -156,6 +174,77 @@ Le metriche partono alla fine di ogni turno, in OTLP/HTTP JSON con temporalita' 
 | `GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_LOCATION` | Progetto e regione. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | File delle credenziali. Senza, valgono quelle di `gcloud`. |
 
+Gli stessi interruttori accendono anche altri modelli, con le stesse credenziali:
+
+- `google-vertex/<modello>`: Gemini su Vertex, per esempio `google-vertex/gemini-3.5-flash`.
+- `amazon-bedrock-chat/<modello>`: i modelli di Bedrock diversi da Claude che rispondono con l'API Chat Completions, per esempio `amazon-bedrock-chat/openai.gpt-oss-120b-1:0`. I GPT chiusi vogliono il profilo: `us.openai.…` o `global.openai.…`. Nova e Llama non offrono questa API. Qui il livello di ragionamento non si manda: AWS non documenta il campo.
+
+## Altri fornitori gia' pronti
+
+Basta la chiave, nell'ambiente oppure salvata da `/providers` o con `talos auth login <servizio>`.
+
+| Servizio | Variabile | I modelli si scrivono |
+|---|---|---|
+| Kimi | `MOONSHOT_API_KEY` | `moonshotai/<modello>` |
+| Groq | `GROQ_API_KEY` | `groq/<modello>` |
+| Cerebras | `CEREBRAS_API_KEY` | `cerebras/<modello>` |
+| Fireworks AI | `FIREWORKS_API_KEY` | `fireworks-ai/<modello>` |
+| Baseten | `BASETEN_API_KEY` | `baseten/<modello>` |
+| Vercel AI Gateway | `AI_GATEWAY_API_KEY` | `vercel/<fornitore>/<modello>` |
+| Hugging Face | `HF_TOKEN` | `huggingface/<autore>/<modello>` |
+| Cloudflare Workers AI | `CLOUDFLARE_API_KEY` e `CLOUDFLARE_ACCOUNT_ID` | `cloudflare-workers-ai/<modello>` |
+
+Hugging Face e Cloudflare usano chiavi che spesso servono ad altro: Talos non li sceglie da solo come primo modello se c'e' un'alternativa.
+
+## Chiave API da un comando
+
+La chiave puo' restare in un gestore di password. Si scrive in `apiKeyCommands` nella configurazione personale (`~/.talos/config.json`), mai in quella di un progetto.
+
+```json
+{ "apiKeyCommands": {
+  "anthropic": { "command": ["op", "read", "op://Lavoro/Anthropic/chiave"] },
+  "openrouter": { "command": ["pass", "show", "openrouter"], "ttlMinutes": 240 }
+} }
+```
+
+- Talos avvia il programma direttamente, senza shell, dalla cartella personale: variabili, `~` e `|` non vengono interpretati. Vale la prima riga stampata.
+- Il comando parte alla prima richiesta e la chiave resta solo in memoria, per `ttlMinutes` (60). Se il servizio la rifiuta, Talos la chiede di nuovo una volta.
+- Vince sulla chiave salvata e su quella nell'ambiente. Vale per i servizi con chiave, compresi quelli aggiunti da te; non per Bedrock, Vertex, Azure e per immagini, audio e video.
+- Se il comando fallisce si vedono solo il nome del programma e il codice di uscita, mai quello che ha scritto.
+
+## Impostazioni per modello
+
+Si scrivono in `models` nella configurazione personale (`~/.talos/config.json`), una voce per `servizio/modello`. Quella di un progetto non le cambia.
+
+```json
+{ "models": {
+  "custom-ditta/llm-interno": { "contextWindow": "256k", "maxOutput": 32000, "temperature": 0.2, "efforts": ["low", "high"],
+    "params": { "top_p": 0.9 }, "alias": "interno", "price": { "input": 0.4, "output": 1.2 } },
+  "amazon-bedrock/anthropic.claude-opus-5-5": { "sendAs": "arn:aws:bedrock:eu-west-1:000000000000:application-inference-profile/esempio" }
+} }
+```
+
+- `price` e' in dollari per milione di token, anche con `cacheRead` e `cacheWrite`: vale per spesa mostrata, tracce e tetti. Se il servizio dichiara la spesa, vince quella. La spesa mostrata nel terminale segue un cambio dal prossimo avvio.
+- `sendAs` e' il nome mandato al servizio. Se un'azienda limita i modelli, devono essere permessi entrambi i nomi.
+- `temperature` e `params` valgono solo per i servizi compatibili con OpenAI. `params` non puo' cambiare modello, messaggi, strumenti, instradamento e lunghezza.
+- `efforts` dice quali livelli mostrare in `/effort`; ai servizi compatibili arrivano come `reasoning_effort`.
+
+## Regole per OpenRouter
+
+Si scrivono in `openrouter` nella configurazione personale (`~/.talos/config.json`). Quella di un progetto non puo' cambiarle.
+
+```json
+{ "openrouter": { "order": ["anthropic", "google-vertex"], "maxPrice": { "input": 3, "output": 15 }, "dataCollection": "deny", "zeroDataRetention": true } }
+```
+
+- `order`, `only`, `ignore`: chi provare per primo, gli unici ammessi, chi evitare. `sort`: `price`, `throughput` o `latency`.
+- `maxPrice`: dollari per milione di token. Se nessuno sta sotto, la richiesta fallisce.
+- `dataCollection: "deny"` esclude chi puo' conservare i dati; `zeroDataRetention: true` ammette solo chi non conserva nulla.
+- `allowFallbacks: false`: niente ripiego su altri fornitori. `requireParameters: true`: solo chi accetta tutti i parametri.
+
+Valgono per le risposte dei modelli, non per immagini, audio, video e per il servizio che sceglie il modello in Fusion.
+`TALOS_OPENROUTER_PROVIDER` indica un solo fornitore senza ripieghi e vince su `order`; le altre regole restano.
+
 ## OpenAI su Azure
 
 | Variabile | Effetto |
@@ -179,6 +268,7 @@ Si cambiano anche da `/config`. La variabile, se presente, vince.
 | `TALOS_KEEP_AWAKE` | spento | Il computer non si sospende da solo mentre Talos lavora. |
 | `TALOS_VIM` | spento | Tasti Vim nel campo di scrittura. Si cambia anche con `/vim`. |
 | `TALOS_CACHE_WARM` | spento | Con Anthropic e Claude Code tiene viva la cache mentre uno strumento lavora a lungo, con richieste minime a pagamento. Parte solo da 20.000 token in cache e se resta spazio nel tetto. |
+| `TALOS_CACHE_REST_USD` | quello di `cacheRestUsd`, altrimenti spento | Con Anthropic e Claude Code tiene viva la cache anche mentre non scrivi, fino a questa spesa in dollari per ogni pausa, calcolata sui prezzi di listino. Finito il tetto torna la compattazione a riposo. Se il prezzo del modello non e' noto non parte. Se la cache scade prima del previsto, l'ultimo rinnovo la riscrive e puo' costare piu' del tetto. |
 
 `TALOS_CACHE_WARM_MAX` dice quante richieste al massimo per ogni attesa: 5 se non lo cambi, 10 il limite.
 | `TALOS_MAX_WIDTH` | `auto` | Colonne massime usate dalla chat e dal campo di scrittura, almeno 40. `auto` usa tutto lo schermo. |

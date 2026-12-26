@@ -21,7 +21,7 @@ export interface AgentType extends AgentOptions {
 
 const READ_ONLY_DENY = [
   "vault_request", "write_file", "edit_file", "apply_patch", "file_change", "agent", "team_engage", "image_generate", "audio_transcribe", "speech_generate", "video_generate", "memory_save", "memory_delete",
-  "skill_create", "gobidgroup_plan", "gobidgroup_mark", "gobidgroup_addtasks", "gobidgroup_note",
+  "skill_create", "gobidgroup_plan", "gobidgroup_mark", "gobidgroup_addtasks", "gobidgroup_note", "gobidgroup_vision",
   "extensions_create", "extensions_load", "extensions_promote", "extensions_set",
   "skill_install", "plugin_create", "plugin_install", "plugin_manage", "mcp_add", "mcp_manage",
   "hook_create", "hook_manage", "process_stop", "terminal_open", "terminal_write", "terminal_handover", "terminal_close", "monitor", "goal", "schedule", "plugin_marketplace", "mcp_tasks", "mcp_events", "permissions_manage", "sandbox_settings", "workflow", "plugin_eval",
@@ -117,7 +117,7 @@ function readAgentDir(dir: string, source: AgentType["source"]): AgentType[] {
   return out;
 }
 
-export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env): readonly AgentType[] {
+export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env, includeProject = true): readonly AgentType[] {
   const home = env["HOME"] || env["USERPROFILE"] || homedir();
   const pluginTypes = activePlugins(env).flatMap(({ plugin, record }) => plugin.agents.flatMap(file => {
     try {
@@ -131,8 +131,7 @@ export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env
     BUILTIN_AGENT_TYPES, pluginTypes,
     readAgentDir(join(home, ".claude", "agents"), "user"),
     readAgentDir(join(talosConfigDir(env), "agents"), "user"),
-    readAgentDir(join(cwd, ".claude", "agents"), "project"),
-    readAgentDir(join(cwd, ".talos", "agents"), "project"),
+    ...(includeProject ? [readAgentDir(join(cwd, ".claude", "agents"), "project"), readAgentDir(join(cwd, ".talos", "agents"), "project")] : []),
   ];
   const byName = new Map<string, AgentType>();
   for (const layer of layers) for (const type of layer) byName.set(type.name.toLowerCase(), type);

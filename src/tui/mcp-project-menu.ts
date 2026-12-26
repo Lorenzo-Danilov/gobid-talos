@@ -1,9 +1,9 @@
+import { oneLine } from "./terminal-text.js";
 import type { McpRuntime } from "../mcp/runtime.js";
 import { decideProjectServer, projectMcpServers, referencedVariables, type ProjectMcpServer } from "../mcp/project-servers.js";
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import { selectOption } from "./selector.js";
-import { flatPlain } from "./terminal-text.js";
 
 export interface ProjectServersView {
   readonly env: NodeJS.ProcessEnv;
@@ -34,14 +34,14 @@ function endpoint(url: string): string {
 
 export function projectServerDetails(server: ProjectMcpServer): readonly string[] {
   const { config } = server;
-  const names = (title: string, values: readonly string[]) => values.length ? [title + ": " + values.map(flatPlain).join(", ")] : [];
+  const names = (title: string, values: readonly string[]) => values.length ? [title + ": " + values.map(oneLine).join(", ")] : [];
   return [
     projectServerStateLabel(server), "",
-    ...(config.command ? [tr("Comando", "Command") + ": " + flatPlain([config.command, ...(config.args ?? [])].map(part => JSON.stringify(part)).join(" "))] : []),
-    ...(config.cwd ? [tr("Cartella", "Folder") + ": " + flatPlain(config.cwd)] : []),
-    ...(config.url ? [tr("Indirizzo", "Address") + ": " + flatPlain(endpoint(config.url))] : []),
-    ...(config.headersHelper ? [tr("Comando per gli header", "Header command") + ": " + flatPlain(config.headersHelper)] : []),
-    ...(config.authCommand ? [tr("Comando di accesso", "Sign-in command") + ": " + flatPlain([config.authCommand.command, ...(config.authCommand.args ?? [])].join(" "))] : []),
+    ...(config.command ? [tr("Comando", "Command") + ": " + oneLine([config.command, ...(config.args ?? [])].map(part => JSON.stringify(part)).join(" "))] : []),
+    ...(config.cwd ? [tr("Cartella", "Folder") + ": " + oneLine(config.cwd)] : []),
+    ...(config.url ? [tr("Indirizzo", "Address") + ": " + oneLine(endpoint(config.url))] : []),
+    ...(config.headersHelper ? [tr("Comando per gli header", "Header command") + ": " + oneLine(config.headersHelper)] : []),
+    ...(config.authCommand ? [tr("Comando di accesso", "Sign-in command") + ": " + oneLine([config.authCommand.command, ...(config.authCommand.args ?? [])].join(" "))] : []),
     ...names(tr("Header impostati", "Headers set"), Object.keys(config.headers ?? {})),
     ...names(tr("Variabili impostate", "Variables set"), Object.keys(config.env ?? {})),
     ...names(tr("Legge dal tuo ambiente", "Reads from your environment"), referencedVariables(config)),
@@ -58,8 +58,8 @@ export function projectServerLines(view: ProjectServersView): readonly string[] 
   const waiting = found.servers.filter(unresolved);
   if (!waiting.length && !found.skipped.length) return [];
   return ["", tr("Server proposti dal progetto (.mcp.json), non avviati:", "Servers proposed by the project (.mcp.json), not started:"),
-    ...waiting.map(server => `  ${flatPlain(server.name)} · ${projectServerStateLabel(server)}`),
-    ...found.skipped.map(reason => "  " + flatPlain(reason)),
+    ...waiting.map(server => `  ${oneLine(server.name)} · ${projectServerStateLabel(server)}`),
+    ...found.skipped.map(reason => "  " + oneLine(reason)),
     ...(waiting.length ? [tr("Apri /mcp in un terminale interattivo per approvarli o rifiutarli.", "Open /mcp in an interactive terminal to approve or reject them.")] : [])];
 }
 
@@ -68,7 +68,7 @@ export function projectServerOptions(view: ProjectServersView, connected: readon
   if (found.unreadable) return [{ key: "project-file", label: "! .mcp.json", value: PREFIX, tone: "error" as const,
     detail: tr("Il file .mcp.json del progetto non è leggibile: correggilo per usare i suoi server.", "The project's .mcp.json file cannot be read: fix it to use its servers.") }];
   return found.servers.filter(server => !connected.includes(server.name) || server.state !== "approved").map(server => ({
-    key: "project:" + server.name, label: (server.state === "rejected" || server.shadowed ? "○ " : "? ") + flatPlain(server.name),
+    key: "project:" + server.name, label: (server.state === "rejected" || server.shadowed ? "○ " : "? ") + oneLine(server.name),
     detail: tr("Progetto", "Project") + " · " + projectServerStateLabel(server), value: PREFIX + server.name,
     ...(unresolved(server) && server.state !== "rejected" ? { tone: "action" as const } : {}) }));
 }
@@ -78,7 +78,7 @@ export function projectServerName(value: string): string | undefined { return va
 export async function openProjectServer(name: string, actions: ProjectServerActions): Promise<void> {
   const { env, cwd, runtime, signal } = actions;
   const common = { ctl: actions.ctl, theme: actions.theme, signal, terminalColumns: actions.terminalColumns, commandList: true, wide: true, fullHeight: true };
-  const title = "MCP · " + flatPlain(name);
+  const title = "MCP · " + oneLine(name);
   const show = (text: string) => selectOption({ ...common, title, messageView: true, initialDetails: true, options: [{ label: "", detail: text, value: "close" }] });
   const server = projectMcpServers(env, cwd).servers.find(item => item.name === name);
   if (!server || server.shadowed) { if (server) await show(projectServerDetails(server).join("\n")); return; }

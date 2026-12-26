@@ -1,9 +1,10 @@
+import { parseUpdateVersion } from "../core/version-compare.js";
 import { spawn } from "node:child_process";
 import { stdin, stdout } from "node:process";
 import type { CliArgs } from "../core/cli-args.js";
 import { TALOS_VERSION } from "../core/version.js";
 import { withResumeToken } from "../core/resume-token.js";
-import { cachedTalosUpdate, checkForTalosUpdate, dismissUpdate, isDismissedUpdate, parseUpdateVersion, readUpdateCheck, shouldCheckForUpdate, TALOS_RELEASES_URL, UPDATE_CHECK_INTERVAL_MS, writeUpdateCheck, type TalosUpdate, type UpdateSource } from "../core/update-check.js";
+import { cachedTalosUpdate, checkForTalosUpdate, dismissUpdate, isDismissedUpdate, readUpdateCheck, shouldCheckForUpdate, TALOS_RELEASES_URL, UPDATE_CHECK_INTERVAL_MS, writeUpdateCheck, type TalosUpdate, type UpdateSource } from "../core/update-check.js";
 import { installTalosUpdate, TALOS_INSTALL_ROOT, type UpdateResult, type UpdateFailure } from "../core/self-update.js";
 import { detectInstallMethod, effectivePolicy, updatePolicy, type InstallMethod, type UpdatePolicy } from "../core/update-policy.js";
 import { claimAutoUpdate, releaseAutoUpdate, scheduleAutoUpdate, takeAutoUpdateResult, waitForExit, writeAutoUpdateResult, type AutoUpdateResult } from "../core/update-auto.js";

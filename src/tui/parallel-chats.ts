@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { unmarkPasted } from "../core/pasted-text.js";
 import type { AgentEvent, ConfirmOrigin, ContentPart, EventSink } from "../core/types.js";
 import { oneLine, plainText } from "./terminal-text.js";
@@ -196,7 +197,7 @@ export class ParallelChats {
       this.release(id, controller);
       return result;
     } catch (error) {
-      this.release(id, controller, runtimeError(error instanceof Error ? error.message : String(error)));
+      this.release(id, controller, runtimeError(errorText(error)));
       throw error;
     }
   }

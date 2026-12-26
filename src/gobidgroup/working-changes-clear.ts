@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { isInside } from "../core/path-inside.js";
@@ -90,7 +91,7 @@ export async function clearWorkingChanges(root: string, changes: WorkingChanges,
       }
     }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorText(error);
     try { await putBack(); } catch (failure) {
       throw new KeptBackupError(tr("Ripristino non completo ({reason}). I tuoi file sono al sicuro in {held}", "Restore incomplete ({reason}). Your files are safe in {held}", { reason: reason + "; " + String(failure), held }), { cause: error });
     }

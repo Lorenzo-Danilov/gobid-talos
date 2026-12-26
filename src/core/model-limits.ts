@@ -1,11 +1,12 @@
 import { modelCapabilities } from "../providers/models-dev.js";
+import { limitSetting } from "../providers/model-settings.js";
 
 export function maxInputFor(model: string): number {
   return modelCapabilities(model)?.inputLimit || Number.POSITIVE_INFINITY;
 }
 
 export function maxOutputFor(model: string): number {
-  const catalogLimit = modelCapabilities(model)?.outputLimit;
+  const catalogLimit = limitSetting(model, "output") ?? modelCapabilities(model)?.outputLimit;
   if (catalogLimit && catalogLimit > 0) return catalogLimit;
   const m = model.toLowerCase();
   if (/claude-(?:fable|opus|sonnet)-5(?:\b|[-.])/.test(m)) return 128000;

@@ -1,6 +1,7 @@
 import { hookEnvironmentFile } from "../hooks/environment.js";
 import { terminalLimit, terminalManager, type InteractiveTerminal } from "../core/interactive-terminal.js";
 import { findPtyTools, ptyLaunch, ptyUnavailableMessage } from "../core/pty-launch.js";
+import { capMemory, commandMemoryMb } from "./memory-cap.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { withoutSecretVariables } from "../core/secrets.js";
 import { KEY_NAMES, keyStep, planInput, textSteps, type TerminalStep } from "../core/terminal-keys.js";
@@ -73,12 +74,14 @@ export const terminalOpenTool: Tool = {
     const sandbox = await prepareSandboxProcess(launch.command, launch.args, ctx, { grantReadPaths, ...(files.length ? { readOnlyPaths: files } : {}) });
     if (full() || ctx.signal.aborted) { sandbox.cleanup(); ctx.signal.throwIfAborted(); return toolFailure(tooMany); }
     const { COLUMNS: _columns, LINES: _lines, ...clean } = withoutSecretVariables(sandbox.env);
+    const launched = await capMemory(sandbox.command, sandbox.args, { mb: commandMemoryMb(env), env: clean, sessionId: ctx.sessionId });
+    if (ctx.signal.aborted) { sandbox.cleanup(); ctx.signal.throwIfAborted(); }
     terminalManager.prune();
     const terminal = terminalManager.start({ command, cwd: ctx.cwd, ...size, backend: launch.backend,
       ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}), ...(typeof input["description"] === "string" ? { description: input["description"].trim() } : {}),
-      process: { ...sandbox, env: { ...clean, TERM: "xterm-256color", HISTFILE: "", ...(launch.backend === "script" ? { SHELL: "/bin/sh" } : {}) } } });
+      process: { ...sandbox, command: launched.command, args: [...launched.args], env: { ...clean, TERM: "xterm-256color", HISTFILE: "", ...(launch.backend === "script" ? { SHELL: "/bin/sh" } : {}) } } });
     await terminal.settle(whole(input["wait_ms"], 1500, 0, 30_000), 200, () => ctx.signal.aborted || ctx.waitInterrupted?.() === true);
-    return shown(terminal);
+    return launched.warning ? `${shown(terminal)}\n[${launched.warning}]` : shown(terminal);
   },
 };
 

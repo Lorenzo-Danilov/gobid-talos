@@ -1,3 +1,4 @@
+import { sha256Hex } from "../core/sha256.js";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
 import { lstat, readlink } from "node:fs/promises";
@@ -64,7 +65,7 @@ export async function readWorkingChanges(root: string, signal?: AbortSignal): Pr
   const all = status.split("\0").filter(Boolean);
   const nested = all.filter(record => record.startsWith("? ") && record.endsWith("/"));
   const records = all.filter(record => !nested.includes(record));
-  const stages = createHash("sha256").update(await gitOutput(root, ["ls-files", "--stage", "-v", "-z"], undefined, signal)).digest("hex");
+  const stages = sha256Hex(await gitOutput(root, ["ls-files", "--stage", "-v", "-z"], undefined, signal));
   const committed = new Set(textNames(await gitOutput(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", head], undefined, signal)).split("\0"));
   const paths: ChangedPath[] = [];
   for (const { path, indexed } of records.map(parseRecord)) {

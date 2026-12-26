@@ -26,7 +26,7 @@ export function projectedContextTokens(deps: AgentDeps): number {
     + estimateMessagesTokens(projectCompactionMessages(deps, deps.session.history()));
 }
 
-function projectCompactionMessages(deps: AgentDeps, messages: readonly Message[]): readonly Message[] {
+export function projectCompactionMessages(deps: AgentDeps, messages: readonly Message[]): readonly Message[] {
   const { config, session } = deps;
   const env = deps.env ?? process.env;
   const policy = toolIndexPolicy(env, contextWindowFor(config.model, config.contextWindow));
@@ -235,7 +235,7 @@ export function withKeepRecentTokens(deps: AgentDeps, keepRecentTokens: number):
   return { ...deps, config: { ...deps.config, compaction: { ...deps.config.compaction, keepRecentTokens } } };
 }
 
-function compactionModel(deps: AgentDeps): string {
+export function compactionModel(deps: AgentDeps): string {
   const raw = ((deps.env ?? process.env)["TALOS_COMPACT_MODEL"] ?? "").trim();
   return raw || deps.config.model;
 }

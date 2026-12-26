@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import { mkdirSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
@@ -22,7 +22,7 @@ export function startsOnFirstUse(config: McpConnectionConfig, env: NodeJS.Proces
   return (config.startup ?? (accends(env["TALOS_MCP_LAZY"]) ? "lazy" : "eager")) === "lazy";
 }
 
-const catalogKey = ({ name, cwd, config }: CatalogOwner): string => createHash("sha256").update(JSON.stringify([name, cwd, config])).digest("hex");
+const catalogKey = ({ name, cwd, config }: CatalogOwner): string => sha256Hex(JSON.stringify([name, cwd, config]));
 
 function programStamp({ config, cwd, env }: CatalogOwner): string {
   const base = config.cwd ?? cwd, command = config.command ?? "";
@@ -31,7 +31,7 @@ function programStamp({ config, cwd, env }: CatalogOwner): string {
     try { const stat = statSync(path); return stat.isFile() ? [path, stat.size, stat.mtimeMs].join(":") : undefined; } catch { return undefined; }
   };
   const program = programs.reduce<string | undefined>((found, path) => found ?? stamp(path), undefined);
-  return createHash("sha256").update(JSON.stringify([program, ...(config.args ?? []).slice(0, 64).map(arg => stamp(resolve(base, arg)))])).digest("hex");
+  return sha256Hex(JSON.stringify([program, ...(config.args ?? []).slice(0, 64).map(arg => stamp(resolve(base, arg)))]));
 }
 
 export function readSavedCatalog(owner: CatalogOwner, now = Date.now()): SavedCatalog | undefined {

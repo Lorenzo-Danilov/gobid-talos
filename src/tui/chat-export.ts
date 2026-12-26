@@ -4,8 +4,10 @@ import { historyEntries, type RpcHistoryEntry } from "../rpc/history.js";
 import { resolveFsPath } from "../core/fs-path.js";
 import { redactSecrets } from "../core/secrets.js";
 import type { Message } from "../core/types.js";
+import { renderChatHtml } from "./chat-export-html.js";
 
-export type ChatExportFormat = "markdown" | "json";
+export type PlainExportFormat = "markdown" | "json";
+export type ChatExportFormat = PlainExportFormat | "html";
 
 export interface ExportableChat {
   readonly id: string;
@@ -17,19 +19,30 @@ export interface ChatExportLabels {
   readonly user: string;
   readonly assistant: string;
   readonly tool: string;
+  readonly result: string;
   readonly failed: string;
   readonly images: (count: number) => string;
 }
 
-export interface ChatExportRequest {
-  readonly format: ChatExportFormat;
+export interface ChatExportRequest<Format extends ChatExportFormat = ChatExportFormat> {
+  readonly format: Format;
   readonly path?: string;
 }
 
-const EXTENSIONS: Readonly<Record<ChatExportFormat, string>> = { markdown: ".md", json: ".json" };
-const FORMATS: Readonly<Record<string, ChatExportFormat>> = { md: "markdown", markdown: "markdown", json: "json" };
+const EXTENSIONS: Readonly<Record<ChatExportFormat, string>> = { markdown: ".md", json: ".json", html: ".html" };
+const FORMATS: Readonly<Record<string, PlainExportFormat>> = { md: "markdown", markdown: "markdown", json: "json" };
 
-export function parseChatExport(args: string): ChatExportRequest {
+export function parseChatExportRequest(args: string): ChatExportRequest {
+  const explicit = /^html?(?:\s+([\s\S]*))?$/i.exec(args.trim());
+  if (!explicit) {
+    const request = parseChatExport(args), named = Object.hasOwn(FORMATS, args.trim().split(/\s/, 1)[0]!.toLowerCase());
+    return !named && /\.html?$/i.test(request.path ?? "") ? { ...request, format: "html" } : request;
+  }
+  const { path } = parseChatExport("md " + (explicit[1] ?? ""));
+  return { format: "html", ...(path ? { path } : {}) };
+}
+
+export function parseChatExport(args: string): ChatExportRequest<PlainExportFormat> {
   const [, word = "", rest = ""] = /^(\S*)\s*([\s\S]*)$/.exec(args.trim()) ?? [];
   const named = Object.hasOwn(FORMATS, word.toLowerCase()) ? FORMATS[word.toLowerCase()] : undefined;
   const path = (named ? rest : args).trim().replace(/^(["'])([\s\S]*)\1$/, "$2");
@@ -44,7 +57,7 @@ function redactDeep(value: unknown): unknown {
   return value;
 }
 
-type ExportedEntry = Record<string, unknown> & Pick<RpcHistoryEntry, "kind">;
+export type ExportedEntry = Record<string, unknown> & Pick<RpcHistoryEntry, "kind">;
 
 export function chatExportEntries(chat: ExportableChat): readonly ExportedEntry[] {
   const entries = historyEntries(chat.nodeChain().map(node => node.message), Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
@@ -68,9 +81,10 @@ function markdownEntry(entry: ExportedEntry, labels: ChatExportLabels): string {
   return (entry["isError"] ? `**${labels.failed}**\n\n` : "") + fenced(String(entry["output"])) + images;
 }
 
-export function renderChatExport(chat: ExportableChat, format: ChatExportFormat, labels: ChatExportLabels, now = new Date()): string {
+export function renderChatExport(chat: ExportableChat, format: ChatExportFormat, labels: ChatExportLabels, now = new Date(), language = "en"): string {
   const entries = chatExportEntries(chat), title = redactSecrets(chat.name ?? "Talos");
   if (format === "json") return JSON.stringify({ version: 1, id: chat.id, title, exportedAt: now.toISOString(), entries }, null, 2) + "\n";
+  if (format === "html") return renderChatHtml(title, entries, labels, language, now);
   return [`# ${title}`, ...entries.map(entry => markdownEntry(entry, labels))].join("\n\n") + "\n";
 }
 
@@ -87,9 +101,9 @@ export function freePath(path: string): string {
   return candidate;
 }
 
-export function saveChatExport(chat: ExportableChat, request: ChatExportRequest, cwd: string, labels: ChatExportLabels, now = new Date()): string {
+export function saveChatExport(chat: ExportableChat, request: ChatExportRequest, cwd: string, labels: ChatExportLabels, now = new Date(), language = "en"): string {
   const path = request.path ? resolveFsPath(cwd, request.path) : freePath(join(cwd, defaultFileName(chat, request.format, now)));
-  const text = renderChatExport(chat, request.format, labels, now);
+  const text = renderChatExport(chat, request.format, labels, now, language);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text, { flag: "wx", mode: 0o600 });
   return path;

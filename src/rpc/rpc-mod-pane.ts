@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { AsyncResource } from "node:async_hooks";
 import type { ExtensionPane } from "../extensions/types.js";
 import { Fragment, type ModUiChild } from "../plugins/mod-ui-tree.js";
@@ -94,7 +95,7 @@ export class RpcModPanes {
       const serialized = serializePaneTree(tree as ModUiChild, controls);
       if (this.panes.get(id) === entry) { entry.controls = controls; this.send({ type: "ui_pane", id, tree: serialized }); }
     } catch (error) {
-      if (this.panes.get(id) === entry) this.send({ type: "ui_pane", id, tree: [], error: (error instanceof Error ? error.message : String(error)).slice(0, 2000) });
+      if (this.panes.get(id) === entry) this.send({ type: "ui_pane", id, tree: [], error: (errorText(error)).slice(0, 2000) });
     } finally {
       entry.drawing = false;
       if (entry.dirty && this.panes.get(id) === entry) this.redraw(id);

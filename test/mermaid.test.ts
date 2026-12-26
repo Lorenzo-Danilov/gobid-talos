@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseMermaid, renderMermaidSvg, renderMermaidTerminal, MermaidSyntaxError } from "../src/mermaid/index.js";
+import { parseMermaid, renderMermaidSvg, renderMermaidTerminal, renderMermaidTree, MermaidSyntaxError } from "../src/mermaid/index.js";
 import type { GraphDiagram, SequenceDiagram } from "../src/mermaid/model.js";
 import { mermaidWidth } from "../src/mermaid/text.js";
 import { terminalWidth } from "../src/tui/terminal-text.js";
@@ -103,4 +103,23 @@ test("mermaid nel terminale non usa frecce che la TUI misura larghe due colonne"
   for (const line of lines) assert.equal(terminalWidth(line), mermaidWidth(line), line);
   const sequence = renderMermaidTerminal("sequenceDiagram\n  Alice->>Bob: Ciao\n  Bob-->>Alice: Ehi", 80)!;
   for (const line of sequence) assert.equal(terminalWidth(line), mermaidWidth(line), line);
+});
+
+const pie = 'pie showData title Spese\n  "Affitto" : 60\n  "Cibo & casa" : 30.5\n  "Altro" : 9.5\n  "Vuoto" : 0';
+
+test("a pie becomes labelled bars that fit the terminal", () => {
+  const lines = renderMermaidTerminal(pie, 60)!;
+  assert.equal(lines[0], "Spese"); assert.equal(lines.length, 4);
+  assert.match(lines[1]!, /^Affitto\s+█+ +60% \(60\)$/); assert.match(lines[3]!, /░+ +9\.5% \(9\.5\)$/);
+  for (const width of [26, 30, 60, 200]) for (const line of renderMermaidTerminal(pie, width)!) assert.ok(mermaidWidth(line) <= width);
+  assert.equal(renderMermaidTerminal(pie, 10), null);
+  assert.equal(renderMermaidTree(pie, 60), null);
+});
+
+test("a pie becomes an SVG with one slice per value and safe labels", () => {
+  const svg = renderMermaidSvg(pie);
+  assert.equal(svg.match(/A120,120/g)?.length, 3); assert.match(svg, /Cibo &amp; casa · 30\.5% \(30\.5\)/); assert.match(svg, /Spese/);
+  assert.match(renderMermaidSvg('pie\n"Solo" : 5'), /<circle cx="144"/);
+  assert.throws(() => parseMermaid("pie\n  title vuoto"), MermaidSyntaxError);
+  assert.throws(() => parseMermaid('pie\n  "A" : -3'), MermaidSyntaxError);
 });

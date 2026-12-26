@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import { mkdirSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,12 +14,12 @@ export function agentSocketPath(env: NodeJS.ProcessEnv, version: string, platfor
   const configDir = talosConfigDir(env);
   const name = `agent-${version.replace(/[^\w.-]/g, "_")}.sock`;
   if (platform === "win32") {
-    const digest = createHash("sha256").update(configDir).digest("hex").slice(0, 16);
+    const digest = sha256Hex(configDir).slice(0, 16);
     return `\\\\.\\pipe\\talos-${digest}-${name}`;
   }
   const preferred = join(configDir, "run", name);
   if (preferred.length <= MAX_SOCKET_PATH) return preferred;
-  const digest = createHash("sha256").update(configDir).digest("hex").slice(0, 16);
+  const digest = sha256Hex(configDir).slice(0, 16);
   return join(tmpdir(), `talos-${userTag()}`, `${digest}-${name}`);
 }
 

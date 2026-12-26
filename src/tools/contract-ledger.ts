@@ -1,5 +1,6 @@
+import { replaceTextFile } from "../core/replace-file.js";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RegisteredTool, ToolDef } from "../core/types.js";
 import { catalogRevision, protocolCatalog, type ProtocolRegistry } from "./protocol-catalog.js";
@@ -34,9 +35,7 @@ function persistLedger(sessionDir: string, revision: string, contracts: Record<s
     const entries = Object.entries(readLedger(sessionDir)).filter(([key]) => key !== revision);
     const next = Object.fromEntries([...entries, [revision, contracts]].slice(-MAX_REVISIONS));
     mkdirSync(sessionDir, { recursive: true });
-    const tmp = join(sessionDir, `${FILE}.${process.pid}.tmp`);
-    writeFileSync(tmp, JSON.stringify(next), "utf8");
-    renameSync(tmp, join(sessionDir, FILE));
+    replaceTextFile(join(sessionDir, FILE), JSON.stringify(next));
   } catch { }
 }
 

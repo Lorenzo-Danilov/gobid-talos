@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isInside, realOrResolved } from "../core/path-inside.js";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { resolveWord, walkShell, type ShellCall, type ShellWord } from "./shell-walk.js";
 
 export interface GitTree { readonly top: string; readonly gitDir: string; readonly common: string; readonly branch?: string }
@@ -20,20 +21,18 @@ const VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
 };
 
 const readTrimmed = (path: string): string | undefined => { try { return readFileSync(path, "utf8").trim(); } catch { return undefined; } };
-const canonical = (path: string): string => { try { return realpathSync.native(path); } catch { return resolve(path); } };
-const inside = (root: string, path: string): boolean => { const rel = relative(root, path); return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep); };
 
 export function gitTreeOf(path: string): GitTree | undefined {
   let current = resolve(path);
   while (!existsSync(current) && dirname(current) !== current) current = dirname(current);
-  current = canonical(current);
+  current = realOrResolved(current);
   for (;;) {
     const marker = join(current, ".git");
     if (existsSync(marker)) {
       const pointer = statSync(marker).isFile() ? /^gitdir:\s*(.+)$/m.exec(readTrimmed(marker) ?? "")?.[1] : undefined;
-      const gitDir = canonical(pointer ? resolve(current, pointer) : marker), shared = readTrimmed(join(gitDir, "commondir"));
+      const gitDir = realOrResolved(pointer ? resolve(current, pointer) : marker), shared = readTrimmed(join(gitDir, "commondir"));
       const branch = /^ref: refs\/heads\/(.+)$/.exec(readTrimmed(join(gitDir, "HEAD")) ?? "")?.[1];
-      return { top: current, gitDir, common: canonical(shared ? resolve(gitDir, shared) : gitDir), ...(branch ? { branch } : {}) };
+      return { top: current, gitDir, common: realOrResolved(shared ? resolve(gitDir, shared) : gitDir), ...(branch ? { branch } : {}) };
     }
     if (dirname(current) === current) return undefined;
     current = dirname(current);
@@ -145,7 +144,7 @@ export function isolatedGitProblem(command: string, workspace: string, cwd: stri
     if (!own) return;
     if (dir === undefined) { problem = "non riesco a capire in quale cartella agirebbe: scrivi il percorso per esteso"; return; }
     const target = gitTreeOf(dir);
-    if (target ? target.common === own.common && target.top !== own.top : inside(own.common, canonical(dir))) problem = `agirebbe su un'altra copia del progetto (${target?.top ?? dir})`;
+    if (target ? target.common === own.common && target.top !== own.top : isInside(own.common, realOrResolved(dir))) problem = `agirebbe su un'altra copia del progetto (${target?.top ?? dir})`;
   }, env);
   return problem && `BLOCCATO: lavori in una copia isolata e ${problem}. Usa add, commit, rebase e reset sul tuo ramo${own?.branch ? " " + own.branch : ""}; i rami condivisi li unisce chi ti ha ingaggiato.`;
 }

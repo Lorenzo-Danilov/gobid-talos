@@ -1,4 +1,5 @@
-import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "../core/replace-file.js";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { plainScope } from "../core/session-layout.js";
 import { appendSessionRecords, readSessionRecords, sessionLogFile } from "../core/session-log.js";
@@ -76,9 +77,7 @@ function compactIndex(sessionDir: string): void {
   try {
     withLockSync(index, () => {
       const rows = [...frameIndex(sessionDir).values()];
-      const temp = `${index}.${process.pid}.tmp`;
-      writeFileSync(temp, rows.map((data) => JSON.stringify({ type: "context_frame", data }) + "\n").join(""), { mode: 0o600 });
-      renameSync(temp, index);
+      replaceTextFile(index, rows.map((data) => JSON.stringify({ type: "context_frame", data }) + "\n").join(""), 0o600);
     });
   } catch { }
 }

@@ -1,3 +1,5 @@
+import { clampRange } from "./values.js";
+
 const MAX_HISTORY = 1000;
 const WIDE = /[\u{1100}-\u{115f}\u{2e80}-\u{303e}\u{3041}-\u{a4cf}\u{ac00}-\u{d7a3}\u{f900}-\u{faff}\u{fe30}-\u{fe6f}\u{ff00}-\u{ff60}\u{ffe0}-\u{ffe6}\u{1f300}-\u{1f64f}\u{1f680}-\u{1f6ff}\u{1f900}-\u{1faff}\u{20000}-\u{3fffd}]/u;
 const COMBINING = /[\p{Mn}\p{Me}\p{Cf}]/u;
@@ -10,7 +12,6 @@ interface Cursor { x: number; y: number }
 
 const emptyRow = (columns: number): Row => ({ cells: Array.from({ length: columns }, () => " "), wrapped: false });
 const emptyRows = (count: number, columns: number): Row[] => Array.from({ length: count }, () => emptyRow(columns));
-const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 
 function logicalLines(rows: readonly Row[]): string[] {
   const lines: string[] = [];
@@ -89,14 +90,14 @@ export class TerminalBuffer {
 
   resize(columns: number, rows: number): void {
     const fit = (source: Row[], cursor: Cursor): Row[] => {
-      const extra = clamp(cursor.y - rows + 1, 0, Math.max(0, source.length - rows));
+      const extra = clampRange(cursor.y - rows + 1, 0, Math.max(0, source.length - rows));
       const kept = source.slice(extra, extra + rows).map(row => ({
         cells: row.cells.length > columns ? row.cells.slice(0, columns) : [...row.cells, ...Array.from({ length: columns - row.cells.length }, () => " ")],
         wrapped: row.wrapped && row.cells.length === columns,
       }));
       if (source === this.screen && !this.main) this.remember(source.slice(0, extra));
-      cursor.y = clamp(cursor.y - extra, 0, rows - 1);
-      cursor.x = clamp(cursor.x, 0, columns - 1);
+      cursor.y = clampRange(cursor.y - extra, 0, rows - 1);
+      cursor.x = clampRange(cursor.x, 0, columns - 1);
       return [...kept, ...emptyRows(rows - kept.length, columns)];
     };
     const screen = fit(this.screen, this.cursor);
@@ -167,14 +168,14 @@ export class TerminalBuffer {
   }
 
   private scrollUp(count: number, from = this.top): void {
-    const amount = clamp(count, 0, this.bottom - from + 1);
+    const amount = clampRange(count, 0, this.bottom - from + 1);
     const removed = this.screen.splice(from, amount);
     if (from === 0 && !this.main) this.remember(removed);
     this.screen.splice(this.bottom - amount + 1, 0, ...emptyRows(amount, this.width));
   }
 
   private scrollDown(count: number, from = this.top): void {
-    const amount = clamp(count, 0, this.bottom - from + 1);
+    const amount = clampRange(count, 0, this.bottom - from + 1);
     this.screen.splice(this.bottom - amount + 1, amount);
     this.screen.splice(from, 0, ...emptyRows(amount, this.width));
   }
@@ -217,7 +218,7 @@ export class TerminalBuffer {
   }
 
   private moveTo(x: number, y: number): void {
-    this.cursor = { x: clamp(x, 0, this.width - 1), y: clamp(y, 0, this.height - 1) };
+    this.cursor = { x: clampRange(x, 0, this.width - 1), y: clampRange(y, 0, this.height - 1) };
     this.wrapPending = false;
   }
 
@@ -279,7 +280,7 @@ export class TerminalBuffer {
       case "T": this.scrollDown(count); break;
       case "b": for (let index = 0; index < Math.min(count, this.width * this.height); index++) this.print(this.lastPrinted); break;
       case "r": {
-        const low = clamp((numbers[1] || this.height) - 1, 0, this.height - 1);
+        const low = clampRange((numbers[1] || this.height) - 1, 0, this.height - 1);
         if (count - 1 < low) { this.top = count - 1; this.bottom = low; this.moveTo(0, this.originMode ? this.top : 0); }
         break;
       }
@@ -292,7 +293,7 @@ export class TerminalBuffer {
   }
 
   private dropLines(count: number, from: number): void {
-    const amount = clamp(count, 0, this.bottom - from + 1);
+    const amount = clampRange(count, 0, this.bottom - from + 1);
     this.screen.splice(from, amount);
     this.screen.splice(this.bottom - amount + 1, 0, ...emptyRows(amount, this.width));
   }

@@ -1,3 +1,4 @@
+import { isInside } from "../core/path-inside.js";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -31,15 +32,10 @@ function realPath(path: string): string | undefined {
   try { return realpathSync(path); } catch { return undefined; }
 }
 
-function contains(folder: string, path: string): boolean {
-  const inside = relative(folder, path);
-  return inside === "" || inside !== ".." && !inside.startsWith(".." + sep) && !isAbsolute(inside);
-}
-
 function suppliedByPlugin(root: string, path: string): boolean {
-  if (contains(root, path)) return true;
+  if (isInside(root, path)) return true;
   for (let folder = dirname(root); ; folder = dirname(folder)) {
-    if (contains(join(folder, "node_modules"), path)) return true;
+    if (isInside(join(folder, "node_modules"), path)) return true;
     if (dirname(folder) === folder) return false;
   }
 }
@@ -65,7 +61,7 @@ export function findTypeCompiler(root: string, env: NodeJS.ProcessEnv = process.
     return [...(command ? [join(dirname(command), "../lib/tsc.js"), ...(basename(command) === "tsc.js" ? [command] : [])] : []), join(folder, "node_modules/typescript/lib/tsc.js")];
   });
   const ownPath = own ? realPath(own) : undefined;
-  const script = ownPath && !contains(plugin, ownPath) ? ownPath
+  const script = ownPath && !isInside(plugin, ownPath) ? ownPath
     : installed.map(realPath).find(path => path !== undefined && !suppliedByPlugin(plugin, path));
   const runner = script ? javascriptRunner(plugin, env) : undefined;
   return script && runner ? { runner, script } : undefined;
@@ -76,7 +72,7 @@ export function parseTypeErrors(output: string, cwd: string, root: string): read
     const match = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line);
     if (!match || UNRESOLVED.has(match[4]!)) return [];
     const file = resolve(cwd, match[1]!), inside = relative(root, file);
-    if (!contains(root, file) || inside.split(sep).includes("node_modules")) return [];
+    if (!isInside(root, file) || inside.split(sep).includes("node_modules")) return [];
     return [{ file: inside.replaceAll("\\", "/"), line: Number(match[2]), column: Number(match[3]), code: match[4]!, message: match[5]!.replace(/\p{Cc}+/gu, " ").slice(0, 500) }];
   }).slice(0, MAX_FINDINGS);
 }

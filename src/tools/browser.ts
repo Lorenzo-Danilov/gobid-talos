@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import {BUILTIN_CAPABILITIES, BUILTIN_CONTINUATIONS} from "./capabilities.js";
 import type {Tool, ToolContext} from "../core/types.js";
 import type {ToolRegistry} from "./registry.js";
@@ -33,7 +34,7 @@ export function registerBrowserTools(registry: ToolRegistry, env: NodeJS.Process
           ctx.signal.throwIfAborted();
           const result = await runtime.perform(ctx.sessionId ?? "standalone", ctx.signal, () => definition.run(input, ctx));
           return result && typeof result === "object" && "output" in result ? result as {output: string} : {output: JSON.stringify(result)};
-        } catch (error) {return {output: error instanceof Error ? error.message : String(error), isError: true};}
+        } catch (error) {return {output: errorText(error), isError: true};}
       }};
     registry.register(tool, true);
   }

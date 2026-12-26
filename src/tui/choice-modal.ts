@@ -1,6 +1,6 @@
 import { DEFAULT_MEMORY_PALETTE, type MemoryPalette } from "./memory-palette.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
-import { fitLine, overlayRow, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, overlayRow, terminalWidth, wrapText, spreadRow } from "./terminal-text.js";
 import { dimBackdropRows } from "./modal-backdrop.js";
 import { insideBox, regionAt } from "./modal-region.js";
 
@@ -109,7 +109,6 @@ export class ChoiceModalScreen implements TerminalScreen {
     const boxWidth = Math.max(28, Math.min(64, width - 6)), inner = boxWidth - 4;
     const lines: { content: string; bg: string; fg: string; region?: { key: string; start: number; end: number; command?: string } }[] = [];
     const add = (text = "", bg = p.panel, fg = p.text, region?: { key: string; start: number; end: number; command?: string }): void => { lines.push({ content: text, bg, fg, ...(region ? { region } : {}) }); };
-    const spread = (left: string, right: string): string => left + " ".repeat(Math.max(1, inner - terminalWidth(left) - terminalWidth(right))) + right;
     add("", p.header);
     add("\x1b[1m" + content.title + "\x1b[22m", p.header);
     add(content.status, p.header, p.muted);
@@ -127,7 +126,7 @@ export class ChoiceModalScreen implements TerminalScreen {
         const key = "choice:" + index, active = this.focus === index || this.hover === key;
         const face = active ? p.chipOn : "";
         const left = (choice.current ? "✓ " : "  ") + choice.label;
-        const row = face + spread(left, (active ? "" : p.muted) + choice.detail + RESET + face).replace(/\x1b\[0m/g, RESET + face) + RESET;
+        const row = face + spreadRow(left, (active ? "" : p.muted) + choice.detail + RESET + face, inner).replace(/\x1b\[0m/g, RESET + face) + RESET;
         add(row, active ? p.chip : p.panel, p.text, { key, start: 0, end: inner - 1, command: choice.command });
         index++;
       }

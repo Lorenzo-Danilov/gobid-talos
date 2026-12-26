@@ -1,3 +1,4 @@
+import { realOrResolved } from "./path-inside.js";
 import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
@@ -10,18 +11,16 @@ type Projects = Readonly<Record<string, readonly string[]>>;
 const storeFile = (env: NodeJS.ProcessEnv): string => join(resolve(talosConfigDir(env)), "workspace-folders.json");
 const disabled = (env: NodeJS.ProcessEnv): boolean => env["TALOS_NO_GLOBAL_CONFIG"] === "1";
 
-function canonical(path: string): string {
-  try { return realpathSync.native(path); } catch { return resolve(path); }
-}
-
 function projectKey(cwd: string, env: NodeJS.ProcessEnv): string {
-  const start = canonical(cwd), home = canonical(homeDirFromEnv(env));
+  const start = realOrResolved(cwd), home = realOrResolved(homeDirFromEnv(env));
   for (let folder = start; folder !== home; folder = dirname(folder)) {
     if (existsSync(join(folder, ".git"))) return folder;
     if (dirname(folder) === folder) break;
   }
   return start;
 }
+
+export const workspaceProjectKey = projectKey;
 
 function projects(stored: Readonly<Record<string, unknown>>): Projects {
   return Object.fromEntries(Object.entries(recordOrEmpty(stored["projects"])).map(([project, folders]) =>
@@ -61,7 +60,7 @@ export function rememberWorkspaceFolder(cwd: string, folder: string, env: NodeJS
 }
 
 export function forgetWorkspaceFolder(cwd: string, folder: string, env: NodeJS.ProcessEnv): boolean {
-  const names = [resolve(cwd, folder), canonical(resolve(cwd, folder))];
+  const names = [resolve(cwd, folder), realOrResolved(resolve(cwd, folder))];
   if (!savedWorkspaceFolders(cwd, env).some(saved => names.includes(saved))) return false;
   change(cwd, env, folders => folders.filter(saved => !names.includes(saved)));
   return true;

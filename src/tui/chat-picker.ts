@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import { CHAT_NEW_HREF, chatResumeHref, relativeAge, type SidebarChats } from "./chat-sidebar.js";
 import { ChoiceModalScreen, type ChoiceModalContent, type ModalSection } from "./choice-modal.js";
 import type { MemoryPalette } from "./memory-palette.js";
@@ -10,7 +11,7 @@ export const CHAT_PICKER_SAVED_VISIBLE = 10;
 export function chatPickerContent(chats: Omit<SidebarChats, "view">, now = chats.now ?? Date.now()): ChoiceModalContent {
   const saved = chats.saved.slice(0, CHAT_PICKER_SAVED_VISIBLE);
   const sections: ModalSection[] = [{
-    choices: [{ label: "+ " + tr("Nuova chat", "New chat"), detail: "Alt+N", command: CHAT_NEW_HREF, current: false }],
+    choices: [{ label: "+ " + tr("Nuova chat", "New chat"), detail: withKeys("Alt+N"), command: CHAT_NEW_HREF, current: false }],
   }];
   if (saved.length) sections.push({
     heading: tr("Riprendi una sessione di questa cartella", "Resume a session from this folder"),

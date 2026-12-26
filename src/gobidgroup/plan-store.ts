@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { replaceTextFile } from "../core/replace-file.js";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryStore } from "./memory-store.js";
 import { hexMask } from "../core/text.js";
@@ -422,13 +422,7 @@ export class GobidGroupPlanStore {
 
   private persist(): void {
     mkdirSync(dirname(this.file), { recursive: true });
-    const temporary = `${this.file}.${randomUUID()}.tmp`;
-    try {
-      writeFileSync(temporary, JSON.stringify(this.kingdom, null, 2) + "\n", "utf8");
-      renameSync(temporary, this.file);
-    } finally {
-      try { rmSync(temporary, { force: true }); } catch { }
-    }
+    replaceTextFile(this.file, JSON.stringify(this.kingdom, null, 2) + "\n");
   }
 }
 

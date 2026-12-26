@@ -28,6 +28,11 @@ function gobidgroupArg(call: ToolCallPart): string | null {
       const task = typeof input["task"] === "string" && input["task"] ? `${input["task"]}: ` : "";
       return truncateCells(`${task}${String(input["text"] ?? input["note"] ?? "")}`, 56);
     }
+    case "gobidgroup_vision": {
+      const closed = Array.isArray(input["met"]) ? input["met"].length : 0;
+      if (typeof input["goal"] === "string" && input["goal"]) return truncateCells(input["goal"], 60);
+      return closed ? tr("Criteri verificati: {count}", "Criteria verified: {count}", { count: closed }) : null;
+    }
     case "gobidgroup_skill": {
       const task = typeof input["task"] === "string" && input["task"] ? `${input["task"]}: ` : "";
       const skills = Array.isArray(input["skills"])

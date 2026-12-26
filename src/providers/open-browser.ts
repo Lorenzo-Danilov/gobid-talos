@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { spawn } from "node:child_process";
 
 
@@ -95,5 +96,5 @@ export async function openUrl(url: string, opts: OpenUrlOptions = {}): Promise<O
 }
 
 function errMsg(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  return errorText(err);
 }

@@ -1,3 +1,4 @@
+import { offlineMode } from "../core/offline.js";
 export interface OpenRouterModel {
   readonly id: string;
   readonly name?: string;
@@ -52,6 +53,7 @@ export async function fetchOpenRouterModels(
   env: NodeJS.ProcessEnv = process.env,
   opts: { readonly force?: boolean; readonly timeoutMs?: number } = {},
 ): Promise<readonly OpenRouterModel[]> {
+  if (offlineMode(env)) return cache ?? [];
   if (cache && !opts.force) return cache;
   if (inflight && !opts.force) return inflight;
   const run = (async (): Promise<readonly OpenRouterModel[]> => {

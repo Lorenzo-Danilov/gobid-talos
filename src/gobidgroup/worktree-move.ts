@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, rmdir } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
@@ -71,7 +72,7 @@ export async function prepareWorktreeMove(plan: MovePlan, options: { readonly ho
     await mkdir(cwd, { recursive: true });
     return { root, dir, cwd, discard, clearSource: () => clearWorkingChanges(root, changes, plan.cwd) };
   } catch (error) {
-    await discard().catch(failure => { throw new Error(`${error instanceof Error ? error.message : String(error)}. ${failure instanceof Error ? failure.message : String(failure)}`); });
+    await discard().catch(failure => { throw new Error(`${errorText(error)}. ${errorText(failure)}`); });
     throw error;
   }
 }

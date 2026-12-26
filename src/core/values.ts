@@ -54,3 +54,21 @@ export function stringOrEmpty(value: unknown): string {
 export const isLooseRecord: (value: unknown) => value is Record<string, any> = isRecord;
 
 export const isString = (value: unknown) => typeof value === "string";
+
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function nonNegativeNumber(value: unknown): number | undefined {
+  return isFiniteNumber(value) && value >= 0 ? value : undefined;
+}
+
+export function listOrEmpty<T>(read: () => readonly T[]): readonly T[] {
+  try { return read(); } catch { return []; }
+}
+
+export function switchedOn(value: unknown): boolean {
+  return /^(1|true|yes|on)$/i.test(String(value ?? "").trim());
+}
+
+export const clampRange = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));

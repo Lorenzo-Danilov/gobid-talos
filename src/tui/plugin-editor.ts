@@ -1,7 +1,7 @@
 import { updatePluginScope, type PluginScope } from "../plugins/scopes.js";
 import { normalizePluginOptions } from "../plugins/options.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, relative } from "node:path";
+import { dirname } from "node:path";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption } from "./selector.js";

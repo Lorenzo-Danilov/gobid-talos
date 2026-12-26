@@ -1,3 +1,4 @@
+import { switchedOn } from "./values.js";
 import {registerBrowserTools} from "../tools/browser.js";
 import { runBudget, type RunBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
@@ -46,7 +47,7 @@ import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js
 import { allowedToolNames, toolAllowed } from "./allowed-tools.js";
 import { approvedProjectServers } from "../mcp/project-servers.js";
 import type { PiConfig } from "./config.js";
-import { Session, listSessions, latestSessionId } from "./session.js";
+import { Session, latestSessionId } from "./session.js";
 import { sessionLogFile } from "./session-log.js";
 import { prepareSessionStorage } from "./session-storage.js";
 import { rememberProjectFolder } from "./project-folders.js";
@@ -66,7 +67,12 @@ import type { ProviderRegistry } from "../providers/registry.js";
 import { ExtensionHost } from "../extensions/loader.js";
 import { registerExtensionTools } from "../extensions/ext-tools.js";
 import { OpenAICompatProvider } from "../providers/openai-compat.js";
+import { forkForLaunch } from "./launch-fork.js";
+import { offlineMode } from "./offline.js";
+import { chosenMainAgent } from "./main-agent.js";
+import { safeMode } from "./safe-mode.js";
 import { discoverSkills, skillsSystemBlock, type Skill } from "../skills/skills.js";
+import { askInheritedSkills } from "./inherited-skills.js";
 import { parseDefaultTrust, resolveProjectTrust, writeTrustDecision } from "./trust.js";
 import { resolvePackages, type PackageResources } from "../packages/packages.js";
 import { contextWindowFor, estimateMessagesTokens, estimateToolDefinitionTokens } from "./compaction.js";
@@ -82,9 +88,10 @@ import { normalizeExecutionTarget, type ExecutionTarget } from "./execution-targ
 import { WorkspaceSession } from "./workspace-sessions.js";
 import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
-import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { ruleDecision } from "./permission-rules.js";
 import { sessionSamplingModel } from "./sampling-model.js";
-import { governedConfig, refusedModel } from "./managed-policy.js";
+import { assertMinimumVersion, governedConfig, refusedModel } from "./managed-policy.js";
+import { TALOS_VERSION } from "./version.js";
 import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
 
@@ -129,7 +136,7 @@ export interface Harness {
 export function createToolRegistry(env: NodeJS.ProcessEnv): ToolRegistry {
   const deferTools = env["TALOS_DEFER_TOOLS"] !== "0";
   const excluded = (env["TALOS_EXCLUDE_TOOLS"] ?? "").split(",").map(name => name.trim()).filter(Boolean);
-  if (/^(1|true|yes|on)$/i.test((env["TALOS_DISABLE_WEB_FETCH"] ?? "").trim()) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
+  if (switchedOn(env["TALOS_DISABLE_WEB_FETCH"]) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
   const profile = env["TALOS_TOOL_PROFILE"]?.trim().toLowerCase();
   if (profile && profile !== "compact" && profile !== "standard") throw new Error("TALOS_TOOL_PROFILE must be compact or standard");
   const only = allowedToolNames(env), offered = (name: string): boolean => !excluded.includes(name) && (!only || toolAllowed(only, name));
@@ -166,6 +173,7 @@ export async function bootstrap(opts: {
   model?: string;
   sessionId?: string;
   continueLast?: boolean;
+  forkSession?: boolean;
   sessionName?: string;
   env?: NodeJS.ProcessEnv;
   trustPrompt?: (resources: readonly string[]) => Promise<boolean>;
@@ -204,8 +212,12 @@ export async function bootstrap(opts: {
     prompt: opts.trustPrompt,
   });
   const projectTrusted = trust.trusted;
+  const mainAgent = chosenMainAgent(config.cwd, env, projectTrusted);
+  const agentModel = mainAgent?.model && !opts.model ? providers.resolve(mainAgent.model) : null;
+  if (agentModel) { preferredModel = `${agentModel.provider.id}/${agentModel.modelId}`; config = { ...config, model: preferredModel }; }
   const permissionState = loadPermissionState(env, config.cwd, projectTrusted);
   if (permissionState.mode && !env["TALOS_PERM_MODE"] && config.permMode !== "plan") config = { ...config, permMode: permissionState.mode };
+  assertMinimumVersion(env, TALOS_VERSION);
   managedHooks(env);
   applyNetworkSettings(env);
   config = governedConfig(env, config);
@@ -214,12 +226,13 @@ export async function bootstrap(opts: {
   if (foldersWithSaved.length > fsRoots.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: foldersWithSaved, env: {} }); rootsConfigured = true; }
   env = pluginScopeEnvironment(env, config.cwd, projectTrusted);
   if (trust.persist) writeTrustDecision(env, config.cwd, projectTrusted ? "trust" : "deny");
+  if (projectTrusted && !safeMode(env) && env["TALOS_NO_SKILLS"] !== "1") await askInheritedSkills(config.cwd, env, opts.trustPrompt);
 
   const packages = resolvePackages(env, [], { cwd: config.cwd, projectTrusted });
 
   const host = new ExtensionHost(tools, config.cwd, env);
   const sessionMcpServers = opts.mcpServers;
-  const mcp = new McpRuntime(tools, env, config.cwd, () => ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
+  const mcp = new McpRuntime(tools, env, config.cwd, () => safeMode(env) ? { ...sessionMcpServers } : ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
   const samplingModel = sessionSamplingModel({ model: () => config.model, resolve: model => providers.resolve(model), session: () => ({ id: session.id, dir: config.sessionDir }) });
   mcp.setSamplingModel(samplingModel);
   if (fsRoots.length) await mcp.setRoots(fsRoots);
@@ -260,7 +273,7 @@ export async function bootstrap(opts: {
   const skillsDisabled = env["TALOS_NO_SKILLS"] === "1";
   const approvedSkillPaths = new Set<string>();
   const extraSkillPaths = [
-    ...(env["TALOS_SKILLS"] ?? "").split(",").map((p) => p.trim()).filter(Boolean),
+    ...(safeMode(env) ? "" : env["TALOS_SKILLS"] ?? "").split(",").map((p) => p.trim()).filter(Boolean),
     ...packages.skills,
   ];
   const findSkills = (): readonly Skill[] => [...discoverSkills(config.cwd, {
@@ -315,7 +328,8 @@ export async function bootstrap(opts: {
 
   prepareSessionStorage(config, env);
   rememberProjectFolder(config, env);
-  const resumeId = opts.sessionId ?? (opts.continueLast ? latestSessionId(config.sessionDir) : undefined);
+  const sourceId = opts.sessionId ?? (opts.continueLast ? latestSessionId(config.sessionDir) : undefined);
+  const resumeId = opts.forkSession ? forkForLaunch(config.sessionDir, sourceId) : sourceId;
   const protectStorage = (id: string) => protectSessionStorage(config.sessionDir,
     [id, config.roomStoreId, config.planStoreId].filter((value): value is string => Boolean(value)), env, config.cwd);
   let releaseStorage = resumeId ? protectStorage(resumeId) : () => {};
@@ -363,14 +377,14 @@ export async function bootstrap(opts: {
       publishSessionNotice:text=>host.currentContext().ui.notify(text),
       resolveSessionAppendTarget:(id,signal)=>kingdomLive.appendTarget(owner.id,id,signal),
       appendSessionNote: (id, message) => { signal.throwIfAborted(); if (session !== owner) throw new Error("La conversazione della nota è cambiata"); return owner.append(message, id); },
-      cwd: config.cwd, env: plugins.environment(), signal, tools, sessionId: session.id, sessionDir: config.sessionDir,
+      cwd: config.cwd, projectTrusted, env: plugins.environment(), signal, tools, sessionId: session.id, sessionDir: config.sessionDir,
       sessionMessages: () => session.nodeChain().map(node => node.message),
       readSettings: input => readPlainSettings(config, input, { env, trusted: projectTrusted, session }),
       get modelContext() { return sessionModelContext(session,config); },
       get fsRoots() { return rootsConfigured ? fsRoots : undefined; }, currentFsRoots: () => rootsConfigured ? fsRoots : undefined,
       ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}), ...(opts.editor ? { editor: opts.editor } : {}), executionTarget,
       guardToolCall: call => guardPermissionMode(config.permMode, call),
-      permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, projectTrusted, session), call, config.cwd, env),
+      permissionDecision: call => ruleDecision({ env, cwd: config.cwd, trusted: projectTrusted, session }, call),
       emitLifecycle: (event, data, eventSignal) => host.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }),
       confirm: async (action, detail, requestSignal = signal, origin) => {
         requestSignal.throwIfAborted();
@@ -520,7 +534,7 @@ export async function bootstrap(opts: {
       const signal=AbortSignal.any([modelDiscoveryLifetime.signal,options.signal??AbortSignal.timeout(20000)]);
       for(let attempt=0;attempt<2;attempt++){
         if(modelAccountStamp!==accountStamp())harness.reloadProviders();
-        await providers.refreshModels({...options,signal});
+        await providers.refreshModels({...options,signal,localOnly:offlineMode(env)});
         if(modelAccountStamp===accountStamp())break;
       }
       signal.throwIfAborted();
@@ -566,8 +580,8 @@ export async function bootstrap(opts: {
     deps(confirm) {
       try { refreshSkills(); } catch { }
       workspaceSession?.update({ label: session.name ?? session.id, model: config.model });
-      const defaultAgent = plugins.defaultAgent();
-      const resolved = providers.resolve(defaultAgent?.model ?? config.model);
+      const defaultAgent = mainAgent ?? plugins.defaultAgent();
+      const resolved = providers.resolve((mainAgent ? undefined : defaultAgent?.model) ?? config.model);
       if (!resolved) {
         const refused = refusedModel(env, config.model);
         if (refused) throw refused;
@@ -579,7 +593,7 @@ export async function bootstrap(opts: {
             `e imposta la chiave d'ambiente del provider.`,
         );
       }
-      const runConfig = { ...config, model: resolved.modelId, ...(defaultAgent?.instructions ? { contextSources:{memoryFiles:config.contextSources?.memoryFiles??[],agents:[{agentType:defaultAgent.name,source:"plugin",text:defaultAgent.instructions}]},system: config.system + "\n\n[PLUGIN_AGENT]\n" + defaultAgent.instructions } : {}) };
+      const runConfig = { ...config, model: resolved.modelId, ...(defaultAgent?.instructions ? { contextSources:{memoryFiles:config.contextSources?.memoryFiles??[],agents:[{agentType:defaultAgent.name,source:mainAgent?.source??"plugin",text:defaultAgent.instructions}]},system: config.system + (mainAgent ? "\n\n[MAIN_AGENT]\n" : "\n\n[PLUGIN_AGENT]\n") + defaultAgent.instructions } : {}) };
       return {
         execution,
         provider: resolved.provider,

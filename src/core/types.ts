@@ -40,6 +40,7 @@ export interface ToolResultPart {
   readonly structuredContent?: Readonly<Record<string, unknown>>;
   readonly _meta?: McpMeta;
   readonly media?: readonly ImagePart[];
+  readonly documents?: readonly import("./tool-documents.js").ToolDocument[];
 }
 
 export interface AttachmentPart { readonly type: "attachment"; readonly kind: "audio" | "document"; readonly mime: string; readonly data: string; readonly filename?: string }
@@ -154,6 +155,7 @@ export interface ToolContext {
   readonly activateSkill?: (skill: import("../skills/skills.js").Skill) => Promise<void>;
   readonly grantSkillPermissions?: (name: string, grants: readonly string[]) => Promise<void>;
   readonly suggestPrompt?: (prompt: string | null) => void;
+  readonly projectTrusted?: boolean;
   readonly cwd: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly workspaceSession?: import("./workspace-sessions.js").WorkspaceSession;
@@ -168,7 +170,7 @@ export interface ToolContext {
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: (request:{name?:string;reason?:string},signal:AbortSignal)=>Promise<{status:"saved"|"cancelled"|"unavailable";name?:string}>;
   readonly handTerminal?: (request: { readonly terminal: import("./interactive-terminal.js").InteractiveTerminal; readonly reason: string }, signal: AbortSignal) => Promise<"returned" | "declined" | "unavailable">;
-  readonly askLater?: (question: string, options?: readonly string[]) => void;
+  readonly askLater?: (question: string, options?: readonly string[], request?: import("./user-input.js").AskRequest) => void;
   readonly spawnKingdom?: SpawnKingdom;
   readonly kingdom?: { readonly id: string; readonly self: string; readonly isolated?: boolean; readonly peers?: readonly string[] };
   readonly sessionId?: string;
@@ -202,6 +204,7 @@ export interface ToolContext {
 export interface ToolHandlerOutput {
   readonly output?: string;
   readonly media?: readonly ImagePart[];
+  readonly documents?: readonly import("./tool-documents.js").ToolDocument[];
   readonly content?: McpCallToolResult["content"];
   readonly structuredContent?: McpCallToolResult["structuredContent"];
   readonly _meta?: McpCallToolResult["_meta"];
@@ -225,6 +228,7 @@ export type Tool = ToolRegistrationDef & {
   readonly capabilities?: readonly string[];
   readonly continuations?: readonly string[];
   readonly requiresNativeCall?: boolean;
+  readonly alwaysLoad?: boolean;
 };
 
 export interface RegisteredTool extends ToolDef {
@@ -238,6 +242,7 @@ export interface RegisteredTool extends ToolDef {
   readonly capabilities?: readonly string[];
   readonly continuations?: readonly string[];
   readonly requiresNativeCall?: boolean;
+  readonly alwaysLoad?: boolean;
 }
 
 export interface Usage {

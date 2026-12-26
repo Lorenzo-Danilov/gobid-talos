@@ -3,10 +3,9 @@ import { updatePluginScope, clearPluginScope, pluginScopeView } from "../plugins
 import { updateInstalledPlugin } from "../plugins/update.js";
 import { installedPluginRoot } from "../plugins/store.js";
 import { installPluginPlan } from "../plugins/install-plan.js";
-import { join } from "node:path";
 import { normalizePluginOptions } from "../plugins/options.js";
 import type { ToolRegistry } from "./registry.js";
-import { pluginName, pluginPath, pluginsRoot } from "../plugins/paths.js";
+import { pluginName, pluginPath } from "../plugins/paths.js";
 import { scaffoldPlugin, installedPlugins, installPlugin, updatePlugin, uninstallPlugin } from "../plugins/store.js";
 import { inspectPlugin } from "../plugins/manifest.js";
 import { preparePluginSource, pluginCandidates } from "../plugins/sources.js";
