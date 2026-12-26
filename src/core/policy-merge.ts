@@ -31,6 +31,7 @@ function strictestSandbox(first: ManagedSandbox, second: ManagedSandbox): Manage
   const networkRules = both(first.networkRules, second.networkRules, reachable);
   return { enabled: both(first.enabled, second.enabled, ifEither), network: both(first.network, second.network, onlyIfBoth),
     protectCredentials: both(first.protectCredentials, second.protectCredentials, ifEither), ...(networkRules ? { networkRules } : {}),
+    ...(first.deniedDomains || second.deniedDomains ? { deniedDomains: [...new Set([...first.deniedDomains ?? [], ...second.deniedDomains ?? []])] } : {}),
     denyReadPaths: [...new Set([...first.denyReadPaths, ...second.denyReadPaths])] };
 }
 

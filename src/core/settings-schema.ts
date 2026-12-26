@@ -153,6 +153,7 @@ const MANAGED: Fields = {
     network: flag("false: niente rete."),
     protectCredentials: flag("Nasconde le credenziali ai comandi."),
     allowedDomains: managedList("Siti raggiungibili."),
+    deniedDomains: managedList("Siti vietati, sottodomini compresi. Vincono su allowedDomains."),
     allowedPorts: { type: "array", minItems: 1, maxItems: 100, items: { type: "integer", minimum: 1, maximum: 65535 }, description: "Porte raggiungibili, insieme ad allowedDomains." },
     allowPrivateNetwork: flag("Permette la rete interna, insieme ad allowedDomains."),
     denyReadPaths: managedList("Percorsi che i comandi non possono leggere."),
