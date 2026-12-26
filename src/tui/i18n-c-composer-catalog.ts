@@ -74,4 +74,13 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["When the theme is auto and the terminal is dark", "Cuando el tema es auto y el terminal es oscuro", "Wenn das Theme auto ist und das Terminal dunkel"],
   ["Click / Space tick · ↑↓ move · Enter submit choices · Del skip · Alt+↓ main prompt", "Clic / Espacio marca · ↑↓ mover · Intro envía las opciones · Supr omite · Alt+↓ prompt", "Klick / Leertaste markiert · ↑↓ bewegen · Enter sendet die Auswahl · Entf überspringt · Alt+↓ Prompt"],
   ["You can name more than one.", "Puedes indicar más de una.", "Du kannst mehrere nennen."],
+  ["Recap when you return", "Resumen al volver", "Zusammenfassung bei Rückkehr"],
+  ["Minutes away before finished work is summed up; 0 turns it off", "Minutos de ausencia antes de resumir el trabajo terminado; 0 lo desactiva", "Minuten Abwesenheit, bevor erledigte Arbeit zusammengefasst wird; 0 schaltet es aus"],
+  ["1 task finished", "1 trabajo terminado", "1 Aufgabe erledigt"],
+  ["{count} tasks finished", "{count} trabajos terminados", "{count} Aufgaben erledigt"],
+  ["1 stopped", "1 interrumpido", "1 abgebrochen"],
+  ["{count} stopped", "{count} interrumpidos", "{count} abgebrochen"],
+  ["a question is waiting for you", "una pregunta te espera", "eine Frage wartet auf dich"],
+  ["While you were away ({time})", "Mientras no estabas ({time})", "Während du weg warst ({time})"],
+  ["Last answer:", "Última respuesta:", "Letzte Antwort:"],
 ];

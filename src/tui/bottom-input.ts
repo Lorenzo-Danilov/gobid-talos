@@ -10,6 +10,7 @@ import { KillRing } from "./kill-ring.js";
 import { highlightVisual, isVisual, visualArrow, visualSpan } from "./vim-visual.js";
 import { cursorStyle, mouseEnabled, wheelLines } from "./ui-preferences.js";
 import { TabProgress } from "./tab-progress.js";
+import { AwayRecap, type AwayReport, type FinishedTurn } from "./away-recap.js";
 import type { ThemeFollow } from "./theme-follow.js";
 import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
@@ -189,6 +190,7 @@ export interface BottomInputHandlers {
   readonly onFind?: () => void;
   readonly onEditMessage?: () => void;
   readonly themeFollow?: Pick<ThemeFollow, "start" | "stop" | "focused" | "take">;
+  readonly onReturn?: (report: AwayReport) => void;
   readonly onSuspend?: () => void;
   readonly onStashDraft?: (list: boolean) => Promise<void>;
   readonly onPromptHistory?: () => void;
@@ -351,6 +353,7 @@ export class BottomInput extends ConversationHost {
   private terminalFocused = true;
   private running = false;
   private lastInteractionAt = Date.now();
+  private readonly away = new AwayRecap();
   private lastEditAt = 0;
   private commandPending = false;
   private readonly questions = new QueuedQuestions(() => this.refresh());
@@ -2800,8 +2803,16 @@ export class BottomInput extends ConversationHost {
     this.inConversation(this.viewedConversation, () => this.feedConversation(s, flushEscape));
   }
 
+  turnFinished(turn: FinishedTurn): void { this.away.finished(turn); }
+
+  private welcomeBack(): void {
+    const report = this.running ? undefined : this.away.returned(this.lastInteractionAt, this.questions.count);
+    if (report) this.h.onReturn?.(report);
+  }
+
   private feedConversation(s: string, flushEscape: boolean): void {
     if (!this.active) return;
+    if (s !== "\x1b[O") this.welcomeBack();
     this.lastInteractionAt = Date.now();
     s = this.escapePending + s;
     if (!s.startsWith("\x1b[<")) { this.textSelection.clear(); this.lastTextClick = undefined; this.linkPointer = undefined; }

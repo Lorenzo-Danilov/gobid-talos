@@ -1,3 +1,4 @@
+import type { FinishedTurn } from "./away-recap.js";
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import { copyCodeHref } from "./code-copy.js";
@@ -40,6 +41,8 @@ export class TurnSummary {
     return this.response && terminalWidth(row) + 2 + terminalWidth(label) <= width
       ? row + "  " + hyperlink(copyCodeHref(this.response), theme.accent(label)) : fitLine(row, width);
   }
+
+  finished(failed: boolean): FinishedTurn { return { files: [...this.files], commands: this.commands, answer: this.response, failed }; }
 
   reset(): void {
     this.files.clear();

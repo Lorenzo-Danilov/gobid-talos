@@ -440,6 +440,12 @@
           "type": "boolean",
           "description": "Mostra gli orari dei messaggi."
         },
+        "recapMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 240,
+          "description": "Minuti di assenza dopo i quali Talos riassume al rientro cosa ha finito; 0 lo spegne."
+        },
         "themeLight": {
           "type": "string",
           "description": "Tema usato da auto quando il terminale è chiaro."

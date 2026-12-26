@@ -112,6 +112,7 @@ import { clipboardIsRemote } from "./terminal-clipboard.js";
 import { requestedCode } from "./code-copy.js";
 import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
 import { TurnSummary } from "./turn-summary.js";
+import { renderAwayReport, type FinishedTurn } from "./away-recap.js";
 import { OpenActivities } from "./live-activity.js";
 import { isCommandPermission, permissionQuestion } from "./permission-question.js";
 import type { Harness } from "../core/bootstrap.js";
@@ -385,6 +386,7 @@ export interface InputControl {
   restoreQueue?(): void;
   acceptQueuedMessage?(id: string): string | undefined;
   pauseQueuedMessages?(): void;
+  turnFinished?(turn: FinishedTurn): void;
   readonly review?: ReviewStore;
   conversationWidth?(): number;
   transcriptWidth?(): number;
@@ -1281,6 +1283,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
       onSuspend: () => { void import("./suspend.js").then(({ suspendTalos, terminalSuspendIo }) => suspendTalos(input, terminalSuspendIo(env["TALOS_NATIVE_SCROLL"] === "1"), new AbortController().signal)).catch(() => {}); },
       themeFollow,
+      onReturn: report => { input.write(renderAwayReport(report, theme, terminalColumns() - 1)); },
       onStashDraft: async list => {
         const [{ showDrafts, stashDraft }, { DraftStash }, { portableDraft, restoredDraft }] = await Promise.all([import("./draft-menu.js"), import("./draft-stash.js"), import("./draft-attachments.js")]);
         await (list ? showDrafts : stashDraft)({ ctl: input, stash: new DraftStash(harness.config.sessionDir), frame: { ctl: input, theme: liveTheme, terminalColumns },
@@ -2188,7 +2191,7 @@ async function runTeamReviewer(
 
 export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
-  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
+  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "turnFinished" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
   | "transcriptWidth" | "transcriptPosition" | "updateTaskChapters" | "setTurnActive">>;
 
 const SETS_UP_TASKS = /^(?:gobidgroup_\w+|resolve|execute|tool_invoke|run_program|ask_user|suggest_prompt|bash_output)$/;
@@ -2821,6 +2824,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         pauseTask();
         flushText("final");
         ctl.setTurnActive?.(false);
+        if (!replay && !isUserInterruption(event.message)) ctl.turnFinished?.(turnSummary.finished(true));
         turnSummary.reset();
         closeAssistant();
         for (const card of commandCards.values()) {
@@ -2859,6 +2863,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         if (!past) {
           const summary = turnSummary.render(theme, terminalColumns() - 1);
           if (summary) ctl.write("\n" + summary + "\n");
+          ctl.turnFinished?.(turnSummary.finished(false));
         }
         turnSummary.reset();
         for (const card of commandCards.values()) {
