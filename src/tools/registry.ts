@@ -67,14 +67,15 @@ export class ToolRegistry {
     this.generation++;
     this.invalidate();
     if (this.compact) {
-      const direct = PROTOCOL_TOOLS.has(tool.name) || NATIVE_CALL_TOOLS.has(tool.name) || tool.requiresNativeCall;
+      const direct = PROTOCOL_TOOLS.has(tool.name) || NATIVE_CALL_TOOLS.has(tool.name) || tool.requiresNativeCall || tool.alwaysLoad;
       if (direct) { this.deferred.delete(tool.name); this.baselineDeferred.delete(tool.name); }
       else { this.deferred.add(tool.name); this.baselineDeferred.add(tool.name); }
       return;
     }
     if (this.options.neverDefer) return;
+    if (tool.alwaysLoad) deferred = false;
     if (this.options.directTools !== undefined) {
-      if (this.options.directTools.has(tool.name)) this.deferred.delete(tool.name);
+      if (tool.alwaysLoad || this.options.directTools.has(tool.name)) this.deferred.delete(tool.name);
       else this.deferred.add(tool.name);
       if (this.deferred.has(tool.name)) this.baselineDeferred.add(tool.name);
       else this.baselineDeferred.delete(tool.name);

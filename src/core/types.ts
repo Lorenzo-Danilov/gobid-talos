@@ -225,6 +225,7 @@ export type Tool = ToolRegistrationDef & {
   readonly capabilities?: readonly string[];
   readonly continuations?: readonly string[];
   readonly requiresNativeCall?: boolean;
+  readonly alwaysLoad?: boolean;
 };
 
 export interface RegisteredTool extends ToolDef {
@@ -238,6 +239,7 @@ export interface RegisteredTool extends ToolDef {
   readonly capabilities?: readonly string[];
   readonly continuations?: readonly string[];
   readonly requiresNativeCall?: boolean;
+  readonly alwaysLoad?: boolean;
 }
 
 export interface Usage {

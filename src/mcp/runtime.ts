@@ -24,6 +24,8 @@ import type { McpServerInstructions } from "./server-instructions.js";
 import { readSavedCatalog, saveCatalog, startsOnFirstUse } from "./tool-cache.js";
 import { McpSkillReader, parseSkillCatalog, skillCommands, type McpSkillEntry, type McpSkillText } from "./skill-catalog.js";
 
+const NATIVE_NAME = /^[\w-]{1,64}$/;
+
 export class McpRuntime {
   private rootPaths: readonly string[];
   private rootRevision = 0;
@@ -235,9 +237,10 @@ export class McpRuntime {
     if (new Set(names).size !== names.length) throw new Error("Catalogo MCP con nomi duplicati");
     for (const id of names) if (this.registry.get(id) && !this.registered.has(id)) throw new Error("Nome strumento già registrato");
     for (const id of [...this.registered]) if (id.startsWith(`mcp__${name}__`)) { this.registry.remove(id); this.registered.delete(id); }
+    const visible = this.configurations()[name]?.alwaysLoad === true;
     for (const tool of entries) {
       const id = `mcp__${name}__${tool.name}`;
-      this.registry.register({ name: id, connector: { server: name, tool: tool.name, managedPermissions: () => managedPolicyPath(this.env) }, description: tool.description ?? "", inputSchema: tool.inputSchema,
+      this.registry.register({ name: id, ...(visible && NATIVE_NAME.test(id) ? { alwaysLoad: true } : {}), connector: { server: name, tool: tool.name, managedPermissions: () => managedPolicyPath(this.env) }, description: tool.description ?? "", inputSchema: tool.inputSchema,
         handler: async (args, ctx) => {
           if (!await ctx.confirm(id, `${name} · ${tool.name}\n${JSON.stringify(args)}`, ctx.signal))
             return { content: [{ type: "text" as const, text: "Azione MCP non autorizzata" }], isError: true };

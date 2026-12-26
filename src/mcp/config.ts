@@ -7,6 +7,7 @@ import { mcpTimeLimits, type McpTimeLimits } from "./time-limits.js";
 
 export interface McpConnectionConfig extends McpTimeLimits {
   readonly startup?: "eager" | "lazy";
+  readonly alwaysLoad?: boolean;
   readonly enabled?: boolean;
   readonly oauth?: { readonly clientId?: string; readonly callbackPort?: number; readonly authServerMetadataUrl?: string; readonly scopes?: string; readonly clientMetadataUrl?: string };
   readonly headersHelper?: string;
@@ -37,7 +38,8 @@ export function normalizeMcpConfig(value: unknown): McpConnectionConfig {
   if (item["authCommand"] !== undefined && (typeof auth["command"] !== "string" || !auth["command"].trim()
     || auth["args"] !== undefined && (!Array.isArray(auth["args"]) || auth["args"].some(arg => typeof arg !== "string")))) throw new Error("Comando di autenticazione non valido");
   if (item["startup"] !== undefined && item["startup"] !== "eager" && item["startup"] !== "lazy") throw new Error("startup deve essere eager oppure lazy");
-  const shared = { ...mcpTimeLimits(item), ...(!enabled ? { enabled: false } : {}), ...(item["startup"] !== undefined ? { startup: item["startup"] as "eager" | "lazy" } : {}), ...(typeof auth["command"] === "string" ? { authCommand: { command: auth["command"], args: auth["args"] as string[] | undefined } } : {}) };
+  if (item["alwaysLoad"] !== undefined && typeof item["alwaysLoad"] !== "boolean") throw new Error("alwaysLoad deve essere true oppure false");
+  const shared = { ...(item["alwaysLoad"] === true ? { alwaysLoad: true } : {}), ...mcpTimeLimits(item), ...(!enabled ? { enabled: false } : {}), ...(item["startup"] !== undefined ? { startup: item["startup"] as "eager" | "lazy" } : {}), ...(typeof auth["command"] === "string" ? { authCommand: { command: auth["command"], args: auth["args"] as string[] | undefined } } : {}) };
   if (typeof item["url"] === "string") {
     const url = new URL(item["url"]);
     if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) throw new Error("URL MCP non valido");
