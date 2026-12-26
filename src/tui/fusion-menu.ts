@@ -1,5 +1,6 @@
 import type { Harness } from "../core/bootstrap.js";
 import { DEFAULT_FUSION, fusionAvailability, type FusionConfig } from "../core/fusion.js";
+import { modelVisibility } from "../core/hidden-models.js";
 import { saveGlobalSettings } from "../core/settings.js";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
@@ -21,8 +22,9 @@ function persistFusion(harness: Harness, ctl: InputControl, fusion: FusionConfig
 
 async function pickRoutes(harness: Harness, ctl: InputControl, theme: TuiTheme, terminalColumns: () => number,
   fusion: FusionConfig, select: typeof selectOption): Promise<FusionConfig> {
+  const visible = modelVisibility(harness.env, [...fusion.routes, harness.config.model]);
   const models = harness.providers.list().flatMap(provider => provider.models.map(model => `${provider.id}/${model}`))
-    .filter(model => harness.providers.resolve(model) !== null);
+    .filter(model => visible(model) && harness.providers.resolve(model) !== null);
   let routes = [...fusion.routes];
   for (;;) {
     const chosen = await select<string>({

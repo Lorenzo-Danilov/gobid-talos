@@ -69,7 +69,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "rewind", hint: "", get desc() { return tr("Torna indietro: file e chat com'erano prima di una richiesta", "Go back: files and chat as they were before a request"); }, category: "sessione" },
   { name: "rename", get hint() { return tr("[titolo]", "[title]"); }, get desc() { return tr("Rinomina la chat: scegli se rigenerare dall'ultimo prompt o scrivere il titolo", "Rename the chat: regenerate from the latest prompt or enter a title"); }, category: "sessione" },
   { name: "commands", hint: "", get desc() { return tr("Cerca e apri tutti i comandi", "Search and open all commands"); }, category: "sistema", aliases: ["cmd"] },
-  { name: "model", aliases: ["models"], get hint() { return tr("[servizio/modello|title]", "[provider/model|title]"); }, get desc() { return tr("Scegli o imposta il modello", "Choose or set the model"); }, category: "modello" },
+  { name: "model", aliases: ["models"], get hint() { return tr("[servizio/modello|title|hide|show]", "[provider/model|title|hide|show]"); }, get desc() { return tr("Scegli o imposta il modello", "Choose or set the model"); }, category: "modello" },
   { name: "dive", hint: "[on|off|stop]", get desc() { return tr("Pannello gobid-dive: guida il computer a voce", "gobid-dive panel: guide the computer by voice"); }, category: "modello" },
   { name: "login", hint: "", get desc() { return tr("Gestisci accessi e abbonamenti", "Manage sign-ins and subscriptions"); }, category: "modello" },
   { name: "usage", hint: "", get desc() { return tr("Token della sessione, quote dell'abbonamento e reset", "Session tokens, subscription limits and resets"); }, category: "modello", aliases: ["tokens"] },

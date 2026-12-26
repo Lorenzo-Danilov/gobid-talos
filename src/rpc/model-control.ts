@@ -1,5 +1,6 @@
 import type { AgentDeps } from "../core/agent.js";
 import type { TalosEffort } from "../core/config.js";
+import { modelVisibility } from "../core/hidden-models.js";
 import { modelEfforts } from "../providers/model-effort.js";
 
 export interface RpcModelState {
@@ -16,6 +17,7 @@ export interface RpcModelChange {
 
 export interface RpcModelHost {
   config: { readonly model: string; readonly effort: TalosEffort };
+  readonly env?: NodeJS.ProcessEnv;
   readonly providers: {
     list(): readonly { readonly id: string; readonly models: readonly string[] }[];
     resolve(model: string): { readonly provider: { readonly id: string }; readonly modelId: string } | null;
@@ -44,8 +46,8 @@ export function createModelControl(
 ): RpcModelControl {
   const state = (): RpcModelState => {
     const model = fullModelId(host, host.config.model) ?? host.config.model;
-    const levels = efforts(model);
-    const models = [...new Set(host.providers.list().flatMap((provider) => provider.models.map((id) => `${provider.id}/${id}`)))].filter((id) => host.providers.resolve(id) !== null).sort();
+    const levels = efforts(model), visible = modelVisibility(host.env, [model]);
+    const models = [...new Set(host.providers.list().flatMap((provider) => provider.models.map((id) => `${provider.id}/${id}`)))].filter((id) => visible(id) && host.providers.resolve(id) !== null).sort();
     return { model, effort: levels.includes(host.config.effort) ? host.config.effort : "", efforts: levels, models };
   };
   return {

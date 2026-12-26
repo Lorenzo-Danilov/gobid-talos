@@ -47,6 +47,14 @@
       "type": "string",
       "description": "Modello che scrive i titoli delle chat, come servizio/modello. Vuoto: quello della chat."
     },
+    "hiddenModels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Modelli e servizi da non mostrare negli elenchi, come servizio, servizio/modello o servizio/gpt-*. Restano utilizzabili."
+    },
     "maxTokens": {
       "type": "integer",
       "minimum": 1,

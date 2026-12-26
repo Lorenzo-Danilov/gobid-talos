@@ -249,6 +249,7 @@ import { Session, listSessions, sessionFilePath, type SessionSummary } from "../
 import { forkSession } from "../core/session-fork.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
+import { modelVisibility } from "../core/hidden-models.js";
 import { runModelSetting, type ModelSettingChoice } from "./model-settings-command.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { saveGlobalSettings } from "../core/settings.js";
@@ -3810,9 +3811,10 @@ async function handleSlashCommand(
       if (await runModelSetting(args, {
         env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error), save: patch => saveGlobalSettings(harness.env, patch),
         fullName: model => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; },
-        ...(stdin.isTTY && stdout.isTTY ? { pick: async (title: string, current: string, first: ModelSettingChoice) => (await selectOption({ ctl, theme, terminalColumns, signal, title,
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async (title: string, current: string, first: readonly ModelSettingChoice[], withModels: boolean) => (await selectOption({ ctl, theme, terminalColumns, signal, title,
           commandList: true, wide: true, striped: true, filterable: true, searchPlaceholder: tr("Cerca un modello", "Search models"),
-          currentKey: current, options: [first, ...modelChoices(harness)] }))?.value ?? null } : {}),
+          currentKey: current, options: [...first, ...(withModels ? modelChoices(harness) : [])] }))?.value ?? null } : {}),
+        providers: () => harness.providers.list(),
       })) ctl.refresh?.();
       else if (args.trim().toLowerCase() === "fusion") await (await loadFusionMenu()).pickFusion(harness, ctl, theme, terminalColumns);
       else await applyModelChoice(args, harness, ctl, theme, terminalColumns);
@@ -5403,12 +5405,12 @@ async function pickModel(
     detail: tr("Jev decide (modello, focus, permessi), l'agente esegue · piani a pagamento", "Jev decides (model, focus, permissions), the agent executes · paid plans"),
     value: { providerId: "fusion", modelId: "", fullModel: "fusion" } };
   let preferences = loadModelPreferences(harness.env);
-  const pinned = preferences;
+  const pinned = preferences, current = canonicalModel(harness.config.model);
   const build = (): readonly SelectOption<ModelChoice>[] => {
     const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
-    const policy = managedPolicy(harness.env);
+    const policy = managedPolicy(harness.env), visible = modelVisibility(harness.env, current ? [current.fullModel] : []);
     return sectionedModelOptions([fusion, ...modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)]
-      .filter(option => permittedModel(harness.env, option.value.fullModel, policy)), pinned);
+      .filter(option => permittedModel(harness.env, option.value.fullModel, policy) && visible(option.value.fullModel)), pinned);
   };
   let options = build();
   let open = true;
@@ -5423,7 +5425,6 @@ async function pickModel(
     ?? (levels(option).includes(harness.config.effort) ? harness.config.effort : "");
   const accessOption = (providerId: string): SelectOption<ModelChoice> => ({ label: providerId, detail: "",
     value: { providerId, modelId: "", fullModel: providerId } });
-  const current = canonicalModel(harness.config.model);
   const selected = await selectOption({
     title: tr("Modelli", "Models"),
     modelList: true,
@@ -5523,10 +5524,11 @@ interface DynModel {
 }
 
 function modelChoices(harness: Harness): readonly ModelSettingChoice[] {
+  const visible = modelVisibility(harness.env);
   const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
   return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)
     .map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
-    .filter(option => permittedModel(harness.env, option.value, policy));
+    .filter(option => permittedModel(harness.env, option.value, policy) && visible(option.value));
 }
 
 export function modelOptions(

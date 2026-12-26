@@ -93,6 +93,7 @@ const CONFIG: Fields = {
   advisorModel: text("Secondo modello che dà consigli, oppure off."),
   fallbackModel: { type: ["string", "array"], items: { type: "string" }, description: "Modelli di riserva, fino a tre in ordine, come servizio/modello: li usa quando quello scelto è sovraccarico o la quota è finita." },
   titleModel: text("Modello che scrive i titoli delle chat, come servizio/modello. Vuoto: quello della chat."),
+  hiddenModels: texts("Modelli e servizi da non mostrare negli elenchi, come servizio, servizio/modello o servizio/gpt-*. Restano utilizzabili."),
   maxTokens: count("Lunghezza massima di una risposta, in token."),
   contextWindow: tokens("Finestra di contesto, per esempio 500k."),
   compaction,

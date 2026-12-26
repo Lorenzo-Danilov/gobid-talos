@@ -38,7 +38,7 @@ test("the variable wins and the project folder has no say", t => {
 
 test("/model title saves, removes and refuses unknown models", async t => {
   const { root, env } = setup(t), notes: [string, boolean | undefined][] = [];
-  const host = { env, notify: (message: string, error?: boolean) => { notes.push([message, error]); }, save: (patch: { titleModel?: string }) => saveGlobalSettings(env, patch),
+  const host = { env, providers: () => [], notify: (message: string, error?: boolean) => { notes.push([message, error]); }, save: (patch: { titleModel?: string }) => saveGlobalSettings(env, patch),
     fullName: (model: string) => model === "piccolo" ? "altro/piccolo" : undefined };
   const saved = () => JSON.parse(readFileSync(join(root, "config.json"), "utf8")).titleModel;
   assert.equal(await runModelSetting("gpt-5", host), false);
