@@ -283,7 +283,7 @@ async function main(): Promise<void> {
           if (!resolved) return null;
           const { reviewPermission } = await import("./core/permission-review.js");
           return reviewPermission({ provider: resolved.provider, model: resolved.modelId, cwd: harness.config.cwd, action, detail,
-            history: harness.session.history(), goal, signal });
+            history: harness.session.history(), goal, signal, env: harness.env });
         },
       } });
     await harness.host.emit("session_start", { reason: "startup" });

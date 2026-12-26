@@ -7,6 +7,40 @@
       "type": "string",
       "description": "Percorso di questo schema, usato solo dall'editor."
     },
+    "autoReview": {
+      "type": "object",
+      "description": "Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. Si sommano a quelle dell'utente.",
+      "properties": {
+        "block": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni da rifiutare sempre, descritte a parole.",
+          "maxItems": 50
+        },
+        "ask": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni per cui chiedere sempre conferma, descritte a parole.",
+          "maxItems": 50
+        },
+        "context": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Informazioni utili per giudicare. Non autorizzano nulla.",
+          "maxItems": 50
+        }
+      },
+      "additionalProperties": false
+    },
     "permissionModes": {
       "type": "array",
       "maxItems": 256,

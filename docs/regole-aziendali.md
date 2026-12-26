@@ -47,6 +47,7 @@ Tutti facoltativi: quello che non scrivi resta libero.
 | `minimumVersion` | Versione minima di Talos, come `1.2.3`. Con una più vecchia Talos non parte: restano `talos update` e `talos --version`. |
 | `allowedMcpServers` | Server MCP permessi: il nome, oppure un oggetto con `name`, `url` o `command`. Se ne scrivi più d'uno devono valere tutti. `command` è l'elenco esatto di programma e argomenti. |
 | `permissions` | Regole `allow`, `ask` e `deny`, con la stessa forma di quelle dell'utente. |
+| `autoReview` | Regole a parole per chi valuta le azioni in modalità `auto`: `block` rifiuta sempre, `ask` chiede sempre conferma, `context` spiega l'ambiente. Possono solo stringere e si sommano a quelle dell'utente, che le scrive nello stesso modo in `config.json`. Le riconosce un modello: per un divieto certo usa `permissions`. |
 | `allowManagedPermissionRulesOnly` | `true`: valgono solo le regole di questo file. |
 | `hooks` | Hook sempre attivi, che l'utente non può modificare. |
 | `allowManagedHooksOnly` | `true`: funzionano solo gli hook di questo file. |
@@ -89,7 +90,7 @@ Valgono entrambi, e dove dicono cose diverse vince la regola più severa.
 | Campo | Risultato |
 |---|---|
 | `permissionModes`, `allowedModels`, `allowedMcpServers` | Passa solo ciò che è permesso da tutti e due. |
-| `deniedModels` | I divieti si sommano. |
+| `deniedModels`, `autoReview` | I divieti si sommano. |
 | `allowedMarketplaces` | Passa solo ciò che è permesso da tutti e due. |
 | `limits`, `maxEffort` | Il tetto più basso. |
 | `minimumVersion` | La versione più alta. |

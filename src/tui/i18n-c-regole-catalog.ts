@@ -33,4 +33,8 @@ export const RULES_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["{rule} never applies: commands with ; | & > $ or that start other commands always ask", "{rule} no se aplica nunca: los comandos con ; | & > $ o que lanzan otros siempre piden confirmación", "{rule} gilt nie: Befehle mit ; | & > $ oder die andere starten, fragen immer nach"],
   ["{rule} never applies: the ban {other} wins", "{rule} no se aplica nunca: gana la prohibición {other}", "{rule} gilt nie: Das Verbot {other} gewinnt"],
   ["{rule} never applies: the confirmation required by {other} wins", "{rule} no se aplica nunca: gana la confirmación exigida por {other}", "{rule} gilt nie: Die von {other} verlangte Bestätigung gewinnt"],
+  ["Auto mode: always refused", "Modo automático: siempre rechaza", "Auto-Modus: wird immer abgelehnt"],
+  ["Auto mode: always asks", "Modo automático: siempre pregunta", "Auto-Modus: fragt immer nach"],
+  ["Auto mode: information for the reviewer", "Modo automático: información para quien evalúa", "Auto-Modus: Information für die Prüfung"],
+  ["Invalid auto mode rules: it always asks", "Reglas del modo automático no válidas: siempre pregunta", "Ungültige Regeln für den Auto-Modus: fragt immer nach"],
 ];

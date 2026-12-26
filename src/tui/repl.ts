@@ -1822,7 +1822,7 @@ async function drive(
         });
         const decision = await judgeWithMods(deps.harness.tools.middleware, hookToolContext.getStore()?.currentToolCall?.(), requestSignal,
           async () => (await loadPermissionReview()).reviewPermission({ provider: tracked, model: provider.modelId,
-            cwd: deps.harness.config.cwd, action, detail, history: deps.harness.session.history(), goal: rawGoal ?? input, signal: requestSignal }));
+            cwd: deps.harness.config.cwd, action, detail, history: deps.harness.session.history(), goal: rawGoal ?? input, signal: requestSignal, env: deps.harness.env }));
         if (requestSignal.aborted) return false;
         if (getPermMode() !== mode) return confirm(action, detail, requestSignal, origin);
         if (decision.decision === "allow") return true;

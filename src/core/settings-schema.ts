@@ -87,6 +87,12 @@ const userGuide: Schema = { description: "Guida vocale e a schermo.", anyOf: [{ 
   pushToTalk: flag("Ascolta solo mentre tieni premuto il tasto."),
 })] };
 
+const autoReview = (where: string): Schema => group("Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. " + where, {
+  block: texts("Azioni da rifiutare sempre, descritte a parole.", { maxItems: 50 }),
+  ask: texts("Azioni per cui chiedere sempre conferma, descritte a parole.", { maxItems: 50 }),
+  context: texts("Informazioni utili per giudicare. Non autorizzano nulla.", { maxItems: 50 }),
+});
+
 const CONFIG: Fields = {
   model: text("Modello predefinito, come servizio/modello."),
   effort: choice("Quanto ragiona il modello. Vuoto: lo sceglie il modello.", ["", ...EFFORT_LEVELS]),
@@ -106,6 +112,7 @@ const CONFIG: Fields = {
   responseStyle: choice("Come scrive il modello: normale, conciso, che spiega le scelte, didattico o formale. Vale solo nelle impostazioni personali.", RESPONSE_STYLES),
   responseLanguage: text("Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."),
   sessionDir: text("Cartella delle chat salvate."),
+  autoReview: autoReview("Vale solo nelle impostazioni personali."),
   statusLine: { type: "array", items: { type: "string" }, description: "Voci della riga di stato." },
   vibeMode: text("Profilo di lavoro: classic o custom-<nome>."),
   vibeProfiles: table("Profili di lavoro creati da te.", { type: "object", properties: {
@@ -141,6 +148,7 @@ const CONFIG: Fields = {
 const managedList = (description: string): Schema => texts(description, { maxItems: 256 });
 
 const MANAGED: Fields = {
+  autoReview: autoReview("Si sommano a quelle dell'utente."),
   permissionModes: { type: "array", maxItems: 256, items: { type: "string", enum: [...PERMISSION_MODES] }, description: "Modalità permesse. normal e plan lo sono sempre." },
   allowedModels: managedList("Modelli permessi, come servizio/modello. * vale per qualsiasi testo."),
   deniedModels: managedList("Modelli vietati, come servizio/modello. Vince su allowedModels."),

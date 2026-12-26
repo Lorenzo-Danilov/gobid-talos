@@ -8,6 +8,7 @@ import { strictestPolicy } from "./policy-merge.js";
 import { registryPolicy } from "./registry-policy.js";
 import { normalizeSandboxNetworkRules, type SandboxNetworkRules } from "./sandbox-network-policy.js";
 import { isRecord } from "./values.js";
+import { parseReviewRules, type ReviewRules } from "./review-rules.js";
 import { compareVersions } from "./release-notes.js";
 import { cappedLevel, EFFORT_LEVELS, type ModelEffort } from "../providers/model-effort.js";
 
@@ -47,6 +48,7 @@ export interface ManagedPolicy {
   readonly allowedModels?: readonly (readonly string[])[];
   readonly deniedModels?: readonly string[];
   readonly maxEffort?: Exclude<ModelEffort, "">;
+  readonly autoReview?: ReviewRules;
   readonly allowedMarketplaces?: readonly (readonly string[])[];
   readonly minimumVersion?: string;
   readonly allowedMcpServers?: readonly (readonly ManagedMcpRule[])[];
@@ -171,6 +173,8 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw invalid(source, `limits.${field}`);
     return [[field, value]];
   }));
+  const review = group("autoReview");
+  const reviewLists = (from: Fields): ReviewRules => { try { return parseReviewRules(from); } catch { throw invalid(source, "autoReview"); } };
   const limits = group("limits"), network = group("network"), sandbox = group("sandbox");
   const allowedModels = texts(raw, "allowedModels"), allowedMcpServers = mcpRules(), allowedMarketplaces = texts(raw, "allowedMarketplaces");
   const effortCap = text(raw, "maxEffort"), maxEffort = EFFORT_LEVELS.find(level => level === effortCap), minimumVersion = text(raw, "minimumVersion");
@@ -180,6 +184,7 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
     source,
     permissionModes: texts(raw, "permissionModes"),
     ...(allowedModels ? { allowedModels: [allowedModels] } : {}),
+    ...(review ? { autoReview: reviewLists(review) } : {}),
     deniedModels: texts(raw, "deniedModels"),
     ...(maxEffort ? { maxEffort } : {}),
     ...(allowedMarketplaces ? { allowedMarketplaces: [allowedMarketplaces] } : {}),
