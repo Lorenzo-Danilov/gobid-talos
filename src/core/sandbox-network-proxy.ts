@@ -1,8 +1,9 @@
 import { chmodSync, rmSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { connect, type Socket } from "node:net";
-import { normalizeSandboxNetworkRules, resolveSandboxNetworkAddress, type SandboxNetworkRules } from "./sandbox-network-policy.js";
+import type { Socket } from "node:net";
+import { firstConnection, reachableAddress } from "./sandbox-network-connect.js";
+import { normalizeSandboxNetworkRules, resolveSandboxNetworkAddresses, type SandboxNetworkRules } from "./sandbox-network-policy.js";
 
 export async function startSandboxNetworkProxy(socketPath: string, input: SandboxNetworkRules, options: {
   signal?: AbortSignal;
@@ -12,13 +13,14 @@ export async function startSandboxNetworkProxy(socketPath: string, input: Sandbo
   const rules = normalizeSandboxNetworkRules(input), sockets = new Set<Socket>();
   let closed = false, closing: Promise<void> | undefined;
   const track = (socket: Socket) => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); socket.setTimeout(15000, () => socket.destroy()); return socket; };
+  const owner = { track, stopped: () => closed };
   const resolve = async (host: string, port: number) => {
-    const address = await resolveSandboxNetworkAddress(rules, host, port, options.lookup, options.signal).catch((error: unknown) => {
+    const addresses = await resolveSandboxNetworkAddresses(rules, host, port, options.lookup, options.signal).catch((error: unknown) => {
       if (!closed && !options.signal?.aborted) options.onDenied?.(host);
       throw error;
     });
     if (closed) throw new Error("Sandbox network proxy closed");
-    return address;
+    return addresses;
   };
   const reject = (response: ServerResponse) => { if (!response.headersSent) response.writeHead(403, { Connection: "close" }); response.end(options.onDenied ? "Sandbox network destination denied: Talos asks the user whether to allow it after the turn" : "Sandbox network destination denied by the sandbox rules"); };
   const forward = async (request: IncomingMessage, response: ServerResponse) => {
@@ -26,7 +28,7 @@ export async function startSandboxNetworkProxy(socketPath: string, input: Sandbo
       if (!request.url || !/^https?:\/\//.test(request.url)) throw new Error("Richiesta proxy assoluta richiesta");
       const url = new URL(request.url);
       if (url.username || url.password || url.hash) throw new Error("URL proxy non valida");
-      const host = url.hostname.replace(/^\[|\]$/g, ""), port = Number(url.port || (url.protocol === "https:" ? 443 : 80)), address = await resolve(host, port);
+      const host = url.hostname.replace(/^\[|\]$/g, ""), port = Number(url.port || (url.protocol === "https:" ? 443 : 80)), address = await reachableAddress(await resolve(host, port), port, owner);
       if (request.destroyed || response.destroyed) return;
       const headers: Record<string, string | string[] | undefined> = { ...request.headers, host: url.host };
       for (const name of ["connection", "proxy-connection", "proxy-authorization", "proxy-authenticate", "keep-alive", "upgrade", ...(request.headers.connection ?? "").split(",").map(value => value.trim().toLowerCase())]) delete headers[name];
@@ -48,11 +50,12 @@ export async function startSandboxNetworkProxy(socketPath: string, input: Sandbo
       try {
         const authority = request.url ?? "", url = new URL("https://" + authority);
         if (!authority || /[\s/@?#\\]/.test(authority) || url.pathname !== "/") throw new Error("CONNECT non valido");
-        const host = url.hostname.replace(/^\[|\]$/g, ""), port = Number(url.port || 443), address = await resolve(host, port);
+        const host = url.hostname.replace(/^\[|\]$/g, ""), port = Number(url.port || 443), addresses = await resolve(host, port);
         if (client.destroyed || closed) return;
-        const upstream = track(connect({ host: address, port }));
+        const upstream = (await firstConnection(addresses, port, owner).catch(() => undefined))?.socket;
+        if (!upstream || client.destroyed || closed) { upstream?.destroy(); client.destroy(); return; }
         client.once("close", () => upstream.destroy()); upstream.once("error", () => client.destroy());
-        upstream.once("connect", () => { if (client.destroyed) { upstream.destroy(); return; } client.write("HTTP/1.1 200 Connection Established\r\n\r\n"); if (head.length) upstream.write(head); client.pipe(upstream); upstream.pipe(client); });
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n"); if (head.length) upstream.write(head); client.pipe(upstream); upstream.pipe(client);
       } catch { client.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); }
     })();
   });

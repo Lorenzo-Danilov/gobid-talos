@@ -49,6 +49,30 @@ test("HTTP and CONNECT use approved DNS targets; redirects and direct IPs requir
   });
   assert.match(received, /approved fixture/); assert.equal(upstreamCalls, 3);
 });
+test("a site with several addresses is reached through the first one that answers, and one forbidden address still blocks it", async t => {
+  const upstream = createServer((_incoming, response) => response.end("second address"));
+  await new Promise<void>(done => upstream.listen(0, "127.0.0.1", done));
+  t.after(() => new Promise<void>(done => upstream.close(() => done())));
+  const port = (upstream.address() as { port: number }).port, path = join(mkdtempSync(join(tmpdir(), "sandbox-proxy-")), "network.sock");
+  const answers: Record<string, { address: string; family: number }[]> = {
+    "allowed.example": [{ address: "::1", family: 6 }, { address: "127.0.0.1", family: 4 }],
+    "mixed.example": [{ address: "127.0.0.1", family: 4 }, { address: "127.0.0.9", family: 4 }],
+    "silent.example": [{ address: "::1", family: 6 }, { address: "127.0.0.2", family: 4 }],
+  };
+  const proxy = await startSandboxNetworkProxy(path, { allowedDomains: Object.keys(answers), deniedDomains: ["127.0.0.9"], allowedPorts: [port], allowPrivateNetwork: true }, { lookup: async host => answers[host]! });
+  t.after(() => proxy.close());
+  assert.deepEqual(await get(path, `http://allowed.example:${port}/`), { status: 200, text: "second address", location: undefined });
+  for (const host of ["mixed.example", "silent.example"]) assert.equal((await get(path, `http://${host}:${port}/`)).status, 403, host);
+  const tunnel = (host: string) => new Promise<string>(done => {
+    const socket = connect(path); let received = "", sent = false;
+    socket.on("connect", () => socket.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}\r\n\r\n`));
+    socket.on("data", data => { received += data; if (!sent && received.includes("200 Connection Established")) { sent = true; socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`); } });
+    socket.on("error", () => {}); socket.on("close", () => done(received));
+  });
+  assert.match(await tunnel("allowed.example"), /second address/);
+  assert.match(await tunnel("mixed.example"), /403 Forbidden/);
+  assert.doesNotMatch(await tunnel("silent.example"), /200 Connection Established/);
+});
 test("DNS private answers and later rebinding are checked anew, and abort closes the private listener", async () => {
   const controller = new AbortController(), path = join(mkdtempSync(join(tmpdir(), "sandbox-proxy-dns-")), "network.sock"); let lookups = 0;
   const proxy = await startSandboxNetworkProxy(path, { allowedDomains: ["allowed.example"] }, { signal: controller.signal, lookup: async () => [{ address: ++lookups === 1 ? "127.0.0.1" : "::1", family: lookups === 1 ? 4 : 6 }] });

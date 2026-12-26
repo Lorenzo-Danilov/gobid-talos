@@ -45,11 +45,17 @@ export function publicSandboxAddress(address: string): boolean {
   return first >= 0x2000 && first <= 0x3fff && first !== 0x2002 && !(first === 0x2001 && (second <= 0x1ff || second === 0xdb8));
 }
 
-export async function resolveSandboxNetworkAddress(rules: SandboxNetworkRules, hostname: string, port: number,
-  lookup: (host: string) => Promise<readonly { address: string; family: number }[]> = host => dnsLookup(host, { all: true }), signal?: AbortSignal): Promise<string> {
+type AddressLookup = (host: string) => Promise<readonly { address: string; family: number }[]>;
+
+export async function resolveSandboxNetworkAddresses(rules: SandboxNetworkRules, hostname: string, port: number,
+  lookup: AddressLookup = host => dnsLookup(host, { all: true }), signal?: AbortSignal): Promise<readonly string[]> {
   const host = sandboxDestination(rules, hostname, port); signal?.throwIfAborted();
   const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host);
   signal?.throwIfAborted();
   if (!addresses.length || addresses.length > 32 || addresses.some(row => !isIP(row.address) || deniedDomain(rules.deniedDomains, row.address) || !rules.allowPrivateNetwork && !publicSandboxAddress(row.address))) throw new Error("Indirizzo di rete sandbox non consentito");
-  return addresses[0]!.address;
+  return addresses.map(row => row.address);
+}
+
+export async function resolveSandboxNetworkAddress(rules: SandboxNetworkRules, hostname: string, port: number, lookup?: AddressLookup, signal?: AbortSignal): Promise<string> {
+  return (await resolveSandboxNetworkAddresses(rules, hostname, port, lookup, signal))[0]!;
 }
