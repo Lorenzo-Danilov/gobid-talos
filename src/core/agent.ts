@@ -110,7 +110,7 @@ import { scheduleToolCalls, toolConcurrency } from "./tool-scheduler.js";
 import { ExecutionGuidance, smallChangeGuidance } from "./execution-guidance.js";
 import { COMPACT_TOOL_GUIDANCE } from "../tools/capabilities.js";
 import { delegationGuidance } from "./delegation-guidance.js";
-import { environmentBlock } from "./environment-block.js";
+import { environmentBlock, withModelName } from "./environment-block.js";
 import { RunTiming } from "./run-timing.js";
 import { queuedConfirmation } from "./permission-queue.js";
 import type { StepDirective, StepPolicy } from "./step-policy.js";
@@ -564,7 +564,7 @@ async function runAgentLoop(
     runDeferredLearning();
   };
 
-  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, roots: deps.fsRoots ?? [],
+  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [],
     target: deps.executionTarget, localShell: deps.defaultShell ?? (process.platform === "win32" ? "cmd" : "sh"), scratchpad })}`;
   const activeGoal = !deps.kingdom ? new GoalStore(config.sessionDir, session.id).read() : undefined;
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;
@@ -858,6 +858,7 @@ async function runAgentLoop(
   let fallback = reserves();
   const useModel = (change: ModelSwitch): void => {
     provider = change.provider; config = { ...config, model: change.modelId }; deps = { ...deps, provider, config };
+    runtimeSystem = withModelName(runtimeSystem, config.model);
     effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset();
     if (change.from !== change.to) sink(fallbackStatus(change));
   };
@@ -1157,6 +1158,7 @@ async function runAgentLoop(
         if (!deps.activateSkillRuntime) throw new Error("Runtime skill non disponibile");
         const next = await deps.activateSkillRuntime(skill);
         deps = { ...deps, ...next }; provider = next.provider; config = next.config; host = next.host;
+        runtimeSystem = withModelName(runtimeSystem, config.model);
         baseEffort = (config.effort ?? "") as Effort; effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset(); fallback = reserves();
       },
       spawnKingdom: deps.spawnKingdom,

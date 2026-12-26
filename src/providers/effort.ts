@@ -47,7 +47,7 @@ export function anthropicEffort(effort: string | undefined, model?: string): Rec
   if (model && !modelEfforts(`anthropic/${model}`).includes(e as EffortLevel)) return null;
   // Without `display` recent Claude models return their thinking empty (only the signature): ask for the
   // summary, so the reasoning reaches the user (`agent_thought_chunk` over ACP).
-  return { output_config: { effort: native !== undefined || (model && /claude-(?:fable|opus)-5/.test(model)) ? e : e === "xhigh" ? "high" : e }, thinking: { type: "adaptive", display: "summarized" } };
+  return { output_config: { effort: native !== undefined || (model && /claude-(?:fable|opus|sonnet)-5|claude-haiku-5-5/.test(model)) ? e : e === "xhigh" ? "high" : e }, thinking: { type: "adaptive", display: "summarized" } };
 }
 
 export function compatReasoningField(

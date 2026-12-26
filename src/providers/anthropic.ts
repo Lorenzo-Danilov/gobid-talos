@@ -264,7 +264,7 @@ export function canAppendConversationSystem(messages: readonly unknown[]): boole
 }
 
 export function supportsConversationSystem(model: string): boolean {
-  return /^claude-(?:opus-(?:5(?:-\d)?|4-8)|(?:fable|mythos)-5(?:-\d)?)(?:-\d{8})?$/.test(model);
+  return /^claude-(?:opus-(?:5(?:-\d)?|4-8)|(?:fable|mythos)-5(?:-\d)?|sonnet-5-[56]|haiku-5-5)(?:-\d{8})?$/.test(model);
 }
 
 export function withSystemCache(system: string, turnContext = "", ttl: CacheTtl = "5m"): unknown[] {

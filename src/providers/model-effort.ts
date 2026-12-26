@@ -16,9 +16,9 @@ export function modelEfforts(fullModel: string, metadata: CatalogModel | undefin
       (provider !== "google" || ["minimal", "low", "medium", "high"].includes(e)))];
   }
   if (provider === "anthropic") {
-    if (/claude-fable-5|claude-opus-5/.test(id)) return ["", "low", "medium", "high", "xhigh", "max"];
+    if (/claude-(?:fable|opus|sonnet)-5|claude-haiku-5-5/.test(id)) return ["", "low", "medium", "high", "xhigh", "max"];
     if (/claude-opus-4-[678]/.test(id)) return ["", "low", "medium", "high", "max"];
-    if (/claude-sonnet-(?:4-6|5)/.test(id)) return ["", "low", "medium", "high"];
+    if (/claude-sonnet-4-6/.test(id)) return ["", "low", "medium", "high"];
   }
   if (provider === "openai") {
     if (/gpt-6/.test(id)) return ["", "low", "medium", "high", "xhigh", "max"];
