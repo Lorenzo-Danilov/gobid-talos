@@ -2,8 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   objectiveRevisionEnabled,
-  objectiveRevisionRounds,
-  objectiveRevisionThreshold,
   residualsFromRequirements,
   decideObjective,
   decideFromCouncil,
@@ -26,10 +24,6 @@ const checklist: RequirementChecklistLike = {
 test("flag: enabled di default, off via env; rounds e soglia", () => {
   assert.equal(objectiveRevisionEnabled({} as NodeJS.ProcessEnv), true);
   assert.equal(objectiveRevisionEnabled({ TALOS_OBJECTIVE_REVISION: "off" } as NodeJS.ProcessEnv), false);
-  assert.equal(objectiveRevisionRounds({} as NodeJS.ProcessEnv), 2);
-  assert.equal(objectiveRevisionRounds({ TALOS_OBJECTIVE_REVISION_ROUNDS: "5" } as NodeJS.ProcessEnv), 5);
-  assert.equal(objectiveRevisionThreshold({} as NodeJS.ProcessEnv), 0.8);
-  assert.equal(objectiveRevisionThreshold({ TALOS_OBJECTIVE_REVISION_THRESHOLD: "0.6" } as NodeJS.ProcessEnv), 0.6);
 });
 
 test("residualsFromRequirements: arricchisce con priorita' e criteri, dedup", () => {

@@ -84,6 +84,7 @@ import { EndsBuffer, keepEnds } from "./head-tail.js";
 import { workspaceSessionsTool } from "./workspace-sessions.js";
 import { agentStopTool, agentTool, listAgentsTool, sendMessageTool } from "./agent-tools.js";
 import { gobidgroupStatusTool } from "./plan-status.js";
+import { gobidgroupVisionTool } from "./vision-tool.js";
 import { askUserTool } from "./ask-user.js";
 import { memoryTools } from "./memory-tools.js";
 import { createCodeMapTool } from "./code-map-tool.js";
@@ -2589,6 +2590,7 @@ const legacyBuiltinTools: readonly Tool[] = [
   imageGenerateTool,
   gobidgroupPlanTool,
   gobidgroupStatusTool,
+  gobidgroupVisionTool,
   gobidgroupMarkTool,
   gobidgroupNoteTool,
   gobidgroupSkillTool,

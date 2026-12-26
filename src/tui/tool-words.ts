@@ -60,6 +60,7 @@ export function wordLabel(name: string): string | null {
     case "market_compare": return tr("Confronta le offerte", "Compares offers");
     case "session_actions": case "session_append": return tr("Aggiorna la sessione", "Updates the session");
     case "gobidgroup_note": return tr("Annota", "Notes down");
+    case "gobidgroup_vision": return tr("Obiettivo e requisiti", "Goal and requirements");
     case "gobidgroup_mark": return tr("Attività", "Task");
     default: return null;
   }

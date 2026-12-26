@@ -29,6 +29,7 @@ export const NO_COMPRESS_TOOLS: ReadonlySet<string> = new Set([
   "gobidgroup_plan",
   "gobidgroup_mark",
   "gobidgroup_note",
+  "gobidgroup_vision",
   "gobidgroup_skill",
   "gobidgroup_addtasks",
 ]);

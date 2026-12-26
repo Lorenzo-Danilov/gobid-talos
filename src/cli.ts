@@ -369,13 +369,14 @@ async function main(): Promise<void> {
       input = request.input;
       if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
     }
+    const startedAt = Date.now();
     await runTurn(deps, input, sink, controller.signal).catch((error: unknown) => {
       if (skillName === undefined) throw error;
       sink({ type: "error", message: errorText(error) });
     });
     if (!failed) {
       const { finishPrintedWork } = await import("./gobidgroup/print-end-of-work.js");
-      await finishPrintedWork({ harness, prompt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
+      await finishPrintedWork({ harness, prompt, startedAt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
         resume: async (steer) => {
           if (finalText) finalText += "\n\n";
           await runTurn({ ...harness.deps(async () => yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);

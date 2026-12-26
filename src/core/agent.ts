@@ -38,6 +38,9 @@ import { readPlainSettings } from "./settings-view.js";
 import { traceTurn } from "./turn-traces.js";
 import { measureTurn } from "./turn-metrics.js";
 import { RepeatGuard, repeatLimit } from "./repeat-guard.js";
+import { improvementSignalsFor, proactiveToolsEnabled } from "./improvement-signals.js";
+import { looksBigGoal } from "../gobidgroup/goal-size.js";
+import { currentVision, openVisionBlock, VISION_REMINDER, wantsVisionReminder } from "../gobidgroup/task-vision.js";
 import { keepCacheWarm } from "./cache-warm.js";
 import { requestSeenByExtensions } from "./model-request-event.js";
 import { awakeLock } from "./keep-awake.js";
@@ -712,6 +715,7 @@ async function runAgentLoop(
     }
     for (const update of prefixUpdates) addTurnBlock(update.text, update);
     addTurnBlock(sleepContext(sleepsDuring(session)), { key: "sleep", label: "Sospensioni del computer" });
+    if (!deps.kingdom) addTurnBlock(openVisionBlock(currentVision(config.sessionDir, session.id)), { key: "vision", label: "Visione del lavoro" });
     if (persistenceReminder) addTurnBlock(persistenceReminder, { key: "nudge", label: "Promemoria di persistenza" });
     const hostEphemeralContext = renderEphemeralContext(hostText(deps.ephemeralContext));
     if (hostEphemeralContext) {
@@ -932,6 +936,9 @@ async function runAgentLoop(
   const delegatedPlanSignatures = new Set<string>();
   const executionGuidance = new ExecutionGuidance();
   const repeatGuard = new RepeatGuard(repeatLimit(env));
+  const improvements = !deps.kingdom && proactiveToolsEnabled(env) && tools.get("skill_create") ? improvementSignalsFor(session) : undefined;
+  if (!deps.kingdom && startedByUser(deps) && wantsVisionReminder({ env, big: looksBigGoal(deps.skill ? deps.skill.args : userText),
+    available: Boolean(tools.get("gobidgroup_vision")) && config.permMode !== "plan", vision: currentVision(config.sessionDir, session.id) })) remind(VISION_REMINDER);
   const compactionAnchors = (): readonly string[] => [
     ...new Set(
       [
@@ -1253,6 +1260,7 @@ async function runAgentLoop(
       },
       finalize: (call, result) => {
         repeatGuard.finished(call, result);
+        improvements?.observe(call, result);
         const producer = effectiveToolName(call.name, call.input);
         if (result.isError) return result;
         if (PLAN_COMPLETION_TOOLS.has(producer)) planTouchedThisRun = true;
@@ -1732,6 +1740,8 @@ Il piano ha ${collaborators.length} filoni `
       return;
     }
     if (repeated.reminder) remind(repeated.reminder);
+    const improvement = improvements?.take();
+    if (improvement) remind(improvement);
 
     routineBatch = isRoutineBatch(
       toolCalls.map((c) => effectiveToolName(c.name, c.input)),

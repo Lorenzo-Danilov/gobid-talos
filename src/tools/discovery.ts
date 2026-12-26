@@ -16,7 +16,7 @@ export const ESSENTIAL_TOOL_NAMES: ReadonlySet<string> = new Set([
   "tool_search",
   "read_file", "write_file", "edit_file",
   "bash", "bash_output", "run_program", "output_page", "recall", "ask_user",
-  "gobidgroup_plan", "gobidgroup_mark", "gobidgroup_status",
+  "gobidgroup_plan", "gobidgroup_mark", "gobidgroup_status", "gobidgroup_vision",
   "workspace_sessions",
   "team_engage",
   "agent", "send_message", "list_agents",

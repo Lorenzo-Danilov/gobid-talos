@@ -6,6 +6,8 @@ import {
   type ImprovementVision,
 } from "./self-improve.js";
 import { clampScore } from "../core/values.js";
+import { currentVision } from "./task-vision.js";
+import { buildVisionBlock } from "./vision.js";
 
 
 export interface KingdomKpi {
@@ -145,7 +147,8 @@ export async function runKingdomGate(input: KingdomGateInput): Promise<KingdomGa
     kpi,
     ...(input.roomIndex ? { roomIndex: input.roomIndex } : {}),
   });
-  const vision = input.vision ?? kingdomVisionFromGoal(input.goal);
+  const agreed = currentVision(input.harness.config.sessionDir, input.harness.session.id);
+  const vision = input.vision ?? (agreed ? buildVisionBlock(agreed) : kingdomVisionFromGoal(input.goal));
 
   const alignment = await runSelfImprove({
     harness: input.harness,

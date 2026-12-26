@@ -2086,7 +2086,7 @@ async function drive(
     const turnInput = submittedParts ?? (imageParts && imageParts.length
       ? [{ type: "text" as const, text: input }, ...imageParts]
       : input);
-    const vaultSessionId = deps.harness.session.id;
+    const vaultSessionId = deps.harness.session.id, startedAt = Date.now();
     const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}), restingCache: stats.restingCache?.forChat(deps.harness) };
     revalidateCommand?.();
     await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), handTerminal: terminalHandover({ ctl, theme, terminalColumns, signal, nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1" }), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
@@ -2103,7 +2103,7 @@ async function drive(
 
     if (gobidgroup && !signal.aborted) {
       const { finishOpenWork } = await import("../gobidgroup/end-of-work.js");
-      await finishOpenWork({ harness: deps.harness, plan: gobidgroup, sessionId: sid, request: rawGoal ?? input, ...(rawGoal ? { goal: rawGoal } : {}), env, signal, inbox,
+      await finishOpenWork({ harness: deps.harness, plan: gobidgroup, sessionId: sid, request: rawGoal ?? input, ...(rawGoal ? { goal: rawGoal } : {}), startedAt, env, signal, inbox,
         reorganize: () => runTeamReviewer(deps, gobidgroup, sdir, sid, ctl, theme, terminalColumns, signal),
         notify: endOfWorkNotices(ctl, theme),
         resume: async (prompt) => {

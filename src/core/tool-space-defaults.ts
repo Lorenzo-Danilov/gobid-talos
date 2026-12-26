@@ -73,6 +73,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   computer_volume: { desktop: 1, media: 0.4, scrittura: 0.3 },
   gobidgroup_plan: { piano: 1, scrittura: 0.4, utente: 0.2 },
   gobidgroup_mark: { piano: 1, scrittura: 0.5 },
+  gobidgroup_vision: { piano: 1, utente: 0.5, scrittura: 0.3 },
   gobidgroup_status: { piano: 1, lettura: 0.6 },
   gobidgroup_note: { piano: 0.9, memoria: 0.5, scrittura: 0.3 },
   gobidgroup_addtasks: { piano: 1, scrittura: 0.4 },

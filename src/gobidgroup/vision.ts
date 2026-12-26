@@ -22,6 +22,7 @@ export interface ReadinessCriterion {
   readonly id: string;
   readonly text: string;
   readonly met: boolean;
+  readonly evidence?: string;
 }
 
 export interface VisionValue {
@@ -96,7 +97,8 @@ function normalizeReadiness(raw: unknown): readonly ReadinessCriterion[] {
     const text = asString(obj["text"]).trim();
     if (!text) continue;
     const id = asString(obj["id"]).trim() || `RP${out.length + 1}`;
-    out.push({ id, text, met: obj["met"] === true });
+    const evidence = asString(obj["evidence"]).trim();
+    out.push({ id, text, met: obj["met"] === true, ...(evidence ? { evidence: evidence.slice(0, 500) } : {}) });
     if (out.length >= MAX_READINESS) break;
   }
   return out;
@@ -218,7 +220,7 @@ export function visionToJSON(v: Vision): string {
       priority: f.priority,
       status: f.status,
     })),
-    readiness: v.readiness.map((c) => ({ id: c.id, text: c.text, met: c.met })),
+    readiness: v.readiness.map((c) => ({ id: c.id, text: c.text, met: c.met, ...(c.evidence ? { evidence: c.evidence } : {}) })),
     createdAt: v.createdAt,
     updatedAt: v.updatedAt,
   };

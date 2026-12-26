@@ -15,6 +15,7 @@ function noticeLine(notice: EndOfWorkNotice): string | undefined {
 export async function finishPrintedWork(options: {
   readonly harness: Harness;
   readonly prompt: string;
+  readonly startedAt?: number;
   readonly env: NodeJS.ProcessEnv;
   readonly signal: AbortSignal;
   readonly resume: (steer: string) => Promise<boolean>;
@@ -22,5 +23,5 @@ export async function finishPrintedWork(options: {
 }): Promise<void> {
   const { harness, prompt, env, signal, resume, write } = options;
   await finishOpenWork({ harness, plan: new GobidGroupRuntime(harness.config.cwd, "sticky"), sessionId: harness.session.id,
-    request: prompt, goal: prompt, env, signal, resume, notify: notice => { const line = noticeLine(notice); if (line) write(line); } });
+    request: prompt, goal: prompt, ...(options.startedAt === undefined ? {} : { startedAt: options.startedAt }), env, signal, resume, notify: notice => { const line = noticeLine(notice); if (line) write(line); } });
 }

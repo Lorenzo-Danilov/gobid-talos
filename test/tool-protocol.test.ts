@@ -49,7 +49,7 @@ test("compact: two stable entries, standard/full rollback and host compatibility
   await f.exec(call("tool_search", { names: ["read_file"] }));
   f.tools.promote("read_file"); f.tools.setActive(["read_file"]); f.tools.enterPhase("a"); f.tools.enterPhase("b");
   assert.deepEqual(f.tools.defs().map(t => t.name), ["resolve", "execute"]);
-  assert.equal(createToolRegistry({ TALOS_TOOL_PROFILE: "standard" }).defs().length, 24);
+  assert.equal(createToolRegistry({ TALOS_TOOL_PROFILE: "standard" }).defs().length, 25);
   const full = createToolRegistry({ TALOS_DEFER_TOOLS: "0" });
   assert.deepEqual(full.names().filter(name => !full.defs().some(tool => tool.name === name)), ["apply_patch"]);
   assert.throws(() => createToolRegistry({ TALOS_TOOL_PROFILE: "compact", TALOS_EXCLUDE_TOOLS: "execute" }), /requires/);

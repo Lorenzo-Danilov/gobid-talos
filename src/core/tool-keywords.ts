@@ -45,6 +45,7 @@ export const TOOL_KEYWORDS: Readonly<Record<string, string>> = {
   gobidgroup_note: "write note decision on plan task annota",
   gobidgroup_plan: "create plan steps todo list break down work piano passaggi",
   gobidgroup_skill: "assign skill to plan task",
+  gobidgroup_vision: "final goal objective requirements acceptance criteria value vision obiettivo requisiti criteri visione",
   gobidgroup_status: "show plan status remaining open tasks todo next steps cosa manca",
   grep: "search text content files regex string occurrences cerca testo stringa",
   hook_create: "create hook automatically run command on event after edit before tool automatico evento",

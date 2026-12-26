@@ -184,6 +184,7 @@ export function skillsSystemBlock(skills: readonly Skill[]): string {
 export const SKILL_AUTHORING_GUIDANCE = [
   "# Creare una skill",
   "Quando l'utente chiede di creare una skill (\"crea una skill per X\", \"fanne una skill\"), usa skill_create.",
+  "Creala anche di tua iniziativa quando un procedimento si ripete e tornera' utile: scope=project, script fra i file di supporto, una frase all'utente, prova reale e poi uso.",
   "- description: una riga che dice cosa fa e QUANDO usarla, con le parole che l'utente userebbe per chiederla.",
   "- body: istruzioni concise e operative (passi, comandi, percorsi, verifiche); niente spiegazioni ovvie.",
   "- file di supporto (script, modelli) solo se servono davvero; mai segreti: usa variabili d'ambiente.",
