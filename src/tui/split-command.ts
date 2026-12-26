@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import { newParallelChat, switchChat, type ChatNavigation } from "./parallel-chat-wiring.js";
 import { SPLIT_MIN_COLUMNS, type SplitView } from "./split-view.js";
 import { tr } from "./i18n.js";
@@ -21,7 +22,7 @@ function show(nav: SplitNavigation, split: SplitView, id: string): void {
 
 export function swapSplit(nav: SplitNavigation): void {
   const other = nav.split()?.other;
-  if (!other) { nav.notify(tr("Nessuna chat affiancata: aprila con Alt+L", "No chat alongside: open one with Alt+L"), true); return; }
+  if (!other) { nav.notify(withKeys(tr("Nessuna chat affiancata: aprila con Alt+L", "No chat alongside: open one with Alt+L")), true); return; }
   if (nav.host().ids().includes(other)) switchChat(nav, other);
   else nav.view(other);
 }

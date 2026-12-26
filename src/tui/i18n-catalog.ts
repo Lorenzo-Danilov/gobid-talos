@@ -36,11 +36,13 @@ import { TERMINAL_AGENT_TRANSLATIONS } from "./i18n-agenti-terminali-catalog.js"
 import { COMPOSER_TRANSLATIONS } from "./i18n-agenti-composer-catalog.js";
 import { AGENT_COMMAND_TRANSLATIONS } from "./i18n-agenti-comandi-catalog.js";
 import { AGENT_SCREEN_TRANSLATIONS } from "./i18n-agenti-schermi-catalog.js";
+import { MESSAGE_FIELD_TRANSLATIONS } from "./i18n-c-composer-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...AGENT_COMMAND_TRANSLATIONS,
   ...PARITY_INTERFACE_TRANSLATIONS,
   ...AGENT_CORE_TRANSLATIONS,
   ...AGENT_SCREEN_TRANSLATIONS,
+  ...MESSAGE_FIELD_TRANSLATIONS,
   ...SETUP_TRANSLATIONS,
   ...ACP_TRANSLATIONS,
   ...AGENT_MCP_TRANSLATIONS,

@@ -4,6 +4,8 @@ import { VIM_START, vimKey, vimSubmitted, type VimKey, type VimState } from "./v
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
 import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
+import { KeyRemapper, withKeys } from "./key-bindings.js";
+import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
 import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
 import { horizontalWheel } from "./horizontal-scroll.js";
@@ -1106,7 +1108,7 @@ export class BottomInput extends ConversationHost {
   }
 
   setVoiceCapture(active: boolean, key = "Ctrl+Space", insert = false): void {
-    this.voiceCaptureKey = key; this.voiceCaptureInserts = insert;
+    this.voiceCaptureKey = withKeys(key); this.voiceCaptureInserts = insert;
     this.voiceCapture.set(active);
   }
   private voiceCaptureKey = "Ctrl+Space";
@@ -1257,7 +1259,7 @@ export class BottomInput extends ConversationHost {
       const task = tasks.splice(index, 1)[0]!, width = columns - this.insetOf(entry.anchor);
       const details = button("talos-command-details:" + encodeURIComponent(callId), entry.expanded
         ? hideDetailsLabel() : showDetailsLabel());
-      const backgroundHint = tr("Ctrl+B sposta in background", "Ctrl+B move to background");
+      const backgroundHint = withKeys(tr("Ctrl+B sposta in background", "Ctrl+B move to background"));
       const background = button("talos-command-background:" + encodeURIComponent(task.id),
         oneLine(this.h.modSites?.toolProgress?.(callId, backgroundHint, width) ?? backgroundHint));
       const escape = this.scrollOffset > 0 ? tr("Esc torna in fondo", "Esc back to bottom") : tr("Esc interrompe", "Esc to stop");
@@ -1965,7 +1967,7 @@ export class BottomInput extends ConversationHost {
 
   pressShortcut(key: ShortcutKey, attempts = 50): void {
     setTimeout(() => {
-      if (!this.overlay && !this.modal) this.dispatchKey(key.text, key);
+      if (!this.overlay && !this.modal) this.dispatchKey(key.text, key, true);
       else if (this.active && attempts > 0) this.pressShortcut(key, attempts - 1);
     }, attempts === 50 ? 0 : 10);
   }
@@ -2528,7 +2530,7 @@ export class BottomInput extends ConversationHost {
     if (!worker && this.kingdomBoard && this.statusLabel === null) lines.push(fitLine(this.kingdomBoard[0] ?? "", cols - 1));
     if (!this.modal && !this.queueEditor && !this.questions.focused && (this.agentSessions?.focused || !this.tabsShown)) {
       lines.push(...(this.agentSessions?.preview(cols, Math.min(5, Math.max(2, this.rows() - 12)), this.backgroundShells().length
-        ? tr("← sessioni · Alt+A seleziona", "← sessions · Alt+A select") : undefined) ?? []));
+        ? withKeys(tr("← sessioni · Alt+A seleziona", "← sessions · Alt+A select")) : undefined) ?? []));
     }
     const footerLines = worker ? this.h.sessionFooter?.(worker, cols) ?? [] : this.h.footerLines();
     for (const f of footerLines) lines.push(f);
@@ -2586,7 +2588,7 @@ export class BottomInput extends ConversationHost {
     let backToBottom: LiveLayout["backToBottom"];
     if (this.scrollOffset > 0 && !this.modal && !this.queueEditor && !this.questions.focused) {
       const unread = this.newActivityCount;
-      const text = unread ? (cols < 48 ? `${unread} · Ctrl+End ↓` : tr("{count} nuovi messaggi · Ctrl+End ↓", "{count} new messages · Ctrl+End ↓", { count: unread }))
+      const text = unread ? (cols < 48 ? withKeys(`${unread} · Ctrl+End ↓`) : withKeys(tr("{count} nuovi messaggi · Ctrl+End ↓", "{count} new messages · Ctrl+End ↓", { count: unread })))
         : tr("↓ Torna in fondo · Esc", "↓ Back to bottom · Esc");
       const label = fitLine(text, Math.max(1, cols - 6));
       const width = terminalWidth(label) + 2;
@@ -2639,14 +2641,14 @@ export class BottomInput extends ConversationHost {
     if (!this.modal && !this.queueEditor && !worker) {
       const activity = !this.sidebarActive || this.split.shown ? this.h.activityButton?.() : null;
       if (activity && !lines.some(row => row.includes("talos-tasks:open")))
-        lines.push("  \x1b]8;;talos-tasks:open\x1b\\[ " + activity + " ]\x1b]8;;\x1b\\ · Ctrl+G");
+        lines.push("  \x1b]8;;talos-tasks:open\x1b\\[ " + activity + " ]\x1b]8;;\x1b\\" + withKeys(" · Ctrl+G"));
       const button = (target: string, label: string) => "\x1b]8;;" + target + "\x1b\\[ " + label + " ]\x1b]8;;\x1b\\";
       const tasks = this.backgroundShells();
       if (tasks.length) {
         const label = tasks.length === 1 ? tr("1 shell", "1 shell") : tr("{count} shell", "{count} shells", { count: tasks.length });
         const muted = this.h.queueStyle?.muted ?? ((text: string) => text);
         const agents = this.agentSessions?.available ? muted(" · ") + button("talos-agents:open", tr("← agenti", "← agents")) : "";
-        lines.push(fitLine("  " + button("talos-process:", label) + agents + muted(" · " + (this.buffer ? tr("Alt+B gestisci", "Alt+B manage") : tr("↓ gestisci · Alt+B", "↓ manage · Alt+B"))), cols - 1));
+        lines.push(fitLine("  " + button("talos-process:", label) + agents + muted(" · " + withKeys(this.buffer ? tr("Alt+B gestisci", "Alt+B manage") : tr("↓ gestisci · Alt+B", "↓ manage · Alt+B"))), cols - 1));
       }
     }
     if (backToBottom) {
@@ -2877,6 +2879,7 @@ export class BottomInput extends ConversationHost {
       const tilde: Record<string, string> = { "1": "home", "7": "home", "4": "end", "8": "end", "5": "pageup", "6": "pagedown", "3": "delete" };
       name = tilde[parts[0] ?? ""];
     }
+    name ??= functionKeyName(params, final);
     if(this.abovePromptFocused&&name){this.dispatchKey("",{name,ctrl,meta,shift});return;}
     if (name === "up" && !ctrl && !meta && !shift && !this.buffer && this.composerQueue.length && this.scrollOffset === 0
       && !this.modal && !this.overlay && !this.questions.focused) { this.dispatchKey("", { name }); return; }
@@ -2924,8 +2927,11 @@ export class BottomInput extends ConversationHost {
     }
   }
 
-  private dispatchKey(s: string, k: KeyInfo): void {
+  private readonly keyRemapper = new KeyRemapper();
+  private dispatchKey(s: string, k: KeyInfo, direct = false): void {
     if (!this.active) return;
+    const remapped = direct || !this.editsMessage || this.queueEditor || this.abovePromptFocused ? undefined : this.keyRemapper.press(s, k);
+    if (remapped) { for (const key of remapped) this.dispatchKey(key.text, key, true); return; }
     const seq = s;
     if (!(k.ctrl && k.name === "c")) this.cancelCtrlC();
     if(!this.screenVisible&&!this.modal&&!this.overlay&&!this.queueEditor){
@@ -3649,7 +3655,7 @@ export class BottomInput extends ConversationHost {
     const queued = this.queue.length;
     this.queue.paused = true;
     this.runAbort?.abort();
-    if (queued) this.setRoomStatus(tr("Lavoro interrotto. {queued} messaggi conservati in pausa · Alt+Q o /queue per gestirli.", "Work interrupted. {queued} messages paused · Alt+Q or /queue to manage.", { queued }), "done");
+    if (queued) this.setRoomStatus(withKeys(tr("Lavoro interrotto. {queued} messaggi conservati in pausa · Alt+Q o /queue per gestirli.", "Work interrupted. {queued} messages paused · Alt+Q or /queue to manage.", { queued })), "done");
   }
 
   queueQuestion(title: string, options?: readonly string[], signal?: AbortSignal): Promise<string | null> {

@@ -277,6 +277,8 @@ import type { LinearDialog } from "./linear-select.js";
 import { LinearWriter, screenReaderControl, screenReaderWelcome } from "./screen-reader.js";
 import { argumentSources } from "./argument-sources.js";
 import { applyEffort, cycleEffort } from "./effort-cycle.js";
+import { issueText, withKeys } from "./key-bindings.js";
+import { runKeysCommand, startupKeyBindings } from "./keys-command.js";
 import { paletteOptions, paletteShortcut, type ShortcutKey } from "./palette-actions.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
 import { readableFailure } from "./readable-tool-presentation.js";
@@ -1420,6 +1422,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     activeInput = input;
     input.setVimKeys(switchEnabled(harness.env, VIM_KEYS));
     input.setSendKey(savedSendKey(harness.env));
+    const keyIssues = startupKeyBindings(harness.env);
+    if (keyIssues.length) input.setRoomStatus(keyIssues.map(issueText).join(" · ") + " · /keys", "done", 12_000);
     const requireIdleWorkspace = (): void => {
       if (sessioneRemota() || parallelChats.chats.list().some(chat => parallelChats.chats.busy(chat.id)) || backgroundManager.list().some(task => task.status === "running") || kingdomLive.activeWorkers().length
         || (harness.workSessionIds?.() ?? [harness.session.id]).some(id => workflowJobs.list(id).some(job => job.status === "running") || monitors.list(id).some(item => item.status === "running")
@@ -2673,7 +2677,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
               const start = ctl.logLength();
               ctl.write(change.hidden.join("\n") + "\n");
               ctl.fold(start, ctl.logLength(), change.summary);
-            } else ctl.write(fitLine(change.summary + " · Ctrl+O", terminalColumns() - 1) + "\n");
+            } else ctl.write(fitLine(change.summary + withKeys(" · Ctrl+O"), terminalColumns() - 1) + "\n");
           };
           if (ctl.batchTranscript) ctl.batchTranscript(draw); else draw();
           break;
@@ -2985,7 +2989,7 @@ function renderCastleTokens(
   const title = castle.title.length > available ? castle.title.slice(0, available - 1) + "…" : castle.title;
   const result = failed ? theme.yellow(`${castle.tasks.length - failed}/${castle.tasks.length}`) : theme.green(`${castle.tasks.length}/${castle.tasks.length}`);
   return theme.green(`\n  ◆ ${title}`) + theme.dim(` ${tr("· completato ·", "· completed ·")} `) + result +
-    theme.dim(` ${tr("attività · {p0} token · Ctrl+G dettagli", "tasks · {p0} tokens · Ctrl+G details", { p0: compactTokenCount(total) })}\n`);
+    theme.dim(` ${withKeys(tr("attività · {p0} token · Ctrl+G dettagli", "tasks · {p0} tokens · Ctrl+G details", { p0: compactTokenCount(total) }))}\n`);
 }
 
 function renderPlanSnapshot(state: GobidGroupState, theme: TuiTheme, columns: number): string {
@@ -3196,7 +3200,7 @@ function createKingdomLive(
       for (const m of msgs.slice(-3)) out.push(theme.dim(`    ${m}`));
     }
     out.push(theme.dim("  " + "┄".repeat(Math.min(innerW, 64))));
-    out.push(theme.dim("  Ctrl+G dettaglio collaboratore · Esc ferma"));
+    out.push(theme.dim(withKeys("  Ctrl+G dettaglio collaboratore · Esc ferma")));
     return out;
   };
   const refreshBoard = (): void => ctl.setKingdomBoard(buildBoard());
@@ -3499,6 +3503,13 @@ async function handleSlashCommand(
       saveGlobalSettings(harness.env, { vimKeys: enabled });
       ctl.setVimKeys?.(switchEnabled(harness.env, VIM_KEYS));
       notifyStatus(ctl, switchEnabled(harness.env, VIM_KEYS) ? tr("Tasti Vim accesi: Esc per i comandi, i per scrivere", "Vim keys on: Esc for commands, i to type") : tr("Tasti Vim spenti", "Vim keys off"));
+      return null;
+    }
+    case "keys":
+    case "tasti":
+    case "keybindings": {
+      await runKeysCommand(args, { env: harness.env, refresh: () => ctl.refresh?.(), notify: (text, failed) => notifyStatus(ctl, text, failed),
+        ...(stdin.isTTY && stdout.isTTY ? { frame: { ctl, theme, terminalColumns, signal }, prompt: (label, options) => ctl.promptInput(label, options) } : {}) });
       return null;
     }
     case "editor": {

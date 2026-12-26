@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import { PromptQueue, type QueuedPrompt } from "./prompt-queue.js";
 import { tr } from "./i18n.js";
 import type { ScreenKey, TerminalScreen } from "./terminal-screen.js";
@@ -55,7 +56,7 @@ export function queuePreview(queue: PromptQueue, width: number, style: QueueStyl
   const shortcut = (key: string, label: string) => strong(key) + style.muted(" " + label);
   rows.push(style.muted(" └  ") + [...(more > 0 ? [style.muted(tr("altri {count}", "{count} more", { count: more }))] : []),
     ...(paused && idle ? [shortcut(tr("Invio", "Enter"), tr("riprende", "resumes"))] : []),
-    shortcut("Shift+←", tr("modifica ultimo", "edit last")), hyperlink(QUEUE_LINK + "open", shortcut("Tab / Alt+Q", tr("gestisci", "manage")))].join(style.muted(" · ")));
+    shortcut("Shift+←", tr("modifica ultimo", "edit last")), hyperlink(QUEUE_LINK + "open", shortcut(withKeys("Tab / Alt+Q"), tr("gestisci", "manage")))].join(style.muted(" · ")));
   if (queue.storageError) rows.push(`  ${queue.storageError}`);
   return rows.map(row => fitLine(row, width - 1));
 }
@@ -87,7 +88,7 @@ export class QueueScreen implements TerminalScreen {
       ...(selected ? [t.muted(tr("Finché resti qui i messaggi non partono.", "Messages do not leave while you are here."))] : []), divider];
     const help = !selected ? [tr("Tab / Esc chat", "Tab / Esc chat")] : [tr("↑↓ scegli · Invio modifica · Canc elimina · Shift+↑↓ riordina", "↑↓ select · Enter edit · Del remove · Shift+↑↓ reorder"),
       tr("Ctrl+Enter / s invia subito · t cambia momento · p pausa/riprendi · Tab / Esc chat", "Ctrl+Enter / s send now · t timing · p pause/resume · Tab / Esc chat")];
-    if (this.queue.teamRequestCount >= 3) help.push(tr("g / Alt+T · Invia al team le {count} richieste", "g / Alt+T · Send {count} requests to team", { count: this.queue.teamRequestCount }));
+    if (this.queue.teamRequestCount >= 3) help.push(withKeys(tr("g / Alt+T · Invia al team le {count} richieste", "g / Alt+T · Send {count} requests to team", { count: this.queue.teamRequestCount })));
     const body: string[] = [];
     if (!selected) body.push("", t.heading(tr("La coda è vuota.", "The queue is empty.")), t.muted(tr("Mentre Talos lavora scrivi e premi Tab: il messaggio parte da solo dopo la risposta.", "While Talos works, type and press Tab: the message leaves by itself after the response.")));
     else {

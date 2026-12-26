@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import {visibleReasoning,reasoningRows,reasoningTitle} from "./reasoning-transcript.js";
 import {modReplayRenderer, type ReplayDecorator} from "./mod-session-replay.js";
 import {replayImagePrompt} from "./replay-attachments.js";
@@ -285,7 +286,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
           const foldable = fold && !older.has(call.id);
           const { header, visible, hidden, summary } = fileChangeRows(diff, theme, columns);
           const lead = "\n" + header + "\n" + visible.join("\n") + "\n";
-          const native = lead + (!hidden.length ? "" : foldable ? hidden.join("\n") + "\n" : fitLine(summary + " · Ctrl+O", Math.max(1, columns - 1)) + "\n");
+          const native = lead + (!hidden.length ? "" : foldable ? hidden.join("\n") + "\n" : fitLine(summary + withKeys(" · Ctrl+O"), Math.max(1, columns - 1)) + "\n");
           const drawn = drawTool("ToolResult", call, part, native);
           out.push(drawn);
           if (hidden.length && foldable && drawn === native) fold({ start: resultStart + 2 + visible.length, end: lineCount, summary, key: "diff:" + part.callId });

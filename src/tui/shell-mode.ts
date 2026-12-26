@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { Session } from "../core/session.js";
 import { backgroundManager, type BackgroundManager } from "../core/background.js";
 import { runUserShell, shellOutcome, type ShellInput, type UserShellResult } from "../core/user-shell.js";
@@ -106,7 +107,7 @@ export async function runShellLine(input: {
     }
     if (visible.length) ctl.write(visible.join("\n"));
   };
-  ctl.setStatus(tr("Comando shell in esecuzione · Ctrl+B in background · Esc o Ctrl+C interrompe", "Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop"));
+  ctl.setStatus(withKeys(tr("Comando shell in esecuzione · Ctrl+B in background · Esc o Ctrl+C interrompe", "Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop")));
   let result: UserShellResult;
   try {
     result = await runUserShell({

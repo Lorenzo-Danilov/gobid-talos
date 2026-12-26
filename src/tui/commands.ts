@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { liveDescriptions } from "./key-bindings.js";
 
 export type CommandCategory = "sessione" | "modello" | "vibe" | "gobidgroup" | "attivita" | "interfaccia" | "sistema";
 
@@ -30,7 +31,7 @@ export const CATEGORY_ORDER: readonly CommandCategory[] = [
   "sistema",
 ];
 
-export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
+export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = liveDescriptions<BuiltinCommand>([
   { name: "voult", aliases:["vault"], hint:"", get desc() { return tr("Password e chiavi del progetto, mai mostrate in chat", "Project passwords and keys, never shown in the chat"); }, category:"sistema" },
   { name: "workspace", hint: "", get desc() { return tr("Progetto e directory aggiuntive", "Project and additional directories"); }, category: "sistema" },
   { name: "add-dir", hint: "[path] [--save]", get desc() { return tr("Aggiungi una directory al workspace", "Add a directory to the workspace"); }, category: "sistema" },
@@ -88,6 +89,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "agents", hint: "", get desc() { return tr("Apri le chat dei collaboratori · Ctrl+R", "Open the agents' chats · Ctrl+R"); }, category: "interfaccia", aliases: ["agenti"] },
   { name: "window", hint: "[1m|500k|200000|auto]", get desc() { return tr("Scegli quanto testo il modello può tenere a mente (fino a 1M token)", "Choose how much text the model can keep in mind (up to 1M tokens)"); }, category: "gobidgroup", aliases: ["finestra"] },
   { name: "dictate", hint: "", aliases: ["dettatura"], get desc() { return tr("Detta il messaggio a voce: il testo entra nella bozza · Alt+D", "Dictate the message: the text goes into the draft · Alt+D"); }, category: "interfaccia" },
+  { name: "keys", aliases: ["tasti", "keybindings"], get hint() { return tr("[azione tasti|reset]", "[action keys|reset]"); }, get desc() { return tr("Vedi e cambia le scorciatoie da tastiera", "See and change the keyboard shortcuts"); }, category: "interfaccia" },
   { name: "screen-reader", hint: "[on|off]", get desc() { return tr("Testo lineare e scelte numerate per i lettori di schermo", "Linear text and numbered choices for screen readers"); }, category: "interfaccia" },
   { name: "reduced-motion", hint: "[system|on|off]", get desc() { return tr("Ferma le animazioni dell'interfaccia o segui la scelta del sistema", "Stop interface animations or follow the system choice"); }, category: "interfaccia" },
   { name: "verbosity", hint: "[low|medium|high]", get desc() { return tr("Quanto dettaglio mostrare in chat: low riassume, medium una riga per operazione, high anche i risultati", "How much detail to show in the chat: low summarizes, medium one row per operation, high also the results"); }, category: "sistema" },
@@ -113,7 +115,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "new", hint: "", get desc() { return tr("Apri una chat vuota; la precedente resta salvata", "Start an empty chat; the previous chat stays saved"); }, category: "sessione" },
   { name: "remote", hint: "[status|off]", get desc() { return tr("controllo remoto del provider (Claude Code: claude remote-control): /remote, /remote status, /remote off", "Provider remote control (Claude Code: claude remote-control): /remote, /remote status, /remote off"); }, category: "sistema", aliases: ["remoto"] },
   { name: "quit", hint: "", get desc() { return tr("esci", "Exit Talos"); }, category: "sistema", aliases: ["exit"] },
-];
+]);
 
 export function builtinNames(): readonly string[] {
   return BUILTIN_COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]);
