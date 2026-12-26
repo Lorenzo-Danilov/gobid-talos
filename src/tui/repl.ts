@@ -3450,7 +3450,7 @@ async function handleSlashCommand(
         await showReadonlyOverlay({ ...inventory, ctl, theme, terminalColumns });
         return null;
       }
-      const invocation = await (await loadSkillsMenu()).showSkillsMenu({ skills: harness.skills, commandsEnabled: harness.skillCommandsEnabled, title: inventory.title,
+      const invocation = await (await loadSkillsMenu()).showSkillsMenu({ uses: await (await import("./skill-usage.js")).skillUsage(harness.config.sessionDir, signal), skills: harness.skills, commandsEnabled: harness.skillCommandsEnabled, title: inventory.title,
         ctl, theme, terminalColumns, signal,
         onImport: async () => {
           const { showSkillImportMenu } = await import("./skill-import-menu.js");

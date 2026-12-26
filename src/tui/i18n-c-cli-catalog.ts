@@ -73,4 +73,8 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["Your confirmation is needed: open a terminal and repeat the command.", "Hace falta tu confirmación: abre un terminal y repite el comando.", "Deine Bestätigung ist nötig: Öffne ein Terminal und wiederhole den Befehl."],
   ["Continue? [y/N]", "¿Continuar? [s/N]", "Fortfahren? [j/N]"],
   ["Plugin operation failed: {reason}", "Operación de plugin fallida: {reason}", "Plugin-Vorgang fehlgeschlagen: {reason}"],
+  ["{listed} tokens always, {loaded} when used", "{listed} tokens siempre, {loaded} al usarla", "{listed} Tokens immer, {loaded} bei Nutzung"],
+  ["not used in the latest chats", "sin uso en los últimos chats", "in den letzten Chats nicht genutzt"],
+  ["used in 1 chat", "usada en 1 chat", "in 1 Chat genutzt"],
+  ["used in {count} chats", "usada en {count} chats", "in {count} Chats genutzt"],
 ];
