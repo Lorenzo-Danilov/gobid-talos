@@ -14,6 +14,10 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_COMPLETENESS_ROUNDS` | 2 | Quante volte al massimo ripete il controllo. |
 | `TALOS_REVIEWER` | acceso | Riorganizza le attivita rimaste in un piano. Solo nel terminale. |
 | `TALOS_REVIEWER_MIN_ROOMS` | 5 | Attivita minime nel piano perche' il revisore parta. |
+| `TALOS_REQUIREMENTS` | acceso | Con una richiesta ampia invita a fissare obiettivo e requisiti con `gobidgroup_vision`; i criteri aperti contano nel controllo di fine lavoro. |
+| `TALOS_REQUIREMENTS_MAX` | 12 | Requisiti al massimo in una visione. |
+| `TALOS_OBJECTIVE_REVISION` | acceso | A fine lavoro confronta il risultato con la visione e riprende dai requisiti aperti. I giri sono quelli di `TALOS_COMPLETENESS_ROUNDS`. |
+| `TALOS_PROACTIVE_TOOLS` | acceso | Quando lo stesso comando a mano, la stessa sequenza o lo stesso errore torna tre volte, invita l'agente a crearsi uno script, una skill o un'estensione. Al massimo tre inviti per sessione. |
 | `TALOS_SELF_IMPROVE` | spento | Confronta il lavoro con la Vision e propone miglioramenti. |
 | `TALOS_SELF_IMPROVE_ROUNDS` | 2 | Giri di miglioramento. |
 | `TALOS_SELF_IMPROVE_THRESHOLD` | 85 | Allineamento, da 0 a 100, oltre il quale si ferma. |

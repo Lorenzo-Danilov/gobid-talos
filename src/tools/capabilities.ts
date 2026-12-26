@@ -10,7 +10,7 @@ export const BUILTIN_CAPABILITIES: Readonly<Record<string, readonly string[]>> =
   bash: ["process.run"], bash_output: ["process.observe"], process_monitor: ["process.monitor"], process_stop: ["process.stop"],
   terminal_open: ["terminal.open"], terminal_read: ["terminal.read"], terminal_write: ["terminal.write"], terminal_handover: ["terminal.handover"], terminal_close: ["terminal.close"], wait: ["process.wait"],
   output_page: ["output.read"], recall: ["memory.recall"], session_actions: ["memory.actions", "workspace.actions"], user_profile: ["memory.profile"],
-  gobidgroup_plan: ["plan.create"], gobidgroup_mark: ["plan.update"], gobidgroup_status: ["plan.inspect"],
+  gobidgroup_plan: ["plan.create"], gobidgroup_mark: ["plan.update"], gobidgroup_status: ["plan.inspect"], gobidgroup_vision: ["plan.vision"],
   gobidgroup_note: ["plan.note"], gobidgroup_addtasks: ["plan.extend"], work_queue: ["plan.queue"],
   ask_user: ["user.ask"], workspace_sessions: ["workspace.sessions"],
   browser_open: ["browser.navigate"], browser_read: ["browser.read"], browser_click: ["browser.click"], browser_type: ["browser.type"], browser_screenshot: ["browser.screenshot"], browser_close: ["browser.close"],
@@ -35,7 +35,7 @@ export const BUILTIN_CONTINUATIONS: Readonly<Record<string, readonly string[]>> 
   bash: ["bash_output", "process_monitor", "process_stop"],
   process_monitor: ["process_stop"], bash_output: ["process_stop"],
   terminal_open: ["terminal_read", "terminal_write", "terminal_handover", "terminal_close"],
-  gobidgroup_plan: ["gobidgroup_mark", "gobidgroup_status"],
+  gobidgroup_plan: ["gobidgroup_mark", "gobidgroup_status"], gobidgroup_vision: ["gobidgroup_plan"],
   skill_search: ["skill_load"], team_engage: ["team_say", "team_inbox", "team_report"],
   agent: ["send_message", "list_agents", "agent_stop"],
 };

@@ -1,7 +1,3 @@
-import type { Harness } from "../core/bootstrap.js";
-
-
-
 export interface CouncilVerdictLike {
   readonly complete?: boolean;
   readonly score?: number;
@@ -46,16 +42,6 @@ export interface ObjectiveDecision {
 export function objectiveRevisionEnabled(env: NodeJS.ProcessEnv): boolean {
   const v = (env["TALOS_OBJECTIVE_REVISION"] ?? "").trim().toLowerCase();
   return !(v === "0" || v === "off" || v === "false" || v === "no");
-}
-
-export function objectiveRevisionRounds(env: NodeJS.ProcessEnv): number {
-  const n = Number(env["TALOS_OBJECTIVE_REVISION_ROUNDS"]);
-  return Number.isInteger(n) && n >= 0 ? n : 2;
-}
-
-export function objectiveRevisionThreshold(env: NodeJS.ProcessEnv): number {
-  const n = Number(env["TALOS_OBJECTIVE_REVISION_THRESHOLD"]);
-  return Number.isFinite(n) && n > 0 && n <= 1 ? n : 0.8;
 }
 
 
@@ -141,12 +127,12 @@ export function decideObjective(opts: {
       complete: false,
       reopen: true,
       residuals,
-      reason: `concilio: ${mustResiduals.length} requisito/i essenziale/i non soddisfatto/i`,
+      reason: `verifica: ${mustResiduals.length} requisito/i essenziale/i non soddisfatto/i`,
     };
   }
 
   if (explicitComplete) {
-    return { complete: true, reopen: false, residuals: [], reason: "concilio: task completo" };
+    return { complete: true, reopen: false, residuals: [], reason: "verifica: task completo" };
   }
 
   if (score !== undefined && score >= threshold) {
@@ -154,7 +140,7 @@ export function decideObjective(opts: {
       complete: true,
       reopen: false,
       residuals: [],
-      reason: `concilio: score ${(score * 100).toFixed(0)}% >= soglia ${(threshold * 100).toFixed(0)}%`,
+      reason: `verifica: score ${(score * 100).toFixed(0)}% >= soglia ${(threshold * 100).toFixed(0)}%`,
     };
   }
 
@@ -163,13 +149,13 @@ export function decideObjective(opts: {
       complete: false,
       reopen: true,
       residuals,
-      reason: `concilio: ${residuals.length} requisito/i residuo/i da soddisfare`,
+      reason: `verifica: ${residuals.length} requisito/i residuo/i da soddisfare`,
     };
   }
 
   const reason = verdict?.concerns?.length
-    ? "concilio: rilievi presenti ma nessun verdetto verificabile"
-    : "concilio: completamento non verificato";
+    ? "verifica: rilievi presenti ma nessun verdetto verificabile"
+    : "verifica: completamento non verificato";
   return { complete: false, reopen: false, residuals: [], reason, uncertain: true };
 }
 
@@ -226,12 +212,12 @@ INDICE
 
 DEFINIZIONI
 @goal[reale]: "${g}"
-@verdetto[concilio]: ${decision.reason.replace(/"/g, "'")}
+@verdetto[verifica]: ${decision.reason.replace(/"/g, "'")}
 @residuo[sotto_obiettivi]: ${residui || "nessuno"}
 @azione[riapri]: il task NON e' completo; svolgi i sotto-obiettivi residui, NON ti fermi al verdetto precedente
 
 RELAZIONI
-@R1: @verdetto[concilio] -> @residuo[sotto_obiettivi]  [ i requisiti non soddisfatti diventano sotto-obiettivi ]
+@R1: @verdetto[verifica] -> @residuo[sotto_obiettivi]  [ i requisiti non soddisfatti diventano sotto-obiettivi ]
 @R2: @residuo[sotto_obiettivi] -> @azione[riapri]  [ pianifica e completa i residui ]
 @R3: @azione[riapri] -> @goal[reale]  [ finche' i requisiti essenziali non sono soddisfatti ]
 
@@ -245,69 +231,6 @@ export function objectiveDecisionSummary(d: ObjectiveDecision): string {
   return `riapri: ${d.residuals.length} residuo/i (${must} must) · ${d.reason}`;
 }
 
-
-const REVISER_SYSTEM = `# Revisore dell'obiettivo
-INDICE
-1 = goal
-2 = verdetto
-3 = residuo
-
-DEFINIZIONI
-@goal[reale]: l'obiettivo VERO dell'utente
-@verdetto[concilio]: giudizio del concilio (completamento, lacune, dissensi)
-@residuo[regola]: elenca SOLO sotto-obiettivi ESSENZIALI ancora aperti; niente perfezionismo
-@bilancia[chiudi]: se il goal e' soddisfatto nella sostanza, complete=true e residuals=[]
-
-RELAZIONI
-@R1: @verdetto[concilio] -> @residuo[regola]  [ trasforma le lacune in sotto-obiettivi ]
-@R2: @residuo[regola] -> @goal[reale]  [ solo cio' che serve a soddisfare il goal ]
-
-OUTPUT: SOLO JSON {"complete": bool, "residuals": [{"text": str, "priority": "must|should|could"}]}. Niente prosa, niente markdown.`;
-
-export async function judgeObjectiveRevision(opts: {
-  readonly harness: Harness;
-  readonly goal: string;
-  readonly verdict?: CouncilVerdictLike | RealCouncilVerdict;
-  readonly checklist?: RequirementChecklistLike;
-  readonly evidence?: string;
-  readonly threshold?: number;
-  readonly signal: AbortSignal;
-}): Promise<ObjectiveDecision> {
-  const { harness, goal, checklist, evidence, signal } = opts;
-  const verdict = opts.verdict ? fromCouncilVerdict(opts.verdict) : undefined;
-
-  const det = decideObjective({ verdict, checklist, threshold: opts.threshold });
-  if (det.reopen) return det;
-  const explicit = verdict?.complete === true || (normScore(verdict?.score) ?? 0) >= (opts.threshold ?? 0.8);
-  if (explicit) return det;
-
-  const resolved = harness.providers.resolve(harness.config.model);
-  if (!resolved) return det;
-  const reqBlock = (checklist?.requirements ?? [])
-    .map((r) => `- [${normMustPriority(r.priority)}] ${r.text}`)
-    .join("\n");
-  const user = `GOAL dell'utente:\n${goal}\n\n` +
-    (verdict?.summary ? `VERDETTO concilio:\n${verdict.summary}\n\n` : "") +
-    (verdict?.concerns?.length ? `RILIEVI:\n${verdict.concerns.join("\n")}\n\n` : "") +
-    (reqBlock ? `REQUISITI:\n${reqBlock}\n\n` : "") +
-    (evidence ? `LAVORO SVOLTO:\n${evidence.slice(0, 3000)}\n\n` : "") +
-    `Restano sotto-obiettivi ESSENZIALI da svolgere per soddisfare il goal? ` +
-    `Rispondi SOLO JSON {"complete": bool, "residuals": [{"text","priority"}]}.`;
-  try {
-    const res = await resolved.provider.complete({
-      system: REVISER_SYSTEM,
-      messages: [{ role: "user", content: [{ type: "text", text: user }] }],
-      tools: [],
-      model: resolved.modelId,
-      maxTokens: harness.config.maxTokens,
-      signal,
-      sessionId: `objrev-${harness.session.id}`,
-    });
-    return parseDecision(res.text, det.reason);
-  } catch {
-    return det;
-  }
-}
 
 export function parseDecision(text: string, fallbackReason = ""): ObjectiveDecision {
   const m = /\{[\s\S]*\}/.exec(text);

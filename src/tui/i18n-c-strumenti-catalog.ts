@@ -43,4 +43,6 @@ export const TOOLING_TRANSLATIONS: readonly (readonly [string, string, string])[
   ["Label: ", "Etiqueta: ", "Etikett: "],
   ["↑↓ choose · Enter edit and restart from here · ←→ branch · F filter · L label · Esc close", "↑↓ elegir · Intro editar y seguir desde aquí · ←→ rama · F filtro · L etiqueta · Esc cerrar", "↑↓ wählen · Enter bearbeiten und hier neu starten · ←→ Zweig · F Filter · L Etikett · Esc schließen"],
   ["↑↓ choose · Enter go back here · ←→ branch · F filter · L label · Esc close", "↑↓ elegir · Intro volver aquí · ←→ rama · F filtro · L etiqueta · Esc cerrar", "↑↓ wählen · Enter hierher zurück · ←→ Zweig · F Filter · L Etikett · Esc schließen"],
+  ["Goal and requirements", "Objetivo y requisitos", "Ziel und Anforderungen"],
+  ["Criteria verified: {count}", "Criterios verificados: {count}", "Geprüfte Kriterien: {count}"],
 ];
