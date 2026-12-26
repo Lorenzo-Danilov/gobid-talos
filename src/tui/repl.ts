@@ -107,6 +107,7 @@ import { storageWarning } from "./storage-warning.js";
 import { ContextMeter } from "./context-meter.js";
 import { composerUsageHint, buildUsageFooter } from "./usage-footer.js";
 import { copyText, lastAssistantText } from "./clipboard-text.js";
+import { clipboardIsRemote } from "./terminal-clipboard.js";
 import { requestedCode } from "./code-copy.js";
 import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
 import { TurnSummary } from "./turn-summary.js";
@@ -3569,7 +3570,7 @@ async function handleSlashCommand(
       if (!text) { ctl.write(theme.dim(`\n  ${tr("Nessuna risposta da copiare. Usa /copy una frase.", "No response to copy. Use /copy some text.")}\n`)); return null; }
       const copied = await copyText(text);
       ctl.write(copied
-        ? theme.green(`\n  ${code ? tr("Codice copiato negli appunti.", "Code copied to the clipboard.") : tr("Testo copiato negli appunti.", "Text copied to the clipboard.")}\n`)
+        ? theme.green(`\n  ${clipboardIsRemote(harness.env) ? tr("Testo mandato agli appunti del tuo terminale. Se non arriva, il terminale non accetta OSC 52.", "Text sent to your terminal's clipboard. If it does not arrive, the terminal does not accept OSC 52.") : code ? tr("Codice copiato negli appunti.", "Code copied to the clipboard.") : tr("Testo copiato negli appunti.", "Text copied to the clipboard.")}\n`)
         : theme.yellow(`\n  ${tr("Appunti non disponibili. Seleziona con Shift+trascina e copia dal terminale (Ctrl+Shift+C o Cmd+C).", "Clipboard unavailable. Select with Shift+drag and copy from the terminal (Ctrl+Shift+C or Cmd+C).")}\n`));
       return null;
     }

@@ -53,5 +53,5 @@ Scrivi una richiesta e premi **Invio**. Talos mostra la risposta nella chat; l'i
 - **Ctrl+R** o **/agents** apre le chat dei sub agent: Invio o clic entra nella conversazione, dove puoi scrivere all'agente. La chat principale resta nell'elenco e ogni chat conserva la propria bozza. **Ctrl+O** apre i file modificati; **Ctrl+G** o **/todo** apre le attività.
 - **/commands** apre tutti i comandi, con ricerca. **/help** riapre questa guida.
 
-Le scorciatoie descritte valgono nella TUI interattiva. In terminali remoti, copia e selezione dipendono anche dal client; /copy usa gli appunti della macchina dove gira Talos.
+Le scorciatoie descritte valgono nella TUI interattiva. In terminali remoti, copia e selezione dipendono anche dal client; via SSH /copy manda il testo agli appunti del tuo terminale, se accetta OSC 52.
 `;

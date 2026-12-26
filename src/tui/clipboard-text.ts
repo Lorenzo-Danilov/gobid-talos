@@ -1,5 +1,6 @@
 import { runClipboardImageHelper } from "./clipboard-windows.js";
 import { spawn } from "node:child_process";
+import { clipboardIsRemote, copyThroughTerminal, type ClipboardTerminal } from "./terminal-clipboard.js";
 import type { Message } from "../core/types.js";
 
 export interface ClipboardCommand {
@@ -52,8 +53,12 @@ export async function copyText(
   run = runClipboardCommand,
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
+  terminal: ClipboardTerminal = process.stdout,
 ): Promise<boolean> {
-  for (const command of clipboardCommands(platform, env)) {
+  const commands = clipboardCommands(platform, env), remote = clipboardIsRemote(env);
+  const sent = (remote || !commands.length) && copyThroughTerminal(text, env, terminal);
+  if (sent) return true;
+  for (const command of commands) {
     if (await run(command, text)) return true;
   }
   return false;
