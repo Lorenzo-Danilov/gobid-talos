@@ -6,7 +6,7 @@ export function workerSkillCatalog(initial: readonly Skill[], options: {
   let current: readonly Skill[] | undefined;
   return {
     reload() {
-      const inherited = initial.flatMap(skill => {
+      const inherited = initial.filter(skill => skill.source !== "remote").flatMap(skill => {
         const refreshed = skillFromFile(skill.path, skill.name, skill.description);
         return refreshed ? [{ ...refreshed, ...(skill.pluginContext ? { pluginContext: skill.pluginContext } : {}) }] : [];
       });

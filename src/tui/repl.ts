@@ -1658,6 +1658,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       }).catch(error => input.setRoomStatus(String(error), "failed")).finally(() => { startingMonitors = false; });
     }, 500); monitorTimer.unref();
     const running = input.start();
+    void loadRemoteTextsMenu().then(menu => menu.announceRemoteTexts(harness.env, siteLifetime.signal, text => { input.setRoomStatus(text, "done", MCP_STARTUP_NOTICE_MS); input.refresh(); })).catch(() => {});
     const stopPrewarm = schedulePromptMemoryPrewarm({ sessionDir: harness.config.sessionDir, sessionId: harness.session.id, memoryDir: harness.config.memoryDir, roomStoreId: harness.config.roomStoreId }, { env: harness.env });
     void harness.mcpStartup?.then(() => {
       const notice = mcpStartupNotice(failedMcpServers(harness.mcp, harness.plugins?.mcp));
@@ -1825,7 +1826,7 @@ async function drive(
         });
         const decision = await judgeWithMods(deps.harness.tools.middleware, hookToolContext.getStore()?.currentToolCall?.(), requestSignal,
           async () => (await loadPermissionReview()).reviewPermission({ provider: tracked, model: provider.modelId,
-            cwd: deps.harness.config.cwd, action, detail, history: deps.harness.session.history(), goal: rawGoal ?? input, signal: requestSignal }));
+            cwd: deps.harness.config.cwd, action, detail, history: deps.harness.session.history(), goal: rawGoal ?? input, signal: requestSignal, env: deps.harness.env }));
         if (requestSignal.aborted) return false;
         if (getPermMode() !== mode) return confirm(action, detail, requestSignal, origin);
         if (decision.decision === "allow") return true;
@@ -3429,6 +3430,7 @@ async function handleSlashCommand(
       if (outcome) { redraw(); ctl.refresh?.(); notifyStatus(ctl, outcome); }
       return null;
     }
+    case "instructions": { await (await loadRemoteTextsMenu()).showRemoteTextsMenu(harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "mcp-tasks": { await (await loadMcpTasksMenu()).showMcpTasksMenu(harness, { ctl, theme, terminalColumns, signal }); return null; }
     case "mcp": {
       const management = (await loadMcpAuthMenu()).mcpManagement({ harness, ctl, theme, terminalColumns, signal,
@@ -3556,7 +3558,7 @@ async function handleSlashCommand(
         providerConfigured: Boolean(harness.providers.resolve(harness.config.model)),
         ...(mcp ? { mcp: { configured: Object.keys(configurations), connected: name => mcp.available(name), errors: mcp.errors,
           authRequired: mcp.authRequired, disabled: Object.entries(configurations).filter(([, c]) => c.enabled === false).map(([n]) => n) } } : {}),
-        hookErrors, hookCount, skills: harness.skills, ...hiddenProblems(harness.env),
+        hookErrors, hookCount, skills: harness.skills, ...hiddenProblems(harness.env), unreachableRules: await unreachableRuleLines(harness),
         instructionFiles: harness.config.contextSources?.memoryFiles ?? [],
         brokenFiles: auditConfigFiles({ cwd: harness.config.cwd, env: harness.env, trusted: harness.projectTrusted, tr }),
       });
@@ -4725,6 +4727,14 @@ async function handleSlashCommand(
       } else runNotificationCommand(args, notificationHost);
       return null;
     }
+    case "init": case "learn": return { input: (await import("../core/instructions-prompts.js")).instructionsPrompt(cmd, args) };
+    case "style": case "output-style": case "stile": case "reply-language": {
+      const commands = await loadResponseCommands();
+      await (cmd === "reply-language" ? commands.runReplyLanguageCommand : commands.runStyleCommand)(args, { env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error),
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async (options, current, hint) => (await selectOption({ ctl, theme, terminalColumns, signal,
+          title: cmd === "reply-language" ? "/reply-language" : "/style", commandList: true, wide: true, striped: true, hint, currentKey: current, options: options.map(option => ({ ...option })) }))?.value ?? null } : {}) });
+      return null;
+    }
     case "fallback": {
       const fullName = (model: string) => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; };
       await runFallbackCommand(args, { mainModel: fullName(harness.config.model) ?? harness.config.model, current: harness.config.fallbackModel ?? "", fullName,
@@ -5782,6 +5792,7 @@ const loadKingdomKpi = () => import("../gobidgroup/kingdom-kpi.js");
 const loadKingdomRun = () => import("../gobidgroup/kingdom-run.js");
 const loadMcpAuthMenu = () => import("./mcp-auth-menu.js");
 const loadMcpTasksMenu = () => import("./mcp-tasks-menu.js");
+const loadRemoteTextsMenu = () => import("./remote-texts-menu.js");
 const loadMemoryMenu = () => import("./memory-menu.js");
 const loadModQuestion = () => import("./mod-question.js");
 const loadMonitorsMenu = () => import("./monitors-menu.js");
@@ -5798,6 +5809,11 @@ const loadSkillsMenu = () => import("./skills-menu.js");
 const loadThemeMenu = () => import("./theme-menu.js");
 const loadUsageEntryScreen = () => import("./usage-entry-screen.js");
 const loadVaultMenu = () => import("./vault-menu.js");
+const unreachableRuleLines = async (harness: Harness): Promise<readonly string[]> => {
+  const { currentUnreachableRules, unreachableRuleText } = await import("../core/unreachable-rules.js");
+  return currentUnreachableRules(harness.env, harness.config.cwd, harness.projectTrusted, harness.session).map(item => unreachableRuleText(item, tr));
+};
+const loadResponseCommands = () => import("./response-commands.js");
 const loadVibeMenu = () => import("./vibe-menu.js");
 const loadCommandWorkflowsMenu = () => import("./command-workflows-menu.js");
 const loadWorkspaceMenu = () => import("./workspace-menu.js");

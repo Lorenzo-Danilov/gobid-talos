@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { managedPolicyPath } from "../core/managed-policy.js";
+import { managedPolicyFiles } from "../core/managed-policy.js";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { readConfigObject } from "../core/config-storage.js";
 import type { ModTier } from "./mod-engine.js";
@@ -45,16 +45,16 @@ function pluginConfigs(settings: Record<string, unknown>, into: Map<string, Reco
 }
 
 export function pluginPolicy(env: NodeJS.ProcessEnv, cwd = process.cwd()): PluginPolicy {
-  const managedPath = managedPolicyPath(env);
+  const [managedPath, ...extraPaths] = managedPolicyFiles(env), extras = extraPaths.map(readPolicy);
   const registry = registryPolicy(env), strict = registry !== undefined && registry.state !== "ready";
   const managed = { ...readPolicy(managedPath), ...(registry?.state === "ready" ? registry.settings : {}) }, user = readPolicy(globalConfigPath(env));
   const hasManaged = registry !== undefined || Boolean(managedPath && existsSync(managedPath));
   const tiers = new Map<string, ModTier>(managedModTiers(env));
-  listedTiers(hasManaged ? managed : user, tiers);
+  for (const settings of hasManaged ? [managed, ...extras] : [user]) listedTiers(settings, tiers);
   const configs = new Map<string, Record<string, string>>();
   pluginConfigs(user, configs);
-  if (hasManaged) pluginConfigs(managed, configs);
+  if (hasManaged) for (const settings of [...extras, managed]) pluginConfigs(settings, configs);
   const dirs = [env["CLAUDE_CODE_PLUGIN_DIRS"], env["TALOS_PLUGIN_DIRS"]].flatMap(value => (value ?? "").split(delimiter))
     .map(dir => dir.trim()).filter(Boolean).map(dir => isAbsolute(dir) ? dir : resolve(cwd, dir));
-  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || readPolicy(managedPath)["allowManagedModsOnly"] === true), safeMode: env["TALOS_SAFE_MODE"] === "1", configs, dirs: [...new Set(dirs)] };
+  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || [readPolicy(managedPath), ...extras].some(settings => settings["allowManagedModsOnly"] === true)), safeMode: env["TALOS_SAFE_MODE"] === "1", configs, dirs: [...new Set(dirs)] };
 }

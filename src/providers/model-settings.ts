@@ -1,4 +1,5 @@
 import { parseTokenCount } from "../core/context-policy.js";
+import { managedPolicy } from "../core/managed-policy.js";
 import { userSettings } from "../core/user-settings.js";
 import { recordOrEmpty } from "../core/values.js";
 import { catalogProvider, ModelCatalog, type CatalogModel } from "./model-catalog.js";
@@ -20,6 +21,7 @@ const PRICES = { input: "input", output: "output", cacheRead: "cache_read", cach
 const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 const RESERVED = new Set(["model", "models", "route", "preset", "provider", "messages", "input", "instructions", "system", "prompt", "previous_response_id", "tools", "tool_choice",
   "functions", "function_call", "plugins", "mcp_servers", "web_search_options", "stream", "stream_options", "n", "max_tokens", "max_completion_tokens", "max_output_tokens"]);
+const REASONING = /reason|think|effort|output_config|extra_body|chat_template/i;
 const parsed = new WeakMap<object, readonly ModelSetting[]>();
 
 const amount = (value: unknown): number | undefined => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
@@ -94,8 +96,9 @@ export function withModelSettings(catalog: ModelCatalog, env: NodeJS.ProcessEnv)
 }
 
 export function requestSettings(model: string, env: NodeJS.ProcessEnv): Readonly<Record<string, unknown>> {
-  const setting = modelSetting(model, env);
-  return { ...setting?.params, ...(setting?.temperature === undefined ? {} : { temperature: setting.temperature }), ...(setting?.sendAs ? { model: setting.sendAs } : {}) };
+  const setting = modelSetting(model, env), params = Object.entries(setting?.params ?? {});
+  const allowed = params.length && managedPolicy(env).maxEffort !== undefined ? params.filter(([key]) => !REASONING.test(key)) : params;
+  return { ...Object.fromEntries(allowed), ...(setting?.temperature === undefined ? {} : { temperature: setting.temperature }), ...(setting?.sendAs ? { model: setting.sendAs } : {}) };
 }
 
 export const sentModel = (provider: string, model: string, env: NodeJS.ProcessEnv): string => modelSetting(`${provider}/${model}`, env)?.sendAs ?? model;

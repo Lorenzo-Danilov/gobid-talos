@@ -132,7 +132,7 @@ export async function loadModelRegistry(
   return adjusted.registry;
 }
 
-async function publishedRegistry(env: NodeJS.ProcessEnv, opts: { readonly force?: boolean; readonly timeoutMs?: number }): Promise<ModelRegistry> {
+export async function publishedRegistry(env: NodeJS.ProcessEnv, opts: { readonly force?: boolean; readonly timeoutMs?: number } = {}): Promise<ModelRegistry> {
   if (cachedRegistry && !opts.force) return cachedRegistry;
   if (inflight && !opts.force) return inflight;
   const run = (async (): Promise<ModelRegistry> => {

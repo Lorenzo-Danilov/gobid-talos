@@ -6,6 +6,10 @@ export const EFFORT_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh
 export const DECLARED_EFFORT_PROVIDERS: readonly string[] = ["moonshotai", "groq", "cerebras", "google-vertex"];
 export type ModelEffort = "" | typeof EFFORT_LEVELS[number];
 
+export function cappedLevel<T extends ModelEffort | undefined>(effort: T, cap: Exclude<ModelEffort, ""> | undefined): T | Exclude<ModelEffort, ""> {
+  return cap && effort && EFFORT_LEVELS.indexOf(effort as Exclude<ModelEffort, "">) > EFFORT_LEVELS.indexOf(cap) ? cap : effort;
+}
+
 export function modelEfforts(fullModel: string, metadata: CatalogModel | undefined = modelCapabilities(fullModel)): readonly ModelEffort[] {
   const slash = fullModel.indexOf("/"), provider = catalogProvider(fullModel.slice(0, slash));
   const id = fullModel.slice(slash + 1);

@@ -12,6 +12,10 @@ Il file deve essere scrivibile solo dagli amministratori. Se manca, Talos legge 
 
 Se il file è rotto o un campo ha un valore sbagliato, Talos non parte e spiega quale campo controllare.
 
+### Regole in più file
+
+Accanto al file di sistema ci può essere una cartella `managed.d`, per esempio `/etc/talos/managed.d`. Talos legge tutti i file `.json` che contiene, in ordine di nome, e li unisce al file principale: dove dicono cose diverse vince la regola più severa, come nella tabella in fondo. Per certificati e `telemetryEndpoint` vince il primo file. La cartella basta anche da sola e, se contiene regole, `TALOS_MANAGED_PERMISSIONS` non conta. Un file rotto ferma Talos come quello principale.
+
 ## Esempio
 
 ```json
@@ -37,8 +41,14 @@ Tutti facoltativi: quello che non scrivi resta libero.
 |---|---|
 | `permissionModes` | Modalità permesse fra `acceptEdits`, `auto`, `dontAsk` e `bypassPermissions`. `normal` e `plan` sono sempre permesse. |
 | `allowedModels` | Modelli permessi, come `servizio/modello`. `*` vale per qualsiasi testo. |
+| `deniedModels` | Modelli vietati, con la stessa forma. Vince su `allowedModels` e non distingue maiuscole. |
+| `maxEffort` | Ragionamento massimo: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Con un tetto sotto `high` Talos lo indica anche quando l'utente lascia scegliere al modello. Se il modello non ha un livello così basso usa il suo minimo. |
+| `allowedMarketplaces` | Da dove si installano e aggiornano i plugin: `proprietario/repository`, un indirizzo https o una cartella. `*` vale per qualsiasi testo. Vale anche per i repository indicati a mano e per `--plugin-url`. |
+| `minimumVersion` | Versione minima di Talos, come `1.2.3`. Con una più vecchia Talos non parte: restano `talos update` e `talos --version`. |
 | `allowedMcpServers` | Server MCP permessi: il nome, oppure un oggetto con `name`, `url` o `command`. Se ne scrivi più d'uno devono valere tutti. `command` è l'elenco esatto di programma e argomenti. |
 | `permissions` | Regole `allow`, `ask` e `deny`, con la stessa forma di quelle dell'utente. |
+| `autoReview` | Regole a parole per chi valuta le azioni in modalità `auto`: `block` rifiuta sempre, `ask` chiede sempre conferma, `context` spiega l'ambiente. Possono solo stringere e si sommano a quelle dell'utente, che le scrive nello stesso modo in `config.json`. Le riconosce un modello: per un divieto certo usa `permissions`. |
+| `remoteInstructions`, `remoteSkills` | Indirizzi https di istruzioni e di skill (un file `SKILL.md` ciascuno), al massimo 10 per tipo. Contano solo dopo che l'utente ha visto il testo e l'impronta e li ha approvati in `/instructions`; se il testo cambia resta quello approvato finché non conferma il nuovo. Indirizzi di rete interna e rimandi sono rifiutati. |
 | `allowManagedPermissionRulesOnly` | `true`: valgono solo le regole di questo file. |
 | `hooks` | Hook sempre attivi, che l'utente non può modificare. |
 | `allowManagedHooksOnly` | `true`: funzionano solo gli hook di questo file. |
@@ -46,6 +56,8 @@ Tutti facoltativi: quello che non scrivi resta libero.
 | `limits` | Tetti per ogni richiesta: `turns`, `tokens`, `costUsd`. Vale il più basso fra questo e quello scelto dall'utente. |
 | `network` | Certificati: `caFile`, `systemCa`, `clientCert`, `clientKey`, `clientCertHosts`. |
 | `telemetryEndpoint` | Indirizzo a cui inviare tracce e metriche OpenTelemetry. Le attiva per tutti. |
+
+`allowedMarketplaces` non ferma i plugin già installati né le cartelle indicate con `--plugin-dir`: per quelli usa `allowManagedModsOnly`.
 
 ### Sandbox
 
@@ -79,7 +91,11 @@ Valgono entrambi, e dove dicono cose diverse vince la regola più severa.
 | Campo | Risultato |
 |---|---|
 | `permissionModes`, `allowedModels`, `allowedMcpServers` | Passa solo ciò che è permesso da tutti e due. |
-| `limits` | Il tetto più basso. |
+| `deniedModels`, `autoReview` | I divieti si sommano. |
+| `remoteInstructions`, `remoteSkills` | Gli indirizzi si sommano. |
+| `allowedMarketplaces` | Passa solo ciò che è permesso da tutti e due. |
+| `limits`, `maxEffort` | Il tetto più basso. |
+| `minimumVersion` | La versione più alta. |
 | `sandbox` | Accesa se la chiede uno dei due; siti e porte in comune; percorsi vietati sommati. |
 | `permissions` | I divieti si sommano e vincono sui permessi. |
 | `hooks` | Funzionano quelli di entrambi. |

@@ -28,6 +28,7 @@ import { hookEnvironmentFile, readPlainHookEnvironment, resetCwdHookEnvironment 
 import { sandboxPolicy } from "../core/sandbox.js";
 import { readBanned } from "../core/permission-rules.js";
 import { suggestPromptTool } from "./suggest-prompt.js";
+import { projectInstructionsTool } from "./project-instructions.js";
 import { sessionActionsTool } from "./session-actions-tool.js";
 import { processStopTool } from "./process-stop.js";
 import { processMonitorTool } from "./process-monitor.js";
@@ -2580,6 +2581,7 @@ const legacyBuiltinTools: readonly Tool[] = [
   webFetchTool,
   askUserTool,
   suggestPromptTool,
+  projectInstructionsTool,
   waitTool,
   globTool,
   grepTool,

@@ -1,6 +1,7 @@
 import { CONTEXT_TRANSLATIONS } from "./i18n-context-catalog.js";
 import { SETUP_TRANSLATIONS } from "./i18n-setup-catalog.js";
 import { UPDATE_TRANSLATIONS } from "./i18n-update-catalog.js";
+import { RULES_TRANSLATIONS } from "./i18n-c-regole-catalog.js";
 import { FALLBACK_TRANSLATIONS } from "./i18n-fallback-catalog.js";
 import { PROVIDER_FEATURE_TRANSLATIONS } from "./i18n-c-provider-catalog.js";
 import { HOOK_TRANSLATIONS } from "./i18n-hooks-catalog.js";
@@ -51,6 +52,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...PARITY_SESSION_TRANSLATIONS,
   ...TERMINAL_AGENT_TRANSLATIONS,
   ...COMPOSER_TRANSLATIONS,
+  ...RULES_TRANSLATIONS,
   ...FALLBACK_TRANSLATIONS, ...UPDATE_TRANSLATIONS,
   ...PROVIDER_FEATURE_TRANSLATIONS,
   ...CONNECTION_TRANSLATIONS,

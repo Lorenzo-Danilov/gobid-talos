@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { managedPolicyPath } from "./managed-policy.js";
+import { managedPolicyFiles } from "./managed-policy.js";
 import { normalizePermissionRules, permissionDecision, type RuleDecision } from "./permission-rules.js";
 import type { ToolCallPart, ToolContext } from "./types.js";
 import { registryRules } from "./registry-policy.js";
@@ -13,13 +13,19 @@ export function managedConnectorDecision(ctx: ToolContext, call: ToolCallPart): 
 function fileConnectorDecision(ctx: ToolContext, call: ToolCallPart): RuleDecision {
   const connector = ctx.tools?.get(call.name)?.connector;
   if (!connector) return "none";
-  const env = ctx.env ?? process.env, path = connector.managedPermissions ? connector.managedPermissions() : managedPolicyPath(env);
-  if (!path) return "none";
+  const env = ctx.env ?? process.env;
+  try {
+    const own = connector.managedPermissions?.(), files = new Set([...(own ? [own] : []), ...managedPolicyFiles(env)]);
+    const decisions = [...files].map(path => ruleFileDecision(path, call, ctx.cwd, env));
+    return (["deny", "ask", "allow"] as const).find(decision => decisions.includes(decision)) ?? "none";
+  } catch { return "deny"; }
+}
+function ruleFileDecision(path: string, call: ToolCallPart, cwd: string, env: NodeJS.ProcessEnv): RuleDecision {
   try {
     const text = readFileSync(path, "utf8");
     if (text.length > 2 * 1024 * 1024) return "deny";
     const raw = JSON.parse(text) as Record<string, unknown>;
-    return permissionDecision(normalizePermissionRules(raw.permissions ?? raw), call, ctx.cwd, env);
+    return permissionDecision(normalizePermissionRules(raw.permissions ?? raw), call, cwd, env);
   } catch { return "deny"; }
 }
 export function toolRuleDecision(ctx: ToolContext, call: ToolCallPart): RuleDecision {

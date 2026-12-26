@@ -5,6 +5,8 @@ import { sandboxBackend, sandboxPolicy } from "../core/sandbox.js";
 import { loadPermissionRules, personalPermissionRules } from "../core/permission-rules.js";
 import type { PluginPanelOptions } from "./plugin-editor.js";
 import { selectOption } from "./selector.js";
+import { REVIEW_RULE_KINDS, reviewRules, type ReviewRuleKind } from "../core/review-rules.js";
+import { currentUnreachableRules, unreachableRuleText } from "../core/unreachable-rules.js";
 import { invokeToolCall } from "../core/tool-executor.js";
 import { PERMISSION_MODES } from "../core/permission-policy.js";
 import { saveGlobalSettings } from "../core/settings.js";
@@ -26,6 +28,15 @@ const LEVEL_DETAILS: Readonly<Record<TalosBypassLevel, () => string>> = {
 function applyMode(harness: Harness, patch: { permMode?: TalosPermMode; bypassLevel?: TalosBypassLevel }): void {
   harness.config = { ...harness.config, ...patch };
   saveGlobalSettings(harness.env, patch);
+}
+const REVIEW_DETAILS: Readonly<Record<ReviewRuleKind, () => string>> = {
+  block: () => tr("Modalità auto: rifiuta sempre", "Auto mode: always refused"),
+  ask: () => tr("Modalità auto: chiede sempre", "Auto mode: always asks"),
+  context: () => tr("Modalità auto: informazione per chi valuta", "Auto mode: information for the reviewer"),
+};
+function reviewRows(env: NodeJS.ProcessEnv): readonly { label: string; detail: string; value: string }[] {
+  try { const rules = reviewRules(env); return REVIEW_RULE_KINDS.flatMap(kind => rules[kind].map(label => ({ label, detail: REVIEW_DETAILS[kind](), value: "inspect" }))); }
+  catch (error) { return [{ label: tr("Regole della modalità auto non valide: chiede sempre conferma", "Invalid auto mode rules: it always asks"), detail: (error as Error).message, value: "inspect" }]; }
 }
 const lockedByCompany = (): string => tr("Bloccata dalle regole aziendali", "Locked by company rules");
 export function bypassLevelLabel(level: TalosBypassLevel | undefined): string {
@@ -51,12 +62,16 @@ export async function showSecurityMenu(kind: "sandbox" | "permissions", harness:
       ...(["safe", "risk"] as const).map(level => ({ label: "   " + (harness.config.permMode === "bypassPermissions" && (harness.config.bypassLevel ?? "safe") === level ? "● " : "○ ") + "bypass " + bypassLevelLabel(level),
         detail: modes.includes("bypassPermissions") ? LEVEL_DETAILS[level]() : lockedByCompany(), value: modes.includes("bypassPermissions") ? "level:" + level : "inspect" })),
       { label: tr("Importa da Claude Code", "Import from Claude Code"), detail: tr("Scegli da dove prenderle: vedi le regole prima di applicarle", "Choose where to take them from: you see the rules before applying them"), value: "import" },
+      { label: tr("Proponi regole dalle chat passate", "Propose rules from past chats"), detail: tr("Trova i comandi di sola lettura che confermi spesso; decidi tu uno per uno", "Finds read-only commands you often confirm; you decide one by one"), value: "suggest" },
       { label: tr("Modifica regole personali", "Edit personal rules"), detail: tr("Modifica a mano cosa permettere, chiedere o vietare; le regole dell'amministratore restano", "Edit by hand what to allow, ask or deny; administrator rules stay"), value: "edit" },
+      ...reviewRows(harness.env),
+      ...currentUnreachableRules(harness.env, harness.config.cwd, harness.projectTrusted, harness.session).map(item => ({ label: "! " + item.rule, detail: unreachableRuleText(item, tr), value: "inspect" })),
       ...(["deny", "ask", "allow"] as const).flatMap(type => rules[type].map(rule => ({ label: rule, detail: type, value: "inspect" }))),
     ];
     const selected = await selectOption({ ...common, title: "/" + kind, hint: kind === "sandbox" ? tr("Vale per i comandi avviati da adesso", "Applies to commands started from now on") : tr("Quanto può fare Talos senza chiederti. Se due regole si contraddicono, vince il divieto", "How much Talos can do without asking. If two rules conflict, the ban wins"), options: rows });
     if (!selected) return;
     if (["backend", "inspect"].includes(selected.value)) continue;
+    if (selected.value === "suggest") { await (await import("./allow-suggestions-menu.js")).showAllowSuggestions(harness, opts); continue; }
     if (selected.value.startsWith("mode:")) { applyMode(harness, { permMode: selected.value.slice(5) as TalosPermMode }); continue; }
     if (selected.value.startsWith("level:")) {
       const level = selected.value.slice(6) as TalosBypassLevel;

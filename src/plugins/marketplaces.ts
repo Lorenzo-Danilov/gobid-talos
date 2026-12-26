@@ -6,6 +6,7 @@ import { readConfigObject, updateConfigObject } from "../core/config-storage.js"
 import { pluginJson, pluginName, pluginsSettingsFile } from "./paths.js";
 import { pluginCandidates, preparePluginSource, type PluginCandidate } from "./sources.js";
 import { recordOrEmpty } from "../core/values.js";
+import { assertMarketplace, permittedMarketplace } from "./marketplace-policy.js";
 
 export interface Marketplace { readonly name: string; readonly source: string; readonly path: string; readonly updatedAt: number; readonly autoUpdate: boolean }
 export function marketplaces(env: NodeJS.ProcessEnv): readonly Marketplace[] {
@@ -15,9 +16,10 @@ export function marketplaces(env: NodeJS.ProcessEnv): readonly Marketplace[] {
   });
 }
 export function marketplaceEntries(env: NodeJS.ProcessEnv, name?: string): readonly (PluginCandidate & { marketplace: string })[] {
-  return marketplaces(env).filter(market => !name || market.name === name).flatMap(market => pluginCandidates(market.path, market.name).map(entry => ({ ...entry, marketplace: market.name })));
+  return marketplaces(env).filter(market => (!name || market.name === name) && permittedMarketplace(env, market.source)).flatMap(market => pluginCandidates(market.path, market.name).map(entry => ({ ...entry, marketplace: market.name })));
 }
 export async function refreshMarketplace(env: NodeJS.ProcessEnv, source: string, signal: AbortSignal, expectedName?: string, cwd = process.cwd()): Promise<Marketplace> {
+  assertMarketplace(env, source, cwd);
   const prepared = await preparePluginSource(source, cwd, env, signal);
   try {
     const manifest = [".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".codex-plugin/marketplace.json", "marketplace.json"].map(path => join(prepared.path, path)).find(existsSync);

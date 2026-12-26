@@ -1,6 +1,7 @@
 import { EFFORT_LEVELS } from "../providers/model-effort.js";
 import { NOTIFICATION_METHODS } from "../notifications/terminal.js";
 import { PERMISSION_MODES } from "./permission-policy.js";
+import { RESPONSE_STYLES } from "./response-style.js";
 
 type Schema = Readonly<Record<string, unknown>>;
 type Fields = Readonly<Record<string, Schema>>;
@@ -86,6 +87,12 @@ const userGuide: Schema = { description: "Guida vocale e a schermo.", anyOf: [{ 
   pushToTalk: flag("Ascolta solo mentre tieni premuto il tasto."),
 })] };
 
+const autoReview = (where: string): Schema => group("Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. " + where, {
+  block: texts("Azioni da rifiutare sempre, descritte a parole.", { maxItems: 50 }),
+  ask: texts("Azioni per cui chiedere sempre conferma, descritte a parole.", { maxItems: 50 }),
+  context: texts("Informazioni utili per giudicare. Non autorizzano nulla.", { maxItems: 50 }),
+});
+
 const CONFIG: Fields = {
   model: text("Modello predefinito, come servizio/modello."),
   effort: choice("Quanto ragiona il modello. Vuoto: lo sceglie il modello.", ["", ...EFFORT_LEVELS]),
@@ -104,7 +111,12 @@ const CONFIG: Fields = {
   bypassLevel: choice("Protezioni che restano senza conferme.", ["safe", "risk"]),
   contextFiles: { type: ["array", "string"], items: { type: "string" }, description: "File di istruzioni del progetto da leggere all'avvio." },
   systemAppend: text("Istruzioni aggiunte a quelle di Talos."),
+  responseStyle: choice("Come scrive il modello: normale, conciso, che spiega le scelte, didattico o formale. Vale solo nelle impostazioni personali.", RESPONSE_STYLES),
+  responseLanguage: text("Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."),
   sessionDir: text("Cartella delle chat salvate."),
+  autoReview: autoReview("Vale solo nelle impostazioni personali."),
+  remoteInstructions: texts("Indirizzi https di istruzioni da seguire in ogni progetto. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.", { maxItems: 10 }),
+  remoteSkills: texts("Indirizzi https di skill, un file SKILL.md ciascuno. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.", { maxItems: 10 }),
   statusLine: { type: "array", items: { type: "string" }, description: "Voci della riga di stato." },
   vibeMode: text("Profilo di lavoro: classic o custom-<nome>."),
   vibeProfiles: table("Profili di lavoro creati da te.", { type: "object", properties: {
@@ -175,8 +187,15 @@ const CONFIG: Fields = {
 const managedList = (description: string): Schema => texts(description, { maxItems: 256 });
 
 const MANAGED: Fields = {
+  autoReview: autoReview("Si sommano a quelle dell'utente."),
+  remoteInstructions: managedList("Indirizzi https di istruzioni aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
+  remoteSkills: managedList("Indirizzi https di skill aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
   permissionModes: { type: "array", maxItems: 256, items: { type: "string", enum: [...PERMISSION_MODES] }, description: "Modalità permesse. normal e plan lo sono sempre." },
   allowedModels: managedList("Modelli permessi, come servizio/modello. * vale per qualsiasi testo."),
+  deniedModels: managedList("Modelli vietati, come servizio/modello. Vince su allowedModels."),
+  maxEffort: choice("Ragionamento massimo che si può chiedere ai modelli.", EFFORT_LEVELS),
+  allowedMarketplaces: managedList("Da dove si possono installare plugin: proprietario/repository, indirizzo https o cartella. * vale per qualsiasi testo."),
+  minimumVersion: text("Versione minima di Talos, come 1.2.3.", { minLength: 1 }),
   allowedMcpServers: { type: "array", maxItems: 256, description: "Server MCP permessi.", items: { anyOf: [{ type: "string", minLength: 1 },
     { type: "object", properties: { name: text("Nome del server.", { minLength: 1 }), url: text("Indirizzo del server.", { minLength: 1 }), command: managedList("Programma e argomenti esatti.") },
       anyOf: [{ required: ["name"] }, { required: ["url"] }, { required: ["command"] }], additionalProperties: false }] } },

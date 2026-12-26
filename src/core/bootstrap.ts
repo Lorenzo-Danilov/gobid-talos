@@ -84,7 +84,8 @@ import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
 import { sessionSamplingModel } from "./sampling-model.js";
-import { governedConfig, refusedModel } from "./managed-policy.js";
+import { assertMinimumVersion, governedConfig, refusedModel } from "./managed-policy.js";
+import { TALOS_VERSION } from "./version.js";
 import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
 
@@ -206,6 +207,7 @@ export async function bootstrap(opts: {
   const projectTrusted = trust.trusted;
   const permissionState = loadPermissionState(env, config.cwd, projectTrusted);
   if (permissionState.mode && !env["TALOS_PERM_MODE"] && config.permMode !== "plan") config = { ...config, permMode: permissionState.mode };
+  assertMinimumVersion(env, TALOS_VERSION);
   managedHooks(env);
   applyNetworkSettings(env);
   config = governedConfig(env, config);

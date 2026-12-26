@@ -274,9 +274,76 @@
       "type": "string",
       "description": "Istruzioni aggiunte a quelle di Talos."
     },
+    "responseStyle": {
+      "type": "string",
+      "enum": [
+        "default",
+        "concise",
+        "explanatory",
+        "learning",
+        "formal"
+      ],
+      "description": "Come scrive il modello: normale, conciso, che spiega le scelte, didattico o formale. Vale solo nelle impostazioni personali."
+    },
+    "responseLanguage": {
+      "type": "string",
+      "description": "Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."
+    },
     "sessionDir": {
       "type": "string",
       "description": "Cartella delle chat salvate."
+    },
+    "autoReview": {
+      "type": "object",
+      "description": "Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. Vale solo nelle impostazioni personali.",
+      "properties": {
+        "block": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni da rifiutare sempre, descritte a parole.",
+          "maxItems": 50
+        },
+        "ask": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni per cui chiedere sempre conferma, descritte a parole.",
+          "maxItems": 50
+        },
+        "context": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Informazioni utili per giudicare. Non autorizzano nulla.",
+          "maxItems": 50
+        }
+      },
+      "additionalProperties": false
+    },
+    "remoteInstructions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di istruzioni da seguire in ogni progetto. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.",
+      "maxItems": 10
+    },
+    "remoteSkills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di skill, un file SKILL.md ciascuno. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.",
+      "maxItems": 10
     },
     "statusLine": {
       "type": "array",

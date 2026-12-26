@@ -43,6 +43,8 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_EFFORT` | quello di `/effort` | Livello di ragionamento del modello: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. `--effort` lo imposta per un solo avvio e segnala i livelli che il modello non accetta. |
 | `TALOS_FALLBACK_MODEL` | quello di `/fallback`, altrimenti nessuno | Modelli di riserva, fino a tre separati da virgola, come `servizio/modello`. Talos li usa quando il modello scelto è sovraccarico o la quota è finita. Dopo un sovraccarico riprova il primo modello passati 5 minuti; dopo una quota finita al suo reset, o passati 15 minuti se il servizio non lo comunica. `--fallback-model` li imposta per un solo avvio. |
 | `TALOS_TITLE_MODEL` | quello di `/model title`, altrimenti il modello della chat | Modello che scrive i titoli delle chat, come `servizio/modello`: conviene uno economico. Se non e' disponibile si usa quello della chat. |
+| `TALOS_RESPONSE_STYLE` | quello di `/style`, altrimenti `default` | Come scrive il modello: `default`, `concise`, `explanatory`, `learning`, `formal`. |
+| `TALOS_RESPONSE_LANGUAGE` | quella di `/reply-language`, altrimenti quella in cui scrivi | Lingua delle risposte del modello, separata da quella dell'interfaccia. `auto` segue la tua. |
 | `TALOS_ANTHROPIC_THREADS` | spento | Con `1`, sull'API Anthropic con chiave i turni successivi mandano solo i messaggi nuovi. Il servizio conserva la conversazione fino a un'ora: non adatto a chi ha la conservazione zero dei dati. |
 | `TALOS_APPLY_PATCH` | acceso con i modelli GPT dalla versione 5 | `1` offre `apply_patch` a ogni modello, `0` a nessuno. |
 | `TALOS_STRICT_TOOLS` | quello di `strictTools`, altrimenti spento | `1` chiede a OpenAI, Anthropic (con chiave) e Cerebras di rispettare alla lettera lo schema degli strumenti che lo permettono. La prima richiesta puo' essere piu' lenta. Se il servizio rifiuta uno schema, Talos rimanda senza e non riprova con quel modello fino al riavvio. |
@@ -75,11 +77,16 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_MCP_LAZY` | spento | `1` avvia i server locali solo quando serve un loro strumento. Per un solo server si sceglie in `/mcp` oppure con `"startup": "lazy"` nella sua configurazione. |
-| `TALOS_MCP_PROGRESS_MAX_MINUTES` | 30 | Durata massima di una richiesta che continua a mandare avanzamenti. Senza avanzamenti si ferma dopo 2 minuti. |
+| `TALOS_MCP_PROGRESS_MAX_MINUTES` | 30 | Durata massima di una richiesta che continua a mandare avanzamenti. Senza avanzamenti si ferma dopo 2 minuti, o dopo 30 se la chiamata può proseguire in background. |
+| `TALOS_MCP_BACKGROUND_SECONDS` | 120 | Dopo quanti secondi una chiamata MCP lenta prosegue in background: il risultato arriva da solo e `/mcp-tasks` la mostra o la ferma. `0` la tiene in attesa. Vale nel terminale, non per i sub agent né con `--print`. |
 | `TALOS_MCP_SAMPLING` | acceso | `0` impedisce ai server di chiedere testo al tuo modello. Da acceso ogni richiesta chiede conferma; senza nessuno che risponde viene rifiutata, a meno di una regola `mcp_sampling(nome-server)`. |
 | `TALOS_MCP_SAMPLING_MAX_TOKENS` | 4096 | Lunghezza massima di ogni risposta data a un server. |
 | `TALOS_MCP_SAMPLING_MAX_REQUESTS` | 10 | Richieste massime per server in una sessione. |
 | `TALOS_MCP_CLIENT_METADATA_URL` | quello di Talos | Indirizzo pubblico del documento con cui Talos si presenta ai server con accesso OAuth. `off` lo spegne e usa la registrazione. Per un solo server: `oauth.clientMetadataUrl`. |
+
+Ogni server puo' avere i suoi tempi nella configurazione, in millisecondi: `"startupTimeout"` per l'avvio (predefinito 10000) e `"timeout"` per ogni chiamata. Senza `"timeout"` una chiamata si ferma dopo 2 minuti di silenzio; con `"timeout"` si ferma a quel tempo anche se il server manda avanzamenti. Il tempo in cui il server aspetta una tua risposta non conta.
+
+Con `"alwaysLoad": true` gli strumenti di un server sono sempre visibili al modello, che li chiama subito invece di cercarli: ogni richiesta usa pero' piu' token. Si sceglie anche in `/mcp`. Gli strumenti con un nome oltre 64 caratteri o con un punto restano da cercare.
 
 Il documento da pubblicare e' pronto in [oauth/talos-mcp-client.json](oauth/talos-mcp-client.json), ma non e' ancora online: finche' non lo e', lascia vuota la variabile. L'indirizzo pubblicato deve essere identico al campo `client_id` del file.
 

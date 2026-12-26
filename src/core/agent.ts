@@ -59,6 +59,11 @@ import { prepareSkill } from "../skills/skill-runtime.js";
 import { mcpInstructionsBlock, type McpServerInstructions } from "../mcp/server-instructions.js";
 import { replaceSkillCatalog } from "../skills/worker-catalog.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
+import { responseLanguageBlock } from "./response-language.js";
+import { INSTRUCTIONS_TOOL } from "../tools/project-instructions.js";
+import { folderReferences } from "./folder-references.js";
+import { responseStyleBlock } from "./response-style.js";
+import { remoteInstructionsBlock } from "./remote-texts.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
 import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
@@ -573,10 +578,14 @@ async function runAgentLoop(
     runDeferredLearning();
   };
 
-  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [],
+  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [], references: folderReferences(config.cwd, env, deps.fsRoots ?? []),
     target: deps.executionTarget, localShell: deps.defaultShell ?? (process.platform === "win32" ? "cmd" : "sh"), scratchpad })}`;
   const activeGoal = !deps.kingdom ? new GoalStore(config.sessionDir, session.id).read() : undefined;
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;
+  const replyRules = deps.kingdom ? "" : [responseLanguageBlock(env), responseStyleBlock(env)].filter(Boolean).join("\n\n");
+  if (replyRules) runtimeSystem += `\n\n${replyRules}`;
+  const remoteInstructions = remoteInstructionsBlock(env);
+  if (remoteInstructions) runtimeSystem += `\n\n${remoteInstructions}`;
   const systemBlocks: ContextBlockInput[] = [
     { key: "instructions", label: "Istruzioni di base", text: runtimeSystem, cacheable: true },
   ];
@@ -1138,7 +1147,7 @@ async function runAgentLoop(
       },
       ensureFsAccess: (path, mode, accessSignal, revalidate, outsideRoots) => (mode === "write" ? writeScope : readScope).ensure(path, accessSignal, revalidate, outsideRoots),
       beforeMutation: async (call, callSignal = signal) => {
-        if (call.name === "file_change") {
+        if (call.name === "file_change" || call.name === INSTRUCTIONS_TOOL) {
           refuseBannedChange(call, config.cwd, target => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), target, config.cwd, env));
           snapshotChange(call, config.cwd, "before", [turnRewind(), ...parentRewinds]);
         }
@@ -1155,7 +1164,7 @@ async function runAgentLoop(
         await writeScope.ensure(path, callSignal, revalidate);
         turnRewind()?.before(path); for (const store of parentRewinds) if (store.includes(path)) store.before(path);
       } },
-      afterMutation: call => { if (call.name === "file_change") snapshotChange(call, config.cwd, "after", [turnRewind(), ...parentRewinds]); if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
+      afterMutation: call => { if (call.name === "file_change" || call.name === INSTRUCTIONS_TOOL) snapshotChange(call, config.cwd, "after", [turnRewind(), ...parentRewinds]); if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
       waitInterrupted: () => Boolean(deps.inbox?.pending || deps.inbox?.pendingCompactions),
       ...(deps.workspaceSession ? { workspaceSession: deps.workspaceSession } : {}),
       ...(deps.executionTarget ? { executionTarget: deps.executionTarget } : {}),
