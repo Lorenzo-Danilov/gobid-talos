@@ -2,6 +2,7 @@ import { authorizeConnector } from "../core/connector-policy.js";
 import { managedPolicyPath, permittedMcpServers } from "../core/managed-policy.js";
 import { mcpRootPaths, mcpRoots } from "./roots.js";
 import { McpTasks } from "./tasks.js";
+import { backgroundAfterMs, backgroundNotice, callOrContinue, MCP_BACKGROUND_IDLE_MS } from "./background-call.js";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
@@ -247,14 +248,18 @@ export class McpRuntime {
           await authorizeConnector({ ...ctx, tools: ctx.tools ?? this.registry }, { type: "tool_call", id: "mcp-connector", name: id, input: args });
           const interaction = this.interaction(name, ctx), client = connectedClient ?? await this.wake(name, ctx.signal);
           if (!connectedClient && !this.registered.has(id)) return { content: [{ type: "text" as const, text: `Il server MCP ${name} non offre più questo strumento: l'elenco è stato aggiornato` }], isError: true };
-          try { return await client.call(tool.name, args, ctx.signal, interaction, ctx.sessionId, ctx.onToolOutput); }
+          const { sessionId } = ctx, afterMs = sessionId && !ctx.kingdom && runtimeEvents.listening ? backgroundAfterMs(this.env) : undefined;
+          return callOrContinue({ afterMs, signal: ctx.signal, onOutput: ctx.onToolOutput, adopt: (pending, stop) => client.tasks.adopt(tool.name, pending, sessionId!, stop), run: async (signal, onOutput) => {
+          const call = (target: McpClient) => target.call(tool.name, args, signal, interaction, sessionId, onOutput, afterMs === undefined ? undefined : MCP_BACKGROUND_IDLE_MS);
+          try { return await call(client); }
           catch (error) { if (error instanceof McpAuthRequired) {
             this.authRequired.set(name, error.challenge); this.errors.set(name, error.message);
-            if (await offerMcpSignIn(name, { ask: ctx.ask, authenticate: this.authenticateWith ? signal => this.authenticate(name, signal) : undefined, signal: ctx.signal })) {
+            if (await offerMcpSignIn(name, { ask: ctx.ask, authenticate: this.authenticateWith ? signal => this.authenticate(name, signal) : undefined, signal })) {
               const fresh = this.clients.get(name);
-              if (fresh) return await fresh.call(tool.name, args, ctx.signal, interaction, ctx.sessionId, ctx.onToolOutput);
+              if (fresh) return await call(fresh);
             }
-          } else if (this.configurations()[name]?.url && !ctx.signal.aborted && this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Connessione interrotta: esito della chiamata da verificare prima di ripeterla"); this.scheduleReconnect(name); } throw error; }
+          } else if (this.configurations()[name]?.url && !signal.aborted && this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Connessione interrotta: esito della chiamata da verificare prima di ripeterla"); this.scheduleReconnect(name); } throw error; }
+          } }, taskId => backgroundNotice(taskId, name, tool.name));
         } }, true);
       this.registered.add(id);
     }

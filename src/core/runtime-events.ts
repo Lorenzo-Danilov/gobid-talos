@@ -22,6 +22,7 @@ class RuntimeEventBus {
     this.wakes.set(sessionId, [...recent, Date.now()]); return true;
   }
   some(sessionId: string, predicate: (event: RuntimeEvent) => boolean): boolean { return (this.pending.get(sessionId) ?? []).some(predicate); }
+  get listening(): boolean { return this.listeners.size > 0; }
   has(sessionId: string): boolean { return !!this.pending.get(sessionId)?.length; }
   discard(sessionId: string, predicate: (event: RuntimeEvent) => boolean): void {
     const remaining = (this.pending.get(sessionId) ?? []).filter(event => !predicate(event));

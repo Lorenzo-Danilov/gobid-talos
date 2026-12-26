@@ -283,13 +283,13 @@ export class McpClient {
         ? [{ name: tool["name"], description: typeof tool["description"] === "string" ? tool["description"] : "", inputSchema: recordOrEmpty(tool["inputSchema"]) }] : []);
     } catch (error) { clearInterval(watchdog); this.close(); throw error; }
   }
-  async call(name: string, args: Record<string, unknown>, signal: AbortSignal, interaction?: McpInteraction, sessionId?: string, onProgress?: (text: string) => void): Promise<McpCallToolResult> {
+  async call(name: string, args: Record<string, unknown>, signal: AbortSignal, interaction?: McpInteraction, sessionId?: string, onProgress?: (text: string) => void, idleMs = MCP_CALL_IDLE_MS): Promise<McpCallToolResult> {
     if (interaction) this.interactions.add(interaction);
     const tracker = this.progress.open(), display = onProgress && progressDisplay(onProgress);
     const unsubscribe = tracker.subscribe(progress => display?.update(progressText(progress)));
     let handedOver = false;
     try {
-      const result = await this.exchange("tools/call", { name, arguments: args }, signal, { timeout: this.config.timeout ?? MCP_CALL_IDLE_MS, fixed: this.config.timeout !== undefined, tracker, interaction });
+      const result = await this.exchange("tools/call", { name, arguments: args }, signal, { timeout: this.config.timeout ?? idleMs, fixed: this.config.timeout !== undefined, tracker, interaction });
       if (result["resultType"] === "task") {
         const started = this.tasks.start(result, sessionId ?? "", !!sessionId && this.env["TALOS_MCP_TASK_BACKGROUND"] !== "0", interaction, { tracker, show: display?.update });
         handedOver = true;

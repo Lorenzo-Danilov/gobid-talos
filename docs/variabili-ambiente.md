@@ -74,7 +74,8 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_MCP_LAZY` | spento | `1` avvia i server locali solo quando serve un loro strumento. Per un solo server si sceglie in `/mcp` oppure con `"startup": "lazy"` nella sua configurazione. |
-| `TALOS_MCP_PROGRESS_MAX_MINUTES` | 30 | Durata massima di una richiesta che continua a mandare avanzamenti. Senza avanzamenti si ferma dopo 2 minuti. |
+| `TALOS_MCP_PROGRESS_MAX_MINUTES` | 30 | Durata massima di una richiesta che continua a mandare avanzamenti. Senza avanzamenti si ferma dopo 2 minuti, o dopo 30 se la chiamata può proseguire in background. |
+| `TALOS_MCP_BACKGROUND_SECONDS` | 120 | Dopo quanti secondi una chiamata MCP lenta prosegue in background: il risultato arriva da solo e `/mcp-tasks` la mostra o la ferma. `0` la tiene in attesa. Vale nel terminale, non per i sub agent né con `--print`. |
 | `TALOS_MCP_SAMPLING` | acceso | `0` impedisce ai server di chiedere testo al tuo modello. Da acceso ogni richiesta chiede conferma; senza nessuno che risponde viene rifiutata, a meno di una regola `mcp_sampling(nome-server)`. |
 | `TALOS_MCP_SAMPLING_MAX_TOKENS` | 4096 | Lunghezza massima di ogni risposta data a un server. |
 | `TALOS_MCP_SAMPLING_MAX_REQUESTS` | 10 | Richieste massime per server in una sessione. |
