@@ -63,3 +63,27 @@ test("the field uses Vim keys only when they are on, and Escape leaves typing be
   probe.running = false; probe.feed("\r"); assert.equal(input.vimMode, "insert");
   input.setVimKeys(false); assert.equal(input.vimMode, undefined);
 });
+
+test("v selects characters, V selects lines, and the commands work on the selection", () => {
+  for (const [text, keys, expected, from] of [
+    ["uno due tre", "vd", "no due tre"], ["uno due tre", "ved", " due tre"], ["uno due tre", "vwx", "ue tre"], ["uno due tre", "vbd", "uno re", 8], ["uno due tre", "viwd", "uno  tre", 5],
+    ["uno due", "v$d", ""], ["uno due", "veU", "UNO due"], ["UNO", "vlu", "unO"], ["aBc", "v2l~", "AbC"], ["abcd", "vlrz", "zzcd"], ["uno due", "veyw" + "vep", "uno uno"], ["uno due", "vlohd", "o due", 0],
+    ["a\nb\nc", "Vd", "b\nc"], ["a\nb\nc", "Vjd", "c"], ["uno\ndue\ntre", "Vkd", "tre", 5], ["uno\ndue", "vD", "due"], ["uno\ndue", "VjJ", "uno due"], ["uno due", "vfdd", "ue"], ["uno due", "v2iq", "uno due"],
+  ] as const) assert.equal(type(text, keys, from ?? 0).text, expected, `${keys} on ${text}`);
+  assert.deepEqual(outcome("uno due", "vecqui" + ESC), ["qui due", 2, "normal"]);
+  assert.deepEqual(outcome("uno\ndue", "Vcqui" + ESC), ["qui\ndue", 2, "normal"]);
+  assert.deepEqual(outcome("uno due", "ve" + ESC), ["uno due", 2, "normal"]);
+  assert.deepEqual(outcome("uno due", "vv"), ["uno due", 0, "normal"]); assert.equal(outcome("uno due", "vV")[2], "visual-line"); assert.equal(outcome("", "v")[2], "normal");
+  assert.equal(type("uno due tre", "ved.").text, "e tre"); assert.equal(type("uno due", "vedu").text, "uno due");
+  for (const keys of "hlwbeWBE0^$xXDpPuU~;,jkGoJyYsSc") assert.doesNotThrow(() => type("uno\ndue", "v" + keys));
+});
+
+test("the selected text is highlighted and arrows extend it without opening past messages", t => {
+  const input = new BottomInput({ promptText: () => ">", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {} });
+  const probe = input as unknown as { render(): void; active: boolean; buffer: string; feed(text: string, flush?: boolean): void; layout(): { lines: string[] } };
+  probe.render = () => {}; probe.active = true; t.after(() => { probe.active = false; });
+  input.setVimKeys(true); probe.feed("ciao mondo"); probe.feed(ESC, true); probe.feed("0v\x1b[C\x1b[C\x1b[A");
+  const lines = probe.layout().lines.join("\n");
+  assert.ok(lines.includes("\x1b[7mcia\x1b[27mo mondo")); assert.match(lines, /VISUA/);
+  probe.feed("d"); assert.equal(probe.buffer, "o mondo"); probe.feed("\x1a"); assert.equal(probe.buffer, "ciao mondo");
+});

@@ -6,6 +6,7 @@ import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
 import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
 import { KeyRemapper, withKeys } from "./key-bindings.js";
 import { KillRing } from "./kill-ring.js";
+import { highlightVisual, isVisual, visualArrow, visualSpan } from "./vim-visual.js";
 import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
 import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
@@ -2612,7 +2613,8 @@ export class BottomInput extends ConversationHost {
     const firstInputEdge = padding ? 1 : 0;
     if (padding) lines.push(edge(0) + blank);
     const inputStart = lines.length;
-    const highlight = createAttachmentHighlighter(this.buffer, this.modal ? undefined : this.h.attachmentStyle);
+    const selected = isVisual(this.vimMode) && this.editsMessage && !this.queueEditor && this.buffer ? visualSpan(this.vim!, this.buffer, this.cursor) : undefined;
+    const highlight = selected ? (row: string, start: number) => highlightVisual(row, start, selected) : createAttachmentHighlighter(this.buffer, this.modal ? undefined : this.h.attachmentStyle);
     visibleRows.forEach((row, k) => {
       const pre = k === 0 && rowOffset === 0 ? prompt : " ".repeat(pcols);
       const suggestion = this.modal ? null : this.visiblePromptSuggestion();
@@ -2670,7 +2672,7 @@ export class BottomInput extends ConversationHost {
     const warning = action === "stop" ? tr("fermare il lavoro e mettere in pausa la coda", "stop work and pause the queue") : action === "clear" ? tr("svuotare la bozza", "clear the draft") : tr("uscire", "exit");
     const hint = action
       ? tr("  Ctrl+C ancora entro 2s per {warning}. Altro tasto annulla.", "  Ctrl+C again within 2s to {warning}. Any other key cancels.", { warning })
-      : this.capturingImage ? tr("  Lettura immagine dagli appunti...", "  Reading clipboard image...") : this.slashChoices().length ? "" : this.vimMode === "normal" ? `  ${tr("NORMALE", "NORMAL")} ${this.vim!.pending}` : this.h.hint(this.buffer);
+      : this.capturingImage ? tr("  Lettura immagine dagli appunti...", "  Reading clipboard image...") : this.slashChoices().length ? "" : this.vimMode && this.vimMode !== "insert" ? `  ${this.vimMode === "normal" ? tr("NORMALE", "NORMAL") : this.vimMode === "visual" ? tr("VISUALE", "VISUAL") : tr("VISUALE A RIGHE", "VISUAL LINE")} ${this.vim!.pending}` : this.h.hint(this.buffer);
     if (hint) {
       const hints = action ? wrapText(hint, Math.max(8, cols - 1)) : [hint];
       for (const row of hints) lines.push(fitLine(this.h.statusStyle ? this.h.statusStyle(row) : row, cols - 1));
@@ -3061,6 +3063,8 @@ export class BottomInput extends ConversationHost {
     if (k.shift && k.name === "up") return this.scrollBy(1);
     if (k.shift && k.name === "down") return this.scrollBy(-1);
     if (!k.ctrl && !k.meta && (k.name === "backspace" || s && !isControlChar(s)) && this.vimInput({ name: k.name, text: s })) return;
+    const visualMove = k.ctrl || k.meta || k.shift ? undefined : visualArrow(this.vimMode, k.name);
+    if (visualMove && this.vimInput({ text: visualMove })) return;
     const slash = this.slashChoices();
     if (slash.length && !k.ctrl && !k.meta && !k.shift) {
       if (k.name === "up" || k.name === "down") {

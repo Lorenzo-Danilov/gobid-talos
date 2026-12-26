@@ -41,4 +41,6 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["Paste the cut text back", "Vuelve a pegar el texto cortado", "Den ausgeschnittenen Text wieder einfügen"],
   ["  !! just for you · Enter runs it without sending the result to the model", "  !! solo para ti · Intro lo ejecuta sin enviar el resultado al modelo", "  !! nur für dich · Enter führt es aus, ohne das Ergebnis an das Modell zu senden"],
   ["… {count} more lines not shown", "… {count} líneas más sin mostrar", "… {count} weitere Zeilen nicht gezeigt"],
+  ["VISUAL", "VISUAL", "VISUELL"],
+  ["VISUAL LINE", "VISUAL POR LÍNEAS", "VISUELL ZEILENWEISE"],
 ];
