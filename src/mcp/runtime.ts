@@ -2,6 +2,7 @@ import { authorizeConnector } from "../core/connector-policy.js";
 import { managedPolicyPath, permittedMcpServers } from "../core/managed-policy.js";
 import { mcpRootPaths, mcpRoots } from "./roots.js";
 import { McpTasks } from "./tasks.js";
+import { backgroundAfterMs, backgroundNotice, callOrContinue, MCP_BACKGROUND_IDLE_MS } from "./background-call.js";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
@@ -13,6 +14,7 @@ import type { ToolRegistry } from "../tools/registry.js";
 import { configuredMcpServers, normalizeMcpConfig, mcpOAuthConfig, type McpConnectionConfig } from "./config.js";
 import { McpClient } from "./client.js";
 import { McpAuthRequired } from "./oauth.js";
+import { MCP_STARTUP_MS, startupExpired } from "./time-limits.js";
 import type { McpInteraction } from "./ssh-auth.js";
 import { normalizePromptCatalog, type McpPromptCommand } from "./prompt-commands.js";
 import { recordOrEmpty } from "../core/values.js";
@@ -22,6 +24,8 @@ import type { ToolContext } from "../core/types.js";
 import type { McpServerInstructions } from "./server-instructions.js";
 import { readSavedCatalog, saveCatalog, startsOnFirstUse } from "./tool-cache.js";
 import { McpSkillReader, parseSkillCatalog, skillCommands, type McpSkillEntry, type McpSkillText } from "./skill-catalog.js";
+
+const NATIVE_NAME = /^[\w-]{1,64}$/;
 
 export class McpRuntime {
   private rootPaths: readonly string[];
@@ -234,23 +238,28 @@ export class McpRuntime {
     if (new Set(names).size !== names.length) throw new Error("Catalogo MCP con nomi duplicati");
     for (const id of names) if (this.registry.get(id) && !this.registered.has(id)) throw new Error("Nome strumento già registrato");
     for (const id of [...this.registered]) if (id.startsWith(`mcp__${name}__`)) { this.registry.remove(id); this.registered.delete(id); }
+    const visible = this.configurations()[name]?.alwaysLoad === true;
     for (const tool of entries) {
       const id = `mcp__${name}__${tool.name}`;
-      this.registry.register({ name: id, connector: { server: name, tool: tool.name, managedPermissions: () => managedPolicyPath(this.env) }, description: tool.description ?? "", inputSchema: tool.inputSchema,
+      this.registry.register({ name: id, ...(visible && NATIVE_NAME.test(id) ? { alwaysLoad: true } : {}), connector: { server: name, tool: tool.name, managedPermissions: () => managedPolicyPath(this.env) }, description: tool.description ?? "", inputSchema: tool.inputSchema,
         handler: async (args, ctx) => {
           if (!await ctx.confirm(id, `${name} · ${tool.name}\n${JSON.stringify(args)}`, ctx.signal))
             return { content: [{ type: "text" as const, text: "Azione MCP non autorizzata" }], isError: true };
           await authorizeConnector({ ...ctx, tools: ctx.tools ?? this.registry }, { type: "tool_call", id: "mcp-connector", name: id, input: args });
           const interaction = this.interaction(name, ctx), client = connectedClient ?? await this.wake(name, ctx.signal);
           if (!connectedClient && !this.registered.has(id)) return { content: [{ type: "text" as const, text: `Il server MCP ${name} non offre più questo strumento: l'elenco è stato aggiornato` }], isError: true };
-          try { return await client.call(tool.name, args, ctx.signal, interaction, ctx.sessionId, ctx.onToolOutput); }
+          const { sessionId } = ctx, afterMs = sessionId && !ctx.kingdom && runtimeEvents.listening ? backgroundAfterMs(this.env) : undefined;
+          return callOrContinue({ afterMs, signal: ctx.signal, onOutput: ctx.onToolOutput, adopt: (pending, stop) => client.tasks.adopt(tool.name, pending, sessionId!, stop), run: async (signal, onOutput) => {
+          const call = (target: McpClient) => target.call(tool.name, args, signal, interaction, sessionId, onOutput, afterMs === undefined ? undefined : MCP_BACKGROUND_IDLE_MS);
+          try { return await call(client); }
           catch (error) { if (error instanceof McpAuthRequired) {
             this.authRequired.set(name, error.challenge); this.errors.set(name, error.message);
-            if (await offerMcpSignIn(name, { ask: ctx.ask, authenticate: this.authenticateWith ? signal => this.authenticate(name, signal) : undefined, signal: ctx.signal })) {
+            if (await offerMcpSignIn(name, { ask: ctx.ask, authenticate: this.authenticateWith ? signal => this.authenticate(name, signal) : undefined, signal })) {
               const fresh = this.clients.get(name);
-              if (fresh) return await fresh.call(tool.name, args, ctx.signal, interaction, ctx.sessionId, ctx.onToolOutput);
+              if (fresh) return await call(fresh);
             }
-          } else if (this.configurations()[name]?.url && !ctx.signal.aborted && this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Connessione interrotta: esito della chiamata da verificare prima di ripeterla"); this.scheduleReconnect(name); } throw error; }
+          } else if (this.configurations()[name]?.url && !signal.aborted && this.clients.get(name) === client) { this.disconnect(name); this.errors.set(name, "Connessione interrotta: esito della chiamata da verificare prima di ripeterla"); this.scheduleReconnect(name); } throw error; }
+          } }, taskId => backgroundNotice(taskId, name, tool.name));
         } }, true);
       this.registered.add(id);
     }
@@ -311,6 +320,7 @@ export class McpRuntime {
       } catch (error) { client.close();
         if (epoch !== this.epoch || generation !== this.serverEpoch.get(name) || signal?.aborted) continue;
         if (error instanceof McpAuthRequired) { this.authRequired.set(name, error.challenge); this.errors.set(name, error.message); }
+        else if (startupExpired(error)) this.errors.set(name, `Il server non ha risposto entro ${Math.round((config.startupTimeout ?? MCP_STARTUP_MS) / 100) / 10} secondi; se è lento ad avviarsi aumenta startupTimeout nella sua configurazione`);
         else this.errors.set(name, "Connessione non riuscita; controlla comando, ambiente e autenticazione in /mcp"); }
       finally { if (this.connectingClients.get(name) === client) this.connectingClients.delete(name); }
     }

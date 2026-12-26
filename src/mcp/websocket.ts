@@ -10,14 +10,14 @@ export class McpWebSocket {
   private fragmentBytes = 0;
   private closed = false;
   constructor(private readonly receive: (text: string) => void, private readonly disconnected: () => void) {}
-  async connect(url: string, headers: Readonly<Record<string, string>>, signal: AbortSignal): Promise<void> {
+  async connect(url: string, headers: Readonly<Record<string, string>>, signal: AbortSignal, waitMs = 10_000): Promise<void> {
     const target = new URL(url), key = randomBytes(16).toString("base64"), secure = target.protocol === "wss:";
     if (!["ws:", "wss:"].includes(target.protocol) || target.username || target.password) throw new Error("URL WebSocket MCP non valido");
     await new Promise<void>((resolve, reject) => {
       const request = (secure ? httpsRequest : httpRequest)({ protocol: secure ? "https:" : "http:", hostname: target.hostname,
         port: target.port || (secure ? 443 : 80), path: target.pathname + target.search, method: "GET", signal,
         headers: { ...headers, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Key": key, "Sec-WebSocket-Version": "13" } });
-      const timer = setTimeout(() => { request.destroy(); reject(new Error("Connessione WebSocket MCP scaduta")); }, 10000);
+      const timer = setTimeout(() => { request.destroy(); reject(new Error("Connessione WebSocket MCP scaduta")); }, waitMs);
       request.once("error", error => { clearTimeout(timer); reject(error); });
       request.once("response", response => { clearTimeout(timer); response.destroy(); reject(new Error(`WebSocket MCP HTTP ${response.statusCode}`)); });
       request.once("upgrade", (response, socket, head) => {

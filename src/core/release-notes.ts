@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
+import { offlineMode } from "./offline.js";
 import { githubReader, parseUpdateVersion, TALOS_REPOSITORY } from "./update-check.js";
 import type { UpdateRunner } from "./update-process.js";
 
@@ -50,6 +51,7 @@ export function writeSeenVersion(env: NodeJS.ProcessEnv, version: string): void 
 }
 
 export async function fetchReleaseNotes(options: { readonly env: NodeJS.ProcessEnv; readonly cwd: string; readonly timeoutMs?: number; readonly fetch?: typeof fetch; readonly run?: UpdateRunner }): Promise<readonly ReleaseNote[] | null> {
+  if (offlineMode(options.env)) return null;
   const data = await githubReader({ ...options, timeoutMs: options.timeoutMs ?? 6_000 })(RELEASES_PATH);
   return data === null ? null : parseReleaseNotes(data);
 }

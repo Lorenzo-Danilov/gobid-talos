@@ -1,4 +1,6 @@
 import { modelCapabilities } from "../providers/models-dev.js";
+import { documentTokens } from "./tool-documents.js";
+import { limitSetting } from "../providers/model-settings.js";
 import type { Message, Provider, ToolDef } from "./types.js";
 import { estimateTokens } from "./token-estimate.js";
 import { flattenMessage } from "./message-text.js";
@@ -43,7 +45,8 @@ const messageTokens = new WeakMap<Message, MessageTokens>();
 function estimateMessageTokens(message: Message): number {
   const cached = messageTokens.get(message);
   if (cached && cached.content === message.content && cached.parts === message.content.length) return cached.tokens;
-  const tokens = estimateTokens(flattenMessage(message, "")) + estimateTokens(compatReasoningText(message)) + messageImages(message) * IMAGE_TOKEN_ESTIMATE + 4;
+  const tokens = estimateTokens(flattenMessage(message, "")) + estimateTokens(compatReasoningText(message)) + messageImages(message) * IMAGE_TOKEN_ESTIMATE
+    + message.content.reduce((sum, part) => part.type === "tool_result" ? sum + documentTokens(part) : sum, 0) + 4;
   messageTokens.set(message, { content: message.content, parts: message.content.length, tokens });
   return tokens;
 }
@@ -71,7 +74,7 @@ export function estimateToolDefinitionTokens(tools: readonly ToolDef[]): number 
 
 export function contextWindowFor(model: string, override = 0): number {
   if (override > 0) return override;
-  const catalogLimit = modelCapabilities(model)?.context;
+  const catalogLimit = limitSetting(model, "context") ?? modelCapabilities(model)?.context;
   if (catalogLimit && catalogLimit > 0) return catalogLimit;
   const m = model.toLowerCase();
   if (m.includes("1m")) return 1_000_000;

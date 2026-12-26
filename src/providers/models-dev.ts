@@ -2,11 +2,14 @@ import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSyn
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
+import { offlineMode } from "../core/offline.js";
 import { ModelCatalog, parseModelCatalog, type CatalogModel } from "./model-catalog.js";
+import { withModelSettings } from "./model-settings.js";
 import { readSplitCatalog, writeSplitCatalog } from "./models-dev-split.js";
 
 const MAX_BYTES = 24 * 1024 * 1024;
 const TTL = 24 * 60 * 60 * 1000;
+const NO_CATALOG = new ModelCatalog();
 const states = new Map<string, { catalog: ModelCatalog; fetchedAt: number; retryAt: number; pending?: Promise<ModelCatalog> }>();
 function modelsDevCachePath(env: NodeJS.ProcessEnv): string { return resolve(talosConfigDir(env), "cache", "models.dev.json"); }
 function stateFor(env: NodeJS.ProcessEnv) {
@@ -35,17 +38,22 @@ export function _resetModelsDevCache(): void {
 }
 
 export function cachedModelCatalog(env: NodeJS.ProcessEnv = process.env): ModelCatalog {
-  return env["TALOS_MODELS_DEV"] === "0" ? new ModelCatalog() : stateFor(env).catalog;
+  return withModelSettings(env["TALOS_MODELS_DEV"] === "0" ? NO_CATALOG : stateFor(env).catalog, env);
 }
 export function modelCapabilities(model: string, env: NodeJS.ProcessEnv = process.env): CatalogModel | undefined {
   return cachedModelCatalog(env).get(model);
 }
 
-export async function loadModelsDev(env: NodeJS.ProcessEnv = process.env, opts: {
-  readonly force?: boolean; readonly timeoutMs?: number; readonly fetch?: typeof fetch; readonly now?: number;
-} = {}): Promise<ModelCatalog> {
-  if (env["TALOS_MODELS_DEV"] === "0") return new ModelCatalog();
+interface CatalogLoad { readonly force?: boolean; readonly timeoutMs?: number; readonly fetch?: typeof fetch; readonly now?: number }
+
+export async function loadModelsDev(env: NodeJS.ProcessEnv = process.env, opts: CatalogLoad = {}): Promise<ModelCatalog> {
+  return withModelSettings(await publishedCatalog(env, opts), env);
+}
+
+export async function publishedCatalog(env: NodeJS.ProcessEnv, opts: CatalogLoad = {}): Promise<ModelCatalog> {
+  if (env["TALOS_MODELS_DEV"] === "0") return NO_CATALOG;
   const state = stateFor(env), now = opts.now ?? Date.now();
+  if (offlineMode(env)) return state.catalog;
   if (state.pending) return state.pending;
   if (!opts.force && (now < state.retryAt || (state.fetchedAt > 0 && now - state.fetchedAt < TTL))) return state.catalog;
   const run = async (): Promise<ModelCatalog> => {

@@ -39,7 +39,8 @@ export const askUserTool: Tool = {
     type: "object",
     properties: {
       question: { type: "string", description: "domanda breve e autosufficiente, con il motivo della scelta" },
-      options: { type: "array", items: { type: "string" }, maxItems: 8, description: "di norma circa tre risposte plausibili: brevi, concrete, mutuamente esclusive, senza ripetere la domanda. Non aggiungere \"altro\", \"nessuna delle precedenti\", \"salta\" o \"parliamone\": l'interfaccia offre sempre risposta libera, salto della domanda e discussione in chat" },
+      options: { type: "array", items: { type: "string" }, maxItems: 8, description: "di norma circa tre risposte plausibili: brevi, concrete, mutuamente esclusive (salvo multiple=true), senza ripetere la domanda. Non aggiungere \"altro\", \"nessuna delle precedenti\", \"salta\" o \"parliamone\": l'interfaccia offre sempre risposta libera, salto della domanda e discussione in chat" },
+      multiple: { type: "boolean", default: false, description: "true se l'utente puo' sceglierne piu' di una fra options (non esclusive); le scelte arrivano insieme, separate da punto e virgola" },
       required: { type: "boolean", default: true, description: "false solo per una preferenza facoltativa; mai per chiedere un'autorizzazione" },
     },
     required: ["question"],
@@ -48,6 +49,7 @@ export const askUserTool: Tool = {
     const invalid = (output: string): ToolHandlerOutput => ({ isError: true, output });
     if (typeof input["question"] !== "string" || !input["question"].trim()) return invalid("errore: question deve essere una domanda non vuota");
     if (input["required"] !== undefined && typeof input["required"] !== "boolean") return invalid("errore: required deve essere booleano");
+    if (input["multiple"] !== undefined && typeof input["multiple"] !== "boolean") return invalid("errore: multiple deve essere booleano");
     const rawOptions = input["options"];
     if (rawOptions !== undefined && (!Array.isArray(rawOptions) || rawOptions.length > 8
       || rawOptions.some((option) => typeof option !== "string" || !option.trim()))) {
@@ -56,9 +58,9 @@ export const askUserTool: Tool = {
     const options = (rawOptions as string[] | undefined)?.map((option) => option.trim());
     if (options && new Set(options).size !== options.length) return invalid("errore: options contiene scelte duplicate");
     const question = input["question"].trim();
-    const required = input["required"] !== false;
+    const required = input["required"] !== false, multiple = input["multiple"] === true && (options?.length ?? 0) > 1;
     if (ctx.askLater && !ctx.kingdom && !ctx.signal.aborted) {
-      ctx.askLater(question, options?.length ? options : undefined);
+      ctx.askLater(question, options?.length ? options : undefined, ...(multiple ? [{ multiple }] : []));
       return {
         output: "Domanda inviata all'utente. Non attendere la risposta: prosegui con il lavoro che non ne dipende. "
           + "La risposta arrivera' come messaggio dell'utente, anche in un turno successivo. "
@@ -71,7 +73,7 @@ export const askUserTool: Tool = {
     }
     const shownQuestion = ctx.kingdom?.self ? `[${ctx.kingdom.self}] ${question}` : question;
     const result: Answer = ctx.signal.aborted ? { status: "cancelled" }
-      : ctx.ask ? await requestAnswer(ctx.ask, shownQuestion, options?.length ? options : undefined, ctx.signal)
+      : ctx.ask ? await requestAnswer(ctx.ask, shownQuestion, options?.length ? options : undefined, ctx.signal, multiple)
         : { status: "unavailable" };
     const response = questionResult(result, question, required);
     return { ...response, structuredContent: { ...response.structuredContent, questionId: randomUUID(),

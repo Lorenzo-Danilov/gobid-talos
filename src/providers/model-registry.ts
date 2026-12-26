@@ -1,4 +1,6 @@
-import { loadModelsDev } from "./models-dev.js";
+import { publishedCatalog } from "./models-dev.js";
+import { modelSettings, type ModelSetting } from "./model-settings.js";
+import { canonicalProviderId } from "./canonical-provider.js";
 
 import {
   fetchOpenRouterModels,
@@ -109,15 +111,33 @@ export class ModelRegistry {
 let cachedRegistry: ModelRegistry | null = null;
 let inflight: Promise<ModelRegistry> | null = null;
 
+function ownPrices(registry: ModelRegistry, settings: readonly ModelSetting[]): readonly ModelInfo[] {
+  return settings.flatMap(({ name, cost }) => {
+    if (!cost) return [];
+    const slash = name.indexOf("/"), known = registry.get(canonicalProviderId(name.slice(0, slash)) + name.slice(slash)) ?? registry.get(name);
+    const info = { ...known, inputPricePerM: cost["input"] ?? known?.inputPricePerM, outputPricePerM: cost["output"] ?? known?.outputPricePerM };
+    return [...new Set([name, canonicalProviderId(name.slice(0, slash)) + name.slice(slash)])].map(id => ({ ...info, id }));
+  });
+}
+
+let adjusted: { readonly base: ModelRegistry; readonly settings: readonly ModelSetting[]; readonly registry: ModelRegistry } | undefined;
 export async function loadModelRegistry(
   env: NodeJS.ProcessEnv = process.env,
   opts: { readonly force?: boolean; readonly timeoutMs?: number } = {},
 ): Promise<ModelRegistry> {
+  const base = await publishedRegistry(env, opts), settings = modelSettings(env);
+  if (!settings.some(setting => setting.cost)) return base;
+  if (adjusted?.base !== base || adjusted.settings !== settings)
+    adjusted = { base, settings, registry: new ModelRegistry([...ownPrices(base, settings), ...base.list()], false) };
+  return adjusted.registry;
+}
+
+export async function publishedRegistry(env: NodeJS.ProcessEnv, opts: { readonly force?: boolean; readonly timeoutMs?: number } = {}): Promise<ModelRegistry> {
   if (cachedRegistry && !opts.force) return cachedRegistry;
   if (inflight && !opts.force) return inflight;
   const run = (async (): Promise<ModelRegistry> => {
     try {
-      const [raw, catalog] = await Promise.all([fetchOpenRouterModels(env, opts), loadModelsDev(env, opts)]);
+      const [raw, catalog] = await Promise.all([fetchOpenRouterModels(env, opts), publishedCatalog(env, opts)]);
       const reg = new ModelRegistry([
         ...catalog.models.map(m => ({ id: `${m.provider}/${m.id}`, name: m.name, contextLength: m.context,
           inputPricePerM: m.cost["input"], outputPricePerM: m.cost["output"] })),
@@ -140,4 +160,5 @@ export function modelRegistryFrom(models: readonly OpenRouterModel[]): ModelRegi
 export function _resetModelRegistry(): void {
   cachedRegistry = null;
   inflight = null;
+  adjusted = undefined;
 }

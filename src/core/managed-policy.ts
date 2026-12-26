@@ -1,4 +1,5 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { readConfigObject } from "./config-storage.js";
 import type { PiConfig, TalosPermMode } from "./config.js";
 import { permissionGlob } from "./permission-glob.js";
@@ -7,6 +8,9 @@ import { strictestPolicy } from "./policy-merge.js";
 import { registryPolicy } from "./registry-policy.js";
 import { normalizeSandboxNetworkRules, type SandboxNetworkRules } from "./sandbox-network-policy.js";
 import { isRecord } from "./values.js";
+import { parseReviewRules, type ReviewRules } from "./review-rules.js";
+import { compareVersions } from "./release-notes.js";
+import { cappedLevel, EFFORT_LEVELS, type ModelEffort } from "../providers/model-effort.js";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -42,6 +46,13 @@ export interface ManagedPolicy {
   readonly problem?: string;
   readonly permissionModes?: readonly string[];
   readonly allowedModels?: readonly (readonly string[])[];
+  readonly deniedModels?: readonly string[];
+  readonly remoteInstructions?: readonly string[];
+  readonly remoteSkills?: readonly string[];
+  readonly maxEffort?: Exclude<ModelEffort, "">;
+  readonly autoReview?: ReviewRules;
+  readonly allowedMarketplaces?: readonly (readonly string[])[];
+  readonly minimumVersion?: string;
   readonly allowedMcpServers?: readonly (readonly ManagedMcpRule[])[];
   readonly sandbox?: ManagedSandbox;
   readonly network?: ManagedNetwork;
@@ -67,6 +78,7 @@ const SYSTEM_FILES: Partial<Record<NodeJS.Platform, string>> = {
   win32: "C:\\ProgramData\\Talos\\managed.json",
 };
 export const MANAGED_SYSTEM_FILE = SYSTEM_FILES[process.platform] ?? "/etc/talos/managed.json";
+const MAX_EXTRA_FILES = 64;
 const NO_POLICY: ManagedPolicy = { hooks: {}, managedRulesOnly: false, managedHooksOnly: false };
 const ALWAYS_PERMITTED: readonly string[] = ["normal", "plan"];
 const cache = new Map<string, { readonly key: string; readonly policy: ManagedPolicy }>();
@@ -74,13 +86,35 @@ const registryCache = new WeakMap<Fields, ManagedPolicy>();
 
 const invalid = (source: string, field: string): Error => new ManagedPolicyError(`Regole aziendali non valide in ${source}: controlla ${field}`);
 
-export function managedPolicyPath(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): string | undefined {
-  return existsSync(systemFile) ? systemFile : env["TALOS_MANAGED_PERMISSIONS"] || undefined;
+function systemPolicyFiles(systemFile: string): readonly string[] {
+  const folder = join(dirname(systemFile), "managed.d");
+  let names: readonly string[];
+  try { names = readdirSync(folder); }
+  catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) names = [];
+    else throw new ManagedPolicyError(`Regole aziendali non leggibili in ${folder}: chiedi all'amministratore di controllare la cartella`);
+  }
+  const extra = names.filter(name => /^[^.].*\.json$/i.test(name)).sort();
+  if (extra.length > MAX_EXTRA_FILES) throw new ManagedPolicyError(`Regole aziendali non valide in ${folder}: al massimo ${MAX_EXTRA_FILES} file`);
+  return [...(existsSync(systemFile) ? [systemFile] : []), ...extra.map(name => join(folder, name))];
 }
 
-export function managedAllowFile(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): string | undefined {
-  const path = managedPolicyPath(env, systemFile);
-  return path === systemFile || !registryManagedPolicy(env)?.managedRulesOnly ? path : undefined;
+function policyFiles(env: NodeJS.ProcessEnv, systemFile: string): { readonly files: readonly string[]; readonly system: boolean } {
+  const files = systemPolicyFiles(systemFile), chosen = env["TALOS_MANAGED_PERMISSIONS"];
+  return files.length ? { files, system: true } : { files: chosen ? [chosen] : [], system: false };
+}
+
+export function managedPolicyFiles(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): readonly string[] {
+  return policyFiles(env, systemFile).files;
+}
+
+export function managedPolicyPath(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): string | undefined {
+  return managedPolicyFiles(env, systemFile)[0];
+}
+
+export function managedAllowFiles(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): readonly string[] {
+  const { files, system } = policyFiles(env, systemFile);
+  return system || !registryManagedPolicy(env)?.managedRulesOnly ? files : [];
 }
 
 function readFields(source: string): Fields {
@@ -141,12 +175,24 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw invalid(source, `limits.${field}`);
     return [[field, value]];
   }));
+  const review = group("autoReview");
+  const reviewLists = (from: Fields): ReviewRules => { try { return parseReviewRules(from); } catch { throw invalid(source, "autoReview"); } };
   const limits = group("limits"), network = group("network"), sandbox = group("sandbox");
-  const allowedModels = texts(raw, "allowedModels"), allowedMcpServers = mcpRules();
+  const allowedModels = texts(raw, "allowedModels"), allowedMcpServers = mcpRules(), allowedMarketplaces = texts(raw, "allowedMarketplaces");
+  const effortCap = text(raw, "maxEffort"), maxEffort = EFFORT_LEVELS.find(level => level === effortCap), minimumVersion = text(raw, "minimumVersion");
+  if (effortCap !== undefined && !maxEffort) throw invalid(source, "maxEffort");
+  if (minimumVersion !== undefined && !/^\d+\.\d+\.\d+$/.test(minimumVersion)) throw invalid(source, "minimumVersion");
   return {
     source,
     permissionModes: texts(raw, "permissionModes"),
     ...(allowedModels ? { allowedModels: [allowedModels] } : {}),
+    ...(review ? { autoReview: reviewLists(review) } : {}),
+    deniedModels: texts(raw, "deniedModels"),
+    remoteInstructions: texts(raw, "remoteInstructions"),
+    remoteSkills: texts(raw, "remoteSkills"),
+    ...(maxEffort ? { maxEffort } : {}),
+    ...(allowedMarketplaces ? { allowedMarketplaces: [allowedMarketplaces] } : {}),
+    ...(minimumVersion ? { minimumVersion } : {}),
     ...(allowedMcpServers ? { allowedMcpServers: [allowedMcpServers] } : {}),
     ...(sandbox ? { sandbox: sandboxRules(sandbox) } : {}),
     ...(network ? { network: networkRules(network) } : {}),
@@ -172,7 +218,7 @@ function registryManagedPolicy(env: NodeJS.ProcessEnv): ManagedPolicy | undefine
   if (!registry) return undefined;
   if (registry.state === "unknown") return { ...NO_POLICY, source: registry.source, permissionModes: [] };
   if (registry.state === "unreadable") return { source: registry.source, problem: `Regole aziendali non utilizzabili in ${registry.source} (${registry.reason}): chiedi all'amministratore di controllarle`,
-    permissionModes: [], allowedModels: [[]], allowedMcpServers: [[]], hooks: {}, managedRulesOnly: true, managedHooksOnly: true };
+    permissionModes: [], allowedModels: [[]], allowedMcpServers: [[]], allowedMarketplaces: [[]], hooks: {}, managedRulesOnly: true, managedHooksOnly: true };
   const known = registryCache.get(registry.settings);
   if (known) return known;
   const policy = parsePolicy(registry.settings, registry.source);
@@ -181,10 +227,12 @@ function registryManagedPolicy(env: NodeJS.ProcessEnv): ManagedPolicy | undefine
 }
 
 export function managedPolicy(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): ManagedPolicy {
-  const path = managedPolicyPath(env, systemFile), file = filePolicy(path), registry = registryManagedPolicy(env);
+  const { files, system } = policyFiles(env, systemFile), registry = registryManagedPolicy(env);
+  const policies = files.map(filePolicy).filter(policy => policy !== NO_POLICY);
+  const file = policies.length ? policies.reduce(strictestPolicy) : NO_POLICY;
   if (!registry) return file;
   if (file === NO_POLICY) return registry;
-  return strictestPolicy(registry, path !== systemFile && registry.managedHooksOnly ? { ...file, hooks: {} } : file);
+  return strictestPolicy(registry, !system && registry.managedHooksOnly ? { ...file, hooks: {} } : file);
 }
 
 export function permittedMode(env: NodeJS.ProcessEnv, mode: TalosPermMode, policy = managedPolicy(env)): TalosPermMode {
@@ -201,7 +249,15 @@ export function permitsBypass(env: NodeJS.ProcessEnv): boolean {
 }
 
 export function permittedModel(env: NodeJS.ProcessEnv, model: string, policy = managedPolicy(env)): boolean {
-  return !policy.allowedModels || policy.allowedModels.every(list => list.some(pattern => permissionGlob(pattern, model)));
+  const name = model.toLowerCase();
+  return !policy.deniedModels?.some(pattern => permissionGlob(pattern.toLowerCase(), name))
+    && (!policy.allowedModels || policy.allowedModels.every(list => list.some(pattern => permissionGlob(pattern, model))));
+}
+
+export function assertMinimumVersion(env: NodeJS.ProcessEnv, current: string, policy = managedPolicy(env)): void {
+  const wanted = policy.minimumVersion;
+  if (wanted && !(/^\d+\.\d+\.\d+/.test(current) && compareVersions(current, wanted) >= 0))
+    throw new ManagedPolicyError(`Le regole aziendali chiedono Talos ${wanted} o successivo e qui c'è ${current}: aggiorna con talos update`);
 }
 
 export function refusedModel(env: NodeJS.ProcessEnv, model: string): ManagedPolicyError | undefined {
@@ -210,11 +266,12 @@ export function refusedModel(env: NodeJS.ProcessEnv, model: string): ManagedPoli
     : new ManagedPolicyError(policy.problem ?? `Le regole aziendali non permettono il modello ${model} e con gli account collegati non ce n'è uno permesso`);
 }
 
-export function governedConfig<T extends Pick<PiConfig, "permMode" | "fusion">>(env: NodeJS.ProcessEnv, config: T): T {
+export function governedConfig<T extends Pick<PiConfig, "permMode" | "fusion"> & Partial<Pick<PiConfig, "effort">>>(env: NodeJS.ProcessEnv, config: T): T {
   const policy = managedPolicy(env), permMode = permittedMode(env, config.permMode, policy);
   const dropsFusion = Boolean(config.fusion) && !permittedModel(env, "fusion", policy);
-  if (permMode === config.permMode && !dropsFusion) return config;
-  return { ...config, permMode, ...(dropsFusion ? { fusion: undefined } : {}) };
+  const effort = cappedLevel(config.effort, policy.maxEffort);
+  if (permMode === config.permMode && !dropsFusion && effort === config.effort) return config;
+  return { ...config, permMode, ...(effort === config.effort ? {} : { effort }), ...(dropsFusion ? { fusion: undefined } : {}) };
 }
 
 function matchesMcpRule(rule: ManagedMcpRule, name: string, target: McpTarget): boolean {

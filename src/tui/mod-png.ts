@@ -1,20 +1,8 @@
 import { inflateSync } from "node:zlib";
+import { paeth, pngCrc as crc } from "../core/png-shrink.js";
 
 const signature = "89504e470d0a1a0a";
-const crcTable = Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-  return value >>> 0;
-});
-function crc(data: Buffer): number {
-  let value = 0xffffffff;
-  for (const byte of data) value = crcTable[(value ^ byte) & 255]! ^ (value >>> 8);
-  return (value ^ 0xffffffff) >>> 0;
-}
 const invalidPng = (): never => { throw new Error("PNG mod non valido o oltre i limiti"); };
-const paeth = (a: number, b: number, c: number): number => {
-  const p = a + b - c, aa = Math.abs(p - a), bb = Math.abs(p - b), cc = Math.abs(p - c);
-  return aa <= bb && aa <= cc ? a : bb <= cc ? b : c;
-};
 
 export function decodeModPng(png: Buffer): { width: number; height: number; rgba: Buffer } {
   if (png.length > 2 * 1024 * 1024 || png.subarray(0, 8).toString("hex") !== signature) invalidPng();

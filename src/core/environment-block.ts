@@ -1,5 +1,6 @@
 import { release } from "node:os";
 import { basename } from "node:path";
+import type { FolderReference } from "./folder-references.js";
 import type { ExecutionTarget } from "./execution-target.js";
 
 const MODEL_LINE = "- Model: ";
@@ -12,6 +13,7 @@ export function environmentBlock(options: {
   readonly cwd: string;
   readonly model?: string;
   readonly roots?: readonly string[];
+  readonly references?: readonly FolderReference[];
   readonly target?: ExecutionTarget;
   readonly localShell: string;
   readonly now?: Date;
@@ -35,6 +37,8 @@ export function environmentBlock(options: {
     "  Shell commands and relative paths start here. A cd carries over to the next commands of this",
     "  session while it stays inside the authorized folders; background commands do not move it.",
     ...(extraRoots.length ? [`- Other authorized folders: ${extraRoots.join(", ")}`] : []),
+    ...(options.references?.length ? ["- Reference folders the user named. When a request mentions one or matches its description, look there:",
+      ...options.references.map(({ path, name, description }) => `  - ${name}: ${path}${description ? ` (${description})` : ""}`)] : []),
     `- Platform: ${platform}`,
     `- Default shell of the bash tool: ${shell}`,
     `- Today's date: ${date}`,

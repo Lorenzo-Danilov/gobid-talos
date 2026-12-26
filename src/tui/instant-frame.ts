@@ -174,3 +174,5 @@ export function takeInstantFrame(): boolean {
   current.release(true);
   return true;
 }
+
+export function leaveInstantFrame(): void { active?.release(false); }

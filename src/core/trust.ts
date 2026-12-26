@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
-
 export type TrustDecision = "trust" | "deny";
 export type DefaultProjectTrust = "ask" | "trust" | "deny";
 
@@ -14,6 +13,7 @@ const TRUST_RESOURCES = [
   ".talos/plugins.json",
   ".talos/extensions",
   ".talos/skills",
+  ".agents/skills",
   ".talos/prompts",
   ".talos/themes",
   ".talos/SYSTEM.md",
@@ -79,6 +79,12 @@ export function savedDecision(store: TrustStore, cwd: string): TrustDecision | u
 
 export function parseDefaultTrust(value: string | undefined): DefaultProjectTrust {
   return value === "trust" || value === "deny" ? value : "ask";
+}
+
+export function projectAlreadyTrusted(cwd: string, env: NodeJS.ProcessEnv): boolean {
+  if (resourcesRequiringTrust(cwd).length === 0) return true;
+  const saved = savedDecision(readTrustStore(env), cwd);
+  return saved ? saved === "trust" : parseDefaultTrust(env["TALOS_DEFAULT_TRUST"]) === "trust";
 }
 
 export interface TrustResolution {

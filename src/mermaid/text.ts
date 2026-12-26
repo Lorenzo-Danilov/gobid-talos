@@ -1,3 +1,4 @@
+import { pieText } from "./pie.js";
 import { layoutGraph, type PlacedNode, type Point } from "./layout.js";
 import type { EdgeStroke, GraphDiagram, GraphNode, MermaidDiagram, SequenceDiagram } from "./model.js";
 
@@ -309,5 +310,6 @@ function sequenceText(diagram: SequenceDiagram, maxWidth: number): string[] | nu
 }
 
 export function renderDiagramText(diagram: MermaidDiagram, maxWidth: number): string[] | null {
+  if (diagram.kind === "pie") return pieText(diagram, maxWidth);
   return diagram.kind === "sequence" ? sequenceText(diagram, maxWidth) : graphText(diagram, maxWidth);
 }

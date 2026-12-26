@@ -1,6 +1,8 @@
+import { CURSOR_SHAPES, TAB_PROGRESS } from "./ui-preferences.js";
 import { EFFORT_LEVELS } from "../providers/model-effort.js";
 import { NOTIFICATION_METHODS } from "../notifications/terminal.js";
 import { PERMISSION_MODES } from "./permission-policy.js";
+import { RESPONSE_STYLES } from "./response-style.js";
 
 type Schema = Readonly<Record<string, unknown>>;
 type Fields = Readonly<Record<string, Schema>>;
@@ -51,6 +53,14 @@ const ui = group("Aspetto del terminale.", {
   reducedMotion: choice("Riduce le animazioni.", ["system", "on", "off"]),
   screenReader: flag("Adatta l'interfaccia ai lettori di schermo."),
   maxWidth: { type: ["integer", "string"], description: "Larghezza massima della chat in colonne, almeno 40. auto: tutto lo schermo." },
+  wheelSpeed: { type: "integer", minimum: 1, maximum: 20, description: "Righe per ogni scatto della rotella." },
+  mouse: flag("Usa il mouse dentro Talos. Spento: resta al terminale."),
+  cursorShape: choice("Forma del cursore.", CURSOR_SHAPES),
+  timestamps: flag("Mostra gli orari dei messaggi."),
+  recapMinutes: { type: "integer", minimum: 0, maximum: 240, description: "Minuti di assenza dopo i quali Talos riassume al rientro cosa ha finito; 0 lo spegne." },
+  themeLight: text("Tema usato da auto quando il terminale è chiaro."),
+  themeDark: text("Tema usato da auto quando il terminale è scuro."),
+  tabProgress: choice("Avanzamento del lavoro nella scheda del terminale (OSC 9;4).", TAB_PROGRESS),
 });
 
 const compaction = group("Riassunto automatico delle chat lunghe.", {
@@ -86,12 +96,21 @@ const userGuide: Schema = { description: "Guida vocale e a schermo.", anyOf: [{ 
   pushToTalk: flag("Ascolta solo mentre tieni premuto il tasto."),
 })] };
 
+const autoReview = (where: string): Schema => group("Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. " + where, {
+  block: texts("Azioni da rifiutare sempre, descritte a parole.", { maxItems: 50 }),
+  ask: texts("Azioni per cui chiedere sempre conferma, descritte a parole.", { maxItems: 50 }),
+  context: texts("Informazioni utili per giudicare. Non autorizzano nulla.", { maxItems: 50 }),
+});
+
 const CONFIG: Fields = {
   model: text("Modello predefinito, come servizio/modello."),
+  agent: text("Agente principale di ogni nuova chat, fra i tuoi. Vale solo nel tuo file di impostazioni, non in quello del progetto."),
   effort: choice("Quanto ragiona il modello. Vuoto: lo sceglie il modello.", ["", ...EFFORT_LEVELS]),
   fast: flag("Usa la modalità veloce quando il modello la offre."),
   advisorModel: text("Secondo modello che dà consigli, oppure off."),
   fallbackModel: { type: ["string", "array"], items: { type: "string" }, description: "Modelli di riserva, fino a tre in ordine, come servizio/modello: li usa quando quello scelto è sovraccarico o la quota è finita." },
+  titleModel: text("Modello che scrive i titoli delle chat, come servizio/modello. Vuoto: quello della chat."),
+  hiddenModels: texts("Modelli e servizi da non mostrare negli elenchi, come servizio, servizio/modello o servizio/gpt-*. Restano utilizzabili."),
   maxTokens: count("Lunghezza massima di una risposta, in token."),
   contextWindow: tokens("Finestra di contesto, per esempio 500k."),
   compaction,
@@ -102,7 +121,12 @@ const CONFIG: Fields = {
   bypassLevel: choice("Protezioni che restano senza conferme.", ["safe", "risk"]),
   contextFiles: { type: ["array", "string"], items: { type: "string" }, description: "File di istruzioni del progetto da leggere all'avvio." },
   systemAppend: text("Istruzioni aggiunte a quelle di Talos."),
+  responseStyle: choice("Come scrive il modello: normale, conciso, che spiega le scelte, didattico o formale. Vale solo nelle impostazioni personali.", RESPONSE_STYLES),
+  responseLanguage: text("Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."),
   sessionDir: text("Cartella delle chat salvate."),
+  autoReview: autoReview("Vale solo nelle impostazioni personali."),
+  remoteInstructions: texts("Indirizzi https di istruzioni da seguire in ogni progetto. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.", { maxItems: 10 }),
+  remoteSkills: texts("Indirizzi https di skill, un file SKILL.md ciascuno. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.", { maxItems: 10 }),
   statusLine: { type: "array", items: { type: "string" }, description: "Voci della riga di stato." },
   vibeMode: text("Profilo di lavoro: classic o custom-<nome>."),
   vibeProfiles: table("Profili di lavoro creati da te.", { type: "object", properties: {
@@ -120,6 +144,11 @@ const CONFIG: Fields = {
   sendKey: choice("Tasto che invia il messaggio. Con ctrl-enter, Invio va a capo.", ["enter", "ctrl-enter"]),
   vimKeys: flag("Usa i tasti di Vim."),
   cacheWarm: flag("Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."),
+  formatters: table("Comandi che formattano un file dopo una modifica, per estensione: \"ts,tsx\": \"npx prettier --write\". Il percorso va in coda o al posto di {file}. Passano da permessi e sandbox.",
+    { type: ["string", "array"], items: { type: "string" } }),
+  commandMemoryMb: { type: "integer", minimum: 0, description: "Memoria massima di un comando avviato da Talos, in MB, almeno 128. 0: nessun tetto. Serve Linux con systemd." },
+  cacheRestUsd: { type: "number", exclusiveMinimum: 0, description: "Tiene calda la cache di Claude anche mentre non scrivi, fino a questa spesa in dollari per ogni pausa. Assente: spento." },
+  strictTools: flag("Chiede a OpenAI, Anthropic e Cerebras di rispettare alla lettera lo schema degli strumenti che lo permettono."),
   update: choice("Aggiornamenti di Talos.", ["disable", "notify", "auto"]),
   autoupdate: { type: ["boolean", "string"], description: "Vecchia forma: usa update." },
   ignoreUpdates: flag("Vecchia forma: usa update."),
@@ -127,6 +156,36 @@ const CONFIG: Fields = {
   providers: table("Accessi ai servizi. Si salvano con talos auth login o /login.", { type: "object", properties: {
     apiKey: text("Chiave del servizio. Non condividere questo file."), baseUrl: text("Indirizzo del servizio."),
   } }),
+  apiKeyCommands: table("Comandi che stampano la chiave di un servizio, per nome del servizio. Vincono sulla chiave salvata.", group("Comando.", {
+    command: texts("Programma e argomenti, senza shell. Il programma è un nome o un percorso assoluto.", { minItems: 1 }),
+    ttlMinutes: { type: "number", minimum: 1, maximum: 1440, description: "Minuti dopo i quali la chiave si chiede di nuovo. Predefinito 60." },
+  }, { required: ["command"] })),
+  models: table("Impostazioni di un modello. La chiave è servizio/modello.", group("Voci del modello.", {
+    contextWindow: tokens("Finestra di contesto, per esempio 256k."),
+    maxOutput: tokens("Lunghezza massima di una risposta, in token."),
+    price: group("Prezzi in dollari per milione di token, usati per spesa e tetti.", {
+      input: { type: "number", minimum: 0, description: "Testo inviato." }, output: { type: "number", minimum: 0, description: "Testo ricevuto." },
+      cacheRead: { type: "number", minimum: 0, description: "Lettura dalla cache." }, cacheWrite: { type: "number", minimum: 0, description: "Scrittura nella cache." },
+    }),
+    temperature: { type: "number", minimum: 0, description: "Temperatura. Solo servizi compatibili con OpenAI." },
+    efforts: { type: "array", items: { type: "string", enum: [...EFFORT_LEVELS] }, description: "Livelli di ragionamento accettati. Vuoto: nessuno." },
+    params: { type: "object", description: "Altri campi da mandare così come sono. Solo servizi compatibili con OpenAI." },
+    alias: text("Nome breve, per esempio veloce: poi basta /model veloce."),
+    sendAs: text("Nome da mandare al servizio, se diverso: distribuzione, ARN o nome interno."),
+  })),
+  openrouter: group("Come OpenRouter sceglie chi risponde.", {
+    order: texts("Fornitori da provare per primi, in ordine."),
+    only: texts("Unici fornitori ammessi."),
+    ignore: texts("Fornitori da non usare mai."),
+    sort: choice("Cosa preferire: prezzo, velocità o attesa.", ["price", "throughput", "latency"]),
+    maxPrice: group("Prezzo massimo, in dollari per milione di token.", {
+      input: { type: "number", minimum: 0, description: "Testo inviato." }, output: { type: "number", minimum: 0, description: "Testo ricevuto." },
+    }),
+    allowFallbacks: flag("Se è false usa solo i fornitori scelti e, se non rispondono, si ferma."),
+    requireParameters: flag("Usa solo fornitori che accettano tutti i parametri della richiesta."),
+    dataCollection: choice("Con deny esclude chi può conservare i dati o usarli per addestrare.", ["allow", "deny"]),
+    zeroDataRetention: flag("Usa solo fornitori che non conservano nulla."),
+  }),
   customProviders: table("Servizi aggiunti da te, compatibili con OpenAI.", { type: "object", properties: {
     id: { type: "string" }, label: { type: "string", maxLength: 80 }, baseUrl: { type: "string" }, apiKey: { type: "string" },
     models: { type: "array", minItems: 1, maxItems: 500, items: { type: "string", maxLength: 200 } },
@@ -138,8 +197,15 @@ const CONFIG: Fields = {
 const managedList = (description: string): Schema => texts(description, { maxItems: 256 });
 
 const MANAGED: Fields = {
+  autoReview: autoReview("Si sommano a quelle dell'utente."),
+  remoteInstructions: managedList("Indirizzi https di istruzioni aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
+  remoteSkills: managedList("Indirizzi https di skill aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
   permissionModes: { type: "array", maxItems: 256, items: { type: "string", enum: [...PERMISSION_MODES] }, description: "Modalità permesse. normal e plan lo sono sempre." },
   allowedModels: managedList("Modelli permessi, come servizio/modello. * vale per qualsiasi testo."),
+  deniedModels: managedList("Modelli vietati, come servizio/modello. Vince su allowedModels."),
+  maxEffort: choice("Ragionamento massimo che si può chiedere ai modelli.", EFFORT_LEVELS),
+  allowedMarketplaces: managedList("Da dove si possono installare plugin: proprietario/repository, indirizzo https o cartella. * vale per qualsiasi testo."),
+  minimumVersion: text("Versione minima di Talos, come 1.2.3.", { minLength: 1 }),
   allowedMcpServers: { type: "array", maxItems: 256, description: "Server MCP permessi.", items: { anyOf: [{ type: "string", minLength: 1 },
     { type: "object", properties: { name: text("Nome del server.", { minLength: 1 }), url: text("Indirizzo del server.", { minLength: 1 }), command: managedList("Programma e argomenti esatti.") },
       anyOf: [{ required: ["name"] }, { required: ["url"] }, { required: ["command"] }], additionalProperties: false }] } },

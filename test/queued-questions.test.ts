@@ -181,3 +181,16 @@ test("left and right move between pending questions and answers go to the one sh
   q.key("", { name: "return" });
   assert.equal(await first, "uno");
 });
+
+test("a question can take several answers, ticked with space or a click", async () => {
+  const q = new QueuedQuestions(() => {}), press = (name: string) => q.key("", { name });
+  const answer = q.enqueue("Quali lingue?", ["Italiano", "Inglese", "Tedesco"], undefined, true);
+  q.open(); q.key(" ", { name: "space" }); press("down"); press("down"); q.key(" ", { name: "space" });
+  const lines = q.render(100, 30).lines.map(plainText), shown = lines.join("\n");
+  assert.match(shown, /1\. \[x\] Italiano[^]*2\. \[ \] Inglese[^]*› 3\. \[x\] Tedesco/); assert.match(shown, /Spazio segna/); assert.doesNotMatch(shown, /\[.\] (Altro|Salta)/);
+  q.click(lines.findIndex(line => line.includes("Inglese"))); q.render(100, 30); q.click(lines.findIndex(line => line.includes("Italiano")));
+  press("return"); assert.equal(await answer, "Inglese; Tedesco");
+  const mixed = q.enqueue("Quali?", ["A", "B"], undefined, true); q.open(); q.key(" ", { name: "space" }); q.paste("anche C"); press("return"); assert.equal(await mixed, "A; anche C");
+  const plain = q.enqueue("Quali?", ["A", "B"], undefined, true); q.open(); press("down"); press("return"); assert.equal(await plain, "B");
+  const skipped = q.enqueue("Quali?", ["A", "B"], undefined, true); q.open(); q.key(" ", { name: "space" }); press("delete"); assert.equal(await skipped, QUESTION_SKIPPED);
+});

@@ -11,6 +11,10 @@
       "type": "string",
       "description": "Modello predefinito, come servizio/modello."
     },
+    "agent": {
+      "type": "string",
+      "description": "Agente principale di ogni nuova chat, fra i tuoi. Vale solo nel tuo file di impostazioni, non in quello del progetto."
+    },
     "effort": {
       "type": "string",
       "enum": [
@@ -42,6 +46,18 @@
         "type": "string"
       },
       "description": "Modelli di riserva, fino a tre in ordine, come servizio/modello: li usa quando quello scelto è sovraccarico o la quota è finita."
+    },
+    "titleModel": {
+      "type": "string",
+      "description": "Modello che scrive i titoli delle chat, come servizio/modello. Vuoto: quello della chat."
+    },
+    "hiddenModels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Modelli e servizi da non mostrare negli elenchi, come servizio, servizio/modello o servizio/gpt-*. Restano utilizzabili."
     },
     "maxTokens": {
       "type": "integer",
@@ -262,9 +278,76 @@
       "type": "string",
       "description": "Istruzioni aggiunte a quelle di Talos."
     },
+    "responseStyle": {
+      "type": "string",
+      "enum": [
+        "default",
+        "concise",
+        "explanatory",
+        "learning",
+        "formal"
+      ],
+      "description": "Come scrive il modello: normale, conciso, che spiega le scelte, didattico o formale. Vale solo nelle impostazioni personali."
+    },
+    "responseLanguage": {
+      "type": "string",
+      "description": "Lingua delle risposte, per esempio italiano. Vuota o auto: quella in cui scrivi. Vale solo nelle impostazioni personali."
+    },
     "sessionDir": {
       "type": "string",
       "description": "Cartella delle chat salvate."
+    },
+    "autoReview": {
+      "type": "object",
+      "description": "Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. Vale solo nelle impostazioni personali.",
+      "properties": {
+        "block": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni da rifiutare sempre, descritte a parole.",
+          "maxItems": 50
+        },
+        "ask": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni per cui chiedere sempre conferma, descritte a parole.",
+          "maxItems": 50
+        },
+        "context": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Informazioni utili per giudicare. Non autorizzano nulla.",
+          "maxItems": 50
+        }
+      },
+      "additionalProperties": false
+    },
+    "remoteInstructions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di istruzioni da seguire in ogni progetto. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.",
+      "maxItems": 10
+    },
+    "remoteSkills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di skill, un file SKILL.md ciascuno. Contano solo dopo che le approvi in /instructions. Vale solo nelle impostazioni personali.",
+      "maxItems": 10
     },
     "statusLine": {
       "type": "array",
@@ -415,6 +498,53 @@
             "string"
           ],
           "description": "Larghezza massima della chat in colonne, almeno 40. auto: tutto lo schermo."
+        },
+        "wheelSpeed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Righe per ogni scatto della rotella."
+        },
+        "mouse": {
+          "type": "boolean",
+          "description": "Usa il mouse dentro Talos. Spento: resta al terminale."
+        },
+        "cursorShape": {
+          "type": "string",
+          "enum": [
+            "block",
+            "bar",
+            "underline",
+            "terminal"
+          ],
+          "description": "Forma del cursore."
+        },
+        "timestamps": {
+          "type": "boolean",
+          "description": "Mostra gli orari dei messaggi."
+        },
+        "recapMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 240,
+          "description": "Minuti di assenza dopo i quali Talos riassume al rientro cosa ha finito; 0 lo spegne."
+        },
+        "themeLight": {
+          "type": "string",
+          "description": "Tema usato da auto quando il terminale è chiaro."
+        },
+        "themeDark": {
+          "type": "string",
+          "description": "Tema usato da auto quando il terminale è scuro."
+        },
+        "tabProgress": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "description": "Avanzamento del lavoro nella scheda del terminale (OSC 9;4)."
         }
       },
       "additionalProperties": false
@@ -473,6 +603,33 @@
       "type": "boolean",
       "description": "Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."
     },
+    "formatters": {
+      "type": "object",
+      "description": "Comandi che formattano un file dopo una modifica, per estensione: \"ts,tsx\": \"npx prettier --write\". Il percorso va in coda o al posto di {file}. Passano da permessi e sandbox.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "array"
+        ],
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "commandMemoryMb": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Memoria massima di un comando avviato da Talos, in MB, almeno 128. 0: nessun tetto. Serve Linux con systemd."
+    },
+    "cacheRestUsd": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Tiene calda la cache di Claude anche mentre non scrivi, fino a questa spesa in dollari per ogni pausa. Assente: spento."
+    },
+    "strictTools": {
+      "type": "boolean",
+      "description": "Chiede a OpenAI, Anthropic e Cerebras di rispettare alla lettera lo schema degli strumenti che lo permettono."
+    },
     "update": {
       "type": "string",
       "enum": [
@@ -514,6 +671,197 @@
           }
         }
       }
+    },
+    "apiKeyCommands": {
+      "type": "object",
+      "description": "Comandi che stampano la chiave di un servizio, per nome del servizio. Vincono sulla chiave salvata.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Comando.",
+        "properties": {
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Programma e argomenti, senza shell. Il programma è un nome o un percorso assoluto.",
+            "minItems": 1
+          },
+          "ttlMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minuti dopo i quali la chiave si chiede di nuovo. Predefinito 60."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "command"
+        ]
+      }
+    },
+    "models": {
+      "type": "object",
+      "description": "Impostazioni di un modello. La chiave è servizio/modello.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Voci del modello.",
+        "properties": {
+          "contextWindow": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Finestra di contesto, per esempio 256k."
+          },
+          "maxOutput": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Lunghezza massima di una risposta, in token."
+          },
+          "price": {
+            "type": "object",
+            "description": "Prezzi in dollari per milione di token, usati per spesa e tetti.",
+            "properties": {
+              "input": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Testo inviato."
+              },
+              "output": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Testo ricevuto."
+              },
+              "cacheRead": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Lettura dalla cache."
+              },
+              "cacheWrite": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Scrittura nella cache."
+              }
+            },
+            "additionalProperties": false
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Temperatura. Solo servizi compatibili con OpenAI."
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "description": "Livelli di ragionamento accettati. Vuoto: nessuno."
+          },
+          "params": {
+            "type": "object",
+            "description": "Altri campi da mandare così come sono. Solo servizi compatibili con OpenAI."
+          },
+          "alias": {
+            "type": "string",
+            "description": "Nome breve, per esempio veloce: poi basta /model veloce."
+          },
+          "sendAs": {
+            "type": "string",
+            "description": "Nome da mandare al servizio, se diverso: distribuzione, ARN o nome interno."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "openrouter": {
+      "type": "object",
+      "description": "Come OpenRouter sceglie chi risponde.",
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Fornitori da provare per primi, in ordine."
+        },
+        "only": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Unici fornitori ammessi."
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Fornitori da non usare mai."
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "price",
+            "throughput",
+            "latency"
+          ],
+          "description": "Cosa preferire: prezzo, velocità o attesa."
+        },
+        "maxPrice": {
+          "type": "object",
+          "description": "Prezzo massimo, in dollari per milione di token.",
+          "properties": {
+            "input": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Testo inviato."
+            },
+            "output": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Testo ricevuto."
+            }
+          },
+          "additionalProperties": false
+        },
+        "allowFallbacks": {
+          "type": "boolean",
+          "description": "Se è false usa solo i fornitori scelti e, se non rispondono, si ferma."
+        },
+        "requireParameters": {
+          "type": "boolean",
+          "description": "Usa solo fornitori che accettano tutti i parametri della richiesta."
+        },
+        "dataCollection": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "Con deny esclude chi può conservare i dati o usarli per addestrare."
+        },
+        "zeroDataRetention": {
+          "type": "boolean",
+          "description": "Usa solo fornitori che non conservano nulla."
+        }
+      },
+      "additionalProperties": false
     },
     "customProviders": {
       "type": "object",

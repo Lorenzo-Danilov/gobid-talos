@@ -23,6 +23,8 @@ function projectKey(cwd: string, env: NodeJS.ProcessEnv): string {
   return start;
 }
 
+export const workspaceProjectKey = projectKey;
+
 function projects(stored: Readonly<Record<string, unknown>>): Projects {
   return Object.fromEntries(Object.entries(recordOrEmpty(stored["projects"])).map(([project, folders]) =>
     [project, Array.isArray(folders) ? folders.filter((folder): folder is string => typeof folder === "string") : []]));

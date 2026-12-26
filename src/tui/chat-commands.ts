@@ -12,10 +12,10 @@ const SHARED = new Set(["voult", "vault", "workspace", "add-dir", "remove-dir", 
   "mcp", "memory", "memoria", "feedback", "changelog", "release-notes", "doctor", "checkup", "remote", "remoto", "dive", "model", "models",
   "theme", "themes", "login", "arch", "architettura", "settings", "config", "vibe", "profile", "reload", "reload-ext", "hook", "hooks",
   "reload-plugins", "plugins", "plugin", "extensions", "ext", "finestra", "window", "verbosity", "reduced-motion", "screen-reader", "autocompact", "language", "lang", "lingua",
-  "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "fallback", "effort", "quit", "exit"]);
+  "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "fallback", "effort", "reply-language", "style", "output-style", "stile", "quit", "exit"]);
 const SIGN_IN = new Set(["login", "setup", "onboarding", "model", "models", "config", "settings"]);
 const OPENS_ELSEWHERE = new Set(["new", "resume", "chats", "sessions"]);
-const FILLS_FIELD = new Set(["editor", "history", "cronologia"]);
+const FILLS_FIELD = new Set(["editor", "history", "cronologia", "suspend", "sospendi", "drafts", "bozze"]);
 const NOTICE_MS = 8000;
 const PROGRESS_MS = 600_000;
 

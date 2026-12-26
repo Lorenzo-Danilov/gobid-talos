@@ -16,9 +16,13 @@ type CliCommand = (argv: readonly string[], context: CliCommandContext) => Promi
 const PIPED_COLUMNS = 160;
 
 const COMMANDS: Readonly<Record<string, () => Promise<CliCommand>>> = {
+  mcp: async () => (await import("./cli-mcp.js")).runMcpCommand,
+  models: async () => (await import("./cli-model-list.js")).runModelsCommand,
+  plugin: async () => (await import("./cli-plugins.js")).runPluginCommand,
   sessions: async () => (await import("./cli-sessions.js")).runSessionsCommand,
   auth: async () => (await import("./cli-auth.js")).runAuthCommand,
   schema: async () => (await import("./cli-schema.js")).runSchemaCommand,
+  stats: async () => (await import("./cli-stats.js")).runStatsCommand,
 };
 
 function printLine(text: string): void {

@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import { showInvisibles } from "./visible-invisibles.js";
 import {projectNextStepsMarkdown} from "./next-step.js";
 import type { PiConfig, TalosColor, TalosUiConfig } from "../core/config.js";
@@ -575,7 +576,7 @@ export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, 
       }
     }
   }
-  if (compact) rows.push(line(tr("Ctrl+G per le attività", "Ctrl+G for tasks"), theme.dark));
+  if (compact) rows.push(line(withKeys(tr("Ctrl+G per le attività", "Ctrl+G for tasks")), theme.dark));
   const bottom = theme.chatBorder("  ╰" + "─".repeat(contentWidth + 2) + "╯");
   return ["", top, ...rows, bottom].join("\n") + "\n";
 }
@@ -594,7 +595,7 @@ export function gobidgroupFooterLine(state: GobidGroupState, theme: TuiTheme, co
   const bits = [tr("{p0}/{p1} attività ({p2}%)", "{p0}/{p1} tasks ({p2}%)", { p0: done, p1: allTasks.length, p2: pctDone(allTasks) })];
   if (running) bits.push(tr("{p0} in corso", "{p0} in progress", { p0: running }));
   if (failed) bits.push(`${failed} fallit${failed === 1 ? "a" : "e"}`);
-  const body = `◆ ${head} · ${bits.join(" · ")} · Ctrl+G dettagli`;
+  const body = `◆ ${head} · ${bits.join(" · ")} · ${withKeys("Ctrl+G dettagli")}`;
   const summary = theme.silver(`  ${truncateCells(body, width)}`);
   if (castles.length < 2) return summary;
   const indicators = castles.map((c) => vassalIndicator(c, theme)).join(theme.dark("  "));
@@ -619,7 +620,7 @@ export function renderCastleBorn(
   const title = truncateCells(opts.title || opts.slug, available);
   const kingdom = isKingdom ? theme.dark(` · ${opts.kingdomCount} ${tr("liste", "lists")}`) : "";
   return "\n  " + theme.accent("◆ ") + theme.silver(`\x1b[1m${title}${RESET}`) +
-    theme.dark(` · ${taskCountLabel(opts.tasks.length)}`) + kingdom + theme.dark(` · ${tr("Ctrl+G dettagli", "Ctrl+G details")}\n`);
+    theme.dark(` · ${taskCountLabel(opts.tasks.length)}`) + kingdom + theme.dark(` · ${withKeys(tr("Ctrl+G dettagli", "Ctrl+G details"))}\n`);
 }
 
 export function renderModelChanged(
@@ -749,8 +750,8 @@ export function fileLink(absPath: string, label?: string): string {
 
 function commandsHint(theme: TuiTheme, width: number): string {
   const key = (s: string): string => theme.silver(`\x1b[1m${s}${RESET}`);
-  const full = `${key("Ctrl+R")}${theme.dark(" sub agent  ·  ")}${key("/help")}${theme.dark(" guida")}`;
-  const compact = `${key("Ctrl+R")}${theme.dark(" sub agent  ·  ")}${key("/help")}`;
+  const full = `${key(withKeys("Ctrl+R"))}${theme.dark(" sub agent  ·  ")}${key("/help")}${theme.dark(" guida")}`;
+  const compact = `${key(withKeys("Ctrl+R"))}${theme.dark(" sub agent  ·  ")}${key("/help")}`;
   return terminalWidth(full) <= width ? full : compact;
 }
 

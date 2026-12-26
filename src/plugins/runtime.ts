@@ -163,7 +163,7 @@ export class PluginRuntime {
       if (signal?.aborted) break;
       try {
         const tier = modTiers.get(plugin.name) ?? "user";
-        if (policy.safeMode && tier === "user") { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
+        if (policy.safeMode && !policy.companyPlugins.has(plugin.name)) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
         const engineError = pluginEngineError(plugin.engines, TALOS_VERSION);
         if (engineError) throw new Error(engineError);
         const unavailable = (plugin.dependencies ?? []).find(dependency => !dependency.optional && !this.loaded.some(entry => entry.record.name === dependency.name));

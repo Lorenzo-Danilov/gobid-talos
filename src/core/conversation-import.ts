@@ -5,8 +5,9 @@ import { Session, sessionFilePath } from "./session.js";
 import { conversationJsonLines } from "./conversation-json-lines.js";
 import type { Message } from "./types.js";
 import { recordOrEmpty } from "./values.js";
+import { parseTalosChat } from "./talos-chat-import.js";
 
-export const IMPORT_SOURCES = { codex: "Codex", antigravity: "Antigravity", cursor: "Cursor", claude: "Claude Code" } as const;
+export const IMPORT_SOURCES = { codex: "Codex", antigravity: "Antigravity", cursor: "Cursor", claude: "Claude Code", talos: "Talos" } as const;
 export type ImportSource = keyof typeof IMPORT_SOURCES;
 export interface ImportedConversation {
   readonly title: string;
@@ -51,6 +52,7 @@ function markdownMessages(raw: string): Message[] {
 }
 
 export function parseConversation(raw: string, source: ImportSource, format: string): ImportedConversation {
+  if (source === "talos") return parseTalosChat(raw);
   let messages: Message[] = [];
   let title: unknown;
   let omitted = 0;

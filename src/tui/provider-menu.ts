@@ -2,7 +2,10 @@ import { loadCustomProviders, saveCustomProvider, removeCustomProvider } from ".
 import { tr } from "./i18n.js";
 
 import { PROVIDER_CATALOG, type ProviderSpec } from "../providers/catalog.js";
+import { keyCommand } from "../providers/key-command.js";
+import { CLOUDFLARE_ID, filledBaseUrl } from "../providers/hosted-providers.js";
 import { BEDROCK_ID, VERTEX_ID } from "../providers/anthropic-cloud.js";
+import { BEDROCK_CHAT_ID, VERTEX_GEMINI_ID } from "../providers/cloud-chat.js";
 import { AZURE_ID } from "../providers/azure-openai.js";
 import type { ProviderRegistry } from "../providers/registry.js";
 import { saveCredential, deleteCredential, loadCredentials } from "../core/credentials.js";
@@ -46,7 +49,7 @@ function currentBaseUrl(env: NodeJS.ProcessEnv, spec: ProviderSpec): string | nu
     if (host) return /\/v\d+\/?$/.test(host) ? host.replace(/\/$/, "") : `${host.replace(/\/$/, "")}/v1`;
     return spec.defaultBaseUrl ?? null;
   }
-  return spec.baseUrl ?? null;
+  return filledBaseUrl(spec.baseUrl ?? "", env) || null;
 }
 
 export function providerRows(
@@ -61,9 +64,9 @@ export function providerRows(
     const inRegistry = Boolean(registry.get(spec.id));
     const needsKey = Boolean(spec.envKey);
     const baseUrl = currentBaseUrl(env, spec);
-    const source = spec.optionalEndpoint && !baseUrl
+    const source = !baseUrl && spec.kind !== "anthropic"
       ? null
-      : keySource(env, spec, Boolean(saved[spec.id]?.apiKey));
+      : keySource(env, spec, Boolean(saved[spec.id]?.apiKey || keyCommand(env, spec.id)));
     return {
       id: spec.id,
       label: spec.label,
@@ -83,8 +86,8 @@ export function providerRows(
       baseUrl: envText(env, scopedEnvName(custom.id, "BASE_URL")) || custom.baseUrl,
       spec: { id: custom.id, label: custom.label, kind: "openai", envKey: scopedEnvName(custom.id, "API_KEY"), baseUrl: custom.baseUrl, models: custom.models } });
   }
-  for (const id of [BEDROCK_ID, VERTEX_ID, AZURE_ID]) {
-    const provider = registry.get(id), kind = id === AZURE_ID ? "openai" : "anthropic";
+  for (const id of [BEDROCK_ID, BEDROCK_CHAT_ID, VERTEX_ID, VERTEX_GEMINI_ID, AZURE_ID]) {
+    const provider = registry.get(id), kind = [BEDROCK_ID, VERTEX_ID].includes(id) ? "anthropic" : "openai";
     if (provider) rows.push({ id, label: provider.label ?? id, kind, configured: true, active: id === activeId, needsKey: false, source: "env",
       modelCount: provider.models.length, baseUrl: null, spec: { id, label: provider.label ?? id, kind, envKey: "", models: [] } });
   }
@@ -128,6 +131,8 @@ export function providerKeyHint(spec: ProviderSpec): string {
       return tr("collega l'endpoint /v1 di Unsloth, vLLM, llama.cpp o qualsiasi server OpenAI-compatible", "Connect the /v1 endpoint of Unsloth, vLLM, llama.cpp or any OpenAI-compatible server");
     case "xai":
       return tr("ottieni la chiave xAI per Grok su https://console.x.ai (XAI_API_KEY)", "Get an xAI key for Grok at https://console.x.ai (XAI_API_KEY)");
+    case CLOUDFLARE_ID:
+      return tr("imposta la API key e, nell'ambiente, il codice dell'account (CLOUDFLARE_ACCOUNT_ID)", "Set the API key and, in the environment, the account ID (CLOUDFLARE_ACCOUNT_ID)");
     default:
       return spec.envKey ? tr("imposta la API key (variabile {p0})", "Set the API key ({p0} variable)", { p0: spec.envKey }) : tr("provider locale: nessuna chiave", "Local provider: no key required");
   }

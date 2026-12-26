@@ -23,4 +23,5 @@ export function switchEnabled(env: NodeJS.ProcessEnv, setting: SavedSwitch): boo
 
 export const KEEP_AWAKE: SavedSwitch = { variable: "TALOS_KEEP_AWAKE", field: "keepAwake" };
 export const CACHE_WARM: SavedSwitch = { variable: "TALOS_CACHE_WARM", field: "cacheWarm" };
+export const STRICT_TOOLS: SavedSwitch = { variable: "TALOS_STRICT_TOOLS", field: "strictTools" };
 export const VIM_KEYS: SavedSwitch = { variable: "TALOS_VIM", field: "vimKeys" };

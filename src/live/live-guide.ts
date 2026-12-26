@@ -26,7 +26,7 @@ Everything you do appears live in the terminal and in the Talos live view: the u
 ## Everything the interface can do
 Any slash command works through talos action=send, exactly like in the terminal. talos_commands lists them. Useful ones:
 - /model <provider/model> and /effort <level> change the model directly; /model alone opens the picker panel.
-- /import [codex|antigravity|cursor|claude] imports conversations from other assistants; /skills imports skills.
+- /import [codex|antigravity|cursor|claude|talos] imports conversations from other assistants or a file saved with /export json; /skills imports skills.
 - /plugins, /extensions, /mcp, /skills, /workflow manage extensions, plugins, MCP servers, skills and workflows.
 - /memory shows the project memory; talos_memories lists and reads memories directly.
 - /voult opens the project vault panel: the user types secret values in the terminal. talos_vault lists only the names, never values.

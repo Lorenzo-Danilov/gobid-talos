@@ -41,7 +41,7 @@ function cleanStrings(value: unknown): readonly string[] {
 }
 
 export function catalogProvider(provider: string): string {
-  return ({ "claude-code": "anthropic", chatgpt: "openai", gemini: "google", together: "togetherai" } as Record<string, string>)[provider] ?? provider;
+  return ({ "claude-code": "anthropic", chatgpt: "openai", gemini: "google", together: "togetherai", "amazon-bedrock-chat": "amazon-bedrock" } as Record<string, string>)[provider] ?? provider;
 }
 
 type ProviderSource = { readonly names: readonly string[]; readonly parse: (provider: string) => readonly CatalogModel[] };
@@ -57,6 +57,7 @@ export class ModelCatalog {
   get models(): readonly CatalogModel[] {
     return this.all ??= this.source.names.flatMap(name => this.provider(name).list);
   }
+  get providers(): readonly string[] { return this.source.names; }
   hasModels(): boolean {
     return this.source.names.some(name => this.provider(name).list.length > 0);
   }

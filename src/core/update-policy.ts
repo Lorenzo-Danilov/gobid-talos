@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { globalConfigPath } from "./global-config-file.js";
 import { updateConfigObject } from "./config-storage.js";
+import { offlineMode } from "./offline.js";
 
 export type UpdatePolicy = "disable" | "notify" | "auto";
 export type InstallMethod = "git" | "package" | "native" | "unknown";
@@ -37,7 +38,7 @@ function projectConfigFiles(env: NodeJS.ProcessEnv, cwd: string): readonly strin
 }
 
 export function disabledByEnvironment(env: NodeJS.ProcessEnv): boolean {
-  return DISABLING_VARIABLES.some(name => TRUE_VALUE.test(env[name]?.trim() ?? ""));
+  return offlineMode(env) || DISABLING_VARIABLES.some(name => TRUE_VALUE.test(env[name]?.trim() ?? ""));
 }
 
 export function updatePolicyState(env: NodeJS.ProcessEnv, cwds: readonly string[]): { policy: UpdatePolicy; source: PolicySource } {

@@ -7,6 +7,7 @@ import { awsEventsAsSse } from "./aws-event-stream.js";
 import { anthropicEffort } from "./effort.js";
 import { GoogleTokenSource, googleProject } from "./google-auth.js";
 import { cachedModelCatalog } from "./models-dev.js";
+import { sentModel } from "./model-settings.js";
 
 export interface CloudCall { readonly url: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }
 export interface ClaudeCloud {
@@ -23,7 +24,7 @@ const VERTEX_MODELS = ["claude-opus-5-5@default", "claude-sonnet-5-5@default", "
 const enabled = (value: string | undefined): boolean => /^(1|true|yes|on)$/i.test((value ?? "").trim());
 const JSON_HEADERS = { "content-type": "application/json" };
 
-function regionPrefixes(region: string): readonly string[] {
+export function regionPrefixes(region: string): readonly string[] {
   if (region.startsWith("us-gov-")) return ["us-gov.", ""];
   const area = region.startsWith("eu-") ? "eu." : region.startsWith("us-") ? "us." : region.startsWith("ca-") ? "ca." : /^ap-southeast-[246]$/.test(region) ? "au." : /^ap-northeast-[13]$/.test(region) ? "jp." : "apac.";
   return [area, "global."];
@@ -53,7 +54,7 @@ export function bedrockCloud(env: NodeJS.ProcessEnv, baseUrl = "", source = new 
   };
 }
 
-function vertexRoot(region: string): string {
+export function vertexRoot(region: string): string {
   if (region === "global") return "https://aiplatform.googleapis.com";
   return region === "us" || region === "eu" ? `https://aiplatform.${region}.rep.googleapis.com` : `https://${region}-aiplatform.googleapis.com`;
 }
@@ -102,7 +103,7 @@ export class ClaudeCloudProvider implements Provider {
       ...(req.toolChoice === "none" && tools.length ? { tool_choice: { type: "none" } } : {}), ...anthropicEffort(req.effort, req.model) };
     const beta = anthropicBetaHeader(wants1m(req.model, this.env, req.contextWindow) && CONTEXT_1M_BETA, wantsFineToolStreaming(this.env) && FINE_TOOL_STREAMING_BETA);
     const send = async (fresh: boolean): Promise<Response> => {
-      const call = await this.cloud.call(req.model, body, beta, req.signal, fresh), bytes = Buffer.byteLength(call.body);
+      const call = await this.cloud.call(sentModel(this.id, req.model, this.env), body, beta, req.signal, fresh), bytes = Buffer.byteLength(call.body);
       req.onTransport?.({ phase: "request", bytes, rawBytes: bytes });
       return fetch(call.url, { method: "POST", headers: call.headers, body: call.body, signal: req.signal });
     };

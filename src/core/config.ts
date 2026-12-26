@@ -1,3 +1,4 @@
+import { CURSOR_SHAPES, oneOf, parseRecapMinutes, parseWheelSpeed, TAB_PROGRESS, type UiPreferences } from "./ui-preferences.js";
 import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
 import { parseChatWidth } from "./chat-width.js";
 import { InstructionRuntime } from "./instructions.js";
@@ -170,7 +171,7 @@ export type TalosColor =
   | "white"
   | "yellow";
 
-export interface TalosUiConfig {
+export interface TalosUiConfig extends UiPreferences {
   readonly banner: TalosBanner;
   readonly logoLines: readonly string[];
   readonly title: string;
@@ -390,6 +391,14 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     reducedMotion: motionSetting(raw["reducedMotion"]),
     screenReader: parseBool(raw["screenReader"]),
     maxWidth: parseChatWidth(raw["maxWidth"]),
+    wheelSpeed: parseWheelSpeed(raw["wheelSpeed"]),
+    mouse: parseBool(raw["mouse"]),
+    cursorShape: oneOf(CURSOR_SHAPES, raw["cursorShape"]),
+    timestamps: parseBool(raw["timestamps"]),
+    recapMinutes: parseRecapMinutes(raw["recapMinutes"]),
+    themeLight: nonEmptyString(raw["themeLight"]),
+    themeDark: nonEmptyString(raw["themeDark"]),
+    tabProgress: oneOf(TAB_PROGRESS, raw["tabProgress"]),
   };
 }
 
@@ -514,6 +523,14 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     reducedMotion: patch.reducedMotion ?? base.reducedMotion,
     screenReader: patch.screenReader ?? base.screenReader,
     maxWidth: patch.maxWidth ?? base.maxWidth,
+    wheelSpeed: patch.wheelSpeed ?? base.wheelSpeed,
+    mouse: patch.mouse ?? base.mouse,
+    cursorShape: patch.cursorShape ?? base.cursorShape,
+    timestamps: patch.timestamps ?? base.timestamps,
+    recapMinutes: patch.recapMinutes ?? base.recapMinutes,
+    themeLight: patch.themeLight ?? base.themeLight,
+    themeDark: patch.themeDark ?? base.themeDark,
+    tabProgress: patch.tabProgress ?? base.tabProgress,
   };
 }
 
@@ -599,7 +616,7 @@ export function buildConfig(opts: {
   const projectCtx = loadProjectContext(cwd, finalConfig.contextFiles, opts.env);
   const userGuide = userGuideFromEnv(opts.env, finalConfig.userGuide);
   const system = [
-    TALOS_SYSTEM,
+    opts.env["TALOS_SYSTEM_PROMPT"]?.trim() || TALOS_SYSTEM,
     projectCtx.text ? `[PROJECT_INSTRUCTIONS]\n${projectCtx.text}\n[/PROJECT_INSTRUCTIONS]` : "",
     finalConfig.systemAppend ? `---\n\n# Da configurazione Talos\n\n${finalConfig.systemAppend}` : "",
   ].filter(Boolean).join("\n\n");

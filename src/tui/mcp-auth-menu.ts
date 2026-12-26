@@ -141,6 +141,9 @@ export function mcpManagement(opts: Options) {
             ...(startsOnFirstUse({ ...config, startup: "lazy" }, harness.env) ? [startsOnFirstUse(config, harness.env)
               ? { label: tr("Avvia subito", "Start right away"), detail: tr("Il server parte insieme a Talos", "The server starts together with Talos"), value: "eager" }
               : { label: tr("Avvia al primo uso", "Start on first use"), detail: tr("Talos si apre prima: l'elenco degli strumenti è salvato e il server parte solo quando serve", "Talos opens faster: the tool list is saved and the server starts only when needed"), value: "lazy" }] : []),
+            config.alwaysLoad
+              ? { label: tr("Carica gli strumenti su richiesta", "Load tools on request"), detail: tr("Il modello li cerca quando servono e le richieste restano più leggere", "The model looks them up when needed and requests stay smaller"), value: "on-request" }
+              : { label: tr("Tieni gli strumenti sempre visibili", "Keep tools in view"), detail: tr("Il modello li vede subito, ma ogni richiesta usa più token", "The model sees them right away, but every request uses more tokens"), value: "always" },
             { label: config.enabled === false ? tr("Attiva", "Enable") : tr("Disattiva", "Disable"), detail: tr("Mantiene la configurazione", "Keep configuration"), value: "toggle" },
             { label: tr("Rimuovi server", "Remove server"), detail: tr("Elimina configurazione e credenziali Talos", "Remove Talos configuration and credentials"), value: "remove" },
           ] : fromProject ? [{ label: tr("Approvazione del progetto", "Project approval"), detail: tr("Il server viene da .mcp.json: rivedi o ritira l'approvazione", "The server comes from .mcp.json: review or withdraw the approval"), value: "project" }]
@@ -171,6 +174,7 @@ export function mcpManagement(opts: Options) {
           }
         }
         if (action.value === "eager" || action.value === "lazy") { setMcpServer(harness.env, name, { ...config, startup: action.value }); if (config.enabled !== false) await reconnect(name, runtime); }
+        if (action.value === "always" || action.value === "on-request") { setMcpServer(harness.env, name, { ...config, alwaysLoad: action.value === "always" }); if (config.enabled !== false) await reconnect(name, runtime); }
         if (action.value === "toggle") { setMcpServer(harness.env, name, { ...config, enabled: config.enabled === false }); runtime.disconnect(name); runtime.errors.delete(name); runtime.authRequired.delete(name); if (config.enabled === false) await reconnect(name, runtime); }
         if (action.value === "remove" && await confirm(name, tr("Rimuovere questo server da Talos?", "Remove this server from Talos?"))) {
           runtime.disconnect(name); setMcpServer(harness.env, name, null); runtime.errors.delete(name); runtime.authRequired.delete(name); await auth?.logout(signal); return;

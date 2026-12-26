@@ -1,9 +1,18 @@
 import { entryOutput, entryTaskId } from "./entry-facts.js";
 import { enterAction, lineFeedKey, type SendKey } from "../core/send-key.js";
+import { parseShellInput } from "../core/user-shell.js";
 import { VIM_START, vimKey, vimSubmitted, type VimKey, type VimState } from "./vim-keys.js";
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
 import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
+import { KeyRemapper, withKeys } from "./key-bindings.js";
+import { KillRing } from "./kill-ring.js";
+import { highlightVisual, isVisual, visualArrow, visualSpan } from "./vim-visual.js";
+import { cursorStyle, mouseEnabled, wheelLines } from "./ui-preferences.js";
+import { TabProgress } from "./tab-progress.js";
+import { AwayRecap, type AwayReport, type FinishedTurn } from "./away-recap.js";
+import type { ThemeFollow } from "./theme-follow.js";
+import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
 import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
 import { horizontalWheel } from "./horizontal-scroll.js";
@@ -155,6 +164,7 @@ export interface BottomInputHandlers {
   readonly warningLines?: () => readonly string[];
   readonly commandSuggestions?: (buffer: string) => readonly { name: string; description: string }[];
   readonly modCompletions?: (buffer: string, cursor: number) => readonly ModCompletion[];
+  readonly onShellTab?: (buffer: string, cursor: number, place: (text: string, cursor: number) => boolean) => void;
   readonly fileSuggestions?: (buffer: string, cursor: number) => readonly ModCompletion[];
   readonly completion: (buffer: string) => string | null;
   readonly hint: (buffer: string) => string;
@@ -179,6 +189,10 @@ export interface BottomInputHandlers {
   readonly onShowPlan?: (task?: string) => void;
   readonly onFind?: () => void;
   readonly onEditMessage?: () => void;
+  readonly themeFollow?: Pick<ThemeFollow, "start" | "stop" | "focused" | "take">;
+  readonly onReturn?: (report: AwayReport) => void;
+  readonly onSuspend?: () => void;
+  readonly onStashDraft?: (list: boolean) => Promise<void>;
   readonly onPromptHistory?: () => void;
   readonly onCycleMode?: () => void;
   readonly onCycleEffort?: (busy: boolean) => void;
@@ -210,6 +224,7 @@ const VIEWPORT_RESET = "\x1b[?6l\x1b[r";
 export const NATIVE_SELECTION_MODE = "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1007h";
 export const INTERACTIVE_MOUSE_MODE = "\x1b[?1000l\x1b[?1003l\x1b[?1007l\x1b[?1002h\x1b[?1006h";
 export const NATIVE_SCROLL_MODE = "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1007l";
+const mouseMode = (): string => mouseEnabled() ? INTERACTIVE_MOUSE_MODE : NATIVE_SCROLL_MODE;
 const FOCUS_ON = "\x1b[?1004h";
 const FOCUS_OFF = "\x1b[?1004l";
 const STREAMING_ENTRY_ID = -200000;
@@ -226,7 +241,6 @@ const TRACK_MIN_COLUMNS = 72;
 const RUNNING_ROW = /^ (?:├─ )?(?:\x1b\[[\d;]*m)*◇(?:\x1b\[[\d;]*m)*  \S?/;
 const RESIZE_SETTLE_MS = 80;
 const WHEEL_ARROW_LINES = 2;
-const WHEEL_MOUSE_LINES = 4;
 const LINE_END = "\x1b[0m\x1b]8;;\x1b\\";
 
 interface KeyInfo {
@@ -301,6 +315,8 @@ export class BottomInput extends ConversationHost {
 
   composerText(): string | undefined { return this.active && !this.quitting && this.editsMessage && !this.queueEditor ? this.buffer : undefined; }
 
+  async openDrafts(): Promise<void> { await this.h.onStashDraft?.(true); }
+
   replaceComposer(text: string): boolean {
     if (this.composerText() === undefined) return false;
     this.histIdx = -1; this.promptSuggestion = null;
@@ -337,6 +353,8 @@ export class BottomInput extends ConversationHost {
   private terminalFocused = true;
   private running = false;
   private lastInteractionAt = Date.now();
+  private readonly away = new AwayRecap();
+  private leftAt?: number;
   private lastEditAt = 0;
   private commandPending = false;
   private readonly questions = new QueuedQuestions(() => this.refresh());
@@ -408,6 +426,16 @@ export class BottomInput extends ConversationHost {
     const files = this.h.fileSuggestions?.(this.buffer, this.cursor) ?? [];
     return files.length ? files : this.h.modCompletions?.(this.buffer, this.cursor) ?? [];
   }
+  get sentLines(): readonly string[] { return this.history; }
+  private completeShell(): void {
+    const text = this.buffer, cursor = this.cursor;
+    this.h.onShellTab?.(text, cursor, (next, at) => {
+      if (this.buffer !== text || this.cursor !== cursor || !this.editsMessage || this.queueEditor) return false;
+      this.slashHidden = false; this.slashIndex = 0;
+      if (next !== text) this.edit(() => { this.buffer = next; this.cursor = at; });
+      return true;
+    });
+  }
   private acceptSlash(submit: boolean): void {
     const choice = this.slashChoices()[this.slashIndex];
     if (!choice) return;
@@ -464,6 +492,7 @@ export class BottomInput extends ConversationHost {
   private tokensCache = 0;
   private tokensOut = 0;
   private frame = 0;
+  private readonly tabProgress = new TabProgress(text => stdout.write(text), process.env, Boolean(stdout.isTTY));
   private readonly title = new TerminalTitle(text => stdout.write(text), terminalTitleEnabled(process.env, Boolean(stdout.isTTY)), instantTitleSaved());
   private readonly textSelection = new TextSelection();
   private selectionEntry?: ScrollbackLine;
@@ -745,17 +774,18 @@ export class BottomInput extends ConversationHost {
     this.alternateScreen = !this.nativeScroll;
     this.inputActivatedAt = Date.now();
     this.dataListener = chunk => {
-      const text = typeof chunk === "string" ? chunk : this.inputDecoder.write(chunk);
+      const typed = typeof chunk === "string" ? chunk : this.inputDecoder.write(chunk), text = this.h.themeFollow?.take(typed) ?? typed;
       if (text) this.feed(text);
     };
     stdin.on("data",this.dataListener);
     stdin.setRawMode(true);
     stdout.write(this.nativeScroll ? "\x1b[2J\x1b[H" + NATIVE_SCROLL_MODE + PASTE_ON + FOCUS_ON
-      : ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + INTERACTIVE_MOUSE_MODE + PASTE_ON + FOCUS_ON);
+      : ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + mouseMode() + PASTE_ON + FOCUS_ON);
     stdin.resume();
     this.resizeListener = () => this.queueResizeRender();
     stdout.on("resize", this.resizeListener);
     process.on("SIGWINCH", this.resizeListener);
+    this.h.themeFollow?.start();
     this.h.onReady?.();
     this.renderCoalescer.enabled = true;
     this.render(true);
@@ -978,7 +1008,9 @@ export class BottomInput extends ConversationHost {
     if (!this.active) return;
     let context: TitleContext = {};
     try { context = this.h.titleContext?.() ?? {}; } catch { }
-    this.title.update({ ...context, busy: this.running || this.statusLabel !== null, waiting: Boolean(this.modal || this.questions.count) });
+    const busy = this.running || this.statusLabel !== null;
+    this.title.update({ ...context, busy, waiting: Boolean(this.modal || this.questions.count) });
+    if (!this.paused) this.tabProgress.update({ ...context, busy, waiting: Boolean(this.questions.count || this.overlayReserved || busy && this.modal) });
   }
 
   setCompacting(active: boolean, reason?: CompactionReason): void {
@@ -1106,7 +1138,7 @@ export class BottomInput extends ConversationHost {
   }
 
   setVoiceCapture(active: boolean, key = "Ctrl+Space", insert = false): void {
-    this.voiceCaptureKey = key; this.voiceCaptureInserts = insert;
+    this.voiceCaptureKey = withKeys(key); this.voiceCaptureInserts = insert;
     this.voiceCapture.set(active);
   }
   private voiceCaptureKey = "Ctrl+Space";
@@ -1257,7 +1289,7 @@ export class BottomInput extends ConversationHost {
       const task = tasks.splice(index, 1)[0]!, width = columns - this.insetOf(entry.anchor);
       const details = button("talos-command-details:" + encodeURIComponent(callId), entry.expanded
         ? hideDetailsLabel() : showDetailsLabel());
-      const backgroundHint = tr("Ctrl+B sposta in background", "Ctrl+B move to background");
+      const backgroundHint = withKeys(tr("Ctrl+B sposta in background", "Ctrl+B move to background"));
       const background = button("talos-command-background:" + encodeURIComponent(task.id),
         oneLine(this.h.modSites?.toolProgress?.(callId, backgroundHint, width) ?? backgroundHint));
       const escape = this.scrollOffset > 0 ? tr("Esc torna in fondo", "Esc back to bottom") : tr("Esc interrompe", "Esc to stop");
@@ -1365,6 +1397,11 @@ export class BottomInput extends ConversationHost {
   setSendKey(key: SendKey): void { this.sendKey = key; }
   private insertNewline(): void {
     this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor) + "\n" + this.buffer.slice(this.cursor); this.cursor += 1; });
+  }
+  applyPreferences(): void {
+    this.hoverTracking = false; this.backHovered = false;
+    if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode());
+    this.render();
   }
   setVimKeys(enabled: boolean): void { this.vim = enabled ? this.vim ?? VIM_START : undefined; this.render(); }
   private readonly composerHistory = new ComposerHistory();
@@ -1965,7 +2002,7 @@ export class BottomInput extends ConversationHost {
 
   pressShortcut(key: ShortcutKey, attempts = 50): void {
     setTimeout(() => {
-      if (!this.overlay && !this.modal) this.dispatchKey(key.text, key);
+      if (!this.overlay && !this.modal) this.dispatchKey(key.text, key, true);
       else if (this.active && attempts > 0) this.pressShortcut(key, attempts - 1);
     }, attempts === 50 ? 0 : 10);
   }
@@ -1985,6 +2022,8 @@ export class BottomInput extends ConversationHost {
     stdout.write(this.nativeGraphics.clear().commands);
     if (this.paused) return;
     this.paused = true;
+    this.tabProgress.clear();
+    this.h.themeFollow?.stop();
     stdout.write(FOCUS_OFF);
     this.pointerShape.set(false);
     this.trackHover(false);
@@ -2012,8 +2051,9 @@ export class BottomInput extends ConversationHost {
     if (this.dataListener) { stdin.off("data",this.dataListener);stdin.on("data",this.dataListener); }
     if (typeof stdin.setRawMode === "function") stdin.setRawMode(true);
     this.inputActivatedAt = Date.now();
-    stdout.write((this.nativeScroll ? NATIVE_SCROLL_MODE : INTERACTIVE_MOUSE_MODE) + FOCUS_ON);
+    stdout.write((this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode()) + FOCUS_ON);
     stdin.resume();
+    this.h.themeFollow?.start();
     if (this.statusLabel !== null && !this.spinnerTimer) {
       this.spinnerTimer = setInterval(() => { this.frame += motionStep(); this.render(); }, STATUS_FRAME_MS);
     }
@@ -2165,7 +2205,7 @@ export class BottomInput extends ConversationHost {
     if (W !== this.paintedColumns && this.expandedTools.size) this.touchLog();
     const alternate = !this.nativeScroll || this.screenVisible || this.workerVisible || this.overlay !== null || !!this.modal?.options?.panelTitle || this.vassalOpen || this.scrollOffset > 0;
     if (alternate !== this.alternateScreen) {
-      stdout.write(alternate ? ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + INTERACTIVE_MOUSE_MODE : ALT_OFF + NATIVE_SCROLL_MODE);
+      stdout.write(alternate ? ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + mouseMode() : ALT_OFF + NATIVE_SCROLL_MODE);
       this.alternateScreen = alternate;
       this.paintedRows = [];
       this.paintedCursor = "";
@@ -2408,7 +2448,7 @@ export class BottomInput extends ConversationHost {
       const row = frameRows[index] ?? "";
       out += `\x1b[${index + 1};1H\x1b[2K` + row + LINE_END + (this.h.surfaceStyle ? rowEdge(row, W) : "");
     }
-    out += `\x1b[${cursorRow};${cursorCol}H` + (hideCursor ? "\x1b[?25l" : `\x1b[${this.vimMode === "insert" ? 6 : 2} q\x1b[?25h`);
+    out += `\x1b[${cursorRow};${cursorCol}H` + (hideCursor ? "\x1b[?25l" : cursorStyle(this.vimMode) + "\x1b[?25h");
     out += "\x1b[?7h" + SYNC_OFF;
     stdout.write(out+this.nativeGraphics.draw(this.frameImages,W,H));
     this.paintedRows = frameRows;
@@ -2528,7 +2568,7 @@ export class BottomInput extends ConversationHost {
     if (!worker && this.kingdomBoard && this.statusLabel === null) lines.push(fitLine(this.kingdomBoard[0] ?? "", cols - 1));
     if (!this.modal && !this.queueEditor && !this.questions.focused && (this.agentSessions?.focused || !this.tabsShown)) {
       lines.push(...(this.agentSessions?.preview(cols, Math.min(5, Math.max(2, this.rows() - 12)), this.backgroundShells().length
-        ? tr("← sessioni · Alt+A seleziona", "← sessions · Alt+A select") : undefined) ?? []));
+        ? withKeys(tr("← sessioni · Alt+A seleziona", "← sessions · Alt+A select")) : undefined) ?? []));
     }
     const footerLines = worker ? this.h.sessionFooter?.(worker, cols) ?? [] : this.h.footerLines();
     for (const f of footerLines) lines.push(f);
@@ -2586,7 +2626,7 @@ export class BottomInput extends ConversationHost {
     let backToBottom: LiveLayout["backToBottom"];
     if (this.scrollOffset > 0 && !this.modal && !this.queueEditor && !this.questions.focused) {
       const unread = this.newActivityCount;
-      const text = unread ? (cols < 48 ? `${unread} · Ctrl+End ↓` : tr("{count} nuovi messaggi · Ctrl+End ↓", "{count} new messages · Ctrl+End ↓", { count: unread }))
+      const text = unread ? (cols < 48 ? withKeys(`${unread} · Ctrl+End ↓`) : withKeys(tr("{count} nuovi messaggi · Ctrl+End ↓", "{count} new messages · Ctrl+End ↓", { count: unread })))
         : tr("↓ Torna in fondo · Esc", "↓ Back to bottom · Esc");
       const label = fitLine(text, Math.max(1, cols - 6));
       const width = terminalWidth(label) + 2;
@@ -2609,7 +2649,8 @@ export class BottomInput extends ConversationHost {
     const firstInputEdge = padding ? 1 : 0;
     if (padding) lines.push(edge(0) + blank);
     const inputStart = lines.length;
-    const highlight = createAttachmentHighlighter(this.buffer, this.modal ? undefined : this.h.attachmentStyle);
+    const selected = isVisual(this.vimMode) && this.editsMessage && !this.queueEditor && this.buffer ? visualSpan(this.vim!, this.buffer, this.cursor) : undefined;
+    const highlight = selected ? (row: string, start: number) => highlightVisual(row, start, selected) : createAttachmentHighlighter(this.buffer, this.modal ? undefined : this.h.attachmentStyle);
     visibleRows.forEach((row, k) => {
       const pre = k === 0 && rowOffset === 0 ? prompt : " ".repeat(pcols);
       const suggestion = this.modal ? null : this.visiblePromptSuggestion();
@@ -2639,14 +2680,14 @@ export class BottomInput extends ConversationHost {
     if (!this.modal && !this.queueEditor && !worker) {
       const activity = !this.sidebarActive || this.split.shown ? this.h.activityButton?.() : null;
       if (activity && !lines.some(row => row.includes("talos-tasks:open")))
-        lines.push("  \x1b]8;;talos-tasks:open\x1b\\[ " + activity + " ]\x1b]8;;\x1b\\ · Ctrl+G");
+        lines.push("  \x1b]8;;talos-tasks:open\x1b\\[ " + activity + " ]\x1b]8;;\x1b\\" + withKeys(" · Ctrl+G"));
       const button = (target: string, label: string) => "\x1b]8;;" + target + "\x1b\\[ " + label + " ]\x1b]8;;\x1b\\";
       const tasks = this.backgroundShells();
       if (tasks.length) {
         const label = tasks.length === 1 ? tr("1 shell", "1 shell") : tr("{count} shell", "{count} shells", { count: tasks.length });
         const muted = this.h.queueStyle?.muted ?? ((text: string) => text);
         const agents = this.agentSessions?.available ? muted(" · ") + button("talos-agents:open", tr("← agenti", "← agents")) : "";
-        lines.push(fitLine("  " + button("talos-process:", label) + agents + muted(" · " + (this.buffer ? tr("Alt+B gestisci", "Alt+B manage") : tr("↓ gestisci · Alt+B", "↓ manage · Alt+B"))), cols - 1));
+        lines.push(fitLine("  " + button("talos-process:", label) + agents + muted(" · " + withKeys(this.buffer ? tr("Alt+B gestisci", "Alt+B manage") : tr("↓ gestisci · Alt+B", "↓ manage · Alt+B"))), cols - 1));
       }
     }
     if (backToBottom) {
@@ -2667,7 +2708,7 @@ export class BottomInput extends ConversationHost {
     const warning = action === "stop" ? tr("fermare il lavoro e mettere in pausa la coda", "stop work and pause the queue") : action === "clear" ? tr("svuotare la bozza", "clear the draft") : tr("uscire", "exit");
     const hint = action
       ? tr("  Ctrl+C ancora entro 2s per {warning}. Altro tasto annulla.", "  Ctrl+C again within 2s to {warning}. Any other key cancels.", { warning })
-      : this.capturingImage ? tr("  Lettura immagine dagli appunti...", "  Reading clipboard image...") : this.slashChoices().length ? "" : this.vimMode === "normal" ? `  ${tr("NORMALE", "NORMAL")} ${this.vim!.pending}` : this.h.hint(this.buffer);
+      : this.capturingImage ? tr("  Lettura immagine dagli appunti...", "  Reading clipboard image...") : this.slashChoices().length ? "" : this.vimMode && this.vimMode !== "insert" ? `  ${this.vimMode === "normal" ? tr("NORMALE", "NORMAL") : this.vimMode === "visual" ? tr("VISUALE", "VISUAL") : tr("VISUALE A RIGHE", "VISUAL LINE")} ${this.vim!.pending}` : this.h.hint(this.buffer);
     if (hint) {
       const hints = action ? wrapText(hint, Math.max(8, cols - 1)) : [hint];
       for (const row of hints) lines.push(fitLine(this.h.statusStyle ? this.h.statusStyle(row) : row, cols - 1));
@@ -2752,8 +2793,9 @@ export class BottomInput extends ConversationHost {
 
   private terminalFocus(focused: boolean): void {
     this.terminalFocused = focused;
-    if (!focused) return;
-    if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : INTERACTIVE_MOUSE_MODE);
+    if (!focused) { this.leftAt = Date.now(); return; }
+    if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode());
+    this.h.themeFollow?.focused();
     this.redraw();
     this.queueResizeRender();
   }
@@ -2762,8 +2804,18 @@ export class BottomInput extends ConversationHost {
     this.inConversation(this.viewedConversation, () => this.feedConversation(s, flushEscape));
   }
 
+  turnFinished(turn: FinishedTurn): void { this.away.finished(turn); }
+
+  private welcomeBack(): void {
+    const leftAt = this.leftAt;
+    this.leftAt = undefined;
+    const report = this.running ? undefined : this.away.returned(this.lastInteractionAt, leftAt, this.questions.count);
+    if (report) this.h.onReturn?.(report);
+  }
+
   private feedConversation(s: string, flushEscape: boolean): void {
     if (!this.active) return;
+    if (s !== "\x1b[O") this.welcomeBack();
     this.lastInteractionAt = Date.now();
     s = this.escapePending + s;
     if (!s.startsWith("\x1b[<")) { this.textSelection.clear(); this.lastTextClick = undefined; this.linkPointer = undefined; }
@@ -2877,6 +2929,7 @@ export class BottomInput extends ConversationHost {
       const tilde: Record<string, string> = { "1": "home", "7": "home", "4": "end", "8": "end", "5": "pageup", "6": "pagedown", "3": "delete" };
       name = tilde[parts[0] ?? ""];
     }
+    name ??= functionKeyName(params, final);
     if(this.abovePromptFocused&&name){this.dispatchKey("",{name,ctrl,meta,shift});return;}
     if (name === "up" && !ctrl && !meta && !shift && !this.buffer && this.composerQueue.length && this.scrollOffset === 0
       && !this.modal && !this.overlay && !this.questions.focused) { this.dispatchKey("", { name }); return; }
@@ -2924,8 +2977,12 @@ export class BottomInput extends ConversationHost {
     }
   }
 
-  private dispatchKey(s: string, k: KeyInfo): void {
+  private readonly keyRemapper = new KeyRemapper();
+  private dispatchKey(s: string, k: KeyInfo, direct = false): void {
     if (!this.active) return;
+    const remapped = direct || !this.editsMessage || this.queueEditor || this.abovePromptFocused ? undefined : this.keyRemapper.press(s, k);
+    if (remapped) { for (const key of remapped) this.dispatchKey(key.text, key, true); return; }
+    if (k.name === "suspend") { this.h.onSuspend?.(); return; }
     const seq = s;
     if (!(k.ctrl && k.name === "c")) this.cancelCtrlC();
     if(!this.screenVisible&&!this.modal&&!this.overlay&&!this.queueEditor){
@@ -3038,6 +3095,7 @@ export class BottomInput extends ConversationHost {
     if ((k.ctrl || k.meta) && k.name === "v") { void this.pasteClipboard(true); return; }
     if (k.ctrl && k.name === "f" && !this.modal && this.h.onFind) { this.h.onFind(); return; }
     if (k.meta && !k.ctrl && k.name === "r" && this.composerText() !== undefined && this.h.onPromptHistory) { this.h.onPromptHistory(); return; }
+    if (k.ctrl && !k.meta && k.name === "s" && this.composerText() !== undefined && this.h.onStashDraft) { void this.h.onStashDraft(false).catch(() => {}); return; }
     if (k.ctrl && k.name === "o" && !this.modal) { this.showReview("modifiche"); return; }
     if (this.workerVisible && k.ctrl && (k.name === "home" || k.name === "end")) {
       if (k.name === "end") this.jumpToBottom(); else { this.scrollOffset = Number.MAX_SAFE_INTEGER; this.render(); }
@@ -3054,6 +3112,8 @@ export class BottomInput extends ConversationHost {
     if (k.shift && k.name === "up") return this.scrollBy(1);
     if (k.shift && k.name === "down") return this.scrollBy(-1);
     if (!k.ctrl && !k.meta && (k.name === "backspace" || s && !isControlChar(s)) && this.vimInput({ name: k.name, text: s })) return;
+    const visualMove = k.ctrl || k.meta || k.shift ? undefined : visualArrow(this.vimMode, k.name);
+    if (visualMove && this.vimInput({ text: visualMove })) return;
     const slash = this.slashChoices();
     if (slash.length && !k.ctrl && !k.meta && !k.shift) {
       if (k.name === "up" || k.name === "down") {
@@ -3073,6 +3133,7 @@ export class BottomInput extends ConversationHost {
     }
     if (k.shift && k.name === "tab") { this.h.onCycleMode?.(); this.render(); return; }
     if (k.name === "tab" && !k.ctrl && !k.meta && !this.modal && !this.queueEditor) {
+      if (parseShellInput(this.buffer)) { this.completeShell(); return; }
       if (this.buffer.trim() && !this.buffer.trimStart().startsWith("/")) return this.submit(false, "after-turn");
       if (!this.buffer.trim() && this.composerQueue.length) { this.showQueue(); return; }
       const suggestion = this.visiblePromptSuggestion();
@@ -3084,7 +3145,7 @@ export class BottomInput extends ConversationHost {
     if (k.name === "tab") return this.complete();
     if ((k.ctrl || k.meta) && k.name === "backspace") return this.edit(() => this.deleteWord());
     if ((k.ctrl || k.meta) && k.name === "delete") return this.edit(() => this.deleteWordForward());
-    if (seq === "\x08" || seq === "\x17") return this.edit(() => this.deleteWord());
+    if (seq === "\x08") return this.edit(() => this.deleteWord());
     if (k.name === "backspace") return this.edit(() => {
       if (this.cursor <= 0) return;
       const span = this.h.onBackspaceToken?.(this.buffer, this.cursor);
@@ -3105,9 +3166,10 @@ export class BottomInput extends ConversationHost {
     if (k.name === "right") return this.edit(() => { this.cursor = Math.min(this.buffer.length, this.cursor + 1); });
     if (k.name === "home" || (k.ctrl && k.name === "a")) return this.edit(() => { this.cursor = 0; });
     if (k.name === "end" || (k.ctrl && k.name === "e")) return this.edit(() => { this.cursor = this.buffer.length; });
-    if (k.ctrl && k.name === "u") return this.edit(() => { this.buffer = this.buffer.slice(this.cursor); this.cursor = 0; });
-    if (k.ctrl && k.name === "k") return this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor); });
-    if (k.ctrl && k.name === "w") return this.edit(() => this.deleteWord());
+    if (k.ctrl && k.name === "u") return this.cut(() => { this.buffer = this.buffer.slice(this.cursor); this.cursor = 0; });
+    if (k.ctrl && k.name === "k") return this.cut(() => { this.buffer = this.buffer.slice(0, this.cursor); });
+    if (k.ctrl && k.name === "w") return this.cut(() => this.deleteWord());
+    if (k.meta && !k.ctrl && k.name === "y") { if (this.editsMessage && this.killRing.value) this.insertText(this.killRing.value); return; }
     if (k.name === "up") return this.onUp();
     if (k.name === "down") return this.onDown();
     if (s && !k.ctrl && !k.meta && !isControlChar(s)) {
@@ -3236,6 +3298,7 @@ export class BottomInput extends ConversationHost {
   }
 
   private trackHover(enabled: boolean): void {
+    if (!mouseEnabled()) return;
     if (enabled === this.hoverTracking) return;
     this.hoverTracking = enabled;
     if (!enabled) this.backHovered = false;
@@ -3303,7 +3366,7 @@ export class BottomInput extends ConversationHost {
       }
     }
     if (this.sidebarActive && x > this.paneCols() && (button & 64) && press) {
-      if (this.split.scroll(button & 1 ? -WHEEL_MOUSE_LINES : WHEEL_MOUSE_LINES)) { this.queueScrollRender(); return; }
+      if (this.split.scroll(button & 1 ? -wheelLines() : wheelLines())) { this.queueScrollRender(); return; }
       this.sidebarScroll = Math.max(0, Math.min(this.sidebarMax, this.sidebarScroll + (button & 1 ? 3 : -3)));
       this.render(); return;
     }
@@ -3464,11 +3527,11 @@ export class BottomInput extends ConversationHost {
     if (this.screenVisible) {
       const sideways = press ? horizontalWheel(button) : 0;
       if (sideways && (this.screen!.scrollHorizontal || button & 2)) { this.screen!.scrollHorizontal?.(sideways); this.queueScrollRender(); return; }
-      if (press && (button & 0b1000000)) { this.screen!.scroll(button & 1 ? WHEEL_MOUSE_LINES : -WHEEL_MOUSE_LINES); this.queueScrollRender(); }
+      if (press && (button & 0b1000000)) { this.screen!.scroll(button & 1 ? wheelLines() : -wheelLines()); this.queueScrollRender(); }
       return;
     }
     if ((button & 0b1000010) === 0b1000010) return;
-    if (button & 0b1000000) { if (press) this.scrollBy(button & 1 ? -WHEEL_MOUSE_LINES : WHEEL_MOUSE_LINES); return; }
+    if (button & 0b1000000) { if (press) this.scrollBy(button & 1 ? -wheelLines() : wheelLines()); return; }
     if (!press) return;
     if (button & 0b0100000) return;
     if ((button & 0b11) !== 0) return;
@@ -3522,6 +3585,15 @@ export class BottomInput extends ConversationHost {
   private onDown(): void {
     if (this.moveComposerRow(1)) return;
     this.historyNext();
+  }
+
+  private readonly killRing = new KillRing();
+  private cut(mutate: () => void): void {
+    const before = { text: this.buffer, cursor: this.cursor }, keeps = this.editsMessage;
+    this.edit(() => { mutate(); if (keeps) this.killRing.cut(before, { text: this.buffer, cursor: this.cursor }); });
+  }
+  private insertText(text: string): void {
+    this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor) + text + this.buffer.slice(this.cursor); this.cursor += text.length; });
   }
 
   private edit(mutate: () => void): void {
@@ -3649,12 +3721,12 @@ export class BottomInput extends ConversationHost {
     const queued = this.queue.length;
     this.queue.paused = true;
     this.runAbort?.abort();
-    if (queued) this.setRoomStatus(tr("Lavoro interrotto. {queued} messaggi conservati in pausa · Alt+Q o /queue per gestirli.", "Work interrupted. {queued} messages paused · Alt+Q or /queue to manage.", { queued }), "done");
+    if (queued) this.setRoomStatus(withKeys(tr("Lavoro interrotto. {queued} messaggi conservati in pausa · Alt+Q o /queue per gestirli.", "Work interrupted. {queued} messages paused · Alt+Q or /queue to manage.", { queued })), "done");
   }
 
-  queueQuestion(title: string, options?: readonly string[], signal?: AbortSignal): Promise<string | null> {
+  queueQuestion(title: string, options?: readonly string[], signal?: AbortSignal, multiple = false): Promise<string | null> {
     if (!this.active) return Promise.resolve(null);
-    return this.questions.enqueue(title, options, signal);
+    return this.questions.enqueue(title, options, signal, multiple);
   }
 
   promptInput(label: string, options?: PanelInputOptions): Promise<string | null> {
@@ -3926,6 +3998,8 @@ export class BottomInput extends ConversationHost {
     if (!this.active) return;
     this.screen?.dispose?.();
     this.title.restore();
+    this.tabProgress.clear();
+    this.h.themeFollow?.stop();
     this.pointerShape.set(false);
     this.active = false;
     this.runAbort?.abort();

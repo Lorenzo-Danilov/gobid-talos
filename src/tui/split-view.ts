@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { AgentSession } from "./agent-sessions.js";
 import { ink, type PanelPalette } from "./panel-kit.js";
 import { sessionTabTitle } from "./session-tabs.js";
@@ -62,8 +63,8 @@ export class SplitView {
   }
 
   header(session: AgentSession, columns: number, palette: PanelPalette): string {
-    const swap = hyperlink(LINK + "swap", ink(palette.accent, tr("Scambia", "Swap") + " Alt+X"));
-    const close = hyperlink(LINK + "toggle", ink(palette.accent, tr("Chiudi", "Close") + " Alt+L"));
+    const swap = hyperlink(LINK + "swap", ink(palette.accent, tr("Scambia", "Swap") + withKeys(" Alt+X")));
+    const close = hyperlink(LINK + "toggle", ink(palette.accent, tr("Chiudi", "Close") + withKeys(" Alt+L")));
     const buttons = swap + "  " + close, room = Math.max(1, columns - terminalWidth(buttons) - 4);
     const activity = session.running ? " · " + (oneLine(session.activity) || tr("Al lavoro", "Working")) : "";
     const title = fitLine((session.running ? "● " : "") + sessionTabTitle(session) + activity, room);

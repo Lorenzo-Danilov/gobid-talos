@@ -35,10 +35,18 @@ export function budgetLimits(env: NodeJS.ProcessEnv, session: LimitChoices = {})
 }
 
 export async function listPrice(env: NodeJS.ProcessEnv, model: string, inputTokens: number, outputTokens: number): Promise<number | undefined> {
-  const { loadModelRegistry } = await import("../providers/model-registry.js");
-  const at = model.indexOf("/"), registry = await loadModelRegistry(env).catch(() => undefined);
-  const price = registry?.estimateCost(canonicalProviderId(model.slice(0, at)) + model.slice(at), inputTokens, outputTokens);
-  return price?.known ? price.totalCost : undefined;
+  const { loadModelRegistry, publishedRegistry } = await import("../providers/model-registry.js");
+  const at = model.indexOf("/"), provider = model.slice(0, at), name = model.slice(at + 1);
+  const costIn = async (load: typeof publishedRegistry, id: string): Promise<number | undefined> => {
+    const price = (await load(env).catch(() => undefined))?.estimateCost(canonicalProviderId(provider) + "/" + id, inputTokens, outputTokens);
+    return price?.known ? price.totalCost : undefined;
+  };
+  const own = await costIn(loadModelRegistry, name);
+  if (managedPolicy(env).limits?.costUsd === undefined) return own;
+  const { sentModel } = await import("../providers/model-settings.js");
+  const published = await Promise.all([name, sentModel(provider, name, env)].map(id => costIn(publishedRegistry, id)));
+  const known = published.filter((cost): cost is number => cost !== undefined);
+  return known.length === published.length ? Math.max(...known, own ?? 0) : undefined;
 }
 
 export function limitSource(env: NodeJS.ProcessEnv): LimitSource {

@@ -50,7 +50,8 @@ test("bash really completes commands, options, folders and files", { skip: proce
   mkdirSync(join(root, "cartella uno")); writeFileSync(join(root, "impostazioni.json"), "");
   const probe = `${completionScript("bash", "it")}\nCOMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _talos; printf '%s\\n' "\${COMPREPLY[@]}"`;
   const complete = (...words: string[]): string[] => { const run = spawnSync("bash", ["--norc", "-c", probe, "bash", "talos", ...words], { cwd: root, encoding: "utf8" }); assert.equal(run.stderr, ""); return run.stdout.split("\n").filter(Boolean); };
-  assert.deepEqual(complete("st"), ["storage"]);
+  assert.deepEqual(complete("st"), ["stats", "storage"]);
+  assert.deepEqual(complete("sto"), ["storage"]);
   assert.deepEqual(complete("storage", ""), ["clean"]);
   assert.deepEqual(complete("--work-m"), ["--work-max", "--work-minutes"]);
   assert.deepEqual(complete("--yolo", "--mod"), ["--model"]);

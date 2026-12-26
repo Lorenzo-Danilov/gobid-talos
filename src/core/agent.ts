@@ -38,6 +38,7 @@ import { traceTurn } from "./turn-traces.js";
 import { measureTurn } from "./turn-metrics.js";
 import { RepeatGuard, repeatLimit } from "./repeat-guard.js";
 import { keepCacheWarm } from "./cache-warm.js";
+import { requestSeenByExtensions } from "./model-request-event.js";
 import { awakeLock } from "./keep-awake.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
 import { confirmWithHooks } from "../hooks/permission-request.js";
@@ -49,6 +50,7 @@ import { expandMcpPrompt, type McpPromptRequest } from "../mcp/prompt-commands.j
 import { MessageDisplay } from "../hooks/message-display.js";
 import { randomUUID } from "node:crypto";
 import { InstructionRuntime, personalRuleDirectories } from "./instructions.js";
+import { FolderSkills } from "../skills/folder-skills.js";
 import { RewindStore } from "./rewind.js";
 import { skillHookBindings } from "../skills/skill-hooks.js";
 import { matchesSkillGrant } from "../skills/skill-permissions.js";
@@ -58,6 +60,11 @@ import { prepareSkill } from "../skills/skill-runtime.js";
 import { mcpInstructionsBlock, type McpServerInstructions } from "../mcp/server-instructions.js";
 import { replaceSkillCatalog } from "../skills/worker-catalog.js";
 import { renderVibeModeBlock } from "./vibe-modes.js";
+import { responseLanguageBlock } from "./response-language.js";
+import { INSTRUCTIONS_TOOL } from "../tools/project-instructions.js";
+import { folderReferences } from "./folder-references.js";
+import { responseStyleBlock } from "./response-style.js";
+import { remoteInstructionsBlock } from "./remote-texts.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
 import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
@@ -79,6 +86,8 @@ import { contextWindowFor, IMAGE_TOKEN_ESTIMATE } from "./compaction.js";
 import { withUserGuide } from "./user-guide.js";
 import { RoomMemory, formatRoomRecord } from "../gobidgroup/room-memory.js";
 import { type ContextPackStats, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
+import { shrinkPromptImages } from "./image-shrink.js";
+import { acceptsDocuments, projectToolDocuments } from "./tool-documents.js";
 import { applyMediaEviction, applyToolResultDemotion, mediaBudgetPolicy, planMediaEviction, planToolResultDemotion, slimMessageForSession, toolIndexPolicy, EMPTY_PLAN } from "./tool-result-index.js";
 import { createToolExecutor, invokeToolCall } from "./tool-executor.js";
 import { ToolOutputStore } from "./tool-result-store.js";
@@ -140,6 +149,7 @@ export interface AgentDeps {
   readonly activateSkillRuntime?: (skill: import("../skills/skills.js").Skill) => Promise<Pick<AgentDeps, "provider" | "config" | "host">>;
   readonly maxTurns?: number;
   readonly budget?: RunBudget;
+  readonly restingCache?: Pick<import("./resting-cache.js").RestingCache, "keep">;
   readonly suggestPrompt?: (prompt: string | null) => void;
   readonly fusionHarness?: import("./bootstrap.js").Harness;
   readonly stepPolicy?: StepPolicy;
@@ -165,7 +175,7 @@ export interface AgentDeps {
   readonly ask?: (question: string, options?: readonly string[], signal?: AbortSignal, request?: import("./user-input.js").AskRequest) => Promise<string | null>;
   readonly requestVaultSecret?: ToolContext["requestVaultSecret"];
   readonly handTerminal?: ToolContext["handTerminal"];
-  readonly askLater?: (question: string, options?: readonly string[]) => void;
+  readonly askLater?: (question: string, options?: readonly string[], request?: import("./user-input.js").AskRequest) => void;
   readonly spawnKingdom?: ToolContext["spawnKingdom"];
   readonly kingdom?: ToolContext["kingdom"];
   readonly host?: HookHost;
@@ -252,7 +262,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   if (deps.config.userGuide?.enabled && !deps.kingdom) deps = { ...deps, config: withUserGuide(deps.config) };
   if (deps.config.fusion && !deps.kingdom && !deps.skill && !deps.runtimeEventOnly) {
     const { runFusionTurn } = await import("../fusion/run.js");
-    return runFusionTurn(deps, userInput, sink, signal, runTurn);
+    return runFusionTurn({ ...deps, restingCache: undefined }, userInput, sink, signal, runTurn);
   }
   const rewind = new RewindStore(deps.config.cwd, deps.config.sessionDir, deps.session.id, deps.fsRoots);
   if (rewind) rewind.begin(deps.session.head, typeof userInput === "string" ? userInput : "Richiesta con allegati");
@@ -476,6 +486,7 @@ async function runAgentLoop(
   const { tools, session } = deps;
   const parentRewinds = (deps.rewindParents ?? []).map(reference => RewindStore.attach(reference));
   let fileInstructions = deps.projectTrusted ? new InstructionRuntime(deps.config.cwd, deps.fsRoots ?? [], [], personalRuleDirectories(deps.env ?? process.env)) : undefined;
+  const folderSkills = deps.projectTrusted ? new FolderSkills(deps.config.cwd, deps.env ?? process.env) : undefined;
   let instructionRoots = JSON.stringify(deps.fsRoots ?? []);
   let { provider, config, host } = deps;
   let appliedPermissions = JSON.stringify([config.permMode, deps.fsRoots ?? []]);
@@ -525,8 +536,10 @@ async function runAgentLoop(
   const append = (message:Message,id?:string)=>appendSessionObserved(session,message,
     deps.createExtensionToolContext?.(signal)??{cwd:config.cwd,tools,signal,sessionId:session.id,confirm:deps.confirm},
     {id,model:config.model,agentId:deps.kingdom?.self});
+  const fitImages = (parts: readonly ContentPart[]): Promise<readonly ContentPart[]> => shrinkPromptImages(parts,
+    { cwd: config.cwd, env, signal, fsRoots: deps.fsRoots, sessionId: session.id, confirm: deps.confirm }, label => sink({ type: "status", label, category: "context" }));
   const rawUserParts: readonly ContentPart[] =
-    typeof userInput === "string" ? [{ type: "text", text: userInput }] : userInput;
+    typeof userInput === "string" ? [{ type: "text", text: userInput }] : userInput.some(part => part.type === "image") ? await fitImages(userInput) : userInput;
   const userText = rawUserParts
     .filter((p): p is Extract<ContentPart, { type: "text" }> => p.type === "text" && !p.attachment)
     .map((p) => p.text)
@@ -567,10 +580,14 @@ async function runAgentLoop(
     runDeferredLearning();
   };
 
-  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [],
+  let runtimeSystem = `${config.system}\n\n${environmentBlock({ cwd: config.cwd, model: config.model, roots: deps.fsRoots ?? [], references: folderReferences(config.cwd, env, deps.fsRoots ?? []),
     target: deps.executionTarget, localShell: deps.defaultShell ?? (process.platform === "win32" ? "cmd" : "sh"), scratchpad })}`;
   const activeGoal = !deps.kingdom ? new GoalStore(config.sessionDir, session.id).read() : undefined;
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;
+  const replyRules = deps.kingdom ? "" : [responseLanguageBlock(env), responseStyleBlock(env)].filter(Boolean).join("\n\n");
+  if (replyRules) runtimeSystem += `\n\n${replyRules}`;
+  const remoteInstructions = remoteInstructionsBlock(env);
+  if (remoteInstructions) runtimeSystem += `\n\n${remoteInstructions}`;
   const systemBlocks: ContextBlockInput[] = [
     { key: "instructions", label: "Istruzioni di base", text: runtimeSystem, cacheable: true },
   ];
@@ -813,7 +830,7 @@ async function runAgentLoop(
       steeringPending = true;
     }
     for (const message of arrivals) {
-      await append({ role: "user", content: message.parts });
+      await append({ role: "user", content: message.parts.some(part => part.type === "image") ? await fitImages(message.parts) : message.parts });
       sink({ type: "user_message", id: message.id, text: unmarkPasted(pendingText(message)), at: Date.now(),
         ...(message.immediate ? { immediate: true } : {}) });
     }
@@ -1015,7 +1032,7 @@ async function runAgentLoop(
     }
 
     await maybeCompact(
-      deps, signal, sink, compactionAnchors(), [turnContext, ...(fileInstructions?.active() ?? []), transientGuardContext, peerContext].filter(Boolean).join("\n\n"),
+      deps, signal, sink, compactionAnchors(), [turnContext, ...(fileInstructions?.active() ?? []), ...(folderSkills?.active() ?? []), transientGuardContext, peerContext].filter(Boolean).join("\n\n"),
       projectionSavings(),
       runtimeSystem,
       requestBudget.calibration,
@@ -1055,6 +1072,7 @@ async function runAgentLoop(
         category: "context",
       });
     }
+    messages = projectToolDocuments(messages, acceptsDocuments(config.model.startsWith(deps.provider.id + "/") ? config.model : deps.provider.id + "/" + config.model, env));
     const demotion = planDemotion(messages);
     if (demotion.refs.length) {
       messages = applyToolResultDemotion(messages, demotion);
@@ -1073,7 +1091,7 @@ async function runAgentLoop(
       const owner = describedTools.find(tool => tool.name === name)?._meta?.["talos.modOwner"];
       return typeof owner === "string" ? owner : undefined;
     }, signal, deps.kingdom?.self);
-    const folderInstructions = fileInstructions?.active() ?? [];
+    const folderInstructions = [...(fileInstructions?.active() ?? []), ...(folderSkills?.active() ?? [])];
     const ledgerInput: ContextLedgerInput = {
         model: config.model,
         turn,
@@ -1120,7 +1138,7 @@ async function runAgentLoop(
       interruptTurn: deps.interruptTurn,
       emitLifecycle: (event, data, eventSignal) => host?.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }) ?? Promise.resolve([]),
       onSkillInvoke: name => deps.startPluginMonitors?.(ctx, name) ?? Promise.resolve(),
-      cwd: config.cwd, env,
+      cwd: config.cwd, env, projectTrusted: deps.projectTrusted === true,
       permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), call, config.cwd, env),
       authorizeShellCwd: async path => {
         if ((deps.currentPermissionState?.().mode ?? config.permMode) !== "bypassPermissions") return;
@@ -1131,7 +1149,7 @@ async function runAgentLoop(
       },
       ensureFsAccess: (path, mode, accessSignal, revalidate, outsideRoots) => (mode === "write" ? writeScope : readScope).ensure(path, accessSignal, revalidate, outsideRoots),
       beforeMutation: async (call, callSignal = signal) => {
-        if (call.name === "file_change") {
+        if (call.name === "file_change" || call.name === INSTRUCTIONS_TOOL) {
           refuseBannedChange(call, config.cwd, target => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), target, config.cwd, env));
           snapshotChange(call, config.cwd, "before", [turnRewind(), ...parentRewinds]);
         }
@@ -1148,7 +1166,7 @@ async function runAgentLoop(
         await writeScope.ensure(path, callSignal, revalidate);
         turnRewind()?.before(path); for (const store of parentRewinds) if (store.includes(path)) store.before(path);
       } },
-      afterMutation: call => { if (call.name === "file_change") snapshotChange(call, config.cwd, "after", [turnRewind(), ...parentRewinds]); if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
+      afterMutation: call => { if (call.name === "file_change" || call.name === INSTRUCTIONS_TOOL) snapshotChange(call, config.cwd, "after", [turnRewind(), ...parentRewinds]); if (["write_file", "edit_file"].includes(call.name)) { const path = resolveFsPath(config.cwd, fileMutationInput(call.name, call.input, ctx.tools?.get(call.name)?.inputSchema).path); turnRewind()?.after(path); for (const store of parentRewinds) if (store.includes(path)) store.after(path); } },
       waitInterrupted: () => Boolean(deps.inbox?.pending || deps.inbox?.pendingCompactions),
       ...(deps.workspaceSession ? { workspaceSession: deps.workspaceSession } : {}),
       ...(deps.executionTarget ? { executionTarget: deps.executionTarget } : {}),
@@ -1203,6 +1221,7 @@ async function runAgentLoop(
         }
         let blocked: { permissionHooks?: readonly import("./types.js").HookPermissionSource[]; block?: boolean; ask?: boolean; reason?: string; updatedInput?: Record<string, unknown>; replaceInput?: boolean } | undefined;
         if (fileInstructions && ["read_file", "write_file", "edit_file"].includes(call.name) && typeof call.input["path"] === "string") {
+          folderSkills?.touch(call.input["path"]);
           const context = fileInstructions.forFile(call.input["path"]);
           if (context) { for (const output of await host?.emit("lifecycle", { event: "InstructionsLoaded", data: { path: call.input["path"], context }, signal }) ?? []) if (output.systemAppend) remind(output.systemAppend); }
         }
@@ -1326,10 +1345,11 @@ async function runAgentLoop(
       return;
     }
     admissionCompactions = 0;
-    saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:requestPlan.request.system,turnContext:requestPlan.request.turnContext,messages:requestPlan.request.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},requestPlan.request,deps.modelContextConfig);
+    const outgoing = await requestSeenByExtensions(host, provider.id, requestPlan.request);
+    saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:outgoing.system,turnContext:outgoing.turnContext,messages:outgoing.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},outgoing,deps.modelContextConfig);
     const requestedAt = Date.now();
-    const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: requestPlan.request.messages.length,
-      ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, requestPlan.request, deps.inbox)).catch(async error => {
+    const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: outgoing.messages.length,
+      ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, outgoing, deps.inbox)).catch(async error => {
       const failure: ModelTurn = { text: error instanceof Error ? error.message : String(error), toolCalls: [], stopReason: "error" };
       if (!signal.aborted && fallback.available && fallbackReason(failure)) return failure;
       await persistProgressive(); await display?.finish(); throw error;
@@ -1381,7 +1401,7 @@ async function runAgentLoop(
       continue;
     }
     if (result.stopReason !== "error") { sleepResumes = 0; fallback.succeeded(); }
-    requestBudget.observe(result.usage, requestPlan.ledger.tokens);
+    if (outgoing === requestPlan.request) requestBudget.observe(result.usage, requestPlan.ledger.tokens);
 
     const receivedCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
     let toolCalls = receivedCalls.map(canonicalCall);
@@ -1502,6 +1522,8 @@ async function runAgentLoop(
 
     if (toolCalls.length === 0) {
       if (await consumeInbox() || deps.inbox?.pendingCompactions) continue;
+      const restingAt = session.history().length;
+      deps.restingCache?.keep({ provider, request: outgoing, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, stays: () => session.history().length === restingAt });
       const activeTeam = delegationObserved ? teamForSession(session.id) : null;
       if (activeTeam && !activeTeam.done) {
         sink({ type: "status", label: `team al lavoro: ${pendingMembers(activeTeam).join(", ")}; attendo avanzamento` });
@@ -1631,7 +1653,7 @@ async function runAgentLoop(
 
     deps.stepPolicy?.onToolCalls?.({ step: turn, tools: toolCalls.map(call => effectiveToolName(call.name, call.input)) });
     const afterQuestion = callsAfterQuestion(toolCalls, call => effectiveToolName(call.name, call.input));
-    const letCacheExpire = keepCacheWarm({ provider, request: requestPlan.request, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, sink });
+    const letCacheExpire = keepCacheWarm({ provider, request: outgoing, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, sink });
     try {
       for await (const { call, result } of scheduleToolCalls(toolCalls, {
         concurrency: toolConcurrency(env),

@@ -1,3 +1,4 @@
+import { withKeys } from "./key-bindings.js";
 import type { TuiTheme } from "./branding.js";
 import { fitLine, oneLine, terminalWidth, wrapText, hyperlink, spreadRow } from "./terminal-text.js";
 import { tr } from "./i18n.js";
@@ -71,7 +72,7 @@ export function activitySidebarRows(groups: readonly ActivityGroup[], width: num
     rows.push(...summary(group.tasks, inner, t), { text: "" });
     for (const task of group.tasks) rows.push(...taskRows(task, inner, t));
   }
-  if (tasks.length) rows.push({ text: "" }, { text: t.dark(tr("Ctrl+G vista completa", "Ctrl+G full view")) });
+  if (tasks.length) rows.push({ text: "" }, { text: t.dark(withKeys(tr("Ctrl+G vista completa", "Ctrl+G full view"))) });
   return rows.map(row => {
     const fitted = fitLine(row.text, w);
     const background = (options.fill ?? "") + (row.highlight && options.highlight ? options.highlight : "");

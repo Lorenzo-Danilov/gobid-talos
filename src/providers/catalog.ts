@@ -1,3 +1,5 @@
+import { HOSTED_PROVIDERS } from "./hosted-providers.js";
+
 export interface ProviderSpec {
   readonly id: string;
   readonly label: string;
@@ -7,6 +9,7 @@ export interface ProviderSpec {
   readonly baseUrlEnv?: string;
   readonly defaultBaseUrl?: string;
   readonly optionalEndpoint?: boolean;
+  readonly sharedKey?: boolean;
   readonly models: readonly string[];
 }
 
@@ -141,6 +144,7 @@ export const PROVIDER_CATALOG: readonly ProviderSpec[] = [
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     models: ["gemini-2.5-pro", "gemini-2.5-flash"],
   },
+  ...HOSTED_PROVIDERS,
   {
     id: "opensource",
     label: "Open source (OpenAI-compatible)",

@@ -4,7 +4,7 @@ export const COMPUTER_USE_CONSENT = "Consenti accesso al desktop";
 
 export const BUILTIN_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
   vault_list: ["vault.list", "secrets.list"], vault_request:["vault.request","secrets.request"], vault_generate:["vault.generate","secrets.generate"], vault_env_import:["vault.import","vault.env","secrets.import"],
-  suggest_prompt: ["chat.suggest"],
+  suggest_prompt: ["chat.suggest"], project_instructions: ["project.instructions"],
   read_file: ["files.read", "image.view"], write_file: ["files.write"], edit_file: ["files.edit"],
   grep: ["files.search"], glob: ["files.find"], list_dir: ["files.list"], file_activity: ["files.activity"],
   bash: ["process.run"], bash_output: ["process.observe"], process_monitor: ["process.monitor"], process_stop: ["process.stop"],

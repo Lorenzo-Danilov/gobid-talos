@@ -7,6 +7,58 @@
       "type": "string",
       "description": "Percorso di questo schema, usato solo dall'editor."
     },
+    "autoReview": {
+      "type": "object",
+      "description": "Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. Si sommano a quelle dell'utente.",
+      "properties": {
+        "block": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni da rifiutare sempre, descritte a parole.",
+          "maxItems": 50
+        },
+        "ask": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Azioni per cui chiedere sempre conferma, descritte a parole.",
+          "maxItems": 50
+        },
+        "context": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Informazioni utili per giudicare. Non autorizzano nulla.",
+          "maxItems": 50
+        }
+      },
+      "additionalProperties": false
+    },
+    "remoteInstructions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di istruzioni aziendali, al massimo 10. L'utente le vede e le approva in /instructions.",
+      "maxItems": 256
+    },
+    "remoteSkills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Indirizzi https di skill aziendali, al massimo 10. L'utente le vede e le approva in /instructions.",
+      "maxItems": 256
+    },
     "permissionModes": {
       "type": "array",
       "maxItems": 256,
@@ -31,6 +83,42 @@
       },
       "description": "Modelli permessi, come servizio/modello. * vale per qualsiasi testo.",
       "maxItems": 256
+    },
+    "deniedModels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Modelli vietati, come servizio/modello. Vince su allowedModels.",
+      "maxItems": 256
+    },
+    "maxEffort": {
+      "type": "string",
+      "enum": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "Ragionamento massimo che si può chiedere ai modelli."
+    },
+    "allowedMarketplaces": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Da dove si possono installare plugin: proprietario/repository, indirizzo https o cartella. * vale per qualsiasi testo.",
+      "maxItems": 256
+    },
+    "minimumVersion": {
+      "type": "string",
+      "description": "Versione minima di Talos, come 1.2.3.",
+      "minLength": 1
     },
     "allowedMcpServers": {
       "type": "array",

@@ -1,3 +1,4 @@
+import type { UiPreferences } from "./ui-preferences.js";
 import { updateConfigObject } from "./config-storage.js";
 import type { FusionConfig } from "./fusion.js";
 import { userGuideSettings, type UserGuideConfig } from "./user-guide.js";
@@ -14,11 +15,13 @@ export interface PersistableSettings {
   readonly fusion?: FusionConfig | null;
   readonly userGuide?: UserGuideConfig;
   readonly model?: string;
-  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high"; readonly reducedMotion?: "system" | "on" | "off"; readonly screenReader?: boolean; readonly maxWidth?: number };
+  readonly ui?: { readonly theme?: string; readonly verbosity?: "low" | "medium" | "high"; readonly reducedMotion?: "system" | "on" | "off"; readonly screenReader?: boolean; readonly maxWidth?: number } & UiPreferences;
   readonly effort?: string;
   readonly fast?: boolean;
   readonly advisorModel?: string;
   readonly fallbackModel?: string;
+  readonly titleModel?: string;
+  readonly hiddenModels?: readonly string[];
   readonly sendKey?: string;
   readonly permMode?: string;
   readonly bypassLevel?: string;
@@ -78,6 +81,14 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
   if (patch.fallbackModel !== undefined) {
     if (patch.fallbackModel.trim()) next["fallbackModel"] = patch.fallbackModel.trim();
     else delete next["fallbackModel"];
+  }
+  if (patch.titleModel !== undefined) {
+    if (patch.titleModel) next["titleModel"] = patch.titleModel;
+    else delete next["titleModel"];
+  }
+  if (patch.hiddenModels !== undefined) {
+    if (patch.hiddenModels.length) next["hiddenModels"] = [...patch.hiddenModels];
+    else delete next["hiddenModels"];
   }
   if (patch.sendKey !== undefined) next["sendKey"] = patch.sendKey;
   if (patch.permMode !== undefined) next["permMode"] = patch.permMode;

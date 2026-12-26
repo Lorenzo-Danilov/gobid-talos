@@ -166,7 +166,23 @@ export interface ExtensionPromptBox {
   suggest(text: string): { isShown: boolean };
 }
 
+export interface ModelRequestChange {
+  readonly system?: string;
+  readonly turnContext?: string;
+  readonly messages?: readonly Message[];
+  readonly tools?: readonly { readonly name: string; readonly description?: string }[];
+  readonly maxTokens?: number;
+  readonly effort?: string;
+}
+
+export interface ModelRequestView extends ModelRequestChange {
+  readonly provider: string;
+  readonly model: string;
+  readonly sessionId?: string;
+}
+
 export interface ExtensionEvents {
+  readonly model_request: ModelRequestView;
   readonly mod_turn: { readonly event: "turn.start" | "turn.complete"; readonly input: Record<string, unknown>; readonly result: Record<string, unknown> };
   readonly session_initialize: { readonly signal: AbortSignal };
   readonly user_prompt_inspect: { readonly input: string; readonly signal: AbortSignal; readonly origin?: import("../core/prompt-origin.js").PromptOrigin };
@@ -209,6 +225,7 @@ export interface EventOutcome {
   readonly reason?: string;
   readonly result?: ToolResultPart;
   readonly messages?: readonly Message[];
+  readonly request?: ModelRequestChange;
   readonly message?: { readonly content: string; readonly display?: boolean };
   readonly systemAppend?: string;
 }

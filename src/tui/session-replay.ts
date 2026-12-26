@@ -1,3 +1,5 @@
+import { messageLabel } from "./ui-preferences.js";
+import { withKeys } from "./key-bindings.js";
 import {visibleReasoning,reasoningRows,reasoningTitle} from "./reasoning-transcript.js";
 import {modReplayRenderer, type ReplayDecorator} from "./mod-session-replay.js";
 import {replayImagePrompt} from "./replay-attachments.js";
@@ -190,7 +192,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
     if (message.role === "user" && !message.isMeta && message.origin?.kind !== "plugin") {
       const attachedPrompt = replayImagePrompt(message);
       if (attachedPrompt !== undefined) {
-        out.push(drawText("UserMessage", visibleUserText(attachedPrompt), text => renderUserMessage(text, theme, columns)));
+        out.push(drawText("UserMessage", visibleUserText(attachedPrompt), text => renderUserMessage(text, theme, columns, messageLabel(times.get(message) ?? 0))));
         continue;
       }
     }
@@ -209,7 +211,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
           fold({ start, end: lineCount, summary: card.summary, key: "peer:" + messageId });
         } else out.push(card.summary + "\n");
       }
-      else if (message.role === "user") out.push(drawText("UserMessage", visibleUserText(text), text => renderUserMessage(text, theme, columns)));
+      else if (message.role === "user") out.push(drawText("UserMessage", visibleUserText(text), text => renderUserMessage(text, theme, columns, messageLabel(times.get(message) ?? 0))));
       else if (message.role === "assistant") {
         if (answers.has(message)) out.push(renderAnswerRule(theme, columns));
         out.push(drawText("AssistantMessage", text, text => renderAssistantSegment(text, theme, columns)));
@@ -285,7 +287,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
           const foldable = fold && !older.has(call.id);
           const { header, visible, hidden, summary } = fileChangeRows(diff, theme, columns);
           const lead = "\n" + header + "\n" + visible.join("\n") + "\n";
-          const native = lead + (!hidden.length ? "" : foldable ? hidden.join("\n") + "\n" : fitLine(summary + " · Ctrl+O", Math.max(1, columns - 1)) + "\n");
+          const native = lead + (!hidden.length ? "" : foldable ? hidden.join("\n") + "\n" : fitLine(summary + withKeys(" · Ctrl+O"), Math.max(1, columns - 1)) + "\n");
           const drawn = drawTool("ToolResult", call, part, native);
           out.push(drawn);
           if (hidden.length && foldable && drawn === native) fold({ start: resultStart + 2 + visible.length, end: lineCount, summary, key: "diff:" + part.callId });

@@ -150,7 +150,7 @@ Ask for several agents and each workstream gets its own collaborator, context, m
 
 **Also in the box:**
 
-- **Any model**: 12+ providers, any OpenAI-compatible endpoint or your Claude Code, Codex and ChatGPT accounts, with effort per model and an advisor model.
+- **Any model**: 20+ providers, any OpenAI-compatible endpoint or your Claude Code, Codex and ChatGPT accounts, with effort per model and an advisor model.
 - **Claude Code and Codex packages**: MCP servers, plugins, marketplaces, skills and hooks install as they are.
 - **Rewind and session tree**: go back to any turn, resume where you left off, branch a session.
 - **Code map**: a graph of files, symbols and imports with wiki notes, refreshed when files change.
@@ -180,7 +180,7 @@ Ask for several agents and each workstream gets its own collaborator, context, m
   <a href="https://lmstudio.ai"><kbd><img src="https://www.google.com/s2/favicons?domain=lmstudio.ai&sz=64" alt="" width="16" valign="middle" /> LM Studio</kbd></a>
 </p>
 
-Any OpenAI-compatible endpoint works too. Or sign in with the account you already have:
+Kimi, Groq, Cerebras, Fireworks AI, Baseten, Vercel AI Gateway, Hugging Face and Cloudflare Workers AI are ready with just their API key (Cloudflare also needs the account ID). Any OpenAI-compatible endpoint works too. Or sign in with the account you already have:
 
 <p>
   <a href="https://www.anthropic.com/claude-code"><kbd><img src="assets/provider-icons/anthropic.svg" alt="" width="16" valign="middle" /> Claude Code</kbd></a> &nbsp;
