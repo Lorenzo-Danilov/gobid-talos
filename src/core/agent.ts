@@ -38,6 +38,7 @@ import { traceTurn } from "./turn-traces.js";
 import { measureTurn } from "./turn-metrics.js";
 import { RepeatGuard, repeatLimit } from "./repeat-guard.js";
 import { keepCacheWarm } from "./cache-warm.js";
+import { requestSeenByExtensions } from "./model-request-event.js";
 import { awakeLock } from "./keep-awake.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
 import { confirmWithHooks } from "../hooks/permission-request.js";
@@ -142,6 +143,7 @@ export interface AgentDeps {
   readonly activateSkillRuntime?: (skill: import("../skills/skills.js").Skill) => Promise<Pick<AgentDeps, "provider" | "config" | "host">>;
   readonly maxTurns?: number;
   readonly budget?: RunBudget;
+  readonly restingCache?: Pick<import("./resting-cache.js").RestingCache, "keep">;
   readonly suggestPrompt?: (prompt: string | null) => void;
   readonly fusionHarness?: import("./bootstrap.js").Harness;
   readonly stepPolicy?: StepPolicy;
@@ -254,7 +256,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   if (deps.config.userGuide?.enabled && !deps.kingdom) deps = { ...deps, config: withUserGuide(deps.config) };
   if (deps.config.fusion && !deps.kingdom && !deps.skill && !deps.runtimeEventOnly) {
     const { runFusionTurn } = await import("../fusion/run.js");
-    return runFusionTurn(deps, userInput, sink, signal, runTurn);
+    return runFusionTurn({ ...deps, restingCache: undefined }, userInput, sink, signal, runTurn);
   }
   const rewind = new RewindStore(deps.config.cwd, deps.config.sessionDir, deps.session.id, deps.fsRoots);
   if (rewind) rewind.begin(deps.session.head, typeof userInput === "string" ? userInput : "Richiesta con allegati");
@@ -1331,10 +1333,11 @@ async function runAgentLoop(
       return;
     }
     admissionCompactions = 0;
-    saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:requestPlan.request.system,turnContext:requestPlan.request.turnContext,messages:requestPlan.request.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},requestPlan.request,deps.modelContextConfig);
+    const outgoing = await requestSeenByExtensions(host, provider.id, requestPlan.request);
+    saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:outgoing.system,turnContext:outgoing.turnContext,messages:outgoing.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},outgoing,deps.modelContextConfig);
     const requestedAt = Date.now();
-    const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: requestPlan.request.messages.length,
-      ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, requestPlan.request, deps.inbox)).catch(async error => {
+    const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: outgoing.messages.length,
+      ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, outgoing, deps.inbox)).catch(async error => {
       const failure: ModelTurn = { text: error instanceof Error ? error.message : String(error), toolCalls: [], stopReason: "error" };
       if (!signal.aborted && fallback.available && fallbackReason(failure)) return failure;
       await persistProgressive(); await display?.finish(); throw error;
@@ -1386,7 +1389,7 @@ async function runAgentLoop(
       continue;
     }
     if (result.stopReason !== "error") { sleepResumes = 0; fallback.succeeded(); }
-    requestBudget.observe(result.usage, requestPlan.ledger.tokens);
+    if (outgoing === requestPlan.request) requestBudget.observe(result.usage, requestPlan.ledger.tokens);
 
     const receivedCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
     let toolCalls = receivedCalls.map(canonicalCall);
@@ -1507,6 +1510,8 @@ async function runAgentLoop(
 
     if (toolCalls.length === 0) {
       if (await consumeInbox() || deps.inbox?.pendingCompactions) continue;
+      const restingAt = session.history().length;
+      deps.restingCache?.keep({ provider, request: outgoing, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, stays: () => session.history().length === restingAt });
       const activeTeam = delegationObserved ? teamForSession(session.id) : null;
       if (activeTeam && !activeTeam.done) {
         sink({ type: "status", label: `team al lavoro: ${pendingMembers(activeTeam).join(", ")}; attendo avanzamento` });
@@ -1636,7 +1641,7 @@ async function runAgentLoop(
 
     deps.stepPolicy?.onToolCalls?.({ step: turn, tools: toolCalls.map(call => effectiveToolName(call.name, call.input)) });
     const afterQuestion = callsAfterQuestion(toolCalls, call => effectiveToolName(call.name, call.input));
-    const letCacheExpire = keepCacheWarm({ provider, request: requestPlan.request, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, sink });
+    const letCacheExpire = keepCacheWarm({ provider, request: outgoing, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, sink });
     try {
       for await (const { call, result } of scheduleToolCalls(toolCalls, {
         concurrency: toolConcurrency(env),

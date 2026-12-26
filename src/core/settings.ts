@@ -19,6 +19,8 @@ export interface PersistableSettings {
   readonly fast?: boolean;
   readonly advisorModel?: string;
   readonly fallbackModel?: string;
+  readonly titleModel?: string;
+  readonly hiddenModels?: readonly string[];
   readonly sendKey?: string;
   readonly permMode?: string;
   readonly bypassLevel?: string;
@@ -78,6 +80,14 @@ function mergeSettings(current: Record<string, unknown>, patch: PersistableSetti
   if (patch.fallbackModel !== undefined) {
     if (patch.fallbackModel.trim()) next["fallbackModel"] = patch.fallbackModel.trim();
     else delete next["fallbackModel"];
+  }
+  if (patch.titleModel !== undefined) {
+    if (patch.titleModel) next["titleModel"] = patch.titleModel;
+    else delete next["titleModel"];
+  }
+  if (patch.hiddenModels !== undefined) {
+    if (patch.hiddenModels.length) next["hiddenModels"] = [...patch.hiddenModels];
+    else delete next["hiddenModels"];
   }
   if (patch.sendKey !== undefined) next["sendKey"] = patch.sendKey;
   if (patch.permMode !== undefined) next["permMode"] = patch.permMode;

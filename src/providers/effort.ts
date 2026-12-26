@@ -1,5 +1,6 @@
 import { modelCapabilities } from "./models-dev.js";
-import { modelEfforts } from "./model-effort.js";
+import { DECLARED_EFFORT_PROVIDERS, modelEfforts } from "./model-effort.js";
+import { modelSetting } from "./model-settings.js";
 export type EffortLevel = "" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 function normalizeEffort(effort: string | undefined): EffortLevel {
@@ -48,6 +49,13 @@ export function anthropicEffort(effort: string | undefined, model?: string): Rec
   // Without `display` recent Claude models return their thinking empty (only the signature): ask for the
   // summary, so the reasoning reaches the user (`agent_thought_chunk` over ACP).
   return { output_config: { effort: native !== undefined || (model && /claude-(?:fable|opus|sonnet)-5|claude-haiku-5-5/.test(model)) ? e : e === "xhigh" ? "high" : e }, thinking: { type: "adaptive", display: "summarized" } };
+}
+
+export function providerReasoningField(provider: string, baseUrl: string, effort: string | undefined, env: NodeJS.ProcessEnv, model: string): { key: string; value: unknown } | null {
+  const own = modelSetting(`${provider}/${model}`, env)?.efforts, level = normalizeEffort(effort);
+  if (own) return !level || !own.includes(level) ? null : /openrouter\.ai/i.test(baseUrl) ? { key: "reasoning", value: { effort: level } } : { key: "reasoning_effort", value: level };
+  if (DECLARED_EFFORT_PROVIDERS.includes(provider)) return level && modelEfforts(`${provider}/${model}`, modelCapabilities(`${provider}/${model}`, env)).includes(level) ? { key: "reasoning_effort", value: level } : null;
+  return compatReasoningField(baseUrl, effort, env, model);
 }
 
 export function compatReasoningField(

@@ -249,6 +249,8 @@ import { Session, listSessions, sessionFilePath, type SessionSummary } from "../
 import { forkSession } from "../core/session-fork.js";
 import { sessionTitle } from "../core/session-title.js";
 import { nameSession } from "../core/session-naming.js";
+import { modelVisibility } from "../core/hidden-models.js";
+import { runModelSetting, type ModelSettingChoice } from "./model-settings-command.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { saveGlobalSettings } from "../core/settings.js";
 import { findPromptMemories, promptMemoryIndex } from "../core/prompt-memories.js";
@@ -1066,8 +1068,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
     const fileSuggestions = new FileSuggestions({ roots: () => [harness.config.cwd, ...harness.fsRoots], lifetime: siteLifetime.signal, changed: () => activeInput?.refresh() });
     const argumentSuggestions = new ArgumentSuggestions(argumentSources(harness, () => {
-      const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
-      return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ value: option.value.fullModel, description: option.group ?? "" }));
+      return modelChoices(harness).map(option => ({ value: option.value, description: option.detail }));
     }));
     const modAutocomplete=new ModAutocomplete({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
     const tipChoice=new ModTipChoice({registry:harness.tools.middleware,lifetime:siteLifetime.signal,changed:()=>activeInput?.refresh()});
@@ -1612,7 +1613,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       model: resolved ? `${resolved.provider.id}/${resolved.modelId}` : harness.config.model,
       head: harness.session.head,
       enabled: harness.config.compaction.enabled && env["TALOS_IDLE_COMPACT"] !== "0",
-      idle: input.canIdleCompact() && !backgroundManager.list().some(task => task.status === "running")
+      idle: input.canIdleCompact() && !stats.restingCache.active && !backgroundManager.list().some(task => task.status === "running")
         && !review.sessions.list().some(session => session.id !== "main" && session.running),
       record: stats.lastMainUsage,
       };
@@ -1671,7 +1672,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const releaseTerminalPrompt = setTerminalPromptHandler((label, secret, promptSignal) => input.promptInput(plainText(label), {
       panelTitle: tr("Autenticazione", "Authentication"), secret, maxLength: 8000, signal: promptSignal }));
     try { await running; }
-    finally { stopPrewarm(); releaseTerminalPrompt(); harness.host.commandQueue.close(); commandDescriptionsLifetime.abort(); clearInterval(idleTimer); clearInterval(monitorTimer); unsubscribeStorage(); peerWatch?.dispose();  for (const cleanup of workspaceCleanup) cleanup(); }
+    finally { stopPrewarm(); releaseTerminalPrompt(); harness.host.commandQueue.close(); commandDescriptionsLifetime.abort(); stats.restingCache.stop(); clearInterval(idleTimer); clearInterval(monitorTimer); unsubscribeStorage(); peerWatch?.dispose();  for (const cleanup of workspaceCleanup) cleanup(); }
     if (nextWorkspace) { await workspaceShutdown; return nextWorkspace; }
     return;
   }
@@ -1765,7 +1766,7 @@ async function drive(
   ctl: InputControl,
   theme: TuiTheme,
   terminalColumns: () => number,
-  stats: { last?: Usage; cost?: CostTracker; observe?: SessionUsageState["observe"]; context?: ContextMeter },
+  stats: { last?: Usage; cost?: CostTracker; observe?: SessionUsageState["observe"]; context?: ContextMeter; restingCache?: SessionUsageState["restingCache"] },
   signal: AbortSignal,
   getPermMode: () => PermMode,
   gobidgroup?: GobidGroupRuntime,
@@ -2044,7 +2045,7 @@ async function drive(
       ? [{ type: "text" as const, text: input }, ...imageParts]
       : input);
     const vaultSessionId = deps.harness.session.id;
-    const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}) };
+    const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}), restingCache: stats.restingCache?.forChat(deps.harness) };
     revalidateCommand?.();
     await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), handTerminal: terminalHandover({ ctl, theme, terminalColumns, signal, nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1" }), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
     if (turnFailed || signal.aborted) {
@@ -3814,7 +3815,15 @@ async function handleSlashCommand(
         await pickModel(harness, ctl, theme, terminalColumns, signal);
         return null;
       }
-      if (args.trim().toLowerCase() === "fusion") await (await loadFusionMenu()).pickFusion(harness, ctl, theme, terminalColumns);
+      if (await runModelSetting(args, {
+        env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error), save: patch => saveGlobalSettings(harness.env, patch),
+        fullName: model => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; },
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async (title: string, current: string, first: readonly ModelSettingChoice[], withModels: boolean) => (await selectOption({ ctl, theme, terminalColumns, signal, title,
+          commandList: true, wide: true, striped: true, filterable: true, searchPlaceholder: tr("Cerca un modello", "Search models"),
+          currentKey: current, options: [...first, ...(withModels ? modelChoices(harness) : [])] }))?.value ?? null } : {}),
+        providers: () => harness.providers.list(),
+      })) ctl.refresh?.();
+      else if (args.trim().toLowerCase() === "fusion") await (await loadFusionMenu()).pickFusion(harness, ctl, theme, terminalColumns);
       else await applyModelChoice(args, harness, ctl, theme, terminalColumns);
       return null;
     }
@@ -4718,11 +4727,6 @@ async function handleSlashCommand(
     }
     case "fallback": {
       const fullName = (model: string) => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; };
-      const models = () => {
-        const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
-        return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
-          .filter(option => permittedModel(harness.env, option.value, policy));
-      };
       await runFallbackCommand(args, { mainModel: fullName(harness.config.model) ?? harness.config.model, current: harness.config.fallbackModel ?? "", fullName,
         save: value => { harness.config = { ...harness.config, fallbackModel: value }; saveGlobalSettings(harness.env, { fallbackModel: value }); },
         notify: (message, error) => notifyStatus(ctl, message, error),
@@ -4730,7 +4734,7 @@ async function handleSlashCommand(
           title: "/fallback", commandList: true, wide: true, striped: true, filterable: true,
           searchPlaceholder: tr("Cerca un modello", "Search models"),
           hint: tr("Prende il posto del modello scelto quando è sovraccarico o la quota è finita, poi si torna al primo", "Takes over when the chosen model is overloaded or out of quota, then the first one returns"),
-          currentKey: current, options: [noFallbackChoice(), ...models()] }))?.value ?? null } : {}) });
+          currentKey: current, options: [noFallbackChoice(), ...modelChoices(harness)] }))?.value ?? null } : {}) });
       ctl.refresh?.();
       return null;
     }
@@ -5408,12 +5412,12 @@ async function pickModel(
     detail: tr("Jev decide (modello, focus, permessi), l'agente esegue · piani a pagamento", "Jev decides (model, focus, permissions), the agent executes · paid plans"),
     value: { providerId: "fusion", modelId: "", fullModel: "fusion" } };
   let preferences = loadModelPreferences(harness.env);
-  const pinned = preferences;
+  const pinned = preferences, current = canonicalModel(harness.config.model);
   const build = (): readonly SelectOption<ModelChoice>[] => {
     const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
-    const policy = managedPolicy(harness.env);
+    const policy = managedPolicy(harness.env), visible = modelVisibility(harness.env, current ? [current.fullModel] : []);
     return sectionedModelOptions([fusion, ...modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)]
-      .filter(option => permittedModel(harness.env, option.value.fullModel, policy)), pinned);
+      .filter(option => permittedModel(harness.env, option.value.fullModel, policy) && visible(option.value.fullModel)), pinned);
   };
   let options = build();
   let open = true;
@@ -5428,7 +5432,6 @@ async function pickModel(
     ?? (levels(option).includes(harness.config.effort) ? harness.config.effort : "");
   const accessOption = (providerId: string): SelectOption<ModelChoice> => ({ label: providerId, detail: "",
     value: { providerId, modelId: "", fullModel: providerId } });
-  const current = canonicalModel(harness.config.model);
   const selected = await selectOption({
     title: tr("Modelli", "Models"),
     modelList: true,
@@ -5525,6 +5528,14 @@ interface DynModel {
   readonly id: string;
   readonly detail?: string;
   readonly modelInfo?: SelectOption<unknown>["modelInfo"];
+}
+
+function modelChoices(harness: Harness): readonly ModelSettingChoice[] {
+  const visible = modelVisibility(harness.env);
+  const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
+  return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog)
+    .map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
+    .filter(option => permittedModel(harness.env, option.value, policy) && visible(option.value));
 }
 
 export function modelOptions(

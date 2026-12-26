@@ -1,5 +1,7 @@
 import {AnthropicContentCollector,nativeAnthropicReplay,ADVISOR_BLOCK_TYPES} from "./anthropic-native-content.js";
 import {fetchProviderModels} from "./provider-models.js";
+import { NO_STRICT, strictPlan, type StrictPlan } from "./strict-tools.js";
+import { sentModel } from "./model-settings.js";
 import {explicitModelBlocks} from '../core/model-text-blocks.js';
 import { retireStaleAttachments } from "./attachment-history.js";
 import {forkRequestParts} from '../core/model-fork-context.js';
@@ -318,9 +320,9 @@ function hasPendingServerTool(content: unknown): boolean {
   return blocks.some(b => b?.["type"] === "server_tool_use" && !done.has(String(b["id"])));
 }
 
-export function anthropicTools(req: CompletionRequest): unknown[] {
+export function anthropicTools(req: CompletionRequest, { schemas }: StrictPlan = NO_STRICT): unknown[] {
   return [
-    ...req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema })),
+    ...req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: schemas.get(t.name) ?? t.inputSchema, ...(schemas.has(t.name) ? { strict: true } : {}) })),
     ...(req.advisorModel ? [advisorToolDefinition(req.advisorModel)] : []),
     ...(req.webSearch ? [ANTHROPIC_WEB_SEARCH_TOOL] : []),
   ];
@@ -467,14 +469,14 @@ export class AnthropicProvider implements Provider {
     return resumePausedTurns(this.advisorRefusals.attach(req), r => this.completeOnce(r));
   }
 
-  private async completeOnce(req: CompletionRequest, threadMode: "auto" | "replay" | "without-thread" = "auto"): Promise<ModelTurn> {
+  private async completeOnce(req: CompletionRequest, threadMode: "auto" | "replay" | "without-thread" = "auto", strict: StrictPlan = strictPlan(req.tools, this.baseUrl, req.model, process.env)): Promise<ModelTurn> {
     const body: Record<string, unknown> = {
-      model: req.model,
+      model: sentModel("anthropic", req.model, process.env),
       max_tokens: resolveMaxTokens(req.maxTokens, `anthropic/${req.model}`),
       ...claudePrompt(req, claudeCacheTtl(process.env)),
       stream: true,
       ...(req.toolChoice==='none'?{tool_choice:{type:'none'}}:{}),
-      tools: anthropicTools(req),
+      tools: anthropicTools(req, strict),
     };
     const effort = anthropicEffort(req.effort, req.model);
     if (effort) Object.assign(body, effort);
@@ -506,7 +508,8 @@ export class AnthropicProvider implements Provider {
     if (!res.ok || !res.body) {
       const detail = await res.text().catch(() => res.statusText);
       const recovery = thread && this.threads.recover(thread, detail);
-      if (recovery) return this.completeOnce(req, recovery);
+      if (recovery) return this.completeOnce(req, recovery, strict);
+      if (strict.refuse(res.status, detail)) return this.completeOnce(req, threadMode, NO_STRICT);
       if (this.advisorRefusals.refuse(req, res.status, detail)) return this.completeOnce(withoutAdvisor(req));
       return {
         text: messaggioErroreTurno("provider Anthropic", res.status, detail),
