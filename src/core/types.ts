@@ -308,6 +308,7 @@ export interface CompletionRequest {
   readonly effort?: string;
   readonly serviceTier?: "priority";
   readonly advisorModel?: string;
+  readonly failover?: boolean;
   readonly onAdvisor?: (event: import("../providers/advisor.js").AdvisorEvent & { readonly model: string }) => void;
   readonly webSearch?: boolean;
 }
@@ -406,6 +407,7 @@ export type AgentEvent =
   | { readonly type: "tool_call"; readonly call: ToolCallPart; readonly parentId?: string }
   | { readonly type: "tool_output"; readonly callId: string; readonly chunk: string }
   | { readonly type: "status"; readonly label: string; readonly category?: "context" | "sleep"; readonly sleptMs?: number }
+  | { readonly type: "status"; readonly label: string; readonly category: "fallback"; readonly from: string; readonly to: string; readonly reason: "overload" | "quota" }
   | ({ readonly type: "advisor"; readonly model: string } & import("../providers/advisor.js").AdvisorEvent)
   | { readonly type: "usage"; readonly record: SessionUsageRecord; readonly persisted: boolean }
   | ({ readonly type: "budget_warning" } & import("./run-budget.js").BudgetWarning)

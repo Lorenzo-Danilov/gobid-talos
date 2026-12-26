@@ -207,6 +207,8 @@ import { notificationModal, runNotificationCommand } from "./notification-comman
 import { bindDesktopNotifications } from "./desktop-notifications-binding.js";
 import { DesktopNotifier } from "../notifications/desktop.js";
 import { advisorTranscriptLine, runAdvisorCommand } from "./advisor-command.js";
+import { fallbackNotice, noFallbackChoice, runFallbackCommand } from "./fallback-command.js";
+import { fullModelName } from "../core/model-fallback.js";
 import { ADVISOR_PROVIDERS, advisorDisabled } from "../providers/advisor.js";
 import { runKingdomWarm, warmConcurrency, decomposeKingdom, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../gobidgroup/kingdom.js";
 import { worktreeMode } from "../gobidgroup/worktree.js";
@@ -2306,6 +2308,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "status":
         if(display!==undefined){if(display)ctl.write("\n"+display+"\n");break;}
         if (event.category === "context") break;
+        if (event.category === "fallback") { flushText(); writeWarning(fallbackNotice(event)); break; }
         if (event.category === "sleep") { flushText(); ctl.write(sleepNotice(event.sleptMs ?? 0, terminalColumns(), theme.dim)); break; }
         ctl.setStatus(event.label);
         {
@@ -4680,6 +4683,24 @@ async function handleSlashCommand(
         const screen = notificationModal(notificationHost, () => ctl.dismissScreen!(screen), () => theme.memory ?? DEFAULT_MEMORY_PALETTE);
         ctl.showScreen(screen);
       } else runNotificationCommand(args, notificationHost);
+      return null;
+    }
+    case "fallback": {
+      const fullName = (model: string) => { const resolved = harness.providers.resolve(model); return resolved ? fullModelName(resolved) : undefined; };
+      const models = () => {
+        const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env), policy = managedPolicy(harness.env);
+        return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ key: option.value.fullModel, label: option.label, detail: option.group ?? "", value: option.value.fullModel }))
+          .filter(option => permittedModel(harness.env, option.value, policy));
+      };
+      await runFallbackCommand(args, { mainModel: fullName(harness.config.model) ?? harness.config.model, current: harness.config.fallbackModel ?? "", fullName,
+        save: value => { harness.config = { ...harness.config, fallbackModel: value }; saveGlobalSettings(harness.env, { fallbackModel: value }); },
+        notify: (message, error) => notifyStatus(ctl, message, error),
+        ...(stdin.isTTY && stdout.isTTY ? { pick: async current => (await selectOption({ ctl, theme, terminalColumns, signal,
+          title: "/fallback", commandList: true, wide: true, striped: true, filterable: true,
+          searchPlaceholder: tr("Cerca un modello", "Search models"),
+          hint: tr("Prende il posto del modello scelto quando è sovraccarico o la quota è finita, poi si torna al primo", "Takes over when the chosen model is overloaded or out of quota, then the first one returns"),
+          currentKey: current, options: [noFallbackChoice(), ...models()] }))?.value ?? null } : {}) });
+      ctl.refresh?.();
       return null;
     }
     case "advisor": {

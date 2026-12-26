@@ -55,6 +55,7 @@ import { applyStoredCredentials } from "./credentials.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { builtinTools, resolveShell } from "../tools/builtin.js";
 import { applyPatchTool } from "../tools/apply-patch.js";
+import { forgetPausedModels } from "./model-fallback.js";
 import { registerComputerUse } from "../tools/computer-use.js";
 import { resolveTool } from "../tools/resolve.js";
 import { executeTool } from "../tools/execute.js";
@@ -508,6 +509,7 @@ export async function bootstrap(opts: {
       const previous = config.model;
       void host.emit("lifecycle", { event: "PreModelSwitch", data: { model, previous } });
       config = { ...config, model };
+      forgetPausedModels();
       preferredModel = model;
       sessionModel = undefined;
       void host.emit("lifecycle", { event: "PostModelSwitch", data: { model, previous } });
@@ -524,6 +526,7 @@ export async function bootstrap(opts: {
       if(!execution.busy&&startup.model!==config.model)config={...config,model:startup.model};
     },
     reloadProviders() {
+      forgetPausedModels();
       const fresh = applyStoredCredentials(env);modelAccountStamp=accountStamp();
       providers = defaultRegistry(fresh, { budget });
       for (const [name, cfg] of host.providerDefinitions) {

@@ -14,6 +14,7 @@ import { callsAfterQuestion, skippedAfterQuestion } from "./question-batch.js";
 import { anchoredTurnContext, turnContextAnchorsFor } from "./turn-context-anchors.js";
 import { sleepsDuring } from "./sleep-watch.js";
 import { sleepContext, sleepContinuation, sleepLength } from "./sleep-context.js";
+import { fallbackContinuation, fallbackNames, fallbackReason, fallbackStatus, ModelFallback, type ModelSwitch, type UsableModel } from "./model-fallback.js";
 import { sessionScratchpad, withSessionTempRoot } from "./session-temp.js";
 import { ProgressiveTools } from "./progressive-tools.js";
 import { resolveFsPath } from "./fs-path.js";
@@ -69,7 +70,7 @@ import { quotaResetAt } from "../providers/quota-limits.js";
 import { RequestBudget } from "./request-plan.js";
 import { maxInputFor, resolveMaxTokens } from "./model-limits.js";
 import { projectToolResult, visibleOutputPages, boundHistoricalToolResults } from "./tool-artifacts.js";
-import type { AgentEvent, EventSink, Message, Provider, ToolContext, ContentPart, ToolCallPart, ToolResultPart, SpawnAgentSpec, HostFilePolicy } from "./types.js";
+import type { AgentEvent, EventSink, Message, ModelTurn, Provider, ToolContext, ContentPart, ToolCallPart, ToolResultPart, SpawnAgentSpec, HostFilePolicy } from "./types.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { Session } from "./session.js";
 import { compactToolSystem, type PiConfig } from "./config.js";
@@ -171,6 +172,7 @@ export interface AgentDeps {
   readonly hookBindings?: readonly ScopedHook[];
   readonly skill?: { readonly originalPrompt?: string; readonly definition: import("../skills/skills.js").Skill; readonly args: string; readonly origin: "user" | "model" };
   readonly resolveSkillModel?: (model: string) => { readonly provider: Provider; readonly modelId: string } | undefined;
+  readonly resolveReserveModel?: (model: string) => UsableModel | undefined;
   readonly resolveCommand?: (input: string, beforeExpand?: (source: string) => Promise<void>) => Promise<{ input: string; skill?: AgentDeps["skill"]; mcpPrompt?: McpPromptRequest } | undefined>;
   readonly mcpPrompt?: McpPromptRequest;
   readonly applyPermissionUpdates?: ToolContext["applyPermissionUpdates"];
@@ -410,6 +412,10 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
         return { provider: trackSessionUsage(timing.provider(nextProvider), nextConfig.sessionDir, deps.session.id, sink), config: nextConfig, host: nextHost };
       },
       suggestPrompt: prompt => { suggestion = prompt; },
+      resolveReserveModel: model => {
+        const resolved = deps.resolveSkillModel?.(model);
+        return resolved && { ...resolved, provider: trackSessionUsage(timing.provider(resolved.provider), deps.config.sessionDir, deps.session.id, sink) };
+      },
       provider: trackSessionUsage(timing.provider(deps.provider), deps.config.sessionDir, deps.session.id, sink),
       confirm: (action, detail, requestSignal, origin) => timing.wait("permission", () => confirmWithHooks(deps.host,
         (nextAction, nextDetail, nextSignal, nextOrigin) => queuedConfirmation(deps.confirm, nextAction, nextDetail, nextSignal ?? signal, nextOrigin), action, detail, requestSignal ?? signal, deps.session.id, origin)),
@@ -848,6 +854,15 @@ async function runAgentLoop(
     : EMPTY_PLAN);
   let baseEffort = (config.effort ?? "") as Effort;
   let effortRouting = effortRoutingEnabled(env, provider.id);
+  const reserves = (): ModelFallback => new ModelFallback({ provider, modelId: config.model }, fallbackNames(config.fallbackModel), name => deps.resolveReserveModel?.(name));
+  let fallback = reserves();
+  const useModel = (change: ModelSwitch): void => {
+    provider = change.provider; config = { ...config, model: change.modelId }; deps = { ...deps, provider, config };
+    effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset();
+    if (change.from !== change.to) sink(fallbackStatus(change));
+  };
+  const reserve = fallback.start();
+  if (reserve) useModel(reserve);
   let routineBatch = false;
   const autoContinueCap = maxAutoContinue(env);
   let autoContinued = 0;
@@ -1142,7 +1157,7 @@ async function runAgentLoop(
         if (!deps.activateSkillRuntime) throw new Error("Runtime skill non disponibile");
         const next = await deps.activateSkillRuntime(skill);
         deps = { ...deps, ...next }; provider = next.provider; config = next.config; host = next.host;
-        baseEffort = (config.effort ?? "") as Effort; effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset();
+        baseEffort = (config.effort ?? "") as Effort; effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset(); fallback = reserves();
       },
       spawnKingdom: deps.spawnKingdom,
       kingdom: deps.kingdom,
@@ -1252,6 +1267,7 @@ async function runAgentLoop(
       effort: routeEffort(baseEffort, turn, routineBatch, effortRouting),
       ...(config.fast && provider.supportsFastMode ? { serviceTier: "priority" as const } : {}),
       ...advisorRequest(provider.id, config.model, config.advisorModel, env, sink),
+      ...(fallback.available ? { failover: true } : {}),
       onDelta: (delta) => {
         streamedText += delta;
         if (display) display.push(delta); else sink({ type: "text", delta });
@@ -1295,6 +1311,8 @@ async function runAgentLoop(
     const requestedAt = Date.now();
     const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: requestPlan.request.messages.length,
       ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, requestPlan.request, deps.inbox)).catch(async error => {
+      const failure: ModelTurn = { text: error instanceof Error ? error.message : String(error), toolCalls: [], stopReason: "error" };
+      if (!signal.aborted && fallback.available && fallbackReason(failure)) return failure;
       await persistProgressive(); await display?.finish(); throw error;
     });
     await progressive.settle();
@@ -1330,7 +1348,20 @@ async function runAgentLoop(
       restoreReminders();
       continue;
     }
-    if (result.stopReason !== "error") sleepResumes = 0;
+    const change = result.stopReason === "error" && !signal.aborted ? fallback.next(result) : undefined;
+    if (change) {
+      await display?.finish();
+      if (!progressive.journal().calls.length && streamedText.trim()) {
+        await append({ role: "assistant", content: [{ type: "text", text: streamedText }] });
+        await append(fallbackContinuation());
+      }
+      await host?.emit("turn_end", { stopReason: "interrupted" });
+      useModel(change);
+      turn -= 1;
+      restoreReminders();
+      continue;
+    }
+    if (result.stopReason !== "error") { sleepResumes = 0; fallback.succeeded(); }
     requestBudget.observe(result.usage, requestPlan.ledger.tokens);
 
     const receivedCalls = result.refusal ? [] : classifyBrokenToolArgs(result.toolCalls, result.stopReason);
@@ -1370,7 +1401,8 @@ async function runAgentLoop(
 
     if (result.stopReason === "error") {
       const resetAt = quotaResetAt(result.limits);
-      sink({ type: "error", message: text.trim() || "Il provider ha interrotto il turno senza fornire dettagli.",
+      const missing = fallbackReason(result) && fallback.missing.length ? `\nModello di riserva non disponibile: ${fallback.missing.join(", ")}. Controlla il nome o l'accesso con /fallback.` : "";
+      sink({ type: "error", message: (text.trim() || "Il provider ha interrotto il turno senza fornire dettagli.") + missing,
         providerId: provider.id, ...(resetAt !== undefined ? { resetAt } : {}), ...(quotaExhausted(text) ? { quota: true as const } : {}) });
       await host?.emit("agent_end", {});
       return;

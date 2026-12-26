@@ -26,8 +26,8 @@ function movedRoots(harness: Harness, root: string, dir: string, cwd: string): r
 }
 
 function keepChatSettings(from: Harness, to: Harness): void {
-  const { permMode, effort, fast, vibeMode, advisorModel } = from.config;
-  to.config = { ...to.config, effort, fast, vibeMode, advisorModel, ...(permMode === "bypassPermissions" ? {} : { permMode }) };
+  const { permMode, effort, fast, vibeMode, advisorModel, fallbackModel } = from.config;
+  to.config = { ...to.config, effort, fast, vibeMode, advisorModel, fallbackModel, ...(permMode === "bypassPermissions" ? {} : { permMode }) };
 }
 
 function noteNewFolder(harness: Harness, before: string, choice: MoveChoice): void {

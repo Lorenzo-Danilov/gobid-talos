@@ -15,6 +15,10 @@ import { findEditMatch } from "../src/tools/edit-match.js";
 import { parsePatch } from "../src/tools/patch-format.js";
 import { planChunks } from "../src/tools/patch-plan.js";
 import { protocolCatalog } from "../src/tools/protocol-catalog.js";
+import { BottomInput } from "../src/tui/bottom-input.js";
+import type { TuiTheme } from "../src/tui/branding.js";
+import { makeSink } from "../src/tui/repl.js";
+import { plainText } from "../src/tui/terminal-text.js";
 import { toolArg, toolLabel } from "../src/tui/tool-presentation.js";
 
 const patch = (...lines: string[]): string => ["*** Begin Patch", ...lines, "*** End Patch"].join("\n");
@@ -159,4 +163,26 @@ test("GPT models from 5 on receive apply_patch, the others keep edit_file", asyn
 test("the chat names the files of a patch", () => {
   const call: ToolCallPart = { type: "tool_call", id: "p", name: "apply_patch", input: { input: patch("*** Update File: src/a.ts", "@@", "-x", "+y", "*** Delete File: b.ts") } };
   assert.match(toolLabel(call.name), /Modifica|Edits/); assert.match(toolArg(call), /a\.ts, b\.ts/);
+});
+
+test("in chat a patch shows its files once, a refused patch its reason, and a model change stays visible", () => {
+  const theme = new Proxy({}, { get: () => (text: string) => text }) as TuiTheme;
+  const shown = (events: readonly AgentEvent[]): string => {
+    const input = new BottomInput({ promptText: () => ">", footerLines: () => [], hint: () => "", completion: () => null, onSubmit: async () => {}, onQuit: () => {} });
+    const probe = input as unknown as { active: boolean; render(): void; renderedLog(): readonly string[] };
+    probe.active = true; probe.render = () => {};
+    const sink = makeSink(theme, () => 120, process.cwd(), {}, input);
+    try { for (const event of events) sink(event); return plainText(probe.renderedLog().join("\n")); }
+    finally { sink.close(); input.setStatus(null); probe.active = false; }
+  };
+  const outer: ToolCallPart = { type: "tool_call", id: "p", name: "apply_patch", input: { input: patch("*** Update File: src/a.ts", "@@", "-vecchia", "+nuova") } };
+  const inner: ToolCallPart = { type: "tool_call", id: "n", name: "edit_file", input: { path: "src/a.ts", old_string: "vecchia\n", new_string: "nuova\n" } };
+  const output = "modificato: src/a.ts\n@@ -1,1 +1,1 @@\n-vecchia\n+nuova";
+  const applied = shown([{ type: "tool_call", call: outer }, { type: "tool_call", call: inner, parentId: "p" },
+    { type: "tool_result", result: { type: "tool_result", callId: "n", output }, parentId: "p" }, { type: "tool_result", result: { type: "tool_result", callId: "p", output } }]);
+  assert.equal(applied.match(/a\.ts/g)?.length, 1, applied); assert.match(applied, /nuova/); assert.doesNotMatch(applied, /apply_patch|Begin Patch/);
+  const refused = shown([{ type: "tool_call", call: outer }, { type: "tool_result", result: { type: "tool_result", callId: "p", isError: true, output: "errore: patch non applicata, nessun file modificato.\nsrc/a.ts: testo da cambiare non trovato" } }]);
+  assert.match(refused, /nessun file modificato/); assert.match(refused, /testo da cambiare non trovato/); assert.doesNotMatch(refused, /apply_patch/);
+  const changed = shown([{ type: "status", category: "fallback", label: "x", from: "a/uno", to: "b/due", reason: "quota" }]);
+  assert.match(changed, /a\/uno.*b\/due/);
 });

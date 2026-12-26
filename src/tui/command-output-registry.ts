@@ -42,6 +42,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "skills", category: "sistema", output: "navigable", mechanism: "panel", argDependent: false, longOutput: true, note: "skill caricate, descrizioni, percorsi e comandi in un pannello temporaneo" },
   { name: "memory", category: "sistema", output: "navigable", mechanism: "panel", argDependent: true, longOutput: true, note: "indice MEMORY.md e file della memoria di progetto in un pannello temporaneo; open apre la cartella" },
   { name: "mcp", category: "sistema", output: "navigable", mechanism: "panel", argDependent: false, longOutput: true, note: "server e strumenti MCP registrati, inclusi quelli on demand" },
+  { name: "fallback", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "scelta del modello di riserva se senza arg; conferma se passato un modello o off" },
   { name: "advisor", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker advisor se senza arg; conferma se passato un modello o off" },
   { name: "fast", category: "modello", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "imposta o mostra Fast; indicatore accanto al modello" },
   { name: "queue", category: "interfaccia", output: "navigable", mechanism: "live-viewer", argDependent: false, longOutput: true, note: "gestione immediata dei messaggi in attesa, modifica e momento di consegna" },

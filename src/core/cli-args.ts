@@ -18,6 +18,7 @@ export interface CliArgs {
   readonly model?: string;
   readonly effort?: string;
   readonly advisor?: string;
+  readonly fallbackModel?: string;
   readonly cwd?: string;
   readonly addDirs: readonly string[];
   readonly config?: string;
@@ -77,6 +78,7 @@ interface MutableArgs {
   model?: string;
   effort?: string;
   advisor?: string;
+  fallbackModel?: string;
   cwd?: string;
   addDirs: string[];
   config?: string;
@@ -225,6 +227,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       case "-m":
       case "--model":
         args.model = requireValue(i, token);
+        i += 1;
+        break;
+      case "--fallback-model":
+        args.fallbackModel = requireValue(i, token);
         i += 1;
         break;
       case "--effort": {
