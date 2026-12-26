@@ -16,6 +16,7 @@ import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from '.
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { capMemory, commandMemoryMb, memoryNote, type MemoryLaunch } from "./memory-cap.js";
+import { isPdfPath, readPdf } from "./pdf-read.js";
 import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
 import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
 import { startInEditor } from "./editor-process.js";
@@ -664,7 +665,8 @@ export const readTool: Tool = {
     "solo per file molto grandi o quando ti serve davvero un intervallo. `allow_large` legge fino a circa 100k token. " +
     "NON serve bash/head/cat. " +
     "Un'immagine (png, jpg, gif, webp) viene mostrata come input visivo: puoi guardarla davvero. " +
-    "Un notebook .ipynb viene mostrato cella per cella, con i risultati.",
+    "Un notebook .ipynb viene mostrato cella per cella, con i risultati. " +
+    "Un PDF viene allegato se il modello lo accetta, altrimenti ne ricevi il testo; con `pages` leggi solo alcune pagine.",
   schema: {
     type: "object",
     properties: {
@@ -673,6 +675,7 @@ export const readTool: Tool = {
       as: { type: "string", enum: ["text", "bytes"] },
       offset: { type: "number", description: "riga di partenza (1-based), default 1" },
       limit: { type: "number", description: "numero massimo di righe da leggere (default: tutto il file entro circa 25k token)" },
+      pages: { type: "string", description: 'Solo PDF: pagine da leggere, per esempio "3" o "1-5", al massimo 20 per volta' },
       allow_large: { type: "boolean", description: "Legge un file intero o un intervallo lungo fino a circa 100k token. Usalo quando serve davvero tutto il testo" },
     },
     required: ["path"],
@@ -724,6 +727,9 @@ export const readTool: Tool = {
         return { output: `immagine ${rel} (${mime}, ${Math.max(1, Math.round(taglia / 1024))} KB): allegata come input visivo${notaPresenza}`,
           media: [{ type: "image", data, mime, source: abs }] };
       }
+      const pdf = isPdfPath(abs) && input["structured"] !== true && !secretKindFor(ctx, abs) ? await readPdf(abs, rel, input, ctx) : undefined;
+      if (pdf !== undefined) return typeof pdf === "string" ? pdf + notaPresenza : pdf;
+      if (input["pages"] !== undefined) return toolFailure("pages vale solo per i PDF: per gli altri file usa offset e limit");
       const segreto = secretKindFor(ctx, abs);
       if (segreto && taglia > READ_FINESTRA_BYTES) return toolFailure(`errore lettura: ${rel} e' un file di segreti troppo grande per essere mostrato mascherato`);
       const notebook = input["structured"] === true ? undefined : await notebookText(abs, taglia);

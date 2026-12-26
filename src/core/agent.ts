@@ -79,6 +79,7 @@ import { contextWindowFor, IMAGE_TOKEN_ESTIMATE } from "./compaction.js";
 import { withUserGuide } from "./user-guide.js";
 import { RoomMemory, formatRoomRecord } from "../gobidgroup/room-memory.js";
 import { type ContextPackStats, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
+import { acceptsDocuments, projectToolDocuments } from "./tool-documents.js";
 import { applyMediaEviction, applyToolResultDemotion, mediaBudgetPolicy, planMediaEviction, planToolResultDemotion, slimMessageForSession, toolIndexPolicy, EMPTY_PLAN } from "./tool-result-index.js";
 import { createToolExecutor, invokeToolCall } from "./tool-executor.js";
 import { ToolOutputStore } from "./tool-result-store.js";
@@ -1055,6 +1056,7 @@ async function runAgentLoop(
         category: "context",
       });
     }
+    messages = projectToolDocuments(messages, acceptsDocuments(config.model.startsWith(deps.provider.id + "/") ? config.model : deps.provider.id + "/" + config.model, env));
     const demotion = planDemotion(messages);
     if (demotion.refs.length) {
       messages = applyToolResultDemotion(messages, demotion);

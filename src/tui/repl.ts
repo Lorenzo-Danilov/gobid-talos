@@ -67,7 +67,7 @@ import { rememberComputerTargets } from "./computer-presentation.js";
 import { processRow } from "./process-row.js";
 import { followTheme } from "./theme-recolor.js";
 import { composeFeedbackDraft } from "./feedback-draft.js";
-import { expandFileMentions, expandFileMentionsWith } from "./file-mentions.js";
+import { expandFileMentions, expandFileMentionsWith, pdfMention } from "./file-mentions.js";
 import { FileSuggestions } from "./file-suggestions.js";
 import { loadModelPreferences, saveModelPreferences, withFavoriteToggled, withRecentModel, type ModelPreferences } from "../core/model-preferences.js";
 import { needsSetup } from "./setup-state.js";
@@ -799,6 +799,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const onPasteInput = (text: string): string | null => {
     const src = detectImageSource(text, harness.config.cwd);
     if (src) return imageRegistry.add(src).ref;
+    const pdf = pdfMention(text, harness.config.cwd);
+    if (pdf) return pdf;
     if (!shouldCollapsePaste(text)) { pasteRegistry.noteShort(text); return null; }
     return pasteRegistry.add(text).ref;
   };

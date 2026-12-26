@@ -40,6 +40,7 @@ export interface ToolResultPart {
   readonly structuredContent?: Readonly<Record<string, unknown>>;
   readonly _meta?: McpMeta;
   readonly media?: readonly ImagePart[];
+  readonly documents?: readonly import("./tool-documents.js").ToolDocument[];
 }
 
 export interface AttachmentPart { readonly type: "attachment"; readonly kind: "audio" | "document"; readonly mime: string; readonly data: string; readonly filename?: string }
@@ -202,6 +203,7 @@ export interface ToolContext {
 export interface ToolHandlerOutput {
   readonly output?: string;
   readonly media?: readonly ImagePart[];
+  readonly documents?: readonly import("./tool-documents.js").ToolDocument[];
   readonly content?: McpCallToolResult["content"];
   readonly structuredContent?: McpCallToolResult["structuredContent"];
   readonly _meta?: McpCallToolResult["_meta"];
