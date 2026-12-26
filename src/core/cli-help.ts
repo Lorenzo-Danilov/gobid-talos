@@ -45,6 +45,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     ["    --acp", ["collega Talos a un editor (Zed, T3 Code, ...)", "connects Talos to an editor (Zed, T3 Code, ...)", "conecta Talos a un editor (Zed, T3 Code, ...)", "verbindet Talos mit einem Editor (Zed, T3 Code, ...)"]],
     ["    --rpc", ["fa usare Talos da un altro programma (JSONL)", "lets another program use Talos (JSONL)", "permite usar Talos desde otro programa (JSONL)", "lässt ein anderes Programm Talos nutzen (JSONL)"]],
     ["    --json", ["risultati in JSON, per gli script", "results as JSON, for scripts", "resultados en JSON, para scripts", "Ergebnisse als JSON, für Skripte"]],
+    [["    --file <file>", "    --file <file>", "    --file <archivo>", "    --file <Datei>"], ["allega un file del progetto alla richiesta *", "attaches a project file to the request *", "adjunta un archivo del proyecto a la petición *", "hängt eine Projektdatei an die Anfrage an *"]],
     ["    --init", ["prepara il progetto prima di --print", "prepares the project before --print", "prepara el proyecto antes de --print", "bereitet das Projekt vor --print vor"]],
     ["    --init-only", ["prepara il progetto ed esce, senza modello", "prepares the project and exits, without a model", "prepara el proyecto y termina, sin modelo", "bereitet das Projekt vor und beendet sich, ohne Modell"]],
     ["    --maintenance", ["fa la manutenzione del progetto prima di --print", "runs project maintenance before --print", "hace el mantenimiento del proyecto antes de --print", "führt vor --print die Projektwartung aus"]],

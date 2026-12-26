@@ -216,6 +216,14 @@ async function main(): Promise<void> {
     sessionName: args.name,
   });
 
+  const fileTools = args.files ? await import("./tui/launch-files.js") : undefined;
+  const attached = fileTools?.launchFiles(args.files!, process.cwd(), harness);
+  if (attached?.problem) {
+    process.stderr.write((await cliTranslator())("Errore: {reason}", "Error: {reason}", { reason: attached.problem }) + "\n");
+    process.exitCode = 2;
+    return finishOneShot(harness);
+  }
+
   if (args.effort) {
     const refusal = await (await import("./providers/effort-choice.js")).checkEffortChoice(harness, args.effort);
     if (refusal) {
@@ -341,6 +349,11 @@ async function main(): Promise<void> {
       input = request.input;
       if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
     }
+    if (attached) {
+      const request = await fileTools!.withLaunchFiles(input, attached.files, harness, controller.signal);
+      input = request.input;
+      if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
+    }
     await runTurn(deps, input, sink, controller.signal).catch((error: unknown) => {
       if (skillName === undefined) throw error;
       sink({ type: "error", message: error instanceof Error ? error.message : String(error) });
@@ -417,6 +430,7 @@ async function main(): Promise<void> {
   let initialWorkspace = true;
   for (;;) {
     const replacement = await startRepl({ harness: currentHarness, launch: args, resumePicker: initialWorkspace && args.resumePicker,
+      ...(initialWorkspace && attached ? { draft: fileTools!.launchDraft(attached.files) } : {}),
       recoverQueue: initialWorkspace && !args.sessionId && !args.continueLast && !args.resumePicker && !args.name });
     if (!replacement) break;
     currentHarness = replacement; initialWorkspace = false;

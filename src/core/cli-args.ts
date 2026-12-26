@@ -56,6 +56,7 @@ export interface CliArgs {
   readonly workMinutes?: number;
   readonly login?: boolean;
   readonly systemPrompts?: readonly SystemPromptArg[];
+  readonly files?: readonly string[];
 }
 
 export class CliArgumentError extends Error {
@@ -69,6 +70,7 @@ export class CliArgumentError extends Error {
 interface MutableArgs {
   mode: CliMode;
   systemPrompts?: SystemPromptArg[];
+  files?: string[];
   login?: boolean;
   workList?: boolean;
   workScope?: string;
@@ -282,6 +284,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         args.systemPrompts = [...(args.systemPrompts ?? []), { flag: token, value: requireValue(i, token) }];
         i += 1;
         break;
+      case "--file":
+        args.files = [...(args.files ?? []), requireValue(i, token)];
+        i += 1;
+        break;
       case "--prompt-template":
         args.promptTemplates.push(requireValue(i, token));
         i += 1;
@@ -382,6 +388,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   if (args.approve && args.noApprove) throw new CliArgumentError("scegli tra --approve e --no-approve: insieme si contraddicono", "choose either --approve or --no-approve: together they conflict");
   if (args.continueLast && (args.sessionId || args.resumePicker)) {
     throw new CliArgumentError("--continue non si usa insieme a --resume o --session-id", "--continue cannot be used with --resume or --session-id");
+  }
+  if (args.files && args.mode !== "tui" && args.mode !== "print") {
+    throw new CliArgumentError("--file si usa con la chat o insieme a --print", "--file is used with the chat or together with --print");
   }
   if (args.resumePicker && args.mode !== "tui") {
     throw new CliArgumentError("--resume senza id mostra l'elenco delle chat: con questa modalità indica l'id", "--resume without an id shows the chat list: with this mode, give the id");

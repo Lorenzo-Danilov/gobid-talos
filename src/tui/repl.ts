@@ -310,6 +310,7 @@ interface ReplDeps {
   readonly resumePicker?: boolean;
   readonly recoverQueue?: boolean;
   readonly launch?: ResumeLaunch;
+  readonly draft?: string;
 }
 
 interface ThemeControl {
@@ -1366,6 +1367,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         if (harness.session.head) replaySession(harness.session, input, liveTheme, input.conversationWidth());
         writeOpenElsewhere(harness, input, liveTheme);
         writeMemoryIndexWarning(harness, input, liveTheme);
+        if (deps.draft) input.fillPromptBox(deps.draft, "replace");
         if (needsSetup(harness.env, Boolean(stdin.isTTY && stdout.isTTY))) {
           void input.runStartup(async signal => {
             await processLine("/setup", input, signal);

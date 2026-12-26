@@ -8,4 +8,8 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["use {flag} or {flag}-file only once", "usa {flag} o {flag}-file una sola vez", "verwende {flag} oder {flag}-file nur einmal"],
   ["the instructions of {flag} are empty", "las instrucciones de {flag} están vacías", "die Anweisungen von {flag} sind leer"],
   ["the instructions of {flag} are over 100 KB or not text", "las instrucciones de {flag} superan 100 KB o no son texto", "die Anweisungen von {flag} sind größer als 100 KB oder kein Text"],
+  ["--file is used with the chat or together with --print", "--file se usa con el chat o junto con --print", "--file wird im Chat oder zusammen mit --print verwendet"],
+  ["--file accepts at most {count} files", "--file admite como máximo {count} archivos", "--file akzeptiert höchstens {count} Dateien"],
+  ["file not found: {path}", "archivo no encontrado: {path}", "Datei nicht gefunden: {path}"],
+  ["{path} is outside the project: add its folder with --add-dir", "{path} está fuera del proyecto: añade su carpeta con --add-dir", "{path} liegt außerhalb des Projekts: füge den Ordner mit --add-dir hinzu"],
 ];
