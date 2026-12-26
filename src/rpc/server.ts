@@ -481,6 +481,7 @@ export function startRpc(
             const ran = await executeUserShell(turnAgent, shell.command, (event) => emit(id, event), signal);
             if (!ran) { emit(id, { type: "done" }); return; }
             if (signal.aborted) { emit(id, { type: "error", message: "interrotto", code: "RPC_ABORTED" }); return; }
+            if (shell.silent) { emit(id, { type: "done" }); return; }
             input = ran.message;
           }
           let prepared: RpcPreparedCommand | null = null;

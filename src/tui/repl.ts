@@ -852,7 +852,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         if (!shell.command) return;
         const result = await runShellLine({ shell, ctl, theme, columns: terminalColumns, session: harness.session,
           config: harness.config, env: harness.env, signal });
-        if (result && !result.aborted && !result.backgrounded && !signal.aborted) {
+        if (result && !shell.silent && !result.aborted && !result.backgrounded && !signal.aborted) {
           await drive(deps, formatShellMessage(result, { ...harness.config, sessionId: harness.session.id, env: harness.env }), ctl, liveTheme,
             terminalColumns, stats, signal, getPermMode, undefined, line);
         }
@@ -1238,7 +1238,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
           .map(row => ({ ...row, description: commandDescriptions?.get(row.name) ?? row.description }));
       },
       hint: (buffer) => {
-        const original = parseShellInput(buffer) ? shellModeHint(theme) : slashHint(buffer);
+        const original = parseShellInput(buffer) ? shellModeHint(theme, buffer.startsWith("!!")) : slashHint(buffer);
         const working = activeInput?.isWorking ?? false, width = activeInput?.conversationWidth() ?? terminalColumns();
         const hint = modSites.promptHint(original, !!buffer.trim(), working, width);
         return hint || buffer || working || (process.stdout.rows ?? 24) < HINT_MIN_ROWS ? hint : composerHints(theme, width - 1);

@@ -1,7 +1,7 @@
 import { withKeys } from "./key-bindings.js";
 import type { Session } from "../core/session.js";
 import { backgroundManager, type BackgroundManager } from "../core/background.js";
-import { runUserShell, shellOutcome, type ShellInput, type UserShellResult } from "../core/user-shell.js";
+import { runUserShell, SILENT_SHELL_TIMEOUT_MS, shellOutcome, type ShellInput, type UserShellResult } from "../core/user-shell.js";
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import { fitLine, plainText, terminalWidth } from "./terminal-text.js";
@@ -13,7 +13,8 @@ export function shellPromptText(theme: TuiTheme): string {
   return bash(theme, "! ");
 }
 
-export function shellModeHint(theme: TuiTheme): string {
+export function shellModeHint(theme: TuiTheme, silent = false): string {
+  if (silent) return bash(theme, tr("  !! solo per te · Invio esegue senza mandare il risultato al modello", "  !! just for you · Enter runs it without sending the result to the model"));
   return bash(theme, tr("  ! modalità shell · Invio esegue nella cartella della sessione", "  ! shell mode · Enter runs in the session folder"));
 }
 
@@ -89,11 +90,11 @@ export async function runShellLine(input: {
   readonly signal: AbortSignal;
   readonly manager?: BackgroundManager;
 }): Promise<UserShellResult | null> {
-  const { shell, ctl, theme } = input;
+  const { shell, ctl, theme } = input, mark = shell.silent ? "!!" : shell.prefix;
   const rowWidth = () => Math.max(8, input.columns() - 2);
   ctl.write("\n");
   const row = ctl.logLength ? ctl.logLength() : -1;
-  ctl.write(shellCommandRow(shell.prefix, shell.command, "running", rowWidth(), theme) + "\n");
+  ctl.write(shellCommandRow(mark, shell.command, "running", rowWidth(), theme) + "\n");
   let pending = "";
   let shown = 0;
   let hidden = 0;
@@ -107,7 +108,7 @@ export async function runShellLine(input: {
     }
     if (visible.length) ctl.write(visible.join("\n"));
   };
-  ctl.setStatus(withKeys(tr("Comando shell in esecuzione · Ctrl+B in background · Esc o Ctrl+C interrompe", "Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop")));
+  ctl.setStatus(shell.silent ? tr("Comando shell in esecuzione · Esc o Ctrl+C interrompe", "Shell command running · Esc or Ctrl+C to stop") : withKeys(tr("Comando shell in esecuzione · Ctrl+B in background · Esc o Ctrl+C interrompe", "Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop")));
   let result: UserShellResult;
   try {
     result = await runUserShell({
@@ -115,7 +116,7 @@ export async function runShellLine(input: {
       cwd: input.config.cwd,
       signal: input.signal,
       ...(input.env ? { env: input.env } : {}),
-      track: { manager: input.manager ?? backgroundManager, sessionId: input.session.id },
+      ...(shell.silent ? { timeoutMs: SILENT_SHELL_TIMEOUT_MS } : { track: { manager: input.manager ?? backgroundManager, sessionId: input.session.id } }),
       onOutput: (chunk) => {
         const parts = (pending + chunk.replace(/\r\n/g, "\n")).split("\n");
         pending = parts.pop() ?? "";
@@ -123,7 +124,7 @@ export async function runShellLine(input: {
       },
     });
   } catch (error) {
-    if (row >= 0) ctl.setLogLine?.(row, shellCommandRow(shell.prefix, shell.command, "failure", rowWidth(), theme));
+    if (row >= 0) ctl.setLogLine?.(row, shellCommandRow(mark, shell.command, "failure", rowWidth(), theme));
     throw error;
   } finally {
     ctl.setStatus(null);
@@ -133,9 +134,9 @@ export async function runShellLine(input: {
     ctl.write(theme.dim("  " + tr("⤓ in background [{id}] · /bg per vederlo o fermarlo", "⤓ in background [{id}] · /bg to view or stop it", { id: result.backgrounded })));
     return result;
   }
-  if (row >= 0) ctl.setLogLine?.(row, shellCommandRow(shell.prefix, shell.command, shellOutcome(result) ? "failure" : "success", rowWidth(), theme));
+  if (row >= 0) ctl.setLogLine?.(row, shellCommandRow(mark, shell.command, shellOutcome(result) ? "failure" : "success", rowWidth(), theme));
   if (pending) emitLines([pending]);
-  if (hidden) ctl.write(theme.dim("  " + tr("… altre {count} righe (salvate nella sessione)", "… {count} more lines (saved in the session)", { count: hidden })));
+  if (hidden) ctl.write(theme.dim("  " + (shell.silent ? tr("… altre {count} righe non mostrate", "… {count} more lines not shown", { count: hidden }) : tr("… altre {count} righe (salvate nella sessione)", "… {count} more lines (saved in the session)", { count: hidden }))));
   if (!shown && !hidden && !shellOutcome(result)) ctl.write(theme.dim("  " + tr("(nessun output)", "(no output)")));
   const outcome = shellOutcome(result);
   if (outcome) ctl.write(theme.red(`  ${outcome}`));
