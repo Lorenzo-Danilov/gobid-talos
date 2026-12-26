@@ -20,13 +20,14 @@ const UNPORTABLE = ["TALOS_CONFIG_DIR", "TALOS_HOME", "TALOS_SESSION_DIR", "TALO
   "TALOS_MANAGED_PERMISSIONS", "TALOS_MANAGED_MODS", "TALOS_COMPUTER_USE", "TALOS_COMPUTER_USE_CONSENT", "TALOS_BROWSER", "TALOS_COMMIT_SECRET_CHECK", "TALOS_TOOL_PROFILE", "TALOS_SKILL_COMMANDS"];
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 const LISTS = [["TALOS_SKILLS", "--skill"], ["TALOS_PROMPT_TEMPLATES", "--prompt-template"], ["TALOS_EXCLUDE_TOOLS", "--exclude-tools"], ["TALOS_TOOLS", "--tools"]] as const;
-const VALUES = [["TALOS_CONFIG", "--config"], ["TALOS_LIMIT_TURNS", "--max-turns"], ["TALOS_LIMIT_TOKENS", "--max-tokens"], ["TALOS_LIMIT_COST", "--max-cost"]] as const;
+const VALUES = [["TALOS_CONFIG", "--config"], ["TALOS_AGENT", "--agent"], ["TALOS_LIMIT_TURNS", "--max-turns"], ["TALOS_LIMIT_TOKENS", "--max-tokens"], ["TALOS_LIMIT_COST", "--max-cost"]] as const;
 
 const listed = (value: string | undefined, separator: string): readonly string[] => (value ?? "").split(separator).map(item => item.trim()).filter(Boolean);
 
 export function resumeCommand(context: ResumeContext): readonly string[] | undefined {
   const { env, userEnv, launch } = context;
   if (UNPORTABLE.some(name => userEnv[name]) || userEnv["TALOS_PERM_MODE"] && userEnv["TALOS_PERM_MODE"] !== "bypassPermissions") return undefined;
+  if (env["TALOS_SYSTEM_PROMPT"] !== userEnv["TALOS_SYSTEM_PROMPT"] || env["TALOS_SYSTEM_APPEND"] !== userEnv["TALOS_SYSTEM_APPEND"]) return undefined;
   if (launch?.pluginUrls.length || launch?.extensionFlags.length || !isAbsolute(context.launchCwd) || !SESSION.test(context.sessionId)) return undefined;
   const pairs = [
     ...VALUES.flatMap(([name, flag]) => env[name] ? [[flag, env[name]!]] : []),
@@ -36,7 +37,7 @@ export function resumeCommand(context: ResumeContext): readonly string[] | undef
   ];
   if (pairs.some(([, value]) => value!.startsWith("-"))) return undefined;
   return ["talos", "--resume", context.sessionId, ...(context.cwd === context.launchCwd ? [] : ["--cwd", context.cwd]),
-    ...(env["TALOS_NO_SKILLS"] === "1" ? ["--no-skills"] : []), ...(envSwitch(env["TALOS_SAFE_MODE"]) ? ["--safe-mode"] : []),
+    ...(env["TALOS_NO_SKILLS"] === "1" ? ["--no-skills"] : []), ...(envSwitch(env["TALOS_SAFE_MODE"]) ? ["--safe-mode"] : []), ...(envSwitch(env["TALOS_OFFLINE"]) ? ["--offline"] : []),
     ...(env["TALOS_DEFAULT_TRUST"] === "deny" ? ["--no-approve"] : []), ...pairs.flat()];
 }
 

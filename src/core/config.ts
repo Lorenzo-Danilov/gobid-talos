@@ -599,7 +599,7 @@ export function buildConfig(opts: {
   const projectCtx = loadProjectContext(cwd, finalConfig.contextFiles, opts.env);
   const userGuide = userGuideFromEnv(opts.env, finalConfig.userGuide);
   const system = [
-    TALOS_SYSTEM,
+    opts.env["TALOS_SYSTEM_PROMPT"]?.trim() || TALOS_SYSTEM,
     projectCtx.text ? `[PROJECT_INSTRUCTIONS]\n${projectCtx.text}\n[/PROJECT_INSTRUCTIONS]` : "",
     finalConfig.systemAppend ? `---\n\n# Da configurazione Talos\n\n${finalConfig.systemAppend}` : "",
   ].filter(Boolean).join("\n\n");

@@ -69,6 +69,9 @@ test("the text counts only once approved, stays the approved one when the addres
   assert.equal(await remoteTextsToReview(env, options), 0);
   text = "Use spaces.";
   assert.equal(await remoteTextsToReview(env, options), 1);
+  const requests = asked.length;
+  assert.equal(await remoteTextsToReview({ ...env, TALOS_OFFLINE: "1" }, options), 0);
+  assert.equal(asked.length, requests);
   assert.ok(remoteInstructionsBlock(env).includes("Use tabs."));
   const shown = remoteTextReview(await downloadText(env, source, options), approvedText(env, source));
   assert.ok(shown.includes(found.digest) && shown.includes(textDigest("Use spaces.\n")) && shown.includes("- Use tabs.") && shown.includes("+ Use spaces."));
@@ -87,6 +90,7 @@ test("an approved skill is found without tools, hooks or commands, and a local o
   assert.doesNotMatch(skill!.body, /!`|```!/);
   assert.match(skill!.body, /external-text url/);
   assert.deepEqual(find({ disabled: true }), []);
+  assert.deepEqual(find({ env: { ...env, TALOS_SAFE_MODE: "1" } }), []);
   const own = join(root, ".talos", "skills", "release-notes");
   mkdirSync(own, { recursive: true }); writeFileSync(join(own, "SKILL.md"), skillText("Mine"));
   assert.deepEqual(find().map(item => [item.source, item.body.trim()]), [["userSettings", "Mine"]]);

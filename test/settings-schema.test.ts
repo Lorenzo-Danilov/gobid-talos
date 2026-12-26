@@ -41,6 +41,7 @@ const OTHER_READERS: Readonly<Record<string, readonly string[]>> = {
   "core/response-style.ts": ["responseStyle"],
   "core/review-rules.ts": ["autoReview"],
   "core/remote-texts.ts": ["remoteInstructions", "remoteSkills"],
+  "core/main-agent.ts": ["agent"],
   "notifications/settings.ts": ["notifications"],
   "tools/format-file.ts": ["formatters"],
   "tools/memory-cap.ts": ["commandMemoryMb"],

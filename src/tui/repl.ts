@@ -312,6 +312,7 @@ interface ReplDeps {
   readonly resumePicker?: boolean;
   readonly recoverQueue?: boolean;
   readonly launch?: ResumeLaunch;
+  readonly draft?: string;
 }
 
 interface ThemeControl {
@@ -1369,6 +1370,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         if (harness.session.head) replaySession(harness.session, input, liveTheme, input.conversationWidth());
         writeOpenElsewhere(harness, input, liveTheme);
         writeMemoryIndexWarning(harness, input, liveTheme);
+        if (deps.draft) input.fillPromptBox(deps.draft, "replace");
         if (needsSetup(harness.env, Boolean(stdin.isTTY && stdout.isTTY))) {
           void input.runStartup(async signal => {
             await processLine("/setup", input, signal);
@@ -3458,7 +3460,7 @@ async function handleSlashCommand(
         await showReadonlyOverlay({ ...inventory, ctl, theme, terminalColumns });
         return null;
       }
-      const invocation = await (await loadSkillsMenu()).showSkillsMenu({ skills: harness.skills, commandsEnabled: harness.skillCommandsEnabled, title: inventory.title,
+      const invocation = await (await loadSkillsMenu()).showSkillsMenu({ uses: await (await import("./skill-usage.js")).skillUsage(harness.config.sessionDir, signal), skills: harness.skills, commandsEnabled: harness.skillCommandsEnabled, title: inventory.title,
         ctl, theme, terminalColumns, signal,
         onImport: async () => {
           const { showSkillImportMenu } = await import("./skill-import-menu.js");

@@ -12,6 +12,7 @@ function seeded(): { dir: string; id: string } {
   session.append({ role: "assistant", content: [{ type: "text", text: "risposta" }] } as never);
   mkdirSync(join(dir, session.id, "attachments"), { recursive: true });
   writeFileSync(join(dir, session.id, "attachments", "a.txt"), "allegato");
+  writeFileSync(join(dir, session.id, "model-request.json"), "{}");
   return { dir, id: session.id };
 }
 
@@ -22,6 +23,8 @@ describe("fork e archiviazione delle sessioni", () => {
     expect(forked).not.toBe(id);
     expect(Session.load(dir, forked).history().length).toBe(2);
     expect(readFileSync(join(dir, forked, "attachments", "a.txt"), "utf8")).toBe("allegato");
+    expect(existsSync(join(dir, forked, "model-request.json"))).toBe(false);
+    expect(existsSync(join(dir, id, "model-request.json"))).toBe(true);
     Session.load(dir, forked).append({ role: "user", content: [{ type: "text", text: "solo nel fork" }] } as never);
     expect(Session.load(dir, id).history().length).toBe(2);
     expect(listSessions(dir).map((s) => s.id).sort()).toEqual([id, forked].sort());

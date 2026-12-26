@@ -11,6 +11,8 @@ export interface ExtensionFlagArg {
   readonly value?: string;
 }
 
+export interface SystemPromptArg { readonly flag: "--system-prompt" | "--system-prompt-file" | "--append-system-prompt" | "--append-system-prompt-file"; readonly value: string }
+
 export interface CliArgs {
   readonly mode: CliMode;
   readonly setup?: "init" | "maintenance";
@@ -53,6 +55,12 @@ export interface CliArgs {
   readonly maxCost?: number;
   readonly workMinutes?: number;
   readonly login?: boolean;
+  readonly systemPrompts?: readonly SystemPromptArg[];
+  readonly files?: readonly string[];
+  readonly fork?: boolean;
+  readonly offline?: boolean;
+  readonly agent?: string;
+  readonly worktree?: string;
 }
 
 export class CliArgumentError extends Error {
@@ -65,6 +73,12 @@ export class CliArgumentError extends Error {
 
 interface MutableArgs {
   mode: CliMode;
+  systemPrompts?: SystemPromptArg[];
+  files?: string[];
+  fork?: boolean;
+  offline?: boolean;
+  agent?: string;
+  worktree?: string;
   login?: boolean;
   workList?: boolean;
   workScope?: string;
@@ -271,6 +285,21 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         args.config = requireValue(i, token);
         i += 1;
         break;
+      case "--system-prompt":
+      case "--system-prompt-file":
+      case "--append-system-prompt":
+      case "--append-system-prompt-file":
+        args.systemPrompts = [...(args.systemPrompts ?? []), { flag: token, value: requireValue(i, token) }];
+        i += 1;
+        break;
+      case "--agent":
+        args.agent = requireValue(i, token);
+        i += 1;
+        break;
+      case "--file":
+        args.files = [...(args.files ?? []), requireValue(i, token)];
+        i += 1;
+        break;
       case "--prompt-template":
         args.promptTemplates.push(requireValue(i, token));
         i += 1;
@@ -281,6 +310,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         break;
       case "--no-skills":
         args.noSkills = true;
+        break;
+      case "--offline":
+        args.offline = true;
         break;
       case "--safe-mode":
         args.safeMode = true;
@@ -317,6 +349,16 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         }
         break;
       }
+      case "-w":
+      case "--worktree": {
+        const next = argv[i + 1], named = Boolean(next && !next.startsWith("-"));
+        args.worktree = named ? next! : "";
+        if (named) i += 1;
+        break;
+      }
+      case "--fork":
+        args.fork = true;
+        break;
       case "--name":
         args.name = requireValue(i, token);
         i += 1;
@@ -371,6 +413,15 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   if (args.approve && args.noApprove) throw new CliArgumentError("scegli tra --approve e --no-approve: insieme si contraddicono", "choose either --approve or --no-approve: together they conflict");
   if (args.continueLast && (args.sessionId || args.resumePicker)) {
     throw new CliArgumentError("--continue non si usa insieme a --resume o --session-id", "--continue cannot be used with --resume or --session-id");
+  }
+  if (args.files && args.mode !== "tui" && args.mode !== "print") {
+    throw new CliArgumentError("--file si usa con la chat o insieme a --print", "--file is used with the chat or together with --print");
+  }
+  if (args.fork && !args.sessionId && !args.continueLast) {
+    throw new CliArgumentError("--fork copia una chat: aggiungi --continue o --resume con il suo id", "--fork copies a chat: add --continue, or --resume with its id");
+  }
+  if (args.worktree !== undefined && (args.resumePicker || args.setup || args.mode !== "tui" && args.mode !== "print")) {
+    throw new CliArgumentError("--worktree si usa con la chat o con --print, e con --resume serve l'id della chat", "--worktree is used with the chat or with --print, and --resume needs the chat id");
   }
   if (args.resumePicker && args.mode !== "tui") {
     throw new CliArgumentError("--resume senza id mostra l'elenco delle chat: con questa modalità indica l'id", "--resume without an id shows the chat list: with this mode, give the id");

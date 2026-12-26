@@ -11,6 +11,10 @@
       "type": "string",
       "description": "Modello predefinito, come servizio/modello."
     },
+    "agent": {
+      "type": "string",
+      "description": "Agente principale di ogni nuova chat, fra i tuoi. Vale solo nel tuo file di impostazioni, non in quello del progetto."
+    },
     "effort": {
       "type": "string",
       "enum": [

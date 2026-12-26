@@ -50,6 +50,7 @@ import { expandMcpPrompt, type McpPromptRequest } from "../mcp/prompt-commands.j
 import { MessageDisplay } from "../hooks/message-display.js";
 import { randomUUID } from "node:crypto";
 import { InstructionRuntime, personalRuleDirectories } from "./instructions.js";
+import { FolderSkills } from "../skills/folder-skills.js";
 import { RewindStore } from "./rewind.js";
 import { skillHookBindings } from "../skills/skill-hooks.js";
 import { matchesSkillGrant } from "../skills/skill-permissions.js";
@@ -485,6 +486,7 @@ async function runAgentLoop(
   const { tools, session } = deps;
   const parentRewinds = (deps.rewindParents ?? []).map(reference => RewindStore.attach(reference));
   let fileInstructions = deps.projectTrusted ? new InstructionRuntime(deps.config.cwd, deps.fsRoots ?? [], [], personalRuleDirectories(deps.env ?? process.env)) : undefined;
+  const folderSkills = deps.projectTrusted ? new FolderSkills(deps.config.cwd, deps.env ?? process.env) : undefined;
   let instructionRoots = JSON.stringify(deps.fsRoots ?? []);
   let { provider, config, host } = deps;
   let appliedPermissions = JSON.stringify([config.permMode, deps.fsRoots ?? []]);
@@ -1030,7 +1032,7 @@ async function runAgentLoop(
     }
 
     await maybeCompact(
-      deps, signal, sink, compactionAnchors(), [turnContext, ...(fileInstructions?.active() ?? []), transientGuardContext, peerContext].filter(Boolean).join("\n\n"),
+      deps, signal, sink, compactionAnchors(), [turnContext, ...(fileInstructions?.active() ?? []), ...(folderSkills?.active() ?? []), transientGuardContext, peerContext].filter(Boolean).join("\n\n"),
       projectionSavings(),
       runtimeSystem,
       requestBudget.calibration,
@@ -1089,7 +1091,7 @@ async function runAgentLoop(
       const owner = describedTools.find(tool => tool.name === name)?._meta?.["talos.modOwner"];
       return typeof owner === "string" ? owner : undefined;
     }, signal, deps.kingdom?.self);
-    const folderInstructions = fileInstructions?.active() ?? [];
+    const folderInstructions = [...(fileInstructions?.active() ?? []), ...(folderSkills?.active() ?? [])];
     const ledgerInput: ContextLedgerInput = {
         model: config.model,
         turn,
@@ -1136,7 +1138,7 @@ async function runAgentLoop(
       interruptTurn: deps.interruptTurn,
       emitLifecycle: (event, data, eventSignal) => host?.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }) ?? Promise.resolve([]),
       onSkillInvoke: name => deps.startPluginMonitors?.(ctx, name) ?? Promise.resolve(),
-      cwd: config.cwd, env,
+      cwd: config.cwd, env, projectTrusted: deps.projectTrusted === true,
       permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), call, config.cwd, env),
       authorizeShellCwd: async path => {
         if ((deps.currentPermissionState?.().mode ?? config.permMode) !== "bypassPermissions") return;
@@ -1219,6 +1221,7 @@ async function runAgentLoop(
         }
         let blocked: { permissionHooks?: readonly import("./types.js").HookPermissionSource[]; block?: boolean; ask?: boolean; reason?: string; updatedInput?: Record<string, unknown>; replaceInput?: boolean } | undefined;
         if (fileInstructions && ["read_file", "write_file", "edit_file"].includes(call.name) && typeof call.input["path"] === "string") {
+          folderSkills?.touch(call.input["path"]);
           const context = fileInstructions.forFile(call.input["path"]);
           if (context) { for (const output of await host?.emit("lifecycle", { event: "InstructionsLoaded", data: { path: call.input["path"], context }, signal }) ?? []) if (output.systemAppend) remind(output.systemAppend); }
         }

@@ -117,7 +117,7 @@ function readAgentDir(dir: string, source: AgentType["source"]): AgentType[] {
   return out;
 }
 
-export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env): readonly AgentType[] {
+export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env, includeProject = true): readonly AgentType[] {
   const home = env["HOME"] || env["USERPROFILE"] || homedir();
   const pluginTypes = activePlugins(env).flatMap(({ plugin, record }) => plugin.agents.flatMap(file => {
     try {
@@ -131,8 +131,7 @@ export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env
     BUILTIN_AGENT_TYPES, pluginTypes,
     readAgentDir(join(home, ".claude", "agents"), "user"),
     readAgentDir(join(talosConfigDir(env), "agents"), "user"),
-    readAgentDir(join(cwd, ".claude", "agents"), "project"),
-    readAgentDir(join(cwd, ".talos", "agents"), "project"),
+    ...(includeProject ? [readAgentDir(join(cwd, ".claude", "agents"), "project"), readAgentDir(join(cwd, ".talos", "agents"), "project")] : []),
   ];
   const byName = new Map<string, AgentType>();
   for (const layer of layers) for (const type of layer) byName.set(type.name.toLowerCase(), type);

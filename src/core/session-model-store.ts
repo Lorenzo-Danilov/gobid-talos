@@ -12,7 +12,7 @@ type Context=NonNullable<ToolContext['modelContext']>;
 type Key=Pick<PiConfig,'model'|'system'>;
 export interface SessionModelFrame {runtime:Key;owner:Key;context:Context}
 export const MODEL_FRAME_MAX_BYTES=64*1024*1024;
-const name='model-request.json';
+export const MODEL_FRAME_FILE='model-request.json';
 const text=(value:unknown):value is string=>typeof value==='string';
 const fail=(code:string)=>Object.assign(Error('Checkpoint del modello non valido'),{code});
 const target=(session:Session)=>({directory:session.directory,sessionId:session.id,kind:'model-context' as const});
@@ -20,7 +20,7 @@ function snapshotPath(session:Session,create:boolean):string{
  if(create){prepareSessionFile(session.directory,session.id);ensureSessionDataDir(session.directory,session.id);}
  const dir=sessionDataDir(session.directory,session.id),info=lstatSync(dir);
  if(info.isSymbolicLink()||!info.isDirectory())throw fail('EACCES');
- return join(dir,name);
+ return join(dir,MODEL_FRAME_FILE);
 }
 function part(value:unknown):boolean{
  if(!isLooseRecord(value))return false;

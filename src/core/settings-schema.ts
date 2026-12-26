@@ -95,6 +95,7 @@ const autoReview = (where: string): Schema => group("Regole tue per chi valuta l
 
 const CONFIG: Fields = {
   model: text("Modello predefinito, come servizio/modello."),
+  agent: text("Agente principale di ogni nuova chat, fra i tuoi. Vale solo nel tuo file di impostazioni, non in quello del progetto."),
   effort: choice("Quanto ragiona il modello. Vuoto: lo sceglie il modello.", ["", ...EFFORT_LEVELS]),
   fast: flag("Usa la modalità veloce quando il modello la offre."),
   advisorModel: text("Secondo modello che dà consigli, oppure off."),

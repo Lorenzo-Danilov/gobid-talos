@@ -6,6 +6,7 @@ import { readConfigObject, updateConfigObject } from "./config-storage.js";
 import { talosConfigDir } from "./env-paths.js";
 import { parseFrontmatterDocument } from "./frontmatter.js";
 import { managedPolicy } from "./managed-policy.js";
+import { offlineMode } from "./offline.js";
 import { resolveSandboxNetworkAddress } from "./sandbox-network-policy.js";
 import { containsSecret } from "./secrets.js";
 import { saveUserSetting, userSettings } from "./user-setting.js";
@@ -129,6 +130,7 @@ export async function remoteTextsToReview(env: NodeJS.ProcessEnv, options: Downl
   const states = await Promise.all(remoteSources(env).map(async source => {
     const approved = approvedText(env, source);
     if (!approved) return true;
+    if (offlineMode(env)) return false;
     return downloadText(env, source, options).then(({ digest }) => digest !== approved.digest, () => false);
   }));
   return states.filter(Boolean).length;

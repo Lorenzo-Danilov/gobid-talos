@@ -39,8 +39,10 @@ import { COMPOSER_TRANSLATIONS } from "./i18n-agenti-composer-catalog.js";
 import { AGENT_COMMAND_TRANSLATIONS } from "./i18n-agenti-comandi-catalog.js";
 import { AGENT_SCREEN_TRANSLATIONS } from "./i18n-agenti-schermi-catalog.js";
 import { TOOLING_TRANSLATIONS } from "./i18n-c-strumenti-catalog.js";
+import { CLI_AREA_TRANSLATIONS } from "./i18n-c-cli-catalog.js";
 export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = [
   ...AGENT_COMMAND_TRANSLATIONS,
+  ...CLI_AREA_TRANSLATIONS,
   ...PARITY_INTERFACE_TRANSLATIONS,
   ...AGENT_CORE_TRANSLATIONS,
   ...AGENT_SCREEN_TRANSLATIONS,

@@ -53,6 +53,7 @@ import { DecisionStore, decisionToRoomRecord } from "../gobidgroup/decision-prom
 import { ContractStore, contractToRoomRecord } from "../gobidgroup/contract-memory.js";
 import { GobidGroupPlanStore, type PlanTaskStatus } from "../gobidgroup/plan-store.js";
 import { discoverSkills, findSkill } from "../skills/skills.js";
+import { toolSkillOptions } from "../skills/tool-skills.js";
 import { backgroundManager, type BgTask, DEFAULT_BACKGROUND_TIMEOUT_MS, MAX_BACKGROUND_TIMEOUT_MS, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
 import { discardCwdFile, settleAuthorizedCwd, SHELL_CWD_ENV, shellCwd, shellKindOf, startIn, trackCwd } from "./shell-cwd.js";
 import { pageOf, paginate, paginateWeb, paginateEnds, pageStore } from "./pagination.js";
@@ -1881,7 +1882,7 @@ export const gobidgroupSkillTool: Tool = {
     if (!ok) return `destinazione non trovata: ${slug}${task ? `/${task}` : ""}`;
     const head = `skill abbinate a ${slug}${task ? `/${task}` : " (gruppo)"}: ${skills.join(", ")}`;
     if (input["load"] !== true) return head + "\nverranno richiamate all'avvio della attivita (gobidgroup_mark running).";
-    const body = resolveSkillBodies(ctx.cwd, skills);
+    const body = resolveSkillBodies(ctx, skills);
     return body ? `${head}\n\n${body}` : `${head}\n(nessuna skill risolta sul disco: verifica gli slug)`;
   },
 };
@@ -1978,8 +1979,8 @@ function fmtMsg(m: { from: string; to: string | null; text: string }): string {
 
 
 
-function resolveSkillBodies(cwd: string, slugs: readonly string[]): string {
-  const all = discoverSkills(cwd);
+function resolveSkillBodies(ctx: ToolContext, slugs: readonly string[]): string {
+  const all = discoverSkills(ctx.cwd, toolSkillOptions(ctx));
   const parts: string[] = [];
   for (const slug of slugs) {
     const s = findSkill(all, slug);
@@ -2061,7 +2062,7 @@ export const gobidgroupMarkTool: Tool = {
       const castle = store.castle(slug);
       const bound = [...new Set([...(hit.skills ?? []), ...(castle?.skills ?? [])])];
       if (bound.length) {
-        const bodies = resolveSkillBodies(ctx.cwd, bound);
+        const bodies = resolveSkillBodies(ctx, bound);
         out += `\nskill abbinate: ${bound.join(", ")}`;
         if (bodies) out += `\n${bodies}`;
         else out += " (non risolte sul disco: caricane il contenuto se servono)";
@@ -2268,7 +2269,7 @@ export const skillSearchTool: Tool = {
   handler: async (input, ctx) => {
     const query = String(input["query"] ?? "");
     const limit = typeof input["limit"] === "number" && input["limit"]! > 0 ? (input["limit"] as number) : 5;
-    const ranked = discoverSkills(ctx.cwd)
+    const ranked = discoverSkills(ctx.cwd, toolSkillOptions(ctx))
       .filter((s) => !s.disableModelInvocation)
       .map((s) => ({ s, score: keywordScore(query, `${s.name} ${s.description}`) }))
       .filter((x) => x.score > 0)
@@ -2291,7 +2292,7 @@ export const skillLoadTool: Tool = {
   handler: async (input, ctx) => {
     const name = String(input["name"] ?? "").trim();
     if (!name) return "errore: nome skill mancante";
-    const skill = findSkill(discoverSkills(ctx.cwd), name);
+    const skill = findSkill(discoverSkills(ctx.cwd, toolSkillOptions(ctx)), name);
     if (!skill) return `skill sconosciuta: ${name} (usa skill_search)`;
     return capOutput(`# Skill: ${skill.name}\n\n${skill.body}`);
   },
