@@ -5,6 +5,7 @@ import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
 import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
 import { KeyRemapper, withKeys } from "./key-bindings.js";
+import { KillRing } from "./kill-ring.js";
 import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
 import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
@@ -3090,7 +3091,7 @@ export class BottomInput extends ConversationHost {
     if (k.name === "tab") return this.complete();
     if ((k.ctrl || k.meta) && k.name === "backspace") return this.edit(() => this.deleteWord());
     if ((k.ctrl || k.meta) && k.name === "delete") return this.edit(() => this.deleteWordForward());
-    if (seq === "\x08" || seq === "\x17") return this.edit(() => this.deleteWord());
+    if (seq === "\x08") return this.edit(() => this.deleteWord());
     if (k.name === "backspace") return this.edit(() => {
       if (this.cursor <= 0) return;
       const span = this.h.onBackspaceToken?.(this.buffer, this.cursor);
@@ -3111,9 +3112,10 @@ export class BottomInput extends ConversationHost {
     if (k.name === "right") return this.edit(() => { this.cursor = Math.min(this.buffer.length, this.cursor + 1); });
     if (k.name === "home" || (k.ctrl && k.name === "a")) return this.edit(() => { this.cursor = 0; });
     if (k.name === "end" || (k.ctrl && k.name === "e")) return this.edit(() => { this.cursor = this.buffer.length; });
-    if (k.ctrl && k.name === "u") return this.edit(() => { this.buffer = this.buffer.slice(this.cursor); this.cursor = 0; });
-    if (k.ctrl && k.name === "k") return this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor); });
-    if (k.ctrl && k.name === "w") return this.edit(() => this.deleteWord());
+    if (k.ctrl && k.name === "u") return this.cut(() => { this.buffer = this.buffer.slice(this.cursor); this.cursor = 0; });
+    if (k.ctrl && k.name === "k") return this.cut(() => { this.buffer = this.buffer.slice(0, this.cursor); });
+    if (k.ctrl && k.name === "w") return this.cut(() => this.deleteWord());
+    if (k.meta && !k.ctrl && k.name === "y") { if (this.editsMessage && this.killRing.value) this.insertText(this.killRing.value); return; }
     if (k.name === "up") return this.onUp();
     if (k.name === "down") return this.onDown();
     if (s && !k.ctrl && !k.meta && !isControlChar(s)) {
@@ -3528,6 +3530,15 @@ export class BottomInput extends ConversationHost {
   private onDown(): void {
     if (this.moveComposerRow(1)) return;
     this.historyNext();
+  }
+
+  private readonly killRing = new KillRing();
+  private cut(mutate: () => void): void {
+    const before = { text: this.buffer, cursor: this.cursor }, keeps = this.editsMessage;
+    this.edit(() => { mutate(); if (keeps) this.killRing.cut(before, { text: this.buffer, cursor: this.cursor }); });
+  }
+  private insertText(text: string): void {
+    this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor) + text + this.buffer.slice(this.cursor); this.cursor += text.length; });
   }
 
   private edit(mutate: () => void): void {

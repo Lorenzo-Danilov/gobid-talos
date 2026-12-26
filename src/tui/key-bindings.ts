@@ -38,6 +38,7 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
   { id: "cut-before", defaults: ["ctrl+u"], label: () => tr("Taglia fino all'inizio", "Cut to the start") },
   { id: "cut-after", defaults: ["ctrl+k"], label: () => tr("Taglia fino alla fine", "Cut to the end") },
   { id: "cut-word", defaults: ["ctrl+w"], label: () => tr("Taglia la parola prima del cursore", "Cut the word before the cursor") },
+  { id: "yank", defaults: ["alt+y"], label: () => tr("Reincolla il testo tagliato", "Paste the cut text back") },
 ];
 
 const actionOf = (id: string): KeyAction | undefined => KEY_ACTIONS.find(action => action.id === id);

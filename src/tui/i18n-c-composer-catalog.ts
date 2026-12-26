@@ -38,4 +38,5 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["Search an action or a key", "Busca una acción o una tecla", "Eine Aktion oder Taste suchen"],
   ["[action keys|reset]", "[acción teclas|reset]", "[Aktion Tasten|reset]"],
   ["See and change the keyboard shortcuts", "Ve y cambia los atajos de teclado", "Tastenkürzel ansehen und ändern"],
+  ["Paste the cut text back", "Vuelve a pegar el texto cortado", "Den ausgeschnittenen Text wieder einfügen"],
 ];
