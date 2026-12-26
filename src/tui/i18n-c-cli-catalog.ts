@@ -28,4 +28,7 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["Costs are estimates from list prices, except those reported by the provider.", "Los costes son estimaciones de tarifa, salvo los comunicados por el proveedor.", "Kosten sind Schätzungen nach Listenpreis, außer den vom Anbieter gemeldeten."],
   ["The + sign marks calls without a known price, left out of the cost.", "El signo + indica llamadas sin precio conocido, no incluidas en el coste.", "Das Zeichen + markiert Aufrufe ohne bekannten Preis, die nicht im Betrag enthalten sind."],
   ["agent not found: {name}. You can use: {names}", "agente no encontrado: {name}. Puedes usar: {names}", "Agent nicht gefunden: {name}. Verfügbar: {names}"],
+  ["--worktree: {reason}", "--worktree: {reason}", "--worktree: {reason}"],
+  ["Working copy: {path}", "Copia de trabajo: {path}", "Arbeitskopie: {path}"],
+  ["--worktree is used with the chat or with --print, and --resume needs the chat id", "--worktree se usa con el chat o con --print, y --resume necesita el id del chat", "--worktree wird mit dem Chat oder mit --print verwendet, und --resume braucht die Chat-ID"],
 ];

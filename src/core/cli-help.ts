@@ -81,6 +81,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   { title: ["CHAT E SICUREZZA", "CHATS AND SAFETY", "CHATS Y SEGURIDAD", "CHATS UND SICHERHEIT"], rows: [
     ["-c, --continue", ["riprende l'ultima chat", "resumes the latest chat", "reanuda el último chat", "setzt den letzten Chat fort"]],
     ["    --resume [id]", ["riprende una chat; senza id le mostra tutte", "resumes a chat; without an id it lists them all", "reanuda un chat; sin id los muestra todos", "setzt einen Chat fort; ohne ID werden alle gezeigt"]],
+    [["-w, --worktree [nome]", "-w, --worktree [name]", "-w, --worktree [nombre]", "-w, --worktree [Name]"], ["lavora in una copia isolata del progetto, su un ramo nuovo", "works in an isolated copy of the project, on a new branch", "trabaja en una copia aislada del proyecto, en una rama nueva", "arbeitet in einer isolierten Projektkopie auf neuem Branch"]],
     ["    --fork", ["con --continue o --resume: prosegue in una copia della chat", "with --continue or --resume: goes on in a copy of the chat", "con --continue o --resume: sigue en una copia del chat", "mit --continue oder --resume: macht in einer Chatkopie weiter"]],
     ["    --session-id <id>", ["usa la chat con questo id", "uses the chat with this id", "usa el chat con este id", "verwendet den Chat mit dieser ID"]],
     [["    --name <nome>", "    --name <name>", "    --name <nombre>", "    --name <Name>"], ["dà un nome alla chat", "gives the chat a name", "da un nombre al chat", "gibt dem Chat einen Namen"]],

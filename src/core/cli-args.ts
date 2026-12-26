@@ -60,6 +60,7 @@ export interface CliArgs {
   readonly fork?: boolean;
   readonly offline?: boolean;
   readonly agent?: string;
+  readonly worktree?: string;
 }
 
 export class CliArgumentError extends Error {
@@ -77,6 +78,7 @@ interface MutableArgs {
   fork?: boolean;
   offline?: boolean;
   agent?: string;
+  worktree?: string;
   login?: boolean;
   workList?: boolean;
   workScope?: string;
@@ -347,6 +349,13 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         }
         break;
       }
+      case "-w":
+      case "--worktree": {
+        const next = argv[i + 1], named = Boolean(next && !next.startsWith("-"));
+        args.worktree = named ? next! : "";
+        if (named) i += 1;
+        break;
+      }
       case "--fork":
         args.fork = true;
         break;
@@ -410,6 +419,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
   if (args.fork && !args.sessionId && !args.continueLast) {
     throw new CliArgumentError("--fork copia una chat: aggiungi --continue o --resume con il suo id", "--fork copies a chat: add --continue, or --resume with its id");
+  }
+  if (args.worktree !== undefined && (args.resumePicker || args.setup || args.mode !== "tui" && args.mode !== "print")) {
+    throw new CliArgumentError("--worktree si usa con la chat o con --print, e con --resume serve l'id della chat", "--worktree is used with the chat or with --print, and --resume needs the chat id");
   }
   if (args.resumePicker && args.mode !== "tui") {
     throw new CliArgumentError("--resume senza id mostra l'elenco delle chat: con questa modalità indica l'id", "--resume without an id shows the chat list: with this mode, give the id");

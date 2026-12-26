@@ -206,7 +206,7 @@ async function main(): Promise<void> {
       return promptProjectTrust({cwd:resolve(args.cwd ?? process.cwd()),resources,env});
     }
     : undefined;
-  const harness = await bootstrap({
+  const opened = await bootstrap({
     clientMode: args.mode === "tui" ? "tui" : args.mode === "print" ? "print" : args.mode === "rpc" ? "rpc" : "sdk",
     cwd: args.cwd,
     fsRoots: args.addDirs,
@@ -219,8 +219,11 @@ async function main(): Promise<void> {
     sessionName: args.name,
   });
 
+  const harness = args.worktree === undefined ? opened : await (await import("./tui/launch-worktree.js")).openInWorktree(opened, { name: args.worktree, sessionName: args.name });
+  if (harness !== opened && args.mode === "print") process.stderr.write((await cliTranslator())("Copia di lavoro: {path}", "Working copy: {path}", { path: harness.config.cwd }) + "\n");
+
   const fileTools = args.files ? await import("./tui/launch-files.js") : undefined;
-  const attached = fileTools?.launchFiles(args.files!, process.cwd(), harness);
+  const attached = fileTools?.launchFiles(args.files!, harness === opened ? process.cwd() : harness.config.cwd, harness);
   if (attached?.problem) {
     process.stderr.write((await cliTranslator())("Errore: {reason}", "Error: {reason}", { reason: attached.problem }) + "\n");
     process.exitCode = 2;
