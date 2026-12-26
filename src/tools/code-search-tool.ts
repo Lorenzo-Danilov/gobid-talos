@@ -100,7 +100,7 @@ export function createMermaidRenderTool(safeToolPath: CodeSearchPathGate): Tool 
     name: "mermaid_render",
     execution: "parallel",
     description:
-      "Disegna un diagramma Mermaid (flowchart/graph, sequenceDiagram, classDiagram, stateDiagram) senza browser, in meno di 2 ms. " +
+      "Disegna un diagramma Mermaid (flowchart/graph, sequenceDiagram, classDiagram, stateDiagram, pie) senza browser, in meno di 2 ms. " +
       "format=text restituisce il disegno a caratteri per il terminale, format=svg il codice SVG da salvare con write_file. " +
       "Passa `source` oppure `path` di un file .mmd.",
     schema: {

@@ -52,7 +52,14 @@ export interface SequenceDiagram {
   readonly autonumber: boolean;
 }
 
-export type MermaidDiagram = GraphDiagram | SequenceDiagram;
+export interface PieDiagram {
+  readonly kind: "pie";
+  readonly title: string;
+  readonly showData: boolean;
+  readonly slices: readonly { readonly label: string; readonly value: number }[];
+}
+
+export type MermaidDiagram = GraphDiagram | SequenceDiagram | PieDiagram;
 
 export class MermaidSyntaxError extends Error {
   override readonly name = "MermaidSyntaxError";
