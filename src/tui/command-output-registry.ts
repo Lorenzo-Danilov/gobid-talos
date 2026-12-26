@@ -99,6 +99,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "resume", category: "sessione", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker sessioni se senza arg; azione diretta se passato id" },
   { name: "fork", category: "sessione", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "copia la sessione corrente (o quella indicata) sotto un nuovo id e la riapre; l'originale resta intatto" },
   { name: "new", category: "sessione", output: "none", mechanism: "action", argDependent: false, longOutput: false, note: "crea una sessione nuova e vuota (alias /clear); azzera il contesto" },
+  ...["init", "learn"].map(name => ({ name, category: "attivita" as const, output: "none" as const, mechanism: "action" as const, argDependent: true, longOutput: false, note: "chiede all'agente di proporre AGENTS.md, scritto solo dopo conferma" })),
   { name: "style", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "scelta dello stile delle risposte se senza arg; conferma se passato uno stile" },
   { name: "reply-language", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "scelta della lingua delle risposte se senza arg; conferma se passata una lingua" },
   { name: "language", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "sceglie la lingua o segue il sistema; preferenza persistita" },

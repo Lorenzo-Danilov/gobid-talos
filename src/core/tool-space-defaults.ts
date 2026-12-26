@@ -110,6 +110,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   workspace_sessions: { agenti: 1, file: 0.3 },
   model_complete: { agenti: 0.6, automazione: 0.4 },
   ask_user: { utente: 1 },
+  project_instructions: { scrittura: 0.8, utente: 0.6, file: 0.4 },
   suggest_prompt: { utente: 0.9, piano: 0.2 },
   prompt_submit: { utente: 0.7, estensioni: 0.6 },
   skill_search: { estensioni: 1, ricerca: 0.7 },

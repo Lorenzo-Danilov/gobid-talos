@@ -45,4 +45,8 @@ export const RULES_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Talos now knows this folder as {name}", "Talos ahora conoce esta carpeta como {name}", "Talos kennt diesen Ordner jetzt als {name}"],
   ["Name and description", "Nombre y descripción", "Name und Beschreibung"],
   ["So Talos knows when to look there", "Así Talos sabe cuándo buscar ahí", "So weiß Talos, wann es dort suchen soll"],
+  ["Proposes the project instructions", "Propone las instrucciones del proyecto", "Schlägt die Projektanweisungen vor"],
+  ["[request]", "[petición]", "[Anfrage]"],
+  ["Study the project and propose its instructions in AGENTS.md", "Estudia el proyecto y propone sus instrucciones en AGENTS.md", "Untersucht das Projekt und schlägt seine Anweisungen in AGENTS.md vor"],
+  ["Propose adding what came up in this chat to AGENTS.md", "Propone añadir a AGENTS.md lo que ha surgido en este chat", "Schlägt vor, Erkenntnisse aus diesem Chat in AGENTS.md aufzunehmen"],
 ];

@@ -116,6 +116,7 @@ export const TOOL_KEYWORDS: Readonly<Record<string, string>> = {
   skill_load: "load open skill instructions",
   skill_search: "find search available skills procedures",
   suggest_prompt: "suggest next prompt",
+  project_instructions: "propose AGENTS.md project instructions rules init learn istruzioni progetto",
   team_engage: "team collaborators parallel split work teammates squadra dividi",
   team_inbox: "read team replies messages collaborators",
   team_report: "team results progress report",

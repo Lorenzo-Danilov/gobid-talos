@@ -4709,6 +4709,7 @@ async function handleSlashCommand(
       } else runNotificationCommand(args, notificationHost);
       return null;
     }
+    case "init": case "learn": return { input: (await import("../core/instructions-prompts.js")).instructionsPrompt(cmd, args) };
     case "style": case "output-style": case "stile": case "reply-language": {
       const commands = await loadResponseCommands();
       await (cmd === "reply-language" ? commands.runReplyLanguageCommand : commands.runStyleCommand)(args, { env: harness.env, notify: (message, error) => notifyStatus(ctl, message, error),
