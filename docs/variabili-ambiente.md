@@ -52,6 +52,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_MAX_CONCURRENT_SUBAGENTS` | 64, 32 con poca memoria | Sub agent attivi insieme, da 1 a 256. |
 | `TALOS_TOOL_CONCURRENCY` | 4 | Strumenti eseguiti insieme, al massimo 16. |
 | `TALOS_REPEAT_STOP` | 6 | Dopo quante chiamate uguali di fila, con lo stesso risultato, l'agente si ferma e lo spiega. Prima riceve due richiami. Minimo 3; `off` lo spegne. Le attese (processi, monitor, `sleep`) non contano. |
+| `TALOS_COMMAND_MEMORY_MB` | `commandMemoryMb` in config.json, altrimenti nessuno | Memoria massima, in MB, di un comando avviato da Talos e dei processi che apre; minimo 128. Serve Linux con systemd e cgroup v2: altrove il comando parte senza tetto e Talos lo segnala una volta. Non vale per i comandi scritti da te con `!` ne' per quelli eseguiti dentro l'editor. |
 | `TALOS_TERMINAL_MAX` | 4 | Terminali interattivi aperti insieme, al massimo 16. |
 
 ## Ricerca web e contenuti multimediali

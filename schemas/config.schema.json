@@ -473,6 +473,11 @@
       "type": "boolean",
       "description": "Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."
     },
+    "commandMemoryMb": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Memoria massima di un comando avviato da Talos, in MB, almeno 128. 0: nessun tetto. Serve Linux con systemd."
+    },
     "update": {
       "type": "string",
       "enum": [

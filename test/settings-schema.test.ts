@@ -32,6 +32,7 @@ const OTHER_READERS: Readonly<Record<string, readonly string[]>> = {
   "core/send-key.ts": ["sendKey"],
   "core/saved-switch.ts": ["keepAwake", "vimKeys", "cacheWarm"],
   "notifications/settings.ts": ["notifications"],
+  "tools/memory-cap.ts": ["commandMemoryMb"],
   "core/storage-retention.ts": ["cleanupPeriodDays"],
   "plugins/plugin-policy.ts": ["prependPlugins", "appendPlugins", "pluginConfigs"],
 };

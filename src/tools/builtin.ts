@@ -15,6 +15,7 @@ import { commitSecretCheckEnabled, commitSecretNote, gitStagingCommand, stagedSe
 import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from './image-read-dedupe.js';
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
+import { capMemory, commandMemoryMb, memoryNote, type MemoryLaunch } from "./memory-cap.js";
 import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
 import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
 import { startInEditor } from "./editor-process.js";
@@ -338,6 +339,9 @@ async function runBashSpawn(
     hosted = await startInEditor(ctx, { shell, args, spawned: sandbox, extraEnv: tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {},
       localOnly: Boolean(options.background || options.structured || options.unsandboxed || Object.keys(options.vaultEnvironment ?? {}).length) });
   } catch (error) { sandbox.cleanup(); discardCwdFile(tracked.file); ctx.signal.throwIfAborted(); return toolFailure(`errore: ${(error as Error).message}`); }
+  const memoryMb = hosted ? 0 : commandMemoryMb(ctx.env ?? process.env);
+  const launch: MemoryLaunch = memoryMb ? await capMemory(sandbox.command, sandbox.args, { mb: memoryMb, env: sandbox.env ?? process.env, sessionId: ctx.sessionId }) : sandbox;
+  if (ctx.signal.aborted) { sandbox.cleanup(); discardCwdFile(tracked.file); ctx.signal.throwIfAborted(); }
   const task = mgr.createTask(command, { cwd: ctx.cwd, description: options.description, ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}) });
   const timeoutMs = options.timeoutMs, moveAfterMs = autoBackgroundMs(ctx.env ?? process.env);
 
@@ -353,7 +357,7 @@ async function runBashSpawn(
     const tree = newProcessTree(shell);
     let child: import("node:child_process").ChildProcessWithoutNullStreams;
     try {
-      child = hosted ?? spawn(sandbox.command, sandbox.args, { cwd: ctx.cwd, windowsHide: true, env: unattendedEnvironment(shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) })), stdio: [options.background ? "pipe" : "ignore", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
+      child = hosted ?? spawn(launch.command, launch.args, { cwd: ctx.cwd, windowsHide: true, env: unattendedEnvironment(shellEnvironment({ ...(sandbox.env ?? process.env), ...options.vaultEnvironment, [PROCESS_TAG_ENV]: tree.tag, ...(tracked.file ? { [SHELL_CWD_ENV]: tracked.file } : {}) })), stdio: [options.background ? "pipe" : "ignore", "pipe", "pipe", ...sandbox.extraFds], detached: process.platform !== "win32" }) as import("node:child_process").ChildProcessWithoutNullStreams;
     } catch (error) {
       sandbox.cleanup();
       discardCwdFile(tracked.file);
@@ -438,6 +442,7 @@ async function runBashSpawn(
       if (expiry && !settled) finishExpired();
       outputChunk("stdout","",true); outputChunk("stderr","",true);
       completedCode = code; completedSignal = sig;
+      const memory = memoryNote(launch, task.status === "running" ? code : null, task.status === "running" ? sig : null);
       const noMatch = !sig && isNoMatchExit(command, code, stderrSeen);
       const status = sig ? "killed" : code === 0 || noMatch ? "done" : "failed";
       const cwdChange = task.detached ? (discardCwdFile(tracked.file), {}) : await settleAuthorizedCwd(tracked.file, ctx.sessionId, ctx.cwd, () => ctx.currentFsRoots?.() ?? ctx.fsRoots ?? [], ctx.authorizeShellCwd);
@@ -462,7 +467,7 @@ async function runBashSpawn(
         changedNote += commitSecretNote(stagingVerb, await stagedSecretFiles(from, stagingVerb).catch(() => []));
       }
       finish((body ? (exit ? `${body.replace(/\s+$/, "")}\n${exit}` : body) : exit || "(nessun output)")
-        + (stopped ? `\nShell ${task.id} interrotta.` : "") + resetNote + changedNote, stopped || status !== "done");
+        + (stopped ? `\nShell ${task.id} interrotta.` : "") + memory + resetNote + changedNote, stopped || status !== "done");
     });
 
     const moveToBackground = (expired = false): void => {
