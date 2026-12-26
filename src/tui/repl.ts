@@ -3486,7 +3486,7 @@ async function handleSlashCommand(
       return null;
     }
     case "diff": {
-      await (await import("./diff-command.js")).showWorkspaceDiff({ harness, ctl, theme: () => theme, signal });
+      await (await import("./diff-command.js")).showWorkspaceDiff({ harness, ctl, theme: () => theme, signal, args });
       return null;
     }
     case "feedback": {

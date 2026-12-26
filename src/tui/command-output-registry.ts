@@ -74,7 +74,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "usage", category: "modello", output: "transient", mechanism: "notice", argDependent: false, longOutput: false, note: "usage provider esatto separato dalla stima locale del contesto" },
   { name: "effort", category: "modello", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker livelli se senza arg; indicatore aggiornato se passato" },
   { name: "vibe", category: "vibe", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker dei profili vibecoding; argomento imposta direttamente" },
-  { name: "diff", category: "interfaccia", output: "navigable", mechanism: "panel", argDependent: false, longOutput: true, note: "modifiche git del progetto e delle cartelle aggiunte in sola lettura, una scheda per repository" },
+  { name: "diff", category: "interfaccia", output: "navigable", mechanism: "panel", argDependent: true, longOutput: true, note: "modifiche git del progetto e delle cartelle aggiunte in sola lettura, una scheda per repository; con base o un ramo confronta da dove si e' staccato il ramo" },
   { name: "context", category: "vibe", output: "navigable", mechanism: "fold", argDependent: true, longOutput: true, note: "ricevuta Context Fabric collassabile, epoch, lease e gestione pin" },
   { name: "arch", category: "vibe", output: "navigable", mechanism: "fold", argDependent: true, longOutput: true, note: "mappa architetturale collassabile: moduli, dipendenze, cicli, entry point, hotspot" },
   { name: "theme", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker temi se senza arg; indicatore aggiornato se passato" },
