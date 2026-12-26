@@ -77,7 +77,7 @@ async function fileRows(path: string, legacy: boolean, signal?: AbortSignal): Pr
   return entry;
 }
 
-export async function readUsageHistory(directory: string, signal?: AbortSignal, progress?: (files: number) => void): Promise<UsageHistory> {
+export async function readUsageHistory(directory: string, signal?: AbortSignal, progress?: (files: number) => void, onRecord?: (record: SessionUsageRecord) => void): Promise<UsageHistory> {
   const result = emptyUsageHistory();
   const seen = new Set<string>(), sessions = new Set<string>();
   let files = 0;
@@ -101,6 +101,7 @@ export async function readUsageHistory(directory: string, signal?: AbortSignal, 
         const usage = record.usage;
         if (!usage || ![usage.inputTokens, usage.outputTokens, usage.cacheReadTokens ?? 0, usage.cacheWriteTokens ?? 0]
           .every(value => typeof value === "number" && Number.isFinite(value) && value >= 0)) { result.missing++; continue; }
+        onRecord?.(record);
         const tokens = promptTokens(usage) + usage.outputTokens;
         result.tokens += tokens; result.calls++;
         sessions.add(record.sessionId);

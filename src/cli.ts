@@ -77,7 +77,7 @@ async function main(): Promise<void> {
     process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"), tr);
     return;
   }
-  if (["auth", "models", "sessions", "schema"].includes(raw[0] ?? "")) {
+  if (["auth", "models", "sessions", "schema", "stats"].includes(raw[0] ?? "")) {
     process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
     return;
   }

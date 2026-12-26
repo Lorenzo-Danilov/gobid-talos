@@ -20,4 +20,11 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["No models found.", "No se encontraron modelos.", "Keine Modelle gefunden."],
   ["Input", "Entrada", "Eingabe"],
   ["Output", "Salida", "Ausgabe"],
+  ["Usage: talos stats [--json] [--days <N>] [-C <folder>]\nShows the usage and cost of the saved chats, by model and by project. With --days only the last N days, with -C a single project, with --json the data for scripts.", "Uso: talos stats [--json] [--days <N>] [-C <carpeta>]\nMuestra el consumo y el coste de los chats guardados, por modelo y por proyecto. Con --days solo los últimos N días, con -C un solo proyecto, con --json los datos para scripts.", "Verwendung: talos stats [--json] [--days <N>] [-C <Ordner>]\nZeigt Verbrauch und Kosten der gespeicherten Chats, je Modell und Projekt. Mit --days nur die letzten N Tage, mit -C ein einzelnes Projekt, mit --json die Daten für Skripte."],
+  ["No usage recorded.", "No hay consumo registrado.", "Kein Verbrauch aufgezeichnet."],
+  ["not known", "desconocido", "unbekannt"],
+  ["Cost", "Coste", "Kosten"],
+  ["Total", "Total", "Gesamt"],
+  ["Costs are estimates from list prices, except those reported by the provider.", "Los costes son estimaciones de tarifa, salvo los comunicados por el proveedor.", "Kosten sind Schätzungen nach Listenpreis, außer den vom Anbieter gemeldeten."],
+  ["The + sign marks calls without a known price, left out of the cost.", "El signo + indica llamadas sin precio conocido, no incluidas en el coste.", "Das Zeichen + markiert Aufrufe ohne bekannten Preis, die nicht im Betrag enthalten sind."],
 ];

@@ -20,6 +20,7 @@ const COMMANDS: Readonly<Record<string, () => Promise<CliCommand>>> = {
   sessions: async () => (await import("./cli-sessions.js")).runSessionsCommand,
   auth: async () => (await import("./cli-auth.js")).runAuthCommand,
   schema: async () => (await import("./cli-schema.js")).runSchemaCommand,
+  stats: async () => (await import("./cli-stats.js")).runStatsCommand,
 };
 
 function printLine(text: string): void {
