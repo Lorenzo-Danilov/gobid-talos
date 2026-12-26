@@ -13,12 +13,13 @@ export interface AllowSuggestion { readonly rule: string; readonly uses: number;
 export interface AllowSuggestionScope { readonly env: NodeJS.ProcessEnv; readonly cwd: string; readonly trusted: boolean; readonly sessionDir: string }
 
 const MIN_USES = 3, MAX_SUGGESTIONS = 20, MAX_COMMAND = 200, MAX_CHATS = 50, MAX_CHAT_ACTIONS = 200;
+const OUTSIDE_PROJECT = /(?:^|=)[/~]|(?:^|[/=])\.\.(?:\/|$)/;
 const NONE = { allow: [], ask: [], deny: [] };
 
 function ruleFor(input: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv): string | undefined {
   if (!isReadOnlyShellCall(input)) return undefined;
   const command = String(input["command"]), parsed = simpleCommands(command), words = parsed?.[0] ?? [];
-  if (parsed?.length !== 1 || words.some(word => !/^[^\s*?]+$/.test(word) || secretFileKind(word) !== null)) return undefined;
+  if (parsed?.length !== 1 || words.some(word => !/^[^\s*?]+$/.test(word) || OUTSIDE_PROJECT.test(word) || secretFileKind(word) !== null)) return undefined;
   const text = readCommand(command).text, rule = `Bash(${text})`;
   return text === words.join(" ") && text.length <= MAX_COMMAND && !ruleHasSecret(rule, env) ? rule : undefined;
 }

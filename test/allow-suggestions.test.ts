@@ -15,7 +15,7 @@ test("only frequent read-only commands are proposed, most used first", () => {
 });
 
 test("nothing that writes, runs code, joins commands or could match more than itself", () => {
-  for (const command of ["npm test", "python x.py", "node -v", "bash -c ls", "sudo ls", "git push", "git log --output=x", "find . -delete", "ls; rm x", "ls | wc", "ls $HOME", "ls *.ts", "cat a?b", "ls > x", "rg 'a --pre sh' x", "FOO=1 git status", "cat .env"])
+  for (const command of ["npm test", "python x.py", "node -v", "bash -c ls", "sudo ls", "git push", "git log --output=x", "find . -delete", "ls; rm x", "ls | wc", "ls $HOME", "ls *.ts", "cat a?b", "ls > x", "rg 'a --pre sh' x", "FOO=1 git status", "cat .env", "env", "printenv", "printenv HOME", "cat ~/.ssh/id_rsa", "cat /home/me/.ssh/id_rsa", "cat /proc/self/environ", "cat .ssh/id_rsa", "grep -r key ../other", "cat ..", "rg --file=/etc/hosts x", "cat /home/me/.aws/credentials", "head /home/me/.talos/credentials.json"])
     assert.deepEqual(suggest(used(command)), [], command);
   assert.deepEqual(suggest(used("git status", 3, { unsandboxed: true })), []);
   assert.deepEqual(suggest(used("git status").map(action => ({ ...action, isError: true }))), []);
