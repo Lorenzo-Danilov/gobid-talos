@@ -123,3 +123,11 @@ test("the option, the settings and /fallback set the reserve", async () => {
   assert.deepEqual(saved, ["b/due,c/tre", "", "b/due"]);
   assert.equal(said.filter(text => text.startsWith("! ")).length, 2);
 });
+
+test("the instructions name the model that answers, also after a tool call and in the next request", async () => {
+  const room = chat("b/due", { "a/uno": () => noQuota, "b/due": (_request, call) => call === 1
+    ? { text: "", toolCalls: [{ type: "tool_call", id: "t", name: "assente", input: {} }], stopReason: "tool_use" } : done("eccomi") });
+  await room.run(); await room.run("ancora");
+  assert.deepEqual(room.calls, ["a/uno", "b/due", "b/due", "b/due"]);
+  assert.deepEqual(room.requests.map(request => /^- Model: (.*)$/m.exec(request.system ?? "")?.[1]), ["uno", "due", "due", "due"]);
+});

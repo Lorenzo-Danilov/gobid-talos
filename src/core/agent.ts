@@ -633,7 +633,7 @@ async function runAgentLoop(
   }
   const learningIdentity = contextLearningIdentity(config.cwd, env);
   const learningStoreId = learningIdentity.storeId;
-  const baseRuntimeSystem = runtimeSystem;
+  let baseRuntimeSystem = runtimeSystem;
   const stableBlockCount = systemBlocks.length;
   let fabric = null as ContextFabricResult | null;
   let packStats: ContextPackStats | undefined;
@@ -857,9 +857,14 @@ async function runAgentLoop(
   let effortRouting = effortRoutingEnabled(env, provider.id);
   const reserves = (): ModelFallback => new ModelFallback({ provider, modelId: config.model }, fallbackNames(config.fallbackModel), name => deps.resolveReserveModel?.(name));
   let fallback = reserves();
+  const renameModel = (): void => {
+    runtimeSystem = withModelName(runtimeSystem, config.model);
+    baseRuntimeSystem = withModelName(baseRuntimeSystem, config.model);
+    systemBlocks[0] = { ...systemBlocks[0]!, text: withModelName(systemBlocks[0]!.text ?? "", config.model) };
+  };
   const useModel = (change: ModelSwitch): void => {
     provider = change.provider; config = { ...config, model: change.modelId }; deps = { ...deps, provider, config };
-    runtimeSystem = withModelName(runtimeSystem, config.model);
+    renameModel();
     effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset();
     if (change.from !== change.to) sink(fallbackStatus(change));
   };
@@ -1163,7 +1168,7 @@ async function runAgentLoop(
         if (!deps.activateSkillRuntime) throw new Error("Runtime skill non disponibile");
         const next = await deps.activateSkillRuntime(skill);
         deps = { ...deps, ...next }; provider = next.provider; config = next.config; host = next.host;
-        runtimeSystem = withModelName(runtimeSystem, config.model);
+        renameModel();
         baseEffort = (config.effort ?? "") as Effort; effortRouting = effortRoutingEnabled(env, provider.id); requestBudget.reset(); fallback = reserves();
       },
       spawnKingdom: deps.spawnKingdom,
