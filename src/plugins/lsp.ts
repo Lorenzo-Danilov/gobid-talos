@@ -6,13 +6,14 @@ import { pathToFileURL } from "node:url";
 import { terminateChildProcess } from "../core/background.js";
 import type { Tool } from "../core/types.js";
 import { recordOrEmpty } from "../core/values.js";
+import { ReceiveBuffer } from "../core/receive-buffer.js";
 
 
 export class PluginLsp {
   private child?: ChildProcessWithoutNullStreams;
   private sequence = 0;
   private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
-  private buffer: Buffer = Buffer.alloc(0);
+  private incoming = new ReceiveBuffer();
   private connecting?: Promise<void>;
   private capabilities: Record<string, unknown> = {};
   private documents = new Map<string, { text: string; version: number }>();
@@ -27,14 +28,15 @@ export class PluginLsp {
     this.child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`); this.child.stdin.write(body);
   }
   private receive(chunk: Buffer): void {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-    if (this.buffer.length > 8 * 1024 * 1024) { this.close(); return; }
-    while (true) {
-      const end = this.buffer.indexOf("\r\n\r\n"); if (end < 0) return;
-      const length = /(?:^|\r\n)Content-Length:\s*(\d+)/i.exec(this.buffer.subarray(0, end).toString())?.[1];
+    let buffer = this.incoming.add(chunk);
+    if (this.incoming.size > 8 * 1024 * 1024) { this.close(); return; }
+    while (buffer) {
+      const end = buffer.indexOf("\r\n\r\n"); if (end < 0) return;
+      const length = /(?:^|\r\n)Content-Length:\s*(\d+)/i.exec(buffer.subarray(0, end).toString())?.[1];
       if (!length || Number(length) > 8 * 1024 * 1024) { this.close(); return; }
-      if (this.buffer.length < end + 4 + Number(length)) return;
-      const payload = this.buffer.subarray(end + 4, end + 4 + Number(length)); this.buffer = this.buffer.subarray(end + 4 + Number(length));
+      const total: number = end + 4 + Number(length);
+      if (buffer.length < total) { this.incoming.keep(buffer, total); return; }
+      const payload = buffer.subarray(end + 4, total); buffer = buffer.subarray(total); this.incoming.keep(buffer, 0);
       try {
         const message = recordOrEmpty(JSON.parse(payload.toString()));
         if (typeof message["method"] === "string") {
@@ -112,7 +114,7 @@ export class PluginLsp {
   }
   close(): void {
     for (const pending of this.pending.values()) pending.reject(new Error("Connessione LSP chiusa")); this.pending.clear();
-    const child = this.child; this.child = undefined; this.connecting = undefined; this.buffer = Buffer.alloc(0); this.documents.clear(); this.diagnostics.clear();
+    const child = this.child; this.child = undefined; this.connecting = undefined; this.incoming = new ReceiveBuffer(); this.documents.clear(); this.diagnostics.clear();
     if (child) terminateChildProcess(child, process.platform !== "win32");
   }
 }

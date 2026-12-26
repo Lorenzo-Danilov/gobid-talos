@@ -80,6 +80,15 @@ function siteMatches(pattern: string, url: unknown): boolean {
 export function readBanned(decide: ((call: ToolCallPart) => RuleDecision) | undefined, path: string): boolean {
   return decide?.({ type: "tool_call", id: "read-ban", name: "read_file", input: { path } }) === "deny";
 }
+export interface RuleScope {
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+  readonly trusted?: boolean;
+  readonly session?: object;
+}
+export function ruleDecision({ env, cwd, trusted, session }: RuleScope, call: ToolCallPart): RuleDecision {
+  return permissionDecision(loadPermissionRules(env, cwd, trusted, session), call, cwd, env);
+}
 export function permissionDecision(rules: PermissionRules, call: ToolCallPart, cwd: string, env: NodeJS.ProcessEnv): RuleDecision {
   const bannedElsewhere = (name: string, pattern: string, toolName: string, kind: "ask" | "deny"): boolean => {
     if (name === "web_fetch" && toolName === "browser_open" && pattern.startsWith("domain:")) return siteMatches(pattern.slice(7), call.input["url"]);

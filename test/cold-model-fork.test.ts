@@ -121,3 +121,11 @@ test('during a run the frame is written at most once per interval and the flush 
  writeFileSync(f.file,'intatto');flushSessionModelContext(f.session);assert.equal(readFileSync(f.file,'utf8'),'intatto');
  save(4,Date.now()+MODEL_FRAME_INTERVAL_MS);assert.equal(stored(),4);
 });
+
+test('una richiesta salvata non cambia se il messaggio originale cambia dopo',()=>{
+ const part={type:'text' as const,text:'prima'},message={role:'user' as const,content:[part]};
+ const request={model:'m',system:'s',messages:[message],tools:[],maxTokens:1,signal:new AbortController().signal} as CompletionRequest;
+ const saved=captureModelRequest(request);part.text='dopo';
+ assert.equal(JSON.stringify(saved.messages),JSON.stringify([{role:'user',content:[{type:'text',text:'prima'}]}]));
+ assert.deepEqual(Object.keys(saved),['model','system','messages','tools','maxTokens']);
+});

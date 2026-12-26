@@ -42,7 +42,7 @@ export class ToolOutputStore {
     if (!key || !output) return null;
     try {
       return withLockSync(join(this.dir, "index.json"), () => {
-        this.index = this.read(true);
+        this.reload(true);
         const existing = Object.hasOwn(this.index.entries, key) ? this.index.entries[key] : undefined;
         if (existing) return existing;
         const id = `tr${this.index.nextSeq}`;
@@ -75,7 +75,7 @@ export class ToolOutputStore {
     if (!key) return null;
     try {
       return withLockSync(join(this.dir, "index.json"), () => {
-        this.index = this.read(true);
+        this.reload(true);
         const existing = Object.hasOwn(this.index.entries, key) ? this.index.entries[key] : undefined;
         if (existing) return existing;
         const target = Object.values(this.index.entries).find((entry) => entry.id === id);
@@ -123,12 +123,29 @@ export class ToolOutputStore {
     catch { return null; }
   }
 
-  private refresh(): void {
+  private fileSignature(): string {
     try {
-      const stat = statSync(join(this.dir, "index.json"));
-      const signature = stat.size + ":" + stat.mtimeMs + ":" + stat.ctimeMs;
-      if (signature !== this.signature) { this.index = this.read(); this.signature = signature; }
-    } catch { }
+      const stat = statSync(join(this.dir, "index.json"), { bigint: true });
+      return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
+    } catch { return ""; }
+  }
+
+  private reload(strict: boolean): void {
+    const signature = this.fileSignature();
+    if (signature && signature === this.signature) return;
+    this.signature = "";
+    if (!signature && !strict) return;
+    try {
+      this.index = this.read(true);
+      this.signature = signature;
+    } catch (error) {
+      if (strict) throw error;
+      this.index = EMPTY;
+    }
+  }
+
+  private refresh(): void {
+    this.reload(false);
   }
 
   private writeIndex(): void {
@@ -136,7 +153,7 @@ export class ToolOutputStore {
     const temp = path + "." + process.pid + ".tmp";
     writeFileSync(temp, JSON.stringify(this.index), "utf8");
     renameSync(temp, path);
-    this.signature = "";
+    this.signature = this.fileSignature();
   }
 
   private read(strict = false): IndexFile {

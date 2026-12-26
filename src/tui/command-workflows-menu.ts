@@ -1,6 +1,6 @@
 import type { Harness } from "../core/bootstrap.js";
 import type { ToolContext } from "../core/types.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { ruleDecision } from "../core/permission-rules.js";
 import { discoverWorkflows } from "../core/workflows.js";
 import {
   CommandWorkflowStore, commandWorkflowJobs, stepSymbol, toolStepText,
@@ -82,7 +82,7 @@ export async function showCommandWorkflowsMenu(harness: Harness, opts: PluginPan
   const toolContext = (signal: AbortSignal): ToolContext => ({
     cwd: harness.config.cwd, env: harness.env, signal, sessionId: harness.session.id, sessionDir: harness.config.sessionDir, tools: harness.tools,
     fsRoots: harness.fsRoots,
-    permissionDecision: call => permissionDecision(loadPermissionRules(harness.env, harness.config.cwd, harness.projectTrusted, harness.session), call, harness.config.cwd, harness.env),
+    permissionDecision: call => ruleDecision({ env: harness.env, cwd: harness.config.cwd, trusted: harness.projectTrusted, session: harness.session }, call),
     confirm: async (action, detail) => confirm(`/workflow · ${action === "workflow" ? tr("avvio", "start") : action}`, detail, tr("Esegui", "Run"), tr("Annulla", "Cancel")),
   });
 

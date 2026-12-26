@@ -34,7 +34,7 @@ import { prepareCommandInput, hasCommandInput, commandInputIdentity } from "../c
 import { appendPluginContext, appendPluginOutput, type PromptOrigin } from "../core/prompt-origin.js";
 import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { inspectPromptExpansion } from "../hooks/prompt-expansion.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { ruleDecision } from "../core/permission-rules.js";
 import { workflowJobs } from "../core/workflow-jobs.js";
 import { commandWorkflowJobs } from "../core/command-workflows.js";
 import { WorkflowLiveCard } from "./workflow-live.js";
@@ -1693,7 +1693,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         monitorGeneration = `${harness.plugins.generation}:${harness.session.id}`;
         await harness.plugins.startMonitors({ cwd: harness.config.cwd, env: harness.env, tools: harness.tools, sessionId: harness.session.id, sessionDir: harness.config.sessionDir, signal, fsRoots: harness.fsRoots, executionTarget: harness.executionTarget,
           guardToolCall: call => guardPermissionMode(getPermMode(), call),
-          permissionDecision: call => permissionDecision(loadPermissionRules(harness.env, harness.config.cwd, harness.projectTrusted), call, harness.config.cwd, harness.env),
+          permissionDecision: call => ruleDecision({ env: harness.env, cwd: harness.config.cwd, trusted: harness.projectTrusted, session: harness.session }, call),
           confirm: async (action, detail) => {
             if (getPermMode() === "plan" || getPermMode() === "dontAsk") return false;
             if (getPermMode() === "bypassPermissions" && bypassAccepts(harness.config.bypassLevel, action)) return true;

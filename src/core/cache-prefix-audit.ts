@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CompletionRequest } from "./types.js";
+import type { CompletionRequest, Message } from "./types.js";
 
 const jsonHash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value) ?? "").digest("hex");
 interface Snapshot {
@@ -40,9 +40,19 @@ export function cacheMissCause(audit: CacheAuditResult, ttlMs = 3_600_000, engli
 export class CachePrefixAudit {
   private readonly previous = new Map<string, Snapshot>();
   private readonly results = new Map<string, CacheAuditResult>();
+  private readonly messageHashes = new WeakMap<Message, string>();
   constructor(private readonly maxSessions = 32, private readonly now: () => number = Date.now) {}
   last(session: string): CacheAuditResult | undefined {
     return this.results.get(session + "\ncontext");
+  }
+  private messageHash(message: Message, promptBlocks?: unknown): string {
+    const { role, content, nativeContent } = message;
+    if (promptBlocks !== undefined) return jsonHash({ role, content, nativeContent, promptBlocks });
+    const known = this.messageHashes.get(message);
+    if (known) return known;
+    const hash = jsonHash({ role, content, nativeContent });
+    this.messageHashes.set(message, hash);
+    return hash;
   }
   observe(session: string, provider: string, request: CompletionRequest) {
     const key = session + "\n" + (request.usagePurpose ?? "context");
@@ -50,9 +60,8 @@ export class CachePrefixAudit {
       provider, model: request.model, effort: request.effort ?? "",
       system: jsonHash([request.system, request.cacheBlocks?.system]), tools: jsonHash(request.tools),
       context: jsonHash(request.turnContext ?? ""),
-      history: request.messages.map((message, index) => jsonHash({ role: message.role, content: message.content,
-        nativeContent: message.nativeContent,
-        ...(request.cacheBlocks && index === request.messages.length - 1 ? { promptBlocks: request.cacheBlocks.prompt } : {}) })),
+      history: request.messages.map((message, index) => this.messageHash(message,
+        index === request.messages.length - 1 ? request.cacheBlocks?.prompt : undefined)),
       at: this.now(),
     };
     const previous = this.previous.get(key);

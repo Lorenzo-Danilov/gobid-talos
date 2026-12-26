@@ -1,6 +1,6 @@
 import type {Session} from './session.js';
 import type {PiConfig} from './config.js';
-import type {ToolContext,CompletionRequest,ModelRequestSnapshot} from './types.js';
+import type {ToolContext,CompletionRequest,Message,ModelRequestSnapshot} from './types.js';
 import {persistSessionModelFrame,restoreSessionModelFrame,type SessionModelFrame} from './session-model-store.js';
 type Context=NonNullable<ToolContext['modelContext']>;
 type ConfigKey=Pick<PiConfig,'system'|'model'>;
@@ -22,11 +22,17 @@ export function flushSessionModelContext(session:Session):void{
  const last=written.get(session);if(!last?.waiting)return;
  persistSessionModelFrame(session,last.waiting);written.set(session,{at:Date.now()});
 }
+const messageCopies=new WeakMap<Message,Message>();
+function copyMessage(message:Message):Message{
+ const known=messageCopies.get(message);if(known)return known;
+ const copy=structuredClone(message);messageCopies.set(message,copy);return copy;
+}
 export function captureModelRequest(request:CompletionRequest):ModelRequestSnapshot{
  const {model,system,turnContext,messages,tools,maxTokens,contextWindow,effort,serviceTier,sessionId,cacheBlocks}=request;
- return structuredClone({model,system,messages,tools,maxTokens,...(turnContext!==undefined?{turnContext}:{}),
+ const copy=structuredClone({model,system,messages:[] as readonly Message[],tools,maxTokens,...(turnContext!==undefined?{turnContext}:{}),
   ...(contextWindow!==undefined?{contextWindow}:{}),...(effort!==undefined?{effort}:{}),...(serviceTier?{serviceTier}:{}),
   ...(sessionId?{sessionId}:{}),...(cacheBlocks?{cacheBlocks}:{})});
+ return {...copy,messages:messages.map(copyMessage)};
 }
 export function sessionModelContext(session:Session,config:PiConfig):Context{
  if(!frames.has(session)&&!restored.has(session)){restored.add(session);const frame=restoreSessionModelFrame(session);if(frame)frames.set(session,frame);}

@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
-import { normalizePermissionRules, sessionPermissionRules, setSessionPermissionRules, permissionDecision, loadPermissionRules, type PermissionRules } from "../core/permission-rules.js";
+import { normalizePermissionRules, sessionPermissionRules, setSessionPermissionRules, type PermissionRules, ruleDecision } from "../core/permission-rules.js";
 import type { ToolContext } from "../core/types.js";
 import { validatePermissionStateUpdates } from "./permission-state.js";
 import { ruleHasSecret } from "../core/permission-secrets.js";
@@ -50,7 +50,7 @@ export async function applyHookPermissionUpdates(options: { env: NodeJS.ProcessE
     options.signal.throwIfAborted();
     const call = { type: "tool_call" as const, id: "hook-permission-update", name: "permissions_manage", input: { action: "hook_update" } };
     options.guard?.(call);
-    if (permissionDecision(loadPermissionRules(options.env, options.cwd, options.trusted, options.session), call, options.cwd, options.env) === "deny") throw new Error("Modifica permessi negata dalla policy");
+    if (ruleDecision({ env: options.env, cwd: options.cwd, trusted: options.trusted, session: options.session }, call) === "deny") throw new Error("Modifica permessi negata dalla policy");
   };
   revalidate();
   const requested = updates(options.values.filter(value => !state.includes(value))), operations = keepSecretsInSession(requested, options.env), grouped = new Map<Destination, Update[]>();

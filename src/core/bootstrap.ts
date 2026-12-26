@@ -87,7 +87,7 @@ import { normalizeExecutionTarget, type ExecutionTarget } from "./execution-targ
 import { WorkspaceSession } from "./workspace-sessions.js";
 import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
-import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { ruleDecision } from "./permission-rules.js";
 import { sessionSamplingModel } from "./sampling-model.js";
 import { assertMinimumVersion, governedConfig, refusedModel } from "./managed-policy.js";
 import { TALOS_VERSION } from "./version.js";
@@ -383,7 +383,7 @@ export async function bootstrap(opts: {
       get fsRoots() { return rootsConfigured ? fsRoots : undefined; }, currentFsRoots: () => rootsConfigured ? fsRoots : undefined,
       ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}), ...(opts.editor ? { editor: opts.editor } : {}), executionTarget,
       guardToolCall: call => guardPermissionMode(config.permMode, call),
-      permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, projectTrusted, session), call, config.cwd, env),
+      permissionDecision: call => ruleDecision({ env, cwd: config.cwd, trusted: projectTrusted, session }, call),
       emitLifecycle: (event, data, eventSignal) => host.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }),
       confirm: async (action, detail, requestSignal = signal, origin) => {
         requestSignal.throwIfAborted();

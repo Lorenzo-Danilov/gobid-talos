@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import { ReceiveBuffer } from "../core/receive-buffer.js";
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 type Listener<T> = (arg: T) => void;
 
 export class WsConnection {
-  private buffer: Buffer = Buffer.alloc(0);
+  private readonly incoming = new ReceiveBuffer();
   private closed = false;
   private readonly onMessageCbs: Listener<string>[] = [];
   private readonly onCloseCbs: Listener<void>[] = [];
@@ -42,11 +43,12 @@ export class WsConnection {
   }
 
   private ingest(chunk: Buffer): void {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-    for (;;) {
-      const frame = decodeFrame(this.buffer);
-      if (!frame) break;
-      this.buffer = frame.rest;
+    let buffer = this.incoming.add(chunk);
+    while (buffer) {
+      const frame = decodeFrame(buffer);
+      if (typeof frame === "number") { this.incoming.keep(buffer, frame); break; }
+      buffer = frame.rest;
+      this.incoming.keep(buffer, 0);
       if (frame.opcode === 0x8) { this.close(); return; }
       if (frame.opcode === 0x9) {
         this.socket.write(encodeFrame(0xa, frame.payload));
@@ -104,28 +106,28 @@ interface DecodedFrame {
   readonly rest: Buffer;
 }
 
-function decodeFrame(buf: Buffer): DecodedFrame | null {
-  if (buf.length < 2) return null;
+function decodeFrame(buf: Buffer): DecodedFrame | number {
+  if (buf.length < 2) return 2;
   const opcode = buf[0]! & 0x0f;
   const masked = (buf[1]! & 0x80) !== 0;
   let len = buf[1]! & 0x7f;
   let offset = 2;
   if (len === 126) {
-    if (buf.length < offset + 2) return null;
+    if (buf.length < offset + 2) return offset + 2;
     len = buf.readUInt16BE(offset);
     offset += 2;
   } else if (len === 127) {
-    if (buf.length < offset + 8) return null;
+    if (buf.length < offset + 8) return offset + 8;
     len = Number(buf.readBigUInt64BE(offset));
     offset += 8;
   }
   let mask: Buffer | null = null;
   if (masked) {
-    if (buf.length < offset + 4) return null;
+    if (buf.length < offset + 4) return offset + 4;
     mask = buf.subarray(offset, offset + 4);
     offset += 4;
   }
-  if (buf.length < offset + len) return null;
+  if (buf.length < offset + len) return offset + len;
   const raw = buf.subarray(offset, offset + len);
   const payload = Buffer.from(raw);
   if (mask) for (let i = 0; i < payload.length; i += 1) payload[i] = payload[i]! ^ mask[i % 4]!;

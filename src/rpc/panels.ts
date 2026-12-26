@@ -3,7 +3,7 @@ import type { TalosPermMode } from "../core/config.js";
 import { commandWorkflowJobs, formatRun, stepSymbol, type CommandWorkflow, type CommandWorkflowRun, type StepRecord } from "../core/command-workflows.js";
 import { GoalStore } from "../core/goals.js";
 import { PERMISSION_MODES } from "../core/permission-policy.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { permissionDecision, ruleDecision } from "../core/permission-rules.js";
 import type { ToolContext } from "../core/types.js";
 import { startCommandWorkflow, type WorkflowCompleter } from "../tools/command-workflow-tool.js";
 import { permModeLabel } from "../tui/perm-mode.js";
@@ -225,7 +225,7 @@ export async function runWorkflowLive(workflow: CommandWorkflow, inputs: Record<
   const ctx = {
     cwd, env, signal: options.signal, sessionId: agent.session.id, sessionDir: agent.config.sessionDir, tools: agent.tools,
     ...(agent.fsRoots ? { fsRoots: agent.fsRoots } : {}),
-    permissionDecision: (call: Parameters<typeof permissionDecision>[1]) => permissionDecision(loadPermissionRules(env, cwd, trusted, agent.session), call, cwd, env),
+    permissionDecision: (call: Parameters<typeof permissionDecision>[1]) => ruleDecision({ env, cwd, trusted, session: agent.session }, call),
     confirm: options.confirm,
   } as unknown as ToolContext;
   try {
