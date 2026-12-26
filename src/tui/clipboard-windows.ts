@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { windowsChannelReady } from "../core/windows-channel.js";
 
 export const WINDOWS_CLIPBOARD_SCRIPT = `
 $ErrorActionPreference = 'Stop'
@@ -53,9 +54,10 @@ export interface ClipboardHelperResult {
   readonly failure?: "timeout" | "unavailable" | "too-large";
 }
 
-export function runClipboardImageHelper(
+export async function runClipboardImageHelper(
   command: string, args: readonly string[], timeout: number,
 ): Promise<ClipboardHelperResult> {
+  if (command === "powershell.exe") await windowsChannelReady();
   return new Promise(resolve => {
     const child = spawn(command, [...args], { windowsHide: true, shell: false, stdio: ["ignore", "pipe", "ignore"] });
     const chunks: Buffer[] = [];

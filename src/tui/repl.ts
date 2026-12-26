@@ -1677,6 +1677,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       input.setRoomStatus(tr("Compattazione idle non riuscita: {detail}", "Idle compaction failed: {detail}", { detail: runtimeError(String(error)) }), "failed");
     }); }, 15_000);
     idleTimer.unref();
+    void import("../core/windows-channel.js").then(({ windowsChannelReady }) => windowsChannelReady());
     const unsubscribeStorage = storageHealth.subscribe(() => input.refresh());
     let monitorGeneration = "", startingMonitors = false;
     const monitorTimer = setInterval(() => {
