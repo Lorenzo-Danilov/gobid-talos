@@ -47,7 +47,7 @@ test("agent status and raw errors never pollute conversation; compaction and a f
   assert.equal(chat.length, 2);
   assert.match(chat[1]!, /^\n × (Risposta interrotta|Response interrupted)\n$/);
   assert.doesNotMatch(chat.join(""), /Provider unavailable/);
-  assert.match(chat[0]!, /(Chat riassunta|Chat summarized).*1[.,]?000.*500/);
+  assert.match(chat[0]!, /(chat riassunta|chat summarized)[^\n]*\n[^\n]*1[.,]?000.*500/);
   assert.ok(notices.some(n => n.includes("Provider unavailable")));
   sink({ type: "text", delta: "Useful answer" }); sink({ type: "done" });
   assert.ok(chat.join("").includes("Useful answer"));

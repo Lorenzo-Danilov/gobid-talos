@@ -79,7 +79,7 @@ export const WORDS_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Saved with the secrets {names}, values hidden", "Guardado con los secretos {names}, valores ocultos", "Mit den Geheimnissen {names} gespeichert, Werte verborgen"],
   ["Reads {name}", "Lee {name}", "Liest {name}"],
   ["Edits {name}", "Modifica {name}", "Ändert {name}"],
-  ["Chat summarized to free up space", "Chat resumido para liberar espacio", "Chat zusammengefasst, um Platz zu schaffen"],
+  ["chat summarized to free up space", "chat resumido para liberar espacio", "Chat zusammengefasst, um Platz zu schaffen"],
   ["You answered: ", "Has respondido: ", "Deine Antwort: "],
   ["Your answer", "Tu respuesta", "Deine Antwort"],
   ["Could not connect", "No se pudo conectar", "Verbindung fehlgeschlagen"],

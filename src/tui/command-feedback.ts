@@ -27,6 +27,7 @@ export async function withCommandFeedback<T, C extends FeedbackControl>(
     get(target, prop, receiver) {
       if (prop === "write") return (text: string) => { output = (output + text).slice(-256_000); };
       if (prop === "writeConversation") return (target.writeConversation ?? target.write).bind(target);
+      if (prop === "chatControl") return Reflect.get(target, prop) ?? target;
       if (prop === "logLength") return () => -1;
       const value = Reflect.get(target, prop, receiver);
       return typeof value === "function" ? value.bind(target) : value;

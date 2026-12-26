@@ -99,6 +99,7 @@ import { fileLabel } from "./file-label.js";
 import { wrapPlain } from "./markdown.js";
 import { IdleCacheCompaction } from "./idle-cache-compaction.js";
 import { idleCompactionPolicy } from "./idle-compaction-policy.js";
+import { idleCompactionNote, writeCompactionRecap } from "./compaction-recap.js";
 import { SessionUsageState } from "./session-usage.js";
 import { readSessionUsage } from "../core/session-usage.js";
 import { sessionImagesDir } from "../core/session-temp.js";
@@ -189,7 +190,6 @@ import { fileChangeDiff, fileChangeRows } from "./file-change-rows.js";
 import { PET_TICK_MS } from "./pet-landscape.js";
 import { themeLandscapePalette, welcomePalette } from "./theme-landscape.js";
 import { chatButtonPalette } from "./link-button.js";
-import { moreLinesLabel } from "./details-label.js";
 import { skyWelcome } from "./sky-welcome.js";
 import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandDescription, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
@@ -378,6 +378,7 @@ export interface InputControl {
   openDrafts?(): Promise<void>;
   redraw?(): void;
   writeConversation?(text: string): void;
+  readonly chatControl?: InputControl;
   clearConversation?(): void;
   setPromptSuggestion?(prompt: string | null): void;
   readPromptBox?(): { readonly text: string; readonly cursor: number };
@@ -1668,13 +1669,9 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         if (event.type === "context_window" && session === harness.session && model === harness.config.model) stats.context.observe(harness, event.ledger);
         if (event.type === "compacting") input.setCompacting(true, event.reason);
         if (event.type === "compaction_end") input.setCompacting(false);
+        if (event.type === "compacted" && session === harness.session) writeCompactionRecap(input, event, idleCompactionNote(reason), input.transcriptWidth(), theme);
       }, undefined, [], "idle");
-      if (done && session === harness.session) {
-        input.write("\n " + theme.muted("• " + (reason === "cache"
-          ? tr("Contesto compattato durante l’inattività, prima della scadenza prevista della cache.", "Compacted while idle, before the expected prompt cache expiry.")
-          : tr("Contesto compattato durante l’inattività.", "Compacted while idle."))) + "\n");
-        input.refresh();
-      }
+      if (done && session === harness.session) input.refresh();
     }), record => idleCompactionPolicy(record, env));
     const idleTimer = setInterval(() => { void idleCompaction.tick().catch(error => {
       input.setRoomStatus(tr("Compattazione idle non riuscita: {detail}", "Idle compaction failed: {detail}", { detail: runtimeError(String(error)) }), "failed");
@@ -2780,18 +2777,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "compacted": {
         stopDot();
         flushText();
-        const head = "\n " + theme.dim("✻ ") + theme.silver(tr("Chat riassunta per fare spazio", "Chat summarized to free up space"))
-          + theme.dim(` · ${formatTokenCount(event.tokensBefore)} → ${formatTokenCount(event.tokensAfter)} token`);
-        const fold = (ctl as Partial<Pick<InputControl, "fold">>).fold;
-        if (event.summary && fold) {
-          const width = Math.max(20, terminalColumns() - 6);
-          const body = event.summary.split("\n").flatMap(line => line ? wrapPlain(line, width) : [""])
-            .map(row => theme.dim(`    ${row}`)).join("\n");
-          ctl.write(head + "\n");
-          const start = ctl.logLength();
-          ctl.write(body + "\n");
-          fold.call(ctl, start, ctl.logLength(), theme.dim("  " + moreLinesLabel(body.split("\n").length)));
-        } else ctl.write(head + "\n");
+        writeCompactionRecap(ctl, event, tr("chat riassunta per fare spazio", "chat summarized to free up space"), terminalColumns(), theme);
         break;
       }
       case "team_message":
@@ -4498,6 +4484,10 @@ async function handleSlashCommand(
               if (e.type === "usage") stats.observe?.(e);
               if (e.type === "compacting") ctl.setCompacting?.(true, e.reason);
               if (e.type === "compaction_end") ctl.setCompacting?.(false);
+              if (e.type === "compacted") {
+                const conversation = ctl.chatControl ?? ctl;
+                writeCompactionRecap(conversation, e, tr("contesto compattato su richiesta", "context compacted on request"), conversation.transcriptWidth?.() ?? terminalColumns(), theme);
+              }
             },
             args || undefined,
             [],

@@ -144,7 +144,7 @@ test("a question stays with its answer and an automatic summary says why it happ
     f.send({ type: "compacted", tokensBefore: 182000, tokensAfter: 24000, summary: "uno\ndue\ntre" });
     const view = f.view();
     assert.match(view, /Tengo anche il vecchio accesso\?\n └ Hai risposto: Si, per ora/);
-    assert.match(view, /Chat riassunta per fare spazio[^\n]*\n {3}▸ altre 3 righe/);
+    assert.match(view, /※ Riepilogo · chat riassunta per fare spazio\n {3}182\.000 → 24\.000 token\n {3}uno\n {3}due\n {3}tre/);
     assert.doesNotMatch(view, /risposta utente|\/compact|\/expand/);
   } finally { f.close(); }
 });
