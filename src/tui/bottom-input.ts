@@ -1,5 +1,6 @@
 import { entryOutput, entryTaskId } from "./entry-facts.js";
 import { enterAction, lineFeedKey, type SendKey } from "../core/send-key.js";
+import { parseShellInput } from "../core/user-shell.js";
 import { VIM_START, vimKey, vimSubmitted, type VimKey, type VimState } from "./vim-keys.js";
 import { computerDetails, isComputerTool } from "./computer-presentation.js";
 import { applyCompletion, type ModCompletion } from "./mod-autocomplete.js";
@@ -159,6 +160,7 @@ export interface BottomInputHandlers {
   readonly warningLines?: () => readonly string[];
   readonly commandSuggestions?: (buffer: string) => readonly { name: string; description: string }[];
   readonly modCompletions?: (buffer: string, cursor: number) => readonly ModCompletion[];
+  readonly onShellTab?: (buffer: string, cursor: number, place: (text: string, cursor: number) => boolean) => void;
   readonly fileSuggestions?: (buffer: string, cursor: number) => readonly ModCompletion[];
   readonly completion: (buffer: string) => string | null;
   readonly hint: (buffer: string) => string;
@@ -411,6 +413,16 @@ export class BottomInput extends ConversationHost {
   private inlineChoices(): readonly ModCompletion[] {
     const files = this.h.fileSuggestions?.(this.buffer, this.cursor) ?? [];
     return files.length ? files : this.h.modCompletions?.(this.buffer, this.cursor) ?? [];
+  }
+  get sentLines(): readonly string[] { return this.history; }
+  private completeShell(): void {
+    const text = this.buffer, cursor = this.cursor;
+    this.h.onShellTab?.(text, cursor, (next, at) => {
+      if (this.buffer !== text || this.cursor !== cursor || !this.editsMessage || this.queueEditor) return false;
+      this.slashHidden = false; this.slashIndex = 0;
+      if (next !== text) this.edit(() => { this.buffer = next; this.cursor = at; });
+      return true;
+    });
   }
   private acceptSlash(submit: boolean): void {
     const choice = this.slashChoices()[this.slashIndex];
@@ -3084,6 +3096,7 @@ export class BottomInput extends ConversationHost {
     }
     if (k.shift && k.name === "tab") { this.h.onCycleMode?.(); this.render(); return; }
     if (k.name === "tab" && !k.ctrl && !k.meta && !this.modal && !this.queueEditor) {
+      if (parseShellInput(this.buffer)) { this.completeShell(); return; }
       if (this.buffer.trim() && !this.buffer.trimStart().startsWith("/")) return this.submit(false, "after-turn");
       if (!this.buffer.trim() && this.composerQueue.length) { this.showQueue(); return; }
       const suggestion = this.visiblePromptSuggestion();

@@ -15,7 +15,7 @@ export function shellPromptText(theme: TuiTheme): string {
 
 export function shellModeHint(theme: TuiTheme, silent = false): string {
   if (silent) return bash(theme, tr("  !! solo per te · Invio esegue senza mandare il risultato al modello", "  !! just for you · Enter runs it without sending the result to the model"));
-  return bash(theme, tr("  ! modalità shell · Invio esegue nella cartella della sessione", "  ! shell mode · Enter runs in the session folder"));
+  return bash(theme, tr("  ! modalità shell · Invio esegue nella cartella della sessione · Tab completa", "  ! shell mode · Enter runs in the session folder · Tab completes"));
 }
 
 const MAX_VISIBLE_LINES = 200;

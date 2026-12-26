@@ -278,6 +278,7 @@ import { LinearWriter, screenReaderControl, screenReaderWelcome } from "./screen
 import { argumentSources } from "./argument-sources.js";
 import { applyEffort, cycleEffort } from "./effort-cycle.js";
 import { issueText, withKeys } from "./key-bindings.js";
+import { ShellSuggestions } from "./shell-suggestions.js";
 import { runKeysCommand, startupKeyBindings } from "./keys-command.js";
 import { paletteOptions, paletteShortcut, type ShortcutKey } from "./palette-actions.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
@@ -1065,6 +1066,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const promptChanges=new PromptChangeFeed(harness.tools.middleware,siteLifetime.signal);
     const sessionStates=new LatestModEvent<{status:string;waitingFor?:string}>(harness.tools.middleware,"session.state",siteLifetime.signal);
     const fileSuggestions = new FileSuggestions({ roots: () => [harness.config.cwd, ...harness.fsRoots], lifetime: siteLifetime.signal, changed: () => activeInput?.refresh() });
+    const shellSuggestions = new ShellSuggestions({ cwd: () => harness.config.cwd, env: harness.env, recent: () => activeInput?.sentLines ?? [], changed: () => activeInput?.refresh(),
+      history: () => import("./prompt-history.js").then(async ({ pastPrompts }) => (await pastPrompts(harness.config.sessionDir, siteLifetime.signal)).map(prompt => prompt.text)) });
     const argumentSuggestions = new ArgumentSuggestions(argumentSources(harness, () => {
       const providers = harness.providers.list(), catalog = cachedModelCatalog(harness.env);
       return modelOptions(providers, dynamicModels(providers, catalog, cachedOpenRouterModels()), catalog).map(option => ({ value: option.value.fullModel, description: option.group ?? "" }));
@@ -1101,7 +1104,8 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       maxWidth:()=>harness.config.ui.maxWidth,
       onStop:event=>observeModEvent(harness.tools.middleware,"session.stop",{...event},siteLifetime.signal),
       modCompletions:(buffer,cursor)=>modAutocomplete.suggestions(buffer,cursor),
-      fileSuggestions: (buffer, cursor) => { const values = argumentSuggestions.suggestions(buffer, cursor); return values.length ? values : fileSuggestions.suggestions(buffer, cursor); },
+      onShellTab: (buffer, cursor, place) => { void shellSuggestions.complete(buffer, cursor, place).catch(() => {}); },
+      fileSuggestions: (buffer, cursor) => { const shell = shellSuggestions.suggestions(buffer, cursor); if (shell.length) return shell; const values = argumentSuggestions.suggestions(buffer, cursor); return values.length ? values : fileSuggestions.suggestions(buffer, cursor); },
       onPromptEdit:async event=>{
         if(!harness.tools.middleware.has("prompt.edit"))return{text:event.text.slice(0,event.start)+event.inputText+event.text.slice(event.end),cursor:event.start+event.inputText.length};
         const controller=new AbortController();

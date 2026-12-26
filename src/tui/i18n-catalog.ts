@@ -715,7 +715,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
     ["You've hit your session limit · resets {time}", "Has alcanzado el límite de la sesión · se restablece {time}", "Sitzungslimit erreicht · wird zurückgesetzt {time}"],
     ["Continuing automatically at {time} · esc to cancel", "Continúo automáticamente a las {time} · esc para cancelar", "Automatische Fortsetzung um {time} · Esc zum Abbrechen"],
     ["You've hit your session limit · resets {time}\nContinuing automatically at {clock} · esc to cancel", "Has alcanzado el límite de la sesión · se restablece {time}\nContinúo automáticamente a las {clock} · esc para cancelar", "Sitzungslimit erreicht · wird zurückgesetzt {time}\nAutomatische Fortsetzung um {clock} · Esc zum Abbrechen"],
-    ["  ! shell mode · Enter runs in the session folder", "  ! modo shell · Intro ejecuta en la carpeta de la sesión", "  ! Shell-Modus · Enter führt im Sitzungsordner aus"],
+    ["  ! shell mode · Enter runs in the session folder · Tab completes", "  ! modo shell · Intro ejecuta en la carpeta de la sesión · Tab completa", "  ! Shell-Modus · Enter führt im Sitzungsordner aus · Tab vervollständigt"],
     ["Shell command running · Esc or Ctrl+C to stop", "Comando de shell en ejecución · Esc o Ctrl+C para detener", "Shell-Befehl läuft · Esc oder Strg+C zum Stoppen"],
     ["Shell command running · Ctrl+B to background · Esc or Ctrl+C to stop", "Comando de shell en ejecución · Ctrl+B a segundo plano · Esc o Ctrl+C para detener", "Shell-Befehl läuft · Strg+B in den Hintergrund · Esc oder Strg+C zum Stoppen"],
     ["⤓ in background [{id}] · /bg to view or stop it", "⤓ en segundo plano [{id}] · /bg para verlo o detenerlo", "⤓ im Hintergrund [{id}] · /bg zum Anzeigen oder Stoppen"],

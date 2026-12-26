@@ -43,4 +43,5 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["… {count} more lines not shown", "… {count} líneas más sin mostrar", "… {count} weitere Zeilen nicht gezeigt"],
   ["VISUAL", "VISUAL", "VISUELL"],
   ["VISUAL LINE", "VISUAL POR LÍNEAS", "VISUELL ZEILENWEISE"],
+  ["used before", "ya usado", "schon benutzt"],
 ];
