@@ -15,8 +15,8 @@ const SKILL_LINE = /# Skill: |"skill_load"|"skill_invoke"|"execute"|"tool_invoke
 export interface SkillWeight { readonly listed: number; readonly loaded: number }
 
 export function skillWeight(skill: Skill): SkillWeight {
-  const listed = skill.disableModelInvocation ? 0 : estimateTokens(skillsSystemBlock([skill])) - estimateTokens(skillsSystemBlock([{ ...skill, name: "", description: "" }]));
-  return { listed: Math.max(0, listed), loaded: estimateTokens(skill.body) };
+  const line = skillsSystemBlock([skill]).split("\n").find(text => text.startsWith("  <skill ")) ?? "";
+  return { listed: estimateTokens(line), loaded: estimateTokens(skill.body) };
 }
 
 function messagesIn(text: string): readonly Message[] {

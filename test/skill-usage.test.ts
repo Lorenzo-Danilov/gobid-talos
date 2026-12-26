@@ -12,7 +12,7 @@ const skill = (extra: Partial<Skill> = {}): Skill => ({ name: "review", descript
 
 test("the weight separates what is always in context from what is loaded on use", () => {
   assert.equal(skillWeight(skill()).loaded, 1000);
-  assert.ok(skillWeight(skill()).listed > 0 && skillWeight(skill()).listed < 30);
+  assert.equal(skillWeight(skill()).listed, Math.ceil('  <skill name="review">Reviews a change</skill>'.length / 4));
   assert.equal(skillWeight(skill({ disableModelInvocation: true })).listed, 0);
 });
 
