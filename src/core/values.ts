@@ -70,3 +70,5 @@ export function listOrEmpty<T>(read: () => readonly T[]): readonly T[] {
 export function switchedOn(value: unknown): boolean {
   return /^(1|true|yes|on)$/i.test(String(value ?? "").trim());
 }
+
+export const clampRange = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));

@@ -1,3 +1,4 @@
+import { pinnedRunner } from "./pinned-runner.js";
 import { ingestPromptAttachments } from "../plugins/mod-prompt-attachments.js";
 import { hookToolContext } from "../hooks/tool-context.js";
 import type { Tool } from "../core/types.js";
@@ -13,7 +14,7 @@ export function promptSubmitTool(queue: CommandQueue, middleware: MiddlewareRegi
       if (ctx.dependsOnTurn) throw new Error("prompt.submit non può attendere dal turno da cui dipende");
       if (Object.keys(input).some(key => !["text","attachments"].includes(key)) || typeof input.text !== "string" || !input.text.trim() && !(Array.isArray(input.attachments)&&input.attachments.length) || input.text.length > 256000 || input.text.includes("\0")) throw new Error("Richiesta prompt non valida: sono supportati text e attachments");
       if(input.attachments!==undefined&&(!Array.isArray(input.attachments)||input.attachments.length>16))throw new Error("Richiesta allegati non valida");
-      const client = ctx.commandClient, currentRunner = () => client ? ctx.commandClient === client ? client.runner : undefined : runner();
+      const client = ctx.commandClient, currentRunner = pinnedRunner(ctx, runner);
       const targetQueue = client?.queue ?? queue;
       if (targetQueue.ownsCurrent) throw new Error("prompt.submit non può attendere la propria coda attiva");
       const host = currentRunner(), submit = host?.submit;

@@ -18,7 +18,7 @@ import { tr } from "./i18n.js";
 import { taskCountLabel } from "./task-labels.js";
 import { fileReferenceColor } from "./file-references.js";
 import { buttonFace, buttonPalette } from "./link-button.js";
-import { clamp01 } from "../core/values.js";
+import { clamp01, clampRange } from "../core/values.js";
 import { fgRgb, bgRgb } from "./rgb.js";
 import { chatAccents, type ChatAccents } from "./chat-accents.js";
 import { diffPalette, type DiffPalette } from "./diff-palette.js";
@@ -834,6 +834,3 @@ function compactPath(path: string, max: number): string {
   return compact.length <= max ? compact : `.../${tail}`.slice(0, max);
 }
 
-function clampRange(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}

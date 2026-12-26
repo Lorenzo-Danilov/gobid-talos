@@ -109,6 +109,9 @@ export function runFeedbackLoop(compile: CompileWithConfig, opts: LoopOptions = 
 }
 
 
+const metricsFor = (base: CompileInput) => (config: TuneConfig): ContextMetrics =>
+  compileContext({ ...base, weights: config.weights, thresholds: config.thresholds }).metrics;
+
 export function runContextFeedbackLoop(
   input: CompileInput,
   opts: LoopOptions = {},
@@ -116,8 +119,7 @@ export function runContextFeedbackLoop(
   const now = input.now ?? Date.now();
   const base: CompileInput = { ...input, now, snapshot: snapshotFor(input) };
 
-  const compile: CompileWithConfig = (config) =>
-    compileContext({ ...base, weights: config.weights, thresholds: config.thresholds }).metrics;
+  const compile = metricsFor(base);
 
   const loop = runFeedbackLoop(compile, opts);
 
@@ -194,8 +196,7 @@ export async function runDeepSelfImprove(
   const startConfig = store.startConfig(scope);
 
   const base: CompileInput = { ...input, now, snapshot: snapshotFor(input) };
-  const compileMetrics = (config: TuneConfig) =>
-    compileContext({ ...base, weights: config.weights, thresholds: config.thresholds }).metrics;
+  const compileMetrics = metricsFor(base);
 
   const ranking = await exploreContextPatterns(compileMetrics, {
     ...opts,

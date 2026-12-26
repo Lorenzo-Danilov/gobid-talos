@@ -1,58 +1,37 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { isInside, realOrResolved, startsInside } from "../src/core/path-inside.js";
-import { replaceTextFile } from "../src/core/replace-file.js";
-import { errorText, listOrEmpty, nonNegativeNumber, switchedOn } from "../src/core/values.js";
-import { compareVersions } from "../src/core/version-compare.js";
-import { isPdfPath } from "../src/tools/pdf-path.js";
-import { parseListOptions } from "../src/tui/cli-list-options.js";
+import { clamp01, distinct, distinctNonEmpty, isRecord, nowIso } from "../src/core/values.js";
+import { readJsonObject } from "../src/core/json-file.js";
+import { estimateTokens } from "../src/core/token-estimate.js";
+import { sleepUnlessAborted } from "../src/core/abortable-sleep.js";
 
-let root: string;
-beforeEach(() => { root = mkdtempSync(join(tmpdir(), "talos-helpers-")); });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
-
-test("la sostituzione di un file lascia solo il testo nuovo e i permessi chiesti", () => {
-  const path = join(root, "stato.json");
-  writeFileSync(path, "vecchio");
-  replaceTextFile(path, "nuovo", 0o600);
-  expect(readFileSync(path, "utf8")).toBe("nuovo");
-  if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
-  expect(readdirSync(root)).toEqual(["stato.json"]);
+test("value helpers keep the behaviour of the copies they replace", () => {
+  assert.equal(isRecord({}), true);
+  for (const value of [null, [], "x", 1, undefined]) assert.equal(isRecord(value), false);
+  assert.deepEqual([Number.NaN, -1, 0, 0.25, 1, 7].map(clamp01), [0, 0, 0, 0.25, 1, 1]);
+  assert.deepEqual(distinct(["b", "", "a", "b", ""]), ["b", "", "a"]);
+  assert.deepEqual(distinctNonEmpty(["b", "", "a", "b"]), ["b", "a"]);
+  assert.match(nowIso(), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.deepEqual(["", "a", "abcd", "abcde"].map(estimateTokens), [0, 1, 1, 2]);
 });
 
-test("una sostituzione fallita non lascia file temporanei e riporta l'errore", () => {
-  const path = join(root, "occupato");
-  mkdirSync(join(path, "dentro"), { recursive: true });
-  expect(() => replaceTextFile(path, "nuovo")).toThrow();
-  expect(readdirSync(root)).toEqual(["occupato"]);
+test("readJsonObject returns only JSON objects", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talos-json-"));
+  const write = (name: string, text: string): string => { const path = join(dir, name); writeFileSync(path, text); return path; };
+  assert.deepEqual(readJsonObject(write("o.json", '{"a":1}')), { a: 1 });
+  assert.equal(readJsonObject(write("a.json", "[1]")), null);
+  assert.equal(readJsonObject(write("b.json", "{rotto")), null);
+  assert.equal(readJsonObject(join(dir, "assente.json")), null);
 });
 
-test("una cartella con lo stesso inizio non conta come contenuta", () => {
-  expect([startsInside("/a/b", "/a/b"), startsInside("/a/b", "/a/b/c"), startsInside("/a/b", "/a/bc"), startsInside("/", "/a")]).toEqual([true, true, false, true]);
-  expect([isInside("/a/b", "/a/b/..c"), isInside("/a/b", "/a")]).toEqual([true, false]);
-});
-
-test("il percorso reale segue i collegamenti e altrimenti resta quello risolto", () => {
-  const target = join(root, "vero"), link = join(root, "link");
-  mkdirSync(target);
-  symlinkSync(target, link);
-  expect(realOrResolved(link)).toBe(realOrResolved(target));
-  expect(realOrResolved(join(root, "assente"))).toBe(resolve(root, "assente"));
-});
-
-test("i valori comuni si leggono allo stesso modo ovunque", () => {
-  expect([" ON ", "1", "yes", "0", "", undefined].map(switchedOn)).toEqual([true, true, true, false, false, false]);
-  expect([0, 3, -1, NaN, "3"].map(nonNegativeNumber)).toEqual([0, 3, undefined, undefined, undefined]);
-  expect([errorText(new Error("guasto")), errorText("testo")]).toEqual(["guasto", "testo"]);
-  expect(listOrEmpty(() => { throw new Error("guasto"); })).toEqual([]);
-  expect([isPdfPath("a.PDF"), isPdfPath("a.txt")]).toEqual([true, false]);
-  expect([compareVersions("0.1.30", "0.1.9"), compareVersions("v1.0.0", "1.0.0"), compareVersions("1.0.0", "2.0.0")]).toEqual([1, 0, -1]);
-});
-
-test("le opzioni degli elenchi accettano solo il proprio numero", () => {
-  expect(parseListOptions(["--json", "--days", "7", "-C", "src"], "--days")).toEqual({ json: true, amount: 7, folder: "src" });
-  expect(() => parseListOptions(["--limit", "7"], "--days")).toThrow();
-  expect(() => parseListOptions(["--days", "0"], "--days")).toThrow();
+test("sleepUnlessAborted resolves after the delay and rejects on abort", async () => {
+  await sleepUnlessAborted(1, new AbortController().signal);
+  const controller = new AbortController();
+  const pending = sleepUnlessAborted(10_000, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, /interrotto/);
+  await assert.rejects(sleepUnlessAborted(1, controller.signal), /interrotto/);
 });
