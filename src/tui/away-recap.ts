@@ -1,13 +1,16 @@
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
-import { fitLine, plainText } from "./terminal-text.js";
-import { duration } from "./turn-summary.js";
+import { wrapInline } from "./markdown-inline.js";
+import { recapBlock } from "./recap-block.js";
+import { plainText } from "./terminal-text.js";
 import { recapAfterMs } from "./ui-preferences.js";
 
 export interface FinishedTurn { readonly files: readonly string[]; readonly commands: number; readonly answer: string; readonly failed: boolean }
 export interface AwayReport { readonly awayMs: number; readonly turns: readonly FinishedTurn[]; readonly questions: number }
 
 const KEPT = 50;
+const BLOCK_MARK = /^(?:(?:#{1,6}|[-*+>]|\d{1,3}[.)])\s+)+/;
+const WORDLESS = /^(?:```.*|~~~.*|[\s#>*_|:+=-]*)$/;
 
 export class AwayRecap {
   private turns: readonly { readonly at: number; readonly turn: FinishedTurn }[] = [];
@@ -23,6 +26,18 @@ export class AwayRecap {
   }
 }
 
+function absence(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+function openingText(answer: string): string {
+  const rows = plainText(answer).split("\n").map(row => row.trim()), first = rows.findIndex(row => !WORDLESS.test(row));
+  if (first < 0) return "";
+  const opening = rows[first]!, following = rows.slice(first + 1), end = following.findIndex(row => WORDLESS.test(row) || BLOCK_MARK.test(row));
+  return [opening.replace(BLOCK_MARK, ""), ...(opening.startsWith("#") ? [] : following.slice(0, end < 0 ? undefined : end))].join(" ");
+}
+
 export function renderAwayReport(report: AwayReport, theme: TuiTheme, width: number): string {
   const { turns, questions } = report, failed = turns.filter(turn => turn.failed).length, done = turns.length - failed;
   const files = new Set(turns.flatMap(turn => turn.files)).size, commands = turns.reduce((sum, turn) => sum + turn.commands, 0);
@@ -33,8 +48,10 @@ export function renderAwayReport(report: AwayReport, theme: TuiTheme, width: num
     commands === 1 ? tr("1 comando", "1 command") : commands ? tr("{count} comandi", "{count} commands", { count: commands }) : "",
     questions ? tr("una domanda ti aspetta", "a question is waiting for you") : "",
   ].filter(Boolean).join(" · ");
-  const answer = plainText(turns.findLast(turn => turn.answer.trim())?.answer ?? "").split("\n").map(row => row.replace(/^[\s#>*-]+/, "").trim()).find(Boolean);
-  const rows = [theme.accent("• ") + theme.bold(tr("Mentre non c'eri ({time})", "While you were away ({time})", { time: duration(report.awayMs) })) + theme.muted("  " + facts),
-    ...(answer ? [theme.muted("  " + tr("Ultima risposta:", "Last answer:") + " ") + answer] : [])];
-  return "\n" + rows.map(row => fitLine(" " + row, width)).join("\n") + "\n";
+  const answer = openingText(turns.findLast(turn => turn.answer.trim())?.answer ?? "");
+  const rows = [
+    theme.silver(facts),
+    ...(answer ? [theme.muted(tr("Ultima risposta:", "Last answer:") + " ") + wrapInline(answer, Number.MAX_SAFE_INTEGER, theme).join("")] : []),
+  ];
+  return "\n" + recapBlock(tr("mentre non c'eri ({time})", "while you were away ({time})", { time: absence(report.awayMs) }), rows, theme, width).join("\n") + "\n";
 }

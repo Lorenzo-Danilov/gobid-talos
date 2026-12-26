@@ -1289,7 +1289,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
       onSuspend: () => { void import("./suspend.js").then(({ suspendTalos, terminalSuspendIo }) => suspendTalos(input, terminalSuspendIo(env["TALOS_NATIVE_SCROLL"] === "1"), new AbortController().signal)).catch(() => {}); },
       themeFollow,
-      onReturn: report => { input.write(renderAwayReport(report, theme, terminalColumns() - 1)); },
+      onReturn: report => { input.write(renderAwayReport(report, theme, input.transcriptWidth() - 1)); },
       onStashDraft: async list => {
         const [{ showDrafts, stashDraft }, { DraftStash }, { portableDraft, restoredDraft }] = await Promise.all([import("./draft-menu.js"), import("./draft-stash.js"), import("./draft-attachments.js")]);
         await (list ? showDrafts : stashDraft)({ ctl: input, stash: new DraftStash(harness.config.sessionDir), frame: { ctl: input, theme: liveTheme, terminalColumns },
