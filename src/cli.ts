@@ -64,6 +64,10 @@ async function main(): Promise<void> {
       write: text => process.stdout.write(text + "\n"), read: () => readPipedText(process.stdin) });
     return;
   }
+  if (raw[0] === "mcp" && ["list", "login", "logout"].includes(raw[1] ?? "")) {
+    process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
+    return;
+  }
   if (raw[0] === "update") {
     const { runTalosUpdateCommand } = await import("./tui/talos-update.js");
     const { updatePaint } = await import("./tui/update-prompt.js");
