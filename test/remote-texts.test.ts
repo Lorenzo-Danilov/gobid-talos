@@ -91,6 +91,15 @@ test("an approved skill is found without tools, hooks or commands, and a local o
   assert.match(skill!.body, /external-text url/);
   assert.deepEqual(find({ disabled: true }), []);
   assert.deepEqual(find({ env: { ...env, TALOS_SAFE_MODE: "1" } }), []);
+  const company = home(t, { remoteSkills: [SKILL], remoteInstructions: [RULES] }), safe = { ...company.env, TALOS_SAFE_MODE: "1" };
+  approveText(company.env, source, await downloadText(company.env, source, web(() => ({ text: skillText("Company") })).options));
+  const rules = { kind: "instructions" as const, url: RULES }, mine = { kind: "instructions" as const, url: "https://mine.example/b.md" };
+  approveText(company.env, rules, await downloadText(company.env, rules, web(() => ({ text: "Company rules" })).options));
+  saveRemoteSource(company.env, "instructions", mine.url, true);
+  approveText(company.env, mine, await downloadText(company.env, mine, web(() => ({ text: "Personal rules" })).options));
+  assert.match(remoteInstructionsBlock(company.env), /Personal rules/);
+  assert.match(remoteInstructionsBlock(safe), /Company rules/); assert.doesNotMatch(remoteInstructionsBlock(safe), /Personal rules/);
+  assert.deepEqual(discoverSkills(company.root, { env: safe }).map(item => item.name), ["release-notes"]);
   const own = join(root, ".talos", "skills", "release-notes");
   mkdirSync(own, { recursive: true }); writeFileSync(join(own, "SKILL.md"), skillText("Mine"));
   assert.deepEqual(find().map(item => [item.source, item.body.trim()]), [["userSettings", "Mine"]]);

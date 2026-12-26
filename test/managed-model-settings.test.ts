@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listPrice } from "../src/core/run-budget.js";
 import { effortWithin } from "../src/providers/effort-cap.js";
+import { ProviderRegistry } from "../src/providers/registry.js";
 import { requestSettings } from "../src/providers/model-settings.js";
 import { _resetModelRegistry, loadModelRegistry } from "../src/providers/model-registry.js";
 
@@ -56,4 +57,13 @@ test("extra parameters and declared levels cannot pass the company effort cap", 
 test("without a cap the extra parameters are sent as written", t => {
   const env = setup(t, { "openai/small": { params: { reasoning_effort: "max" } } });
   assert.deepEqual(requestSettings("openai/small", env), { reasoning_effort: "max" });
+});
+
+test("the company effort cap covers services added by extensions, whatever effort they ask for", async t => {
+  const env = setup(t, {}, { maxEffort: "low" }), seen: (string | undefined)[] = [];
+  const registry = new ProviderRegistry(() => true, undefined, env);
+  registry.register({ id: "addon", models: ["m"], async complete(request) { seen.push(request.effort); return { text: "ok", toolCalls: [], stopReason: "end" }; } });
+  const { provider } = registry.resolve("addon/m")!;
+  await provider.complete({ model: "m", effort: "max", messages: [], tools: [], system: "", maxTokens: 10, signal: new AbortController().signal });
+  assert.deepEqual(seen, ["low"]);
 });

@@ -61,7 +61,8 @@ export class ProviderRegistry {
 
   register(provider: Provider): void {
     const current=provider instanceof LoopGuardProvider&&provider.underlyingProvider() instanceof LiveModelsProvider;
-    this.providers.set(provider.id,current?provider:withLoopGuard(provider.listModels?new LiveModelsProvider(provider):provider));
+    const governed=!current&&managedPolicy(this.env).maxEffort!==undefined?withEffortCap(provider,()=>managedPolicy(this.env).maxEffort):provider;
+    this.providers.set(provider.id,current?provider:withLoopGuard(governed.listModels?new LiveModelsProvider(governed):governed));
   }
 
   async refreshModels(options:{signal?:AbortSignal;force?:boolean;localOnly?:boolean}={}):Promise<void>{
@@ -197,8 +198,7 @@ export function defaultRegistry(
   const reg = new ProviderRegistry(model => permittedModel(env, model), opts.budget, env);
   const customModels = parseCustomModels(env);
   const retry = retryConfigFromEnv(env);
-  const capped = managedPolicy(env).maxEffort !== undefined;
-  const add = (p: Provider): void => reg.register(withRetry(capped ? withEffortCap(p, () => managedPolicy(env).maxEffort) : p, retry));
+  const add = (p: Provider): void => reg.register(withRetry(p, retry));
   const addKeyed = (id: string, build: (key: string) => Provider): boolean => {
     const source = commandKey(env, id);
     if (source) add(new CommandKeyProvider(source, build));

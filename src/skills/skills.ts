@@ -141,9 +141,11 @@ export interface SkillDiscoveryOptions {
 
 export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): readonly Skill[] {
   const byName = new Map<string, Skill>();
-  if (!opts.disabled && !safeMode(opts.env)) {
+  if (!opts.disabled) {
     for (const { name, description, body, url, userOnly } of approvedRemoteSkills(opts.env ?? process.env))
       byName.set(name, { name, description, body, path: url, allowedTools: null, disableModelInvocation: userOnly, source: "remote" });
+  }
+  if (!opts.disabled && !safeMode(opts.env)) {
     for (const root of globalRootDirs(opts.env)) discoverInRoot(root, byName, "userSettings");
     if (opts.projectTrusted !== false) {
       for (const root of projectRootDirs(cwd, opts.env)) discoverInRoot(root, byName, "projectSettings");

@@ -84,7 +84,9 @@ test("only the user settings choose the formatter", t => {
   save({ py: ["ruff", "format", "{file}"], makefile: "mkfmt -w" });
   assert.deepEqual(formatterFor("x.py", env), ["ruff", "format", "{file}"]); assert.deepEqual(formatterFor("/a/Makefile", env), ["mkfmt", "-w"]);
   for (const wrong of [{ py: 3 }, { py: [] }, { py: "" }, ["py"], "py"]) { save(wrong); assert.equal(formatterFor("x.py", env), undefined); }
-  assert.equal(formatterFor("x.py", { ...env, TALOS_NO_GLOBAL_CONFIG: "1" }), undefined);
+  save({ py: "ruff format" });
+  assert.deepEqual(formatterFor("x.py", env), ["ruff", "format"]);
+  for (const off of ["TALOS_NO_GLOBAL_CONFIG", "TALOS_SAFE_MODE"]) assert.equal(formatterFor("x.py", { ...env, [off]: "1" }), undefined, off);
 });
 
 test("an ordinary permission rule recognises the formatter command", posix, async t => {

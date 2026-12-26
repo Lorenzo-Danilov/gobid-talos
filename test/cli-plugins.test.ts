@@ -67,3 +67,11 @@ test("a folder with several plugins asks which one, and updates come from the ca
   await assert.rejects(run(["remove", "ghost"]), CliArgumentError);
   await assert.rejects(run(["install", "./market", "--force"]), CliArgumentError);
 });
+
+test("company rules on catalogs also stop installs from the terminal", async t => {
+  const { env, put, plugin, run, state } = fixture(t);
+  plugin("demo", "demo"); put("managed.json", { allowedMarketplaces: ["acme/*"] });
+  env["TALOS_MANAGED_PERMISSIONS"] = join(env["HOME"]!, "managed.json");
+  const refused = await run(["install", "./demo"]);
+  assert.equal(refused.code, 1); assert.match(refused.out, /regole aziendali/); assert.deepEqual(state(), []);
+});

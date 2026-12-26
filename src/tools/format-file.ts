@@ -6,6 +6,7 @@ import { terminateChildProcess } from "../core/background.js";
 import { readConfigObject } from "../core/config-storage.js";
 import { globalConfigPath } from "../core/global-config-file.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
+import { safeMode } from "../core/safe-mode.js";
 import type { ToolContext } from "../core/types.js";
 import { capMemory, commandMemoryMb } from "./memory-cap.js";
 import { shellEnvironment } from "./shell-env.js";
@@ -26,6 +27,7 @@ export function postponeFormatting<T>(postpone: boolean, run: () => Promise<T>):
 export function formatterFor(file: string, env: NodeJS.ProcessEnv): readonly string[] | undefined {
   const path = globalConfigPath(env), extension = extname(file).slice(1).toLowerCase(), name = basename(file).toLowerCase();
   let saved: unknown;
+  if (safeMode(env)) return undefined;
   try { saved = path === null ? undefined : readConfigObject(path)["formatters"]; } catch { return undefined; }
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return undefined;
   for (const [names, command] of Object.entries(saved)) {
