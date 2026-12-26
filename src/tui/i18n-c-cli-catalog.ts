@@ -15,4 +15,9 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["there is no chat to copy in this project yet", "todavía no hay ningún chat que copiar en este proyecto", "in diesem Projekt gibt es noch keinen Chat zum Kopieren"],
   ["chat to copy not found: {id}", "chat que copiar no encontrado: {id}", "zu kopierender Chat nicht gefunden: {id}"],
   ["--fork copies a chat: add --continue, or --resume with its id", "--fork copia un chat: añade --continue, o --resume con su id", "--fork kopiert einen Chat: ergänze --continue oder --resume mit seiner ID"],
+  ["Usage: talos models [text] [--json]\nLists the models you can use now, with their window and price per million tokens. With a text it shows only those that contain it, with --json a list for scripts.", "Uso: talos models [texto] [--json]\nEnumera los modelos que puedes usar ahora, con su ventana y el precio por millón de tokens. Con un texto muestra solo los que lo contienen, con --json una lista para scripts.", "Verwendung: talos models [Text] [--json]\nListet die jetzt nutzbaren Modelle mit Fenster und Preis pro Million Tokens. Mit einem Text nur die passenden, mit --json eine Liste für Skripte."],
+  ["No provider connected: use talos auth login.", "Ningún proveedor conectado: usa talos auth login.", "Kein Anbieter verbunden: verwende talos auth login."],
+  ["No models found.", "No se encontraron modelos.", "Keine Modelle gefunden."],
+  ["Input", "Entrada", "Eingabe"],
+  ["Output", "Salida", "Ausgabe"],
 ];
