@@ -120,6 +120,8 @@ const CONFIG: Fields = {
   sendKey: choice("Tasto che invia il messaggio. Con ctrl-enter, Invio va a capo.", ["enter", "ctrl-enter"]),
   vimKeys: flag("Usa i tasti di Vim."),
   cacheWarm: flag("Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."),
+  formatters: table("Comandi che formattano un file dopo una modifica, per estensione: \"ts,tsx\": \"npx prettier --write\". Il percorso va in coda o al posto di {file}. Passano da permessi e sandbox.",
+    { type: ["string", "array"], items: { type: "string" } }),
   commandMemoryMb: { type: "integer", minimum: 0, description: "Memoria massima di un comando avviato da Talos, in MB, almeno 128. 0: nessun tetto. Serve Linux con systemd." },
   update: choice("Aggiornamenti di Talos.", ["disable", "notify", "auto"]),
   autoupdate: { type: ["boolean", "string"], description: "Vecchia forma: usa update." },

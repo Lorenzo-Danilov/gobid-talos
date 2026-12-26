@@ -473,6 +473,19 @@
       "type": "boolean",
       "description": "Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."
     },
+    "formatters": {
+      "type": "object",
+      "description": "Comandi che formattano un file dopo una modifica, per estensione: \"ts,tsx\": \"npx prettier --write\". Il percorso va in coda o al posto di {file}. Passano da permessi e sandbox.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "array"
+        ],
+        "items": {
+          "type": "string"
+        }
+      }
+    },
     "commandMemoryMb": {
       "type": "integer",
       "minimum": 0,

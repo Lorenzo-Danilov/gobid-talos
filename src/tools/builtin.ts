@@ -15,6 +15,7 @@ import { commitSecretCheckEnabled, commitSecretNote, gitStagingCommand, stagedSe
 import { imageAlreadySeenNote, imageReadDedupe, imageReadDedupeEnabled } from './image-read-dedupe.js';
 import { describeTools } from "../extensions/tool-descriptions.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
+import { formatWritten } from "./format-file.js";
 import { capMemory, commandMemoryMb, memoryNote, type MemoryLaunch } from "./memory-cap.js";
 import { imageTooLarge, MAX_SOURCE_IMAGE_BYTES, shrinkImage } from "../core/image-shrink.js";
 import { isPdfPath, readPdf } from "./pdf-read.js";
@@ -902,10 +903,11 @@ export const writeTool: Tool = {
         let notaEditor = "";
         if (inEditor) notaEditor = await inEditor.write((append ? inEditor.text ?? "" : "") + contenuto);
         else await writeFile(abs, contenuto, { encoding: "utf8", flag: append ? "a" : "w", ...(fromVault ? {mode:0o600} : {}) });
+        const formatted = inEditor || append || fromVault || secretKindFor(ctx, abs) || isTalosSettings(abs, ctx.env) ? "" : (await formatWritten(abs, ctx)).note;
         const notaNul = rimossi
           ? `\n[prevenzione: rimossi ${rimossi} byte NUL dal contenuto (mai legittimi in un file di testo)]`
           : "";
-        return `${append ? "accodato" : "scritto"}: ${rel}${notaNul}${notaEditor}${fromVault ? " · Vault: " + Object.keys(input["vault_env"] as object).join(", ") + " (valori nascosti)" : ""}`;
+        return `${append ? "accodato" : "scritto"}: ${rel}${notaNul}${notaEditor}${fromVault ? " · Vault: " + Object.keys(input["vault_env"] as object).join(", ") + " (valori nascosti)" : ""}${formatted}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }
@@ -1010,12 +1012,13 @@ export const editTool: Tool = {
       let notaEditor = "";
       if (inEditor) notaEditor = await inEditor.write(result);
       else await writeFile(abs, result, "utf8");
+      const formatted = inEditor || segreto || isTalosSettings(abs, ctx.env) ? undefined : await formatWritten(abs, ctx);
       const hint = (replaced ? ` (${replaced} occorrenze sostituite)` : "") + [...new Set(vie.map((via) => EDIT_HINTS[via]))].join("");
-      const diff = segreto || isTalosSettings(abs, ctx.env) ? "" : agentView(ctx, abs, editDiff(steps));
+      const diff = segreto || isTalosSettings(abs, ctx.env) ? "" : agentView(ctx, abs, editDiff(formatted?.text !== undefined ? [{ before: cur, after: formatted.text }] : steps));
       const notaNul = pulite.some(({ old, next }) => old.rimossi || next.rimossi)
         ? " [prevenzione: byte NUL rimossi dagli argomenti]"
         : "";
-      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${cellNotes.length ? ` (${cellNotes.join("; ")})` : ""}${hint}${notaNul}${notaEditor}${diff ? "\n" + diff : ""}`;
+      return `modificato: ${rel}${pulite.length > 1 ? ` (${pulite.length} modifiche)` : ""}${cellNotes.length ? ` (${cellNotes.join("; ")})` : ""}${hint}${notaNul}${notaEditor}${formatted?.note ?? ""}${diff ? "\n" + diff : ""}`;
       } finally {
         await releaseFileWrite(ctx, lease);
       }
