@@ -8,6 +8,8 @@ import { tr } from "./i18n.js";
 import { IMPORT_SOURCES, readConversationFile, saveImportedConversation, type ImportSource } from "../core/conversation-import.js";
 import { conversationRoots, readCandidate, type ConversationCandidate } from "../core/conversation-sources.js";
 import type { Session } from "../core/session.js";
+import { savedTalosChat } from "../core/talos-chat-import.js";
+import { normalizeImportPath } from "./import-path.js";
 
 export async function importMenu(args: string, options: { ctl: InputControl; theme: TuiTheme;
   terminalColumns: () => number; signal?: AbortSignal; env: NodeJS.ProcessEnv; cwd: string; sessionDir: string }): Promise<Session | undefined> {
@@ -16,8 +18,9 @@ export async function importMenu(args: string, options: { ctl: InputControl; the
   let source = match?.[1]?.toLowerCase();
   if (source === "claude-code") source = "claude";
   let path = match?.[2]?.trim();
+  if (source && !Object.hasOwn(IMPORT_SOURCES, source) && savedTalosChat(normalizeImportPath(args, options.env, options.cwd))) { source = "talos"; path = args.trim(); }
   if (source && !Object.hasOwn(IMPORT_SOURCES, source)) {
-    ctl.write(theme.yellow("\n/import [codex|antigravity|cursor|claude] [file.jsonl|file.json|file.md]\n")); return;
+    ctl.write(theme.yellow("\n/import [codex|antigravity|cursor|claude|talos] [file.jsonl|file.json|file.md]\n")); return;
   }
   if (!source) {
     const selected = await selectOption({ title: tr("Importa una conversazione", "Import a conversation"),
@@ -26,6 +29,7 @@ export async function importMenu(args: string, options: { ctl: InputControl; the
       hint: tr("Seleziona la provenienza · crea una copia in Talos", "Choose the source · creates a copy in Talos"),
       options: Object.entries(IMPORT_SOURCES).map(([value, label]) => ({ value, label,
         detail: value === "antigravity" ? tr("File JSON o Markdown esportati", "Exported JSON or Markdown files")
+          : value === "talos" ? tr("Chat salvata con /export json", "Chat saved with /export json")
           : value === "cursor" ? tr("Chat locali o export JSON/Markdown", "Local chats or JSON/Markdown exports")
           : tr("Conversazioni locali o file esportato", "Local conversations or exported file") })),
       signal: options.signal, ctl, theme, terminalColumns });
@@ -34,6 +38,10 @@ export async function importMenu(args: string, options: { ctl: InputControl; the
   }
   const provider = source as ImportSource;
   let candidate: ConversationCandidate | undefined;
+  if (!path && provider === "talos") {
+    path = (await ctl.promptInput(tr("Percorso del file JSON salvato con /export (Esc annulla)", "Path of the JSON file saved with /export (Esc cancels)")))?.trim();
+    if (!path) return;
+  }
   if (!path) {
     ctl.setStatus(tr("Cerco gli archivi delle conversazioni…", "Finding conversation archives…"));
     let catalog: ConversationCatalog;
