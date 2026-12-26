@@ -30,8 +30,7 @@ function fixture(t: TestContext) {
       { interactive: true, browser: false, ask: async () => null, open: async () => {}, ...questions });
     return { code, out: out.join("\n") };
   };
-  const signIn: Partial<CliQuestions> = {};
-  return { root, env, run, signIn };
+  return { root, env, run };
 }
 
 test("the list shows servers and sign-ins, never keys, arguments or queries", async t => {
