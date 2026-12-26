@@ -37,6 +37,6 @@ test("it appears at the first key after the absence, not when the window is left
   const probe = input as unknown as { active: boolean; render(): void; feed(text: string): void; lastInteractionAt: number; leftAt?: number; buffer: string };
   probe.active = true; probe.render = () => {}; t.after(() => { probe.active = false; });
   probe.lastInteractionAt = Date.now() - 20 * MINUTE; input.turnFinished(turn());
-  probe.feed("\x1b[O"); assert.equal(reports.length, 0);
+  probe.feed("\x1b[O"); assert.equal(reports.length, 0); assert.ok(probe.leftAt);
   probe.leftAt = Date.now() - 20 * MINUTE; probe.feed("c"); probe.feed("i"); assert.equal(reports.length, 1); assert.equal(probe.buffer, "ci");
 });

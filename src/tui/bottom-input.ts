@@ -2793,7 +2793,7 @@ export class BottomInput extends ConversationHost {
 
   private terminalFocus(focused: boolean): void {
     this.terminalFocused = focused;
-    if (!focused) return;
+    if (!focused) { this.leftAt = Date.now(); return; }
     if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode());
     this.h.themeFollow?.focused();
     this.redraw();
@@ -2815,7 +2815,7 @@ export class BottomInput extends ConversationHost {
 
   private feedConversation(s: string, flushEscape: boolean): void {
     if (!this.active) return;
-    if (s === "\x1b[O") this.leftAt = Date.now(); else this.welcomeBack();
+    if (s !== "\x1b[O") this.welcomeBack();
     this.lastInteractionAt = Date.now();
     s = this.escapePending + s;
     if (!s.startsWith("\x1b[<")) { this.textSelection.clear(); this.lastTextClick = undefined; this.linkPointer = undefined; }
