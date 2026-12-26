@@ -55,4 +55,11 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["Enter puts it back in the field without sending · Esc closes", "Intro lo devuelve al campo sin enviarlo · Esc cierra", "Enter legt ihn ins Feld zurück, ohne zu senden · Esc schließt"],
   ["(image no longer available)", "(imagen ya no disponible)", "(Bild nicht mehr verfügbar)"],
   ["Get back or delete a draft you put aside · Ctrl+S", "Recupera o elimina un borrador apartado · Ctrl+S", "Einen beiseitegelegten Entwurf zurückholen oder löschen · Ctrl+S"],
+  ["off: selection and wheel stay with the terminal; scroll with PgUp and PgDn", "off: la selección y la rueda quedan en el terminal; para desplazarte usa RePág y AvPág", "off: Auswahl und Mausrad bleiben beim Terminal; mit Bild↑ und Bild↓ blättern"],
+  ["Wheel speed", "Velocidad de la rueda", "Mausrad-Geschwindigkeit"],
+  ["Lines per notch", "Líneas por cada paso", "Zeilen pro Raste"],
+  ["Cursor shape", "Forma del cursor", "Cursorform"],
+  ["block · bar · underline · terminal: same as the terminal", "block: bloque · bar: barra · underline: subrayado · terminal: como en el terminal", "block: Block · bar: Balken · underline: Unterstrich · terminal: wie im Terminal"],
+  ["Message times", "Horas de los mensajes", "Uhrzeiten der Nachrichten"],
+  ["Show when you wrote each message and when Talos finished", "Muestra a qué hora escribiste cada mensaje y cuándo terminó Talos", "Zeigt, wann du jede Nachricht geschrieben hast und wann Talos fertig war"],
 ];

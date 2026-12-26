@@ -415,6 +415,30 @@
             "string"
           ],
           "description": "Larghezza massima della chat in colonne, almeno 40. auto: tutto lo schermo."
+        },
+        "wheelSpeed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Righe per ogni scatto della rotella."
+        },
+        "mouse": {
+          "type": "boolean",
+          "description": "Usa il mouse dentro Talos. Spento: resta al terminale."
+        },
+        "cursorShape": {
+          "type": "string",
+          "enum": [
+            "block",
+            "bar",
+            "underline",
+            "terminal"
+          ],
+          "description": "Forma del cursore."
+        },
+        "timestamps": {
+          "type": "boolean",
+          "description": "Mostra gli orari dei messaggi."
         }
       },
       "additionalProperties": false

@@ -1,3 +1,4 @@
+import { CURSOR_SHAPES, oneOf, parseWheelSpeed, type UiPreferences } from "./ui-preferences.js";
 import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
 import { parseChatWidth } from "./chat-width.js";
 import { InstructionRuntime } from "./instructions.js";
@@ -170,7 +171,7 @@ export type TalosColor =
   | "white"
   | "yellow";
 
-export interface TalosUiConfig {
+export interface TalosUiConfig extends UiPreferences {
   readonly banner: TalosBanner;
   readonly logoLines: readonly string[];
   readonly title: string;
@@ -390,6 +391,10 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     reducedMotion: motionSetting(raw["reducedMotion"]),
     screenReader: parseBool(raw["screenReader"]),
     maxWidth: parseChatWidth(raw["maxWidth"]),
+    wheelSpeed: parseWheelSpeed(raw["wheelSpeed"]),
+    mouse: parseBool(raw["mouse"]),
+    cursorShape: oneOf(CURSOR_SHAPES, raw["cursorShape"]),
+    timestamps: parseBool(raw["timestamps"]),
   };
 }
 
@@ -514,6 +519,10 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     reducedMotion: patch.reducedMotion ?? base.reducedMotion,
     screenReader: patch.screenReader ?? base.screenReader,
     maxWidth: patch.maxWidth ?? base.maxWidth,
+    wheelSpeed: patch.wheelSpeed ?? base.wheelSpeed,
+    mouse: patch.mouse ?? base.mouse,
+    cursorShape: patch.cursorShape ?? base.cursorShape,
+    timestamps: patch.timestamps ?? base.timestamps,
   };
 }
 

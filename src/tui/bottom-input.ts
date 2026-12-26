@@ -8,6 +8,7 @@ import { PALETTE_LINE, type ShortcutKey } from "./palette-actions.js";
 import { KeyRemapper, withKeys } from "./key-bindings.js";
 import { KillRing } from "./kill-ring.js";
 import { highlightVisual, isVisual, visualArrow, visualSpan } from "./vim-visual.js";
+import { cursorStyle, mouseEnabled, wheelLines } from "./ui-preferences.js";
 import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
 import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
@@ -217,6 +218,7 @@ const VIEWPORT_RESET = "\x1b[?6l\x1b[r";
 export const NATIVE_SELECTION_MODE = "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1007h";
 export const INTERACTIVE_MOUSE_MODE = "\x1b[?1000l\x1b[?1003l\x1b[?1007l\x1b[?1002h\x1b[?1006h";
 export const NATIVE_SCROLL_MODE = "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1007l";
+const mouseMode = (): string => mouseEnabled() ? INTERACTIVE_MOUSE_MODE : NATIVE_SCROLL_MODE;
 const FOCUS_ON = "\x1b[?1004h";
 const FOCUS_OFF = "\x1b[?1004l";
 const STREAMING_ENTRY_ID = -200000;
@@ -233,7 +235,6 @@ const TRACK_MIN_COLUMNS = 72;
 const RUNNING_ROW = /^ (?:├─ )?(?:\x1b\[[\d;]*m)*◇(?:\x1b\[[\d;]*m)*  \S?/;
 const RESIZE_SETTLE_MS = 80;
 const WHEEL_ARROW_LINES = 2;
-const WHEEL_MOUSE_LINES = 4;
 const LINE_END = "\x1b[0m\x1b]8;;\x1b\\";
 
 interface KeyInfo {
@@ -770,7 +771,7 @@ export class BottomInput extends ConversationHost {
     stdin.on("data",this.dataListener);
     stdin.setRawMode(true);
     stdout.write(this.nativeScroll ? "\x1b[2J\x1b[H" + NATIVE_SCROLL_MODE + PASTE_ON + FOCUS_ON
-      : ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + INTERACTIVE_MOUSE_MODE + PASTE_ON + FOCUS_ON);
+      : ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + mouseMode() + PASTE_ON + FOCUS_ON);
     stdin.resume();
     this.resizeListener = () => this.queueResizeRender();
     stdout.on("resize", this.resizeListener);
@@ -1384,6 +1385,11 @@ export class BottomInput extends ConversationHost {
   setSendKey(key: SendKey): void { this.sendKey = key; }
   private insertNewline(): void {
     this.edit(() => { this.buffer = this.buffer.slice(0, this.cursor) + "\n" + this.buffer.slice(this.cursor); this.cursor += 1; });
+  }
+  applyPreferences(): void {
+    this.hoverTracking = false; this.backHovered = false;
+    if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode());
+    this.render();
   }
   setVimKeys(enabled: boolean): void { this.vim = enabled ? this.vim ?? VIM_START : undefined; this.render(); }
   private readonly composerHistory = new ComposerHistory();
@@ -2031,7 +2037,7 @@ export class BottomInput extends ConversationHost {
     if (this.dataListener) { stdin.off("data",this.dataListener);stdin.on("data",this.dataListener); }
     if (typeof stdin.setRawMode === "function") stdin.setRawMode(true);
     this.inputActivatedAt = Date.now();
-    stdout.write((this.nativeScroll ? NATIVE_SCROLL_MODE : INTERACTIVE_MOUSE_MODE) + FOCUS_ON);
+    stdout.write((this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode()) + FOCUS_ON);
     stdin.resume();
     if (this.statusLabel !== null && !this.spinnerTimer) {
       this.spinnerTimer = setInterval(() => { this.frame += motionStep(); this.render(); }, STATUS_FRAME_MS);
@@ -2184,7 +2190,7 @@ export class BottomInput extends ConversationHost {
     if (W !== this.paintedColumns && this.expandedTools.size) this.touchLog();
     const alternate = !this.nativeScroll || this.screenVisible || this.workerVisible || this.overlay !== null || !!this.modal?.options?.panelTitle || this.vassalOpen || this.scrollOffset > 0;
     if (alternate !== this.alternateScreen) {
-      stdout.write(alternate ? ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + INTERACTIVE_MOUSE_MODE : ALT_OFF + NATIVE_SCROLL_MODE);
+      stdout.write(alternate ? ALT_ON + VIEWPORT_RESET + "\x1b[0m\x1b[2J\x1b[H" + mouseMode() : ALT_OFF + NATIVE_SCROLL_MODE);
       this.alternateScreen = alternate;
       this.paintedRows = [];
       this.paintedCursor = "";
@@ -2427,7 +2433,7 @@ export class BottomInput extends ConversationHost {
       const row = frameRows[index] ?? "";
       out += `\x1b[${index + 1};1H\x1b[2K` + row + LINE_END + (this.h.surfaceStyle ? rowEdge(row, W) : "");
     }
-    out += `\x1b[${cursorRow};${cursorCol}H` + (hideCursor ? "\x1b[?25l" : `\x1b[${this.vimMode === "insert" ? 6 : 2} q\x1b[?25h`);
+    out += `\x1b[${cursorRow};${cursorCol}H` + (hideCursor ? "\x1b[?25l" : cursorStyle(this.vimMode) + "\x1b[?25h");
     out += "\x1b[?7h" + SYNC_OFF;
     stdout.write(out+this.nativeGraphics.draw(this.frameImages,W,H));
     this.paintedRows = frameRows;
@@ -2773,7 +2779,7 @@ export class BottomInput extends ConversationHost {
   private terminalFocus(focused: boolean): void {
     this.terminalFocused = focused;
     if (!focused) return;
-    if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : INTERACTIVE_MOUSE_MODE);
+    if (this.active && !this.paused) stdout.write(this.nativeScroll ? NATIVE_SCROLL_MODE : mouseMode());
     this.redraw();
     this.queueResizeRender();
   }
@@ -3265,6 +3271,7 @@ export class BottomInput extends ConversationHost {
   }
 
   private trackHover(enabled: boolean): void {
+    if (!mouseEnabled()) return;
     if (enabled === this.hoverTracking) return;
     this.hoverTracking = enabled;
     if (!enabled) this.backHovered = false;
@@ -3332,7 +3339,7 @@ export class BottomInput extends ConversationHost {
       }
     }
     if (this.sidebarActive && x > this.paneCols() && (button & 64) && press) {
-      if (this.split.scroll(button & 1 ? -WHEEL_MOUSE_LINES : WHEEL_MOUSE_LINES)) { this.queueScrollRender(); return; }
+      if (this.split.scroll(button & 1 ? -wheelLines() : wheelLines())) { this.queueScrollRender(); return; }
       this.sidebarScroll = Math.max(0, Math.min(this.sidebarMax, this.sidebarScroll + (button & 1 ? 3 : -3)));
       this.render(); return;
     }
@@ -3493,11 +3500,11 @@ export class BottomInput extends ConversationHost {
     if (this.screenVisible) {
       const sideways = press ? horizontalWheel(button) : 0;
       if (sideways && (this.screen!.scrollHorizontal || button & 2)) { this.screen!.scrollHorizontal?.(sideways); this.queueScrollRender(); return; }
-      if (press && (button & 0b1000000)) { this.screen!.scroll(button & 1 ? WHEEL_MOUSE_LINES : -WHEEL_MOUSE_LINES); this.queueScrollRender(); }
+      if (press && (button & 0b1000000)) { this.screen!.scroll(button & 1 ? wheelLines() : -wheelLines()); this.queueScrollRender(); }
       return;
     }
     if ((button & 0b1000010) === 0b1000010) return;
-    if (button & 0b1000000) { if (press) this.scrollBy(button & 1 ? -WHEEL_MOUSE_LINES : WHEEL_MOUSE_LINES); return; }
+    if (button & 0b1000000) { if (press) this.scrollBy(button & 1 ? -wheelLines() : wheelLines()); return; }
     if (!press) return;
     if (button & 0b0100000) return;
     if ((button & 0b11) !== 0) return;

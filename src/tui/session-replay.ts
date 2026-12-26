@@ -1,3 +1,4 @@
+import { messageLabel } from "./ui-preferences.js";
 import { withKeys } from "./key-bindings.js";
 import {visibleReasoning,reasoningRows,reasoningTitle} from "./reasoning-transcript.js";
 import {modReplayRenderer, type ReplayDecorator} from "./mod-session-replay.js";
@@ -191,7 +192,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
     if (message.role === "user" && !message.isMeta && message.origin?.kind !== "plugin") {
       const attachedPrompt = replayImagePrompt(message);
       if (attachedPrompt !== undefined) {
-        out.push(drawText("UserMessage", visibleUserText(attachedPrompt), text => renderUserMessage(text, theme, columns)));
+        out.push(drawText("UserMessage", visibleUserText(attachedPrompt), text => renderUserMessage(text, theme, columns, messageLabel(times.get(message) ?? 0))));
         continue;
       }
     }
@@ -210,7 +211,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
           fold({ start, end: lineCount, summary: card.summary, key: "peer:" + messageId });
         } else out.push(card.summary + "\n");
       }
-      else if (message.role === "user") out.push(drawText("UserMessage", visibleUserText(text), text => renderUserMessage(text, theme, columns)));
+      else if (message.role === "user") out.push(drawText("UserMessage", visibleUserText(text), text => renderUserMessage(text, theme, columns, messageLabel(times.get(message) ?? 0))));
       else if (message.role === "assistant") {
         if (answers.has(message)) out.push(renderAnswerRule(theme, columns));
         out.push(drawText("AssistantMessage", text, text => renderAssistantSegment(text, theme, columns)));

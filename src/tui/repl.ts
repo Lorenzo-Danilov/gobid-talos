@@ -279,6 +279,9 @@ import { argumentSources } from "./argument-sources.js";
 import { applyEffort, cycleEffort } from "./effort-cycle.js";
 import { issueText, withKeys } from "./key-bindings.js";
 import { ShellSuggestions } from "./shell-suggestions.js";
+import { PREFERENCE_KEYS } from "../core/preference-rows.js";
+import { messageLabel, useUiPreferences } from "./ui-preferences.js";
+import { preferenceSettings } from "./preference-settings.js";
 import { runKeysCommand, startupKeyBindings } from "./keys-command.js";
 import { paletteOptions, paletteShortcut, type ShortcutKey } from "./palette-actions.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
@@ -422,6 +425,7 @@ export interface InputControl {
   replaceComposer?(text: string): boolean;
   setVimKeys?(enabled: boolean): void;
   setSendKey?(key: SendKey): void;
+  applyPreferences?(): void;
   logLength(): number;
   fold(start: number, end: number, summary: string): number;
   openFold(start: number, summary: string): number;
@@ -864,7 +868,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const userSession=harness.session.id;
         const userDrawing=new ModChatRender({registry:harness.tools.middleware,signal,context:()=>harness.host.currentContext().createToolContext?.(signal),
           theme:()=>theme,columns:()=>ctl.conversationWidth?.()??terminalColumns(),alive:()=>harness.session.id===userSession,
-          write:({event,display})=>{if(event.type==='user_message'){const start=ctl.logLength();ctl.write(display!==undefined?(display?display+'\n':''):renderUserMessage(event.text,theme,ctl.conversationWidth?.()??terminalColumns(),fromQueue?tr("Coda","Queued"):undefined));ctl.registerPromptEcho?.(start,ctl.logLength(),signal);}}});
+          write:({event,display})=>{if(event.type==='user_message'){const start=ctl.logLength();ctl.write(display!==undefined?(display?display+'\n':''):renderUserMessage(event.text,theme,ctl.conversationWidth?.()??terminalColumns(),messageLabel(Date.now(),fromQueue?tr("Coda","Queued"):undefined)));ctl.registerPromptEcho?.(start,ctl.logLength(),signal);}}});
         userDrawing.push({type:'user_message',id:randomUUID(),text:line,at:Date.now()});await userDrawing.finish();
         if(signal.aborted||harness.session.id!==userSession)return;
         const imageParts = queued ? queued.parts.filter(part => part.type === "image") : imageRegistry.imagePartsFor(line);
@@ -952,6 +956,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     }
     let activeInput: BottomInput | undefined;
     startReducedMotion(env, harness.config.ui.reducedMotion, () => activeInput?.refresh());
+    useUiPreferences(harness.config.ui);
     const updateReminder = new UpdateReminderSlot();
     let stopRuntimeWake = () => {};
     let scheduleRuntimeWake: (delay?: number) => void = () => {};
@@ -2780,7 +2785,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         pauseTask();
         if(display!==undefined){ctl.acceptQueuedMessage?.(event.id);if(display)ctl.write(display+'\n');}
         else ctl.write(renderUserMessage(ctl.acceptQueuedMessage?.(event.id) ?? event.text, theme, terminalColumns(),
-          mode === "session" && !turnOpen ? undefined : event.immediate ? tr("Subito", "Sent now") : tr("Coda", "Queued")));
+          messageLabel(Date.now(), mode === "session" && !turnOpen ? undefined : event.immediate ? tr("Subito", "Sent now") : tr("Coda", "Queued"))));
         worked = false;
         assistantSegments = 0;
         assistantStarted = false;
@@ -3933,6 +3938,7 @@ async function handleSlashCommand(
           { key: "updates", label: tr("Aggiornamenti", "Updates"), detail: tr("disable: mai · notify: ti avvisa e chiede · auto: installa alla chiusura", "disable: never · notify: tells you and asks · auto: installs when you quit"), value: "updates" },
           { key: "chatWidth", label: tr("Larghezza della chat", "Chat width"), detail: tr("Quante colonne usa il testo sugli schermi larghi · auto: tutte", "How many columns the text uses on wide screens · auto: all"), value: "chatWidth" },
           { key: "sendKey", label: tr("Tasto di invio", "Send key"), detail: tr("enter: Invio manda, Ctrl+J va a capo · ctrl-enter: Invio va a capo, Ctrl+Invio, Ctrl+J o Alt+Invio manda", "enter: Enter sends, Ctrl+J adds a line · ctrl-enter: Enter adds a line, Ctrl+Enter, Ctrl+J or Alt+Enter sends"), value: "sendKey" },
+          ...preferenceSettings(),
           { key: "vimKeys", label: tr("Tasti Vim", "Vim keys"), detail: tr("Nel campo di scrittura: Esc per i comandi, i per scrivere", "In the message field: Esc for commands, i to type"), value: "vimKeys" },
           { key: "keepAwake", label: tr("PC sveglio", "Keep awake"), detail: tr("Mentre Talos lavora il computer non si sospende da solo", "While Talos works the computer does not go to sleep by itself"), value: "keepAwake" },
           { key: "cacheWarm", label: tr("Cache calda", "Warm cache"), detail: tr("Con Claude: piccole richieste a pagamento durante le attese lunghe, per non ripagare tutta la chat", "With Claude: small paid requests during long waits, so the chat is not billed in full again"), value: "cacheWarm" },
@@ -3959,7 +3965,8 @@ async function handleSlashCommand(
           if (option.value === "vibe") return listVibeModes(harness.env).map(mode => mode.id);
           if (option.value === "autocompact") return ["off", "on"];
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.isLocked ? [] : ["off", "on"];
-          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return row?.isLocked ? [] : row?.options ?? [];
+          if (PREFERENCE_KEYS.has(option.value) && row?.kind === "boolean") return ["off", "on"];
+          if (PREFERENCE_KEYS.has(option.value) || ["updates", "chatWidth", "sendKey"].includes(option.value)) return row?.isLocked ? [] : row?.options ?? [];
           if (option.value === "window") return ["auto", ...[...new Set([128000, 200000, 500000, 1000000,
             ...(harness.config.contextWindow > 0 ? [harness.config.contextWindow] : [])])].sort((a, b) => a - b).map(String)];
           return [];
@@ -3972,7 +3979,8 @@ async function handleSlashCommand(
           if (option.value === "language") return languageChoice;
           if (option.value === "vibe") return harness.config.vibeMode;
           if (option.value === "autocompact") return harness.config.compaction.enabled ? "on" : "off";
-          if (["updates", "chatWidth", "sendKey"].includes(option.value)) return String(row?.value ?? "");
+          if (PREFERENCE_KEYS.has(option.value) && row?.kind === "boolean") return row.value ? "on" : "off";
+          if (PREFERENCE_KEYS.has(option.value) || ["updates", "chatWidth", "sendKey"].includes(option.value)) return String(row?.value ?? "");
           if (option.value === "keepAwake" || option.value === "vimKeys" || option.value === "cacheWarm") return row?.value ? "on" : "off";
           if (option.value === "window") return harness.config.contextWindow > 0 ? String(harness.config.contextWindow) : "auto";
           return "";
@@ -3984,6 +3992,7 @@ async function handleSlashCommand(
             const result = await harness.host.configuration.set({ key, value: key === "autoCompact" || describedByKey.get(key)?.kind === "boolean" ? value === "on" : value }, {
               signal: changeSignal, origin: { kind: "composer" }, confirm: async () => true });
             if (result.deny) throw new Error(String(result.deny));
+            if (PREFERENCE_KEYS.has(key)) { useUiPreferences(harness.config.ui); ctl.applyPreferences?.(); }
             if (key === "vimKeys") ctl.setVimKeys?.(value === "on");
             if (key === "sendKey") ctl.setSendKey?.(parseSendKey(value) ?? SEND_KEYS[0]);
             const row = describedByKey.get(key); if (row && Object.hasOwn(result, "value")) describedByKey.set(key, { ...row, value: result.value as typeof row.value });
@@ -4031,7 +4040,7 @@ async function handleSlashCommand(
           }
           return handleSlash(`/${cmd}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin);
         }
-        if (selected.value === "chatWidth") return null;
+        if (selected.value === "chatWidth" || PREFERENCE_KEYS.has(selected.value)) return null;
         if (selected.value === "autocompact") {
           await change(selected, harness.config.compaction.enabled ? "off" : "on");
           return null;
