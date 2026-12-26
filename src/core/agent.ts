@@ -23,7 +23,7 @@ import { withPatchTool } from "../tools/apply-patch.js";
 import { WorkspaceWriteConsent, blockReadsOutsideWorkspace, blockWritesOutsideWorkspace } from "./workspace-write-consent.js";
 import { TeamMailbox } from "./team-mailbox.js";
 import { nextStepEventSink } from "./next-step.js";
-import { saveSessionModelContext, sessionModelContext } from "./session-model-context.js";
+import { flushSessionModelContext, saveSessionModelContext, sessionModelContext } from "./session-model-context.js";
 import { appendSessionObserved, compactSessionObserved } from "./session-append.js";
 import { composeModPrompt } from "../plugins/mod-prompt-lifecycle.js";
 import { describeModelTools } from "../extensions/tool-descriptions.js";
@@ -454,6 +454,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
     failed = true;
     throw error;
   } finally {
+    flushSessionModelContext(deps.session);
     runtimeEvents.settle(deps.session.id, completed && !failed && !signal.aborted);
     if (signal.aborted && !deps.kingdom) new GoalStore(deps.config.sessionDir, deps.session.id).pause(signal.reason?.name === "PermissionHookInterrupt" ? "Interruzione richiesta da un hook" : "Turno interrotto dall’utente");
     else if ((failed || !completed) && !deps.kingdom && deps.budget?.reached()) new GoalStore(deps.config.sessionDir, deps.session.id).pause(deps.budget.reached());
@@ -1346,7 +1347,7 @@ async function runAgentLoop(
     }
     admissionCompactions = 0;
     const outgoing = await requestSeenByExtensions(host, provider.id, requestPlan.request);
-    saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:outgoing.system,turnContext:outgoing.turnContext,messages:outgoing.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},outgoing,deps.modelContextConfig);
+    saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:outgoing.system,turnContext:outgoing.turnContext,messages:outgoing.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},outgoing,deps.modelContextConfig,Date.now());
     const requestedAt = Date.now();
     const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: outgoing.messages.length,
       ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, outgoing, deps.inbox)).catch(async error => {

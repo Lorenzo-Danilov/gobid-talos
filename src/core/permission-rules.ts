@@ -3,6 +3,7 @@ import { permissionGlob } from "./permission-glob.js";
 export { permissionGlob } from "./permission-glob.js";
 import { managedAllowFiles, managedPolicy, managedPolicyFiles } from "./managed-policy.js";
 import { commandBanned, readCommand } from "./command-bans.js";
+import { readPass } from "./read-pass.js";
 import { callPathBanned, commandTouchesBannedPath, pathRuleCovers } from "./file-bans.js";
 import { quoteForShell } from "./text.js";
 import { dirname, join } from "node:path";
@@ -54,6 +55,9 @@ function cachedRuleFile(file: string): PermissionRules | undefined {
   return rules;
 }
 export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted = false, session?: object): PermissionRules {
+  return readPass(() => readPermissionRules(env, cwd, trusted, session));
+}
+function readPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted: boolean, session?: object): PermissionRules {
   const files = [...(env["TALOS_NO_GLOBAL_CONFIG"] !== "1" ? [join(talosConfigDir(env), "permissions.json")] : []), ...(trusted ? [join(cwd, ".talos/permissions.json"), join(cwd, ".talos/permissions.local.json")] : []), ...managedPolicyFiles(env)];
   const sets = files.flatMap(file => { const rules = cachedRuleFile(file); return rules ? [rules] : []; });
   const registry = registryRules(env, normalizePermissionRules);

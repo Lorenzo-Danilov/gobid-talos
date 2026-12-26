@@ -30,6 +30,8 @@ import { readableFailure } from "./readable-tool-presentation.js";
 import { programLabel, programTitle } from "./program-presentation.js";
 import { modelCompleteAnswer, modelCompleteArg, modelCompleteDetails } from "./model-complete-presentation.js";
 import { RenderCoalescer } from "./render-coalescer.js";
+import { SurfaceRows } from "./surface-rows.js";
+import { readPass } from "../core/read-pass.js";
 import {ThinkingRotation,isThinking,WaitingPhrase,WAITING_TOKENS} from "./thinking-phrases.js";
 import {preparationCard, LIVE_FILE_HREF, type PreparationView} from "./preparation-card.js";
 import { LIVE_FILE_LINES } from "./file-content-stream.js";
@@ -2135,6 +2137,7 @@ export class BottomInput extends ConversationHost {
     this.render();
   }
 
+  private readonly surfaceRows = new SurfaceRows();
   private reportedState = "idle:";
   private reportState(): void {
     if (!this.h.onState) return;
@@ -2149,7 +2152,7 @@ export class BottomInput extends ConversationHost {
   private render(force = false): void {
     this.reportState();
     if (!this.active || this.transcriptBatch || this.resizeTimer || (this.paused && !this.overlay)) return;
-    this.inConversation(this.mainConversation, () => this.renderCoalescer.measure(() => this.renderFrame(force)));
+    this.inConversation(this.mainConversation, () => this.renderCoalescer.measure(() => readPass(() => this.renderFrame(force))));
     this.updateTitle();
     this.h.onRendered?.();
   }
@@ -2418,7 +2421,7 @@ export class BottomInput extends ConversationHost {
     if(!this.screenVisible&&!this.overlay&&!this.modal&&lay?.abovePromptRows)this.frameImages=(this.h.abovePrompt?.graphics?.()??[]).map(frame=>({...frame,y:frame.y+this.liveStartRow-1+(lay.abovePromptStart??0),clipTop:(frame.clipTop??0)+this.liveStartRow-1+(lay.abovePromptStart??0),clipBottom:(frame.clipBottom??lay.abovePromptRows!)+this.liveStartRow-1+(lay.abovePromptStart??0)}));
     const underlay = !this.screenVisible && !this.overlay && !this.modal ? this.h.modSites?.underlay?.(Math.max(1, W - 1), H, this.running) : undefined;
     if (underlay) frameRows = frameRows.map((line, row) => composeUnderlay(line, underlay[row]));
-    if (this.h.surfaceStyle) frameRows = frameRows.map(line => this.h.surfaceStyle!(padLine(line, Math.max(1, W - 1))));
+    if (this.h.surfaceStyle) frameRows = this.surfaceRows.paint(frameRows, Math.max(1, W - 1), this.h.surfaceStyle);
     if (this.textSelection.active) {
       if (W !== this.paintedColumns || H !== this.paintedHeight
         || !this.textSelection.dragging && !this.textSelection.matches(frameRows)) this.textSelection.clear();

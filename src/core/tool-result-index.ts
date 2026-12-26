@@ -1,5 +1,6 @@
 import type { Message, ToolResultPart } from "./types.js";
 import { estimateTokens } from "./token-estimate.js";
+import { readPass } from "./read-pass.js";
 
 export interface ToolIndexPolicy {
   readonly enabled: boolean;
@@ -64,6 +65,10 @@ export interface ToolIndexInput {
 }
 
 export function planToolResultDemotion(input: ToolIndexInput): ToolIndexPlan {
+  return readPass(() => demotionPlan(input));
+}
+
+function demotionPlan(input: ToolIndexInput): ToolIndexPlan {
   const { policy } = input;
   if (!policy.enabled) return EMPTY_PLAN;
 

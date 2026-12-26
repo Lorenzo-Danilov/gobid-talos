@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { readConfigObject } from "./config-storage.js";
 import { globalConfigPath } from "./global-config-file.js";
+import { oncePerPass } from "./read-pass.js";
 
 interface Loaded { readonly version: string; readonly settings: Readonly<Record<string, unknown>> }
 const NONE: Readonly<Record<string, unknown>> = {};
@@ -12,7 +13,7 @@ function fileVersion(path: string): string | undefined {
 }
 
 export function userSettings(env: NodeJS.ProcessEnv): Readonly<Record<string, unknown>> {
-  const path = globalConfigPath(env), version = path === null ? undefined : fileVersion(path);
+  const path = globalConfigPath(env), version = path === null ? undefined : oncePerPass("settings:" + path, () => fileVersion(path));
   if (path === null || version === undefined) return NONE;
   const known = loaded.get(path);
   if (known?.version === version) return known.settings;
