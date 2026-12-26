@@ -49,4 +49,12 @@ export const RULES_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["[request]", "[petición]", "[Anfrage]"],
   ["Study the project and propose its instructions in AGENTS.md", "Estudia el proyecto y propone sus instrucciones en AGENTS.md", "Untersucht das Projekt und schlägt seine Anweisungen in AGENTS.md vor"],
   ["Propose adding what came up in this chat to AGENTS.md", "Propone añadir a AGENTS.md lo que ha surgido en este chat", "Schlägt vor, Erkenntnisse aus diesem Chat in AGENTS.md aufzunehmen"],
+  ["No read-only command used often enough to propose", "Ningún comando de solo lectura usado lo bastante como para proponerlo", "Kein Nur-Lese-Befehl wird oft genug verwendet, um ihn vorzuschlagen"],
+  ["Read-only commands you use often. Choose one to stop confirming it", "Comandos de solo lectura que usas a menudo. Elige uno para no tener que confirmarlo más", "Nur-Lese-Befehle, die du oft nutzt. Wähle einen, um ihn nicht mehr bestätigen zu müssen"],
+  ["{uses} times in {chats} chats", "{uses} veces en {chats} chats", "{uses}-mal in {chats} Chats"],
+  ["Keep asking", "Seguir preguntando", "Weiter nachfragen"],
+  ["Only this command, written exactly like this, in every project", "Solo este comando, escrito exactamente así, en todos los proyectos", "Nur dieser Befehl, genau so geschrieben, in allen Projekten"],
+  ["Rule added: {rule}", "Regla añadida: {rule}", "Regel hinzugefügt: {rule}"],
+  ["Propose rules from past chats", "Proponer reglas de chats anteriores", "Regeln aus früheren Chats vorschlagen"],
+  ["Finds read-only commands you often confirm; you decide one by one", "Encuentra los comandos de solo lectura que confirmas a menudo; decides uno por uno", "Findet Nur-Lese-Befehle, die du oft bestätigst; du entscheidest einzeln"],
 ];
