@@ -15,10 +15,11 @@ export class AwayRecap {
 
   finished(turn: FinishedTurn): void { this.turns = [...this.turns, { at: this.now(), turn }].slice(-KEPT); }
 
-  returned(since: number, questions = 0): AwayReport | undefined {
-    const awayMs = this.now() - since, after = recapAfterMs(), turns = this.turns.filter(entry => entry.at > since).map(entry => entry.turn);
+  returned(idleSince: number, leftAt?: number, questions = 0): AwayReport | undefined {
+    const since = leftAt ?? idleSince, awayMs = this.now() - since, after = recapAfterMs(), missed = this.turns.filter(entry => entry.at > since);
+    const turns = missed.map(entry => entry.turn), unread = leftAt === undefined ? this.now() - (missed.at(-1)?.at ?? this.now()) : awayMs;
     this.turns = [];
-    return after && awayMs >= after && turns.length ? { awayMs, turns, questions } : undefined;
+    return after && unread >= after && turns.length ? { awayMs, turns, questions } : undefined;
   }
 }
 

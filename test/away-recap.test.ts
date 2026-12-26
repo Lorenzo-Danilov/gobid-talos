@@ -15,8 +15,15 @@ test("only work finished during a long absence is summed up, once", t => {
   let clock = 0; const recap = new AwayRecap(() => clock);
   recap.finished(turn()); clock = MINUTE; assert.equal(recap.returned(0), undefined);
   recap.finished(turn()); clock = 20 * MINUTE; recap.finished(turn({ files: ["a.ts", "b.ts"] })); clock = 30 * MINUTE;
-  assert.equal(recap.returned(2 * MINUTE, 1)?.turns.length, 1); assert.equal(recap.returned(2 * MINUTE), undefined);
+  assert.equal(recap.returned(0, 2 * MINUTE, 1)?.turns.length, 1); assert.equal(recap.returned(2 * MINUTE), undefined);
   useUiPreferences({ recapMinutes: 0 }); recap.finished(turn()); clock = 90 * MINUTE; assert.equal(recap.returned(0), undefined);
+});
+
+test("a long turn that was watched to its end is not summed up", () => {
+  let clock = 40 * MINUTE; const recap = new AwayRecap(() => clock);
+  recap.finished(turn()); clock += MINUTE; assert.equal(recap.returned(0), undefined);
+  recap.finished(turn()); clock += 11 * MINUTE; assert.equal(recap.returned(0)?.turns.length, 1);
+  recap.finished(turn()); clock += MINUTE; assert.equal(recap.returned(clock, clock - 20 * MINUTE)?.turns.length, 1);
 });
 
 test("the recap says what was done and how the last answer begins", () => {
@@ -27,9 +34,9 @@ test("the recap says what was done and how the last answer begins", () => {
 test("it appears at the first key after the absence, not when the window is left", t => {
   const reports: AwayReport[] = [];
   const input = new BottomInput({ promptText: () => ">", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {}, onReturn: report => { reports.push(report); } });
-  const probe = input as unknown as { active: boolean; render(): void; feed(text: string): void; lastInteractionAt: number; buffer: string };
+  const probe = input as unknown as { active: boolean; render(): void; feed(text: string): void; lastInteractionAt: number; leftAt?: number; buffer: string };
   probe.active = true; probe.render = () => {}; t.after(() => { probe.active = false; });
   probe.lastInteractionAt = Date.now() - 20 * MINUTE; input.turnFinished(turn());
   probe.feed("\x1b[O"); assert.equal(reports.length, 0);
-  probe.lastInteractionAt = Date.now() - 20 * MINUTE; probe.feed("c"); probe.feed("i"); assert.equal(reports.length, 1); assert.equal(probe.buffer, "ci");
+  probe.leftAt = Date.now() - 20 * MINUTE; probe.feed("c"); probe.feed("i"); assert.equal(reports.length, 1); assert.equal(probe.buffer, "ci");
 });

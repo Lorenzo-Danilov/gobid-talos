@@ -354,6 +354,7 @@ export class BottomInput extends ConversationHost {
   private running = false;
   private lastInteractionAt = Date.now();
   private readonly away = new AwayRecap();
+  private leftAt?: number;
   private lastEditAt = 0;
   private commandPending = false;
   private readonly questions = new QueuedQuestions(() => this.refresh());
@@ -2806,13 +2807,15 @@ export class BottomInput extends ConversationHost {
   turnFinished(turn: FinishedTurn): void { this.away.finished(turn); }
 
   private welcomeBack(): void {
-    const report = this.running ? undefined : this.away.returned(this.lastInteractionAt, this.questions.count);
+    const leftAt = this.leftAt;
+    this.leftAt = undefined;
+    const report = this.running ? undefined : this.away.returned(this.lastInteractionAt, leftAt, this.questions.count);
     if (report) this.h.onReturn?.(report);
   }
 
   private feedConversation(s: string, flushEscape: boolean): void {
     if (!this.active) return;
-    if (s !== "\x1b[O") this.welcomeBack();
+    if (s === "\x1b[O") this.leftAt = Date.now(); else this.welcomeBack();
     this.lastInteractionAt = Date.now();
     s = this.escapePending + s;
     if (!s.startsWith("\x1b[<")) { this.textSelection.clear(); this.lastTextClick = undefined; this.linkPointer = undefined; }
