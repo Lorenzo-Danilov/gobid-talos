@@ -186,6 +186,7 @@ export interface BottomInputHandlers {
   readonly onShowPlan?: (task?: string) => void;
   readonly onFind?: () => void;
   readonly onEditMessage?: () => void;
+  readonly onSuspend?: () => void;
   readonly onStashDraft?: (list: boolean) => Promise<void>;
   readonly onPromptHistory?: () => void;
   readonly onCycleMode?: () => void;
@@ -2956,6 +2957,7 @@ export class BottomInput extends ConversationHost {
     if (!this.active) return;
     const remapped = direct || !this.editsMessage || this.queueEditor || this.abovePromptFocused ? undefined : this.keyRemapper.press(s, k);
     if (remapped) { for (const key of remapped) this.dispatchKey(key.text, key, true); return; }
+    if (k.name === "suspend") { this.h.onSuspend?.(); return; }
     const seq = s;
     if (!(k.ctrl && k.name === "c")) this.cancelCtrlC();
     if(!this.screenVisible&&!this.modal&&!this.overlay&&!this.queueEditor){

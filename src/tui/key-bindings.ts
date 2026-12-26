@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 import { eventsOf, parseStrokes, strokeOf, strokesLabel, type PressedKey, type StrokeProblem } from "./key-strokes.js";
 import { PALETTE_ACTIONS, type ShortcutKey } from "./palette-list.js";
 
-export interface KeyAction { readonly id: string; readonly defaults: readonly string[]; readonly label: () => string }
+export interface KeyAction { readonly id: string; readonly defaults: readonly string[]; readonly label: () => string; readonly event?: ShortcutKey }
 export type BindingIssue =
   | { readonly kind: "action"; readonly action: string }
   | { readonly kind: "keys"; readonly action: string; readonly keys: string; readonly problem: StrokeProblem }
@@ -30,6 +30,7 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
   { id: "send-now", defaults: ["alt+s"], label: () => tr("Invia subito, anche durante la risposta", "Send right away, even during the answer") },
   { id: "team", defaults: ["alt+t"], label: () => tr("Invia la coda al team", "Send the queue to the team") },
   { id: "sessions", defaults: ["alt+a"], label: () => tr("Seleziona le sessioni degli agenti", "Select the agent sessions") },
+  { id: "suspend", defaults: [], event: { text: "", name: "suspend" }, label: () => tr("Sospendi Talos e torna alla shell", "Suspend Talos and go back to the shell") },
   { id: "voice", defaults: ["ctrl+space"], label: () => tr("Parla con Talos", "Talk to Talos") },
   { id: "paste", defaults: ["ctrl+v", "alt+v"], label: () => tr("Incolla testo o immagini", "Paste text or images") },
   { id: "undo", defaults: ["ctrl+z"], label: () => tr("Annulla l'ultima modifica al testo", "Undo the last text change") },
@@ -169,7 +170,7 @@ export class KeyRemapper {
 }
 
 export function actionEvents(id: string): readonly ShortcutKey[] {
-  const known = PALETTE_ACTIONS.find(action => action.id === id)?.key, defaults = actionOf(id)?.defaults[0];
+  const known = actionOf(id)?.event ?? PALETTE_ACTIONS.find(action => action.id === id)?.key, defaults = actionOf(id)?.defaults[0];
   return known ? [known] : defaults ? eventsOf(defaults) : [];
 }
 

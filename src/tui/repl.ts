@@ -1264,6 +1264,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onHotkey: (name) => (name === "todo" || name === "regno" ? "/todo" : null),
       onFind: () => { void import("./chat-search.js").then(({ showChatSearch }) => showChatSearch(input, { ctl: input, theme: liveTheme, terminalColumns })).catch(() => {}); },
       onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
+      onSuspend: () => { void import("./suspend.js").then(({ suspendTalos, terminalSuspendIo }) => suspendTalos(input, terminalSuspendIo(env["TALOS_NATIVE_SCROLL"] === "1"), new AbortController().signal)).catch(() => {}); },
       onStashDraft: async list => {
         const [{ showDrafts, stashDraft }, { DraftStash }, { portableDraft, restoredDraft }] = await Promise.all([import("./draft-menu.js"), import("./draft-stash.js"), import("./draft-attachments.js")]);
         await (list ? showDrafts : stashDraft)({ ctl: input, stash: new DraftStash(harness.config.sessionDir), frame: { ctl: input, theme: liveTheme, terminalColumns },
@@ -3535,6 +3536,11 @@ async function handleSlashCommand(
     case "history": {
       const { showPromptHistory } = await import("./prompt-history.js");
       await showPromptHistory(ctl, { ctl, theme, terminalColumns, signal }, harness.config.sessionDir, args);
+      return null;
+    }
+    case "suspend": {
+      const { suspendTalos, terminalSuspendIo } = await import("./suspend.js");
+      await suspendTalos(ctl, terminalSuspendIo(harness.env["TALOS_NATIVE_SCROLL"] === "1"), signal);
       return null;
     }
     case "drafts": {

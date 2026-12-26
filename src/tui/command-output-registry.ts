@@ -65,6 +65,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "editor", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "apre l'editor esterno e riporta il testo nel campo senza inviarlo" },
   { name: "history", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "elenco dei messaggi già scritti; Invio riempie il campo senza inviare" },
   { name: "drafts", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: false, longOutput: false, note: "elenco delle bozze salvate sul computer; Invio riempie il campo senza inviare" },
+  { name: "suspend", category: "sistema", output: "transient", mechanism: "notice", argDependent: false, longOutput: false, note: "restituisce il terminale alla shell; al ritorno la schermata è quella di prima" },
   { name: "find", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "elenco dei risultati a schermo; Invio sposta la chat senza scrivere nulla" },
   { name: "keys", category: "interfaccia", output: "navigable", mechanism: "picker", argDependent: true, longOutput: true, note: "elenco delle scorciatoie con conflitti segnalati; con azione e tasti cambia subito" },
   { name: "vim", category: "interfaccia", output: "transient", mechanism: "notice", argDependent: false, longOutput: false, note: "accende o spegne i tasti Vim; solo conferma breve" },

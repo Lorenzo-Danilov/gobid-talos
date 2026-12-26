@@ -62,4 +62,8 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["block · bar · underline · terminal: same as the terminal", "block: bloque · bar: barra · underline: subrayado · terminal: como en el terminal", "block: Block · bar: Balken · underline: Unterstrich · terminal: wie im Terminal"],
   ["Message times", "Horas de los mensajes", "Uhrzeiten der Nachrichten"],
   ["Show when you wrote each message and when Talos finished", "Muestra a qué hora escribiste cada mensaje y cuándo terminó Talos", "Zeigt, wann du jede Nachricht geschrieben hast und wann Talos fertig war"],
+  ["Talos is suspended. Type fg to resume it.", "Talos está suspendido. Escribe fg para reanudarlo.", "Talos ist angehalten. Mit fg geht es weiter."],
+  ["Talos cannot be suspended here: it needs a shell that started it, on Linux or macOS.", "Aquí Talos no se puede suspender: necesita una shell que lo haya iniciado, en Linux o macOS.", "Talos kann hier nicht angehalten werden: Es braucht eine Shell, die es gestartet hat, unter Linux oder macOS."],
+  ["Suspend Talos and go back to the shell", "Suspende Talos y vuelve a la shell", "Talos anhalten und zur Shell zurückkehren"],
+  ["Suspend Talos and go back to the shell: fg resumes it", "Suspende Talos y vuelve a la shell: fg lo reanuda", "Talos anhalten und zur Shell zurückkehren: fg setzt es fort"],
 ];
