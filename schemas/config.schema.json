@@ -439,6 +439,15 @@
         "timestamps": {
           "type": "boolean",
           "description": "Mostra gli orari dei messaggi."
+        },
+        "tabProgress": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "description": "Avanzamento del lavoro nella scheda del terminale (OSC 9;4)."
         }
       },
       "additionalProperties": false

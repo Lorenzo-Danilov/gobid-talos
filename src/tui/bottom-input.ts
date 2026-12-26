@@ -9,6 +9,7 @@ import { KeyRemapper, withKeys } from "./key-bindings.js";
 import { KillRing } from "./kill-ring.js";
 import { highlightVisual, isVisual, visualArrow, visualSpan } from "./vim-visual.js";
 import { cursorStyle, mouseEnabled, wheelLines } from "./ui-preferences.js";
+import { TabProgress } from "./tab-progress.js";
 import { functionKeyName } from "./key-strokes.js";
 import { motionClock, motionStep, reducedMotion } from "./reduced-motion.js";
 import { hoverAddress, linkUnder, PointerShape } from "./link-hover.js";
@@ -485,6 +486,7 @@ export class BottomInput extends ConversationHost {
   private tokensCache = 0;
   private tokensOut = 0;
   private frame = 0;
+  private readonly tabProgress = new TabProgress(text => stdout.write(text), process.env, Boolean(stdout.isTTY));
   private readonly title = new TerminalTitle(text => stdout.write(text), terminalTitleEnabled(process.env, Boolean(stdout.isTTY)), instantTitleSaved());
   private readonly textSelection = new TextSelection();
   private selectionEntry?: ScrollbackLine;
@@ -999,7 +1001,9 @@ export class BottomInput extends ConversationHost {
     if (!this.active) return;
     let context: TitleContext = {};
     try { context = this.h.titleContext?.() ?? {}; } catch { }
-    this.title.update({ ...context, busy: this.running || this.statusLabel !== null, waiting: Boolean(this.modal || this.questions.count) });
+    const busy = this.running || this.statusLabel !== null;
+    this.title.update({ ...context, busy, waiting: Boolean(this.modal || this.questions.count) });
+    if (!this.paused) this.tabProgress.update({ ...context, busy, waiting: Boolean(this.questions.count || this.overlayReserved || busy && this.modal) });
   }
 
   setCompacting(active: boolean, reason?: CompactionReason): void {
@@ -2011,6 +2015,7 @@ export class BottomInput extends ConversationHost {
     stdout.write(this.nativeGraphics.clear().commands);
     if (this.paused) return;
     this.paused = true;
+    this.tabProgress.clear();
     stdout.write(FOCUS_OFF);
     this.pointerShape.set(false);
     this.trackHover(false);
@@ -3973,6 +3978,7 @@ export class BottomInput extends ConversationHost {
     if (!this.active) return;
     this.screen?.dispose?.();
     this.title.restore();
+    this.tabProgress.clear();
     this.pointerShape.set(false);
     this.active = false;
     this.runAbort?.abort();

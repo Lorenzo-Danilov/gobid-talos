@@ -1,4 +1,4 @@
-import { CURSOR_SHAPES } from "./ui-preferences.js";
+import { CURSOR_SHAPES, TAB_PROGRESS } from "./ui-preferences.js";
 import { EFFORT_LEVELS } from "../providers/model-effort.js";
 import { NOTIFICATION_METHODS } from "../notifications/terminal.js";
 import { PERMISSION_MODES } from "./permission-policy.js";
@@ -56,6 +56,7 @@ const ui = group("Aspetto del terminale.", {
   mouse: flag("Usa il mouse dentro Talos. Spento: resta al terminale."),
   cursorShape: choice("Forma del cursore.", CURSOR_SHAPES),
   timestamps: flag("Mostra gli orari dei messaggi."),
+  tabProgress: choice("Avanzamento del lavoro nella scheda del terminale (OSC 9;4).", TAB_PROGRESS),
 });
 
 const compaction = group("Riassunto automatico delle chat lunghe.", {

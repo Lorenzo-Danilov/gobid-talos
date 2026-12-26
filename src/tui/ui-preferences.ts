@@ -6,6 +6,7 @@ export function useUiPreferences(preferences: UiPreferences): void { active = pr
 const CURSORS = { terminal: 0, block: 2, underline: 4, bar: 6 } as const;
 
 export const wheelLines = (): number => active.wheelSpeed ?? DEFAULT_WHEEL_SPEED;
+export const tabProgressChoice = (): NonNullable<UiPreferences["tabProgress"]> => active.tabProgress ?? "auto";
 export const mouseEnabled = (): boolean => active.mouse !== false;
 
 export function cursorStyle(vimMode: string | undefined): string {

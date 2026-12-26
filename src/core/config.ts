@@ -1,4 +1,4 @@
-import { CURSOR_SHAPES, oneOf, parseWheelSpeed, type UiPreferences } from "./ui-preferences.js";
+import { CURSOR_SHAPES, oneOf, parseWheelSpeed, TAB_PROGRESS, type UiPreferences } from "./ui-preferences.js";
 import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
 import { parseChatWidth } from "./chat-width.js";
 import { InstructionRuntime } from "./instructions.js";
@@ -395,6 +395,7 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     mouse: parseBool(raw["mouse"]),
     cursorShape: oneOf(CURSOR_SHAPES, raw["cursorShape"]),
     timestamps: parseBool(raw["timestamps"]),
+    tabProgress: oneOf(TAB_PROGRESS, raw["tabProgress"]),
   };
 }
 
@@ -523,6 +524,7 @@ function mergeUi(base: TalosUiConfig, patch?: Partial<TalosUiConfig>): TalosUiCo
     mouse: patch.mouse ?? base.mouse,
     cursorShape: patch.cursorShape ?? base.cursorShape,
     timestamps: patch.timestamps ?? base.timestamps,
+    tabProgress: patch.tabProgress ?? base.tabProgress,
   };
 }
 

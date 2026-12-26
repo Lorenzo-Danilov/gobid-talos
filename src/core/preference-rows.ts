@@ -1,7 +1,7 @@
 import type { ConfigurationRow } from "../extensions/configuration.js";
 import type { PiConfig } from "./config.js";
 import type { PersistableSettings } from "./settings.js";
-import { CURSOR_SHAPES, DEFAULT_WHEEL_SPEED, oneOf, parseWheelSpeed, WHEEL_SPEEDS, type UiPreferences } from "./ui-preferences.js";
+import { CURSOR_SHAPES, DEFAULT_WHEEL_SPEED, oneOf, parseWheelSpeed, TAB_PROGRESS, type UiPreferences, WHEEL_SPEEDS } from "./ui-preferences.js";
 
 interface PreferenceRow { readonly key: keyof UiPreferences & string; readonly label: string; readonly options?: readonly string[]; readonly initial: string | boolean; readonly parse: (value: unknown) => unknown }
 
@@ -11,6 +11,7 @@ const ROWS: readonly PreferenceRow[] = [
   { key: "wheelSpeed", label: "Wheel speed", options: WHEEL_SPEEDS, initial: String(DEFAULT_WHEEL_SPEED), parse: parseWheelSpeed },
   { key: "cursorShape", label: "Cursor shape", options: CURSOR_SHAPES, initial: "block", parse: value => oneOf(CURSOR_SHAPES, value) },
   { key: "timestamps", label: "Message times", initial: false, parse: flag },
+  { key: "tabProgress", label: "Tab progress", options: TAB_PROGRESS, initial: "auto", parse: value => oneOf(TAB_PROGRESS, value) },
 ];
 
 export const PREFERENCE_KEYS: ReadonlySet<string> = new Set(ROWS.map(row => row.key));

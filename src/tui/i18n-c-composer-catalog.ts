@@ -66,4 +66,6 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["Talos cannot be suspended here: it needs a shell that started it, on Linux or macOS.", "Aquí Talos no se puede suspender: necesita una shell que lo haya iniciado, en Linux o macOS.", "Talos kann hier nicht angehalten werden: Es braucht eine Shell, die es gestartet hat, unter Linux oder macOS."],
   ["Suspend Talos and go back to the shell", "Suspende Talos y vuelve a la shell", "Talos anhalten und zur Shell zurückkehren"],
   ["Suspend Talos and go back to the shell: fg resumes it", "Suspende Talos y vuelve a la shell: fg lo reanuda", "Talos anhalten und zur Shell zurückkehren: fg setzt es fort"],
+  ["Progress in the tab", "Progreso en la pestaña", "Fortschritt im Tab"],
+  ["auto: only in terminals that show it · on: always · off: never", "auto: solo en los terminales que lo muestran · on: siempre · off: nunca", "auto: nur in Terminals, die ihn zeigen · on: immer · off: nie"],
 ];

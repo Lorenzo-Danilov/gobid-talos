@@ -1,9 +1,11 @@
 export const CURSOR_SHAPES = ["block", "bar", "underline", "terminal"] as const;
 export type CursorShape = typeof CURSOR_SHAPES[number];
 export const WHEEL_SPEEDS = ["1", "2", "3", "4", "6", "8", "12"] as const;
+export const TAB_PROGRESS = ["auto", "on", "off"] as const;
 export const DEFAULT_WHEEL_SPEED = 4;
 
 export interface UiPreferences {
+  readonly tabProgress?: typeof TAB_PROGRESS[number];
   readonly wheelSpeed?: number;
   readonly mouse?: boolean;
   readonly cursorShape?: CursorShape;
