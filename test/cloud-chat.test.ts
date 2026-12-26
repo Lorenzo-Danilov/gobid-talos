@@ -45,10 +45,10 @@ test("Gemini on Vertex uses the project address, the google/ name and a renewed 
 
 test("other Bedrock models are signed on the body really sent", async t => {
   const env = catalogEnv(t, {}, { AWS_REGION: "us-east-1", AWS_ACCESS_KEY_ID: "AKIDEXAMPLE", AWS_SECRET_ACCESS_KEY: "finta" }), seen = network(t);
-  await bedrockChat(env, "", [], new AwsCredentialSource(env)).complete(request("openai.gpt-oss-120b-1:0"));
+  await bedrockChat(env, "", [], new AwsCredentialSource(env)).complete(request("openai.gpt-oss-120b-1:0", { effort: "high" }));
   const { url, headers, body, raw } = seen[0]!;
   assert.equal(url, "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions");
-  assert.deepEqual([body["max_completion_tokens"], "max_tokens" in body], [50, false]);
+  assert.deepEqual([body["max_completion_tokens"], "max_tokens" in body, "reasoning_effort" in body], [50, false, false]);
   const when = headers["x-amz-date"]!.replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/, "$1-$2-$3T$4:$5:$6Z");
   const again = signAwsRequest({ method: "POST", url, headers: { "content-type": "application/json" }, body: raw, region: "us-east-1", service: "bedrock" }, { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "finta" }, new Date(when));
   assert.equal(headers["authorization"], again["authorization"]);

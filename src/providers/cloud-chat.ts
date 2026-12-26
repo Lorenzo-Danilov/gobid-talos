@@ -41,9 +41,9 @@ export function vertexGeminiModels(env: NodeJS.ProcessEnv): readonly string[] {
 
 class CloudChatProvider implements Provider {
   constructor(readonly id: string, readonly label: string, private readonly known: () => readonly string[], private readonly extraModels: readonly string[],
-    private readonly connect: (model: string) => Provider) {}
+    private readonly connect: (model: string) => Provider, private readonly prepare: (request: CompletionRequest) => CompletionRequest = request => request) {}
   get models(): readonly string[] { return [...new Set([...this.known(), ...this.extraModels])]; }
-  async complete(request: CompletionRequest): Promise<ModelTurn> { return this.connect(request.model).complete(request); }
+  async complete(request: CompletionRequest): Promise<ModelTurn> { return this.connect(request.model).complete(this.prepare(request)); }
 }
 
 export function vertexGemini(env: NodeJS.ProcessEnv, baseUrl = "", extraModels: readonly string[] = [], source = new GoogleTokenSource(env)): Provider {
@@ -58,10 +58,10 @@ export function vertexGemini(env: NodeJS.ProcessEnv, baseUrl = "", extraModels: 
 }
 
 export function bedrockChat(env: NodeJS.ProcessEnv, baseUrl = "", extraModels: readonly string[] = [], source = new AwsCredentialSource(env)): Provider {
-  const region = awsRegion(env), bearer = env["AWS_BEARER_TOKEN_BEDROCK"]?.trim(), label = "Amazon Bedrock (altri modelli)";
+  const region = awsRegion(env), bearer = env["AWS_BEARER_TOKEN_BEDROCK"]?.trim(), label = "Amazon Bedrock (Chat Completions)";
   const root = `${(baseUrl || `https://bedrock-runtime.${region}.amazonaws.com`).replace(/\/+$/, "")}/openai/v1`;
   const connection: CompatConnection = { send: authorized(async (url, init, fresh) => bearer ? { ...init.headers, authorization: `Bearer ${bearer}` }
     : signAwsRequest({ method: "POST", url, headers: init.headers, body: init.body, region, service: "bedrock" }, await source.get(fresh))) };
   return new CloudChatProvider(BEDROCK_CHAT_ID, label, () => bedrockChatModels(env), extraModels,
-    model => new OpenAICompatProvider(BEDROCK_CHAT_ID, label, root, "", [], {}, /(?:^|\.)openai\./.test(model) ? "openai" : "compatible", env, connection));
+    model => new OpenAICompatProvider(BEDROCK_CHAT_ID, label, root, "", [], {}, /(?:^|\.)openai\./.test(model) ? "openai" : "compatible", env, connection), ({ effort: _effort, ...request }) => request);
 }

@@ -3,7 +3,7 @@ import { modelSetting } from "./model-settings.js";
 import { catalogProvider, type CatalogModel } from "./model-catalog.js";
 
 export const EFFORT_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-export const DECLARED_EFFORT_PROVIDERS: readonly string[] = ["moonshotai", "groq", "cerebras", "google-vertex", "amazon-bedrock-chat"];
+export const DECLARED_EFFORT_PROVIDERS: readonly string[] = ["moonshotai", "groq", "cerebras", "google-vertex"];
 export type ModelEffort = "" | typeof EFFORT_LEVELS[number];
 
 export function modelEfforts(fullModel: string, metadata: CatalogModel | undefined = modelCapabilities(fullModel)): readonly ModelEffort[] {

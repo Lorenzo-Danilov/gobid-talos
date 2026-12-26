@@ -161,7 +161,7 @@ Le metriche partono alla fine di ogni turno, in OTLP/HTTP JSON con temporalita' 
 Gli stessi interruttori accendono anche altri modelli, con le stesse credenziali:
 
 - `google-vertex/<modello>`: Gemini su Vertex, per esempio `google-vertex/gemini-3.5-flash`.
-- `amazon-bedrock-chat/<modello>`: i modelli di Bedrock diversi da Claude che rispondono con l'API Chat Completions, per esempio `amazon-bedrock-chat/openai.gpt-oss-120b-1:0`. I GPT chiusi vogliono il profilo: `us.openai.…` o `global.openai.…`. Nova e Llama non offrono questa API.
+- `amazon-bedrock-chat/<modello>`: i modelli di Bedrock diversi da Claude che rispondono con l'API Chat Completions, per esempio `amazon-bedrock-chat/openai.gpt-oss-120b-1:0`. I GPT chiusi vogliono il profilo: `us.openai.…` o `global.openai.…`. Nova e Llama non offrono questa API. Qui il livello di ragionamento non si manda: AWS non documenta il campo.
 
 ## Altri fornitori gia' pronti
 
