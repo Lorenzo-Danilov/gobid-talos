@@ -105,7 +105,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { name: "img", hint: "<path>", get desc() { return tr("Allega un'immagine · Ctrl+V per incollare", "Attach an image; Ctrl+V to paste"); }, category: "interfaccia" },
   { name: "config", aliases: ["settings"], hint: "[details]", get desc() { return tr("Personalizza le impostazioni", "Customize settings"); }, category: "sistema" },
   { name: "cwd", hint: "[path]", get desc() { return tr("Mostra il progetto aperto e come passare a un altro", "Show the open project and how to switch to another"); }, category: "sistema", aliases: ["cd"] },
-  { name: "tree", hint: "[id|close]", get desc() { return tr("Vedi i punti della chat e torna a uno di essi", "See the points in the chat and go back to one"); }, category: "sessione" },
+  { name: "tree", get hint() { return tr("[id [riassunto]|close]", "[id [summary]|close]"); }, get desc() { return tr("Vedi i punti della chat e torna a uno di essi", "See the points in the chat and go back to one"); }, category: "sessione" },
   { name: "sessions", hint: "[close]", get desc() { return tr("Elenca le chat salvate", "List the saved chats"); }, category: "sessione" },
   { name: "chat", hint: "[new|1-9|close [1-9]]", get desc() { return tr("Chat parallele nella stessa cartella: elenco, nuova (Alt+N), cambio (Alt+1..9), chiudi", "Parallel chats in the same folder: list, new (Alt+N), switch (Alt+1..9), close"); }, category: "sessione" },
   { name: "resume", hint: "[id]", get desc() { return tr("Cerca e riapri le chat salvate", "Find and reopen saved chats"); }, category: "sessione", aliases: ["chats"] },

@@ -4495,19 +4495,14 @@ async function handleSlashCommand(
         return null;
       }
       if (sub) {
-        const targetId = sub;
-        const previousHead = harness.session.head;
-        if (!harness.session.checkout(targetId)) {
+        const [targetId = "", keep] = sub.split(/\s+/), summarize = /^(?:summary|riassunto|resumen|zusammenfassung)$/i.test(keep ?? "");
+        if (!harness.session.tree().some(node => node.id === targetId)) {
           ctl.write(theme.yellow(`\n  ${tr("Punto della chat non trovato: {p0}", "Point in the chat not found: {p0}", { p0: targetId })}\n`));
           return null;
         }
-        if (previousHead && previousHead !== targetId && harness.providers.resolve(harness.config.model)) {
-          const ancestor = harness.session.commonAncestor(previousHead, targetId);
-          const abandoned = harness.session.branchMessages(previousHead, ancestor);
-          if (abandoned.length) {
-            ctl.write(theme.dim(`  ${tr("Sei tornato al punto {p0}; il resto della chat è conservato.", "You are back at point {p0}; the rest of the chat is kept.", { p0: targetId })}\n`));
-          }
-        }
+        const { canSummarize, moveTo } = await import("./branch-choice.js"), leaving = canSummarize(harness, targetId);
+        await moveTo(harness, targetId, { summarize: summarize && leaving, filesRestored: false }, { ctl, signal });
+        if (leaving) ctl.write(theme.dim(`  ${tr("Sei tornato al punto {p0}; il resto della chat è conservato.", "You are back at point {p0}; the rest of the chat is kept.", { p0: targetId })}\n`));
         ctl.write(theme.green(`\n  ${tr("Sei tornato al punto {p0}", "You are back at point {p0}", { p0: targetId })}\n`));
         redraw();
         return null;

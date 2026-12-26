@@ -4,6 +4,7 @@ import { RewindStore } from "../core/rewind.js";
 import type { Harness } from "../core/bootstrap.js";
 import type { PluginPanelOptions } from "./plugin-editor.js";
 import { selectOption } from "./selector.js";
+import { canSummarize, moveTo } from "./branch-choice.js";
 
 export async function showRewindMenu(harness: Harness, opts: PluginPanelOptions): Promise<boolean> {
   const store = new RewindStore(harness.config.cwd, harness.config.sessionDir, harness.session.id, harness.fsRoots);
@@ -18,20 +19,26 @@ export async function showRewindMenu(harness: Harness, opts: PluginPanelOptions)
   if (!selected) return false;
   const checkpoint = items.find(item => item.id === selected.value)!;
   const files = store.plan(checkpoint.id).map(entry => relative(harness.config.cwd, entry.file.path));
+  const summarizable = canSummarize(harness, checkpoint.head);
   const action = await selectOption({ ...common, title: "/rewind · " + tr("Cosa ripristinare", "What to restore"), hint: files.length ? files.join(" · ") : tr("Nessun file modificato", "No files changed"),
     options: [
       { label: tr("File e conversazione", "Files and conversation"), detail: tr("I file tornano com'erano e la chat riparte da prima della richiesta", "Files go back and the chat restarts from before the request"), value: "both" },
       { label: tr("Solo i file", "Files only"), detail: tr("I file tornano com'erano, la chat resta", "Files go back, the chat stays"), value: "code" },
       { label: tr("Solo la conversazione", "Conversation only"), detail: tr("La chat riparte da prima della richiesta, i file restano", "The chat restarts from before the request, files stay"), value: "chat" },
+      ...(summarizable ? [{ label: tr("Riassumi da qui", "Summarize from here"), detail: tr("Da questa richiesta in poi resta un riassunto, i file restano", "From this request on only a summary stays, files stay"), value: "summary" }] : []),
     ] });
   if (!action) return false;
   const approved = await selectOption({ ...common, title: tr("/rewind · confermi?", "/rewind · confirm?"), hint: `${checkpoint.prompt}\n${files.join("\n")}`,
-    options: [{ label: "Ripristina", detail: action.label, value: true }, { label: tr("Annulla", "Cancel"), detail: tr("Lascia tutto com'è", "Leave everything as it is"), value: false }] });
+    options: [{ label: tr("Torna indietro", "Go back"), detail: action.label, value: "go" },
+      ...(summarizable && action.value === "both" ? [{ label: tr("Torna indietro e porta un riassunto", "Go back and bring a summary"), detail: tr("Il modello riassume la parte lasciata e lo aggiunge alla chat", "The model summarizes the part you leave and adds it to the chat"), value: "summary" }] : []),
+      { label: tr("Annulla", "Cancel"), detail: tr("Lascia tutto com'è", "Leave everything as it is"), value: "" }] });
   if (!approved?.value || opts.signal.aborted) return false;
   const chat = action.value !== "code";
   if (chat && checkpoint.head !== null && !harness.session.tree().some(node => node.id === checkpoint.head)) throw new Error(tr("Questo punto della chat non è più disponibile", "This point in the chat is no longer available"));
-  store.leave(checkpoint.id, { head: harness.session.head, label: checkpoint.prompt, files: action.value !== "chat", chat });
-  if (chat) harness.session.checkout(checkpoint.head);
+  const restoreFiles = action.value === "both" || action.value === "code";
+  const leave = () => store.leave(checkpoint.id, { head: harness.session.head, label: checkpoint.prompt, files: restoreFiles, chat });
+  if (chat) await moveTo(harness, checkpoint.head, { summarize: action.value === "summary" || approved.value === "summary", filesRestored: restoreFiles, beforeMove: leave }, opts);
+  else leave();
   await show([tr("Fatto, sei tornato indietro: {p0}", "Done, you are back: {p0}", { p0: action.label }), tr("/redo annulla, finché non mandi un'altra richiesta", "/redo undoes this, until you send another request"), ...files]);
   return true;
 }
