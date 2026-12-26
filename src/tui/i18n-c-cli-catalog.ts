@@ -78,4 +78,10 @@ export const CLI_AREA_TRANSLATIONS: readonly (readonly [string, string, string])
   ["used in 1 chat", "usada en 1 chat", "in 1 Chat genutzt"],
   ["used in {count} chats", "usada en {count} chats", "in {count} Chats genutzt"],
   ["The {name} agent in your settings no longer exists: starting without it", "El agente {name} de tus ajustes ya no existe: empiezo sin él", "Der Agent {name} aus deinen Einstellungen existiert nicht mehr: Start ohne ihn"],
+  ["Skills from the folders above", "Skills de las carpetas superiores", "Skills aus den übergeordneten Ordnern"],
+  ["The repository has skills outside this folder. Skills give Talos instructions.", "El repositorio tiene skills fuera de esta carpeta. Las skills dan instrucciones a Talos.", "Das Repository hat Skills außerhalb dieses Ordners. Skills geben Talos Anweisungen."],
+  ["Use these skills", "Usar estas skills", "Diese Skills verwenden"],
+  ["Continue without these skills", "Continuar sin estas skills", "Ohne diese Skills fortfahren"],
+  ["This choice is remembered for these folders.", "La elección se recuerda para estas carpetas.", "Die Auswahl wird für diese Ordner gemerkt."],
+  ["Talos loads them when you work in this folder.", "Talos las carga cuando trabajas en esta carpeta.", "Talos lädt sie, wenn du in diesem Ordner arbeitest."],
 ];

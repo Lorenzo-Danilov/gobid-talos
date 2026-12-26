@@ -6,6 +6,7 @@ import { stdin, stdout } from "node:process";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { tr } from "./i18n.js";
+import { leaveInstantFrame } from "./instant-frame.js";
 import { mouseEnabled } from "./ui-preferences.js";
 import { SelectorMouseInput, selectorMouseIndex, selectorOverlayTop } from "./selector-mouse.js";
 import type { TuiTheme } from "./branding.js";
@@ -230,6 +231,7 @@ async function openSelector<T>(opts: SelectorRequest<T>): Promise<SelectOption<T
     await waitForDraft(opts.ctl, opts.signal);
     if (opts.signal?.aborted) return null;
   }
+  leaveInstantFrame();
   claimSelector(opts.ctl);
   const filterable = opts.filterable ?? Boolean(opts.commandList && !opts.messageView && opts.options.length > LONG_LIST);
   const keys = new PassThrough();

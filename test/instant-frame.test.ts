@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { echoTyped, instantFrameEnabled, instantFrameScreen, instantPromptLine, instantTitleSaved, paintInstantFrame, takeInstantFrame } from "../src/tui/instant-frame.js";
+import { echoTyped, instantFrameEnabled, instantFrameScreen, instantPromptLine, instantTitleSaved, leaveInstantFrame, paintInstantFrame, takeInstantFrame } from "../src/tui/instant-frame.js";
 import { TerminalTitle } from "../src/tui/terminal-title.js";
 
 class FakeInput extends EventEmitter {
@@ -122,4 +122,15 @@ test("se l'avvio stampa altro prima della TUI il titolo torna quello di prima; T
   assert.equal(instantTitleSaved(), false);
   out.write("y");
   assert.doesNotMatch(out.text, /23;0t/);
+});
+
+test("una schermata di scelta prima della chat tiene la modalità raw che accende", () => {
+  const { stdin, stdout } = setup();
+  leaveInstantFrame();
+  stdin.setRawMode(true);
+  stdout.write("Fiducia nel progetto");
+  assert.deepEqual(stdin.raw, [true, false, true]);
+  assert.equal(takeInstantFrame(), false);
+  leaveInstantFrame();
+  assert.deepEqual(stdin.raw, [true, false, true]);
 });
