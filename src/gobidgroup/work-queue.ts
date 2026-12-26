@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "../core/replace-file.js";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { collapsedLine } from "../core/text.js";
 
@@ -257,9 +258,7 @@ export class WorkQueue {
     this.data = next;
     try {
       mkdirSync(join(this.file, ".."), { recursive: true });
-      const tmp = `${this.file}.tmp-${process.pid}`;
-      writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
-      renameSync(tmp, this.file);
+      replaceTextFile(this.file, JSON.stringify(next, null, 2));
     } catch {
     }
   }

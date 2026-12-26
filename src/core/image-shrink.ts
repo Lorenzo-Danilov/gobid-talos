@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { dimensioni, MAX_BYTES, MAX_LATO_PX, ridimensionaA } from "./image-limits.js";
-import { shrinkPng } from "./png-shrink.js";
 import { prepareSandboxProcess } from "./sandbox-network.js";
 import type { ContentPart, ToolContext } from "./types.js";
 
@@ -55,7 +54,7 @@ export function imageTooLarge(bytes: Buffer): boolean {
 export async function shrinkImage(bytes: Buffer, ctx: ToolContext, run: ImageProgram = runImageProgram): Promise<ShrunkImage | undefined> {
   const size = dimensioni(bytes);
   if (!size || size.formato === "gif" || bytes.length > MAX_SOURCE_IMAGE_BYTES || size.formato === "webp" && bytes.subarray(0, 64).includes("ANIM")) return undefined;
-  const { formato: format } = size, first = ridimensionaA(size);
+  const { formato: format } = size, first = ridimensionaA(size), { shrinkPng } = await import("./png-shrink.js");
   for (const step of STEPS) {
     const width = Math.max(1, Math.round(first.larghezza * step)), height = Math.max(1, Math.round(first.altezza * step));
     const out = (format === "png" ? await shrinkPng(bytes, { width, height }, ctx.signal).catch(error => { ctx.signal.throwIfAborted(); void error; return undefined; }) : undefined)

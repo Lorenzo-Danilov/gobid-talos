@@ -1,3 +1,5 @@
+import { switchedOn } from "../core/values.js";
+
 export const ADVISOR_BETA = "advisor-tool-2026-03-01";
 export const ADVISOR_TOOL_TYPE = "advisor_20260301";
 export const ADVISOR_TOOL_NAME = "advisor";
@@ -15,7 +17,7 @@ const OFF = new Set(["", "off", "none", "no", "false", "0"]);
 
 export function advisorDisabled(env: NodeJS.ProcessEnv): boolean {
   return ["TALOS_DISABLE_ADVISOR_TOOL", "CLAUDE_CODE_DISABLE_ADVISOR_TOOL"]
-    .some(key => /^(1|true|yes|on)$/i.test(String(env[key] ?? "").trim()));
+    .some(key => switchedOn(env[key]));
 }
 
 export function resolveAdvisorModel(value: string | undefined): string | null {

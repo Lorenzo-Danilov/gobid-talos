@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import type { SpawnAgentSpec } from "../core/types.js";
 
 export function validateTeamGraph(members: readonly SpawnAgentSpec[]): void {
@@ -55,7 +56,7 @@ export async function scheduleTeam<T extends { readonly ok: boolean }>(options: 
       if ([...running.keys()].some((active) => !options.compatible(member, members[active]!))) continue;
       pending.delete(index);
       const work = Promise.resolve().then(() => options.run(member, index))
-        .catch((error: unknown) => options.failure(member, error instanceof Error ? error.message : String(error)))
+        .catch((error: unknown) => options.failure(member, errorText(error)))
         .then((result) => { finish(index, result); })
         .finally(() => { running.delete(index); });
       running.set(index, work);

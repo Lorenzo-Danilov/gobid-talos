@@ -1,6 +1,6 @@
 import { cachePrefixAudit } from "./cache-prefix-audit.js";
 import { randomUUID } from "node:crypto";
-import { appendSessionRecords } from "./session-log.js";
+import { appendSessionRecords, type SessionRecord } from "./session-log.js";
 import { validateSessionId } from "./session.js";
 import type { AgentEvent, Provider } from "./types.js";
 
@@ -13,6 +13,7 @@ export class RunTiming {
   private boundary = this.started;
   private requests = 0;
   private completed = false;
+  private waiting: SessionRecord[] = [];
   private readonly active = new Map<string, number>();
 
   constructor(sessionDir: string, sessionId: string, env: NodeJS.ProcessEnv) {
@@ -25,10 +26,15 @@ export class RunTiming {
 
   private record(event: string, fields: Fields): void {
     if (!this.target) return;
-    try {
-      appendSessionRecords(this.target.sessionDir, this.target.sessionId,
-        [{ type: "timing", data: { version: 1, runId: this.runId, at: Date.now(), event, ...fields } }]);
-    } catch { this.close(); }
+    if (!this.waiting.length) queueMicrotask(() => { this.flush(); });
+    this.waiting.push({ type: "timing", data: { version: 1, runId: this.runId, at: Date.now(), event, ...fields } });
+  }
+
+  private flush(): void {
+    const records = this.waiting;
+    this.waiting = [];
+    if (!this.target || !records.length) return;
+    try { appendSessionRecords(this.target.sessionDir, this.target.sessionId, records); } catch { this.close(); }
   }
 
   private close(): void {
@@ -125,6 +131,7 @@ export class RunTiming {
       outcome: aborted ? "aborted" : failed ? "exception" : this.completed ? "completed" : "incomplete",
       unfinishedTools: this.active.size });
     this.active.clear();
+    this.flush();
     this.close();
   }
 }

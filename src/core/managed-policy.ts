@@ -1,3 +1,4 @@
+import { compareVersions } from "./version-compare.js";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readConfigObject } from "./config-storage.js";
@@ -10,7 +11,6 @@ import { normalizeSandboxNetworkRules, type SandboxNetworkRules } from "./sandbo
 import { isRecord } from "./values.js";
 import { oncePerPass } from "./read-pass.js";
 import { parseReviewRules, type ReviewRules } from "./review-rules.js";
-import { compareVersions } from "./release-notes.js";
 import { cappedLevel, EFFORT_LEVELS, type ModelEffort } from "../providers/model-effort.js";
 
 type Fields = Readonly<Record<string, unknown>>;

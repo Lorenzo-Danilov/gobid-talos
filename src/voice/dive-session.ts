@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import type { SpeechConfig, UserGuideConfig } from "../core/user-guide.js";
 import { microphoneSpec, openMicrophone, type Microphone } from "./microphone.js";
 import { cleanTranscript, openTranscriber, type Transcriber } from "./transcriber.js";
@@ -82,7 +83,7 @@ export class DiveSession {
       this.deps.status({ kind: "listening", device: spec.label, ...(this.manual ? { pushToTalk: true } : {}) });
       return undefined;
     } catch (error) {
-      return this.controller === controller ? this.fail(error instanceof Error ? error.message : String(error)) : undefined;
+      return this.controller === controller ? this.fail(errorText(error)) : undefined;
     }
   }
 

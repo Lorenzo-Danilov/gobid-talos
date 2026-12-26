@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ const MAX_ACCOUNT_FILE_BYTES = 64 * 1024 * 1024;
 
 export function accountFingerprint(providerId: string, accountId: string | undefined): string | undefined {
   const id = accountId?.trim();
-  return id ? createHash("sha256").update(`talos-account\n${providerId}\n${id}`).digest("hex") : undefined;
+  return id ? sha256Hex(`talos-account\n${providerId}\n${id}`) : undefined;
 }
 
 function claudeAccountId(env: NodeJS.ProcessEnv): string | undefined {

@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { randomUUID } from "node:crypto";
 import type { CommandWorkflow } from "../core/command-workflows.js";
 import { checkSchedule, type ScheduledDelivery, type ScheduledPrompt } from "../core/scheduled-prompts.js";
@@ -160,7 +161,7 @@ export class LiveScheduleQueue {
     this.pending = request;
     this.latest.set(job.sessionId, request);
     void this.drive(job, request).then(outcome => this.finish(job, request, outcome),
-      (error: unknown) => this.finish(job, request, { state: "failed", error: error instanceof Error ? error.message : String(error) }));
+      (error: unknown) => this.finish(job, request, { state: "failed", error: errorText(error) }));
     return request;
   }
 

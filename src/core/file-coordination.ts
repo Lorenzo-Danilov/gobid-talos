@@ -1,3 +1,4 @@
+import { errorText } from "./values.js";
 import { isAbsolute, normalize, resolve, dirname, basename, join } from "node:path";
 import { realpathSync } from "node:fs";
 import { executionPathKey, localExecutionTarget, type ExecutionTarget } from "./execution-target.js";
@@ -167,7 +168,7 @@ export class FileCoordinationHub {
       if (!entries.size) this.byPath.delete(path);
     }
     if (includeLeases) {
-      for (const [id, lease] of this.leases) {
+      for (const lease of this.leases.values()) {
         if (lease.actor.id === actorId) this.release(lease);
       }
     }
@@ -182,7 +183,7 @@ export class FileCoordinationHub {
 
   private storageFailure(path: string, error: unknown): FilePresence {
     return { path, mode: "writing", updatedAt: Date.now(), actor: { id: "lease-store", kind: "external",
-      label: "coordinamento file non disponibile: " + (error instanceof Error ? error.message : String(error)) } };
+      label: "coordinamento file non disponibile: " + (errorText(error)) } };
   }
 
   private put(entry: StoredPresence): void {

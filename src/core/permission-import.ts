@@ -1,5 +1,5 @@
+import { sha256Hex } from "./sha256.js";
 import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { homeDirFromEnv, talosConfigDir } from "./env-paths.js";
 import { normalizePermissionRules, schemaReference, type PermissionRules } from "./permission-rules.js";
@@ -20,7 +20,7 @@ export function previewPermissionImport(env: NodeJS.ProcessEnv, cwd: string, sco
   const raw = config["permissions"];
   const rules = normalizePermissionRules(raw), warnings = Object.keys(raw as object).filter(key => !["allow", "ask", "deny"].includes(key)).map(key => `permissions.${key}: non importato; nessuna modifica implicita alla modalità o alle radici`);
   return { source, destination: scope === "user" ? join(talosConfigDir(env), "permissions.json") : join(cwd, ".talos", scope === "local" ? "permissions.local.json" : "permissions.json"), scope, rules, warnings,
-    digest: createHash("sha256").update(text).digest("hex") };
+    digest: sha256Hex(text) };
 }
 export function applyPermissionImport(env: NodeJS.ProcessEnv, cwd: string, plan: PermissionImport): PermissionRules {
   const fresh = previewPermissionImport(env, cwd, plan.scope, plan.source);

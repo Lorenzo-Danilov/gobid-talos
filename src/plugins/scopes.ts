@@ -1,6 +1,6 @@
+import { sha256Hex } from "../core/sha256.js";
 import { rememberPluginScopeFiles } from "./version-pins.js";
 import { join, resolve } from "node:path";
-import { createHash } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { pluginName } from "./paths.js";
@@ -15,7 +15,7 @@ export function pluginScopeView(env: NodeJS.ProcessEnv, scope: PluginScope): Nod
 export function pluginScopeEnvironment(env: NodeJS.ProcessEnv, cwd: string, trusted: boolean): NodeJS.ProcessEnv {
   return { ...env, TALOS_PLUGIN_PROJECT: resolve(cwd), TALOS_PLUGIN_PROJECT_TRUSTED: trusted ? "1" : "0" };
 }
-function projectKey(env: NodeJS.ProcessEnv): string { return createHash("sha256").update(resolve(env["TALOS_PLUGIN_PROJECT"] ?? ".")).digest("hex").slice(0, 24); }
+function projectKey(env: NodeJS.ProcessEnv): string { return sha256Hex(resolve(env["TALOS_PLUGIN_PROJECT"] ?? ".")).slice(0, 24); }
 function scopeFile(env: NodeJS.ProcessEnv, scope: "project" | "local"): string {
   if (!env["TALOS_PLUGIN_PROJECT"] || env["TALOS_PLUGIN_PROJECT_TRUSTED"] !== "1") throw new Error("Scope plugin del progetto non fidato");
   return scope === "project" ? join(env["TALOS_PLUGIN_PROJECT"], ".talos/plugins.json") : join(talosConfigDir(env), "project-plugins", projectKey(env) + ".json");

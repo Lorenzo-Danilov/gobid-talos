@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import type { Harness } from "../core/bootstrap.js";
 import { fusionAvailability, fusionDecisionEnv } from "../core/fusion.js";
 import { isOpenAiDecisionModel, resolveJevTransport } from "../fusion/jev.js";
@@ -368,7 +369,7 @@ export async function showDivePanel(opts: DivePanelOptions, choose = selectOptio
       }
       if (restart && running()) { session.stop(); await start(); }
     } catch (error) {
-      notice = tr("Modifica non salvata: {message}", "Change not saved: {message}", { message: error instanceof Error ? error.message : String(error) });
+      notice = tr("Modifica non salvata: {message}", "Change not saved: {message}", { message: errorText(error) });
     }
   }
 }

@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { createInterface } from "node:readline";
 import type { Socket } from "node:net";
 import { agentSocketPath, preparePrivateDirectory } from "../daemon/paths.js";
@@ -155,7 +156,7 @@ export async function runThinClient(options: ThinClientOptions): Promise<number>
     })();
     connecting.then(attach, (error: unknown) => {
       write(CLEAR_LINE);
-      process.stderr.write(tr("Processo condiviso non raggiungibile: {reason}", "Shared process unreachable: {reason}", { reason: error instanceof Error ? error.message : String(error) }) + "\n");
+      process.stderr.write(tr("Processo condiviso non raggiungibile: {reason}", "Shared process unreachable: {reason}", { reason: errorText(error) }) + "\n");
       exitCode = 1;
       finish();
     });

@@ -1,3 +1,4 @@
+import { switchedOn } from "../core/values.js";
 import {AnthropicContentCollector,nativeAnthropicReplay,ADVISOR_BLOCK_TYPES} from "./anthropic-native-content.js";
 import {fetchProviderModels} from "./provider-models.js";
 import { NO_STRICT, strictPlan, type StrictPlan } from "./strict-tools.js";
@@ -90,8 +91,7 @@ function anthropicImageBlock(image: { readonly mime: string; readonly data: stri
 }
 
 export function closedTurnBoundary(messages: CompletionRequest["messages"], env: NodeJS.ProcessEnv = process.env): number {
-  const on = (value: string | undefined): boolean => /^(1|true|yes|on)$/i.test((value ?? "").trim());
-  if (!on(env["TALOS_DROP_OLD_THINKING"]) || on(env["TALOS_KEEP_OLD_THINKING"])) return -1;
+  if (!switchedOn(env["TALOS_DROP_OLD_THINKING"]) || switchedOn(env["TALOS_KEEP_OLD_THINKING"])) return -1;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (m.role === "user" && m.content.length && m.content.every((part) => part.type !== "tool_result")) return i;

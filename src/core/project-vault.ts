@@ -185,8 +185,13 @@ export class VaultOutputFilter {
     this.pending += text;
     let output = "", index = 0;
     while (index < this.pending.length) {
+      const candidates = this.candidates.get(this.pending[index]!);
+      if (!candidates) {
+        let end = index + 1;
+        while (end < this.pending.length && !this.candidates.has(this.pending[end]!)) end++;
+        output += this.pending.slice(index, end); index = end; continue;
+      }
       const remaining = this.pending.slice(index);
-      const candidates=this.candidates.get(remaining[0]!) ?? [];
       if (candidates.some(value=>value.length>remaining.length && value.startsWith(remaining))) {
         if (final) { output += remaining.length < PARTIAL_SECRET_MIN ? remaining : this.cover(remaining); index = this.pending.length; }
         break;

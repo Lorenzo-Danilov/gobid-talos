@@ -1,6 +1,6 @@
 import type { CompletionRequest, Provider } from "../core/types.js";
 import { modelSetting } from "./model-settings.js";
-import { cappedLevel, EFFORT_LEVELS, modelEfforts, type ModelEffort } from "./model-effort.js";
+import { EFFORT_LEVELS, modelEfforts, type ModelEffort } from "./model-effort.js";
 
 type Level = Exclude<ModelEffort, "">;
 const HIGHEST_USUAL_DEFAULT: Level = "high";

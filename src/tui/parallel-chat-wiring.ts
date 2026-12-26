@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { isCommandPermission, permissionQuestion } from "./permission-question.js";
 import type { ConfirmOrigin } from "../core/types.js";
 import type { TalosBypassLevel } from "../core/config.js";
@@ -63,7 +64,7 @@ export async function newParallelChat(nav: ChatNavigation): Promise<void> {
     nav.view(chat.id);
     nav.showChats?.();
   } catch (error) {
-    nav.notify(tr("Nuova chat non avviata: {error}", "New chat not started: {error}", { error: error instanceof Error ? error.message : String(error) }), true);
+    nav.notify(tr("Nuova chat non avviata: {error}", "New chat not started: {error}", { error: errorText(error) }), true);
   }
 }
 
@@ -87,7 +88,7 @@ export async function handleChatLink(nav: ChatNavigation, href: string): Promise
     const chat = await nav.host().resume(decodeURIComponent(resume[1]!));
     switchChat(nav, chat === "main" ? "main" : chat.id);
   } catch (error) {
-    nav.notify(tr("Chat non riaperta: {error}", "Chat not reopened: {error}", { error: error instanceof Error ? error.message : String(error) }), true);
+    nav.notify(tr("Chat non riaperta: {error}", "Chat not reopened: {error}", { error: errorText(error) }), true);
   }
 }
 

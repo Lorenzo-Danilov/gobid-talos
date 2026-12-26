@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 import { readFileSync } from "node:fs";
 import { isRecord } from "../core/values.js";
 import { WINDOWS_POPUP_SOURCE } from "./windows-popup-source.js";
@@ -42,7 +42,7 @@ export function configuredThemeName(env: NodeJS.ProcessEnv): string | undefined 
   }
 }
 
-export const POPUP_SOURCE_HASH = createHash("sha256").update(WINDOWS_POPUP_SOURCE).digest("hex").slice(0, 16);
+export const POPUP_SOURCE_HASH = sha256Hex(WINDOWS_POPUP_SOURCE).slice(0, 16);
 export const POPUP_SECONDS = 8;
 
 export interface WindowsPopupInput {

@@ -1,7 +1,7 @@
 import { parseTokenCount } from "../core/context-policy.js";
 import { managedPolicy } from "../core/managed-policy.js";
 import { userSettings } from "../core/user-settings.js";
-import { recordOrEmpty } from "../core/values.js";
+import { recordOrEmpty, nonNegativeNumber } from "../core/values.js";
 import { catalogProvider, ModelCatalog, type CatalogModel } from "./model-catalog.js";
 
 export interface ModelSetting {
@@ -24,18 +24,17 @@ const RESERVED = new Set(["model", "models", "route", "preset", "provider", "mes
 const REASONING = /reason|think|effort|output_config|extra_body|chat_template/i;
 const parsed = new WeakMap<object, readonly ModelSetting[]>();
 
-const amount = (value: unknown): number | undefined => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 const label = (value: unknown, allowed: RegExp): string | undefined => typeof value === "string" && allowed.test(value.trim()) ? value.trim() : undefined;
 const canonical = (model: string): string => { const slash = model.indexOf("/"); return catalogProvider(model.slice(0, slash)) + model.slice(slash); };
 const idOf = (model: string): string => model.slice(model.indexOf("/") + 1);
 
 function parseSetting(name: string, value: unknown): ModelSetting {
   const raw = recordOrEmpty(value), price = recordOrEmpty(raw["price"]);
-  const cost = Object.fromEntries(Object.entries(PRICES).flatMap(([key, field]) => amount(price[key]) === undefined ? [] : [[field, amount(price[key])!]]));
+  const cost = Object.fromEntries(Object.entries(PRICES).flatMap(([key, field]) => nonNegativeNumber(price[key]) === undefined ? [] : [[field, nonNegativeNumber(price[key])!]]));
   const params = Object.fromEntries(Object.entries(recordOrEmpty(raw["params"])).filter(([key]) => !RESERVED.has(key.toLowerCase())));
   const efforts = Array.isArray(raw["efforts"]) ? EFFORTS.filter(level => (raw["efforts"] as unknown[]).includes(level)) : undefined;
   return { name, context: parseTokenCount(raw["contextWindow"]), output: parseTokenCount(raw["maxOutput"]), ...(Object.keys(cost).length ? { cost } : {}),
-    temperature: amount(raw["temperature"]), efforts, ...(Object.keys(params).length ? { params } : {}),
+    temperature: nonNegativeNumber(raw["temperature"]), efforts, ...(Object.keys(params).length ? { params } : {}),
     alias: label(raw["alias"], /^[\w.-]{1,64}$/), sendAs: label(raw["sendAs"], /^\S{1,512}$/) };
 }
 

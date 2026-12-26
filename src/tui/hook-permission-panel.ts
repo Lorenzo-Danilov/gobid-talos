@@ -1,7 +1,7 @@
 import type {HookPermissionPrompt} from '../core/types.js';
 import type {TuiTheme} from './branding.js';
 import {highlightCommand} from './command-transcript.js';
-import {fitLine,padLine,plainText,wrapText} from './terminal-text.js';
+import {plainText,wrapText} from './terminal-text.js';
 import {themePanel, filledRow} from "./panel-kit.js";
 import {tr} from './i18n.js';
 import {showInvisibles} from './visible-invisibles.js';

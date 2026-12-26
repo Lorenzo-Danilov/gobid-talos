@@ -2,7 +2,7 @@ import {renderHookPermissionPanel} from "./hook-permission-panel.js";
 import type {HookPermissionPrompt} from "../core/types.js";
 import type { TuiTheme } from "./branding.js";
 import { highlightCommand } from "./command-transcript.js";
-import { fitLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { tr } from "./i18n.js";
 import { showInvisibles } from "./visible-invisibles.js";
 import { removalFolderText } from "./permission-folders.js";

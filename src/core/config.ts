@@ -3,24 +3,23 @@ import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
 import { parseChatWidth } from "./chat-width.js";
 import { InstructionRuntime } from "./instructions.js";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DEFAULT_COMPACTION, type CompactionConfig } from "./compaction.js";
 import { parseTokenCount } from "./context-policy.js";
-import { GOBIDGROUP_SYSTEM_BLOCK } from "../gobidgroup/runtime.js";
 import { listVibeModes, parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
 import { defaultMemoryDir, defaultSessionDir, homeDirFromEnv, talosConfigDir } from "./env-paths.js";
 import { EXECUTION_GUIDANCE } from "./execution-guidance.js";
 import { fusionFromEnv, parseFusion, type FusionConfig } from "./fusion.js";
 import { parseUserGuide, userGuideFromEnv, type UserGuideConfig } from "./user-guide.js";
 import { mergePlainSettings, type SettingsSources, type SettingsSource } from "./settings-view.js";
-import { isRecord } from "./values.js";
+import { isRecord, errorText } from "./values.js";
 import { insideStrict } from "./path-inside.js";
 
 export class InvalidConfigError extends Error {
   readonly path: string;
 
   constructor(path: string, cause: unknown) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
+    const detail = errorText(cause);
     super(`config Talos non valida: ${path} — ${detail}`);
     this.name = "InvalidConfigError";
     this.path = path;
@@ -343,10 +342,6 @@ function bypassLevel(value: unknown): TalosBypassLevel | undefined {
   return v === "safe" || v === "risk" ? v : undefined;
 }
 
-function resolveFrom(cwd: string, path: string): string {
-  return isAbsolute(path) ? path : resolve(cwd, path);
-}
-
 function loadProjectContext(cwd: string, contextFiles: readonly string[], env: NodeJS.ProcessEnv = process.env): {text:string;files:readonly {path:string;text:string;type:string}[]} {
   const blocks: string[] = [];
   const files: string[] = [];
@@ -357,7 +352,7 @@ function loadProjectContext(cwd: string, contextFiles: readonly string[], env: N
   const instructions = new InstructionRuntime(cwd, [], files);
   for (const file of [...new Set(files)].filter(existsSync)) { const context = instructions.expand(file).trim(); if (context) blocks.push(`# Da ${file}\n\n${context}`); }
   for (const name of contextFiles) {
-    const p = resolveFrom(cwd, name);
+    const p = resolve(cwd, name);
     if (!insideStrict(cwd, p)) continue;
     if (existsSync(p)) {
       blocks.push(`# Da ${name}\n\n${instructions.expand(p).trim()}`);
@@ -570,7 +565,7 @@ function configFiles(cwd: string, env: NodeJS.ProcessEnv): readonly string[] {
 
   const explicit = nonEmptyString(env["TALOS_CONFIG"]);
   if (!explicit) return discovered;
-  const explicitPath = resolveFrom(cwd, explicit);
+  const explicitPath = resolve(cwd, explicit);
   if (!existsSync(explicitPath)) throw new Error(`config Talos non trovata: ${explicitPath}`);
   return [...discovered, explicitPath];
 }
@@ -579,7 +574,7 @@ function applyConfigFiles(cwd: string, env: NodeJS.ProcessEnv, initial: ConfigAc
   return configFiles(cwd, env).reduce((acc, file, index, files) => {
     const patch = parseConfigFile(file);
     const next = mergeConfig(acc, patch);
-    const source: SettingsSource = env["TALOS_CONFIG"] && index === files.length - 1 && file === resolveFrom(cwd, env["TALOS_CONFIG"]!) ? "flag"
+    const source: SettingsSource = env["TALOS_CONFIG"] && index === files.length - 1 && file === resolve(cwd, env["TALOS_CONFIG"]!) ? "flag"
       : file === join(talosConfigDir(env), "config.json") ? "user" : "project";
     const settingsSources = { ...acc.settingsSources, [source]: mergePlainSettings(acc.settingsSources?.[source] ?? {}, patch) };
     return { ...next, settingsSources, loadedConfigFiles: [...next.loadedConfigFiles, file] };
@@ -630,7 +625,7 @@ export function buildConfig(opts: {
     system,
     contextSources:{memoryFiles:projectCtx.files,agents:[]},
     autoDelegatePlans: false,
-    sessionDir: resolveFrom(cwd, finalConfig.sessionDir),
+    sessionDir: resolve(cwd, finalConfig.sessionDir),
     memoryDir: defaultMemoryDir(cwd, opts.env),
     contextFiles: finalConfig.contextFiles,
     loadedConfigFiles: finalConfig.loadedConfigFiles,

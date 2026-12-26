@@ -10,7 +10,7 @@ import { leaveInstantFrame } from "./instant-frame.js";
 import { mouseEnabled } from "./ui-preferences.js";
 import { SelectorMouseInput, selectorMouseIndex, selectorOverlayTop } from "./selector-mouse.js";
 import type { TuiTheme } from "./branding.js";
-import { fitLine, oneLine, padLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, terminalWidth, wrapText } from "./terminal-text.js";
 import { renderQuestionChoices } from "./question.js";
 import { renderSettingsPicker, settingsDetailLines } from "./settings-picker.js";
 import { renderPermissionPanel, type PermissionOptionRange } from "./permission-panel.js";

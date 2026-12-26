@@ -1,9 +1,10 @@
+import { errorText } from "./values.js";
 import { promoteRoomDecisions, promoteRoomContracts, MAX_COMPACTION_ANCHORS, PLAN_COMPLETION_TOOLS, isStrictPlanContinuationRequest, unresolvedPlanTasks, openContractSymbols, archivedIdOf, recordGroundedTaskEvidence, maxCompletionRepairs, plannedCollaboratorSpecs } from "./plan-grounding.js";
 import type { RunBudget } from "./run-budget.js";
 import { contextTokens, projectedContextTokens, pendingCompaction, takeCompactSessionContext, sessionContextFrames, autoCompactAt, maybeCompact, compactNow, withKeepRecentTokens } from "./session-compaction.js";
 import { runtimeEvents, runtimeEventContext } from "./runtime-events.js";
 import { GoalStore } from "./goals.js";
-import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { ruleDecision } from "./permission-rules.js";
 import { ADVISOR_PROVIDERS, advisorDisabled, advisorFor, type AdvisorEvent } from "../providers/advisor.js";
 import { classifyBrokenToolArgs } from "./tool-args-integrity.js";
 import { canonicalToolCall } from "../tools/input-aliases.js";
@@ -268,7 +269,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   if (rewind) rewind.begin(deps.session.head, typeof userInput === "string" ? userInput : "Richiesta con allegati");
   const parentSpawn = deps.spawnKingdom;
   deps = { ...deps, rewind, ...(parentSpawn ? { spawnKingdom: Object.assign((specs:readonly SpawnAgentSpec[], options?:import("./types.js").SpawnKingdomOptions) => parentSpawn(specs.map(spec => ({ ...spec, rewindParents: [...deps.rewindParents ?? [], rewind.reference()].slice(-10) })), options),{supportsStarted:parentSpawn.supportsStarted,supportsNested:parentSpawn.supportsNested}) } : {}) };
-  const decidePermission = (call: ToolCallPart) => permissionDecision(loadPermissionRules(deps.env ?? process.env, deps.config.cwd, deps.projectTrusted, deps.session), call, deps.config.cwd, deps.env ?? process.env);
+  const decidePermission = (call: ToolCallPart) => ruleDecision({ env: deps.env ?? process.env, cwd: deps.config.cwd, trusted: deps.projectTrusted, session: deps.session }, call);
   const originalGuard = deps.guardToolCall;
   deps = { ...deps, guardToolCall: call => { originalGuard?.(call); guardPermissionMode(deps.config.permMode, call); if (decidePermission(call) === "deny") throw new Error("Azione negata da una regola dei permessi"); } };
   const applyTurnState = (next: PermissionState) => {
@@ -530,7 +531,7 @@ async function runAgentLoop(
   };
   const env = deps.env ?? process.env;
   if (!deps.kingdom && deps.startPluginMonitors) await deps.startPluginMonitors({ cwd: config.cwd, env, sessionId: session.id, sessionDir: config.sessionDir, tools, signal, executionTarget: deps.executionTarget, confirm: deps.confirm, ask: deps.ask, fsRoots: deps.fsRoots, guardToolCall: deps.guardToolCall,
-    permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), call, config.cwd, env) });
+    permissionDecision: call => ruleDecision({ env, cwd: config.cwd, trusted: deps.projectTrusted, session }, call) });
 
 
   const canonicalCall = (call: ToolCallPart): ToolCallPart => canonicalToolCall(call, name => tools.get(name)?.inputSchema);
@@ -1140,7 +1141,7 @@ async function runAgentLoop(
       emitLifecycle: (event, data, eventSignal) => host?.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }) ?? Promise.resolve([]),
       onSkillInvoke: name => deps.startPluginMonitors?.(ctx, name) ?? Promise.resolve(),
       cwd: config.cwd, env, projectTrusted: deps.projectTrusted === true,
-      permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), call, config.cwd, env),
+      permissionDecision: call => ruleDecision({ env, cwd: config.cwd, trusted: deps.projectTrusted, session }, call),
       authorizeShellCwd: async path => {
         if ((deps.currentPermissionState?.().mode ?? config.permMode) !== "bypassPermissions") return;
         await readScope.ensure(path, signal, () => {
@@ -1151,7 +1152,7 @@ async function runAgentLoop(
       ensureFsAccess: (path, mode, accessSignal, revalidate, outsideRoots) => (mode === "write" ? writeScope : readScope).ensure(path, accessSignal, revalidate, outsideRoots),
       beforeMutation: async (call, callSignal = signal) => {
         if (call.name === "file_change" || call.name === INSTRUCTIONS_TOOL) {
-          refuseBannedChange(call, config.cwd, target => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), target, config.cwd, env));
+          refuseBannedChange(call, config.cwd, target => ruleDecision({ env, cwd: config.cwd, trusted: deps.projectTrusted, session }, target));
           snapshotChange(call, config.cwd, "before", [turnRewind(), ...parentRewinds]);
         }
         if (["write_file", "edit_file"].includes(call.name)) {
@@ -1161,7 +1162,7 @@ async function runAgentLoop(
         const revalidate = () => {
           callSignal.throwIfAborted(); deps.guardToolCall?.(targetCall);
           guardPermissionMode(deps.currentPermissionState?.().mode ?? config.permMode, targetCall);
-          if (permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), targetCall, config.cwd, env) === "deny") throw new Error("Scrittura negata dai permessi correnti");
+          if (ruleDecision({ env, cwd: config.cwd, trusted: deps.projectTrusted, session }, targetCall) === "deny") throw new Error("Scrittura negata dai permessi correnti");
         };
         revalidate();
         await writeScope.ensure(path, callSignal, revalidate);
@@ -1351,7 +1352,7 @@ async function runAgentLoop(
     const requestedAt = Date.now();
     const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: outgoing.messages.length,
       ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, outgoing, deps.inbox)).catch(async error => {
-      const failure: ModelTurn = { text: error instanceof Error ? error.message : String(error), toolCalls: [], stopReason: "error" };
+      const failure: ModelTurn = { text: errorText(error), toolCalls: [], stopReason: "error" };
       if (!signal.aborted && fallback.available && fallbackReason(failure)) return failure;
       await persistProgressive(); await display?.finish(); throw error;
     });

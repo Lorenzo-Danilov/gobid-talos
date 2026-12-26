@@ -1,10 +1,10 @@
+import { sha256Hex } from "../core/sha256.js";
 import { authorizeConnector } from "../core/connector-policy.js";
 import { managedPolicyPath, permittedMcpServers } from "../core/managed-policy.js";
 import { mcpRootPaths, mcpRoots } from "./roots.js";
 import { McpTasks } from "./tasks.js";
 import { backgroundAfterMs, backgroundNotice, callOrContinue, MCP_BACKGROUND_IDLE_MS } from "./background-call.js";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { talosConfigDir } from "../core/env-paths.js";
 import { runtimeEvents } from "../core/runtime-events.js";
@@ -85,7 +85,7 @@ export class McpRuntime {
   private readonly connectingClients = new Map<string, McpClient>();
   private readonly serverEpoch = new Map<string, number>();
   private readonly channels = new Map<string, Set<string>>();
-  private channelKey(server: string): string { return createHash("sha256").update(JSON.stringify([this.cwd, server, this.configurations()[server]])).digest("hex"); }
+  private channelKey(server: string): string { return sha256Hex(JSON.stringify([this.cwd, server, this.configurations()[server]])); }
   private channelFile(): string { return join(talosConfigDir(this.env), "mcp-channels.json"); }
   private restoreChannel(server: string): void {
     if (!this.persistentChannels || this.env["TALOS_NO_GLOBAL_CONFIG"] === "1") return;

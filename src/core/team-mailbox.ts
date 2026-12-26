@@ -1,4 +1,4 @@
-import {createHash} from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import type {Session} from "./session.js";
 import type {EventSink, Message} from "./types.js";
 import {promptMessage} from "./prompt-origin.js";
@@ -6,7 +6,7 @@ import {teamsForSession} from "../gobidgroup/team-session.js";
 import {teamHandoffs} from "../gobidgroup/team-handoff.js";
 import {resolveKingdomBus} from "../gobidgroup/kingdom-channel.js";
 
-const receiptFor = (team: string, seq: number) => "[TALOS_TEAM_MESSAGE " + createHash("sha256").update(JSON.stringify([team,seq])).digest("hex") + "]";
+const receiptFor = (team: string, seq: number) => "[TALOS_TEAM_MESSAGE " + sha256Hex(JSON.stringify([team,seq])) + "]";
 export class TeamMailbox {
   private readonly receipts = new Set<string>();
   private received = 0;

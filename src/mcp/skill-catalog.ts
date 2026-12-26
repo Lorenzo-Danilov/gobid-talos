@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
+import { randomUUID } from "node:crypto";
 import { parseFrontmatterDocument } from "../core/frontmatter.js";
 import { invokeToolCall } from "../core/tool-executor.js";
 import type { ToolContext } from "../core/types.js";
@@ -118,7 +119,7 @@ async function readVerified(source: McpSkillSource, entry: McpSkillEntry, uri: s
   if (listed && listed.size > MAX_SKILL_TEXT_BYTES) throw new Error("File della skill oltre 128 KiB");
   const bytes = resourceBytes(await source.readResource(uri, signal), uri);
   if (bytes.length > MAX_SKILL_TEXT_BYTES) throw new Error("File della skill oltre 128 KiB");
-  if (listed && (bytes.length !== listed.size || "sha256:" + createHash("sha256").update(bytes).digest("hex") !== listed.digest))
+  if (listed && (bytes.length !== listed.size || "sha256:" + sha256Hex(bytes) !== listed.digest))
     throw new Error("Il file della skill non corrisponde all'impronta dichiarata dal server: non viene usato");
   const text = bytes.toString("utf8");
   if (text.includes("\0") || !Buffer.from(text, "utf8").equals(bytes)) throw new Error("Il file della skill non è testo UTF-8");

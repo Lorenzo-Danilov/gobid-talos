@@ -209,8 +209,6 @@ export function printableText(value: unknown): string {
   return typeof value === "string" ? plainText(value).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "") : "";
 }
 
-export const flatPlain = (value: string) => plainText(value).replace(/\s+/g, " ").trim();
-
 export const hyperlink = (href: string, text: string) => `\x1b]8;;${href}\x1b\\${text}\x1b]8;;\x1b\\`;
 
 export const spreadRow = (left: string, right: string, width: number) =>

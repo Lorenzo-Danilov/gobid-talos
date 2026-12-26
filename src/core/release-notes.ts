@@ -1,8 +1,10 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "./replace-file.js";
+import { compareVersions, parseUpdateVersion } from "./version-compare.js";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 import { offlineMode } from "./offline.js";
-import { githubReader, parseUpdateVersion, TALOS_REPOSITORY } from "./update-check.js";
+import { githubReader, TALOS_REPOSITORY } from "./update-check.js";
 import type { UpdateRunner } from "./update-process.js";
 
 export interface ReleaseNote { readonly tag: string; readonly version: string; readonly name: string; readonly body: string; readonly publishedAt: string }
@@ -21,12 +23,6 @@ export function parseReleaseNotes(data: unknown): readonly ReleaseNote[] {
   }).sort((a, b) => compareVersions(b.version, a.version));
 }
 
-export function compareVersions(a: string, b: string): number {
-  const left = parseUpdateVersion(a)?.core ?? [], right = parseUpdateVersion(b)?.core ?? [];
-  for (let index = 0; index < 3; index++) { const x = left[index] ?? 0n, y = right[index] ?? 0n; if (x !== y) return x > y ? 1 : -1; }
-  return 0;
-}
-
 export function selectReleaseNotes(notes: readonly ReleaseNote[], options: { readonly currentVersion: string; readonly seenVersion?: string | null; readonly query?: string }): readonly ReleaseNote[] {
   const query = options.query?.trim().toLowerCase();
   if (query) return notes.filter(note => `${note.name}\n${note.body}`.toLowerCase().includes(query) || note.version === query.replace(/^v/, ""));
@@ -43,10 +39,9 @@ export function readSeenVersion(env: NodeJS.ProcessEnv): string | null {
 export function writeSeenVersion(env: NodeJS.ProcessEnv, version: string): void {
   if (!parseUpdateVersion(version)) return;
   try {
-    const file = seenFile(env), temporary = `${file}.${process.pid}.tmp`;
+    const file = seenFile(env);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(temporary, JSON.stringify({ version }) + "\n", { mode: 0o600 });
-    renameSync(temporary, file);
+    replaceTextFile(file, JSON.stringify({ version }) + "\n", 0o600);
   } catch { }
 }
 

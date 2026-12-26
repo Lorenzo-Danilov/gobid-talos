@@ -3,7 +3,7 @@ import {inspectClientModules} from "./mod-client-source.js";
 import {agentSpawnContinuation} from "../core/agent-spawn.js";
 import {bindModAgentOwner,agentOfferContinuation} from "./mod-agent-types.js";
 import {createModAbovePrompt} from "./mod-above-prompt.js";
-import { composeModPrompt, promptLifecycleEvent, promptLifecycleContinuation } from "./mod-prompt-lifecycle.js";
+import { composeModPrompt, promptLifecycleContinuation } from "./mod-prompt-lifecycle.js";
 import { registerModEngine, hasModEngine, customModNamespace, prepareModEngine, guardedModApi, setModEngineCohort, type ModTier } from "./mod-engine.js";
 import { takeProcessStream, type ProcessStream } from "../tools/mod-process-stream.js";
 import { registerProcessStream, dispatchProcessStream } from "./mod-process-stream.js";

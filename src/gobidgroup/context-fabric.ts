@@ -1,3 +1,5 @@
+import { foldPathCase } from "../core/path-inside.js";
+import { sha256Hex } from "../core/sha256.js";
 import { projectMemoryScopes, contextFrameWritten } from "./context-scope-index.js";
 import { appendFrame, frameIndex, frameLogOwner, latestFrame } from "./context-frame-log.js";
 import { migrateLegacyFile, sessionLogFile } from "../core/session-log.js";
@@ -12,7 +14,6 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createHash } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   isContinuationText,
@@ -137,8 +138,8 @@ export function contextProjectKey(cwd: string): string {
     canonical = realpathSync.native(canonical);
   } catch {
   }
-  const normalized = process.platform === "win32" ? canonical.toLowerCase() : canonical;
-  const digest = createHash("sha256").update(normalized).digest("hex").slice(0, 16);
+  const normalized = foldPathCase(canonical);
+  const digest = sha256Hex(normalized).slice(0, 16);
   return `${safeName(basename(canonical) || "workspace")}-${digest}`;
 }
 
@@ -715,4 +716,3 @@ function safeName(value: string): string {
   const safe = value.trim().replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
   return safe || "context";
 }
-

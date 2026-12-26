@@ -1,3 +1,4 @@
+import { switchedOn } from "./values.js";
 import {registerBrowserTools} from "../tools/browser.js";
 import { runBudget, type RunBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
@@ -46,7 +47,7 @@ import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js
 import { allowedToolNames, toolAllowed } from "./allowed-tools.js";
 import { approvedProjectServers } from "../mcp/project-servers.js";
 import type { PiConfig } from "./config.js";
-import { Session, listSessions, latestSessionId } from "./session.js";
+import { Session, latestSessionId } from "./session.js";
 import { sessionLogFile } from "./session-log.js";
 import { prepareSessionStorage } from "./session-storage.js";
 import { rememberProjectFolder } from "./project-folders.js";
@@ -87,7 +88,7 @@ import { normalizeExecutionTarget, type ExecutionTarget } from "./execution-targ
 import { WorkspaceSession } from "./workspace-sessions.js";
 import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
-import { loadPermissionRules, permissionDecision } from "./permission-rules.js";
+import { ruleDecision } from "./permission-rules.js";
 import { sessionSamplingModel } from "./sampling-model.js";
 import { assertMinimumVersion, governedConfig, refusedModel } from "./managed-policy.js";
 import { TALOS_VERSION } from "./version.js";
@@ -135,7 +136,7 @@ export interface Harness {
 export function createToolRegistry(env: NodeJS.ProcessEnv): ToolRegistry {
   const deferTools = env["TALOS_DEFER_TOOLS"] !== "0";
   const excluded = (env["TALOS_EXCLUDE_TOOLS"] ?? "").split(",").map(name => name.trim()).filter(Boolean);
-  if (/^(1|true|yes|on)$/i.test((env["TALOS_DISABLE_WEB_FETCH"] ?? "").trim()) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
+  if (switchedOn(env["TALOS_DISABLE_WEB_FETCH"]) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
   const profile = env["TALOS_TOOL_PROFILE"]?.trim().toLowerCase();
   if (profile && profile !== "compact" && profile !== "standard") throw new Error("TALOS_TOOL_PROFILE must be compact or standard");
   const only = allowedToolNames(env), offered = (name: string): boolean => !excluded.includes(name) && (!only || toolAllowed(only, name));
@@ -383,7 +384,7 @@ export async function bootstrap(opts: {
       get fsRoots() { return rootsConfigured ? fsRoots : undefined; }, currentFsRoots: () => rootsConfigured ? fsRoots : undefined,
       ...(opts.filePolicy ? { filePolicy: opts.filePolicy } : {}), ...(opts.editor ? { editor: opts.editor } : {}), executionTarget,
       guardToolCall: call => guardPermissionMode(config.permMode, call),
-      permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, projectTrusted, session), call, config.cwd, env),
+      permissionDecision: call => ruleDecision({ env, cwd: config.cwd, trusted: projectTrusted, session }, call),
       emitLifecycle: (event, data, eventSignal) => host.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }),
       confirm: async (action, detail, requestSignal = signal, origin) => {
         requestSignal.throwIfAborted();

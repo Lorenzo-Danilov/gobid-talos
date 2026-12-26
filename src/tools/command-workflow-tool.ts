@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolCallPart, ToolContext } from "../core/types.js";
 import { invokeToolCall } from "../core/tool-executor.js";
 import type { Provider } from "../core/types.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { ruleDecision } from "../core/permission-rules.js";
 import { runtimeEvents } from "../core/runtime-events.js";
 import {
   CommandWorkflowStore, commandWorkflowJobs, formatRun, newRun, resolveInputs, validateWorkflow,
@@ -37,7 +37,7 @@ export function runApprovalText(workflow: CommandWorkflow, inputs: Readonly<Reco
 
 export function deniedSteps(workflow: CommandWorkflow, ctx: ToolContext, trusted: boolean): string[] {
   const env = ctx.env ?? process.env;
-  const decide = ctx.permissionDecision ?? ((call: ToolCallPart) => permissionDecision(loadPermissionRules(env, ctx.cwd, trusted), call, ctx.cwd, env));
+  const decide = ctx.permissionDecision ?? ((call: ToolCallPart) => ruleDecision({ env, cwd: ctx.cwd, trusted }, call));
   return workflow.steps.filter(step => step.run !== undefined ? decide(stepCall(workflow, step)) === "deny"
     : step.tool !== undefined && decide({ type: "tool_call", id: "workflow-check", name: step.tool, input: { ...step.args } }) === "deny").map(step => step.name);
 }

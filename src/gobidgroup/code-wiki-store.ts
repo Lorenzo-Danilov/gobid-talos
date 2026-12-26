@@ -1,4 +1,5 @@
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { replaceTextFile } from "../core/replace-file.js";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { projectStateDir } from "../core/env-paths.js";
 import { withMemoryLock } from "../core/memory-lock.js";
@@ -232,10 +233,8 @@ export class CodeWikiCatalog {
 }
 
 function writeState(path: string, state: CodeWikiState): void {
-  const temp = `${path}.tmp-${process.pid}`;
   parsedMaps.delete(path);
-  writeFileSync(temp, JSON.stringify(state));
-  renameSync(temp, path);
+  replaceTextFile(path, JSON.stringify(state));
 }
 
 function looksLegacy(path: string): boolean {

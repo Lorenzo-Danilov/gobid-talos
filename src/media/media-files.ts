@@ -82,11 +82,6 @@ export function checkExtension(path: string, allowed: readonly string[]): void {
   if (!allowed.includes(extension)) throw new Error(`Estensione del file di output non adatta al formato: usa .${allowed[0]}`);
 }
 
-export function textInput(input: Readonly<Record<string, unknown>>, name: string): string {
-  const value = input[name];
-  return typeof value === "string" ? value.trim() : "";
-}
-
 export function modelInput(value: string): string {
   if (!/^[A-Za-z0-9._:/-]{1,200}$/.test(value)) throw new Error("Nome del modello non valido");
   return value;

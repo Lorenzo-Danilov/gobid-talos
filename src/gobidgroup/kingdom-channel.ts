@@ -195,7 +195,7 @@ export function getKingdomChannel(sessionDir: string, opts?: KingdomChannelOptio
 }
 
 
-import { kingdomBus, type KingdomBus } from "./kingdom-bus.js";
+import { kingdomBus } from "./kingdom-bus.js";
 
 export interface KingdomBusLike {
   post(kingdomId: string, from: string, to: string | null, text: string, ts: number): KingdomMessage;

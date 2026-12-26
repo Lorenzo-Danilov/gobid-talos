@@ -52,3 +52,14 @@ test("cacheMissCause names changed fields, rewritten history and idle time past 
   audit.observe("s", "claude-code", { ...base, usagePurpose: "auxiliary", system: "other" });
   assert.deepEqual(audit.last("s")!.changed, []);
 });
+
+test("a long-lived audit reports the same history hashes as a fresh one", () => {
+  const kept = new CachePrefixAudit(), rows = [...base.messages];
+  for (let step = 0; step < 6; step += 1) {
+    rows.push({ role: "assistant", content: [{ type: "text", text: `answer ${step}` }] });
+    const request = { ...base, messages: [...rows], ...(step % 2 ? { cacheBlocks: { system: ["s"], prompt: [`p${step}`] } } : {}) } as unknown as CompletionRequest;
+    const seen = kept.observe("s", "claude-code", request), fresh = new CachePrefixAudit().observe("s", "claude-code", structuredClone({ ...request, signal: undefined }) as unknown as CompletionRequest);
+    assert.equal(seen.historyHash, fresh.historyHash);
+    assert.equal(seen.toolsHash, fresh.toolsHash);
+  }
+});

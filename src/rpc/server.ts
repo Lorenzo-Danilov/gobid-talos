@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { appendSessionObserved } from "../core/session-append.js";
 import * as readline from "node:readline";
 import { stdin, stdout } from "node:process";
@@ -618,7 +619,7 @@ export function startRpc(
             emitUsage(id);
             emit(id, signal.aborted
               ? { type: "error", message: "interrotto", code: "RPC_ABORTED" }
-              : { type: "error", message: err instanceof Error ? err.message : String(err), code: "RPC_TURN" });
+              : { type: "error", message: errorText(err), code: "RPC_TURN" });
             return;
           } finally {
             if (activeInbox === inbox) activeInbox = null;

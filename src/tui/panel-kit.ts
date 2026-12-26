@@ -1,4 +1,4 @@
-import { GOBIDGROUP_DARK, colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
+import { GOBIDGROUP_DARK, type ThemeSpec, themeColorOr } from "./theme.js";
 import { fgRgb, mixRgb, type Rgb, bgRgb, isMonochrome } from "./rgb.js";
 import { fitLine, terminalWidth, wrapText } from "./terminal-text.js";
 import { themeColors } from "./theme-landscape.js";
@@ -38,7 +38,7 @@ export function columnRuleAnsi(spec: ThemeSpec): string {
 
 export function panelPalette(spec: ThemeSpec = GOBIDGROUP_DARK): PanelPalette {
   const light = spec.mode === "light";
-  const color = (token: ThemeToken, fallback: Rgb): Rgb => colorRgb(spec, spec.colors[token]) ?? fallback;
+  const color = themeColorOr(spec);
   const base = color("background", light ? [245, 244, 238] : [19, 27, 36]);
   const text = color("text", light ? [28, 32, 36] : [232, 235, 239]);
   const primary = color("selectedBg", text);

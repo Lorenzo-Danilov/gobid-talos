@@ -89,3 +89,15 @@ test("timing: preparation starts when a new input arrives, not at the end of the
   assert.equal(prepares.length, 3);
   for (const duration of prepares.slice(1)) assert.ok(duration < 100, `preparazione ${duration.toFixed(1)} ms include l'attesa`);
 });
+
+test("timing: events of the same instant are saved together and in order", async () => {
+  const dir = root(), timing = new RunTiming(dir, "test", {}), file = join(dir, "test.jsonl");
+  timing.event({ type: "tool_call", call: { type: "tool_call", id: "a", name: "read_file", input: {} } });
+  timing.event({ type: "tool_result", result: { type: "tool_result", callId: "a", output: "ok" } });
+  assert.equal(existsSync(file), false);
+  await Promise.resolve();
+  const events = () => readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line).data.event);
+  assert.deepEqual(events(), ["run_start", "tool_start", "tool_end"]);
+  timing.finish(false, false);
+  assert.deepEqual(events().at(-1), "run_end");
+});

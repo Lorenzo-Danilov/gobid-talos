@@ -1,3 +1,4 @@
+import { foldPathCase } from "./path-inside.js";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import { homeDirFromEnv } from "./env-paths.js";
@@ -36,8 +37,7 @@ export function managerCommand(manager: PackageManager, env: NodeJS.ProcessEnv):
 
 function samePath(a: string, b: string): boolean {
   try {
-    const normalize = (path: string) => process.platform === "win32" ? path.toLowerCase() : path;
-    return normalize(realpathSync(a)) === normalize(realpathSync(b));
+    return foldPathCase(realpathSync(a)) === foldPathCase(realpathSync(b));
   } catch { return false; }
 }
 

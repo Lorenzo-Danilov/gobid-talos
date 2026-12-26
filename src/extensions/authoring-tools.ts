@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import {existsSync} from "node:fs";
 import {readFile, stat} from "node:fs/promises";
 import {join, basename} from "node:path";
@@ -18,7 +19,7 @@ function parseScope(value: unknown): "project" | "user" {
   if (value === "user") return "user";
   throw new Error("Scope estensione non valido");
 }
-const errorResult = (error: unknown) => ({output: error instanceof Error ? error.message : String(error), isError: true});
+const errorResult = (error: unknown) => ({output: errorText(error), isError: true});
 const report = (entry: ExtensionInfo) => ({output: JSON.stringify({id: entry.id, path: entry.path, scope: entry.scope,
   loaded: entry.loaded, enabled: entry.enabled, tools: entry.tools, commands: entry.commands,
   ...(entry.shadowedBy ? {shadowedBy: entry.shadowedBy} : {}), ...(entry.error ? {error: entry.error} : {})}), ...(entry.error ? {isError: true} : {})});

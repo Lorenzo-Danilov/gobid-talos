@@ -94,7 +94,7 @@ function applyTokenReply(base: McpCredential, reply: Record<string, unknown>): M
 export class McpOAuth {
   private refreshing?: Promise<string | undefined>;
   readonly key: string;
-  constructor(private readonly name: string, private readonly config: McpConnectionConfig, private readonly env: NodeJS.ProcessEnv) { this.key = credentialKey(name, config); }
+  constructor(name: string, private readonly config: McpConnectionConfig, private readonly env: NodeJS.ProcessEnv) { this.key = credentialKey(name, config); }
   async accessToken(signal?: AbortSignal, force = false): Promise<string | undefined> {
     const credential = readMcpCredential(this.env, this.key);
     if (!credential || credential.resource !== this.config.url!.replace(/\/$/, "")) return;

@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,7 +50,7 @@ export function posixComputerTools(platform: "darwin" | "linux", env: NodeJS.Pro
     name, description, schema: { type: "object", properties, required, additionalProperties: false },
     handler: async (input, ctx) => {
       try { if (ctx.signal.aborted) throw new Error("Computer Use interrotto."); check(); return await action(input, ctx) as Awaited<ReturnType<Tool["handler"]>>; }
-      catch (error) { return { output: error instanceof Error ? error.message : String(error), isError: true }; }
+      catch (error) { return { output: errorText(error), isError: true }; }
     },
   });
   return [

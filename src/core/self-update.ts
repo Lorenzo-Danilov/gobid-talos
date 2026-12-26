@@ -1,7 +1,8 @@
+import { parseUpdateVersion } from "./version-compare.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseUpdateVersion, TALOS_REPOSITORY, TALOS_UPDATE_BRANCH, type TalosUpdate } from "./update-check.js";
+import { TALOS_REPOSITORY, TALOS_UPDATE_BRANCH, type TalosUpdate } from "./update-check.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
 import { installPackageUpdate } from "./package-update.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";

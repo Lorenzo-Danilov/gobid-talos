@@ -1,3 +1,4 @@
+import { foldPathCase } from "./path-inside.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -122,7 +123,7 @@ function isProtected(group: Group, leases: readonly Lease[]): boolean {
   const key = (path: string) => {
     let canonical = resolve(path);
     try { canonical = realpathSync.native(canonical); } catch { }
-    return process.platform === "win32" ? canonical.toLowerCase() : canonical;
+    return foldPathCase(canonical);
   };
   return leases.some(lease => key(lease.store) === key(group.store) && lease.owners.some(id =>
     group.owner === ownerOf(id) || group.owner.startsWith(`kw-${ownerOf(id)}`)));

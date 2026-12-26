@@ -1,13 +1,14 @@
+import { sha256Hex } from "./sha256.js";
 import { unmarkPasted } from "./pasted-text.js";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { isInside } from "./path-inside.js";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mutateConfigObject, readConfigObject } from "./config-storage.js";
 
 interface FileSnapshot { path: string; snapshot: string | null; before: string | null; after?: string | null; mode: number }
 export interface RewindCheckpoint { id: string; at: number; prompt: string; head: string | null; endHead?: string | null; files: Record<string, FileSnapshot> }
-const bufferHash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+const bufferHash = (data: Buffer) => sha256Hex(data);
 const MAX_CHECKPOINTS = 100;
 const checkpointsOf = (data: Record<string, unknown>): RewindCheckpoint[] => Array.isArray(data["checkpoints"]) ? data["checkpoints"] as RewindCheckpoint[] : [];
 const snapshotsOf = (items: readonly RewindCheckpoint[]) => items.flatMap(item => Object.values(item.files).flatMap(file => file.snapshot ? [file.snapshot] : []));

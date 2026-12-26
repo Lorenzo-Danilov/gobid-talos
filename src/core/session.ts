@@ -3,7 +3,6 @@ import {
   appendFileSync,
   closeSync,
   existsSync,
-  fstatSync,
   openSync,
   readSync,
   lstatSync,

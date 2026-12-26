@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { ConversationCatalog, IMPORT_BATCH_SIZE, type ConversationCursor } from "../core/conversation-catalog.js";
 import { resolve, join } from "node:path";
 import { homedir } from "node:os";
@@ -94,7 +95,7 @@ export async function importMenu(args: string, options: { ctl: InputControl; the
     return imported;
   } catch (error) {
     if (options.signal?.aborted) return;
-    ctl.write(theme.yellow(`\n${tr("Importazione non riuscita", "Import failed")}: ${error instanceof Error ? error.message : String(error)}\n`));
+    ctl.write(theme.yellow(`\n${tr("Importazione non riuscita", "Import failed")}: ${errorText(error)}\n`));
     return;
   } finally { ctl.setStatus(null); }
 }

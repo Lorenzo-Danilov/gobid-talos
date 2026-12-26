@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 
 
 const MAX_KEYS = 512;
@@ -10,7 +10,7 @@ export class ImageReadDedupe {
 
   shouldAttach(session: string, path: string, bytes: Buffer): boolean {
     const key = session + "\n" + path;
-    const digest = createHash("sha256").update(bytes).digest("hex");
+    const digest = sha256Hex(bytes);
     const previous = this.seen.get(key);
     this.seen.delete(key);
     if (previous && previous.digest === digest && !previous.noted) {

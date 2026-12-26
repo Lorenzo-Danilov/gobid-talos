@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../core/sha256.js";
 
 export const COPY_CODE_HREF = "talos-copy:";
 const MAX_BLOCKS = 300;
 const blocks = new Map<string, string>();
 
 export function copyCodeHref(code: string): string {
-  const key = createHash("sha256").update(code).digest("hex").slice(0, 20);
+  const key = sha256Hex(code).slice(0, 20);
   blocks.delete(key);
   blocks.set(key, code);
   if (blocks.size > MAX_BLOCKS) blocks.delete(blocks.keys().next().value!);

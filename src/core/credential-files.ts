@@ -1,3 +1,4 @@
+import { startsInside } from "./path-inside.js";
 import { readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
@@ -12,7 +13,6 @@ const SECRET_FIELD = /key$|token$|secret|passw|credential|authorization|cookie|h
 const foldsCase = process.platform === "win32" || process.platform === "darwin";
 const comparable = (path: string): string => foldsCase ? path.toLowerCase() : path;
 const MAX_LINKS = 40;
-const isUnder = (root: string, path: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 
 export function canonicalPath(path: string, links = 0): string {
   const absolute = resolve(path);
@@ -43,7 +43,7 @@ function accountFiles(env: NodeJS.ProcessEnv): readonly string[] {
 }
 
 function kindInRoot(root: string, path: string): CredentialFileKind | undefined {
-  if (!isUnder(root, path) || path === root) return undefined;
+  if (!startsInside(root, path) || path === root) return undefined;
   const parts = relative(root, path).split(sep), name = parts[0]!;
   if (name === "scope-secrets" || parts[0] === "projects" && parts[2] === "vault") return "secret";
   if (parts.length > 1) return undefined;
@@ -73,8 +73,8 @@ function linkedCredential(path: string, env: NodeJS.ProcessEnv): boolean {
 
 function holdsCredentials(path: string, env: NodeJS.ProcessEnv): boolean {
   const target = comparable(path);
-  return [...configRoots(env).flatMap(root => [root, join(root, "projects")]), ...accountFiles(env)].some(item => isUnder(target, item))
-    || configRoots(env).some(root => isUnder(join(root, "projects"), target) && relative(join(root, "projects"), target).split(sep).length === 1);
+  return [...configRoots(env).flatMap(root => [root, join(root, "projects")]), ...accountFiles(env)].some(item => startsInside(target, item))
+    || configRoots(env).some(root => startsInside(join(root, "projects"), target) && relative(join(root, "projects"), target).split(sep).length === 1);
 }
 
 export function guardCredentialPath(path: string, mode: "read" | "write", env: NodeJS.ProcessEnv = process.env, allowSettings = false): void {

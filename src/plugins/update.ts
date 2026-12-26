@@ -4,7 +4,7 @@ import { installPluginPlan } from "./install-plan.js";
 import { join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { offlineMode } from "../core/offline.js";
-import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
+import { readConfigObject } from "../core/config-storage.js";
 import type { ToolContext } from "../core/types.js";
 import { pluginName } from "./paths.js";
 import { inspectPlugin } from "./manifest.js";

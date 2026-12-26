@@ -1,6 +1,5 @@
 import { checkOutputSchema } from "../core/structured-output.js";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { parseFrontmatterDocument } from "../core/frontmatter.js";
 import { evalPath } from "./evals.js";
 import type { JsonSchema } from "../mcp/protocol.js";

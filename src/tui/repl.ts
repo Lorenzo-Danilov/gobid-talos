@@ -34,7 +34,7 @@ import { prepareCommandInput, hasCommandInput, commandInputIdentity } from "../c
 import { appendPluginContext, appendPluginOutput, type PromptOrigin } from "../core/prompt-origin.js";
 import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
 import { inspectPromptExpansion } from "../hooks/prompt-expansion.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { ruleDecision } from "../core/permission-rules.js";
 import { workflowJobs } from "../core/workflow-jobs.js";
 import { commandWorkflowJobs } from "../core/command-workflows.js";
 import { WorkflowLiveCard } from "./workflow-live.js";
@@ -57,7 +57,7 @@ import type { PanelInputOptions } from "./input-panel.js";
 import { providerPanelControl } from "./provider-panel-control.js";
 import { ActivityLifecycle } from "./activity-lifecycle.js";
 import { saveActivityArchive, readActivityArchive, activityArchiveLink } from "./activity-history.js";
-import { ActivityScreen, activityRows } from "./activity-screen.js";
+import { ActivityScreen } from "./activity-screen.js";
 import { storedPlanReader } from "./stored-plan.js";
 import { SessionSidebarSource } from "./session-sidebar-source.js";
 import { ProcessScreen } from "./process-screen.js";
@@ -93,7 +93,6 @@ import { discoveryMissing, discoveryNotice } from "./discovery-notice.js";
 import { contextPolicy } from "../core/context-policy.js";
 import { contextSettingsSummary, parseAutoCompactArg, parseWindowArg, shortTokens } from "./context-commands.js";
 import { operationRow as paintOperation, runShellLine, shellModeHint, shellPromptText } from "./shell-mode.js";
-import { writeCollapsibleOutput } from "./collapsible-command.js";
 import type { AgentEvent, CompactionReason, ContentPart, Provider, SpawnAgentSpec, SpawnKingdomOptions, ToolCallPart, Usage } from "../core/types.js";
 import { paintFileLine } from "./diff-palette.js";
 import { fileLabel } from "./file-label.js";
@@ -159,7 +158,6 @@ import {
   type TuiTheme,
   type StartupMeta,
 } from "./branding.js";
-import { renderGobidGroupTerminalLogo } from "./logo.js";
 import { firstRun } from "./first-run.js";
 import { getLanguage, tr } from "./i18n.js";
 import { runtimeError, isUserInterruption } from "./runtime-error.js";
@@ -171,16 +169,16 @@ import { buildTerminalHeader, permissionModeLabel } from "./status-line.js";
 import { buildTerminalStartup, buildStartupRuntime } from "./startup.js";
 import { loadStatusExt, statusLineFiles, type StatusExt } from "./status-line-loader.js";
 import { createCostTracker } from "./cost-binding.js";
-import { formatCost, formatTokenCount, promptTokens, type CostTracker } from "./cost-tracker.js";
+import { formatCost, formatTokenCount, type CostTracker } from "./cost-tracker.js";
 import { BottomInput } from "./bottom-input.js";
-import { replaySession, resumeReplay, sessionConversation } from "./session-replay.js";
+import { replaySession, sessionConversation } from "./session-replay.js";
 export { resumeReplay } from "./session-replay.js";
 import type { QueuedPrompt } from "./prompt-queue.js";
 import { PromptQueueFile, recoverableQueue } from "./prompt-queue-store.js";
 import { restoreQueuedInput } from "./restore-queued-input.js";
 import { ReviewStore } from "./review-store.js";
 import { ReviewScreen, reviewText } from "./review-screen.js";
-import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText, padRight } from "./terminal-text.js";
+import { fitLine, oneLine, plainText, terminalWidth, truncateCells, wrapText } from "./terminal-text.js";
 import { userQuestionOutput, livePreview, liveResultSummary, isRunningBackgroundOutput } from "./live-output.js";
 import { userAnswerHref, userAnswerRows, userAnswerText, userQuestionRows } from "./user-answer-card.js";
 import { programCode, programLabel, programTitle } from "./program-presentation.js";
@@ -244,7 +242,7 @@ import {
 } from "../prompts/templates.js";
 import { findSkill, renderSkillInvocation } from "../skills/skills.js";
 import { loginRows, loginStatusLabel, type LoginRow } from "./login-menu.js";
-import { GobidGroupRuntime, validateKingdom, type GobidGroupState } from "../gobidgroup/runtime.js";
+import { GobidGroupRuntime, validateKingdom } from "../gobidgroup/runtime.js";
 import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
 import { failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS } from "./mcp-startup-notice.js";
 import { pendingUpdateNotice } from "./talos-update.js";
@@ -275,7 +273,7 @@ import { backgroundManager, parseBackgroundDuration } from "../core/background.j
 import { BUILTIN_COMMANDS, visibleBuiltinNames, commandsByCategory, suggestCommands, slashCommandSuggestions } from "./commands.js";
 import { TASK_STATUS_LABELS, taskActivityLabel } from "./task-labels.js";
 import { liveCommandAllowed } from "./live-command.js";
-import { paintToolName, pulseDot } from "./tool-style.js";
+import { pulseDot } from "./tool-style.js";
 import { ArgumentSuggestions } from "./argument-suggestions.js";
 import { changeMotion, changeScreenReader } from "./interface-settings.js";
 import { motionClock, motionStep, setReducedMotion, startReducedMotion } from "./reduced-motion.js";
@@ -572,7 +570,6 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   const { harness } = deps;
   const env = harness.env;
 
-  let commandNames: readonly string[] = [];
 
   let commit: (text: string) => void = (t) => stdout.write(t);
   let peerWatch: import("../core/workspace-sessions.js").WorkspaceInboxWatch | undefined;
@@ -692,7 +689,6 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   let commandDescriptions: ReadonlyMap<string, string> | undefined, describedRevision = "", describingCommands = false;
   const commandDescriptionsLifetime = new AbortController();
   const gobidgroup = new GobidGroupRuntime(harness.config.cwd, "sticky");
-  commandNames = allCommandNames(harness, templates);
 
   const getPermMode = (): PermMode => harness.config.permMode;
 
@@ -1693,7 +1689,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         monitorGeneration = `${harness.plugins.generation}:${harness.session.id}`;
         await harness.plugins.startMonitors({ cwd: harness.config.cwd, env: harness.env, tools: harness.tools, sessionId: harness.session.id, sessionDir: harness.config.sessionDir, signal, fsRoots: harness.fsRoots, executionTarget: harness.executionTarget,
           guardToolCall: call => guardPermissionMode(getPermMode(), call),
-          permissionDecision: call => permissionDecision(loadPermissionRules(harness.env, harness.config.cwd, harness.projectTrusted), call, harness.config.cwd, harness.env),
+          permissionDecision: call => ruleDecision({ env: harness.env, cwd: harness.config.cwd, trusted: harness.projectTrusted, session: harness.session }, call),
           confirm: async (action, detail) => {
             if (getPermMode() === "plan" || getPermMode() === "dontAsk") return false;
             if (getPermMode() === "bypassPermissions" && bypassAccepts(harness.config.bypassLevel, action)) return true;
@@ -1788,7 +1784,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       try {
         return deliverToActiveTurn(raw, [{ type: "text", text: expandForModel(raw) }, ...imageRegistry.imagePartsFor(raw)]);
       } catch (error) {
-        notifyStatus(ctl, theme.red(`\n  ${error instanceof Error ? error.message : String(error)}\n`));
+        notifyStatus(ctl, theme.red(`\n  ${errorText(error)}\n`));
         return true;
       }
     },
@@ -1987,10 +1983,7 @@ async function drive(
     kingdomBus.clear(`kw-${deps.harness.session.id}`);
     (await loadKingdomChannel()).resolveKingdomBus(env, deps.harness.config.sessionDir).clear(`kw-${deps.harness.session.id}`);
     notifyStatus(ctl, `${total} gruppi · max ${conc} collaboratori`);
-    for (const c of castles) {
-      const dep = c.after && c.after.length ? theme.yellow(`  ⟸ dopo ${c.after.join(", ")}`) : theme.dim("  · base");
-      ctl.refresh?.();
-    }
+    ctl.refresh?.();
     const live = createKingdomLive(ctl, theme, castles);
     const reports = await runKingdomWarm({
       harness: deps.harness,
@@ -2122,7 +2115,7 @@ async function drive(
     if (signal.aborted) {
       ctl.setRoomStatus?.(null);
     } else {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorText(err);
       const providerId = deps.harness.providers.resolve(deps.harness.config.model)?.provider.id;
       const recovery = authenticationRecovery(providerId, message);
       ctl.review?.record({ type: "error", message, ...(providerId ? { providerId } : {}) });
@@ -2146,8 +2139,6 @@ async function drive(
         if (v.ok) {
           notifyStatus(ctl, theme.green(`\n  ${tr("✓ Lista verificata: {p0}/{p1} attività completate", "✓ List checked: {p0}/{p1} tasks completed", { p0: v.done, p1: v.total })}\n`));
         } else {
-          const pending = v.pending.map((p) => tr("{name} da completare", "{name} to complete", { name: p }));
-          const ko = v.failed.map((f) => tr("{name} non riuscita", "{name} failed", { name: f }));
           ctl.refresh?.();
         }
       }
@@ -3040,40 +3031,6 @@ function renderCastleTokens(
   const result = failed ? theme.yellow(`${castle.tasks.length - failed}/${castle.tasks.length}`) : theme.green(`${castle.tasks.length}/${castle.tasks.length}`);
   return theme.green(`\n  ◆ ${title}`) + theme.dim(` ${tr("· completato ·", "· completed ·")} `) + result +
     theme.dim(` ${withKeys(tr("attività · {p0} token · Ctrl+G dettagli", "tasks · {p0} tokens · Ctrl+G details", { p0: compactTokenCount(total) }))}\n`);
-}
-
-function renderPlanSnapshot(state: GobidGroupState, theme: TuiTheme, columns: number): string {
-  const castles = state.kingdom.castles;
-  if (!castles.length) {
-    return theme.dim(`\n  ${tr("Nessuna attività: la lista compare quando Talos divide il lavoro in passi.", "No tasks: the list appears when Talos splits the work into steps.")}\n`);
-  }
-  const width = Math.max(30, columns - 6);
-  const all = castles.flatMap((c) => c.tasks);
-  const done = all.filter((t) => t.status === "completed").length;
-  let cur: { slug: string; task: { id: string; title: string } } | null = null;
-  for (const c of castles) { const r = c.tasks.find((t) => t.status === "running"); if (r) { cur = { slug: c.slug, task: r }; break; } }
-  if (!cur) for (const c of castles) { const r = c.tasks.find((t) => t.status === "pending"); if (r) { cur = { slug: c.slug, task: r }; break; } }
-
-  const out: string[] = [];
-  out.push(theme.accent(`\n  ${tr("◆ Attività", "◆ Tasks")}`) + theme.dim(` ${tr("· {p2}/{p3} completate · gruppi: {p0}", "· {p2}/{p3} completed · groups: {p0}", { p0: castles.length, p2: done, p3: all.length })}`));
-  for (const c of castles) {
-    const cd = c.tasks.filter((t) => t.status === "completed").length;
-    const dep = c.after ? theme.dim(` · dopo ${c.after}`) : "";
-    out.push(theme.silver(`    ◆ ${c.title || c.slug}`) + theme.dim(` [${c.slug}] · ${cd}/${c.tasks.length}`) + dep);
-    for (const t of c.tasks) {
-      const isCur = cur && cur.slug === c.slug && cur.task.id === t.id;
-      const tok = t.tokens !== undefined ? theme.dim(` ↓${compactTokenCount(t.tokens)}`) : "";
-      const title = t.title.length > width - 18 ? t.title.slice(0, width - 21) + "…" : t.title;
-      const row = `      ${gobidgroupRoomGlyph(t.status)} ${t.id} ${title}${tok}`;
-      out.push(isCur ? theme.accent(`    →`) + theme.silver(row.slice(5)) : theme.dim(row));
-    }
-  }
-  if (cur) {
-    out.push(theme.accent(`  ${tr("→ in corso:", "→ in progress:")} `) + theme.silver(`[${cur.slug}] ${cur.task.id} — ${cur.task.title}`));
-  } else {
-    out.push(theme.green(`  ${tr("✓ Tutte le attività completate", "✓ All tasks completed")}`));
-  }
-  return out.join("\n") + "\n";
 }
 
 async function showBackgroundPanel(
@@ -5826,7 +5783,7 @@ function gobidgroupRoomGlyph(status: string): string {
 }
 
 import { runtimeEvents, RUNTIME_EVENT_WAKE } from "../core/runtime-events.js";
-import { distinct } from "../core/values.js";
+import { distinct, errorText } from "../core/values.js";
 import { columnRuleAnsi, themePanel } from "./panel-kit.js";
 import { ParallelChatHost } from "./parallel-chat-host.js";
 import { runSplitCommand, swapSplit, toggleSplit, type SplitNavigation } from "./split-command.js";

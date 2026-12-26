@@ -1,2 +1,2 @@
-import {createHash} from 'node:crypto';
-export const nativeContentDigest=(content: unknown):string=>createHash('sha256').update(JSON.stringify(content)).digest('hex');
+import { sha256Hex } from "./sha256.js";
+export const nativeContentDigest=(content: unknown):string=>sha256Hex(JSON.stringify(content));

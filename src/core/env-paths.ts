@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./sha256.js";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -34,7 +34,7 @@ export function projectStateDir(cwd: string, env: NodeJS.ProcessEnv): string {
   try { canonical = realpathSync.native(canonical); } catch { }
   if (process.platform === "win32") canonical = canonical.toLowerCase();
   const name = (basename(canonical).replace(/[^a-zA-Z0-9._-]/g, "_") || "workspace").slice(0, 60);
-  const digest = createHash("sha256").update(canonical).digest("hex").slice(0, 24);
+  const digest = sha256Hex(canonical).slice(0, 24);
   return resolve(cwd, talosConfigDir(env), "projects", `${name}-${digest}`);
 }
 

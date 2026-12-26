@@ -9,14 +9,12 @@ import {
   patchPlanToJSON,
   patchPlanVerification,
   updatePatchPlan,
-  validatePatchPlan,
   type PatchPlan,
   type PatchPlanDraft,
   type PatchPlanStatus,
   type PatchTest,
   type TestStatus,
 } from "./patch-plan.js";
-
 
 export class GobidGroupPatchPlanStore {
   private plans: Record<string, PatchPlan> = {};

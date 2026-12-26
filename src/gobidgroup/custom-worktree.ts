@@ -1,6 +1,6 @@
+import { sha256Hex } from "../core/sha256.js";
 import {existsSync,lstatSync,mkdirSync,realpathSync,statSync} from 'node:fs';
 import {isAbsolute,resolve,join,dirname} from 'node:path';
-import {createHash} from 'node:crypto';
 import {readConfigObject,updateConfigObject} from '../core/config-storage.js';
 import type {HookHost} from '../hooks/scoped.js';
 import type {ToolContext} from '../core/types.js';
@@ -17,7 +17,7 @@ function canonicalHookPath(path:string):string{
  return full;
 }
 function hookRecordFile(root:string,dir:string):string{
- const file=join(canonicalHookPath(realpathSync.native(root)),'.talos','worktrees',createHash('sha256').update(resolve(dir)).digest('hex')+'.json');
+ const file=join(canonicalHookPath(realpathSync.native(root)),'.talos','worktrees',sha256Hex(resolve(dir))+'.json');
  for(let path=file;;path=dirname(path)){
   if(present(path)&&lstatSync(path).isSymbolicLink())throw Error('Symlink nel registro ownership workspace');
   if(dirname(path)===path)break;

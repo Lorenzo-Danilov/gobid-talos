@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { connect, createServer, type Socket } from "node:net";
 import { chmodSync, existsSync, unlinkSync } from "node:fs";
 import { PassThrough } from "node:stream";
@@ -141,7 +142,7 @@ export async function startAgentDaemon(options: AgentDaemonOptions): Promise<Age
           sendEvent(socket, { type: "opened", sessionId: opened.sessionId, cwd: opened.cwd, model: opened.model });
         })
         .catch((error: unknown) => {
-          sendEvent(socket, { type: "error", message: error instanceof Error ? error.message : String(error), code: "DAEMON_OPEN_FAILED" });
+          sendEvent(socket, { type: "error", message: errorText(error), code: "DAEMON_OPEN_FAILED" });
           socket.end();
         });
     });

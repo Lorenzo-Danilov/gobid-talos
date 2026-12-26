@@ -9,7 +9,7 @@ import type { PermissionState } from "../hooks/permission-state.js";
 import { applyPermissionStateUpdates } from "../hooks/permission-state.js";
 import { applyHookPermissionUpdates } from "../hooks/permission-updates.js";
 import { preparationToolContext } from "../hooks/preparation-tools.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { ruleDecision } from "../core/permission-rules.js";
 import { readPlainSettings } from "../core/settings-view.js";
 import { createWorkerEnvironment, isWorkerEnvironment } from "../core/runtime-environment.js";
 import { appendPluginContext, appendPluginOutput } from "../core/prompt-origin.js";
@@ -47,7 +47,7 @@ export function workerExtensionFactory(options: {
       get fsRoots() { return options.roots(); }, currentFsRoots: options.roots,
       filePolicy: options.filePolicy, executionTarget: options.executionTarget,
       guardToolCall: options.guard, confirm: options.confirm, ask: options.ask, applyPermissionUpdates,
-      permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, options.trusted, options.session), call, config.cwd, env),
+      permissionDecision: call => ruleDecision({ env, cwd: config.cwd, trusted: options.trusted, session: options.session }, call),
       emitLifecycle: (event, data, signal) => options.host.emit("lifecycle", { event, data: { ...data, session_id: options.session.id }, signal }),
     }, options.host);
   };

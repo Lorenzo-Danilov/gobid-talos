@@ -1,5 +1,5 @@
-import { lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { replaceTextFile } from "../core/replace-file.js";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatUserProfile, readUserProfile } from "./user-profile.js";
 import { untrustedPromptText } from "../core/host-markers.js";
@@ -114,9 +114,7 @@ function remember(session: object, frozen: FrozenPrefix): void {
   if (!at) return;
   try {
     const file = join(ensureSessionDataDir(at.directory, at.id), PREFIX_FILE);
-    const temporary = `${file}.${randomUUID()}.tmp`;
-    writeFileSync(temporary, JSON.stringify(frozen), { encoding: "utf8", mode: 0o600, flag: "wx" });
-    renameSync(temporary, file);
+    replaceTextFile(file, JSON.stringify(frozen), 0o600);
   } catch {
   }
 }

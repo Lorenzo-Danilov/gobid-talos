@@ -1,4 +1,3 @@
-import { sanitizeText } from "../core/text-sanitize.js";
 import { clipEnd, sanitizedLine, sanitizedQuote } from "../core/text.js";
 
 

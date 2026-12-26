@@ -1,5 +1,6 @@
+import { sha256Hex } from "../core/sha256.js";
 import { execFile } from "node:child_process";
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -15,7 +16,7 @@ const COMMAND_TIMEOUT_MS = 30_000;
 export const runCommand: RunCommand = async (command, args, env) =>
   (await promisify(execFile)(command, [...args], { env, timeout: COMMAND_TIMEOUT_MS, windowsHide: true, maxBuffer: 1024 * 1024 })).stdout;
 
-const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
+const sha256 = (text: string): string => sha256Hex(text);
 const hmac = (key: string | Buffer, text: string): Buffer => createHmac("sha256", key).update(text).digest();
 const encode = (text: string): string => encodeURIComponent(text).replace(/[!'()*]/g, char => "%" + char.charCodeAt(0).toString(16).toUpperCase());
 

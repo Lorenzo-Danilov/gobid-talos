@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { TalosPermMode } from "../core/config.js";
@@ -92,7 +93,7 @@ export function scheduledWorkflowStarter(host: ScheduledWorkflowHost): { readonl
         lifetime.signal.removeEventListener("abort", stop);
       }
     } catch (error) {
-      failed(error instanceof Error ? error.message : String(error));
+      failed(errorText(error));
     }
   };
 

@@ -1,3 +1,5 @@
+import { sha256Hex } from "../core/sha256.js";
+import { errorText } from "../core/values.js";
 import { prepareSandboxProcess } from "../core/sandbox-network.js";
 import { processEnvironment } from "../core/runtime-environment.js";
 import { helperRuntimeEnv } from "../distribution/native-runtime.js";
@@ -5,7 +7,7 @@ import { sandboxFingerprint } from "../core/sandbox.js";
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { ToolOutputStore } from "../core/tool-result-store.js";
 import { backgroundManager } from "../core/background.js";
 import { withFinalResult } from "../core/foreground-limit.js";
@@ -31,7 +33,6 @@ const MAX_FULL_CHARS = 4_000_000;
 const KERNEL_IDLE_MS = 10 * 60 * 1000;
 const MAX_KERNELS = 8;
 
-const NESTED_EVENT_OUTPUT_MAX = 16_000;
 
 let nestedCallCounter = 0;
 
@@ -191,7 +192,7 @@ function unrefStream(stream: unknown): void {
 }
 
 function ensureKernelScript(): string {
-  const hash = createHash("sha256").update(KERNEL_SOURCE).digest("hex").slice(0, 12);
+  const hash = sha256Hex(KERNEL_SOURCE).slice(0, 12);
   const dir = join(tmpdir(), "talos-program-kernel");
   const path = join(dir, `kernel-${hash}.cjs`);
   if (!existsSync(path)) {
@@ -586,7 +587,7 @@ function startBackgroundProgram(code: string, ctx: ToolContext, key: string, tim
     backgroundManager.appendOutput(task.id, tail.output + "\n");
     backgroundManager.finishTask(task.id, tail.isError ? "failed" : "done", tail.isError ? 1 : 0);
   }, (error: unknown) => {
-    backgroundManager.appendOutput(task.id, `errore programma: ${error instanceof Error ? error.message : String(error)}\n`);
+    backgroundManager.appendOutput(task.id, `errore programma: ${errorText(error)}\n`);
     backgroundManager.finishTask(task.id, "failed", 1);
   }).finally(() => kernels.dispose(bgKey));
   return task.id;

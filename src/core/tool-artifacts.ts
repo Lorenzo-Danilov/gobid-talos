@@ -1,7 +1,7 @@
+import { sha256Hex } from "./sha256.js";
 import type { Message, ToolResultPart } from "./types.js";
 import { ToolOutputStore } from "./tool-result-store.js";
 import { compressToolOutput, type ToolCompressOptions } from "./tool-compress.js";
-import { createHash } from "node:crypto";
 import { effectiveToolName } from "./effort.js";
 import { estimateTokens } from "./token-estimate.js";
 
@@ -20,7 +20,7 @@ export function projectToolResult(
   const pages = [...new Set([...result.output.matchAll(/output_page id="(tr\d+)"/g)].map((match) => match[1]!))];
   const inherited = result._meta?.["talosArtifact"] as { id?: string } | undefined;
   const inheritedEntry = inherited?.id ? store.entry(inherited.id) : null;
-  const sameContent = inheritedEntry?.sha256 === createHash("sha256").update(result.output).digest("hex");
+  const sameContent = inheritedEntry?.sha256 === sha256Hex(result.output);
   const alias = limited ? "" : retrievedId || (pages.length === 1 ? pages[0]! : "") || (sameContent ? inheritedEntry!.id : "");
   const entry = alias ? store.alias(result.callId, alias)
     : compressed !== result.output || estimateTokens(result.output) >= minTokens

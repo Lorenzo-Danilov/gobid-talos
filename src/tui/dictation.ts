@@ -32,7 +32,7 @@ export class Dictation {
   private heard = false;
   private closing = false;
 
-  constructor(private readonly harness: Pick<Harness, "config" | "env">, private readonly ctl: InputControl, voice: Voice = {}, private readonly answerMs = ANSWER_MS) {
+  constructor(harness: Pick<Harness, "config" | "env">, private readonly ctl: InputControl, voice: Voice = {}, private readonly answerMs = ANSWER_MS) {
     this.session = new DiveSession({ ...voice,
       guide: () => ({ ...(harness.config.userGuide ?? DEFAULT_USER_GUIDE), pushToTalk: true }), env: () => harness.env, language: () => getLanguage(),
       lease: microphoneLease("dictation"), submit: text => this.insert(text), status: status => this.status(status) });

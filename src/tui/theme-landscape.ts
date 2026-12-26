@@ -1,6 +1,6 @@
 import { DEFAULT_PALETTE, type LandscapePalette } from "./pet-landscape.js";
 import { mixRgb, type Rgb, luminance } from "./rgb.js";
-import { colorRgb, type ThemeSpec, type ThemeToken } from "./theme.js";
+import { colorRgb, type ThemeSpec, themeColorOr } from "./theme.js";
 
 const WHITE: Rgb = [255, 255, 255];
 const LIGHT_SKY_FLOOR = 0.5;
@@ -31,7 +31,7 @@ const isGray = (color: Rgb): boolean => Math.max(...color) - Math.min(...color) 
 
 export function themeColors(spec: ThemeSpec): ThemeColors {
   const light = spec.mode === "light";
-  const color = (token: ThemeToken, fallback: Rgb): Rgb => colorRgb(spec, spec.colors[token]) ?? fallback;
+  const color = themeColorOr(spec);
   const background = color("background", light ? [245, 244, 238] : [19, 27, 36]);
   const text = color("text", light ? [28, 32, 36] : [232, 235, 239]);
   const panel = color("rowBg", background), accent = color("accent", text);

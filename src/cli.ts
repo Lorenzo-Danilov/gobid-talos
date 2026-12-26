@@ -1,3 +1,4 @@
+import { errorText } from "./core/values.js";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { installCrashMonitor, writeCrashReport } from "./core/crash-report.js";
@@ -370,7 +371,7 @@ async function main(): Promise<void> {
     }
     await runTurn(deps, input, sink, controller.signal).catch((error: unknown) => {
       if (skillName === undefined) throw error;
-      sink({ type: "error", message: error instanceof Error ? error.message : String(error) });
+      sink({ type: "error", message: errorText(error) });
     });
     if (!failed) {
       const { finishPrintedWork } = await import("./gobidgroup/print-end-of-work.js");
@@ -487,7 +488,7 @@ main().catch(async (err) => {
     return;
   }
   const report = writeCrashReport(err, "main");
-  process.stderr.write(tr("Talos si è chiuso per un errore imprevisto: {reason}", "Talos closed because of an unexpected error: {reason}", { reason: err instanceof Error ? err.message : String(err) }) + "\n");
+  process.stderr.write(tr("Talos si è chiuso per un errore imprevisto: {reason}", "Talos closed because of an unexpected error: {reason}", { reason: errorText(err) }) + "\n");
   if (report) process.stderr.write(tr("I dettagli per segnalarlo sono in {path}", "The details to report it are in {path}", { path: report }) + "\n");
   else if (err instanceof Error && err.stack) process.stderr.write(err.stack + "\n");
   process.exit(1);

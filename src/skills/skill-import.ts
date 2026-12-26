@@ -1,3 +1,4 @@
+import { errorText } from "../core/values.js";
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { homeDirFromEnv } from "../core/env-paths.js";
@@ -80,7 +81,7 @@ export function importSkills(skills: readonly Skill[], scope: SkillScope, cwd: s
     try {
       imported.push(installSkill(skillImportSourcePath(skill), cwd, env, scope).name);
     } catch (error) {
-      failed.push({ name: skill.name, error: error instanceof Error ? error.message : String(error) });
+      failed.push({ name: skill.name, error: errorText(error) });
     }
   }
   return { imported, existing, failed };

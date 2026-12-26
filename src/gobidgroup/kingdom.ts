@@ -16,7 +16,7 @@ import { createHookWorktree, removeHookWorktree } from "./worktree-hooks.js";
 import { trackSessionUsage } from "../core/session-usage.js";
 import { reviewPermission } from "../core/permission-review.js";
 import { guardPermissionMode } from "../core/permission-policy.js";
-import { loadPermissionRules, permissionDecision } from "../core/permission-rules.js";
+import { ruleDecision } from "../core/permission-rules.js";
 import { RewindStore, type RewindReference } from "../core/rewind.js";
 import { monitors } from "../core/monitors.js";
 import { terminalManager } from "../core/interactive-terminal.js";
@@ -49,7 +49,6 @@ import {
   addWorktree, commitAll, mergeBack, removeWorktree, deleteBranch, runGit,
   type MergeResult,
 } from "./worktree.js";
-
 
 export interface CastleSpec extends SpawnAgentSpec {}
 
@@ -857,8 +856,8 @@ async function runVassal(
   const scopedRuntime = await prepareAgentRuntime(castle, castle.role ?? castle.slug, runConfig, workerTools, harness.skills ?? [], {
     cwd: runConfig.cwd, env: workerEnv, tools: workerTools, signal: runtimeSignal, sessionId: session.id,
     sessionDir: runConfig.sessionDir, memoryDir: runConfig.memoryDir, confirm, ask: opts.ask, fsRoots: workerRoots, filePolicy: workerFilePolicy,
-    guardToolCall: call => { guardPermissionMode(harness.config.permMode, call); if (permissionDecision(loadPermissionRules(harness.env ?? process.env, runConfig.cwd, harness.projectTrusted, harness.session), call, runConfig.cwd, harness.env ?? process.env) === "deny") throw new Error("Azione negata da una regola dei permessi"); },
-    permissionDecision: call => permissionDecision(loadPermissionRules(harness.env ?? process.env, runConfig.cwd, harness.projectTrusted, harness.session), call, runConfig.cwd, harness.env ?? process.env),
+    guardToolCall: call => { guardPermissionMode(harness.config.permMode, call); if (ruleDecision({ env: harness.env ?? process.env, cwd: runConfig.cwd, trusted: harness.projectTrusted, session: harness.session }, call) === "deny") throw new Error("Azione negata da una regola dei permessi"); },
+    permissionDecision: call => ruleDecision({ env: harness.env ?? process.env, cwd: runConfig.cwd, trusted: harness.projectTrusted, session: harness.session }, call),
   }, { inheritedMcp, warn: message => onEvent?.(castle.slug, { type: "status", label: message }), parentMode: () => harness.config.permMode, review: (action, detail, signal) => reviewPermission({ provider: trackSessionUsage(provider, runConfig.sessionDir, session.id, event => onEvent?.(castle.slug, event), "auxiliary"), model: modelId, cwd: runConfig.cwd, action, detail, history: session.history(), goal: castle.goal, signal, env: harness.env ?? process.env }) });
   runConfig = scopedRuntime.config;
   for (const name of ["team_say", "team_inbox", "team_wait", "team_report", "gobidgroup_status"]) workerTools.promote(name);
