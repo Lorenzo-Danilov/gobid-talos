@@ -95,7 +95,7 @@ const ENTRIES: readonly CommandOutputEntry[] = [
   { name: "cwd", category: "sistema", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "mostra il progetto; per cambiarlo propone un riavvio sicuro con talos -C" },
   { name: "reload", category: "sistema", output: "transient", mechanism: "notice", argDependent: false, longOutput: false, note: "ricarica le estensioni a caldo; poche righe di diff dei tool" },
   { name: "extensions", category: "sistema", output: "navigable", mechanism: "panel", argDependent: true, longOutput: true, note: "lista/gestione estensioni in pannello temporaneo; l'elenco cresce col numero di estensioni" },
-  { name: "tree", category: "sessione", output: "navigable", mechanism: "panel", argDependent: true, longOutput: true, note: "lista nodi sessione (statica); con id e' azione di checkout" },
+  { name: "tree", category: "sessione", output: "navigable", mechanism: "panel", argDependent: true, longOutput: true, note: "albero della chat con filtri, rami richiudibili ed etichette; senza schermo elenco statico; con id e' azione di checkout" },
   { name: "sessions", category: "sessione", output: "navigable", mechanism: "panel", argDependent: false, longOutput: true, note: "elenco sessioni in pannello temporaneo, cresce col numero di sessioni" },
   { name: "resume", category: "sessione", output: "navigable", mechanism: "picker", argDependent: true, longOutput: false, note: "picker sessioni se senza arg; azione diretta se passato id" },
   { name: "fork", category: "sessione", output: "transient", mechanism: "notice", argDependent: true, longOutput: false, note: "copia la sessione corrente (o quella indicata) sotto un nuovo id e la riapre; l'originale resta intatto" },

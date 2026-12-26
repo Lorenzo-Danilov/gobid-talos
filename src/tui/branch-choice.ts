@@ -25,7 +25,7 @@ export async function moveTo(harness: Harness, target: string | null, options: {
   if (!await continueFrom(deps, target, { summary, filesRestored: options.filesRestored }, opts.signal)) throw new Error(tr("Questo punto della chat non è più disponibile", "This point in the chat is no longer available"));
 }
 
-export async function goToPoint(harness: Harness, target: string, opts: PluginPanelOptions): Promise<boolean> {
+export async function goToPoint(harness: Harness, target: string | null, opts: PluginPanelOptions): Promise<boolean> {
   let summarize = false;
   if (canSummarize(harness, target)) {
     const choice = await selectOption({ ...opts, commandList: true, wide: true, fullHeight: true, title: "/tree · " + tr("Cosa fare della parte che lasci", "What to do with the part you are leaving"),

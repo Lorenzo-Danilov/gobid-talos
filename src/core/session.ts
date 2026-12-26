@@ -251,6 +251,7 @@ export interface MetaEntry {
   readonly headId?: string | null;
   readonly archived?: boolean;
   readonly pinned?: boolean;
+  readonly label?: { readonly id: string; readonly text: string };
   readonly ts: number;
 }
 
@@ -312,6 +313,7 @@ export class Session {
   private nameValue: string | null = null;
   private archivedValue = false;
   private pinnedValue = false;
+  private readonly labelValues = new Map<string, string>();
   private historyCache: readonly Message[] | null = null;
 
   private constructor(
@@ -390,6 +392,7 @@ export class Session {
       this.nameValue = meta.name;
       if (typeof meta.archived === "boolean") this.archivedValue = meta.archived;
       if (typeof meta.pinned === "boolean") this.pinnedValue = meta.pinned;
+      if (meta.label && typeof meta.label.id === "string" && typeof meta.label.text === "string") this.labelValues.set(meta.label.id, meta.label.text);
       if (meta.headId === null || meta.headId && this.nodes.has(meta.headId)) this.headId = meta.headId;
       return next;
     }
@@ -505,6 +508,14 @@ export class Session {
   setPinned(value: boolean): void {
     this.write({ type: "meta", name: this.nameValue, pinned: value, ts: Date.now() });
     this.pinnedValue = value;
+  }
+
+  label(id: string): string { return this.labelValues.get(id) ?? ""; }
+  setLabel(id: string, value: string): void {
+    const text = value.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 60);
+    if (!this.nodes.has(id) || text === this.label(id)) return;
+    this.write({ type: "meta", name: this.nameValue, label: { id, text }, ts: Date.now() });
+    this.labelValues.set(id, text);
   }
 
   append(message: Message, id = nodeId()): SessionNode {

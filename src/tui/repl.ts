@@ -4509,6 +4509,11 @@ async function handleSlashCommand(
         redraw();
         return null;
       }
+      if (ctl.showScreen && ctl.dismissScreen) {
+        const move = await (await import("./tree-command.js")).showChatTree(harness, { ctl, theme, terminalColumns, signal });
+        if (move) { redraw(); if (move.prompt) ctl.fillPromptBox?.(move.prompt, "replace"); }
+        return null;
+      }
       const nodes = harness.session.tree();
       const lines: string[] = [];
       for (const n of nodes) {

@@ -182,7 +182,7 @@ export class DiffScreen implements TerminalScreen {
       : this.base === undefined
         ? tr("↑↓ scorri · C commenta · B dal ramo principale · N/P file · R aggiorna · Tab repository · ←→ di lato · Esc chiudi", "↑↓ scroll · C comment · B from the main branch · N/P file · R refresh · Tab repository · ←→ sideways · Esc close")
         : tr("↑↓ scorri · C commenta · B solo non salvate · N/P file · R aggiorna · Tab repository · ←→ di lato · Esc chiudi", "↑↓ scroll · C comment · B uncommitted only · N/P file · R refresh · Tab repository · ←→ sideways · Esc close");
-    return hintRow(p, width, keys, count ? tr("{count} commenti · S invia", "{count} comments · S send", { count }) : "");
+    return hintRow(p, width, keys, count ? tr("Commenti: {count} · S invia", "Comments: {count} · S send", { count }) : "");
   }
 
   private tabRow(width: number, t: TuiTheme): string {
