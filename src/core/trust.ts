@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-
+import { repositoryParents } from "./repository-folders.js";
 
 export type TrustDecision = "trust" | "deny";
 export type DefaultProjectTrust = "ask" | "trust" | "deny";
@@ -26,8 +26,11 @@ const TRUST_RESOURCES = [
   ".pi/themes",
 ] as const;
 
+const SHARED_SKILLS = [".agents/skills", ".talos/skills"] as const;
+
 export function resourcesRequiringTrust(cwd: string): readonly string[] {
-  return TRUST_RESOURCES.filter((rel) => existsSync(join(cwd, rel)));
+  const inherited = repositoryParents(cwd).flatMap(folder => SHARED_SKILLS.map(path => join(folder, path))).filter(existsSync);
+  return [...TRUST_RESOURCES.filter((rel) => existsSync(join(cwd, rel))), ...inherited.map(path => relative(resolve(cwd), path))];
 }
 
 function trustFile(env: NodeJS.ProcessEnv): string {

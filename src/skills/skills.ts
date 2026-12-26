@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { homeDirFromEnv } from "../core/env-paths.js";
 import { safeMode } from "../core/safe-mode.js";
+import { repositoryParents } from "../core/repository-folders.js";
 import { escapeXml } from "../core/text.js";
 
 export interface Skill {
@@ -85,8 +86,12 @@ function globalRootDirs(env?: NodeJS.ProcessEnv): readonly string[] {
   ];
 }
 
-function projectRootDirs(cwd: string): readonly string[] {
-  return [join(cwd, ".agents", "skills"), join(cwd, ".talos", "skills")];
+export function folderSkillRoots(folder: string): readonly string[] {
+  return [join(folder, ".agents", "skills"), join(folder, ".talos", "skills")];
+}
+
+function projectRootDirs(cwd: string, env?: NodeJS.ProcessEnv): readonly string[] {
+  return [...repositoryParents(cwd, env ? homeDirFromEnv(env) : homedir()), cwd].flatMap(folderSkillRoots);
 }
 
 function discoverInRoot(root: string, into: Map<string, Skill>, source: string): void {
@@ -138,7 +143,7 @@ export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): r
   if (!opts.disabled && !safeMode(opts.env)) {
     for (const root of globalRootDirs(opts.env)) discoverInRoot(root, byName, "userSettings");
     if (opts.projectTrusted !== false) {
-      for (const root of projectRootDirs(cwd)) discoverInRoot(root, byName, "projectSettings");
+      for (const root of projectRootDirs(cwd, opts.env)) discoverInRoot(root, byName, "projectSettings");
     }
   }
   for (const path of opts.extraPaths ?? []) {
