@@ -40,3 +40,19 @@ test("expandFileMentions: ignora file inesistenti, fuori dal progetto o raggiunt
   }
   assert.match(expandFileMentions(`@${join(outside, "segreto.txt")}`, cwd, [outside]), /non deve uscire/);
 });
+
+test("a mentioned folder brings the list of its entries and nothing else", () => {
+  const { cwd, outside } = workspace();
+  mkdirSync(join(cwd, "src", "parti")); mkdirSync(join(cwd, "src", "node_modules")); writeFileSync(join(cwd, "src", ".env"), "CHIAVE=1");
+  const out = expandFileMentions("guarda @src/", cwd);
+  assert.equal(out, 'guarda @src/\n\n<directory path="src">\nparti/\n.env\na.ts\n</directory>');
+  assert.equal(expandFileMentions("guarda @src", cwd), out.replace("@src/", "@src"));
+  for (const text of ["@../fuori", `@${outside}`]) assert.equal(expandFileMentions(text, cwd), text);
+});
+
+test("a very large folder is cut and says how many entries are missing", () => {
+  const { cwd } = workspace();
+  mkdirSync(join(cwd, "tanti")); for (let index = 0; index < 205; index++) writeFileSync(join(cwd, "tanti", "f" + index), "");
+  const out = expandFileMentions("@tanti", cwd);
+  assert.match(out, /note="altri 5 elementi/); assert.equal(out.match(/^f\d+$/gm)?.length, 200);
+});
