@@ -2,11 +2,13 @@ import type { AgentEvent, PlanLimits, Usage } from "../core/types.js";
 import { readSessionUsage, saveSessionUsage, type SessionUsageRecord } from "../core/session-usage.js";
 import type { CostTracker } from "./cost-tracker.js";
 import { ContextMeter } from "./context-meter.js";
+import { RestingCache } from "../core/resting-cache.js";
 
 export const isSubscription = (providerId: string): boolean => providerId === "chatgpt" || providerId === "claude-code";
 
 export class SessionUsageState {
   readonly context = new ContextMeter();
+  readonly restingCache = new RestingCache(event => { if (event.type === "usage") this.observe(event); });
   last?: Usage;
   lastMainUsage?: SessionUsageRecord;
   private lastCacheUsage?: SessionUsageRecord;

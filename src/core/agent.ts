@@ -140,6 +140,7 @@ export interface AgentDeps {
   readonly activateSkillRuntime?: (skill: import("../skills/skills.js").Skill) => Promise<Pick<AgentDeps, "provider" | "config" | "host">>;
   readonly maxTurns?: number;
   readonly budget?: RunBudget;
+  readonly restingCache?: Pick<import("./resting-cache.js").RestingCache, "keep">;
   readonly suggestPrompt?: (prompt: string | null) => void;
   readonly fusionHarness?: import("./bootstrap.js").Harness;
   readonly stepPolicy?: StepPolicy;
@@ -252,7 +253,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
   if (deps.config.userGuide?.enabled && !deps.kingdom) deps = { ...deps, config: withUserGuide(deps.config) };
   if (deps.config.fusion && !deps.kingdom && !deps.skill && !deps.runtimeEventOnly) {
     const { runFusionTurn } = await import("../fusion/run.js");
-    return runFusionTurn(deps, userInput, sink, signal, runTurn);
+    return runFusionTurn({ ...deps, restingCache: undefined }, userInput, sink, signal, runTurn);
   }
   const rewind = new RewindStore(deps.config.cwd, deps.config.sessionDir, deps.session.id, deps.fsRoots);
   if (rewind) rewind.begin(deps.session.head, typeof userInput === "string" ? userInput : "Richiesta con allegati");
@@ -1502,6 +1503,8 @@ async function runAgentLoop(
 
     if (toolCalls.length === 0) {
       if (await consumeInbox() || deps.inbox?.pendingCompactions) continue;
+      const restingAt = session.history().length;
+      deps.restingCache?.keep({ provider, request: requestPlan.request, usage: result.usage, requestedAt, env, budget: deps.budget, sessionDir: config.sessionDir, sessionId: session.id, stays: () => session.history().length === restingAt });
       const activeTeam = delegationObserved ? teamForSession(session.id) : null;
       if (activeTeam && !activeTeam.done) {
         sink({ type: "status", label: `team al lavoro: ${pendingMembers(activeTeam).join(", ")}; attendo avanzamento` });

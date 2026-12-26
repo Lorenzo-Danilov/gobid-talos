@@ -485,6 +485,11 @@
       "type": "boolean",
       "description": "Tiene calda la cache del modello durante gli strumenti lunghi. Ogni rinnovo costa."
     },
+    "cacheRestUsd": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Tiene calda la cache di Claude anche mentre non scrivi, fino a questa spesa in dollari per ogni pausa. Assente: spento."
+    },
     "strictTools": {
       "type": "boolean",
       "description": "Chiede a OpenAI, Anthropic e Cerebras di rispettare alla lettera lo schema degli strumenti che lo permettono."

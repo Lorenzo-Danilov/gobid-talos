@@ -1611,7 +1611,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       model: resolved ? `${resolved.provider.id}/${resolved.modelId}` : harness.config.model,
       head: harness.session.head,
       enabled: harness.config.compaction.enabled && env["TALOS_IDLE_COMPACT"] !== "0",
-      idle: input.canIdleCompact() && !backgroundManager.list().some(task => task.status === "running")
+      idle: input.canIdleCompact() && !stats.restingCache.active && !backgroundManager.list().some(task => task.status === "running")
         && !review.sessions.list().some(session => session.id !== "main" && session.running),
       record: stats.lastMainUsage,
       };
@@ -1670,7 +1670,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     const releaseTerminalPrompt = setTerminalPromptHandler((label, secret, promptSignal) => input.promptInput(plainText(label), {
       panelTitle: tr("Autenticazione", "Authentication"), secret, maxLength: 8000, signal: promptSignal }));
     try { await running; }
-    finally { stopPrewarm(); releaseTerminalPrompt(); harness.host.commandQueue.close(); commandDescriptionsLifetime.abort(); clearInterval(idleTimer); clearInterval(monitorTimer); unsubscribeStorage(); peerWatch?.dispose();  for (const cleanup of workspaceCleanup) cleanup(); }
+    finally { stopPrewarm(); releaseTerminalPrompt(); harness.host.commandQueue.close(); commandDescriptionsLifetime.abort(); stats.restingCache.stop(); clearInterval(idleTimer); clearInterval(monitorTimer); unsubscribeStorage(); peerWatch?.dispose();  for (const cleanup of workspaceCleanup) cleanup(); }
     if (nextWorkspace) { await workspaceShutdown; return nextWorkspace; }
     return;
   }
@@ -1764,7 +1764,7 @@ async function drive(
   ctl: InputControl,
   theme: TuiTheme,
   terminalColumns: () => number,
-  stats: { last?: Usage; cost?: CostTracker; observe?: SessionUsageState["observe"]; context?: ContextMeter },
+  stats: { last?: Usage; cost?: CostTracker; observe?: SessionUsageState["observe"]; context?: ContextMeter; restingCache?: SessionUsageState["restingCache"] },
   signal: AbortSignal,
   getPermMode: () => PermMode,
   gobidgroup?: GobidGroupRuntime,
@@ -2043,7 +2043,7 @@ async function drive(
       ? [{ type: "text" as const, text: input }, ...imageParts]
       : input);
     const vaultSessionId = deps.harness.session.id;
-    const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}) };
+    const turnDeps = { ...deps.harness.deps(confirm), ...(onPromptAccepted ? { onPromptAccepted } : {}), restingCache: stats.restingCache?.forChat(deps.harness) };
     revalidateCommand?.();
     await runTurn({ ...commandTurnDeps(turnDeps, { skill, mcpPrompt, inspection }), ...(promptOrigin ? { promptOrigin } : {}), interactiveDisplay: true, ...(input === RUNTIME_EVENT_WAKE ? { runtimeEventOnly: true } : {}), ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), handTerminal: terminalHandover({ ctl, theme, terminalColumns, signal, nativeScroll: env["TALOS_NATIVE_SCROLL"] === "1" }), requestVaultSecret:(request,requestSignal)=>requestVaultSecret({cwd:deps.harness.config.cwd,env,name:request.name,reason:request.reason,signal:AbortSignal.any([signal,requestSignal]),alive:()=>deps.harness.session.id===vaultSessionId,prompt:(label,options)=>ctl.promptInput(label,options)}), env: cloneRuntimeEnvironment(env, { TALOS_AUTO_TITLE: input === RUNTIME_EVENT_WAKE || promptOrigin?.kind === "plugin" ? "0" : "1" }), ask, spawnKingdom, onWorkerEvent, inbox }, input === RUNTIME_EVENT_WAKE ? "" : turnInput, wrappedSink, signal);
     if (turnFailed || signal.aborted) {

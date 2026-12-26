@@ -252,6 +252,7 @@ Si cambiano anche da `/config`. La variabile, se presente, vince.
 | `TALOS_KEEP_AWAKE` | spento | Il computer non si sospende da solo mentre Talos lavora. |
 | `TALOS_VIM` | spento | Tasti Vim nel campo di scrittura. Si cambia anche con `/vim`. |
 | `TALOS_CACHE_WARM` | spento | Con Anthropic e Claude Code tiene viva la cache mentre uno strumento lavora a lungo, con richieste minime a pagamento. Parte solo da 20.000 token in cache e se resta spazio nel tetto. |
+| `TALOS_CACHE_REST_USD` | quello di `cacheRestUsd`, altrimenti spento | Con Anthropic e Claude Code tiene viva la cache anche mentre non scrivi, fino a questa spesa in dollari per ogni pausa, calcolata sui prezzi di listino. Finito il tetto torna la compattazione a riposo. Se il prezzo del modello non e' noto non parte. Se la cache scade prima del previsto, l'ultimo rinnovo la riscrive e puo' costare piu' del tetto. |
 
 `TALOS_CACHE_WARM_MAX` dice quante richieste al massimo per ogni attesa: 5 se non lo cambi, 10 il limite.
 | `TALOS_MAX_WIDTH` | `auto` | Colonne massime usate dalla chat e dal campo di scrittura, almeno 40. `auto` usa tutto lo schermo. |
