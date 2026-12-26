@@ -278,6 +278,8 @@ Write what you need in plain words, for example *“add a dark mode toggle to th
 talos -c                       # continue the last session
 talos --resume                 # pick a session to resume
 talos -p "explain src/sdk.ts"  # one-shot answer, no UI
+talos -p "review @src/a.ts"    # attach files and images with @
+talos -p "..." --tools read_file,grep  # allow only these tools
 talos -m <provider>/<model-id> # start with a given model
 talos --thin                   # light client for many parallel sessions
 talos --doctor                 # check providers, model and sessions

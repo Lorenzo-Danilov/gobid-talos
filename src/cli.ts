@@ -147,6 +147,7 @@ async function main(): Promise<void> {
   if (args.advisor !== undefined) env.TALOS_ADVISOR_MODEL = args.advisor;
   if (args.effort) env.TALOS_EFFORT = args.effort;
   if (args.fallbackModel) env.TALOS_FALLBACK_MODEL = args.fallbackModel;
+  if (args.tools !== undefined) env.TALOS_TOOLS = args.tools.join(",") || "none";
   if (args.excludeTools.length) {
     env.TALOS_EXCLUDE_TOOLS = [env.TALOS_EXCLUDE_TOOLS, ...args.excludeTools].filter(Boolean).join(",");
   }
@@ -330,7 +331,14 @@ async function main(): Promise<void> {
     };
     const deps = harness.deps(async () => yolo);
     const { runTurn } = await import("./core/agent.js");
-    await runTurn(deps, prompt, sink, controller.signal).catch((error: unknown) => {
+    let input: Parameters<typeof runTurn>[1] = prompt;
+    if (args.prompt && skillName === undefined && prompt.includes("@")) {
+      const { attachPrintedFiles } = await import("./tui/print-attachments.js");
+      const request = await attachPrintedFiles(prompt, harness, controller.signal);
+      input = request.input;
+      if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
+    }
+    await runTurn(deps, input, sink, controller.signal).catch((error: unknown) => {
       if (skillName === undefined) throw error;
       sink({ type: "error", message: error instanceof Error ? error.message : String(error) });
     });

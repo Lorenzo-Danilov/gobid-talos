@@ -132,5 +132,7 @@ export const CHAT_TRANSLATIONS: readonly (readonly [string, string, string])[] =
   ["Vim keys off", "Teclas Vim desactivadas", "Vim-Tasten aus"],
   ["Send key", "Tecla de envío", "Sendetaste"],
   ["enter: Enter sends, Ctrl+J adds a line · ctrl-enter: Enter adds a line, Ctrl+Enter, Ctrl+J or Alt+Enter sends", "enter: Intro envía, Ctrl+J añade una línea · ctrl-enter: Intro añade una línea, Ctrl+Intro, Ctrl+J o Alt+Intro envía", "enter: Enter sendet, Strg+J neue Zeile · ctrl-enter: Enter neue Zeile, Strg+Enter, Strg+J oder Alt+Enter sendet"],
+  ["Files not attached (secret, denied by the rules or unreadable): {files}", "Archivos no adjuntados (secretos, prohibidos por las reglas o ilegibles): {files}", "Nicht angehängte Dateien (geheim, durch Regeln verboten oder nicht lesbar): {files}"],
+  ["Tools named in --tools that do not exist: {names}", "Herramientas de --tools que no existen: {names}", "In --tools genannte Werkzeuge, die es nicht gibt: {names}"],
   ["Turn Vim keys in the message field on or off", "Activa o desactiva las teclas Vim en el campo de escritura", "Vim-Tasten im Eingabefeld ein- oder ausschalten"],
 ];

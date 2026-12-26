@@ -43,6 +43,7 @@ import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js";
+import { allowedToolNames, toolAllowed } from "./allowed-tools.js";
 import { approvedProjectServers } from "../mcp/project-servers.js";
 import type { PiConfig } from "./config.js";
 import { Session, listSessions, latestSessionId } from "./session.js";
@@ -131,14 +132,15 @@ export function createToolRegistry(env: NodeJS.ProcessEnv): ToolRegistry {
   if (/^(1|true|yes|on)$/i.test((env["TALOS_DISABLE_WEB_FETCH"] ?? "").trim()) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
   const profile = env["TALOS_TOOL_PROFILE"]?.trim().toLowerCase();
   if (profile && profile !== "compact" && profile !== "standard") throw new Error("TALOS_TOOL_PROFILE must be compact or standard");
-  const compact = profile === "compact" || (!profile && deferTools
-    && !excluded.includes("resolve") && !excluded.includes("execute"));
-  if (compact && (excluded.includes("resolve") || excluded.includes("execute"))) {
+  const only = allowedToolNames(env), offered = (name: string): boolean => !excluded.includes(name) && (!only || toolAllowed(only, name));
+  const compact = profile === "compact" || (!profile && deferTools && offered("resolve") && offered("execute"));
+  if (compact && !(offered("resolve") && offered("execute"))) {
     throw new Error("The compact profile requires resolve and execute. Use TALOS_TOOL_PROFILE=standard for this exclusion.");
   }
   const directTools = new Set(CLI_DIRECT_TOOL_NAMES);
   if (excluded.includes("bash")) for (const name of FILE_DISCOVERY_TOOL_NAMES) directTools.add(name);
-  const tools = new ToolRegistry(compact ? { compact: true } : deferTools ? { directTools } : undefined);
+  const canRegister = only && ((name: string): boolean => toolAllowed(only, name));
+  const tools = new ToolRegistry(compact ? { compact: true, ...(canRegister ? { canRegister } : {}) } : canRegister ? { canRegister, neverDefer: true } : deferTools ? { directTools } : undefined);
   for (const tool of [...builtinTools, applyPatchTool]) {
     tools.register(tool);
   }

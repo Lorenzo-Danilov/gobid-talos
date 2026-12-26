@@ -39,6 +39,7 @@ export interface CliArgs {
   readonly resumePicker?: boolean;
   readonly name?: string;
   readonly excludeTools: readonly string[];
+  readonly tools?: readonly string[];
   readonly vibeMode?: VibeModeSelection;
   readonly help: boolean;
   readonly version: boolean;
@@ -99,6 +100,7 @@ interface MutableArgs {
   resumePicker?: boolean;
   name?: string;
   excludeTools: string[];
+  tools?: string[];
   vibeMode?: VibeModeSelection;
   help: boolean;
   version: boolean;
@@ -317,6 +319,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       }
       case "--name":
         args.name = requireValue(i, token);
+        i += 1;
+        break;
+      case "--tools":
+        args.tools = [...(args.tools ?? []), ...(argv[i + 1] === "" ? [] : requireValue(i, token).split(",").map((value) => value.trim()).filter(Boolean))];
         i += 1;
         break;
       case "--exclude-tools":
