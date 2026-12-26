@@ -363,7 +363,7 @@ export async function bootstrap(opts: {
       publishSessionNotice:text=>host.currentContext().ui.notify(text),
       resolveSessionAppendTarget:(id,signal)=>kingdomLive.appendTarget(owner.id,id,signal),
       appendSessionNote: (id, message) => { signal.throwIfAborted(); if (session !== owner) throw new Error("La conversazione della nota è cambiata"); return owner.append(message, id); },
-      cwd: config.cwd, env: plugins.environment(), signal, tools, sessionId: session.id, sessionDir: config.sessionDir,
+      cwd: config.cwd, projectTrusted, env: plugins.environment(), signal, tools, sessionId: session.id, sessionDir: config.sessionDir,
       sessionMessages: () => session.nodeChain().map(node => node.message),
       readSettings: input => readPlainSettings(config, input, { env, trusted: projectTrusted, session }),
       get modelContext() { return sessionModelContext(session,config); },

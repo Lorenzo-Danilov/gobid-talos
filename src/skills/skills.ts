@@ -78,13 +78,14 @@ export function skillFromFile(path: string, fallbackName: string, fallbackDescri
 function globalRootDirs(env?: NodeJS.ProcessEnv): readonly string[] {
   const home = env ? homeDirFromEnv(env) : homedir();
   return [
+    join(home, ".agents", "skills"),
     join(home, ".talos", "agent", "skills"),
     join(home, ".talos", "skills"),
   ];
 }
 
 function projectRootDirs(cwd: string): readonly string[] {
-  return [join(cwd, ".talos", "skills")];
+  return [join(cwd, ".agents", "skills"), join(cwd, ".talos", "skills")];
 }
 
 function discoverInRoot(root: string, into: Map<string, Skill>, source: string): void {

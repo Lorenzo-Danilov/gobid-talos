@@ -1120,7 +1120,7 @@ async function runAgentLoop(
       interruptTurn: deps.interruptTurn,
       emitLifecycle: (event, data, eventSignal) => host?.emit("lifecycle", { event, data: { ...data, session_id: session.id }, signal: eventSignal }) ?? Promise.resolve([]),
       onSkillInvoke: name => deps.startPluginMonitors?.(ctx, name) ?? Promise.resolve(),
-      cwd: config.cwd, env,
+      cwd: config.cwd, env, projectTrusted: deps.projectTrusted === true,
       permissionDecision: call => permissionDecision(loadPermissionRules(env, config.cwd, deps.projectTrusted, session), call, config.cwd, env),
       authorizeShellCwd: async path => {
         if ((deps.currentPermissionState?.().mode ?? config.permMode) !== "bypassPermissions") return;
