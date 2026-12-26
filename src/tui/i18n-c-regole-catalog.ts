@@ -29,4 +29,8 @@ export const RULES_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Unknown style. Choose one of: {names}", "Estilo desconocido. Elige entre: {names}", "Unbekannter Stil. Wähle einen von: {names}"],
   ["The reply style could not be saved", "No se pudo guardar el estilo de las respuestas", "Der Antwortstil konnte nicht gespeichert werden"],
   ["Choose how the model writes: concise, learning, formal…", "Elige cómo escribe el modelo: conciso, didáctico, formal…", "Wähle, wie das Modell schreibt: knapp, lernend, formell…"],
+  ["{rule} does not apply: only permissions set by the company count", "{rule} no se aplica: solo cuentan los permisos decididos por la empresa", "{rule} gilt nicht: Es zählen nur die Berechtigungen der Firma"],
+  ["{rule} never applies: commands with ; | & > $ or that start other commands always ask", "{rule} no se aplica nunca: los comandos con ; | & > $ o que lanzan otros siempre piden confirmación", "{rule} gilt nie: Befehle mit ; | & > $ oder die andere starten, fragen immer nach"],
+  ["{rule} never applies: the ban {other} wins", "{rule} no se aplica nunca: gana la prohibición {other}", "{rule} gilt nie: Das Verbot {other} gewinnt"],
+  ["{rule} never applies: the confirmation required by {other} wins", "{rule} no se aplica nunca: gana la confirmación exigida por {other}", "{rule} gilt nie: Die von {other} verlangte Bestätigung gewinnt"],
 ];

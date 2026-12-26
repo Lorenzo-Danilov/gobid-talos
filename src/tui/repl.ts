@@ -3548,7 +3548,7 @@ async function handleSlashCommand(
         providerConfigured: Boolean(harness.providers.resolve(harness.config.model)),
         ...(mcp ? { mcp: { configured: Object.keys(configurations), connected: name => mcp.available(name), errors: mcp.errors,
           authRequired: mcp.authRequired, disabled: Object.entries(configurations).filter(([, c]) => c.enabled === false).map(([n]) => n) } } : {}),
-        hookErrors, hookCount, skills: harness.skills, ...hiddenProblems(harness.env),
+        hookErrors, hookCount, skills: harness.skills, ...hiddenProblems(harness.env), unreachableRules: await unreachableRuleLines(harness),
         instructionFiles: harness.config.contextSources?.memoryFiles ?? [],
         brokenFiles: auditConfigFiles({ cwd: harness.config.cwd, env: harness.env, trusted: harness.projectTrusted, tr }),
       });
@@ -5787,6 +5787,10 @@ const loadSkillsMenu = () => import("./skills-menu.js");
 const loadThemeMenu = () => import("./theme-menu.js");
 const loadUsageEntryScreen = () => import("./usage-entry-screen.js");
 const loadVaultMenu = () => import("./vault-menu.js");
+const unreachableRuleLines = async (harness: Harness): Promise<readonly string[]> => {
+  const { currentUnreachableRules, unreachableRuleText } = await import("../core/unreachable-rules.js");
+  return currentUnreachableRules(harness.env, harness.config.cwd, harness.projectTrusted, harness.session).map(item => unreachableRuleText(item, tr));
+};
 const loadResponseCommands = () => import("./response-commands.js");
 const loadVibeMenu = () => import("./vibe-menu.js");
 const loadCommandWorkflowsMenu = () => import("./command-workflows-menu.js");

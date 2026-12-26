@@ -22,6 +22,10 @@ export function setSessionPermissionRules(session: object, rules: PermissionRule
 export type RuleDecision = "allow" | "ask" | "deny" | "none";
 const aliases: Readonly<Record<string, string>> = { Bash: "bash", Read: "read_file", Write: "write_file", Edit: "edit_file", Grep: "grep", Glob: "glob", Agent: "agent", WebFetch: "web_fetch", WebSearch: "web_search", Skill: "skill_invoke", Monitor: "monitor" };
 const parseRule = (rule: string) => /^([A-Za-z_*][\w*:.-]*)(?:\(([^\r\n]*)\))?$/.exec(rule);
+export function ruleParts(rule: string): { readonly tool: string; readonly pattern?: string } | undefined {
+  const match = parseRule(rule);
+  return match ? { tool: aliases[match[1]!] ?? match[1]!, ...(match[2] !== undefined ? { pattern: match[2] } : {}) } : undefined;
+}
 
 export function normalizePermissionRules(value: unknown): PermissionRules {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Regole dei permessi non valide");

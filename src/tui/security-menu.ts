@@ -5,6 +5,7 @@ import { sandboxBackend, sandboxPolicy } from "../core/sandbox.js";
 import { loadPermissionRules, personalPermissionRules } from "../core/permission-rules.js";
 import type { PluginPanelOptions } from "./plugin-editor.js";
 import { selectOption } from "./selector.js";
+import { currentUnreachableRules, unreachableRuleText } from "../core/unreachable-rules.js";
 import { invokeToolCall } from "../core/tool-executor.js";
 import { PERMISSION_MODES } from "../core/permission-policy.js";
 import { saveGlobalSettings } from "../core/settings.js";
@@ -52,6 +53,7 @@ export async function showSecurityMenu(kind: "sandbox" | "permissions", harness:
         detail: modes.includes("bypassPermissions") ? LEVEL_DETAILS[level]() : lockedByCompany(), value: modes.includes("bypassPermissions") ? "level:" + level : "inspect" })),
       { label: tr("Importa da Claude Code", "Import from Claude Code"), detail: tr("Scegli da dove prenderle: vedi le regole prima di applicarle", "Choose where to take them from: you see the rules before applying them"), value: "import" },
       { label: tr("Modifica regole personali", "Edit personal rules"), detail: tr("Modifica a mano cosa permettere, chiedere o vietare; le regole dell'amministratore restano", "Edit by hand what to allow, ask or deny; administrator rules stay"), value: "edit" },
+      ...currentUnreachableRules(harness.env, harness.config.cwd, harness.projectTrusted, harness.session).map(item => ({ label: "! " + item.rule, detail: unreachableRuleText(item, tr), value: "inspect" })),
       ...(["deny", "ask", "allow"] as const).flatMap(type => rules[type].map(rule => ({ label: rule, detail: type, value: "inspect" }))),
     ];
     const selected = await selectOption({ ...common, title: "/" + kind, hint: kind === "sandbox" ? tr("Vale per i comandi avviati da adesso", "Applies to commands started from now on") : tr("Quanto può fare Talos senza chiederti. Se due regole si contraddicono, vince il divieto", "How much Talos can do without asking. If two rules conflict, the ban wins"), options: rows });
