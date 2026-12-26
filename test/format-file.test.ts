@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { permissionDecision } from "../src/core/permission-rules.js";
 import { RewindStore } from "../src/core/rewind.js";
 import { invokeToolCall } from "../src/core/tool-executor.js";
 import type { ToolContext } from "../src/core/types.js";
@@ -84,4 +85,13 @@ test("only the user settings choose the formatter", t => {
   assert.deepEqual(formatterFor("x.py", env), ["ruff", "format", "{file}"]); assert.deepEqual(formatterFor("/a/Makefile", env), ["mkfmt", "-w"]);
   for (const wrong of [{ py: 3 }, { py: [] }, { py: "" }, ["py"], "py"]) { save(wrong); assert.equal(formatterFor("x.py", env), undefined); }
   assert.equal(formatterFor("x.py", { ...env, TALOS_NO_GLOBAL_CONFIG: "1" }), undefined);
+});
+
+test("an ordinary permission rule recognises the formatter command", posix, async t => {
+  for (const [kind, expected] of [["allow", "UNO"], ["deny", "uno"]] as const) {
+    const h = setup(t, upper), rules = { allow: [], ask: [], deny: [], [kind]: [`Bash(${h.program} *)`] };
+    const ctx = Object.assign(h.ctx, { permissionDecision: (call: Parameters<typeof permissionDecision>[1]) => permissionDecision(rules, call, h.cwd, h.ctx.env!) });
+    await invokeToolCall({ type: "tool_call", id: "c", name: "write_file", input: { path: "a.ts", content: "uno" } }, ctx);
+    assert.equal(h.text(), expected, kind); assert.ok(!h.asked.some(item => item.startsWith("bash ")), kind);
+  }
 });

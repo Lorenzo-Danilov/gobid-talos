@@ -15,6 +15,7 @@ import { unattendedEnvironment } from "./unattended-env.js";
 
 const TIMEOUT_MS = 30_000;
 const MAX_ERROR = 300;
+const PLAIN_WORD = /^[\w@%+:,./-]+$/;
 const postponed = new AsyncLocalStorage<boolean>();
 const refused = new Set<string>();
 
@@ -59,10 +60,10 @@ export async function formatWritten(file: string, ctx: ToolContext): Promise<For
   const formatter = postponed.getStore() ? undefined : formatterFor(file, ctx.env ?? process.env);
   if (!formatter) return { note: "" };
   const argv = formatter.includes("{file}") ? formatter.map(word => word === "{file}" ? file : word) : [...formatter, file];
-  const command = quoteArguments(argv), memory = `${ctx.sessionId ?? ""}\0${formatter.join("\0")}`, program = basename(formatter[0]!);
+  const command = argv.map(word => PLAIN_WORD.test(word) ? word : quoteArguments([word])).join(" "), memory = `${ctx.sessionId ?? ""}\0${formatter.join("\0")}`, program = basename(formatter[0]!);
   if (refused.has(memory)) return { note: "" };
-  const written = await readFile(file);
   try {
+    const written = await readFile(file);
     const refusal = await authorizeShellText({ commands: [command], detail: command, cwd: ctx.cwd, kind: "posix" }, ctx);
     if (refusal) { refused.add(memory); return { note: `\n[file scritto ma non formattato: ${refusal}]` }; }
     const problem = await runFormatter(argv, ctx), after = await readFile(file).catch(() => undefined);
