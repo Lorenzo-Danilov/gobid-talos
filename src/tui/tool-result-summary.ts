@@ -8,6 +8,7 @@ import { commandLabel } from "./command-title.js";
 import { programCode, programLabel, programTitle, programToolNames } from "./program-presentation.js";
 import { innerCall, readableFailure, readableToolSummary } from "./readable-tool-presentation.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
+import { lastScreenRow } from "./terminal-steps.js";
 import { oneLine, plainText, truncateCells } from "./terminal-text.js";
 
 type Call = Pick<ToolCallPart, "name" | "input">;
@@ -68,14 +69,20 @@ function foundSummary(out: string): string | null {
   return count === 1 ? tr("1 risultato", "1 result") : count ? tr("{count} risultati", "{count} results", { count }) : null;
 }
 
-function programSummary(code: string, out: string): string | null {
-  const text = out.replace(/^\[kernel nuovo:[^\n]*\]\n?/m, "").replace(/^→\s*/, "").trim(), used = programToolNames(code);
+const programText = (out: string): string => out.replace(/^\[kernel nuovo:[^\n]*\]\n?/m, "").replace(/^→\s*/, "").trim();
+
+export function programResult(code: string, out: string): string | null {
+  const text = programText(out), used = programToolNames(code);
   const told = used.length === 1 && used[0] !== "bash" ? resultSummary({ name: used[0]!, input: {} }, text) ?? ownSummary({ name: used[0]!, input: {} }, text) : null;
   if (told) return told;
   if (backgroundTaskId(text)) return tr("Avviato in background", "Started in background");
-  const json = jsonSummary(text);
-  if (json) return json;
-  const row = text.split("\n").map(line => line.replace(/^→\s*/, "").trim()).find(line => /[\p{L}\p{N}]/u.test(line));
+  return jsonSummary(text);
+}
+
+function programSummary(code: string, out: string): string | null {
+  const told = programResult(code, out);
+  if (told) return told;
+  const row = programText(out).split("\n").map(line => line.replace(/^→\s*/, "").trim()).find(line => /[\p{L}\p{N}]/u.test(line));
   return row ? row.replace(/^#+\s+/, "") : null;
 }
 
@@ -88,6 +95,13 @@ export function resultSummary(call: Call | undefined, output: string): string | 
     case "list_dir": return out.startsWith("errore") ? null : folderSummary(out);
     default: return readableToolSummary(call, out);
   }
+}
+
+function terminalSummary(out: string): string | null {
+  const [head = ""] = out.split("\n"), closed = /^\S+ \[chiuso(?:, uscita (-?\d+))?\]/.exec(head);
+  if (closed) return joinDotted([tr("Concluso", "Finished"), closed[1] === undefined ? "" : tr("uscita {code}", "exit {code}", { code: closed[1] })]);
+  if (!/^\S+ \[in corso\]/.test(head)) return null;
+  return lastScreenRow(out) || tr("Terminale aperto", "Terminal open");
 }
 
 function ownSummary(call: Call, out: string): string | null {
@@ -112,6 +126,7 @@ function ownSummary(call: Call, out: string): string | null {
     case "process_run": return exitSummary(parsedJson(out));
     case "vault_request": return vaultSummary(parsedJson(out));
     case "ask_user": { const answer = /^risposta utente: ([\s\S]+)$/.exec(out)?.[1]; return answer ? tr("Risposta: {answer}", "Answer: {answer}", { answer: oneLine(answer) }) : null; }
+    case "terminal_open": case "terminal_read": case "terminal_write": return terminalSummary(out);
     case "bash_output": return backgroundSummary(out);
     default: return null;
   }

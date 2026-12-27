@@ -99,6 +99,8 @@ import { fileLabel } from "./file-label.js";
 import { wrapPlain } from "./markdown.js";
 import { IdleCacheCompaction } from "./idle-cache-compaction.js";
 import { idleCompactionPolicy } from "./idle-compaction-policy.js";
+import { windowsChannelReady } from "../core/windows-channel.js";
+import { idleCompactionNote, writeCompactionRecap } from "./compaction-recap.js";
 import { SessionUsageState } from "./session-usage.js";
 import { readSessionUsage } from "../core/session-usage.js";
 import { sessionImagesDir } from "../core/session-temp.js";
@@ -115,6 +117,7 @@ import { requestedCode } from "./code-copy.js";
 import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
 import { TurnSummary } from "./turn-summary.js";
 import { renderAwayReport, type FinishedTurn } from "./away-recap.js";
+import { renderWorkNote } from "./work-note.js";
 import { OpenActivities } from "./live-activity.js";
 import { isCommandPermission, permissionQuestion } from "./permission-question.js";
 import type { Harness } from "../core/bootstrap.js";
@@ -189,7 +192,6 @@ import { fileChangeDiff, fileChangeRows } from "./file-change-rows.js";
 import { PET_TICK_MS } from "./pet-landscape.js";
 import { themeLandscapePalette, welcomePalette } from "./theme-landscape.js";
 import { chatButtonPalette } from "./link-button.js";
-import { moreLinesLabel } from "./details-label.js";
 import { skyWelcome } from "./sky-welcome.js";
 import { skySidebarRows, skySidebarTheme } from "./sky-sidebar.js";
 import { backgroundNote, backgroundRows, backgroundTaskId, commandDescription, commandSource, commandPreview, commandHeader, commandOutput, commandResultState, highlightCommand } from "./command-transcript.js";
@@ -290,7 +292,7 @@ import { automaticThemeSettings, isPreference, preferenceSettings } from "./pref
 import { runKeysCommand, startupKeyBindings } from "./keys-command.js";
 import { paletteOptions, paletteShortcut, type ShortcutKey } from "./palette-actions.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
-import { readableFailure } from "./readable-tool-presentation.js";
+import { innerCall, readableFailure } from "./readable-tool-presentation.js";
 import { operationFailed, operationRows } from "./operation-rows.js";
 import { toolHeadline } from "./tool-result-summary.js";
 import { peerMessageCard } from "./peer-message-card.js";
@@ -364,7 +366,7 @@ export interface InputControl {
   readonly handlesInterruptionNotice?: boolean;
   registerPromptEcho?(start: number, end: number, signal: AbortSignal): void;
   showBackgroundCompletion?(id:string):boolean;
-  setBackgroundRead?(callId: string, id: string): void;
+  setBackgroundRead?(callId: string, id: string, owner?: string): void;
   clearBackgroundRead?(callId: string): void;
   registerCommandBackground?(callId: string, end: number, command: string): void;
   appendCommandOutput?(callId: string, chunk: string): void;
@@ -378,6 +380,7 @@ export interface InputControl {
   openDrafts?(): Promise<void>;
   redraw?(): void;
   writeConversation?(text: string): void;
+  readonly chatControl?: InputControl;
   clearConversation?(): void;
   setPromptSuggestion?(prompt: string | null): void;
   readPromptBox?(): { readonly text: string; readonly cursor: number };
@@ -398,6 +401,7 @@ export interface InputControl {
   updateTaskChapters?(change: (chapters: Chapters) => Chapters): void;
   setTurnActive?(active: boolean): void;
   quietDiscovery?(): boolean;
+  quietGroups?(): boolean;
   showReview?(section?: string): void;
   showPlan?(): void;
   showScreen?(screen: TerminalScreen): void;
@@ -1289,7 +1293,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       onEditMessage: () => { void import("./external-editor.js").then(({ editMessage }) => editMessage(input, env, new AbortController().signal)).catch(() => {}); },
       onSuspend: () => { void import("./suspend.js").then(({ suspendTalos, terminalSuspendIo }) => suspendTalos(input, terminalSuspendIo(env["TALOS_NATIVE_SCROLL"] === "1"), new AbortController().signal)).catch(() => {}); },
       themeFollow,
-      onReturn: report => { input.write(renderAwayReport(report, theme, terminalColumns() - 1)); },
+      onReturn: report => { input.write(renderAwayReport(report, theme, input.transcriptWidth() - 1)); },
       onStashDraft: async list => {
         const [{ showDrafts, stashDraft }, { DraftStash }, { portableDraft, restoredDraft }] = await Promise.all([import("./draft-menu.js"), import("./draft-stash.js"), import("./draft-attachments.js")]);
         await (list ? showDrafts : stashDraft)({ ctl: input, stash: new DraftStash(harness.config.sessionDir), frame: { ctl: input, theme: liveTheme, terminalColumns },
@@ -1668,18 +1672,15 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         if (event.type === "context_window" && session === harness.session && model === harness.config.model) stats.context.observe(harness, event.ledger);
         if (event.type === "compacting") input.setCompacting(true, event.reason);
         if (event.type === "compaction_end") input.setCompacting(false);
+        if (event.type === "compacted" && session === harness.session) writeCompactionRecap(input, event, idleCompactionNote(reason), input.transcriptWidth(), theme);
       }, undefined, [], "idle");
-      if (done && session === harness.session) {
-        input.write("\n " + theme.muted("• " + (reason === "cache"
-          ? tr("Contesto compattato durante l’inattività, prima della scadenza prevista della cache.", "Compacted while idle, before the expected prompt cache expiry.")
-          : tr("Contesto compattato durante l’inattività.", "Compacted while idle."))) + "\n");
-        input.refresh();
-      }
+      if (done && session === harness.session) input.refresh();
     }), record => idleCompactionPolicy(record, env));
     const idleTimer = setInterval(() => { void idleCompaction.tick().catch(error => {
       input.setRoomStatus(tr("Compattazione idle non riuscita: {detail}", "Idle compaction failed: {detail}", { detail: runtimeError(String(error)) }), "failed");
     }); }, 15_000);
     idleTimer.unref();
+    void windowsChannelReady(harness.env);
     const unsubscribeStorage = storageHealth.subscribe(() => input.refresh());
     let monitorGeneration = "", startingMonitors = false;
     const monitorTimer = setInterval(() => {
@@ -1825,6 +1826,7 @@ async function drive(
   submittedParts?: readonly ContentPart[],
 ): Promise<void> {
   const env = deps.harness.env;
+  void windowsChannelReady(env);
   if (!deps.harness.providers.resolve(deps.harness.config.model)) {
     ctl.write(
       theme.yellow(`\n  ${tr("Modello non configurato: {p0}", "Model not configured: {p0}", { p0: deps.harness.config.model })}\n`) +
@@ -2194,7 +2196,7 @@ async function runTeamReviewer(
 
 export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
-  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "turnFinished" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
+  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "turnFinished" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietGroups" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
   | "transcriptWidth" | "transcriptPosition" | "updateTaskChapters" | "setTurnActive">>;
 
 const SETS_UP_TASKS = /^(?:gobidgroup_\w+|resolve|execute|tool_invoke|run_program|ask_user|suggest_prompt|bash_output)$/;
@@ -2284,7 +2286,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ? (phase === "final" ? "only" : "start")
         : phase === "final" ? "final" : "progress";
       if (phase === "final" && worked) ctl.write(renderAnswerRule(theme, terminalColumns()));
-      ctl.write(renderAssistantSegment(text, theme, terminalColumns(), { cwd, env }, kind, sequence));
+      ctl.write(phase === "final" ? renderAssistantSegment(text, theme, terminalColumns(), { cwd, env }, kind, sequence)
+        : renderWorkNote(text, theme, terminalColumns(), { cwd, env }));
       assistantSegments = sequence;
       assistantStarted = true;
     }
@@ -2406,7 +2409,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         calls.set(event.call.id, event.call);
         if (event.call.name === "bash_output") {
           const id = typeof event.call.input.id === "string" ? event.call.input.id.trim() : "";
-          if (!past && id) ctl.setBackgroundRead?.(event.call.id, id);
+          const outer = event.parentId ? calls.get(event.parentId) : undefined;
+          if (!past && id) ctl.setBackgroundRead?.(event.call.id, id, outer && innerCall(outer).name === "bash_output" ? outer.id : event.call.id);
           ctl.setStatus(tr("Controllo comando", "Checking command"));
           break;
         }
@@ -2780,18 +2784,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
       case "compacted": {
         stopDot();
         flushText();
-        const head = "\n " + theme.dim("✻ ") + theme.silver(tr("Chat riassunta per fare spazio", "Chat summarized to free up space"))
-          + theme.dim(` · ${formatTokenCount(event.tokensBefore)} → ${formatTokenCount(event.tokensAfter)} token`);
-        const fold = (ctl as Partial<Pick<InputControl, "fold">>).fold;
-        if (event.summary && fold) {
-          const width = Math.max(20, terminalColumns() - 6);
-          const body = event.summary.split("\n").flatMap(line => line ? wrapPlain(line, width) : [""])
-            .map(row => theme.dim(`    ${row}`)).join("\n");
-          ctl.write(head + "\n");
-          const start = ctl.logLength();
-          ctl.write(body + "\n");
-          fold.call(ctl, start, ctl.logLength(), theme.dim("  " + moreLinesLabel(body.split("\n").length)));
-        } else ctl.write(head + "\n");
+        writeCompactionRecap(ctl, event, tr("chat riassunta per fare spazio", "chat summarized to free up space"), terminalColumns(), theme);
         break;
       }
       case "team_message":
@@ -2916,7 +2909,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ensureAssistantStarted();
           group = { start: ctl.logLength(), completed: 0, pending: new Set(), labels: [], exploration,team,discovery,memory,code,extension,memoryCounts:emptyMemoryActivity(),codeCounts:emptyCodeActivity(),corrections:0 };
           if(groupTitle)group.title=groupTitle;
-          if (extension||memory||code||exploration && event.call.name !== "bash") {
+          const headed = extension||memory||code||exploration && event.call.name !== "bash";
+          if (headed && !extension && ctl.quietGroups?.()) ctl.write("\n");
+          else if (headed) {
             ctl.write("\n " + theme.accent("• ") + theme.bold(activityTitle(1,true)) + "\n");
             group.header = ctl.logLength() - 1;
           }
@@ -4498,6 +4493,10 @@ async function handleSlashCommand(
               if (e.type === "usage") stats.observe?.(e);
               if (e.type === "compacting") ctl.setCompacting?.(true, e.reason);
               if (e.type === "compaction_end") ctl.setCompacting?.(false);
+              if (e.type === "compacted") {
+                const conversation = ctl.chatControl ?? ctl;
+                writeCompactionRecap(conversation, e, tr("contesto compattato su richiesta", "context compacted on request"), conversation.transcriptWidth?.() ?? terminalColumns(), theme);
+              }
             },
             args || undefined,
             [],

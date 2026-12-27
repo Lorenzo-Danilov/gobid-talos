@@ -34,7 +34,7 @@ function chat(level: TranscriptVerbosity = "low", theme: TuiTheme = plain) {
     send({ type: "tool_call", call: { type: "tool_call", id, name, input: args } });
     send({ type: "tool_result", result: { type: "tool_result", callId: id, output, isError } });
   };
-  return { send, run, view: () => { p.render(); return p.paintedRows.map(plainText).join("\n"); },
+  return { send, run, turn: (active: boolean) => input.setTurnActive(active), view: () => { p.render(); return p.paintedRows.map(plainText).join("\n"); },
     close: () => { input.setStatus(null); p.active = false; sink.close(); setLanguage(language); } };
 }
 
@@ -144,9 +144,52 @@ test("a question stays with its answer and an automatic summary says why it happ
     f.send({ type: "compacted", tokensBefore: 182000, tokensAfter: 24000, summary: "uno\ndue\ntre" });
     const view = f.view();
     assert.match(view, /Tengo anche il vecchio accesso\?\n └ Hai risposto: Si, per ora/);
-    assert.match(view, /Chat riassunta per fare spazio[^\n]*\n {3}▸ altre 3 righe/);
+    assert.match(view, /※ Riepilogo · chat riassunta per fare spazio\n {3}182\.000 → 24\.000 token\n {3}uno\n {3}due\n {3}tre/);
     assert.doesNotMatch(view, /risposta utente|\/compact|\/expand/);
   } finally { f.close(); }
+});
+
+const SCREEN = "shell86 [in corso] bash /tmp/talos-1000/lab/avvia.sh\n100x44, cursore alla riga 4, colonna 1\n\n$ npm test\n12 pass";
+const FULL_SCREEN = "shell86 [in corso] bash /tmp/talos-1000/lab/avvia.sh\n100x44, cursore alla riga 4, colonna 1, programma a schermo intero\n\nBenvenuto";
+
+test("a program that keeps typing and looking at a terminal takes one row with its purpose and the last step", () => {
+  const f = chat();
+  try {
+    f.turn(true);
+    f.send({ type: "tool_call", call: { type: "tool_call", id: "p", name: "execute", input: { mode: "program", code: "await tools.terminal_read({})" } } });
+    f.run("terminal_open", { command: "bash avvia.sh", description: "Prova dei test" }, FULL_SCREEN);
+    f.run("terminal_write", { id: "shell86", text: "controlla i test", wait_ms: 600 }, FULL_SCREEN);
+    assert.match(f.view(), /Terminale Prova dei test +· scritto “controlla i test”/); assert.doesNotMatch(f.view(), /In corso/);
+    f.run("terminal_write", { id: "shell86", keys: ["enter"], wait_ms: 5000 }, SCREEN);
+    for (let look = 0; look < 12; look++) f.run("terminal_read", { id: "shell86", wait_ms: 200 + look }, SCREEN);
+    const working = f.view();
+    assert.equal(working.match(/Terminale/g)?.length, 1); assert.match(working, /Terminale Prova dei test +· 12 pass/); assert.doesNotMatch(working, /×\d|Guarda|Scrive/);
+    assert.doesNotMatch(working, /shell86|avvia\.sh|prima/);
+    f.send({ type: "tool_result", result: { type: "tool_result", callId: "p", output: "ok" } });
+    f.send({ type: "text", delta: "Fatto." }); f.send({ type: "done" }); f.turn(false);
+    assert.equal(f.view().match(/^ ▸ /gm)?.length, 1); assert.match(f.view(), /^ ▸ [^\n]*Terminale Prova dei test/m); assert.doesNotMatch(f.view(), /altre \d+/);
+  } finally { f.close(); }
+});
+
+test("while working a failed command shows its reason next to its name", () => {
+  const f = chat();
+  try {
+    f.turn(true);
+    f.run("bash", { command: "ls x", description: "Elenco dei file" }, "ls: cannot access 'x': No such file or directory\n(uscita 2)", true);
+    f.run("bash", { command: "node a.js", description: "Prova" }, "uno\ndue\n(uscita 3)", true);
+    assert.match(f.view(), /Elenco dei file +· ls: cannot access 'x'/); assert.match(f.view(), /Prova +· uscita 3/); assert.doesNotMatch(f.view(), /non riuscito/);
+  } finally { f.close(); }
+});
+
+test("repeated calls to the same server share a row, a single one keeps its card", () => {
+  for (const [times, rows] of [[1, 0], [4, 1]] as const) {
+    const f = chat();
+    try {
+      for (let call = 0; call < times; call++) f.run("mcp__dokploy__run", { command: "stato " + call }, "riga uno\nriga due\nriga tre");
+      f.send({ type: "text", delta: "Fatto." }); f.send({ type: "done" });
+      assert.equal(f.view().match(/^ ▸ dokploy[^\n]*altre?/gm)?.length ?? 0, rows);
+    } finally { f.close(); }
+  }
 });
 
 test("a workflow that waited for its end keeps the failed step in the chat", () => {

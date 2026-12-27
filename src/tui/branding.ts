@@ -370,8 +370,12 @@ export function renderAssistantSegment(
   ].join("\n") + "\n";
 }
 
+export function answerRule(theme: TuiTheme, columns: number): string {
+  return CHAT_MARGIN + theme.dark("─".repeat(Math.max(1, columns - 2 - CHAT_MARGIN.length)));
+}
+
 export function renderAnswerRule(theme: TuiTheme, columns: number): string {
-  return "\n" + CHAT_MARGIN + theme.dark("─".repeat(Math.max(1, columns - 2 - CHAT_MARGIN.length))) + "\n";
+  return "\n" + answerRule(theme, columns) + "\n";
 }
 
 export function renderAssistantTurnEnd(

@@ -1,6 +1,7 @@
 import type { TuiTheme } from "./branding.js";
 import { agentName } from "./agent-label.js";
 import { moreLinesLabel } from "./details-label.js";
+import { writeFolded, type FoldTarget } from "./folded-rows.js";
 import { tr } from "./i18n.js";
 import type { TeamMessage } from "./team-tool-presentation.js";
 import { fitLine, plainText, wrapText } from "./terminal-text.js";
@@ -34,20 +35,9 @@ export function teamMessageRows(message: TeamMessage, columns: number, theme: Me
   return { heading: from && fitLine(" " + from.heading, width), visible: rows.slice(0, cut), hidden: rows.slice(cut), more: theme.dim(fitLine("  " + moreLinesLabel(rows.length - cut), width)) };
 }
 
-export interface TeamMessageTarget {
-  write(text: string): void;
-  logLength(): number;
-  fold?(start: number, end: number, summary: string): number;
-}
-
-export function writeTeamMessage(target: TeamMessageTarget, message: TeamMessage, columns: number, theme: MessageTheme): void {
+export function writeTeamMessage(target: FoldTarget, message: TeamMessage, columns: number, theme: MessageTheme): void {
   const rows = teamMessageRows(message, columns, theme);
-  target.write([...(rows.heading ? ["", rows.heading] : []), ...rows.visible].join("\n") + "\n");
-  if (!rows.hidden.length) return;
-  const start = target.logLength();
-  if (!target.fold) { target.write(rows.more + "\n"); return; }
-  target.write(rows.hidden.join("\n") + "\n");
-  target.fold(start, target.logLength(), rows.more);
+  writeFolded(target, [...(rows.heading ? ["", rows.heading] : []), ...rows.visible], rows.hidden, rows.more);
 }
 
 export class SeenTeamMessages {

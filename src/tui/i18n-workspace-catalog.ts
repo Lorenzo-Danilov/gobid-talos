@@ -80,8 +80,6 @@ export const WORKSPACE_TRANSLATIONS: readonly (readonly [string, string, string]
   ["Archived plan unavailable", "Plan archivado no disponible", "Archivierter Plan nicht verfügbar"],
   ["Unable to save the activity link", "No se pudo guardar el enlace de actividades", "Aktivitätslink konnte nicht gespeichert werden"],
   ["Sub agent running", "Subagente en ejecución", "Unteragent läuft"],
-  ["Compacted while idle, before the expected prompt cache expiry.", "Compactado durante la inactividad, antes de la caducidad prevista de la caché del prompt.", "In der Leerlaufzeit vor dem erwarteten Ablauf des Prompt-Caches komprimiert."],
-  ["Compacted while idle.", "Compactado durante la inactividad.", "In der Leerlaufzeit komprimiert."],
   ["Idle compaction failed: {detail}", "Error al compactar durante la inactividad: {detail}", "Komprimierung im Leerlauf fehlgeschlagen: {detail}"],
   ["{count} related references · available to recall", "{count} referencias relacionadas · disponibles para recuperar", "{count} verwandte Referenzen · zum Abruf verfügbar"],
   ["Accept edits for me", "Aceptar ediciones por mí", "Bearbeitungen für mich akzeptieren"],

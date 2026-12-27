@@ -4,8 +4,11 @@ import { tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
 import { computerAction, isComputerTool } from "./computer-presentation.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
+import { commandTitle } from "./transcript-verbosity.js";
 
 type Call = Pick<ToolCallPart, "id" | "name" | "input">;
+
+const STATUS_COLUMNS = 60;
 
 function innerCall(call: Call): Call {
   const { mode, tool, args } = call.input;
@@ -32,7 +35,8 @@ function verb(name: string): string | undefined {
 export function callActivity(source: Call): string {
   const call = innerCall(source);
   if (call.name === "resolve") return tr("Sceglie gli strumenti", "Choosing tools");
-  if (call.name === "run_program" || call.name === "execute") return tr("Esegue un programma", "Running a program");
+  if (call.name === "run_program" || call.name === "execute")
+    return commandTitle({ tool: call.name, input: call.input, state: "running" }, STATUS_COLUMNS, true).trim() || tr("Esegue un programma", "Running a program");
   if (isComputerTool(call.name)) return computerAction(call);
   const phrase = call.name === "bash" ? commandPhrase(String(call.input["command"] ?? ""), call.input["description"]) : null;
   if (phrase) return phrase;

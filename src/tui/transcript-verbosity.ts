@@ -36,6 +36,7 @@ export interface ActivityItem {
   readonly input: Readonly<Record<string, unknown>>;
   readonly state: string;
   readonly reason?: string;
+  readonly title?: string;
 }
 
 const TEAM_CHECKS: ReadonlySet<string> = new Set(["team_report", "team_inbox", "team_wait", "list_agents"]);
@@ -73,6 +74,7 @@ const MAX_SUBJECTS = 3;
 interface Subject { readonly text: string; readonly generic: boolean }
 
 function activitySubjects(item: ActivityItem): readonly Subject[] {
+  if (item.title) return [{ text: item.title, generic: false }];
   const code = programCode({ name: item.tool, input: item.input });
   if (code !== undefined) return programSteps(code);
   const text = activitySubject(item);
@@ -95,10 +97,14 @@ function activitySubject(item: ActivityItem): string {
   return oneLine(plainText(fitLine(`${toolLabel(call.name)} ${toolArg(call)}`, 48))).trim();
 }
 
-export function commandTitle(item: ActivityItem): string {
+export function commandTitle(item: ActivityItem, columns = Infinity, onlyKnown = false): string {
   if (activityKind(item) !== "command" && programCode({ name: item.tool, input: item.input }) === undefined) return "";
-  const names = [...new Set(activitySubjects(item).map(subject => subject.text))].slice(0, MAX_SUBJECTS).join(", ");
-  return names && names + "  ";
+  const names = [...new Set(activitySubjects(item).filter(subject => !onlyKnown || !subject.generic).map(subject => subject.text))]
+    .map((name, index) => index ? name.replace(/^\p{Lu}(?=\p{Ll}+(?:\s|$))/u, letter => letter.toLowerCase()) : name);
+  const told = (count: number): string => names.slice(0, count).join(", ") + (names.length > count ? ` +${names.length - count}` : "");
+  let shown = Math.min(MAX_SUBJECTS, names.length);
+  while (shown > 1 && terminalWidth(told(shown)) > columns) shown--;
+  return names.length ? told(shown) + "  " : "";
 }
 
 export function activityHeadline(items: readonly ActivityItem[], columns = Infinity): string {

@@ -5,6 +5,10 @@ import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeSink } from "../src/tui/repl.js";
 import type { TuiTheme } from "../src/tui/branding.js";
+import type { AgentEvent } from "../src/core/types.js";
+import { getLanguage, setLanguage } from "../src/tui/i18n.js";
+import { ReviewStore } from "../src/tui/review-store.js";
+import { operationRow } from "../src/tui/shell-mode.js";
 const theme = new Proxy({}, { get: () => (s: string) => s }) as TuiTheme;
 
 test("background read preview identifies the process, limits output to four rows and masks secrets", () => {
@@ -64,4 +68,43 @@ test("live command monitoring never claims to read a finished result before the 
   task.output="";
   assert.doesNotMatch(plainText(probe.backgroundReadingRows(120).join("\n")),/attendo|waiting|still running/);
  } finally {sink.close();input.setStatus(null);probe.active=false;}
+});
+
+test("while a command is awaited its name appears once, in bold and with the moving sign", () => {
+  const language = getLanguage(); setLanguage("it");
+  const styled = new Proxy({}, { get: (_, key) => (text: string) => key === "bold" ? `\x1b[1m${text}\x1b[22m` : text }) as TuiTheme;
+  for (const level of ["low", "medium", "high"] as const) {
+    const task = { id: "shell3", command: "npm test", description: "Verifica dei commit uno per uno", output: "primo\nsecondo", status: "running" };
+    const review = new ReviewStore(); review.begin("test");
+    const input = new BottomInput({ review, promptText: () => "> ", footerLines: () => [], hint: () => "", completion: () => null, onSubmit: async () => {}, onQuit: () => {}, verbosity: () => level,
+      backgroundReadTask: id => id === task.id ? task : undefined,
+      operationRow: (state, label, width, old, trailing) => operationRow(label, state === "ok" ? "success" : state === "error" ? "failure" : "running", width, styled, old, trailing) });
+    const probe = input as unknown as { active: boolean; alternateScreen: boolean; frame: number; spinnerTimer: unknown; paintedRows: readonly string[]; cols(): number; rows(): number; render(): void; paint(rows: readonly string[]): void };
+    probe.active = true; probe.alternateScreen = true; probe.cols = () => 100; probe.rows = () => 40; probe.paint = rows => { probe.paintedRows = rows; };
+    const sink = makeSink(theme, () => 100, process.cwd(), {}, input);
+    const send = (event: AgentEvent): void => { review.record(event); sink(event); };
+    const call = (id: string, name: string, args: Record<string, unknown>): void => send({ type: "tool_call", call: { type: "tool_call", id, name, input: args } });
+    const result = (callId: string, output: string): void => send({ type: "tool_result", result: { type: "tool_result", callId, output } });
+    const named = (): string[] => { probe.render(); return probe.paintedRows.filter(row => plainText(row).includes(task.description)); };
+    try {
+      input.setTurnActive(true);
+      call("before", "bash", { command: "ls", description: "Elenco dei file" }); result("before", "a.ts\nb.ts");
+      call("launch", "bash", { command: task.command, description: task.description, background: true });
+      result("launch", "comando in background [shell3]: npm test\nContinua a girare. Limite background: 1800s. Quando termina, leggi l'output con bash_output id=\"shell3\"; interrompilo con process_stop id=\"shell3\".");
+      assert.equal(named().length, 1, level);
+      call("outer", "execute", { mode: "call", tool: "bash_output", args: { id: task.id, wait: true } });
+      send({ type: "tool_call", parentId: "outer", call: { type: "tool_call", id: "read", name: "bash_output", input: { id: task.id, wait: true } } } as AgentEvent);
+      assert.equal(named().length, 1, level);
+      assert.match(named()[0]!, /\x1b\[1mBash Verifica dei commit uno per uno\x1b\[22m · in esecuzione · 0s/);
+      const view = probe.paintedRows.map(row => plainText(row).trimEnd()), at = view.findIndex(row => row.includes(task.description));
+      assert.equal(view[at - 1], ""); assert.notEqual(view[at - 2], ""); assert.match(view[at + 1]!, /secondo · \+1 righe/);
+      probe.spinnerTimer ??= setInterval(() => {}, 1e6);
+      const signs = [0, 3, 6].map(frame => { probe.frame = frame; return plainText(named()[0]!).trim()[0]; });
+      assert.deepEqual(signs, ["◇", "◈", "◆"]);
+      send({ type: "tool_result", parentId: "outer", result: { type: "tool_result", callId: "read", output: "shell3 [done · uscita 0] npm test\nprimo\nsecondo" } } as AgentEvent);
+      result("outer", "shell3 [done · uscita 0] npm test\nprimo\nsecondo");
+      assert.ok(named().length && named().every(row => !/in esecuzione/.test(plainText(row))), level);
+    } finally { clearInterval(probe.spinnerTimer as NodeJS.Timeout); sink.close(); input.setStatus(null); probe.active = false; }
+  }
+  setLanguage(language);
 });

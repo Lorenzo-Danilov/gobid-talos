@@ -1,5 +1,6 @@
 import { runClipboardImageHelper } from "./clipboard-windows.js";
 import { spawn } from "node:child_process";
+import { windowsChannelReady } from "../core/windows-channel.js";
 import { clipboardIsRemote, copyThroughTerminal, type ClipboardTerminal } from "./terminal-clipboard.js";
 import type { Message } from "../core/types.js";
 
@@ -30,7 +31,8 @@ export function lastAssistantText(messages: readonly Message[]): string | null {
   return null;
 }
 
-export function runClipboardCommand(spec: ClipboardCommand, text: string): Promise<boolean> {
+export async function runClipboardCommand(spec: ClipboardCommand, text: string): Promise<boolean> {
+  if (spec.command === "powershell.exe") await windowsChannelReady();
   return new Promise((resolve) => {
     const child = spawn(spec.command, [...spec.args], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true, shell: false });
     let settled = false;

@@ -87,7 +87,7 @@ function targetName(id: unknown): string {
 
 const MODIFIERS = new Set(["CTRL", "CONTROL", "SHIFT", "ALT", "WIN", "META", "CMD", "SUPER"]);
 
-function keyName(key: string): string {
+export function keyName(key: string): string {
   const upper = key.trim().toUpperCase();
   switch (upper) {
     case "CTRL": case "CONTROL": return tr("Ctrl", "Ctrl");

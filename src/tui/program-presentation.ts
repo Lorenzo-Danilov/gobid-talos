@@ -2,6 +2,7 @@ import type { ToolCallPart } from "../core/types.js";
 import { redactSecrets } from "../core/secrets.js";
 import { tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
+import { programKnownSteps } from "./program-steps.js";
 import { toolLabel } from "./tool-presentation.js";
 import { workflowToolArg } from "./workflow-tool-presentation.js";
 
@@ -34,8 +35,9 @@ const WORKFLOW_CALL = /\btools\s*\.\s*workflow\s*\(\s*\{\s*action\s*:\s*["'](\w+
 export function programSteps(code: string): readonly { readonly text: string; readonly generic: boolean }[] {
   const described = [...code.matchAll(DESCRIBED)].map(match => oneLine(redactSecrets(plainText(match[1] ?? match[2] ?? ""))).trim()).filter(Boolean);
   const workflows = [...code.matchAll(WORKFLOW_CALL)].filter(match => match[2] || match[1] === "list" || match[1] === "runs").map(match => "Workflow: " + workflowToolArg({ action: match[1], name: match[2] }));
-  const generic: string[] = programToolNames(code).filter(name => !(workflows.length && name === "workflow") && !(described.length && (name === "bash" || name === "agent"))).map(name => name === "bash" ? tr("Comandi", "Commands") : toolLabel(name));
-  return [...[...described, ...workflows].map(text => ({ text, generic: false })), ...generic.map(text => ({ text, generic: true }))];
+  const { files, commands: purposes, ran } = programKnownSteps(code, described.length > 0), commands = purposes.map(text => redactSecrets(plainText(text)));
+  const generic: string[] = programToolNames(code).filter(name => !files.has(name) && !(ran && files.size + commands.length && name === "bash") && !(workflows.length && name === "workflow") && !(described.length && (name === "bash" || name === "agent"))).map(name => name === "bash" ? tr("Comandi", "Commands") : toolLabel(name));
+  return [...[...described, ...workflows, ...files.values(), ...commands].map(text => ({ text, generic: false })), ...generic.map(text => ({ text, generic: true }))];
 }
 
 export function programTitle(code: string): string {

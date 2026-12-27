@@ -50,7 +50,7 @@ export class ConversationState {
   generationProgress: GenerationProgress | null = null;
   awaitingFirstOutput = false;
   streamingRows: readonly string[] = [];
-  backgroundReads = new Map<string, { id: string; since: number }>();
+  backgroundReads = new Map<string, { id: string; since: number; owner: string }>();
   commandBackgrounds = new Map<string, { anchor: number; command: string; expanded: boolean; output: LiveCommandOutput }>();
   liveRows = new Map<number, { readonly key: string; readonly rows: (columns: number) => readonly string[] }>();
   liveRowsVersion = 0;
