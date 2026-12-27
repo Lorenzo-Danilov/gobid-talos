@@ -13,6 +13,7 @@ import type { McpConnectionConfig } from "../mcp/config.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { Skill } from "../skills/skills.js";
 import { prepareSkill } from "../skills/skill-runtime.js";
+import { skillPackageNote } from "../skills/skill-packages.js";
 import type { ToolContext } from "./types.js";
 
 export async function prepareAgentRuntime(options: AgentOptions, name: string, config: PiConfig, tools: ToolRegistry,
@@ -26,11 +27,13 @@ export async function prepareAgentRuntime(options: AgentOptions, name: string, c
   const effectiveMode = mode(), confirm = workerConfirmation({ mode, bypassLevel: () => config.bypassLevel, parent: ctx.confirm, signal: ctx.signal, label: name, review: authorization.review,
     denyInsteadOfPrompting: () => switchedOn((ctx.env ?? process.env)["TALOS_SUBAGENT_DENY_INSTEAD_OF_PROMPT"]) });
   let system = options.omitClaudeMd ? config.system.replace(/\[PROJECT_INSTRUCTIONS\][\s\S]*?\[\/PROJECT_INSTRUCTIONS\]/g, "") : config.system;
+  const skillContext: ToolContext = { ...ctx, tools, confirm, guardToolCall: call => { ctx.guardToolCall?.(call); guardPermissionMode(mode(), call); } };
   for (const name of [...new Set(options.skills ?? [])].slice(0, 32)) {
     const skill = skills.find(skill => skill.name === name);
     if (!skill || skill.disableModelInvocation) { authorization.warn?.(`Skill ${name}: preload omesso perché non disponibile per il modello.`); continue; }
-    system += "\n\n" + await prepareSkill(skill, "", { ...ctx, confirm, guardToolCall: call => { ctx.guardToolCall?.(call); guardPermissionMode(mode(), call); } });
+    system += "\n\n" + await prepareSkill(skill, "", skillContext, "assigned");
   }
+  if (options.forkedSkill) system += await skillPackageNote(options.forkedSkill, skillContext, true);
   const result = { ...config, system, ...(options.omitClaudeMd?{contextSources:{memoryFiles:[],agents:config.contextSources?.agents??[]}}:{}), memoryDir, permMode: effectiveMode,
     ...(options.autoCompactWindow ? { compaction: { ...config.compaction, autoCompactTokens: Math.min(options.autoCompactWindow, config.compaction.autoCompactTokens ?? Infinity) } } : {}) };
   let mcp: McpRuntime | undefined;

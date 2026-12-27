@@ -1,4 +1,6 @@
 import { prepareSkill } from "../skills/skill-runtime.js";
+import { skillPackageNote, skillPackagesOf } from "../skills/skill-packages.js";
+import { packageParts } from "../skills/skill-folder.js";
 import { invokeToolCall } from "../core/tool-executor.js";
 import { normalizeHookSpec } from "../hooks/spec.js";
 import { existsSync } from "node:fs";
@@ -19,6 +21,8 @@ export function registerSkillManagementTools(tools: ToolRegistry, env: NodeJS.Pr
     if (typeof result === "string") {
       const scope = input["scope"] === "project" || input["scope"] === "user" ? input["scope"] as SkillScope : defaultSkillScope(ctx.cwd);
       installed(join(skillRoot(scope, ctx.cwd, homeDirFromEnv(env)), String(input["name"]).trim(), "SKILL.md"));
+      const made = skillPackagesOf(ctx.tools) ? skills().find(skill => skill.name === String(input["name"]).trim()) : undefined;
+      if (made) return result + await skillPackageNote(made, ctx);
     }
     return result;
   } });
@@ -35,7 +39,7 @@ export function registerSkillManagementTools(tools: ToolRegistry, env: NodeJS.Pr
     if (!skill || skill.disableModelInvocation) return protocolError("not_found", "Skill non disponibile al modello: usa skill_search");
     await ctx.grantSkillPermissions?.(skill.name, skill.allowedTools ?? []);
     const args = String(input["arguments"] ?? "");
-    const body = await prepareSkill(skill, args, ctx);
+    const body = await prepareSkill(skill, args, ctx, skill.context === "fork" ? "later" : "load");
     if (skill.context !== "fork") {
       if ((skill.model || skill.effort || skill.hooks) && !ctx.activateSkill) return protocolError("unavailable", "Questo host non applica i controlli runtime della skill inline");
       await ctx.activateSkill?.(skill); return body;
@@ -48,7 +52,7 @@ export function registerSkillManagementTools(tools: ToolRegistry, env: NodeJS.Pr
     const result = await invokeToolCall({ type: "tool_call", id: "skill-fork-" + Date.now(), name: "agent", input: {
       description: skill.name, prompt: body, background: skill.background !== false, subagent_type: skill.agent ?? "general-purpose",
       ...(skill.model && skill.model !== "inherit" ? { model: skill.model } : {}), ...(skill.effort ? { effort: skill.effort } : {}), ...(hooks.length ? { hooks } : {}),
-    } }, ctx);
+    } }, packageParts(skill).tools.length || packageParts(skill).workflows.length || packageParts(skill).waiting ? { ...ctx, forkedSkill: skill } : ctx);
     return { output: result.output, isError: result.isError, ...(result.content ? { content: result.content } : {}) };
   };
   const load = tools.get("skill_load");

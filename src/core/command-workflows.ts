@@ -1,5 +1,6 @@
+import { skillFoldersOf, workflowNamesIn, type SkillFolder } from "../skills/skill-folder.js";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { projectStateDir } from "./env-paths.js";
 import { processAlive } from "./process-alive.js";
@@ -269,22 +270,30 @@ function writeJsonAtomic(file: string, value: unknown): void {
 export class CommandWorkflowStore {
   readonly directory: string;
   readonly runsDirectory: string;
-  constructor(cwd: string, env: NodeJS.ProcessEnv) {
+  constructor(private readonly cwd: string, env: NodeJS.ProcessEnv) {
     const root = projectStateDir(cwd, env);
     this.directory = join(root, "workflows");
     this.runsDirectory = join(root, "workflow-runs");
   }
-  private file(name: string): string { return join(this.directory, validateWorkflowName(name) + ".json"); }
+  private file(name: string): string {
+    const file = validateWorkflowName(name) + ".json", own = join(this.directory, file);
+    return existsSync(own) ? own : this.skillFolders.map(folder => join(folder.path, "workflows", file)).find(path => existsSync(path)) ?? own;
+  }
+  private get skillFolders(): readonly SkillFolder[] { return skillFoldersOf(this.cwd); }
+  skillOf(name: string): string | undefined {
+    const file = this.file(name);
+    return this.skillFolders.find(folder => file === join(folder.path, "workflows", name.trim() + ".json"))?.name;
+  }
   private runFile(id: string): string {
     if (!/^[\w-]{1,100}$/.test(id)) throw new Error("ID esecuzione non valido");
     return join(this.runsDirectory, id + ".json");
   }
   list(): { workflows: CommandWorkflow[]; errors: string[] } {
-    if (!existsSync(this.directory)) return { workflows: [], errors: [] };
-    const workflows: CommandWorkflow[] = [], errors: string[] = [];
-    for (const entry of readdirSync(this.directory).filter(name => name.endsWith(".json")).sort().slice(0, 500)) {
+    const workflows: CommandWorkflow[] = [], errors: string[] = [], own = existsSync(this.directory) ? readdirSync(this.directory).filter(name => name.endsWith(".json")) : [];
+    const packed = this.skillFolders.flatMap(folder => workflowNamesIn(folder.path)).map(name => name + ".json");
+    for (const entry of [...new Set([...own, ...packed])].sort().slice(0, 500)) {
       try {
-        const file = join(this.directory, entry);
+        const file = this.file(entry.slice(0, -5));
         if (statSync(file).size > 512000) throw new Error("file troppo grande");
         const workflow = validateWorkflow(JSON.parse(readFileSync(file, "utf8")));
         if (workflow.name + ".json" !== entry) throw new Error(`il nome nel file (${workflow.name}) non corrisponde`);
@@ -297,10 +306,12 @@ export class CommandWorkflowStore {
     const file = this.file(name);
     return existsSync(file) ? validateWorkflow(JSON.parse(readFileSync(file, "utf8"))) : undefined;
   }
-  save(workflow: CommandWorkflow): CommandWorkflow {
-    const validated = validateWorkflow(workflow, workflow.created_by);
-    mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    writeJsonAtomic(this.file(validated.name), validated);
+  save(workflow: CommandWorkflow, skill?: string): CommandWorkflow {
+    const validated = validateWorkflow(workflow, workflow.created_by), folder = skill ? this.skillFolders.find(item => item.name === skill) : undefined;
+    if (skill && !folder) throw new Error(`Skill ${skill} non trovata, o senza una sua cartella`);
+    const file = folder ? join(folder.path, "workflows", validated.name + ".json") : this.file(validated.name);
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeJsonAtomic(file, validated);
     return validated;
   }
   delete(name: string): boolean {

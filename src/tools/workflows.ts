@@ -21,6 +21,7 @@ export function registerWorkflowTools(tools: ToolRegistry, env: NodeJS.ProcessEn
     schema: { type: "object", properties: {
       action: { type: "string", enum: ["list", "show", "create", "update", "delete", "runs", "run", "resume", "stop"] },
       name: { type: "string" },
+      skill: { type: "string", description: "Per create: nome della skill che deve contenere il workflow, cosi' resta nello stesso pacchetto" },
       workflow: { type: "object", description: "Per create/update: {name, description, inputs?:[{name, default?, required?, description?}], steps:[{name, run | prompt | tool + args?, model? (solo prompt), shell?, timeout_seconds?, continue_on_error?, vault_env?, if?: success|failure|always, when?, success_exit_codes?, success_if?, fail_if?, capture?: {VAR: regex}}], output?: template}" },
       inputs: { type: "object", description: "Per run di un workflow ordinario: valori degli input dichiarati, es. {\"env\": \"staging\"}" },
       args: { type: "string" }, run_id: { type: "string" }, agent: { type: "integer", minimum: 0 }, background: { type: "boolean", default: true }, concurrency: { type: "integer", minimum: 1, maximum: 256 } }, required: ["action"] },

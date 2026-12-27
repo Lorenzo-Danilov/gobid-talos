@@ -144,6 +144,7 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   extensions_load: { estensioni: 1, scrittura: 0.5, file: 0.3 },
   extensions_set: { estensioni: 1, scrittura: 0.5 },
   extensions_promote: { estensioni: 1, scrittura: 0.5, file: 0.5 },
+  extensions_to_skill: { estensioni: 1, scrittura: 0.6, file: 0.4 },
   reload_extensions: { estensioni: 1, scrittura: 0.4, file: 0.3 },
   tool_search: { estensioni: 0.8, ricerca: 1 },
   tool_list: { estensioni: 0.8, lettura: 0.7, ricerca: 0.2 },

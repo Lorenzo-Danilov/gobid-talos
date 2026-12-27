@@ -9,6 +9,7 @@ import { safeMode } from "../core/safe-mode.js";
 import { trustedInheritedSkillRoots } from "../core/inherited-skills.js";
 import { escapeXml } from "../core/text.js";
 import { approvedRemoteSkills } from "../core/remote-texts.js";
+import { packageParts } from "./skill-folder.js";
 
 export interface Skill {
   readonly source?: string;
@@ -17,6 +18,7 @@ export interface Skill {
   readonly name: string;
   readonly description: string;
   readonly allowedTools: readonly string[] | null;
+  readonly extensions?: readonly string[];
   readonly disableModelInvocation: boolean;
   readonly body: string;
   readonly path: string;
@@ -42,6 +44,10 @@ function parseSkillFrontmatter(raw: string) {
     allowedTools, disableModelInvocation: fields["disable-model-invocation"] === true || fields["disableModelInvocation"] === true };
 }
 
+function namesList(value: unknown): readonly string[] {
+  return (Array.isArray(value) ? value : typeof value === "string" ? value.split(/[\s,]+/) : []).filter((name): name is string => typeof name === "string" && !!name.trim()).map(name => name.trim()).slice(0, 20);
+}
+
 const NAME_RE = /^[a-z0-9-]{1,64}$/;
 
 export function skillFromFile(path: string, fallbackName: string, fallbackDescription?: string): Skill | null {
@@ -54,12 +60,14 @@ export function skillFromFile(path: string, fallbackName: string, fallbackDescri
     const fm = parseSkillFrontmatter(raw);
     const name = fm.name && NAME_RE.test(fm.name) ? fm.name : fallbackName;
     const description = fm.description || fallbackDescription;
+    const extensions = namesList(fm.fields["skill_extensions"] ?? fm.fields["skill-extensions"]);
     if (!description) return null;
     return {
       name,
       frontmatter: structuredClone(fm.fields),
       description: description.slice(0, 1024),
       allowedTools: fm.allowedTools ?? null,
+      ...(extensions.length ? { extensions } : {}),
       disableModelInvocation: fm.disableModelInvocation ?? false,
       body: fm.body.replace(/^\s+/, ""),
       path,
@@ -163,11 +171,16 @@ export function findSkill(skills: readonly Skill[], name: string): Skill | undef
   return skills.find((s) => s.name === name);
 }
 
+function packageAttributes(skill: Skill): string {
+  const { tools, workflows, waiting } = packageParts(skill);
+  return (tools.length ? ` tools="${escapeXml(tools.join(", "))}"` : "") + (workflows.length ? ` workflows="${escapeXml(workflows.join(", "))}"` : "") + (waiting ? ' extensions="da attivare con skill_load"' : "");
+}
+
 export function skillsSystemBlock(skills: readonly Skill[]): string {
   const invocable = skills.filter((s) => !s.disableModelInvocation);
   if (!invocable.length) return "";
   const items = invocable
-    .map((s) => `  <skill name="${escapeXml(s.name)}">${escapeXml(s.description)}</skill>`)
+    .map((s) => `  <skill name="${escapeXml(s.name)}"${packageAttributes(s)}>${escapeXml(s.description)}</skill>`)
     .join("\n");
   const verify = invocable.some((s) => s.name === "verify")
     ? ["Prima di ogni commit lancia la skill verify (/skill:verify), tranne per commit di sola documentazione o soli test."]
@@ -187,6 +200,11 @@ export const SKILL_AUTHORING_GUIDANCE = [
   "Creala anche di tua iniziativa quando un procedimento si ripete e tornera' utile: scope=project, script fra i file di supporto, una frase all'utente, prova reale e poi uso.",
   "- description: una riga che dice cosa fa e QUANDO usarla, con le parole che l'utente userebbe per chiederla.",
   "- body: istruzioni concise e operative (passi, comandi, percorsi, verifiche); niente spiegazioni ovvie.",
+  "- una skill e' un pacchetto completo: istruzioni, script, strumenti (extensions) e procedure (workflows) nella stessa cartella. Quando ti crei un aiuto accorpa tutto li', invece di spargere estensioni e workflow separati; prima cerca una skill da ampliare.",
+  "- extensions=[{name, code}]: strumenti da chiamare, o comandi e scorciatoie. code e' un modulo con export default api => api.registerTool({name, description, schema, handler}). Restano attivi anche ai prossimi avvii, dopo un solo consenso; un agente con la skill assegnata li riceve sempre.",
+  "- workflows=[definizione oppure nome]: procedure a piu' comandi, stesso formato dello strumento workflow; un nome sposta nella skill un workflow gia' salvato. Compaiono in /workflow. Per aggiungerne uno a una skill esistente: workflow action=create con skill=<nome>.",
+  "- dopo averla creata prova davvero strumento e workflow su un caso reale e correggi; dopo una modifica al codice skill_load attiva la versione nuova.",
+  "- un'estensione gia' esistente entra in una skill con extensions_to_skill; skill_extensions: [nome] in SKILL.md collega invece un'estensione che resta dov'e'.",
   "- file di supporto (script, modelli) solo se servono davvero; mai segreti: usa variabili d'ambiente.",
   "- scope: project se la skill riguarda questo repository, user se vale ovunque; se non e' chiaro chiedilo con ask_user.",
   "- se esiste gia' una skill con quel nome, chiedi prima di sostituirla (overwrite=true).",

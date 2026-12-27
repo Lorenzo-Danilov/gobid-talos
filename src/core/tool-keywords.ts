@@ -34,6 +34,7 @@ export const TOOL_KEYWORDS: Readonly<Record<string, string>> = {
   extensions_list: "list installed extensions estensioni",
   extensions_load: "load reload extension",
   extensions_promote: "copy extension global",
+  extensions_to_skill: "convert move extension into skill converti estensione",
   extensions_set: "enable disable extension option",
   file_activity: "who is editing viewing file concurrent activity recent modifications",
   file_change: "delete remove rename move copy file folder cancella rinomina sposta copia",

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { containsSecret } from "../core/project-memory.js";
 import { collapseSpaces } from "../core/text.js";
+import type { CommandWorkflow } from "../core/command-workflows.js";
 
 export type SkillScope = "project" | "user";
 
@@ -17,6 +18,8 @@ export interface CreateSkillInput {
   readonly body: string;
   readonly allowedTools?: readonly string[];
   readonly files?: readonly SkillFileInput[];
+  readonly extensions?: readonly { readonly name: string; readonly code: string }[];
+  readonly workflows?: readonly CommandWorkflow[];
   readonly overwrite?: boolean;
 }
 
@@ -76,6 +79,14 @@ function safeSupportPath(dir: string, raw: string): string {
   return target;
 }
 
+function extensionFiles(extensions: CreateSkillInput["extensions"]): readonly SkillFileInput[] {
+  return (extensions ?? []).map(({ name, code }) => {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}(?:\.(?:ts|js|mjs))?$/.test(name)) throw new SkillCreateError(`nome estensione non valido "${name}"`);
+    if (!/export\s+default|export\s*\{[^}]*\bas\s+default\b/.test(code)) throw new SkillCreateError(`l'estensione "${name}" deve avere export default api => { ... }`);
+    return { path: `extensions/${/\.(?:ts|js|mjs)$/.test(name) ? name : name + ".mjs"}`, content: code };
+  });
+}
+
 export function planSkill(root: string, input: CreateSkillInput): { dir: string; skill: string; files: readonly { abs: string; content: string }[] } {
   const name = collapseSpaces(input.name);
   if (!NAME_RE.test(name) || name.length > 64) {
@@ -86,7 +97,7 @@ export function planSkill(root: string, input: CreateSkillInput): { dir: string;
   if (description.length > 1024) throw new SkillCreateError("description troppo lunga (max 1024 caratteri)");
   const body = String(input.body ?? "").trim();
   if (!body) throw new SkillCreateError("istruzioni mancanti: body e' il contenuto di SKILL.md dopo il frontmatter");
-  const files = input.files ?? [];
+  const files = [...(input.files ?? []), ...extensionFiles(input.extensions), ...(input.workflows ?? []).map(workflow => ({ path: `workflows/${workflow.name}.json`, content: JSON.stringify(workflow, null, 2) + "\n" }))];
   if (files.length > MAX_FILES) throw new SkillCreateError(`troppi file di supporto (max ${MAX_FILES})`);
   const everything = [description, body, ...files.map((f) => String(f.content ?? ""))].join("\n");
   if (containsSecret(everything)) {

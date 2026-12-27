@@ -86,6 +86,8 @@ export interface ExtensionInfo {
   readonly options: Record<string, unknown>;
 }
 
+export interface SkillExtensionSource { readonly id: string; readonly path: string; readonly digest: string; readonly scope: "project" | "user" }
+
 const headlessUi: ExtensionUi = {
   confirm: async () => false,
   select: async () => null,
@@ -207,8 +209,34 @@ export class ExtensionHost {
   private projectExtensionsAllowed = true;
   private readonly extensionFiles = new Map<string, {path: string; scope: "project" | "user"; shadowedBy?: string}>();
   private readonly extensionErrors = new Map<string, string>();
+  private readonly skillSources = new Map<string, SkillExtensionSource>();
+  logLine(message: string): void { this.record(message); }
+  async syncSkillExtensions(sources: readonly SkillExtensionSource[]): Promise<void> {
+    const wanted = new Map(sources.map(source => [source.id, source]));
+    for (const [id, source] of [...this.skillSources]) {
+      if (wanted.get(id)?.digest === source.digest && wanted.get(id)?.path === source.path) continue;
+      this.unloadOne(id); this.bundles.delete(id); this.skillSources.delete(id); this.extensionErrors.delete(id);
+    }
+    for (const source of sources) {
+      if (this.skillSources.has(source.id)) continue;
+      this.skillSources.set(source.id, source);
+      if (source.scope === "user" && this.extensionEnv) this.userSettings ??= ExtensionSettingsStore.openDirectory(talosConfigDir(this.extensionEnv));
+      await this.startSkillExtension(source);
+    }
+  }
+  private async startSkillExtension(source: SkillExtensionSource): Promise<void> {
+    this.extensionErrors.delete(source.id);
+    if (!this.settingsFor(source.id).isEnabled(source.id)) return;
+    try { await this.setBundle(source.id, api => loadNativeExtensionEntry(dirname(source.path), source.path, api, new AbortController().signal, true)); }
+    catch (error) { this.extensionErrors.set(source.id, errorText(error)); }
+    finally { this.bundles.delete(source.id); }
+  }
+  copyOptions(from: string, to: SkillExtensionSource["id"], scope: "project" | "user"): void {
+    const target = scope === "user" && this.userSettings ? this.userSettings : this.settings;
+    for (const [key, value] of Object.entries(this.settingsFor(from).options(from))) target.setOption(to, key, value);
+  }
   private settingsFor(id: string): ExtensionSettingsStore {
-    return id.startsWith("user:") && this.userSettings ? this.userSettings : this.settings;
+    return (id.startsWith("user:") || this.skillSources.get(id)?.scope === "user") && this.userSettings ? this.userSettings : this.settings;
   }
   extensionDirectory(scope: "project" | "user"): string {
     if (scope === "project") return join(this.cwd, ".talos", "extensions");
@@ -376,6 +404,7 @@ export class ExtensionHost {
       invalidateToolDescriptions: () => invalidateToolDescriptions(this.tools.middleware),
       registerTool: (definition: Tool | PiToolDefinition) => {
         const tool = this.adaptTool(definition);
+        if (extId?.startsWith("skill:") && this.tools.get(tool.name) && !slot.tools.has(tool.name)) throw new Error(`lo strumento ${tool.name} esiste gia'`);
         this.tools.register(tool, tool._meta?.["talos.isDeferred"] === true);
         slot.tools.add(tool.name);
       },
@@ -631,6 +660,10 @@ export class ExtensionHost {
     this.settings = ExtensionSettingsStore.open(this.cwd);
     await this.loadDir(true);
     for (const [id, extension] of [...this.bundles]) if (this.settings.isEnabled(id)) await this.setBundle(id, extension);
+    for (const source of [...this.skillSources.values()]) {
+      if (existsSync(source.path)) await this.startSkillExtension(source);
+      else this.skillSources.delete(source.id);
+    }
     const after = this.allTools();
     const beforeSet = new Set(before);
     const afterSet = new Set(after);
@@ -644,7 +677,7 @@ export class ExtensionHost {
 
 
   inventory(): ExtensionInfo[] {
-    const ids = new Set<string>([...this.knownFiles, ...this.perExt.keys()]);
+    const ids = new Set<string>([...this.knownFiles, ...this.perExt.keys(), ...this.skillSources.keys()]);
     const out: ExtensionInfo[] = [];
     for (const id of [...ids].sort()) {
       const s = this.perExt.get(id);
@@ -652,6 +685,7 @@ export class ExtensionHost {
         id,
         enabled: this.settingsFor(id).isEnabled(id),
         ...this.extensionFiles.get(id),
+        ...(this.skillSources.has(id) ? { path: this.skillSources.get(id)!.path, scope: this.skillSources.get(id)!.scope } : {}),
         ...(this.extensionErrors.has(id) ? {error: this.extensionErrors.get(id)} : {}),
         loaded: Boolean(s),
         tools: s ? [...s.tools].sort() : [],
@@ -671,7 +705,7 @@ export class ExtensionHost {
   async setEnabled(id: string, enabled: boolean): Promise<{ ok: boolean; reason?: string }> {
     if (id.startsWith("plugin:")) return { ok: false, reason: "Gestisci i pacchetti plugin da /plugins (attivazione, opzioni e MCP)." };
     if (id.startsWith("hook:")) return { ok: false, reason: "Gestisci gli hook da /hook (attivazione e configurazione)." };
-    if (!this.knownFiles.includes(id) && !this.perExt.has(id)) {
+    if (!this.knownFiles.includes(id) && !this.perExt.has(id) && !this.skillSources.has(id)) {
       return { ok: false, reason: `estensione '${id}' non trovata` };
     }
     this.settingsFor(id).setEnabled(id, enabled);
@@ -682,7 +716,7 @@ export class ExtensionHost {
   async setOption(id: string, key: string, value: unknown): Promise<{ ok: boolean; reason?: string }> {
     if (id.startsWith("plugin:")) return { ok: false, reason: "Configura le opzioni del pacchetto da /plugins." };
     if (id.startsWith("hook:")) return { ok: false, reason: "Configura gli hook da /hook." };
-    if (!this.knownFiles.includes(id) && !this.perExt.has(id)) {
+    if (!this.knownFiles.includes(id) && !this.perExt.has(id) && !this.skillSources.has(id)) {
       return { ok: false, reason: `estensione '${id}' non trovata` };
     }
     this.settingsFor(id).setOption(id, key, value);
@@ -696,7 +730,7 @@ export class ExtensionHost {
   }
 
   resolveId(input: string): string | null {
-    const ids = new Set<string>([...this.knownFiles, ...this.perExt.keys()]);
+    const ids = new Set<string>([...this.knownFiles, ...this.perExt.keys(), ...this.skillSources.keys()]);
     if (ids.has(input)) return input;
     const matches = [...ids].filter(id => basename(id.replace(/^user:/, "")).replace(/\.(ts|js|mjs)$/, "") === input);
     if (matches.length === 1) return matches[0]!;

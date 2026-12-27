@@ -39,6 +39,9 @@ import { registerHookTools } from "../tools/hook-tools.js";
 import { registerMcpTools } from "../tools/mcp-tools.js";
 import { registerMcpEventsTool } from "../tools/mcp-events-tool.js";
 import { registerSkillManagementTools } from "../tools/skill-management-tools.js";
+import { registerSkillConvertTool } from "../tools/skill-convert-tool.js";
+import { SkillPackages } from "../skills/skill-packages.js";
+import { rememberSkillFolders } from "../skills/skill-folder.js";
 import { authoringSystemBlock } from "../tools/family-guides.js";
 import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
@@ -283,6 +286,7 @@ export async function bootstrap(opts: {
     projectTrusted,
   }), ...plugins.skills()];
   let skills = findSkills();
+  rememberSkillFolders(config.cwd, skills);
   const skillCommandsEnabled = env["TALOS_SKILL_COMMANDS"] !== "0";
   let skillBlock = skillsSystemBlock(skills);
   let workspaceBlock = workspaceSystemBlock(config.cwd, fsRoots);
@@ -308,6 +312,7 @@ export async function bootstrap(opts: {
     appliedSystem = host.applySystem(unextendedSystem);
     config = { ...config, system: appliedSystem };
     skills = next;
+    rememberSkillFolders(config.cwd, next);
     skillBlock = nextBlock;
     return skills;
   };
@@ -325,6 +330,8 @@ export async function bootstrap(opts: {
   registerMarketplaceTools(tools, env, async signal => { await plugins.reload(signal); refreshSkills(); });
   registerHookTools(tools, hooks, plugins);
   registerSkillManagementTools(tools, env, refreshSkills, path => { approvedSkillPaths.add(path); refreshSkills(); });
+  registerSkillConvertTool(tools, host, env);
+  await new SkillPackages({ tools, host, env, skills: () => skills, refresh: refreshSkills }).sync();
 
   prepareSessionStorage(config, env);
   rememberProjectFolder(config, env);

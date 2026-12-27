@@ -115,4 +115,7 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["Terminal", "Terminal", "Terminal"],
   ["Terminal open", "Terminal abierto", "Terminal offen"],
   ["typed {text}", "escrito {text}", "eingegeben {text}"],
+  ["Write which extension: /extensions skill <name> [description]", "Escribe qué extensión: /extensions skill <nombre> [descripción]", "Gib die Erweiterung an: /extensions skill <Name> [Beschreibung]"],
+  ["{id} is now part of the skill {name} and stays active", "{id} ahora forma parte de la skill {name} y sigue activa", "{id} gehört jetzt zum Skill {name} und bleibt aktiv"],
+  ["[on|off <id> | set <id> <key> <value> | skill <id> [description]]", "[on|off <id> | set <id> <clave> <valor> | skill <id> [descripción]]", "[on|off <id> | set <id> <Schlüssel> <Wert> | skill <id> [Beschreibung]]"],
 ];

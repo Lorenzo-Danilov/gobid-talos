@@ -155,6 +155,7 @@ export interface ToolContext {
   readonly activateSkill?: (skill: import("../skills/skills.js").Skill) => Promise<void>;
   readonly grantSkillPermissions?: (name: string, grants: readonly string[]) => Promise<void>;
   readonly suggestPrompt?: (prompt: string | null) => void;
+  readonly forkedSkill?: import("../skills/skills.js").Skill;
   readonly projectTrusted?: boolean;
   readonly cwd: string;
   readonly env?: NodeJS.ProcessEnv;

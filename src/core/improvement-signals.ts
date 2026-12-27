@@ -41,7 +41,7 @@ export function errorShape(name: string, output: string): string | undefined {
 
 const HOW = "Decidi tu se conviene: se il passaggio tornera' ancora, creati ora l'aiuto, senza aspettare che te lo chiedano. "
   + "Prima cerca con skill_search se esiste gia' e in quel caso miglioralo. Altrimenti usa skill_create con scope=project e lo script fra i file, "
-  + "oppure extensions_create se ti serve uno strumento da chiamare. Dillo all'utente in una frase, provalo su un caso reale e poi usalo. "
+  + "e accorpa tutto nella stessa skill: uno strumento da chiamare con extensions, una procedura a piu' comandi con workflows. Dillo all'utente in una frase, provalo su un caso reale e poi usalo. "
   + "Se non conviene, prosegui senza commentare.";
 
 export class ImprovementSignals {
