@@ -1,14 +1,16 @@
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
 import { wrapInline } from "./markdown-inline.js";
-import { recapBlock } from "./recap-block.js";
-import { plainText } from "./terminal-text.js";
+import { renderTable } from "./markdown-table.js";
+import { recapBlock, recapRule, recapSection, recapWidth } from "./recap-block.js";
+import { plainText, terminalWidth } from "./terminal-text.js";
 import { recapAfterMs } from "./ui-preferences.js";
 
 export interface FinishedTurn { readonly files: readonly string[]; readonly commands: number; readonly answer: string; readonly failed: boolean }
 export interface AwayReport { readonly awayMs: number; readonly turns: readonly FinishedTurn[]; readonly questions: number }
 
 const KEPT = 50;
+const TABLE_GAP = 3;
 const BLOCK_MARK = /^(?:(?:#{1,6}|[-*+>]|\d{1,3}[.)])\s+)+/;
 const WORDLESS = /^(?:```.*|~~~.*|[\s#>*_|:+=-]*)$/;
 
@@ -38,20 +40,26 @@ function openingText(answer: string): string {
   return [opening.replace(BLOCK_MARK, ""), ...(opening.startsWith("#") ? [] : following.slice(0, end < 0 ? undefined : end))].join(" ");
 }
 
+function countsTable(counts: readonly (readonly [string, number])[], theme: TuiTheme, width: number): readonly string[] {
+  const shown = counts.filter(([, count]) => count), needed = shown.reduce((sum, [label]) => sum + terminalWidth(label) + TABLE_GAP, -TABLE_GAP);
+  if (needed > width) return shown.flatMap(([label, count]) => wrapInline(`**${label}**: ${count}`, width, theme));
+  return renderTable(shown.map(([label]) => label), shown.map(() => "---"), [shown.map(([, count]) => String(count))], width, theme);
+}
+
 export function renderAwayReport(report: AwayReport, theme: TuiTheme, width: number): string {
-  const { turns, questions } = report, failed = turns.filter(turn => turn.failed).length, done = turns.length - failed;
-  const files = new Set(turns.flatMap(turn => turn.files)).size, commands = turns.reduce((sum, turn) => sum + turn.commands, 0);
-  const facts = [
-    done === 1 ? tr("1 lavoro finito", "1 task finished") : done ? tr("{count} lavori finiti", "{count} tasks finished", { count: done }) : "",
-    failed === 1 ? tr("1 interrotto", "1 stopped") : failed ? tr("{count} interrotti", "{count} stopped", { count: failed }) : "",
-    files === 1 ? tr("1 file modificato", "1 file changed") : files ? tr("{count} file modificati", "{count} files changed", { count: files }) : "",
-    commands === 1 ? tr("1 comando", "1 command") : commands ? tr("{count} comandi", "{count} commands", { count: commands }) : "",
-    questions ? tr("una domanda ti aspetta", "a question is waiting for you") : "",
-  ].filter(Boolean).join(" · ");
+  const { turns, questions } = report, failed = turns.filter(turn => turn.failed).length;
+  const counts = countsTable([
+    [tr("Lavori finiti", "Tasks finished"), turns.length - failed],
+    [tr("Interrotti", "Stopped"), failed],
+    [tr("File modificati", "Files changed"), new Set(turns.flatMap(turn => turn.files)).size],
+    [tr("Comandi", "Commands"), turns.reduce((sum, turn) => sum + turn.commands, 0)],
+  ], theme, recapWidth(width));
   const answer = openingText(turns.findLast(turn => turn.answer.trim())?.answer ?? "");
   const rows = [
-    theme.silver(facts),
-    ...(answer ? [theme.muted(tr("Ultima risposta:", "Last answer:") + " ") + wrapInline(answer, Number.MAX_SAFE_INTEGER, theme).join("")] : []),
+    ...recapBlock(tr("mentre non c'eri ({time})", "while you were away ({time})", { time: absence(report.awayMs) }), ["", ...counts], theme, width),
+    ...(answer ? recapSection(tr("Ultima risposta", "Last answer"), wrapInline(answer, Number.MAX_SAFE_INTEGER, theme), theme, width) : []),
+    ...(questions ? recapSection(tr("Tocca a te", "Your turn"), [tr("Una domanda ti aspetta", "A question is waiting for you")], theme, width) : []),
+    recapRule(theme, width),
   ];
-  return "\n" + recapBlock(tr("mentre non c'eri ({time})", "while you were away ({time})", { time: absence(report.awayMs) }), rows, theme, width).join("\n") + "\n";
+  return "\n" + rows.join("\n") + "\n";
 }

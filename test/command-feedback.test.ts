@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { plainText } from "../src/tui/terminal-text.js";
 import { withCommandFeedback } from "../src/tui/command-feedback.js";
 import { makeSink, type InputControl } from "../src/tui/repl.js";
 import type { TuiTheme } from "../src/tui/branding.js";
@@ -44,8 +45,9 @@ test("agent status and raw errors never pollute conversation; compaction and a f
   sink({ type: "status", label: "Working" });
   sink({ type: "compacted", tokensBefore: 1000, tokensAfter: 500 });
   sink({ type: "error", message: "Provider unavailable" });
-  assert.equal(chat.length, 2);
-  assert.match(chat[1]!, /^\n × (Risposta interrotta|Response interrupted)\n$/);
+  assert.equal(chat.length, 3);
+  assert.match(plainText(chat[1]!), /^ ─+\n$/);
+  assert.match(chat[2]!, /^\n × (Risposta interrotta|Response interrupted)\n$/);
   assert.doesNotMatch(chat.join(""), /Provider unavailable/);
   assert.match(chat[0]!, /(chat riassunta|chat summarized)[^\n]*\n[^\n]*1[.,]?000.*500/);
   assert.ok(notices.some(n => n.includes("Provider unavailable")));

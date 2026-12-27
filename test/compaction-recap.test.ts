@@ -8,8 +8,9 @@ import { compactionRecap, idleCompactionNote, writeCompactionRecap } from "../sr
 import { readableSummary } from "../src/tui/compaction-summary.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
+import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme(DEFAULT_UI);
+const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
 const SUMMARY = [
   "INDICE", "1 rilascio", "2 workflow", "", "DEFINIZIONI",
   "@goal[current]: pubblicare la 0.1.31 su GitHub e npm", "@goal[superato]: rilascio 0.1.30",
@@ -20,7 +21,8 @@ const SUMMARY = [
   '{"ref":"r/T01","status":"completed","title":"Preparare la versione","evidence":"build riuscita"}', '{"ref":"r/T02","status":"pending","title":"Pubblicare"}',
 ].join("\n");
 const context = (summary?: string) => ({ tokensBefore: 182_000, tokensAfter: 24_500, ...(summary === undefined ? {} : { summary }) });
-const shown = (rows: readonly string[]): string => rows.map(row => plainText(row).trim()).join(" ");
+const isRule = (row: string): boolean => /^\s*[─━]+$/.test(row);
+const shown = (rows: readonly string[]): string => rows.map(row => plainText(row).trim()).filter(row => row && !isRule(row)).join(" ");
 
 function chat(t: { after(run: () => void): void }, columns: number) {
   const input = new BottomInput({ promptText: () => ">", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {} });
@@ -32,11 +34,11 @@ function chat(t: { after(run: () => void): void }, columns: number) {
 
 test("the recap tells in words what the compaction kept", () => {
   const { visible } = compactionRecap(context(SUMMARY), idleCompactionNote("idle"), theme, 160);
-  assert.deepEqual(visible.map(row => plainText(row).trim()), [
-    "※ Riepilogo · contesto compattato durante l'inattività", "182.000 → 24.500 token",
-    "Obiettivo: pubblicare la 0.1.31 su GitHub e npm",
-    "Fatto:", "• test corretti in bottom-input.ts", "• controlli verdi", "• rilasci", "• un'altra voce nel testo completo",
-    "Da fare: provare gli eseguibili ARM", "Problemi aperti: npm lento", "Prossimo passo: attendere la conferma",
+  assert.deepEqual(visible.map(row => plainText(row).trim()).map(row => isRule(row) ? row[0] : row), [
+    "─", "※ Riepilogo · contesto compattato durante l'inattività", "182.000 → 24.500 token",
+    "", "Obiettivo", "━", "pubblicare la 0.1.31 su GitHub e npm",
+    "", "Fatto", "━", "• test corretti in bottom-input.ts", "• controlli verdi", "• rilasci", "• un'altra voce nel testo completo",
+    "", "Da fare", "━", "provare gli eseguibili ARM", "", "Problemi aperti", "━", "npm lento", "", "Prossimo passo", "━", "attendere la conferma",
   ]);
 });
 
@@ -52,7 +54,7 @@ test("no row is wider than the chat and nothing is lost when it is narrow", () =
   for (const width of [30, 58, 200]) {
     const recap = compactionRecap(context(SUMMARY), idleCompactionNote("cache"), theme, width), rows = [...recap.visible, ...recap.hidden];
     assert.ok(rows.every(row => terminalWidth(row) <= width));
-    assert.match(shown(recap.visible), /prima della scadenza prevista della cache .*Prossimo passo: attendere la conferma$/);
+    assert.match(shown(recap.visible), /prima della scadenza prevista della cache .*Prossimo passo attendere la conferma$/);
   }
 });
 
@@ -66,7 +68,7 @@ test("a long entry stops at the end of a clause and stays whole in the full text
 test("a summary in plain prose is shown as it is, and a missing one leaves only the heading", () => {
   assert.match(shown(compactionRecap(context("Riassunto semplice."), "", theme, 80).visible), /token Riassunto semplice\.$/);
   const prose = compactionRecap(context(Array.from({ length: 12 }, (_, index) => `riga ${index}`).join("\n")), "", theme, 80);
-  assert.equal(prose.visible.length + prose.hidden.length, 14); assert.match(shown(prose.hidden), /^riga 6 .*riga 11$/);
+  assert.equal(prose.visible.length + prose.hidden.length, 15); assert.match(shown(prose.hidden), /^riga 6 .*riga 11$/);
   assert.deepEqual(compactionRecap(context(), "", theme, 80).hidden, []);
   assert.deepEqual(readableSummary(""), { highlights: [], lines: [] });
   assert.deepEqual(readableSummary('{"ref":"r/T01","status":"failed","title":"Compilare"}').lines.map(line => line.text), ["✗ Compilare"]);
@@ -77,7 +79,7 @@ test("in the chat the full text opens from the recap", t => {
   writeCompactionRecap(input, context(SUMMARY), idleCompactionNote("cache"), input.transcriptWidth(), theme);
   const closed = probe.renderedLog();
   assert.ok(closed.every(row => terminalWidth(row) <= 58)); assert.doesNotMatch(closed.map(plainText).join("\n"), /…/);
-  assert.match(shown(closed), /※ Riepilogo .*Prossimo passo: attendere la conferma ▸ altre \d+ righe/); assert.doesNotMatch(shown(closed), /Regola:/);
+  assert.match(shown(closed), /※ Riepilogo .*Prossimo passo attendere la conferma ▸ altre \d+ righe/); assert.match(plainText(closed.findLast(row => row.trim()) ?? ""), /^ ─+$/); assert.doesNotMatch(shown(closed), /Regola:/);
   probe.folds[0]!.expanded = true; probe.touchLog();
   assert.match(shown(probe.renderedLog()), /Regola: niente push senza chiedere.*▾ chiudi/);
 });
@@ -87,5 +89,5 @@ test("a command can leave its recap in the conversation instead of the temporary
   await withCommandFeedback(input as unknown as InputControl, async outer => withCommandFeedback(outer, async ctl => {
     writeCompactionRecap(ctl.chatControl!, context(SUMMARY), "", 80, theme);
   }, async rows => { panels.push(...rows); }), async rows => { panels.push(...rows); });
-  assert.deepEqual(panels, []); assert.equal(probe.folds.length, 1); assert.match(shown(probe.renderedLog()), /Obiettivo: pubblicare/);
+  assert.deepEqual(panels, []); assert.equal(probe.folds.length, 1); assert.match(shown(probe.renderedLog()), /Obiettivo pubblicare/);
 });
