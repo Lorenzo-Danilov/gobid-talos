@@ -150,22 +150,24 @@ test("a question stays with its answer and an automatic summary says why it happ
 });
 
 const SCREEN = "shell86 [in corso] bash /tmp/talos-1000/lab/avvia.sh\n100x44, cursore alla riga 4, colonna 1\n\n$ npm test\n12 pass";
+const FULL_SCREEN = "shell86 [in corso] bash /tmp/talos-1000/lab/avvia.sh\n100x44, cursore alla riga 4, colonna 1, programma a schermo intero\n\nBenvenuto";
 
-test("a program that keeps typing and looking at a terminal takes one row per kind of step", () => {
+test("a program that keeps typing and looking at a terminal takes one row with its purpose and the last step", () => {
   const f = chat();
   try {
     f.turn(true);
     f.send({ type: "tool_call", call: { type: "tool_call", id: "p", name: "execute", input: { mode: "program", code: "await tools.terminal_read({})" } } });
-    f.run("terminal_write", { id: "shell86", text: "controlla i test", wait_ms: 600 }, SCREEN);
+    f.run("terminal_open", { command: "bash avvia.sh", description: "Prova dei test" }, FULL_SCREEN);
+    f.run("terminal_write", { id: "shell86", text: "controlla i test", wait_ms: 600 }, FULL_SCREEN);
+    assert.match(f.view(), /Terminale Prova dei test +· scritto “controlla i test”/); assert.doesNotMatch(f.view(), /In corso/);
     f.run("terminal_write", { id: "shell86", keys: ["enter"], wait_ms: 5000 }, SCREEN);
     for (let look = 0; look < 12; look++) f.run("terminal_read", { id: "shell86", wait_ms: 200 + look }, SCREEN);
     const working = f.view();
-    assert.equal(working.match(/Guarda il terminale/g)?.length, 1); assert.match(working, /Guarda il terminale +×12 · 12 pass/);
-    assert.match(working, /Scrive nel terminale “controlla i test”/); assert.match(working, /Scrive nel terminale Invio/);
+    assert.equal(working.match(/Terminale/g)?.length, 1); assert.match(working, /Terminale Prova dei test +· 12 pass/); assert.doesNotMatch(working, /×\d|Guarda|Scrive/);
     assert.doesNotMatch(working, /shell86|avvia\.sh|prima/);
     f.send({ type: "tool_result", result: { type: "tool_result", callId: "p", output: "ok" } });
     f.send({ type: "text", delta: "Fatto." }); f.send({ type: "done" }); f.turn(false);
-    assert.equal(f.view().match(/^ ▸ /gm)?.length, 1);
+    assert.equal(f.view().match(/^ ▸ /gm)?.length, 1); assert.match(f.view(), /^ ▸ [^\n]*Terminale Prova dei test/m); assert.doesNotMatch(f.view(), /altre \d+/);
   } finally { f.close(); }
 });
 

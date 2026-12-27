@@ -36,6 +36,7 @@ export interface ActivityItem {
   readonly input: Readonly<Record<string, unknown>>;
   readonly state: string;
   readonly reason?: string;
+  readonly title?: string;
 }
 
 const TEAM_CHECKS: ReadonlySet<string> = new Set(["team_report", "team_inbox", "team_wait", "list_agents"]);
@@ -73,6 +74,7 @@ const MAX_SUBJECTS = 3;
 interface Subject { readonly text: string; readonly generic: boolean }
 
 function activitySubjects(item: ActivityItem): readonly Subject[] {
+  if (item.title) return [{ text: item.title, generic: false }];
   const code = programCode({ name: item.tool, input: item.input });
   if (code !== undefined) return programSteps(code);
   const text = activitySubject(item);

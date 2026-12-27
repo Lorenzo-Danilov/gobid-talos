@@ -8,6 +8,7 @@ import { commandLabel } from "./command-title.js";
 import { programCode, programLabel, programTitle, programToolNames } from "./program-presentation.js";
 import { innerCall, readableFailure, readableToolSummary } from "./readable-tool-presentation.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
+import { lastScreenRow } from "./terminal-steps.js";
 import { oneLine, plainText, truncateCells } from "./terminal-text.js";
 
 type Call = Pick<ToolCallPart, "name" | "input">;
@@ -97,11 +98,10 @@ export function resultSummary(call: Call | undefined, output: string): string | 
 }
 
 function terminalSummary(out: string): string | null {
-  const [head = "", size = "", ...screen] = out.split("\n"), closed = /^\S+ \[chiuso(?:, uscita (-?\d+))?\]/.exec(head);
+  const [head = ""] = out.split("\n"), closed = /^\S+ \[chiuso(?:, uscita (-?\d+))?\]/.exec(head);
   if (closed) return joinDotted([tr("Concluso", "Finished"), closed[1] === undefined ? "" : tr("uscita {code}", "exit {code}", { code: closed[1] })]);
   if (!/^\S+ \[in corso\]/.test(head)) return null;
-  const last = screen.findLast(line => line.trim());
-  return /schermo intero/.test(size) || !last ? tr("In corso", "Running") : oneLine(last);
+  return lastScreenRow(out) || tr("Terminale aperto", "Terminal open");
 }
 
 function ownSummary(call: Call, out: string): string | null {

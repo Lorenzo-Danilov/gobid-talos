@@ -112,4 +112,7 @@ export const MESSAGE_FIELD_TRANSLATIONS: readonly (readonly [string, string, str
   ["bring in another conversation", "trae otra conversación", "holt ein anderes Gespräch dazu"],
   ["resources of the MCP server", "recursos del servidor MCP", "Ressourcen des MCP-Servers"],
   ["agent", "colaborador", "Agent"],
+  ["Terminal", "Terminal", "Terminal"],
+  ["Terminal open", "Terminal abierto", "Terminal offen"],
+  ["typed {text}", "escrito {text}", "eingegeben {text}"],
 ];

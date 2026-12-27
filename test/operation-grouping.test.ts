@@ -21,10 +21,20 @@ test("any other tool joins only when it is called again with nothing in between"
 });
 
 test("identical operations in a row are counted, errors and different ones keep their row", () => {
-  const look = (wait: number, state = "ok") => ({ tool: "terminal_read", input: { id: "shell1", wait_ms: wait }, state });
+  const look = (wait: number, state = "ok") => ({ tool: "browser_read", input: { page: "uno", wait_ms: wait }, state });
   const calls: GroupedOperation[] = [{ tool: "bash", input: { command: "ls" } }, look(1), look(2), look(3, "error"), look(4), look(5, "running")];
   const rows = calls.map((_, index) => index);
   assert.deepEqual([...liveRows(rows, row => calls[row], 6).times], [[5, 2], [3, 1], [2, 2], [0, 1]]);
   const short = liveRows(rows, row => calls[row], 2);
   assert.deepEqual([...short.times], [[5, 2], [3, 1]]); assert.equal(short.hidden, 3);
+});
+
+test("everything done in the same terminal is one row, without counting how often it was looked at", () => {
+  const step = (tool: string, id: string, state = "ok"): GroupedOperation => ({ tool, input: { id }, state });
+  const opened: GroupedOperation = { tool: "terminal_open", input: { command: "bash" }, output: "shell1 [in corso] bash\n80x24", state: "ok" };
+  const calls = [opened, step("terminal_read", "shell1"), step("terminal_write", "shell1"), step("terminal_read", "shell2"), step("terminal_read", "shell2"), step("terminal_read", "shell1"), step("terminal_read", "shell1", "error")];
+  const rows = calls.map((_, index) => index), live = liveRows(rows, row => calls[row], 6);
+  assert.deepEqual([...live.times], [[6, 1], [5, 1], [4, 1], [2, 1]]);
+  assert.deepEqual([...live.terminals], [[5, [5]], [4, [3, 4]], [2, [0, 1, 2]]]);
+  assert.equal(liveRows(rows, row => calls[row], 2).hidden, 2);
 });

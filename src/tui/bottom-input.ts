@@ -85,6 +85,7 @@ import { VoiceCaptureIndicator } from "./voice-capture.js";
 import { reflowStyledLine } from "./reflow-line.js";
 import { commandFailure, LiveOutcomes } from "./live-outcome.js";
 import { joinsOthers, liveRows, repeatedOperations, type LiveRows } from "./operation-grouping.js";
+import { joinTerminals, opensTerminal, terminalName, terminalOf, terminalStep } from "./terminal-steps.js";
 import type { ThemeSpec } from "./theme.js";
 import { TerminalTitle, terminalTitleEnabled, type TitleContext } from "./terminal-title.js";
 import { instantTitleSaved } from "./instant-frame.js";
@@ -737,6 +738,14 @@ export class BottomInput extends ConversationHost {
     if (entry.state !== "ok" || !entry.output) return entry.state;
     const id = entryTaskId(entry);
     return id && this.backgroundShells().some(task => task.id === id) ? "running" : entry.state;
+  }
+  private terminalTitle(id: string): string {
+    const opening = this.toolRegions.findLast(region => opensTerminal(this.toolEntry(region.callId), id));
+    return terminalName(opening && this.toolEntry(opening.callId));
+  }
+  private activityItems(callIds: readonly string[]): readonly ActivityItem[] {
+    return joinTerminals(callIds.flatMap(callId => this.toolEntry(callId) ?? []))
+      .map(({ entry, terminal }) => ({ ...this.activityItem(entry), ...(terminal ? { title: this.terminalTitle(terminal) } : {}) }));
   }
   private activityItem(entry: ReviewEntry): ActivityItem {
     const input = entry.input ?? {}, failed = entry.state === "error";
@@ -1795,11 +1804,7 @@ export class BottomInput extends ConversationHost {
       }
     }
     const activityLabel = (start: number, end: number, columns = Math.max(1, this.displayCols() - 5)): string => {
-      const items = headerRows.filter(([index]) => index >= start && index < end).flatMap(([, callId]) => {
-        const item = this.toolEntry(callId);
-        return item ? [this.activityItem(item)] : [];
-      });
-      return activityHeadline(items, columns);
+      return activityHeadline(this.activityItems(headerRows.filter(([index]) => index >= start && index < end).map(([, callId]) => callId)), columns);
     };
     let latestPrompt = -1;
     for (let index = this.log.length - 1; index >= 0; index--) if (isPrompt(index)) { latestPrompt = index; break; }
@@ -1926,8 +1931,9 @@ export class BottomInput extends ConversationHost {
             append(" " + detailsFace(showDetailsLabel(hidden === 1 ? tr("un'altra prima", "1 more before") : tr("altre {count} prima", "{count} more before", { count: hidden })), this.h.buttonPalette?.()), summaryId);
           }
           if (times) {
-            const failed = state === "error", item = this.activityItem(entry), name = commandTitle(item, room - 8) || label;
-            const told = failed ? item.reason || tr("non riuscito", "failed")
+            const failed = state === "error", item = this.activityItem(entry), steps = live.terminals.get(i)?.flatMap(index => this.toolEntry(headers.get(index)!) ?? []);
+            const name = steps ? this.terminalTitle(terminalOf(entry)) + "  " : commandTitle(item, room - 8) || label;
+            const told = failed ? item.reason || tr("non riuscito", "failed") : steps ? terminalStep(steps)
               : state === "ok" && entry.output && call.name !== "resolve" && !modelCall && computer === null
                 ? this.liveOutcomes.of(callId, inner, backgroundTaskId(entry.output) ? entry.output : publicOutput) : "";
             const free = Math.max(failed ? Math.floor(room / 2) : 0, room - terminalWidth(plainText(name)) - 8);
@@ -1945,7 +1951,7 @@ export class BottomInput extends ConversationHost {
         if (lowRun && i === lowRun[0]) {
           const summaryId = -300000 - id;
           this.runSummaries.set(summaryId, runKey);
-          const items = lowRun.flatMap(index => { const item = this.toolEntry(headers.get(index)!); return item ? [this.activityItem(item)] : []; });
+          const items = this.activityItems(lowRun.map(index => headers.get(index)!));
           const text = (runOpen ? "▾ " : "▸ ") + activityHeadline(items, Math.max(1, this.displayCols() - 5 - gutter.length));
           append(muted(gutter + " ") + detailsFace(fitLine(text, Math.max(1, this.displayCols() - 3 - gutter.length)), this.h.buttonPalette?.()), summaryId);
           if (!runOpen && !group) { rowAt = out.length - 1; append("", summaryId); }

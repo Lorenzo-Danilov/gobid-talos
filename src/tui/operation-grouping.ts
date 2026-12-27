@@ -1,11 +1,12 @@
 import { isComputerTool } from "./computer-presentation.js";
 import { teamMessagesIn } from "./readable-tool-presentation.js";
+import { terminalOf } from "./terminal-steps.js";
 import type { TranscriptVerbosity } from "./transcript-verbosity.js";
 import { isWorkflowCheck } from "./workflow-tool-presentation.js";
 
 export interface GroupedOperation { readonly tool?: string; readonly input?: Readonly<Record<string, unknown>>; readonly output?: string; readonly state?: string }
 export interface PlacedOperation<T extends GroupedOperation> { readonly entry: T; readonly start: number; readonly end: number }
-export interface LiveRows { readonly times: ReadonlyMap<number, number>; readonly hidden: number }
+export interface LiveRows { readonly times: ReadonlyMap<number, number>; readonly hidden: number; readonly terminals: ReadonlyMap<number, readonly number[]> }
 
 const ALWAYS_JOINED: ReadonlySet<string> = new Set(["resolve", "bash", "run_program", "execute", "read_file", "list_dir", "grep", "glob",
   "recall", "tool_search", "skill_search", "web_fetch", "model_complete"]);
@@ -45,17 +46,23 @@ function operationKey(operation: GroupedOperation | undefined): string {
 }
 
 export function liveRows(run: readonly number[], operation: (row: number) => GroupedOperation | undefined, limit: number): LiveRows {
-  const times = new Map<number, number>();
+  const times = new Map<number, number>(), terminals = new Map<number, readonly number[]>();
   let hidden = run.length, last = "", shown = -1;
   for (let position = run.length - 1; position >= 0; position--) {
-    const current = operation(run[position]!), key = current?.state === "error" ? "" : operationKey(current);
-    if (key && key === last) times.set(shown, times.get(shown)! + 1);
+    const current = operation(run[position]!), terminal = terminalOf(current);
+    const key = current?.state === "error" ? "" : terminal ? "terminal " + terminal : operationKey(current);
+    if (key && key === last) {
+      if (terminal) terminals.set(shown, [run[position]!, ...terminals.get(shown)!]);
+      else times.set(shown, times.get(shown)! + 1);
+    }
     else {
       if (times.size === limit) break;
       shown = run[position]!; last = key;
       times.set(shown, 1);
+      if (terminal) terminals.set(shown, [shown]);
     }
     hidden = position;
   }
-  return { times, hidden };
+  const before = run.slice(0, hidden).map(row => terminalOf(operation(row)));
+  return { times, terminals, hidden: before.filter((terminal, index) => !terminal || terminal !== before[index + 1]).length };
 }
