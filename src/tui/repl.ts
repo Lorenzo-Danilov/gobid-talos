@@ -292,7 +292,7 @@ import { automaticThemeSettings, isPreference, preferenceSettings } from "./pref
 import { runKeysCommand, startupKeyBindings } from "./keys-command.js";
 import { paletteOptions, paletteShortcut, type ShortcutKey } from "./palette-actions.js";
 import { toolArg, toolLabel } from "./tool-presentation.js";
-import { readableFailure } from "./readable-tool-presentation.js";
+import { innerCall, readableFailure } from "./readable-tool-presentation.js";
 import { operationFailed, operationRows } from "./operation-rows.js";
 import { toolHeadline } from "./tool-result-summary.js";
 import { peerMessageCard } from "./peer-message-card.js";
@@ -366,7 +366,7 @@ export interface InputControl {
   readonly handlesInterruptionNotice?: boolean;
   registerPromptEcho?(start: number, end: number, signal: AbortSignal): void;
   showBackgroundCompletion?(id:string):boolean;
-  setBackgroundRead?(callId: string, id: string): void;
+  setBackgroundRead?(callId: string, id: string, owner?: string): void;
   clearBackgroundRead?(callId: string): void;
   registerCommandBackground?(callId: string, end: number, command: string): void;
   appendCommandOutput?(callId: string, chunk: string): void;
@@ -2409,7 +2409,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         calls.set(event.call.id, event.call);
         if (event.call.name === "bash_output") {
           const id = typeof event.call.input.id === "string" ? event.call.input.id.trim() : "";
-          if (!past && id) ctl.setBackgroundRead?.(event.call.id, id);
+          const outer = event.parentId ? calls.get(event.parentId) : undefined;
+          if (!past && id) ctl.setBackgroundRead?.(event.call.id, id, outer && innerCall(outer).name === "bash_output" ? outer.id : event.call.id);
           ctl.setStatus(tr("Controllo comando", "Checking command"));
           break;
         }

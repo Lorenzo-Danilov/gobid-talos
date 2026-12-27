@@ -1181,19 +1181,22 @@ export class BottomInput extends ConversationHost {
 
   showBackgroundCompletion(id:string):boolean { return this.h.onBackgroundCompletion?.(id) ?? false; }
 
-  setBackgroundRead(callId: string, id: string): void {
-    if (!this.backgroundReads.has(callId)) { this.backgroundReads.set(callId, { id, since: Date.now() }); this.touchLog(); }
+  setBackgroundRead(callId: string, id: string, owner = callId): void {
+    if (!this.backgroundReads.has(callId)) { this.backgroundReads.set(callId, { id, since: Date.now(), owner }); this.touchLog(); }
     if (this.active) this.queueScrollRender();
   }
   clearBackgroundRead(callId: string): void {
     if (this.backgroundReads.delete(callId)) this.touchLog();
     if (this.active) this.queueScrollRender();
   }
+  private shownRead(): { readonly id: string; readonly owner: string; readonly since: number; readonly task: BackgroundReadTask } | undefined {
+    const pending = [...this.backgroundReads.values()].at(-1), task = pending && this.h.backgroundReadTask?.(pending.id);
+    return pending && task ? { ...pending, task } : undefined;
+  }
   private backgroundReadingRows(columns: number): readonly string[] {
-    const pending = [...this.backgroundReads.values()].at(-1);
+    const pending = this.shownRead();
     if (!pending) return [];
-    const task = this.h.backgroundReadTask?.(pending.id);
-    if (!task) return [];
+    const { task } = pending;
     if (!this.h.operationRow) return backgroundReadCard(task, columns, Date.now() - pending.since);
     const state = task.status === "running" ? "running" : task.status === "done" ? "ok" : "error";
     const muted = this.h.queueStyle?.muted ?? ((text: string) => text);
@@ -1204,7 +1207,7 @@ export class BottomInput extends ConversationHost {
     const count = parts.hidden ? " · +" + parts.hidden + " " + tr("righe", "lines") : "";
     const room = Math.max(0, width - terminalWidth(count) - terminalWidth(plainText(button)) - 2);
     const last = parts.last ? muted(fitLine(oneLine(parts.last), room)) + muted(count) + " " : "";
-    return ["", " " + this.h.operationRow(state, toolLabel("bash") + " " + parts.command, Math.max(1, columns - 2), false, meta),
+    return ["", " " + this.h.operationRow(state, `${toolLabel("bash")} ${parts.command}  `, Math.max(1, columns - 2), false, meta),
       muted(" └  ") + last + button];
   }
 
@@ -1700,13 +1703,15 @@ export class BottomInput extends ConversationHost {
     const muted = this.h.queueStyle?.muted ?? ((text: string) => text);
     const indices = new Map(this.logIds.map((id, index) => [id, index]));
     const headers = new Map<number, string>();
-    const seen = new Set<string>(), regionEnds = new Map<string, number>();
+    const seen = new Set<string>(), regionEnds = new Map<string, number>(), covered = new Set<number>(), read = this.shownRead();
+    const launched = (callId: string): boolean => { const entry = this.toolEntry(callId); return entry?.state === "ok" && !!entry.output && entryTaskId(entry) === read?.id; };
     for (const region of this.toolRegions) {
       const end = indices.get(region.end);
       if (end !== undefined) regionEnds.set(region.callId, Math.max(end, regionEnds.get(region.callId) ?? end));
       if (seen.has(region.callId)) continue;
       let index = indices.get(region.start);
       if (index === undefined || end === undefined) continue;
+      if (read && (region.callId === read.owner || launched(region.callId))) { for (; index <= end; index++) covered.add(index); continue; }
       while (index <= end && isBlankText(this.log[index] ?? "")) index++;
       if (index <= end) { headers.set(index, region.callId); seen.add(region.callId); }
     }
@@ -1719,7 +1724,7 @@ export class BottomInput extends ConversationHost {
       return false;
     }) : [];
     const pastIds = new Set(past.map(fold => fold.id)), pastRows = new Set(past.flatMap(fold => Array.from({ length: fold.end - fold.start }, (_, offset) => fold.start + offset)));
-    const silent = (index: number): boolean => pastRows.has(index) || isBlankText(this.log[index] ?? "");
+    const silent = (index: number): boolean => pastRows.has(index) || covered.has(index) || isBlankText(this.log[index] ?? "");
     const placed = !compactRows ? [] : [...headers].sort(([a], [b]) => a - b).flatMap(([start, callId]) => {
       const entry = this.toolEntry(callId);
       return entry ? [{ entry, start, end: regionEnds.get(callId) ?? start }] : [];
@@ -1741,7 +1746,6 @@ export class BottomInput extends ConversationHost {
     }
     const expandedFolds = this.folds.filter(fold => fold.expanded && !this.mergedFolds.has(fold.id));
     const headerRows = [...headers], headerIndexes = headerRows.map(([index]) => index);
-    const covered = new Set<number>();
     for (const region of this.toolRegions) {
       if (!compactCard(this.toolEntry(region.callId))) continue;
       const start = indices.get(region.start), end = indices.get(region.end);
@@ -2311,7 +2315,7 @@ export class BottomInput extends ConversationHost {
     this.settleAtBottom();
     this.renderedLog();
     const reading=this.backgroundReadingRows(chatW), styled=!this.h.operationRow;
-    const preparing=[...reading,...this.waitingOutputCard(chatW),...preparationCard(this.generationProgress,chatW,this.liveFileView(chatRows))].map((text,index)=>({id:-100000-index,text:(index<reading.length&&!styled)||(index>=reading.length&&!this.awaitingFirstOutput)?text:(this.h.statusStyle??((text:string)=>text))(text)}));
+    const preparing=[...reading,...this.waitingOutputCard(chatW),...preparationCard(this.generationProgress,chatW,this.liveFileView(chatRows))].map((text,index)=>({id:-100000-index,text:(index<reading.length&&!styled)||(index>=reading.length&&!this.awaitingFirstOutput)?text:(this.h.statusStyle??((text:string)=>text))(text),...(index<reading.length&&RUNNING_ROW.test(text)?{running:true}:{})}));
     if (!this.textSelection.active) this.motionFrame = this.frame;
     this.animateView();
     const commandEntries = this.withChapters(this.commandActionEntries(chatW), chatW);
