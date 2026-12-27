@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isWsl, wslPowerShellPath } from "../tools/computer-wsl.js";
+import { isReadonlyEnvironment } from "./runtime-environment.js";
 
 const CHANNELS_DIR = "/run/WSL";
 const ANSWER_MS = 1_500;
@@ -21,9 +22,12 @@ export class WindowsChannel {
 
   private now(): number { return (this.tools.now ?? Date.now)(); }
 
-  ready(): Promise<boolean> {
-    if (this.checkedAt !== undefined && this.now() - this.checkedAt < TRUST_MS) return Promise.resolve(true);
-    return this.pending ??= this.choose().finally(() => { this.pending = undefined; });
+  async ready(env: NodeJS.ProcessEnv = this.env): Promise<boolean> {
+    const trusted = this.checkedAt !== undefined && this.now() - this.checkedAt < TRUST_MS;
+    if (!trusted && !await (this.pending ??= this.choose().finally(() => { this.pending = undefined; }))) return false;
+    const channel = this.env["WSL_INTEROP"];
+    if (channel && env["WSL_INTEROP"] !== channel && !isReadonlyEnvironment(env)) env["WSL_INTEROP"] = channel;
+    return true;
   }
 
   private async choose(): Promise<boolean> {
@@ -63,6 +67,6 @@ export function windowsChannelReady(env: NodeJS.ProcessEnv = process.env): Promi
   if (!isWsl(env)) return Promise.resolve(true);
   const powershell = wslPowerShellPath(env), command = powershell && join(dirname(powershell), "..", "..", "cmd.exe");
   if (!command || !existsSync(command)) return Promise.resolve(false);
-  shared ??= new WindowsChannel(env, { answers: channel => answersWithin(command, channel, env), channels: openChannels });
-  return shared.ready();
+  shared ??= new WindowsChannel(process.env, { answers: channel => answersWithin(command, channel, process.env), channels: openChannels });
+  return shared.ready(env);
 }

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { runtimeEnvironmentView } from "../src/core/runtime-environment.js";
 import { WindowsChannel } from "../src/core/windows-channel.js";
 
 function channel(alive: readonly string[], current?: string) {
@@ -31,4 +32,13 @@ test("without any working channel nothing changes and the next use looks again",
 test("a session started without a channel takes a working one", async () => {
   const f = channel(["b"]);
   assert.equal(await f.windows.ready(), true); assert.equal(f.env["WSL_INTEROP"], "b");
+});
+
+test("the copy of the environment used by commands follows the repaired channel", async () => {
+  const f = channel(["b"], "a"), commands = { WSL_INTEROP: "a" }, later = { WSL_INTEROP: "a" }, view = runtimeEnvironmentView({ WSL_INTEROP: "a" });
+  assert.equal(await f.windows.ready(commands), true); assert.equal(commands.WSL_INTEROP, "b"); assert.equal(f.env["WSL_INTEROP"], "b");
+  assert.equal(await f.windows.ready(later), true); assert.equal(later.WSL_INTEROP, "b"); assert.deepEqual(f.asked, ["a", "b", "c"]);
+  assert.equal(await f.windows.ready(view), true); assert.equal(view["WSL_INTEROP"], "a");
+  const dead = channel([], "a"), kept = { WSL_INTEROP: "a" };
+  assert.equal(await dead.windows.ready(kept), false); assert.equal(kept.WSL_INTEROP, "a");
 });

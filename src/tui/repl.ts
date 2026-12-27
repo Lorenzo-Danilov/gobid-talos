@@ -99,6 +99,7 @@ import { fileLabel } from "./file-label.js";
 import { wrapPlain } from "./markdown.js";
 import { IdleCacheCompaction } from "./idle-cache-compaction.js";
 import { idleCompactionPolicy } from "./idle-compaction-policy.js";
+import { windowsChannelReady } from "../core/windows-channel.js";
 import { idleCompactionNote, writeCompactionRecap } from "./compaction-recap.js";
 import { SessionUsageState } from "./session-usage.js";
 import { readSessionUsage } from "../core/session-usage.js";
@@ -1677,7 +1678,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       input.setRoomStatus(tr("Compattazione idle non riuscita: {detail}", "Idle compaction failed: {detail}", { detail: runtimeError(String(error)) }), "failed");
     }); }, 15_000);
     idleTimer.unref();
-    void import("../core/windows-channel.js").then(({ windowsChannelReady }) => windowsChannelReady());
+    void windowsChannelReady(harness.env);
     const unsubscribeStorage = storageHealth.subscribe(() => input.refresh());
     let monitorGeneration = "", startingMonitors = false;
     const monitorTimer = setInterval(() => {
@@ -1823,6 +1824,7 @@ async function drive(
   submittedParts?: readonly ContentPart[],
 ): Promise<void> {
   const env = deps.harness.env;
+  void windowsChannelReady(env);
   if (!deps.harness.providers.resolve(deps.harness.config.model)) {
     ctl.write(
       theme.yellow(`\n  ${tr("Modello non configurato: {p0}", "Model not configured: {p0}", { p0: deps.harness.config.model })}\n`) +
