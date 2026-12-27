@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { managedPolicyFiles } from "./managed-policy.js";
-import { normalizePermissionRules, permissionDecision, type RuleDecision } from "./permission-rules.js";
+import { flowPermissionRules, normalizePermissionRules, permissionDecision, type RuleDecision } from "./permission-rules.js";
 import type { ToolCallPart, ToolContext } from "./types.js";
 import { registryRules } from "./registry-policy.js";
 
@@ -8,7 +8,11 @@ export function managedConnectorDecision(ctx: ToolContext, call: ToolCallPart): 
   if (!ctx.tools?.get(call.name)?.connector) return "none";
   const env = ctx.env ?? process.env, rules = registryRules(env, normalizePermissionRules);
   const registry = rules ? permissionDecision(rules, call, ctx.cwd, env) : "none", file = fileConnectorDecision(ctx, call);
-  return (["deny", "ask", "allow"] as const).find(decision => registry === decision || file === decision) ?? "none";
+  const decisions = [registry, file, ...flowConnectorDecisions(ctx, call, env)];
+  return (["deny", "ask", "allow"] as const).find(decision => decisions.includes(decision)) ?? "none";
+}
+function flowConnectorDecisions(ctx: ToolContext, call: ToolCallPart, env: NodeJS.ProcessEnv): readonly RuleDecision[] {
+  try { return flowPermissionRules(env).map(({ rules }) => permissionDecision(rules, call, ctx.cwd, env)); } catch { return ["deny"]; }
 }
 function fileConnectorDecision(ctx: ToolContext, call: ToolCallPart): RuleDecision {
   const connector = ctx.tools?.get(call.name)?.connector;

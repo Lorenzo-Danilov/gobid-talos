@@ -1,3 +1,4 @@
+import { backgroundAgentsAllowed } from "../core/managed-policy.js";
 import { sha256Hex } from "../core/sha256.js";
 import {randomUUID} from "node:crypto";
 import {agentDirectory} from "../core/agent-directory.js";
@@ -61,7 +62,7 @@ export async function messageAgent(ctx: ToolContext, team: LiveTeam, member: Tea
         ...(member.castle ? { castle: member.castle } : {}),
         ...(member.tasks?.length ? { tasks: member.tasks } : {}),
         startSignal: resume.signal, onAgentStart: done, onAgentClose: done,
-      }], { detach: true, kingdomId: team.id, resumeSessions: { [member.slug]: `${team.id}-${member.slug}` }, ...(notify ? { notify: true } : {}) });
+      }], { detach: backgroundAgentsAllowed(ctx.env ?? process.env), kingdomId: team.id, resumeSessions: { [member.slug]: `${team.id}-${member.slug}` }, ...(notify ? { notify: true } : {}) });
     } catch (error) { done(); throw error; }
     if (/^(?:errore|team non avviato)/i.test(resumed)) { done(); return toolFailure(resumed); }
     if (resume.signal.aborted) { done(); return `${member.slug} e' stato fermato mentre ripartiva: il messaggio non e' stato eseguito.`; }
@@ -161,7 +162,7 @@ export const agentTool: Tool = {
       ...(type.instructions ? { instructions: type.instructions } : {}),
       ...(type.systemPrompt?{systemPrompt:type.systemPrompt}:{}),
     };
-    const background = type.background === true || input["background"] !== false;
+    const background = backgroundAgentsAllowed(ctx.env ?? process.env) && (type.background === true || input["background"] !== false);
     try {
     const result = await ctx.spawnKingdom([spec], { signal: ctx.signal, detach: background, kingdomId: teamId, notify: background, ...(resumeSessions ? { resumeSessions } : {}) });
     if (/^(?:errore|team non avviato)/i.test(result)) return toolFailure(result);

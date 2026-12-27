@@ -1,3 +1,4 @@
+import { companyKindOnly, companyPluginFolders, type CompanyKind } from "../core/managed-policy.js";
 import {raisePluginRegister} from "./plugin-register.js";
 import { permittedHooks } from "../core/managed-policy.js";
 import {pluginPolicy} from "./plugin-policy.js";
@@ -13,6 +14,7 @@ import { rememberPluginProject } from "./scopes.js";
 import { parseWorkflow } from "../core/workflows.js";
 import { monitors } from "../core/monitors.js";
 import type { ToolContext } from "../core/types.js";
+import { installedSourcePermitted } from "./marketplaces.js";
 import { loadPluginMods } from "./mods.js";
 import { installedPluginRoot } from "./store.js";
 import { PluginLsp, lspTool } from "./lsp.js";
@@ -47,12 +49,13 @@ export class PluginRuntime {
   readonly errors = new Map<string, string>();
   generation = 0;
   watchPaths(): {roots: string[]; files: string[]} {
-    if (this.env["TALOS_NO_GLOBAL_CONFIG"] === "1") return {roots: [], files: []};
+    const dirs = pluginPolicy(this.env, this.cwd).dirs;
+    if (this.env["TALOS_NO_GLOBAL_CONFIG"] === "1") return {roots: [...dirs], files: []};
     const files = [join(talosConfigDir(this.env), "plugins.json")];
     if (this.env["TALOS_PLUGIN_PROJECT_TRUSTED"] === "1") {
       const scoped = pluginScopeFiles(this.env); files.push(scoped.project, scoped.local);
     }
-    return {files, roots: installedPlugins(this.env).filter(record => record.enabled).map(record => installedPluginRoot(this.env, record.name))};
+    return {files, roots: [...new Set([...installedPlugins(this.env).filter(record => record.enabled).map(record => installedPluginRoot(this.env, record.name)), ...dirs])]};
   }
   private readonly monitorIds = new Map<string, { id: string; sessionId: string; plugin: string }>();
   private readonly monitorStarts = new Map<string, Promise<void>>();
@@ -156,12 +159,17 @@ export class PluginRuntime {
     this.releaseVersions = retainPluginVersions(this.env, resolved.ordered.filter(entry => !dirRoots.has(entry.record.name)).map(entry => entry.plugin.root));
     const modCohort=resolved.ordered.filter(entry=>entry.plugin.modules?.length).map(entry=>entry.plugin.name)
       .sort((a,b)=>(modTiers.get(a)==='prepend'?0:modTiers.get(a)==='append'?2:1)-(modTiers.get(b)==='prepend'?0:modTiers.get(b)==='append'?2:1));
-    for (const { record, plugin } of resolved.ordered) {
+    const companyFolders = companyPluginFolders(this.env), fromCompany = (name: string): boolean => companyFolders.includes(dirRoots.get(name) ?? "");
+    const only = (kind: CompanyKind): boolean => companyKindOnly(this.env, kind);
+    for (const { record, plugin: found } of resolved.ordered) {
+      const plugin = fromCompany(record.name) ? found : { ...found, ...(only("skills") ? { skills: [], commands: [] } : {}), ...(only("agents") ? { agents: [] } : {}), ...(only("mcp") ? { mcp: {} } : {}) };
       if(this.closed)throw new Error("Runtime plugin chiuso");
       if (signal?.aborted) break;
       try {
         const tier = modTiers.get(plugin.name) ?? "user";
-        if (policy.safeMode && !policy.companyPlugins.has(plugin.name)) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
+        if (!fromCompany(record.name) && only("plugins")) { this.errors.set(plugin.name, "Le regole aziendali permettono solo i plugin forniti dall'azienda"); continue; }
+        if (policy.safeMode && !fromCompany(record.name) && !policy.companyPlugins.has(plugin.name)) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
+        if (!dirRoots.has(record.name) && !installedSourcePermitted(this.env, record.source)) throw new Error(`Le regole aziendali non permettono plugin da ${record.source}`);
         const engineError = pluginEngineError(plugin.engines, TALOS_VERSION);
         if (engineError) throw new Error(engineError);
         const unavailable = (plugin.dependencies ?? []).find(dependency => !dependency.optional && !this.loaded.some(entry => entry.record.name === dependency.name));

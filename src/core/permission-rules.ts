@@ -1,7 +1,9 @@
+import { protectedFile } from "./protected-files.js";
 import { mkdirSync, statSync } from "node:fs";
+import { automationFlowName } from "./automation-flows.js";
 import { permissionGlob } from "./permission-glob.js";
 export { permissionGlob } from "./permission-glob.js";
-import { managedAllowFiles, managedPolicy, managedPolicyFiles } from "./managed-policy.js";
+import { ManagedPolicyError, managedAllowFiles, managedFlowPermissions, managedPolicy, managedPolicyFiles } from "./managed-policy.js";
 import { commandBanned, readCommand } from "./command-bans.js";
 import { readPass } from "./read-pass.js";
 import { callPathBanned, commandTouchesBannedPath, pathRuleCovers } from "./file-bans.js";
@@ -10,7 +12,7 @@ import { dirname, join } from "node:path";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
 import { talosConfigDir } from "./env-paths.js";
 import type { ToolCallPart } from "./types.js";
-import { registryRules } from "./registry-policy.js";
+import { registryPolicy, registryRules } from "./registry-policy.js";
 import { inputParameterMatch, mcpRuleMatch, type RuleMatch } from "./mcp-rule-params.js";
 
 export interface PermissionRules { readonly allow: readonly string[]; readonly ask: readonly string[]; readonly deny: readonly string[] }
@@ -54,6 +56,12 @@ function cachedRuleFile(file: string): PermissionRules | undefined {
   ruleFileCache.set(file, { key, rules });
   return rules;
 }
+export function flowPermissionRules(env: NodeJS.ProcessEnv): readonly { readonly source: string; readonly rules: PermissionRules }[] {
+  return managedFlowPermissions(env).map(({ source, permissions }) => {
+    try { return { source, rules: normalizePermissionRules(permissions) }; }
+    catch (error) { throw new ManagedPolicyError(`Regole aziendali non valide in ${source}: controlla automationFlows.${automationFlowName(env)}.permissions (${(error as Error).message})`); }
+  });
+}
 export function loadPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted = false, session?: object): PermissionRules {
   return readPass(() => readPermissionRules(env, cwd, trusted, session));
 }
@@ -62,9 +70,11 @@ function readPermissionRules(env: NodeJS.ProcessEnv, cwd: string, trusted: boole
   const sets = files.flatMap(file => { const rules = cachedRuleFile(file); return rules ? [rules] : []; });
   const registry = registryRules(env, normalizePermissionRules);
   if (registry) sets.push(registry);
+  const flow = flowPermissionRules(env);
+  sets.push(...flow.map(({ rules }) => rules));
   if (session) sets.push(sessionPermissionRules(session));
-  const managedOnly = managedPolicy(env).managedRulesOnly;
-  return { allow: managedOnly ? [...managedAllowFiles(env).flatMap(file => cachedRuleFile(file)?.allow ?? []), ...(registry?.allow ?? [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
+  const managedOnly = managedPolicy(env).managedRulesOnly, companySources = managedOnly ? [...managedAllowFiles(env), registryPolicy(env)?.source] : [];
+  return { allow: managedOnly ? [...managedAllowFiles(env).flatMap(file => cachedRuleFile(file)?.allow ?? []), ...(registry?.allow ?? []), ...flow.flatMap(({ source, rules }) => companySources.includes(source) ? rules.allow : [])] : sets.flatMap(set => set.allow), ask: sets.flatMap(set => set.ask), deny: sets.flatMap(set => set.deny) };
 }
 export function schemaReference(current: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> { return typeof current["$schema"] === "string" ? { $schema: current["$schema"] } : {}; }
 export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRules): void { const file = join(talosConfigDir(env), "permissions.json"); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); updateConfigObject(file, current => ({ ...schemaReference(current), ...normalizePermissionRules(rules) })); }
@@ -99,7 +109,8 @@ export function permissionDecision(rules: PermissionRules, call: ToolCallPart, c
     const match = parseRule(rule)!; const name = aliases[match[1]!] ?? match[1]!;
     const toolName = call.name === "file_stat" ? "read_file" : ["process_run","process_spawn"].includes(call.name) || call.name === "monitor" && call.input["command"] ? "bash" : call.name;
     const pattern = match[2];
-    if (!permissionGlob(name, toolName)) return pattern !== undefined && kind !== "allow" && bannedElsewhere(name, pattern, toolName, kind);
+    const wholeServer = pattern === undefined && /^mcp__(?!.*__)[^*?]+$/.test(name) && toolName.startsWith(name + "__");
+    if (!wholeServer && !permissionGlob(name, toolName)) return pattern !== undefined && kind !== "allow" && bannedElsewhere(name, pattern, toolName, kind);
     if (pattern === undefined) return true;
     if (toolName.startsWith("mcp__")) return mcpRuleMatch(pattern, call.input, kind);
     if (toolName === "command_run") return permissionGlob(pattern, String(call.input["command"] ?? ""));
@@ -114,7 +125,8 @@ export function permissionDecision(rules: PermissionRules, call: ToolCallPart, c
   };
   let unsure = false;
   for (const kind of ["deny", "ask", "allow"] as const) {
-    const results = rules[kind].map(rule => matches(rule, kind));
+    const guarded = kind === "allow" && ["write_file", "edit_file"].includes(call.name) ? protectedFile(String(call.input["path"] ?? ""), cwd) : undefined;
+    const results = rules[kind].filter(rule => !guarded || rule.toLowerCase().includes(guarded)).map(rule => matches(rule, kind));
     if (results.includes(true)) return kind;
     unsure ||= results.includes("unsure");
     if (kind === "ask" && unsure) return "ask";

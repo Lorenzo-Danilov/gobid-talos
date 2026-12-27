@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { managedPolicyFiles } from "../core/managed-policy.js";
+import { companyPluginFolders, managedPolicy, managedPolicyFiles } from "../core/managed-policy.js";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { readConfigObject } from "../core/config-storage.js";
 import type { ModTier } from "./mod-engine.js";
@@ -59,5 +59,5 @@ export function pluginPolicy(env: NodeJS.ProcessEnv, cwd = process.cwd()): Plugi
   if (hasManaged) for (const settings of [...extras, managed]) pluginConfigs(settings, configs);
   const dirs = [env["CLAUDE_CODE_PLUGIN_DIRS"], env["TALOS_PLUGIN_DIRS"]].flatMap(value => (value ?? "").split(delimiter))
     .map(dir => dir.trim()).filter(Boolean).map(dir => isAbsolute(dir) ? dir : resolve(cwd, dir));
-  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || [readPolicy(managedPath), ...extras].some(settings => settings["allowManagedModsOnly"] === true)), safeMode: safeMode(env), companyPlugins, configs, dirs: [...new Set(dirs)] };
+  return { tiers, managedOnly: strict || hasManaged && (managed["allowManagedModsOnly"] === true || [readPolicy(managedPath), ...extras].some(settings => settings["allowManagedModsOnly"] === true)), safeMode: safeMode(env), companyPlugins, configs, dirs: [...new Set([...companyPluginFolders(env), ...(managedPolicy(env).sessionPluginsDisabled ? [] : dirs)])] };
 }

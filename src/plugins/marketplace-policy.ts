@@ -19,9 +19,11 @@ function canonical(value: string): string | undefined {
 
 export function permittedMarketplace(env: NodeJS.ProcessEnv, source: string, cwd = process.cwd(), policy: ManagedPolicy = managedPolicy(env)): boolean {
   const lists = policy.allowedMarketplaces;
-  if (!lists) return true;
+  if (!lists && !policy.deniedMarketplaces?.length) return true;
   const folder = existsSync(resolve(cwd, source)), address = folder ? resolve(cwd, source) : canonical(source);
-  return address !== undefined && lists.every(list => list.some(pattern => permissionGlob(folder ? pattern : canonical(pattern) ?? pattern, address)));
+  const covers = (pattern: string, target: string): boolean => permissionGlob(folder ? pattern : canonical(pattern) ?? pattern, target);
+  if (address !== undefined && policy.deniedMarketplaces?.some(pattern => covers(pattern, address))) return false;
+  return !lists || address !== undefined && lists.every(list => list.some(pattern => covers(pattern, address)));
 }
 
 export function assertMarketplace(env: NodeJS.ProcessEnv, source: string, cwd?: string): void {

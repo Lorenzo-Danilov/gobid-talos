@@ -1,12 +1,16 @@
+import { automationFlowName, flowsWithoutHooks, parseAutomationFlows, type AutomationFlow, type AutomationFlows, type FlowPermissions } from "./automation-flows.js";
 import { compareVersions } from "./version-compare.js";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { readConfigObject } from "./config-storage.js";
 import type { PiConfig, TalosPermMode } from "./config.js";
+import type { McpConnectionConfig } from "../mcp/config.js";
 import { permissionGlob } from "./permission-glob.js";
 import { PERMISSION_MODES } from "./permission-policy.js";
 import { strictestPolicy } from "./policy-merge.js";
 import { registryPolicy } from "./registry-policy.js";
+import { insideWsl, windowsManagedFile, wslPath } from "./wsl-windows-policy.js";
 import { normalizeSandboxNetworkRules, type SandboxNetworkRules } from "./sandbox-network-policy.js";
 import { isRecord } from "./values.js";
 import { oncePerPass } from "./read-pass.js";
@@ -42,6 +46,9 @@ export interface ManagedMcpRule {
   readonly command?: readonly string[];
 }
 
+export const COMPANY_KINDS = ["skills", "agents", "hooks", "mcp", "plugins"] as const;
+export type CompanyKind = typeof COMPANY_KINDS[number];
+
 export interface ManagedPolicy {
   readonly source?: string;
   readonly problem?: string;
@@ -54,11 +61,25 @@ export interface ManagedPolicy {
   readonly autoReview?: ReviewRules;
   readonly allowedMarketplaces?: readonly (readonly string[])[];
   readonly minimumVersion?: string;
+  readonly maximumVersion?: string;
+  readonly allowedProviders?: readonly (readonly string[])[];
+  readonly defaultPermissionMode?: TalosPermMode;
   readonly allowedMcpServers?: readonly (readonly ManagedMcpRule[])[];
+  readonly deniedMcpServers?: readonly ManagedMcpRule[];
+  readonly mcpServers?: Readonly<Record<string, McpConnectionConfig>>;
+  readonly deniedMarketplaces?: readonly string[];
+  readonly sessionPluginsDisabled?: boolean;
+  readonly pluginFolders?: readonly string[];
+  readonly companyOnly?: readonly CompanyKind[];
+  readonly instructions?: readonly string[];
+  readonly defaultModel?: string;
+  readonly allowedHookDomains?: readonly (readonly string[])[];
+  readonly backgroundAgentsDisabled?: boolean;
   readonly sandbox?: ManagedSandbox;
   readonly network?: ManagedNetwork;
   readonly telemetryEndpoint?: string;
   readonly limits?: { readonly turns?: number; readonly tokens?: number; readonly costUsd?: number };
+  readonly automationFlows?: AutomationFlows;
   readonly hooks: Fields;
   readonly managedRulesOnly: boolean;
   readonly managedHooksOnly: boolean;
@@ -100,8 +121,15 @@ function systemPolicyFiles(systemFile: string): readonly string[] {
   return [...(existsSync(systemFile) ? [systemFile] : []), ...extra.map(name => join(folder, name))];
 }
 
+const WSL = insideWsl(), WINDOWS_FILES_MS = 60_000;
+let windowsFiles: { readonly at: number; readonly files: readonly string[] } | undefined;
+function windowsPolicyFiles(): readonly string[] {
+  if (!windowsFiles || Date.now() - windowsFiles.at >= WINDOWS_FILES_MS) windowsFiles = { at: Date.now(), files: systemPolicyFiles(windowsManagedFile()) };
+  return windowsFiles.files;
+}
+
 function policyFiles(env: NodeJS.ProcessEnv, systemFile: string): { readonly files: readonly string[]; readonly system: boolean } {
-  const files = oncePerPass("policy-files:" + systemFile, () => systemPolicyFiles(systemFile)), chosen = env["TALOS_MANAGED_PERMISSIONS"];
+  const files = oncePerPass("policy-files:" + systemFile, () => [...systemPolicyFiles(systemFile), ...(systemFile === MANAGED_SYSTEM_FILE && WSL ? windowsPolicyFiles() : [])]), chosen = env["TALOS_MANAGED_PERMISSIONS"];
   return files.length ? { files, system: true } : { files: chosen ? [chosen] : [], system: false };
 }
 
@@ -123,6 +151,9 @@ function readFields(source: string): Fields {
   catch { throw new ManagedPolicyError(`Regole aziendali non leggibili in ${source}: chiedi all'amministratore di controllare il file`); }
 }
 
+const MAX_INSTRUCTIONS = 20_000;
+const companyFolder = (folder: string): string => insideWsl() && /^[a-z]:[\\/]/i.test(folder) ? wslPath(folder) : folder;
+
 function parsePolicy(raw: Fields, source: string): ManagedPolicy {
   const texts = (from: Fields, field: string): readonly string[] | undefined => {
     const value = from[field];
@@ -140,14 +171,13 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
     if (value !== undefined && !isRecord(value)) throw invalid(source, field);
     return value;
   };
-  const mcpRules = (): readonly ManagedMcpRule[] | undefined => {
-    const value = raw["allowedMcpServers"];
+  const mcpRules = (value: unknown, field: string): readonly ManagedMcpRule[] | undefined => {
     if (value === undefined) return undefined;
-    if (!Array.isArray(value) || value.length > 256) throw invalid(source, "allowedMcpServers");
+    if (!Array.isArray(value) || value.length > 256) throw invalid(source, field);
     return value.map((item: unknown) => {
       const rule = typeof item === "string" ? { name: item } : item;
       if (!isRecord(rule) || !["name", "url", "command"].some(key => rule[key] !== undefined)
-        || ["name", "url"].some(key => rule[key] !== undefined && (typeof rule[key] !== "string" || !rule[key]))) throw invalid(source, "allowedMcpServers");
+        || ["name", "url"].some(key => rule[key] !== undefined && (typeof rule[key] !== "string" || !rule[key]))) throw invalid(source, field);
       return { ...rule, command: texts(rule, "command") } as ManagedMcpRule;
     });
   };
@@ -179,12 +209,36 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
   const review = group("autoReview");
   const reviewLists = (from: Fields): ReviewRules => { try { return parseReviewRules(from); } catch { throw invalid(source, "autoReview"); } };
   const limits = group("limits"), network = group("network"), sandbox = group("sandbox");
-  const allowedModels = texts(raw, "allowedModels"), allowedMcpServers = mcpRules(), allowedMarketplaces = texts(raw, "allowedMarketplaces");
-  const effortCap = text(raw, "maxEffort"), maxEffort = EFFORT_LEVELS.find(level => level === effortCap), minimumVersion = text(raw, "minimumVersion");
+  const allowedModels = texts(raw, "allowedModels"), allowedMcpServers = mcpRules(raw["allowedMcpServers"], "allowedMcpServers"), deniedMcpServers = mcpRules(raw["deniedMcpServers"], "deniedMcpServers"), deniedMarketplaces = texts(raw, "deniedMarketplaces"), mcpServers = group("mcpServers"), allowedHookDomains = texts(raw, "allowedHookDomains"),
+    kinds = texts(raw, "companyOnly"), companyOnly = COMPANY_KINDS.filter(kind => kinds?.includes(kind)), pluginFolders = texts(raw, "pluginFolders")?.map(companyFolder), instructions = text(raw, "instructions"), defaultModel = text(raw, "defaultModel"), allowedMarketplaces = texts(raw, "allowedMarketplaces");
+  const effortCap = text(raw, "maxEffort"), maxEffort = EFFORT_LEVELS.find(level => level === effortCap), minimumVersion = text(raw, "minimumVersion"), maximumVersion = text(raw, "maximumVersion");
+  const allowedProviders = texts(raw, "allowedProviders"), initialMode = text(raw, "defaultPermissionMode"), defaultPermissionMode = PERMISSION_MODES.find(mode => mode === initialMode);
+  const automationFlows = parseAutomationFlows(raw["automationFlows"], { source, parse: parsePolicy, invalid: field => invalid(source, field) });
   if (effortCap !== undefined && !maxEffort) throw invalid(source, "maxEffort");
   if (minimumVersion !== undefined && !/^\d+\.\d+\.\d+$/.test(minimumVersion)) throw invalid(source, "minimumVersion");
+  if (maximumVersion !== undefined && (!/^\d+\.\d+\.\d+$/.test(maximumVersion) || minimumVersion !== undefined && compareVersions(maximumVersion, minimumVersion) < 0)) throw invalid(source, "maximumVersion");
+  for (const [name, server] of Object.entries(mcpServers ?? {}))
+    if (!name.trim() || !isRecord(server) || ["command", "url"].filter(field => typeof server[field] === "string" && server[field]).length !== 1) throw invalid(source, `mcpServers.${name}`);
+  if (kinds && companyOnly.length !== new Set(kinds).size) throw invalid(source, "companyOnly");
+  if (pluginFolders?.some(folder => !isAbsolute(folder))) throw invalid(source, "pluginFolders");
+  if (instructions && instructions.length > MAX_INSTRUCTIONS) throw invalid(source, "instructions");
+  if (defaultModel && !/^[^/\s]+\/\S+$/.test(defaultModel)) throw invalid(source, "defaultModel");
+  if (initialMode !== undefined && !defaultPermissionMode) throw invalid(source, "defaultPermissionMode");
   return {
     source,
+    ...(maximumVersion ? { maximumVersion } : {}),
+    ...(deniedMcpServers ? { deniedMcpServers } : {}),
+    ...(pluginFolders ? { pluginFolders } : {}),
+    ...(companyOnly.length ? { companyOnly } : {}),
+    ...(instructions ? { instructions: [instructions] } : {}),
+    ...(defaultModel ? { defaultModel } : {}),
+    ...(allowedHookDomains ? { allowedHookDomains: [allowedHookDomains] } : {}),
+    ...(flag(raw, "disableBackgroundAgents") ? { backgroundAgentsDisabled: true } : {}),
+    ...(mcpServers ? { mcpServers: mcpServers as Readonly<Record<string, McpConnectionConfig>> } : {}),
+    ...(deniedMarketplaces ? { deniedMarketplaces } : {}),
+    ...(flag(raw, "disableSessionPlugins") ? { sessionPluginsDisabled: true } : {}),
+    ...(allowedProviders ? { allowedProviders: [allowedProviders] } : {}),
+    ...(defaultPermissionMode ? { defaultPermissionMode } : {}),
     permissionModes: texts(raw, "permissionModes"),
     ...(allowedModels ? { allowedModels: [allowedModels] } : {}),
     ...(review ? { autoReview: reviewLists(review) } : {}),
@@ -199,11 +253,14 @@ function parsePolicy(raw: Fields, source: string): ManagedPolicy {
     ...(network ? { network: networkRules(network) } : {}),
     telemetryEndpoint: text(raw, "telemetryEndpoint"),
     ...(limits ? { limits: amounts(limits) } : {}),
+    ...(automationFlows ? { automationFlows } : {}),
     hooks: group("hooks") ?? {},
     managedRulesOnly: flag(raw, "allowManagedPermissionRulesOnly") === true,
-    managedHooksOnly: flag(raw, "allowManagedHooksOnly") === true,
+    managedHooksOnly: flag(raw, "allowManagedHooksOnly") === true || companyOnly.includes("hooks"),
   };
 }
+
+export function checkManagedFields(raw: Fields, source: string): void { parsePolicy(raw, source); }
 
 function filePolicy(source: string | undefined): ManagedPolicy {
   if (!source || !existsSync(source)) return NO_POLICY;
@@ -219,7 +276,7 @@ function registryManagedPolicy(env: NodeJS.ProcessEnv): ManagedPolicy | undefine
   if (!registry) return undefined;
   if (registry.state === "unknown") return { ...NO_POLICY, source: registry.source, permissionModes: [] };
   if (registry.state === "unreadable") return { source: registry.source, problem: `Regole aziendali non utilizzabili in ${registry.source} (${registry.reason}): chiedi all'amministratore di controllarle`,
-    permissionModes: [], allowedModels: [[]], allowedMcpServers: [[]], allowedMarketplaces: [[]], hooks: {}, managedRulesOnly: true, managedHooksOnly: true };
+    permissionModes: [], allowedModels: [[]], allowedProviders: [[]], allowedMcpServers: [[]], allowedMarketplaces: [[]], sessionPluginsDisabled: true, companyOnly: COMPANY_KINDS, allowedHookDomains: [[]], hooks: {}, managedRulesOnly: true, managedHooksOnly: true };
   const known = registryCache.get(registry.settings);
   if (known) return known;
   const policy = parsePolicy(registry.settings, registry.source);
@@ -227,13 +284,33 @@ function registryManagedPolicy(env: NodeJS.ProcessEnv): ManagedPolicy | undefine
   return policy;
 }
 
-export function managedPolicy(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): ManagedPolicy {
+function generalPolicy(env: NodeJS.ProcessEnv, systemFile: string): ManagedPolicy {
   const { files, system } = policyFiles(env, systemFile), registry = registryManagedPolicy(env);
   const policies = files.map(file => oncePerPass("policy:" + file, () => filePolicy(file))).filter(policy => policy !== NO_POLICY);
-  const file = policies.length ? policies.reduce(strictestPolicy) : NO_POLICY;
+  const saved = policies.length ? policies.reduce(strictestPolicy) : NO_POLICY;
+  const { mcpServers: _servers, pluginFolders: _folders, instructions: _instructions, defaultModel: _model, ...limitsOnly } = saved;
+  const file = saved !== NO_POLICY && !system && registry ? limitsOnly : saved;
   if (!registry) return file;
   if (file === NO_POLICY) return registry;
-  return strictestPolicy(registry, !system && registry.managedHooksOnly ? { ...file, hooks: {} } : file);
+  return strictestPolicy(registry, !system && registry.managedHooksOnly
+    ? { ...file, hooks: {}, ...(file.automationFlows ? { automationFlows: flowsWithoutHooks(file.automationFlows) } : {}) } : file);
+}
+
+function activeFlow(env: NodeJS.ProcessEnv, policy: ManagedPolicy): AutomationFlow | undefined {
+  const name = automationFlowName(env);
+  if (!name || policy.problem) return undefined;
+  const flow = policy.automationFlows && Object.hasOwn(policy.automationFlows, name) ? policy.automationFlows[name] : undefined;
+  if (!flow) throw new ManagedPolicyError(`Il flusso di automazione ${name} non è nelle regole aziendali: chiedi all'amministratore di aggiungerlo in automationFlows`);
+  return flow;
+}
+
+export function managedPolicy(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): ManagedPolicy {
+  const general = generalPolicy(env, systemFile), flow = activeFlow(env, general);
+  return flow ? strictestPolicy(general, flow.policy) : general;
+}
+
+export function managedFlowPermissions(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): readonly FlowPermissions[] {
+  return activeFlow(env, generalPolicy(env, systemFile))?.permissions ?? [];
 }
 
 export function permittedMode(env: NodeJS.ProcessEnv, mode: TalosPermMode, policy = managedPolicy(env)): TalosPermMode {
@@ -251,7 +328,9 @@ export function permitsBypass(env: NodeJS.ProcessEnv): boolean {
 
 export function permittedModel(env: NodeJS.ProcessEnv, model: string, policy = managedPolicy(env)): boolean {
   const name = model.toLowerCase();
-  return !policy.deniedModels?.some(pattern => permissionGlob(pattern.toLowerCase(), name))
+  const provider = name.split("/")[0]!;
+  return (policy.allowedProviders ?? []).every(list => list.some(pattern => permissionGlob(pattern.toLowerCase(), provider)))
+    && !policy.deniedModels?.some(pattern => permissionGlob(pattern.toLowerCase(), name))
     && (!policy.allowedModels || policy.allowedModels.every(list => list.some(pattern => permissionGlob(pattern, model))));
 }
 
@@ -259,6 +338,19 @@ export function assertMinimumVersion(env: NodeJS.ProcessEnv, current: string, po
   const wanted = policy.minimumVersion;
   if (wanted && !(/^\d+\.\d+\.\d+/.test(current) && compareVersions(current, wanted) >= 0))
     throw new ManagedPolicyError(`Le regole aziendali chiedono Talos ${wanted} o successivo e qui c'è ${current}: aggiorna con talos update`);
+  if (!withinMaximumVersion(current, policy))
+    throw new ManagedPolicyError(`Le regole aziendali permettono Talos fino alla ${policy.maximumVersion} e qui c'è ${current}: installa una versione permessa, per esempio con npm install -g gobidgroup-talos@${policy.maximumVersion}`);
+}
+
+export function withinMaximumVersion(version: string, policy: Pick<ManagedPolicy, "maximumVersion">): boolean {
+  return !policy.maximumVersion || /^\d+\.\d+\.\d+/.test(version) && compareVersions(version, policy.maximumVersion) <= 0;
+}
+
+export function initialPermissionMode(env: NodeJS.ProcessEnv): TalosPermMode {
+  try {
+    const policy = managedPolicy(env);
+    return permittedMode(env, policy.defaultPermissionMode ?? "normal", policy);
+  } catch { return "normal"; }
 }
 
 export function refusedModel(env: NodeJS.ProcessEnv, model: string): ManagedPolicyError | undefined {
@@ -282,8 +374,15 @@ function matchesMcpRule(rule: ManagedMcpRule, name: string, target: McpTarget): 
 }
 
 export function permittedMcpServers<T extends McpTarget>(env: NodeJS.ProcessEnv, servers: Readonly<Record<string, T>>, policy = managedPolicy(env)): Readonly<Record<string, T>> {
-  const lists = policy.allowedMcpServers;
-  return lists ? Object.fromEntries(Object.entries(servers).filter(([name, target]) => lists.every(rules => rules.some(rule => matchesMcpRule(rule, name, target))))) : servers;
+  const lists = policy.allowedMcpServers, denied = policy.deniedMcpServers, closed = policy.companyOnly?.includes("mcp") === true;
+  const provided = (name: string, target: T): boolean => Object.hasOwn(policy.mcpServers ?? {}, name) && isDeepStrictEqual(policy.mcpServers![name], target);
+  return lists || denied || closed ? Object.fromEntries(Object.entries(servers).filter(([name, target]) => !denied?.some(rule => matchesMcpRule(rule, name, target))
+    && (provided(name, target) || !closed && (lists ?? []).every(rules => rules.some(rule => matchesMcpRule(rule, name, target)))))) : servers;
+}
+
+export function companyMcpServers(env: NodeJS.ProcessEnv, own: Readonly<Record<string, McpConnectionConfig>>): Readonly<Record<string, McpConnectionConfig>> {
+  const policy = managedPolicy(env);
+  return permittedMcpServers(env, { ...own, ...policy.mcpServers }, policy);
 }
 
 export function withManagedSandbox<T extends SandboxLimits>(env: NodeJS.ProcessEnv, policy: T, managed = managedPolicy(env).sandbox): T {
@@ -302,4 +401,46 @@ export function assertSandboxExit(env: NodeJS.ProcessEnv): void {
 
 export function permittedHooks<T>(env: NodeJS.ProcessEnv, hooks: readonly T[]): readonly T[] {
   return managedPolicy(env).managedHooksOnly ? [] : hooks;
+}
+
+export function companyPluginFolders(env: NodeJS.ProcessEnv): readonly string[] {
+  return managedPolicy(env).pluginFolders ?? [];
+}
+
+export function companyKindOnly(env: NodeJS.ProcessEnv, kind: CompanyKind): boolean {
+  return managedPolicy(env).companyOnly?.includes(kind) === true;
+}
+
+export function companyInstructionsBlock(env: NodeJS.ProcessEnv): string {
+  const texts = managedPolicy(env).instructions ?? [];
+  return texts.length ? `# Company instructions\nWritten by the administrator of this computer. They win over project and user instructions, and never grant a permission.\n\n${texts.join("\n\n")}` : "";
+}
+
+export function initialModel(env: NodeJS.ProcessEnv, usual: string): string {
+  try {
+    const policy = managedPolicy(env), model = policy.defaultModel;
+    return model && permittedModel(env, model, policy) ? model : usual;
+  } catch { return usual; }
+}
+
+export function assertHookAddress(env: NodeJS.ProcessEnv, address: string): void {
+  const lists = managedPolicy(env).allowedHookDomains, host = new URL(address).hostname.toLowerCase();
+  if (lists?.some(list => !list.some(domain => domain.startsWith("*.") ? host.endsWith(domain.slice(1).toLowerCase()) : host === domain.toLowerCase())))
+    throw new ManagedPolicyError(`Le regole aziendali non permettono hook verso ${host}`);
+}
+
+export function backgroundAgentsAllowed(env: NodeJS.ProcessEnv): boolean {
+  return managedPolicy(env).backgroundAgentsDisabled !== true;
+}
+
+export function policyOrigins(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): Readonly<Record<string, readonly string[]>> {
+  const { files, system } = policyFiles(env, systemFile), registry = registryPolicy(env), origins = new Map<string, string[]>();
+  const strictHooks = !system && registryManagedPolicy(env)?.managedHooksOnly === true, strictRules = !system && registryManagedPolicy(env)?.managedRulesOnly === true;
+  const add = (settings: Fields, source: string, ignored: readonly string[]): void => {
+    for (const field of Object.keys(settings)) if (field !== "$schema" && !ignored.includes(field)) origins.set(field, [...origins.get(field) ?? [], source]);
+  };
+  if (registry?.state === "ready") add(registry.settings, registry.source, []);
+  const ignored = [...(!system && registry ? ["mcpServers", "pluginFolders", "instructions", "defaultModel"] : []), ...(strictHooks ? ["hooks"] : []), ...(strictRules ? ["allow"] : [])];
+  for (const file of files) if (existsSync(file)) add(readFields(file), file, ignored);
+  return Object.fromEntries(origins);
 }

@@ -78,6 +78,12 @@ test("the company file schema follows the policy parser", () => {
   assert.deepEqual(keys("managed", "limits"), ["costUsd", "tokens", "turns"]);
 });
 
+test("the guide explains every field of the company file in a table", () => {
+  const rows = readFileSync(join(root, "docs", "regole-aziendali.md"), "utf8").split("\n").filter(line => line.startsWith("|"));
+  const fields = [...keys("managed"), ...["sandbox", "limits", "network", "autoReview"].flatMap(group => keys("managed", group))];
+  assert.deepEqual(fields.filter(field => !rows.some(row => row.includes(`\`${field}\``))), []);
+});
+
 test("a new reader of the personal settings must be compared with the schema", () => {
   const files = readdirSync(join(root, "src"), { recursive: true, encoding: "utf8" }).filter(file => file.endsWith(".ts"));
   const readers = files.filter(file => /readConfigObject\(globalConfig(?:File|Path)\(env\)!?\)\["(\w+)"\]/.test(source(file)))

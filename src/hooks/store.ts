@@ -21,6 +21,7 @@ function hookEntries(raw: unknown): readonly CommandHook[] {
   if (entries.length > 256) throw new Error("Massimo 256 hook per configurazione");
   return entries.map(([id, value]) => normalizeHook(value, id));
 }
+export function checkManagedHooks(value: unknown): void { hookEntries(value); }
 export function managedHooks(env: NodeJS.ProcessEnv): readonly CommandHook[] {
   const policy = managedPolicy(env);
   try { return hookEntries(policy.hooks); }

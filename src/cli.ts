@@ -86,7 +86,7 @@ async function main(): Promise<void> {
     process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"), tr);
     return;
   }
-  if (["auth", "models", "sessions", "schema", "stats"].includes(raw[0] ?? "")) {
+  if (["auth", "dashboard", "enterprise", "models", "sessions", "schema", "stats"].includes(raw[0] ?? "")) {
     process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
     return;
   }
@@ -355,7 +355,9 @@ async function main(): Promise<void> {
       }
       if (event.type === "error") failed = true;
     };
-    const deps = harness.deps(async () => yolo);
+    const { autoApproves } = await import("./tui/perm-mode.js");
+    const confirm = async (action: string, detail: string): Promise<boolean> => yolo || harness.config.permMode === "acceptEdits" && autoApproves("acceptEdits", action, detail);
+    const deps = harness.deps(confirm);
     const { runTurn } = await import("./core/agent.js");
     let input: Parameters<typeof runTurn>[1] = prompt;
     if (args.prompt && skillName === undefined && prompt.includes("@")) {
@@ -379,7 +381,7 @@ async function main(): Promise<void> {
       await finishPrintedWork({ harness, prompt, startedAt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
         resume: async (steer) => {
           if (finalText) finalText += "\n\n";
-          await runTurn({ ...harness.deps(async () => yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
+          await runTurn({ ...harness.deps(confirm), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
           return !failed;
         } });
     }
@@ -405,7 +407,7 @@ async function main(): Promise<void> {
     }
     const gate = args.workVerify;
     const controller = new AbortController();
-    process.on("SIGINT", () => controller.abort());
+    for (const stop of ["SIGINT", "SIGTERM"] as const) process.on(stop, () => controller.abort());
     const report = await runWorkLoop({
       queue,
       owner: `cli-${process.pid}`,

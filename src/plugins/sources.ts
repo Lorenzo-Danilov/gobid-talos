@@ -7,7 +7,7 @@ import { internalEnvironment } from "../core/internal-env.js";
 import { inspectPlugin } from "./manifest.js";
 import { pluginJson, pluginPath } from "./paths.js";
 import { recordOrEmpty } from "../core/values.js";
-export interface PluginCandidate { label: string; path: string; source: string }
+export interface PluginCandidate { label: string; path: string; source: string; relevance?: unknown }
 export function pluginCandidates(directory: string, source = "Cartella"): readonly PluginCandidate[] {
   try { const plugin = inspectPlugin(directory); return [{ label: plugin.name, path: plugin.root, source }]; } catch { }
   for (const filename of [".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".codex-plugin/marketplace.json", "marketplace.json"]) {
@@ -16,13 +16,13 @@ export function pluginCandidates(directory: string, source = "Cartella"): readon
     const data = pluginJson(file);
     return (Array.isArray(data["plugins"]) ? data["plugins"] : []).slice(0, 500).flatMap(raw => {
       const row = recordOrEmpty(raw), location = row["source"];
-      const config = recordOrEmpty(location);
+      const config = recordOrEmpty(location), relevance = row["relevance"] === undefined ? {} : { relevance: row["relevance"] };
       const repository = config["source"] === "github" && typeof config["repo"] === "string" ? `https://github.com/${config["repo"]}.git`
         : typeof config["url"] === "string" ? config["url"] : typeof location === "string" && location.startsWith("https://") ? location : undefined;
-      if (repository && repository.startsWith("https://")) return [{ label: String(row["name"] ?? repository), path: repository + (typeof (config["sha"] ?? config["commit"]) === "string" ? "#commit=" + String(config["sha"] ?? config["commit"]) : typeof config["ref"] === "string" ? "#" + config["ref"] : ""), source: String(data["name"] ?? source) }];
+      if (repository && repository.startsWith("https://")) return [{ label: String(row["name"] ?? repository), path: repository + (typeof (config["sha"] ?? config["commit"]) === "string" ? "#commit=" + String(config["sha"] ?? config["commit"]) : typeof config["ref"] === "string" ? "#" + config["ref"] : ""), source: String(data["name"] ?? source), ...relevance }];
       const path = typeof location === "string" ? location : config["path"];
       if (typeof path !== "string" || /^https?:|^git:/.test(path)) return [];
-      try { const plugin = inspectPlugin(pluginPath(directory, path)); return [{ label: plugin.name, path: plugin.root, source: String(data["name"] ?? source) }]; } catch { return []; }
+      try { const plugin = inspectPlugin(pluginPath(directory, path)); return [{ label: plugin.name, path: plugin.root, source: String(data["name"] ?? source), ...relevance }]; } catch { return []; }
     });
   }
   return [];

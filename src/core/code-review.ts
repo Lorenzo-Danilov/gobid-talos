@@ -6,7 +6,8 @@ import { internalEnvironment } from "./internal-env.js";
 import { parsePullRequest, type PullRequestRef, type PullRequestScope } from "./pr-target.js";
 
 const run = promisify(execFile);
-export const CODE_REVIEW_FLAGS = ["--include-nits", "--include-pre-existing", "--comment", "--fix", "--stack"] as const;
+export const CODE_REVIEW_FLAGS = ["--include-nits", "--include-pre-existing", "--comment", "--fix", "--stack", "--deep", "--security", "--all"] as const;
+const PROJECT_FILES_LISTED = 400;
 export const REVIEW_GUIDE_BYTES = 400_000;
 
 export interface CodeReviewRequest {
@@ -17,6 +18,9 @@ export interface CodeReviewRequest {
   readonly comment?: true;
   readonly fix?: true;
   readonly stack?: true;
+  readonly deep?: true;
+  readonly security?: true;
+  readonly all?: true;
 }
 export interface ReviewGuide { readonly path: string; readonly text: string; readonly truncated: boolean }
 
@@ -27,10 +31,12 @@ export function parseCodeReviewArgs(args: string): CodeReviewRequest | { readonl
   const rest = words.filter(word => !word.startsWith("--"));
   if (rest.some(word => word.startsWith("-"))) return { error: `Opzione sconosciuta ${rest.find(word => word.startsWith("-"))}: valide ${CODE_REVIEW_FLAGS.join(", ")}` };
   const target = rest.join(" "), comment = words.includes("--comment"), fix = words.includes("--fix"), stack = words.includes("--stack");
+  const deep = words.includes("--deep"), security = words.includes("--security"), all = words.includes("--all");
+  if (all && (target || comment || stack)) return { error: "--all esamina tutto il progetto: non si usa con un confronto o una pull request" };
   const pullRequest = parsePullRequest(target) ?? (!target && (comment || stack) ? {} : undefined);
   if (!pullRequest && (comment || stack)) return { error: `${comment ? "--comment" : "--stack"} vale solo per una pull request: indica il numero o l'indirizzo` };
   if (fix && target && !pullRequest && /\.\./.test(target) && !/\.\.(?:HEAD)?$/.test(target)) return { error: "--fix corregge i file aperti: il confronto deve finire con HEAD" };
-  return { ...(pullRequest ? { pullRequest } : target ? { target } : {}), ...(comment ? { comment } : {}), ...(fix ? { fix } : {}), ...(stack ? { stack } : {}), includeNits: words.includes("--include-nits"), includePreExisting: words.includes("--include-pre-existing") };
+  return { ...(pullRequest ? { pullRequest } : target ? { target } : {}), ...(comment ? { comment } : {}), ...(fix ? { fix } : {}), ...(stack ? { stack } : {}), ...(deep ? { deep } : {}), ...(security ? { security } : {}), ...(all ? { all } : {}), includeNits: words.includes("--include-nits"), includePreExisting: words.includes("--include-pre-existing") };
 }
 
 export async function reviewChangedFiles(cwd: string, target?: string): Promise<readonly string[]> {
@@ -40,6 +46,28 @@ export async function reviewChangedFiles(cwd: string, target?: string): Promise<
   }
   const tracked = await git("diff", "--name-only", "HEAD", "--").catch(() => git("diff", "--name-only", "--cached", "--"));
   return [...new Set([...tracked, ...await git("ls-files", "--others", "--exclude-standard")])];
+}
+
+export async function projectFiles(cwd: string): Promise<readonly string[]> {
+  const { stdout } = await run("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd, maxBuffer: 32 * 1024 * 1024, env: internalEnvironment() });
+  return [...new Set(stdout.split("\n").map(line => line.trim()).filter(Boolean))];
+}
+
+const SECURITY_LINES: readonly string[] = [
+  "Cerca vulnerabilita' che qualcuno puo' davvero sfruttare: comandi, query o percorsi costruiti con dati esterni, controlli di accesso mancanti o aggirabili, segreti nel codice o nei log, richieste verso indirizzi scelti da altri, deserializzazione e modelli non sicuri, crittografia debole, dati personali esposti, dipendenze o script di build pericolosi.",
+  "Per ogni problema segui il dato dall'ingresso al punto pericoloso e indica: file:riga, chi puo' sfruttarlo e come, gravita' (critica, alta, media, bassa) e correzione. Senza un percorso concreto non e' un problema: scartalo.",
+  "Se trovi un segreto indica dove si trova, mai il suo valore. Non provare gli attacchi su servizi veri.",
+];
+
+function deepLines(request: CodeReviewRequest): readonly string[] {
+  const views = request.security
+    ? ["dati esterni che arrivano a comandi, query, file e pagine", "accessi, sessioni e permessi", "segreti, crittografia, dipendenze e configurazione"]
+    : ["errori di logica e casi limite", "sicurezza", "effetti sul codice che usa le parti cambiate", "test mancanti o che non provano nulla"];
+  return [
+    `Lavora in due passaggi con lo strumento agent, senza far modificare file ai revisori. Primo: avvia in parallelo ${views.length} revisori indipendenti, uno per punto di vista (${views.join("; ")}), e dai a ciascuno il confronto, i file e le regole di review qui sotto.`,
+    "Secondo: unisci i doppioni e affida ogni problema rimasto a un agente diverso da chi l'ha trovato, che deve provare a smentirlo leggendo il codice o con un test locale. Riporta solo i problemi confermati e scrivi per ciascuno come e' stato verificato; di' quanti ne hai scartati.",
+    "Se non puoi avviare agenti fai tu gli stessi due passaggi e dillo nel risultato.",
+  ];
 }
 
 function readGuide(path: string): ReviewGuide {
@@ -72,15 +100,17 @@ function pullRequestLines(request: CodeReviewRequest, scopes: readonly PullReque
 }
 
 export function codeReviewPrompt(request: CodeReviewRequest, files: readonly string[], guides: readonly ReviewGuide[], scopes: readonly PullRequestScope[] = []): string {
-  const scope = scopes.length ? `${scopes.length > 1 ? "le pull request" : "la pull request"} ${scopes.map(item => "#" + item.number).join(", ")}` : request.target ? `le modifiche di \`git diff ${request.target}\`` : "le modifiche non ancora committate rispetto a HEAD, compresi i file nuovi";
+  const scope = scopes.length ? `${scopes.length > 1 ? "le pull request" : "la pull request"} ${scopes.map(item => "#" + item.number).join(", ")}` : request.all ? "tutto il progetto" : request.target ? `le modifiche di \`git diff ${request.target}\`` : "le modifiche non ancora committate rispetto a HEAD, compresi i file nuovi";
   const lines = [
-    `Fai una code review di ${scope}. Leggi i diff e il codice intorno con gli strumenti; ${request.fix ? "durante la review non modificare file" : "non modificare file"}.`,
+    `Fai una ${request.security ? "ricerca di vulnerabilita' in" : "code review di"} ${scope}. Leggi ${request.all ? "il codice" : "i diff e il codice intorno"} con gli strumenti; ${request.fix ? "durante la review non modificare file" : "non modificare file"}.`,
     ...pullRequestLines(request, scopes),
-    `File cambiati (${files.length}):`, ...files.slice(0, 400).map(file => `- ${file}`), ...(files.length > 400 ? [`- ... e altri ${files.length - 400}`] : []),
-    "Cerca bug reali, regressioni, problemi di sicurezza e violazioni delle regole di review qui sotto. Per ogni problema indica file:riga, cosa succede e come correggerlo.",
+    `${request.all ? "File del progetto" : "File cambiati"} (${files.length}):`, ...files.slice(0, PROJECT_FILES_LISTED).map(file => `- ${file}`), ...(files.length > PROJECT_FILES_LISTED ? [`- ... e altri ${files.length - PROJECT_FILES_LISTED}`] : []),
+    ...(request.all ? ["Parti dai punti in cui entrano dati esterni e dalle parti piu' delicate; alla fine elenca le zone che non hai esaminato."] : []),
+    ...(request.security ? SECURITY_LINES : ["Cerca bug reali, regressioni, problemi di sicurezza e violazioni delle regole di review qui sotto. Per ogni problema indica file:riga, cosa succede e come correggerlo."]),
+    ...(request.deep ? deepLines(request) : []),
     "Etichetta [sicurezza] i problemi di sicurezza e [REVIEW.md] quelli che violano una regola di un REVIEW.md, citandone il percorso; un problema senza etichetta e' comunque importante.",
     request.includeNits ? "Includi anche i dettagli minori, etichettati [minore]." : "Ometti i dettagli minori di stile o gusto.",
-    request.includePreExisting ? "Includi anche i problemi gia' presenti prima di queste modifiche, etichettati [preesistente]." : "Ignora i problemi che non sono introdotti o peggiorati da queste modifiche.",
+    ...(request.all ? [] : [request.includePreExisting ? "Includi anche i problemi gia' presenti prima di queste modifiche, etichettati [preesistente]." : "Ignora i problemi che non sono introdotti o peggiorati da queste modifiche."]),
     ...(request.fix ? ["Finita la review correggi nei file i problemi confermati, con modifiche minime, e controlla il risultato con i test del progetto. Non fare commit ne' push."] : []),
     "Se non trovi problemi dillo chiaramente.",
   ];

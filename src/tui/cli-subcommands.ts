@@ -16,6 +16,8 @@ type CliCommand = (argv: readonly string[], context: CliCommandContext) => Promi
 const PIPED_COLUMNS = 160;
 
 const COMMANDS: Readonly<Record<string, () => Promise<CliCommand>>> = {
+  dashboard: async () => (await import("./cli-dashboard.js")).runDashboardCommand,
+  enterprise: async () => (await import("./cli-enterprise.js")).runEnterpriseCommand,
   mcp: async () => (await import("./cli-mcp.js")).runMcpCommand,
   models: async () => (await import("./cli-model-list.js")).runModelsCommand,
   plugin: async () => (await import("./cli-plugins.js")).runPluginCommand,

@@ -26,7 +26,7 @@ export function chatPermissionGate(o: ChatPermissionOptions) {
     const mode = o.mode();
     const hookAsks = action === "hook_permission_request" || action === "sandbox_escape" || action === "permission_rule_ask";
     if (mode === "bypassPermissions" && bypassAccepts(o.bypassLevel(), action)) return true;
-    if (!hookAsks && autoApproves(mode, action)) return true;
+    if (!hookAsks && autoApproves(mode, action, detail)) return true;
     if (mode === "dontAsk") return false;
     if (mode === "plan") return action === "bash" && /^(?:pwd|git status(?: --short)?|git diff(?: --stat)?|git log -\d+)$/.test(detail.trim());
     const ctl = o.ctl();

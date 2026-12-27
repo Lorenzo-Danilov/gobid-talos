@@ -270,7 +270,7 @@ function writeJsonAtomic(file: string, value: unknown): void {
 export class CommandWorkflowStore {
   readonly directory: string;
   readonly runsDirectory: string;
-  constructor(private readonly cwd: string, env: NodeJS.ProcessEnv) {
+  constructor(private readonly cwd: string, env: NodeJS.ProcessEnv, private readonly givenFolders?: readonly SkillFolder[]) {
     const root = projectStateDir(cwd, env);
     this.directory = join(root, "workflows");
     this.runsDirectory = join(root, "workflow-runs");
@@ -279,7 +279,7 @@ export class CommandWorkflowStore {
     const file = validateWorkflowName(name) + ".json", own = join(this.directory, file);
     return existsSync(own) ? own : this.skillFolders.map(folder => join(folder.path, "workflows", file)).find(path => existsSync(path)) ?? own;
   }
-  private get skillFolders(): readonly SkillFolder[] { return skillFoldersOf(this.cwd); }
+  private get skillFolders(): readonly SkillFolder[] { return this.givenFolders ?? skillFoldersOf(this.cwd); }
   skillOf(name: string): string | undefined {
     const file = this.file(name);
     return this.skillFolders.find(folder => file === join(folder.path, "workflows", name.trim() + ".json"))?.name;

@@ -1,0 +1,51 @@
+spec:
+  inputs:
+    prompt:
+      description: What Talos has to do
+    model:
+      description: Model to use, as provider/model
+    permission-mode:
+      description: Whatever would need a confirmation is refused
+      default: normal
+      options: [normal, plan, acceptEdits, auto, dontAsk, bypassPermissions]
+    max-turns:
+      description: Stops after this many turns, agents included
+      default: ""
+    max-cost:
+      description: Stops at this spend, in dollars
+      default: ""
+    version:
+      description: Talos version from npm
+      default: latest
+    stage:
+      default: test
+---
+talos:
+  stage: $[[ inputs.stage ]]
+  image: node:24
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: "0"
+    TALOS_JOB_PROMPT: $[[ inputs.prompt ]]
+    TALOS_JOB_MODEL: $[[ inputs.model ]]
+    TALOS_JOB_TURNS: $[[ inputs.max-turns ]]
+    TALOS_JOB_COST: $[[ inputs.max-cost ]]
+    TALOS_JOB_VERSION: $[[ inputs.version ]]
+    TALOS_PERM_MODE: $[[ inputs.permission-mode ]]
+  script:
+    - npm install --global --ignore-scripts --no-audit --no-fund "gobidgroup-talos@$TALOS_JOB_VERSION"
+    - |
+      set -- -p --model "$TALOS_JOB_MODEL"
+      if [ -n "$TALOS_JOB_TURNS" ]; then set -- "$@" --max-turns "$TALOS_JOB_TURNS"; fi
+      if [ -n "$TALOS_JOB_COST" ]; then set -- "$@" --max-cost "$TALOS_JOB_COST"; fi
+      if [ "$TALOS_PERM_MODE" = bypassPermissions ]; then set -- "$@" --yolo; fi
+      status=0
+      talos "$@" -- "$TALOS_JOB_PROMPT" > talos-result.md || status=$?
+      cat talos-result.md
+      exit "$status"
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - talos-result.md

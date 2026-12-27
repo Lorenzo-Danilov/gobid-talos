@@ -1,4 +1,6 @@
+import { withoutEnterpriseTokens } from "./enterprise-tokens.js";
 import { switchedOn } from "./values.js";
+import { automationEnvironment } from "./automation-flows.js";
 import {registerBrowserTools} from "../tools/browser.js";
 import { runBudget, type RunBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
@@ -91,9 +93,9 @@ import { normalizeExecutionTarget, type ExecutionTarget } from "./execution-targ
 import { WorkspaceSession } from "./workspace-sessions.js";
 import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
-import { ruleDecision } from "./permission-rules.js";
+import { flowPermissionRules, ruleDecision } from "./permission-rules.js";
 import { sessionSamplingModel } from "./sampling-model.js";
-import { assertMinimumVersion, governedConfig, refusedModel } from "./managed-policy.js";
+import { assertMinimumVersion, companyMcpServers, governedConfig, refusedModel } from "./managed-policy.js";
 import { TALOS_VERSION } from "./version.js";
 import { applyNetworkSettings } from "./network.js";
 import { estimateTokens } from "./token-estimate.js";
@@ -182,8 +184,9 @@ export async function bootstrap(opts: {
   trustPrompt?: (resources: readonly string[]) => Promise<boolean>;
   workspaceSession?: WorkspaceSession;
   mcpServers?: Readonly<Record<string, McpConnectionConfig>>;
+  automationFlow?: string;
 }): Promise<Harness> {
-  let env = applyStoredCredentials(opts.env ?? process.env);
+  let env = applyStoredCredentials(automationEnvironment(withoutEnterpriseTokens(opts.env ?? process.env), opts.automationFlow));
   const executionTarget = normalizeExecutionTarget(opts.executionTarget);
   let config = buildConfig({ cwd: opts.cwd, model: opts.model, env });
   let fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: opts.fsRoots, env });
@@ -215,6 +218,10 @@ export async function bootstrap(opts: {
     prompt: opts.trustPrompt,
   });
   const projectTrusted = trust.trusted;
+  if (!projectTrusted) {
+    const { permMode, bypassLevel, statusLine } = buildConfig({ cwd: opts.cwd, model: opts.model, env, projectTrusted });
+    config = { ...config, permMode, bypassLevel, statusLine };
+  }
   const mainAgent = chosenMainAgent(config.cwd, env, projectTrusted);
   const agentModel = mainAgent?.model && !opts.model ? providers.resolve(mainAgent.model) : null;
   if (agentModel) { preferredModel = `${agentModel.provider.id}/${agentModel.modelId}`; config = { ...config, model: preferredModel }; }
@@ -222,6 +229,7 @@ export async function bootstrap(opts: {
   if (permissionState.mode && !env["TALOS_PERM_MODE"] && config.permMode !== "plan") config = { ...config, permMode: permissionState.mode };
   assertMinimumVersion(env, TALOS_VERSION);
   managedHooks(env);
+  flowPermissionRules(env);
   applyNetworkSettings(env);
   config = governedConfig(env, config);
   if (permissionState.roots?.length) { fsRoots = resolveWorkspaceRoots({ cwd: config.cwd, explicit: [...fsRoots, ...permissionState.roots], env: {} }); rootsConfigured = true; }
@@ -235,7 +243,7 @@ export async function bootstrap(opts: {
 
   const host = new ExtensionHost(tools, config.cwd, env);
   const sessionMcpServers = opts.mcpServers;
-  const mcp = new McpRuntime(tools, env, config.cwd, () => safeMode(env) ? { ...sessionMcpServers } : ({ ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
+  const mcp = new McpRuntime(tools, env, config.cwd, () => companyMcpServers(env, safeMode(env) ? { ...sessionMcpServers } : { ...(projectTrusted ? approvedProjectServers(env, config.cwd) : {}), ...configuredMcpServers(env), ...sessionMcpServers }));
   const samplingModel = sessionSamplingModel({ model: () => config.model, resolve: model => providers.resolve(model), session: () => ({ id: session.id, dir: config.sessionDir }) });
   mcp.setSamplingModel(samplingModel);
   if (fsRoots.length) await mcp.setRoots(fsRoots);
@@ -643,7 +651,7 @@ export async function bootstrap(opts: {
   registerCoreConfiguration(host.configuration, { get: () => harness.config, set: value => { harness.config = value; },
     model: value => harness.setModel(value), providers: () => harness.providers, env });
   stopCommands = attachCommandRuntime(harness, execution, opts.clientMode ?? "sdk");
-  if (env["TALOS_PLUGIN_WATCH"] !== "0" && env["TALOS_NO_GLOBAL_CONFIG"] !== "1") {
+  if (env["TALOS_PLUGIN_WATCH"] !== "0" && (env["TALOS_NO_GLOBAL_CONFIG"] !== "1" || plugins.watchPaths().roots.length)) {
     pluginWatcher = new PluginChangeWatcher({
       paths: () => plugins.watchPaths(),
       schedule: (work, signal) => host.commandQueue.enqueue(work, signal),

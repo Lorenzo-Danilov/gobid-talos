@@ -12,13 +12,15 @@
     "talos": "dist/index.js"
   },
   "exports": {
-    ".": "./dist/sdk.js"
+    ".": "./dist/sdk.js",
+    "./client": "./dist/client/index.js"
   },
   "files": [
     "dist",
     "!dist/windows",
     "!dist/vsix",
-    "schemas"
+    "schemas",
+    "templates"
   ],
   "scripts": {
     "dev": "bun run src/index.ts",
@@ -27,7 +29,7 @@
     "install:local": "node scripts/sync-local-installs.mjs",
     "backend": "bun run src/backend/index.ts",
     "backend:dev": "bun --watch run src/backend/index.ts",
-    "build": "tsc -p tsconfig.json && node scripts/copy-computer-use.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/copy-computer-use.mjs && node scripts/copy-dashboard.mjs",
     "build:native": "node scripts/build-native.mjs",
     "package:vscode": "node scripts/package-vsix.mjs",
     "package:windows": "node scripts/build-native.mjs --target windows-x64 && node scripts/package-windows.mjs",
@@ -36,7 +38,7 @@
     "test:unit": "node scripts/run-unit-tests.mjs",
     "test:e2e": "E2E=1 bun test ./test/e2e",
     "test:e2e:dry": "bun test ./test/e2e",
-    "prepack": "npm run build"
+    "prepack": "npm run build && node scripts/copy-dashboard.mjs --required"
   },
   "engines": {
     "node": ">=20"

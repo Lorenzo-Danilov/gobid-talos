@@ -1,3 +1,4 @@
+import { companyKindOnly, companyPluginFolders } from "./managed-policy.js";
 import { agentFrontmatter, type AgentOptions } from "./agent-frontmatter.js";
 import { expandPluginValue, promptPluginOptions } from "../plugins/hooks.js";
 import { activePlugins } from "../plugins/store.js";
@@ -100,9 +101,11 @@ export function parseAgentFile(raw: string, fallbackName: string, source: AgentT
   };
 }
 
-function readAgentDir(dir: string, source: AgentType["source"]): AgentType[] {
+export interface AgentFile { readonly file: string; readonly type: AgentType | null }
+
+export function readAgentFiles(dir: string, source: AgentType["source"]): readonly AgentFile[] {
   if (!existsSync(dir)) return [];
-  const out: AgentType[] = [];
+  const out: AgentFile[] = [];
   let names: string[];
   try { names = readdirSync(dir).filter((name) => name.endsWith(".md")).sort(); } catch { return []; }
   for (const name of names.slice(0, 200)) {
@@ -110,16 +113,18 @@ function readAgentDir(dir: string, source: AgentType["source"]): AgentType[] {
     try {
       const stat = statSync(path);
       if (!stat.isFile() || stat.size > 64_000) continue;
-      const type = parseAgentFile(readFileSync(path, "utf8"), name.replace(/\.md$/, ""), source);
-      if (type) out.push(type);
+      out.push({ file: name, type: parseAgentFile(readFileSync(path, "utf8"), name.replace(/\.md$/, ""), source) });
     } catch { }
   }
   return out;
 }
 
+const readAgentDir = (dir: string, source: AgentType["source"]): readonly AgentType[] => readAgentFiles(dir, source).flatMap(({ type }) => type ? [type] : []);
+
 export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env, includeProject = true): readonly AgentType[] {
   const home = env["HOME"] || env["USERPROFILE"] || homedir();
-  const pluginTypes = activePlugins(env).flatMap(({ plugin, record }) => plugin.agents.flatMap(file => {
+  const closed = companyKindOnly(env, "agents"), folders = companyPluginFolders(env);
+  const pluginTypes = activePlugins(env).filter(({ plugin }) => !closed || folders.includes(plugin.root)).flatMap(({ plugin, record }) => plugin.agents.flatMap(file => {
     try {
       const agent = parseAgentFile(readFileSync(file, "utf8"), file.replace(/.*[\\/]/, "").replace(/\.md$/, ""), "user", true);
       const options = { ...Object.fromEntries(Object.entries(plugin.userConfig).flatMap(([key, field]) => (field as Record<string, unknown>)["default"] === undefined ? [] : [[key, String((field as Record<string, unknown>)["default"])]])), ...record.options };
@@ -129,9 +134,8 @@ export function loadAgentTypes(cwd: string, env: NodeJS.ProcessEnv = process.env
   }));
   const layers = [
     BUILTIN_AGENT_TYPES, pluginTypes,
-    readAgentDir(join(home, ".claude", "agents"), "user"),
-    readAgentDir(join(talosConfigDir(env), "agents"), "user"),
-    ...(includeProject ? [readAgentDir(join(cwd, ".claude", "agents"), "project"), readAgentDir(join(cwd, ".talos", "agents"), "project")] : []),
+    ...(closed ? [] : [readAgentDir(join(home, ".claude", "agents"), "user"), readAgentDir(join(talosConfigDir(env), "agents"), "user")]),
+    ...(includeProject && !closed ? [readAgentDir(join(cwd, ".claude", "agents"), "project"), readAgentDir(join(cwd, ".talos", "agents"), "project")] : []),
   ];
   const byName = new Map<string, AgentType>();
   for (const layer of layers) for (const type of layer) byName.set(type.name.toLowerCase(), type);

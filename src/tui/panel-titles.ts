@@ -9,6 +9,8 @@ function commandTitle(name: string): string | undefined {
     case "permissions": return tr("Permessi", "Permissions");
     case "sandbox": return tr("Protezione del computer", "Computer protection");
     case "plugins": case "extensions": return tr("Plugin ed estensioni", "Plugins and extensions");
+    case "enterprise": return tr("Azienda", "Company");
+    case "integrations": return tr("Integrazioni", "Integrations");
     case "hook": return tr("Azioni automatiche", "Automatic actions");
     case "active": return tr("Cosa è in corso", "What is running");
     case "goal": return tr("Obiettivo", "Goal");

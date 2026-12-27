@@ -75,6 +75,27 @@
       },
       "description": "Modalità permesse. normal e plan lo sono sempre."
     },
+    "defaultPermissionMode": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "dontAsk",
+        "bypassPermissions"
+      ],
+      "description": "Modalità con cui si apre Talos se l'utente non ne ha scelta una. Non supera permissionModes."
+    },
+    "allowedProviders": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Servizi di modelli permessi, come anthropic. Si somma ad allowedModels. * vale per qualsiasi testo.",
+      "maxItems": 256
+    },
     "allowedModels": {
       "type": "array",
       "items": {
@@ -118,6 +139,11 @@
     "minimumVersion": {
       "type": "string",
       "description": "Versione minima di Talos, come 1.2.3.",
+      "minLength": 1
+    },
+    "maximumVersion": {
+      "type": "string",
+      "description": "Versione massima di Talos, come 1.2.3. Gli aggiornamenti successivi non vengono proposti.",
       "minLength": 1
     },
     "allowedMcpServers": {
@@ -174,6 +200,128 @@
           }
         ]
       }
+    },
+    "deniedMcpServers": {
+      "type": "array",
+      "maxItems": 256,
+      "description": "Server MCP vietati. Vince su allowedMcpServers.",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Nome del server.",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "description": "Indirizzo del server.",
+                "minLength": 1
+              },
+              "command": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Programma e argomenti esatti.",
+                "maxItems": 256
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "required": [
+                  "url"
+                ]
+              },
+              {
+                "required": [
+                  "command"
+                ]
+              }
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "mcpServers": {
+      "type": "object",
+      "description": "Server MCP forniti a tutti, scritti come in mcp.json.",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "deniedMarketplaces": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Da dove non si possono installare né usare plugin. Vince su allowedMarketplaces.",
+      "maxItems": 256
+    },
+    "pluginFolders": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Cartelle assolute di plugin attivi per tutti.",
+      "maxItems": 256
+    },
+    "companyOnly": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "string",
+        "enum": [
+          "skills",
+          "agents",
+          "hooks",
+          "mcp",
+          "plugins"
+        ]
+      },
+      "description": "Di questi tipi valgono solo quelli forniti dall'azienda."
+    },
+    "instructions": {
+      "type": "string",
+      "description": "Istruzioni aziendali, sempre valide senza approvazione. Al massimo 20000 caratteri.",
+      "minLength": 1
+    },
+    "defaultModel": {
+      "type": "string",
+      "description": "Modello iniziale, come servizio/modello, se l'utente non ne ha scelto uno.",
+      "minLength": 1
+    },
+    "allowedHookDomains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Siti a cui gli hook http possono scrivere. *.esempio.it vale per i sottodomini.",
+      "maxItems": 256
+    },
+    "disableBackgroundAgents": {
+      "type": "boolean",
+      "description": "Gli agenti non restano in background: Talos aspetta che finiscano."
+    },
+    "disableSessionPlugins": {
+      "type": "boolean",
+      "description": "Vieta --plugin-dir e --plugin-url."
     },
     "permissions": {
       "type": "object",
@@ -409,7 +557,364 @@
     },
     "allowManagedModsOnly": {
       "type": "boolean",
-      "description": "Funzionano solo i plugin scelti dall'azienda."
+      "description": "Funzionano solo i mod dei plugin in prependPlugins o appendPlugins. Skill, comandi, agenti, hook e server MCP degli altri plugin restano attivi."
+    },
+    "automationFlows": {
+      "type": "object",
+      "description": "Regole in più per le applicazioni che usano Talos, per nome del flusso. Possono solo stringere quelle generali.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Regole di un flusso di automazione.",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "A cosa serve il flusso."
+          },
+          "permissionModes": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "acceptEdits",
+                "plan",
+                "auto",
+                "dontAsk",
+                "bypassPermissions"
+              ]
+            },
+            "description": "Modalità permesse. normal e plan lo sono sempre."
+          },
+          "allowedProviders": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Servizi di modelli permessi, come anthropic. Si somma ad allowedModels. * vale per qualsiasi testo.",
+            "maxItems": 256
+          },
+          "allowedModels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Modelli permessi, come servizio/modello. * vale per qualsiasi testo.",
+            "maxItems": 256
+          },
+          "deniedModels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Modelli vietati, come servizio/modello. Vince su allowedModels.",
+            "maxItems": 256
+          },
+          "maxEffort": {
+            "type": "string",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "description": "Ragionamento massimo che si può chiedere ai modelli."
+          },
+          "minimumVersion": {
+            "type": "string",
+            "description": "Versione minima di Talos, come 1.2.3.",
+            "minLength": 1
+          },
+          "maximumVersion": {
+            "type": "string",
+            "description": "Versione massima di Talos, come 1.2.3. Gli aggiornamenti successivi non vengono proposti.",
+            "minLength": 1
+          },
+          "allowedMcpServers": {
+            "type": "array",
+            "maxItems": 256,
+            "description": "Server MCP permessi.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Nome del server.",
+                      "minLength": 1
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Indirizzo del server.",
+                      "minLength": 1
+                    },
+                    "command": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Programma e argomenti esatti.",
+                      "maxItems": 256
+                    }
+                  },
+                  "anyOf": [
+                    {
+                      "required": [
+                        "name"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "url"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "command"
+                      ]
+                    }
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "deniedMcpServers": {
+            "type": "array",
+            "maxItems": 256,
+            "description": "Server MCP vietati. Vince su allowedMcpServers.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Nome del server.",
+                      "minLength": 1
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Indirizzo del server.",
+                      "minLength": 1
+                    },
+                    "command": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Programma e argomenti esatti.",
+                      "maxItems": 256
+                    }
+                  },
+                  "anyOf": [
+                    {
+                      "required": [
+                        "name"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "url"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "command"
+                      ]
+                    }
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "permissions": {
+            "type": "object",
+            "description": "Regole sempre valide.",
+            "properties": {
+              "allow": {
+                "type": "array",
+                "maxItems": 256,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "description": "Azioni permesse senza chiedere, per esempio Bash(git status)."
+              },
+              "ask": {
+                "type": "array",
+                "maxItems": 256,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "description": "Azioni che chiedono sempre conferma."
+              },
+              "deny": {
+                "type": "array",
+                "maxItems": 256,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "description": "Azioni sempre vietate, per esempio Read(./.env)."
+              }
+            },
+            "additionalProperties": false
+          },
+          "allowManagedPermissionRulesOnly": {
+            "type": "boolean",
+            "description": "Valgono solo le regole di questo file."
+          },
+          "autoReview": {
+            "type": "object",
+            "description": "Regole tue per chi valuta le azioni in modalità auto. Possono solo stringere. Si sommano a quelle dell'utente.",
+            "properties": {
+              "block": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Azioni da rifiutare sempre, descritte a parole.",
+                "maxItems": 50
+              },
+              "ask": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Azioni per cui chiedere sempre conferma, descritte a parole.",
+                "maxItems": 50
+              },
+              "context": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Informazioni utili per giudicare. Non autorizzano nulla.",
+                "maxItems": 50
+              }
+            },
+            "additionalProperties": false
+          },
+          "hooks": {
+            "type": "object",
+            "description": "Hook sempre attivi, per evento."
+          },
+          "allowManagedHooksOnly": {
+            "type": "boolean",
+            "description": "Funzionano solo gli hook di questo file."
+          },
+          "sandbox": {
+            "type": "object",
+            "description": "Isolamento dei comandi.",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description": "Sempre accesa: nessun comando può uscirne."
+              },
+              "network": {
+                "type": "boolean",
+                "description": "false: niente rete."
+              },
+              "protectCredentials": {
+                "type": "boolean",
+                "description": "Nasconde le credenziali ai comandi."
+              },
+              "allowedDomains": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Siti raggiungibili.",
+                "maxItems": 256
+              },
+              "deniedDomains": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Siti vietati, sottodomini compresi. Vincono su allowedDomains.",
+                "maxItems": 256
+              },
+              "allowedPorts": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                "description": "Porte raggiungibili, insieme ad allowedDomains."
+              },
+              "allowPrivateNetwork": {
+                "type": "boolean",
+                "description": "Permette la rete interna, insieme ad allowedDomains."
+              },
+              "denyReadPaths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Percorsi che i comandi non possono leggere.",
+                "maxItems": 256
+              }
+            },
+            "additionalProperties": false
+          },
+          "limits": {
+            "type": "object",
+            "description": "Tetti per ogni richiesta.",
+            "properties": {
+              "turns": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Turni massimi."
+              },
+              "tokens": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Token massimi."
+              },
+              "costUsd": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Spesa massima in dollari."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false

@@ -1,4 +1,5 @@
 import type { TalosBypassLevel, TalosPermMode } from "./config.js";
+import { protectedEditDetail } from "./protected-files.js";
 import { bypassAccepts } from "./permission-policy.js";
 import type { ToolContext } from "./types.js";
 import type { PermissionDecision } from "./permission-review.js";
@@ -25,7 +26,7 @@ export function workerConfirmation(input: {
     if (mode === "plan") return action === "bash" && planCommand.test(detail.trim());
     const mustAsk = mandatory.has(action);
     if (mode === "bypassPermissions" && bypassAccepts(input.bypassLevel?.(), action)) return true;
-    if (!mustAsk && mode === "acceptEdits" && edits.has(action)) return true;
+    if (!mustAsk && mode === "acceptEdits" && edits.has(action) && !protectedEditDetail(detail)) return true;
     if (!mustAsk && mode === "auto" && input.review) {
       const caller = hookToolContext.getStore();
       const decision = await judgeWithMods(caller?.tools?.middleware, caller?.currentToolCall?.(), signal, () => input.review!(action, detail, signal));

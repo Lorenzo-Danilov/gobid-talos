@@ -15,6 +15,7 @@ export interface Forge {
   readonly id: "github" | "gitlab"; readonly tool: string; readonly service: string; readonly sign: string; readonly site: string;
   branch(cwd: string, signal: AbortSignal, target?: number): Promise<PullRequest | undefined>;
   open(cwd: string, signal: AbortSignal): Promise<readonly PullRequest[]>;
+  comments?(cwd: string, signal: AbortSignal, target: number): Promise<readonly string[]>;
 }
 
 const FIELDS = "number,title,url,state,isDraft,reviewDecision,mergeable,headRefName,baseRefName,statusCheckRollup,additions,deletions,changedFiles";
@@ -61,7 +62,14 @@ export async function openPullRequests(cwd: string, signal: AbortSignal, run: Ru
   return Array.isArray(rows) ? rows.map(parsePullRequest) : [];
 }
 
+export async function pullRequestComments(cwd: string, signal: AbortSignal, target: number, run: RunForge = runGh): Promise<readonly string[]> {
+  const item = recordOrEmpty(JSON.parse(await run(["pr", "view", String(target), "--json", "comments,reviews"], cwd, signal)));
+  return [item["comments"], item["reviews"]].flatMap(rows => Array.isArray(rows) ? rows : []).map(recordOrEmpty)
+    .filter(row => row["viewerDidAuthor"] !== true && typeof row["id"] === "string").map(row => String(row["id"]));
+}
+
 export function githubForge(run: RunForge = runGh): Forge {
   return { id: "github", tool: "gh", service: "GitHub", sign: "#", site: "cli.github.com",
-    branch: (cwd, signal, target) => branchPullRequest(cwd, signal, run, target), open: (cwd, signal) => openPullRequests(cwd, signal, run) };
+    branch: (cwd, signal, target) => branchPullRequest(cwd, signal, run, target), open: (cwd, signal) => openPullRequests(cwd, signal, run),
+    comments: (cwd, signal, target) => pullRequestComments(cwd, signal, target, run) };
 }

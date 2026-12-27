@@ -11,7 +11,7 @@ export type CommandTarget = "conversation" | "shared" | "main";
 const MAIN_ONLY = new Set(["loop", "monitor", "collab", "collaboratori", "kingdoms", "warm", "move", "sposta"]);
 const SHARED = new Set(["voult", "vault", "workspace", "add-dir", "remove-dir", "cd", "cwd", "setup", "onboarding", "sandbox", "permissions",
   "mcp", "memory", "memoria", "feedback", "changelog", "release-notes", "doctor", "checkup", "remote", "remoto", "dive", "model", "models",
-  "theme", "themes", "login", "arch", "architettura", "settings", "config", "vibe", "profile", "reload", "reload-ext", "hook", "hooks",
+  "theme", "themes", "login", "arch", "architettura", "settings", "config", "vibe", "profile", "reload", "reload-ext", "hook", "hooks", "enterprise", "azienda", "integrations", "integrazioni",
   "reload-plugins", "plugins", "plugin", "extensions", "ext", "finestra", "window", "verbosity", "reduced-motion", "screen-reader", "autocompact", "language", "lang", "lingua",
   "idioma", "sprache", "fast", "notification", "notifications", "notifiche", "advisor", "fallback", "effort", "reply-language", "style", "output-style", "stile", "quit", "exit"]);
 const SIGN_IN = new Set(["login", "setup", "onboarding", "model", "models", "config", "settings"]);

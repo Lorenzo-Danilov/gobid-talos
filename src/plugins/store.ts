@@ -1,3 +1,4 @@
+import { companyKindOnly, companyPluginFolders } from "../core/managed-policy.js";
 import { pluginVersionInUse, withPluginCacheLock } from "./version-lifecycle.js";
 import { pinnedPluginVersions } from "./version-pins.js";
 import { cachedPluginVersion } from "./version-cache.js";
@@ -97,8 +98,11 @@ export function uninstallPlugin(env: NodeJS.ProcessEnv, name: string): void {
   rmSync(target, { recursive: true, force: true });
   });
 }
+export const companyRecord = (name: string, folder: string): InstalledPlugin => ({ name, enabled: true, source: "dir:" + folder, installedAt: 0, options: {} });
 export function activePlugins(env: NodeJS.ProcessEnv): readonly { record: InstalledPlugin; plugin: PluginDescriptor }[] {
-  return resolvePluginDependencies(installedPlugins(env), name => inspectPlugin(installedPluginRoot(env, name))).ordered;
+  const company = new Map(companyPluginFolders(env).flatMap(folder => { try { return [[inspectPlugin(folder).name, folder] as const]; } catch { return []; } }));
+  const own = companyKindOnly(env, "plugins") ? [] : installedPlugins(env).filter(record => !company.has(record.name));
+  return resolvePluginDependencies([...own, ...[...company].map(([name, folder]) => companyRecord(name, folder))], name => inspectPlugin(company.get(name) ?? installedPluginRoot(env, name))).ordered;
 }
 export function scaffoldPlugin(destination: string, name: string, description: string, instructions: string, native = false): PluginDescriptor {
   pluginName(name);

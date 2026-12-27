@@ -3,7 +3,7 @@ import * as readline from "node:readline";
 import { TALOS_VERSION } from "../core/version.js";
 import { AcpAuthRequiredError, AcpPromptError, AcpQuotaError, AcpTalosSession, type AcpClientChannel, type AcpPermissionAnswer, type AcpTalosOpener } from "./session.js";
 import { AcpClientError, AcpEditor, editorCapabilities, type AcpClientCall, type AcpEditorCapabilities } from "./editor.js";
-import { ACP_PROTOCOL_VERSION, mcpConnections, promptAttachments, promptImages, promptText, sessionModes, type AcpContentBlock, type AcpStopReason } from "./translate.js";
+import { ACP_PROTOCOL_VERSION, mcpConnections, promptAttachments, promptImages, promptText, requestedAutomationFlow, sessionModes, type AcpContentBlock, type AcpStopReason } from "./translate.js";
 import { AcpV2Translator, isV2Request, supportsFormElicitation, v1AuthMethods, v1Update, wantsPromptSuggestions, v2AuthMethods, v2ConfigOptions, v2PermissionParams, type AcpAuthMethod } from "./v2.js";
 
 export interface AcpIo {
@@ -166,6 +166,8 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
     const cwd = params?.["cwd"];
     if (typeof cwd !== "string" || !cwd.trim()) throw new AcpRequestError(ACP_ERRORS.invalidParams, "cwd mancante");
     const extra = Array.isArray(params?.["additionalDirectories"]) ? (params["additionalDirectories"] as unknown[]).filter((dir): dir is string => typeof dir === "string" && dir.trim().length > 0) : [];
+    const automationFlow = requestedAutomationFlow(params?.["_meta"]);
+    if (automationFlow !== undefined && (typeof automationFlow !== "string" || !automationFlow.trim())) throw new AcpRequestError(ACP_ERRORS.invalidParams, "flusso di automazione non valido");
     const session = new AcpTalosSession(client, suggestions);
     try {
       await session.open(options.open, {
@@ -173,6 +175,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
         ...(sessionId ? { sessionId } : {}),
         mcpServers: mcpConnections(params?.["mcpServers"]),
         ...(extra.length ? { additionalDirectories: extra } : {}),
+        ...(automationFlow === undefined ? {} : { automationFlow }),
       });
     } catch (err) {
       session.close();

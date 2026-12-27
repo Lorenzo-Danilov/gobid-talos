@@ -336,6 +336,17 @@ describe("server ACP per T3", () => {
     }, additionalDirectories: ["/shared"] });
   });
 
+  test("il flusso di automazione di una sessione arriva a Talos anche quando si riapre", async () => {
+    const h = harness(), _meta = { "gobidgroup.com/automationFlow": "schede-beni" };
+    await h.call("session/new", { cwd: "/repo", mcpServers: [], _meta });
+    await h.call("session/load", { sessionId: "sess-1", cwd: "/repo", mcpServers: [], _meta });
+    expect(h.opened.map((request) => request.automationFlow)).toEqual(["schede-beni", "schede-beni"]);
+    for (const name of ["", " ", 3, null]) {
+      expect((await h.call("session/new", { cwd: "/repo", _meta: { "gobidgroup.com/automationFlow": name } })).error.code).toBe(-32602);
+    }
+    expect(h.opened).toHaveLength(2);
+  });
+
   test("session/load riapre la sessione e riproduce la cronologia senza il wrapper di T3", async () => {
     const h = harness();
     const reply = await h.call("session/load", { sessionId: "sess-1", cwd: "/repo", mcpServers: [] });

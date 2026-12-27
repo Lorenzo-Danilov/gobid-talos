@@ -9,6 +9,7 @@ import { copyPluginDirectory } from "./files.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
 import type { ModTier } from "./mod-engine.js";
 import { installModModuleLoader } from "./mod-module-loader.js";
+import { matchesMod } from "./mod-matcher.js";
 import { loadPluginMods } from "./mods.js";
 import { beginCollect, endCollect, type KitHandler, type KitInlinePlugin, type KitTest } from "./plugin-test-kit.js";
 import { mountPluginUi } from "./plugin-test-mount.js";
@@ -84,7 +85,7 @@ async function runOne(root: string, test: KitTest, tier: ModTier, scratch: strin
     }
     for (const { event, matcher, handler } of pending) {
       registry.register(event, async (input, next) => handler(engine, input, next as unknown as (e: Data) => Promise<unknown>),
-        { plugin: "plugin-test", tier: "builtin", signal: life.signal, when: input => !Object.entries(matcher).some(([key, value]) => input[key] !== value) });
+        { plugin: "plugin-test", tier: "builtin", signal: life.signal, when: input => matchesMod(matcher, input) });
     }
   })();
   const on = (event: string, matcher: Data | KitHandler, handler?: KitHandler) => {

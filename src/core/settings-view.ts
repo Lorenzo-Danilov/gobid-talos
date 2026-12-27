@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { PiConfig } from "./config.js";
 import { talosConfigDir } from "./env-paths.js";
 import { readConfigObject } from "./config-storage.js";
-import { normalizePermissionRules, sessionPermissionRules } from "./permission-rules.js";
+import { flowPermissionRules, normalizePermissionRules, sessionPermissionRules } from "./permission-rules.js";
 
 export type SettingsSource = "user" | "project" | "local" | "flag" | "policy";
 export type PlainSettings = Readonly<Record<string, unknown>>;
@@ -40,6 +40,7 @@ export function readPlainSettings(config: PiConfig, input: Record<string, unknow
   }
   const registry = source === undefined || source === "policy" ? registryRules(options.env, normalizePermissionRules) : undefined;
   if (registry) for (const key of ["allow", "ask", "deny"] as const) permissions[key].push(...registry[key]);
+  if (source === undefined || source === "policy") for (const { rules } of flowPermissionRules(options.env)) for (const key of ["allow", "ask", "deny"] as const) permissions[key].push(...rules[key]);
   if (source === undefined && options.session) {
     const rules = sessionPermissionRules(options.session);
     for (const key of ["allow", "ask", "deny"] as const) permissions[key].push(...rules[key]);

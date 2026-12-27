@@ -25,8 +25,19 @@ const TRUST_RESOURCES = [
   ".pi/themes",
 ] as const;
 
+const PROJECT_CONFIGS = ["talos.config.json", ".talos/config.json"] as const;
+const CAREFUL_MODES: readonly unknown[] = [undefined, "normal", "plan", "dontAsk"];
+
+function loosensPermissions(file: string): boolean {
+  if (!existsSync(file)) return false;
+  try {
+    const config = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown> | null;
+    return !CAREFUL_MODES.includes(config?.["permMode"]) || config?.["bypassLevel"] !== undefined || config?.["statusLine"] !== undefined;
+  } catch { return false; }
+}
+
 export function resourcesRequiringTrust(cwd: string): readonly string[] {
-  return TRUST_RESOURCES.filter((rel) => existsSync(join(cwd, rel)));
+  return [...TRUST_RESOURCES.filter((rel) => existsSync(join(cwd, rel))), ...PROJECT_CONFIGS.filter(rel => loosensPermissions(join(cwd, rel)))];
 }
 
 function trustFile(env: NodeJS.ProcessEnv): string {

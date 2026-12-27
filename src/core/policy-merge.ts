@@ -1,3 +1,4 @@
+import { mergedFlows } from "./automation-flows.js";
 import { compareVersions } from "./version-compare.js";
 import type { ManagedNetwork, ManagedPolicy, ManagedSandbox } from "./managed-policy.js";
 import { mergedReviewRules } from "./review-rules.js";
@@ -8,6 +9,7 @@ type Covers = (wide: string, narrow: string) => boolean;
 type Fields = Readonly<Record<string, unknown>>;
 
 const UNREACHABLE: SandboxNetworkRules = Object.freeze({ allowedDomains: Object.freeze([]), allowedPorts: Object.freeze([443]), allowPrivateNetwork: false });
+const CAREFUL_FIRST: readonly string[] = ["plan", "dontAsk", "normal", "acceptEdits", "auto", "bypassPermissions"];
 const same: Covers = (wide, narrow) => wide === narrow;
 const domainCovers: Covers = (wide, narrow) => wide === narrow || wide.startsWith("*.") && narrow.endsWith(wide.slice(1));
 const hostCovers: Covers = (wide, narrow) => wide === "*" || domainCovers(wide.toLowerCase(), narrow.toLowerCase());
@@ -73,11 +75,25 @@ export function strictestPolicy(preferred: ManagedPolicy, other: ManagedPolicy):
     maxEffort: both(preferred.maxEffort, other.maxEffort, (first, second) => cappedLevel(first, second) ?? second),
     allowedMarketplaces: both(preferred.allowedMarketplaces, other.allowedMarketplaces, everyList),
     minimumVersion: both(preferred.minimumVersion, other.minimumVersion, (first, second) => compareVersions(first, second) >= 0 ? first : second),
+    deniedMcpServers: both(preferred.deniedMcpServers, other.deniedMcpServers, everyList),
+    mcpServers: both(preferred.mcpServers, other.mcpServers, (first, second) => ({ ...second, ...first })),
+    deniedMarketplaces: both(preferred.deniedMarketplaces, other.deniedMarketplaces, everyList),
+    sessionPluginsDisabled: both(preferred.sessionPluginsDisabled, other.sessionPluginsDisabled, ifEither),
+    pluginFolders: both(preferred.pluginFolders, other.pluginFolders, everyList),
+    companyOnly: both(preferred.companyOnly, other.companyOnly, (first, second) => [...new Set([...first, ...second])]),
+    instructions: both(preferred.instructions, other.instructions, everyList),
+    defaultModel: preferred.defaultModel ?? other.defaultModel,
+    allowedHookDomains: both(preferred.allowedHookDomains, other.allowedHookDomains, everyList),
+    backgroundAgentsDisabled: both(preferred.backgroundAgentsDisabled, other.backgroundAgentsDisabled, ifEither),
+    maximumVersion: both(preferred.maximumVersion, other.maximumVersion, (first, second) => compareVersions(first, second) <= 0 ? first : second),
+    allowedProviders: both(preferred.allowedProviders, other.allowedProviders, everyList),
+    defaultPermissionMode: both(preferred.defaultPermissionMode, other.defaultPermissionMode, (first, second) => CAREFUL_FIRST.indexOf(first) <= CAREFUL_FIRST.indexOf(second) ? first : second),
     allowedMcpServers: both(preferred.allowedMcpServers, other.allowedMcpServers, everyList),
     sandbox: both(preferred.sandbox, other.sandbox, strictestSandbox),
     network: both(preferred.network, other.network, strictestNetwork),
     telemetryEndpoint: preferred.telemetryEndpoint ?? other.telemetryEndpoint,
     limits: both(preferred.limits, other.limits, lowest),
+    automationFlows: both(preferred.automationFlows, other.automationFlows, mergedFlows(strictestPolicy)),
     hooks: allHooks(other.hooks, preferred.hooks),
     managedRulesOnly: preferred.managedRulesOnly || other.managedRulesOnly,
     managedHooksOnly: preferred.managedHooksOnly || other.managedHooksOnly,

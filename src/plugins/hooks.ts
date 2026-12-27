@@ -1,3 +1,4 @@
+import { assertHookAddress } from "../core/managed-policy.js";
 import { hookEnvironmentFile } from "../hooks/environment.js";
 import { spawn } from "node:child_process";
 import { terminateChildProcess } from "../core/background.js";
@@ -94,7 +95,8 @@ export async function runPluginHook(hook: PluginHook, payload: unknown, opts: Ho
           const value = opts.env[key]; if (value === undefined) throw new Error("Variabile hook mancante"); return value;
         });
         const headers = Object.fromEntries(Object.entries(hook.headers ?? {}).map(([key, value]) => [key, expand(value)]));
-        const response = await fetch(expand(hook.url!), { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(payload), redirect: "error", signal });
+        const address = expand(hook.url!); assertHookAddress(opts.env, address);
+        const response = await fetch(address, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(payload), redirect: "error", signal });
         if (!response.ok) { await response.body?.cancel(); throw new Error(`Hook HTTP ${response.status}`); }
         const text = await boundedResponseText(response, 64000);
         value = text.trim() ? JSON.parse(text) : {};

@@ -1,3 +1,5 @@
+import { companyInstructionsBlock } from "./managed-policy.js";
+import { permittedModel } from "./managed-policy.js";
 import { errorText } from "./values.js";
 import { promoteRoomDecisions, promoteRoomContracts, MAX_COMPACTION_ANCHORS, PLAN_COMPLETION_TOOLS, isStrictPlanContinuationRequest, unresolvedPlanTasks, openContractSymbols, archivedIdOf, recordGroundedTaskEvidence, maxCompletionRepairs, plannedCollaboratorSpecs } from "./plan-grounding.js";
 import type { RunBudget } from "./run-budget.js";
@@ -591,6 +593,8 @@ async function runAgentLoop(
   if (activeGoal?.state === "active") runtimeSystem += `\n\n[AUTHORIZED_GOAL]\nCompletion condition explicitly approved in this session: ${activeGoal.condition}\nKeep working within normal permissions. A separate check verifies completion.\n[/AUTHORIZED_GOAL]`;
   const replyRules = deps.kingdom ? "" : [responseLanguageBlock(env), responseStyleBlock(env)].filter(Boolean).join("\n\n");
   if (replyRules) runtimeSystem += `\n\n${replyRules}`;
+  const companyInstructions = companyInstructionsBlock(env);
+  if (companyInstructions) runtimeSystem += `\n\n${companyInstructions}`;
   const remoteInstructions = remoteInstructionsBlock(env);
   if (remoteInstructions) runtimeSystem += `\n\n${remoteInstructions}`;
   const systemBlocks: ContextBlockInput[] = [
@@ -1359,7 +1363,7 @@ async function runAgentLoop(
     saveSessionModelContext(session,config,{model:config.model.startsWith(provider.id+"/")?config.model:provider.id+"/"+config.model,system:outgoing.system,turnContext:outgoing.turnContext,messages:outgoing.messages,sources:{memoryFiles:[...config.contextSources?.memoryFiles??[],...fileInstructions?.sources().map(file=>({...file,type:"Project"}))??[]],agents:config.contextSources?.agents??[]},window:config.contextWindow,compaction:config.compaction},outgoing,deps.modelContextConfig,Date.now());
     const requestedAt = Date.now();
     const result = await runTurnStep(tools.middleware, { turnId: session.id + ":" + runStartedAt, index: turn, model: config.model, messageCount: outgoing.messages.length,
-      ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, () => completeWithSteering(provider, outgoing, deps.inbox)).catch(async error => {
+      ...(deps.kingdom?.self ? { agentId: deps.kingdom.self } : {}) }, signal, request => completeWithSteering(provider, request, deps.inbox), outgoing).catch(async error => {
       const failure: ModelTurn = { text: errorText(error), toolCalls: [], stopReason: "error" };
       if (!signal.aborted && fallback.available && fallbackReason(failure)) return failure;
       await persistProgressive(); await display?.finish(); throw error;
@@ -1857,7 +1861,7 @@ export function withTurnContext(
 function advisorRequest(providerId: string, model: string, advisorModel: string | undefined, env: NodeJS.ProcessEnv, sink: (event: AgentEvent) => void) {
   if (!ADVISOR_PROVIDERS.includes(providerId) || advisorDisabled(env)) return {};
   const advisor = advisorFor(model, advisorModel);
-  return advisor ? { advisorModel: advisor, onAdvisor: (event: AdvisorEvent & { readonly model: string }) => sink({ type: "advisor", ...event }) } : {};
+  return advisor && permittedModel(env, `${providerId}/${advisor}`) ? { advisorModel: advisor, onAdvisor: (event: AdvisorEvent & { readonly model: string }) => sink({ type: "advisor", ...event }) } : {};
 }
 
 export function projectHistoricalPromptImages(
