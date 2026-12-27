@@ -95,10 +95,14 @@ function activitySubject(item: ActivityItem): string {
   return oneLine(plainText(fitLine(`${toolLabel(call.name)} ${toolArg(call)}`, 48))).trim();
 }
 
-export function commandTitle(item: ActivityItem): string {
+export function commandTitle(item: ActivityItem, columns = Infinity, onlyKnown = false): string {
   if (activityKind(item) !== "command" && programCode({ name: item.tool, input: item.input }) === undefined) return "";
-  const names = [...new Set(activitySubjects(item).map(subject => subject.text))].slice(0, MAX_SUBJECTS).join(", ");
-  return names && names + "  ";
+  const names = [...new Set(activitySubjects(item).filter(subject => !onlyKnown || !subject.generic).map(subject => subject.text))]
+    .map((name, index) => index ? name.replace(/^\p{Lu}(?=\p{Ll}+(?:\s|$))/u, letter => letter.toLowerCase()) : name);
+  const told = (count: number): string => names.slice(0, count).join(", ") + (names.length > count ? ` +${names.length - count}` : "");
+  let shown = Math.min(MAX_SUBJECTS, names.length);
+  while (shown > 1 && terminalWidth(told(shown)) > columns) shown--;
+  return names.length ? told(shown) + "  " : "";
 }
 
 export function activityHeadline(items: readonly ActivityItem[], columns = Infinity): string {

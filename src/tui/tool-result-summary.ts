@@ -68,14 +68,20 @@ function foundSummary(out: string): string | null {
   return count === 1 ? tr("1 risultato", "1 result") : count ? tr("{count} risultati", "{count} results", { count }) : null;
 }
 
-function programSummary(code: string, out: string): string | null {
-  const text = out.replace(/^\[kernel nuovo:[^\n]*\]\n?/m, "").replace(/^→\s*/, "").trim(), used = programToolNames(code);
+const programText = (out: string): string => out.replace(/^\[kernel nuovo:[^\n]*\]\n?/m, "").replace(/^→\s*/, "").trim();
+
+export function programResult(code: string, out: string): string | null {
+  const text = programText(out), used = programToolNames(code);
   const told = used.length === 1 && used[0] !== "bash" ? resultSummary({ name: used[0]!, input: {} }, text) ?? ownSummary({ name: used[0]!, input: {} }, text) : null;
   if (told) return told;
   if (backgroundTaskId(text)) return tr("Avviato in background", "Started in background");
-  const json = jsonSummary(text);
-  if (json) return json;
-  const row = text.split("\n").map(line => line.replace(/^→\s*/, "").trim()).find(line => /[\p{L}\p{N}]/u.test(line));
+  return jsonSummary(text);
+}
+
+function programSummary(code: string, out: string): string | null {
+  const told = programResult(code, out);
+  if (told) return told;
+  const row = programText(out).split("\n").map(line => line.replace(/^→\s*/, "").trim()).find(line => /[\p{L}\p{N}]/u.test(line));
   return row ? row.replace(/^#+\s+/, "") : null;
 }
 

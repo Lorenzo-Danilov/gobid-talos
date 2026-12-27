@@ -117,6 +117,7 @@ import { requestedCode } from "./code-copy.js";
 import { composerHints, HINT_MIN_ROWS } from "./composer-hints.js";
 import { TurnSummary } from "./turn-summary.js";
 import { renderAwayReport, type FinishedTurn } from "./away-recap.js";
+import { renderWorkNote } from "./work-note.js";
 import { OpenActivities } from "./live-activity.js";
 import { isCommandPermission, permissionQuestion } from "./permission-question.js";
 import type { Harness } from "../core/bootstrap.js";
@@ -400,6 +401,7 @@ export interface InputControl {
   updateTaskChapters?(change: (chapters: Chapters) => Chapters): void;
   setTurnActive?(active: boolean): void;
   quietDiscovery?(): boolean;
+  quietGroups?(): boolean;
   showReview?(section?: string): void;
   showPlan?(): void;
   showScreen?(screen: TerminalScreen): void;
@@ -2194,7 +2196,7 @@ async function runTeamReviewer(
 
 export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
   | "setCompacting" | "setStatusTool" | "setRoomStatus" | "setSessionNaming" | "setLogLine" | "getLogLine"
-  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "turnFinished" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
+  | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "turnFinished" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietGroups" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
   | "transcriptWidth" | "transcriptPosition" | "updateTaskChapters" | "setTurnActive">>;
 
 const SETS_UP_TASKS = /^(?:gobidgroup_\w+|resolve|execute|tool_invoke|run_program|ask_user|suggest_prompt|bash_output)$/;
@@ -2284,7 +2286,8 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ? (phase === "final" ? "only" : "start")
         : phase === "final" ? "final" : "progress";
       if (phase === "final" && worked) ctl.write(renderAnswerRule(theme, terminalColumns()));
-      ctl.write(renderAssistantSegment(text, theme, terminalColumns(), { cwd, env }, kind, sequence));
+      ctl.write(phase === "final" ? renderAssistantSegment(text, theme, terminalColumns(), { cwd, env }, kind, sequence)
+        : renderWorkNote(text, theme, terminalColumns(), { cwd, env }));
       assistantSegments = sequence;
       assistantStarted = true;
     }
@@ -2905,7 +2908,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ensureAssistantStarted();
           group = { start: ctl.logLength(), completed: 0, pending: new Set(), labels: [], exploration,team,discovery,memory,code,extension,memoryCounts:emptyMemoryActivity(),codeCounts:emptyCodeActivity(),corrections:0 };
           if(groupTitle)group.title=groupTitle;
-          if (extension||memory||code||exploration && event.call.name !== "bash") {
+          const headed = extension||memory||code||exploration && event.call.name !== "bash";
+          if (headed && !extension && ctl.quietGroups?.()) ctl.write("\n");
+          else if (headed) {
             ctl.write("\n " + theme.accent("• ") + theme.bold(activityTitle(1,true)) + "\n");
             group.header = ctl.logLength() - 1;
           }

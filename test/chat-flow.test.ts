@@ -169,6 +169,16 @@ test("a program that keeps typing and looking at a terminal takes one row per ki
   } finally { f.close(); }
 });
 
+test("while working a failed command shows its reason next to its name", () => {
+  const f = chat();
+  try {
+    f.turn(true);
+    f.run("bash", { command: "ls x", description: "Elenco dei file" }, "ls: cannot access 'x': No such file or directory\n(uscita 2)", true);
+    f.run("bash", { command: "node a.js", description: "Prova" }, "uno\ndue\n(uscita 3)", true);
+    assert.match(f.view(), /Elenco dei file +· ls: cannot access 'x'/); assert.match(f.view(), /Prova +· uscita 3/); assert.doesNotMatch(f.view(), /non riuscito/);
+  } finally { f.close(); }
+});
+
 test("repeated calls to the same server share a row, a single one keeps its card", () => {
   for (const [times, rows] of [[1, 0], [4, 1]] as const) {
     const f = chat();

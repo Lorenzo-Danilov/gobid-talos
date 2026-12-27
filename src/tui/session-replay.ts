@@ -11,6 +11,7 @@ import type { Session } from "../core/session.js";
 import { parseShellMessage } from "../core/user-shell.js";
 import type { ImagePart, Message, ToolCallPart, ToolResultPart } from "../core/types.js";
 import { renderAnswerRule, renderAssistantSegment, renderUserMessage, type TuiTheme } from "./branding.js";
+import { renderWorkNote } from "./work-note.js";
 import { backgroundTaskId, commandOutput, commandPreview, commandResultState, commandDescription, commandSource } from "./command-transcript.js";
 import { processCallTitle, rememberProcess } from "./process-title.js";
 import { rememberComputerTargets } from "./computer-presentation.js";
@@ -183,6 +184,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
       fold?.({start,end:lineCount,summary,key:"reasoning:"+messageId});
     }
     let textBlock = 0;
+    const working = message.content.some(part => part.type === "tool_call");
     const drawText = (component: string, text: string, native: (text: string) => string): string => decorate
       ? decorate({component, requestId: `${messageId}:${textBlock++}`, props: {text, ...(component === "UserMessage" ? {origin: message.origin ?? {kind: "composer"}, isExpanded: false} : {})}}, value => native(value ?? text))
       : native(text);
@@ -214,7 +216,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
       else if (message.role === "user") out.push(drawText("UserMessage", visibleUserText(text), text => renderUserMessage(text, theme, columns, messageLabel(times.get(message) ?? 0))));
       else if (message.role === "assistant") {
         if (answers.has(message)) out.push(renderAnswerRule(theme, columns));
-        out.push(drawText("AssistantMessage", text, text => renderAssistantSegment(text, theme, columns)));
+        out.push(drawText("AssistantMessage", text, text => (working ? renderWorkNote : renderAssistantSegment)(text, theme, columns)));
       }
       text = "";
     };

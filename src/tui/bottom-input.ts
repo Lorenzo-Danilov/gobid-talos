@@ -46,6 +46,7 @@ import { wrapStyledLine } from "./sidebar-layout.js";
 import { renderLinkButtons, openLinkButton, detailsFace, linkDetailsButtons, DETAILS_LINK, QUEUE_LINK, errorFace, type ButtonPalette, type LinkButton } from "./link-button.js";
 import { hideDetailsLabel, isMoreLinesLabel, moreLinesLabel, showDetailsLabel } from "./details-label.js";
 import { isReasoningSummary, reasoningPreview } from "./reasoning-transcript.js";
+import { pastThoughts, thoughtLine } from "./thought-rows.js";
 import { resultHeadline } from "./result-preview.js";
 import { COPY_CODE_HREF, copiedCode } from "./code-copy.js";
 import { REVIEW_CHANGES_HREF, duration } from "./turn-summary.js";
@@ -76,12 +77,13 @@ import { ConversationHost, type ConversationState } from "./conversation-state.j
 import { SESSION_CONTROL_METHODS, SessionViews, type ConversationFolds } from "./session-views.js";
 import { AgentDirectoryScreen } from "./agent-directory-screen.js";
 import { SessionNamingNotice } from "./session-naming-notice.js";
-import { backgroundRows } from "./command-transcript.js";
+import { backgroundTaskId, backgroundRows } from "./command-transcript.js";
 import { renderCompactionStatus, shimmerText } from "./compaction-status.js";
 import { composeUnderlay } from "./underlay-composite.js";
 import { markSecretPlaceholders } from "./secret-mark.js";
 import { VoiceCaptureIndicator } from "./voice-capture.js";
 import { reflowStyledLine } from "./reflow-line.js";
+import { commandFailure, LiveOutcomes } from "./live-outcome.js";
 import { joinsOthers, liveRows, repeatedOperations, type LiveRows } from "./operation-grouping.js";
 import type { ThemeSpec } from "./theme.js";
 import { TerminalTitle, terminalTitleEnabled, type TitleContext } from "./terminal-title.js";
@@ -738,7 +740,7 @@ export class BottomInput extends ConversationHost {
   }
   private activityItem(entry: ReviewEntry): ActivityItem {
     const input = entry.input ?? {}, failed = entry.state === "error";
-    const reason = failed ? readableFailure({ name: entry.tool ?? "", input }, entry.output ?? "") : null;
+    const call = { name: entry.tool ?? "", input }, reason = failed ? readableFailure(call, entry.output ?? "") ?? commandFailure(call, entry.output ?? "") : null;
     return { tool: entry.tool ?? "", input, state: this.rowState(entry), ...(reason ? { reason } : {}) };
   }
   private processArrow(name: string): boolean {
@@ -1635,6 +1637,7 @@ export class BottomInput extends ConversationHost {
     this.touchLog();
   }
 
+  private readonly liveOutcomes = new LiveOutcomes();
   private resultPreview(callId: string, source: string, width: number, failed: boolean, call?: { readonly name: string; readonly input: Readonly<Record<string, unknown>>; readonly stopped?: boolean }): { readonly count: number; readonly headline: string } {
     const cached = this.resultPreviews.get(callId);
     if (cached && cached.source === source && cached.width === width && cached.failed === failed) return cached;
@@ -1645,8 +1648,14 @@ export class BottomInput extends ConversationHost {
     return preview;
   }
 
+  private oneLineRows(): boolean { return !this.nativeScroll && this.h.verbosity?.() === "low"; }
+  quietGroups(): boolean { return this.oneLineRows(); }
   private reasoningEntries(fold: { readonly summary: string }, start: number, end: number): readonly ScrollbackLine[] {
     const room = this.displayCols() - 1, id = this.logIds[start]!, through = this.logIds[Math.min(end, this.log.length) - 1]!;
+    if (this.oneLineRows()) {
+      const same = (text: string): string => text, paint = { muted: this.h.queueStyle?.muted ?? same, accent: this.h.queueStyle?.heading ?? same, more: detailsFace("▸", this.h.buttonPalette?.()) };
+      return [{ text: thoughtLine(fold.summary, this.log.slice(start, end), room, paint), id, through }];
+    }
     const preview = reasoningPreview(fold.summary, this.log.slice(start, end));
     return [
       ...[fold.summary, ...preview.rows].map(row => ({ text: fitLine(row, room), id, through })),
@@ -1701,11 +1710,21 @@ export class BottomInput extends ConversationHost {
       while (index <= end && isBlankText(this.log[index] ?? "")) index++;
       if (index <= end) { headers.set(index, region.callId); seen.add(region.callId); }
     }
-    const placed = verbosity !== "low" || this.nativeScroll ? [] : [...headers].sort(([a], [b]) => a - b).flatMap(([start, callId]) => {
+    const measured = this.measuredRows, compactRows = this.oneLineRows();
+    measured.keepWithin(this.log.length);
+    const isPrompt = (index: number): boolean => measured.isPrompt(this.logIds[index]!, this.log[index] ?? "");
+    const past = compactRows ? pastThoughts(this.folds, (before, after) => {
+      if (this.chapterOf(before.start) !== this.chapterOf(after.start)) return true;
+      for (let index = before.end; index < after.start; index++) if (isPrompt(index)) return true;
+      return false;
+    }) : [];
+    const pastIds = new Set(past.map(fold => fold.id)), pastRows = new Set(past.flatMap(fold => Array.from({ length: fold.end - fold.start }, (_, offset) => fold.start + offset)));
+    const silent = (index: number): boolean => pastRows.has(index) || isBlankText(this.log[index] ?? "");
+    const placed = !compactRows ? [] : [...headers].sort(([a], [b]) => a - b).flatMap(([start, callId]) => {
       const entry = this.toolEntry(callId);
       return entry ? [{ entry, start, end: regionEnds.get(callId) ?? start }] : [];
     });
-    const repeated = repeatedOperations(placed, (from, to) => this.log.slice(from, to).every(isBlankText));
+    const repeated = repeatedOperations(placed, (from, to) => { for (let index = from; index < to; index++) if (!silent(index)) return false; return true; });
     const compactCard = (entry: ReviewEntry | undefined): boolean => Boolean(entry && (joinsOthers(entry, verbosity) || repeated.has(entry)));
     if (verbosity === "low" && !this.nativeScroll) {
       const rows = [...headers.keys()].sort((a, b) => a - b);
@@ -1736,22 +1755,28 @@ export class BottomInput extends ConversationHost {
     };
     const separate = (id: number): void => { if (out.length) append("", -400000 - id); };
     this.runButtons.clear(); this.runOfCall.clear(); this.runSummaries.clear();
-    const runOf = new Map<number, number[]>(), runGap = new Set<number>();
+    const runOf = new Map<number, number[]>(), runGap = new Set<number>(), followedBy = new Map<readonly number[], readonly number[]>();
     {
       const groupOf = (index: number) => expandedFolds.find(fold => index >= fold.start && index < fold.end)?.id;
       const order = headerIndexes.filter(index => { const entry = this.toolEntry(headers.get(index)!); return compactCard(entry) && !this.cardRows(headers.get(index)!, entry); }).sort((a, b) => a - b);
+      const shownThoughts = new Map(compactRows ? active.filter(fold => isReasoningSummary(fold.summary) && !pastIds.has(fold.id)).map(fold => [fold.start, fold.open ? this.log.length : fold.end]) : []);
       let run: number[] = [];
       const close = () => { if ((run.length > 1 || run.length === 1 && verbosity === "low") && verbosity !== "high") for (const index of run) runOf.set(index, run); run = []; };
       for (const index of order) {
         const last = run.at(-1);
         const gap: number[] = [];
+        let thoughtBetween = false;
         let joined = last !== undefined && groupOf(last) === groupOf(index) && this.chapterOf(last) === this.chapterOf(index);
         if (joined) for (let k = last! + 1; k < index; k++) {
-          if (covered.has(k)) continue;
-          if (!isBlankText(this.log[k] ?? "")) { joined = false; break; }
-          gap.push(k);
+          if (covered.has(k) || pastRows.has(k)) continue;
+          if (isBlankText(this.log[k] ?? "")) { gap.push(k); continue; }
+          joined = false;
+          if (!shownThoughts.has(k)) break;
+          thoughtBetween = true; k = shownThoughts.get(k)! - 1;
         }
+        const before = run;
         if (!joined) close(); else for (const k of gap) runGap.add(k);
+        if (!joined && thoughtBetween) followedBy.set(before, run);
         run.push(index);
       }
       close();
@@ -1773,9 +1798,7 @@ export class BottomInput extends ConversationHost {
       return activityHeadline(items, columns);
     };
     let latestPrompt = -1;
-    const measured = this.measuredRows;
-    measured.keepWithin(this.log.length);
-    for (let index = this.log.length - 1; index >= 0; index--) if (measured.isPrompt(this.logIds[index]!, this.log[index] ?? "")) { latestPrompt = index; break; }
+    for (let index = this.log.length - 1; index >= 0; index--) if (isPrompt(index)) { latestPrompt = index; break; }
     const liveHeaders = new Set([...this.backgroundReads.values()].flatMap(read => {
       const row = backgroundRows.get(read.id);
       return row && this.h.backgroundReadTask?.(read.id) ? [row.index] : [];
@@ -1786,6 +1809,8 @@ export class BottomInput extends ConversationHost {
       return !chapter || chapter.state === "running" || this.chaptersHeld.has(chapter.serial);
     };
     const liveRuns = new Map<readonly number[], LiveRows>();
+    let rowAt = -1;
+    const tighten = (): void => { if (rowAt >= 0 && rowAt === out.length - 2 && isBlankText(out[out.length - 1]!)) { out.pop(); entries.pop(); } };
     let i = 0, fi = 0;
     while (i < this.log.length) {
       this.railInset = this.insetOf(this.logIds[i]!);
@@ -1798,9 +1823,12 @@ export class BottomInput extends ConversationHost {
           const id = this.logIds[i]!;
           const through = this.logIds[Math.min(end, this.log.length) - 1]!;
           const calls = headerRows.filter(([index]) => index >= i && index < end);
+          if (pastIds.has(f.id)) { i = end; fi++; continue; }
           if (isReasoningSummary(f.summary)) {
+            if (compactRows) tighten();
             if (end >= this.log.length) this.reasoningTail = { fold: f.id, start: i, at: out.length };
             for (const entry of this.reasoningEntries(f, i, end)) append(entry.text, entry.id, entry.through);
+            if (compactRows) rowAt = out.length - 1;
             i = end; fi++; continue;
           }
           if (isMoreLinesLabel(plainText(f.summary))) {
@@ -1881,10 +1909,11 @@ export class BottomInput extends ConversationHost {
         const position = group ? headerIndexes.filter(index => index >= group.start && index < i).length : -1;
         const op = Boolean(this.h.operationRow);
         const firstOfRun = runOf.get(i)?.[0] ?? i;
-        if (!group && firstOfRun === i && out.length && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
+        if (!group && compactRows) tighten();
+        if (!group && firstOfRun === i && out.length && rowAt !== out.length - 1 && plainText(out.at(-1) ?? "").trim()) append("", -400000 - id);
         const ownRun = verbosity === "low" && !group ? runOf.get(i) : undefined;
         if (ownRun && followed(i) && !this.openRuns.has(headers.get(ownRun[0]!)!) && !ownRun.some(index => this.expandedTools.has(headers.get(index)!))) {
-          const live = liveRuns.get(ownRun) ?? liveRows(ownRun, index => this.toolEntry(headers.get(index)!), LIVE_RUN_ROWS);
+          const live = liveRuns.get(ownRun) ?? liveRows(ownRun, index => this.toolEntry(headers.get(index)!), Math.max(1, LIVE_RUN_ROWS - (followedBy.get(ownRun)?.length ?? 0)));
           liveRuns.set(ownRun, live);
           const hidden = live.hidden, times = live.times.get(i), state = this.rowState(entry), room = this.displayCols() - 3;
           if (hidden && i === ownRun[0]) {
@@ -1893,14 +1922,15 @@ export class BottomInput extends ConversationHost {
             append(" " + detailsFace(showDetailsLabel(hidden === 1 ? tr("un'altra prima", "1 more before") : tr("altre {count} prima", "{count} more before", { count: hidden })), this.h.buttonPalette?.()), summaryId);
           }
           if (times) {
-            const failed = state === "error", item = this.activityItem(entry), name = commandTitle(item) || label;
+            const failed = state === "error", item = this.activityItem(entry), name = commandTitle(item, room - 8) || label;
             const told = failed ? item.reason || tr("non riuscito", "failed")
               : state === "ok" && entry.output && call.name !== "resolve" && !modelCall && computer === null
-                ? this.resultPreview(callId, publicOutput, room, false, { name: inner.name, input: inner.input }).headline : "";
+                ? this.liveOutcomes.of(callId, inner, backgroundTaskId(entry.output) ? entry.output : publicOutput) : "";
             const free = Math.max(failed ? Math.floor(room / 2) : 0, room - terminalWidth(plainText(name)) - 8);
             const outcome = told && free >= 10 && !name.includes(told) ? fitLine(oneLine(plainText(told)), Math.min(free, Math.floor(room / 2))) : "";
             const trailing = (times > 1 ? muted(`×${times} `) : "") + (!outcome ? "" : muted("· ") + (failed ? errorFace(outcome, terminalWidth(outcome), this.h.buttonPalette?.()) : muted(outcome)));
-            append(this.h.operationRow ? " " + this.h.operationRow(state, name, room, false, trailing) : fitLine(disclosureRow(name, room, false) + (trailing ? "  " + trailing : ""), room), id, undefined, state === "running");
+            append(this.h.operationRow ? " " + this.h.operationRow(state, name, room, state === "ok", trailing) : fitLine(disclosureRow(name, room, false) + (trailing ? "  " + trailing : ""), room), id, undefined, state === "running");
+            rowAt = out.length - 1;
           }
           i++;
           continue;
@@ -1914,7 +1944,7 @@ export class BottomInput extends ConversationHost {
           const items = lowRun.flatMap(index => { const item = this.toolEntry(headers.get(index)!); return item ? [this.activityItem(item)] : []; });
           const text = (runOpen ? "▾ " : "▸ ") + activityHeadline(items, Math.max(1, this.displayCols() - 5 - gutter.length));
           append(muted(gutter + " ") + detailsFace(fitLine(text, Math.max(1, this.displayCols() - 3 - gutter.length)), this.h.buttonPalette?.()), summaryId);
-          if (!runOpen && !group) append("", summaryId);
+          if (!runOpen && !group) { rowAt = out.length - 1; append("", summaryId); }
         }
         tool: {
         if (!runOpen) break tool;
