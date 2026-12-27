@@ -4321,6 +4321,11 @@ async function handleSlashCommand(
         );
         return null;
       }
+      if (sub === "skill") {
+        const outcome = await (await import("./extension-to-skill.js")).extensionToSkill(harness, parts[1], parts.slice(2).join(" "));
+        ctl.write((outcome.ok ? theme.green : theme.yellow)(`\n  ${outcome.text}\n`));
+        return null;
+      }
       if (sub === "set") {
         const [, idArg, key, ...rest] = parts;
         if (!idArg || !key || !rest.length) {

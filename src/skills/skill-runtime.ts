@@ -2,12 +2,13 @@ import { rewriteSkillPrompt } from "./skill-prompt.js";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Skill } from "./skills.js";
+import { skillPackageNote } from "./skill-packages.js";
 import { expandSkillArguments } from "./skill-arguments.js";
 import type { ToolContext } from "../core/types.js";
 import { invokeToolCall } from "../core/tool-executor.js";
 import { withFinalResult } from "../core/foreground-limit.js";
 
-export async function prepareSkill(skill: Skill, args: string, ctx: ToolContext): Promise<string> {
+export async function prepareSkill(skill: Skill, args: string, ctx: ToolContext, extensions: "load" | "assigned" | "later" = "load"): Promise<string> {
   await ctx.onSkillInvoke?.(skill.name);
   let body = skill.body;
   const commands = [...body.matchAll(/(?<!\S)```![ \t]*\r?\n([\s\S]*?)\r?\n```|(?<!\S)!`([^`\n]+)`/g)];
@@ -27,6 +28,7 @@ export async function prepareSkill(skill: Skill, args: string, ctx: ToolContext)
   }
   body = commands.length ? expanded + body.slice(position) : body;
   const rendered = await rewriteSkillPrompt(skill, expandSkillArguments(body, args, { directory: dirname(skill.path), sessionId: ctx.sessionId }), ctx);
-  return `# Skill: ${skill.name}\n\n${rendered}`
+  const added = extensions === "later" ? "" : await skillPackageNote(skill, ctx, extensions === "assigned");
+  return `# Skill: ${skill.name}\n\n${rendered}${added}`
     + (args.trim() ? `\n\nUser: ${args.trim()}` : "");
 }

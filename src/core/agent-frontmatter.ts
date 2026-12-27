@@ -9,6 +9,7 @@ export interface AgentOptions {
   readonly permissionMode?: "normal" | "acceptEdits" | "auto" | "dontAsk" | "plan";
   readonly memory?: "user" | "project" | "local";
   readonly skills?: readonly string[];
+  readonly forkedSkill?: import("../skills/skills.js").Skill;
   readonly hooks?: readonly HookSpec[];
   readonly mcpServers?: Readonly<Record<string, McpConnectionConfig | null>>;
   readonly isolation?: "worktree";

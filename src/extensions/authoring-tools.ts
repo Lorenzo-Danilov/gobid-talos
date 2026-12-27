@@ -38,7 +38,7 @@ export function registerExtensionAuthoringTools(tools: ToolRegistry, host: Exten
   };
   const scopeSchema = {type: "string", enum: ["project", "user"], default: "project"};
   tools.register({name: "extensions_create", capabilities: ["extensions.create"], continuations: ["extensions_load", "extensions_inspect"], execution: "serial",
-    description: "Crea direttamente una estensione nativa Talos nel progetto (.talos/extensions), senza plugin o manifest. code è un modulo JS/TS con export default function(api); api.registerTool({name,description,schema,handler}) può registrare più tool; handler riceve (input,ctx) e restituisce testo oppure {output,media,isError}. activate=true carica subito con consenso, altrimenti usa extensions_load dopo aver implementato/verificato il file. scope=user salva globalmente. Non sovrascrive file esistenti.",
+    description: "Preferisci skill_create con extensions, che tiene insieme istruzioni, strumenti e workflow. Crea direttamente una estensione nativa Talos nel progetto (.talos/extensions), senza plugin o manifest. code è un modulo JS/TS con export default function(api); api.registerTool({name,description,schema,handler}) può registrare più tool; handler riceve (input,ctx) e restituisce testo oppure {output,media,isError}. activate=true carica subito con consenso, altrimenti usa extensions_load dopo aver implementato/verificato il file. scope=user salva globalmente. Non sovrascrive file esistenti.",
     schema: {type: "object", properties: {name: {type: "string"}, code: {type: "string", maxLength: MAX_SOURCE}, scope: scopeSchema, activate: {type: "boolean", default: false}}, required: ["name", "code"], additionalProperties: false},
     handler: async (input, ctx) => {
       try {

@@ -148,8 +148,9 @@ export async function commandWorkflowAction(input: Record<string, unknown>, ctx:
     const validated = validateWorkflow({ ...draft, created_by: existing?.created_by ?? "model", updated_at: new Date().toISOString() });
     const unknownTools = validated.steps.filter(step => step.tool !== undefined && !options.registry.get(step.tool)).map(step => step.tool!);
     if (unknownTools.length) throw new Error(`Strumenti sconosciuti nei passi tool: ${[...new Set(unknownTools)].join(", ")}. Usa il nome esatto restituito da resolve (es. read_file, web_fetch, memory_save).`);
-    const saved = store.save(validated);
-    return `${action === "create" ? "Creato" : "Aggiornato"} il workflow ${saved.name} (${saved.steps.length} passi) in ${store.directory}. L'utente lo vede in /workflow; si avvia con action=run name=${saved.name}.`;
+    const skill = action === "create" && typeof input["skill"] === "string" ? input["skill"].trim() : "";
+    const saved = store.save(validated, skill || undefined), owner = store.skillOf(saved.name);
+    return `${action === "create" ? "Creato" : "Aggiornato"} il workflow ${saved.name} (${saved.steps.length} passi) in ${owner ? `skill ${owner}` : store.directory}. L'utente lo vede in /workflow; si avvia con action=run name=${saved.name}.`;
   }
   if (action === "delete") {
     const workflow = name ? store.read(name) : undefined;

@@ -9,6 +9,8 @@ export interface ToolRegistryOptions {
   readonly directTools?: ReadonlySet<string>;
   readonly compact?: boolean;
   readonly neverDefer?: boolean;
+  readonly parent?: ToolRegistry;
+  readonly denied?: ReadonlySet<string>;
 }
 
 export interface ToolScope {
@@ -28,6 +30,7 @@ export class ToolRegistry {
   private readonly identity = randomBytes(8).toString("hex");
   private generation = 0;
   private readonly observers = new Set<(name: string) => void>();
+  private readonly skillTools = new Map<string, readonly string[]>();
 
   mirrorTo(target: ToolRegistry, accept: (name: string) => boolean): () => void {
     if (target === this) throw new Error("Un registro non può rispecchiare se stesso");
@@ -56,6 +59,20 @@ export class ToolRegistry {
     if (this.options.canRegister && !this.options.canRegister(tool.name)) return;
     this.install(tool, deferred);
     for (const observer of this.observers) observer(tool.name);
+  }
+
+  accepts(name: string): boolean { return !this.options.canRegister || this.options.canRegister(name); }
+  get root(): ToolRegistry { return this.options.parent?.root ?? this; }
+  setSkillTools(skill: string, names: readonly string[]): void { this.skillTools.set(skill, names); }
+
+  grantSkillTools(skill: string, assigned = false): readonly string[] {
+    return (this.root.skillTools.get(skill) ?? []).filter(name => {
+      if (this.tools.has(name)) return true;
+      const tool = this.root.tools.get(name), parent = this.options.parent;
+      if (!tool || !parent || !this.accepts(name) && !(assigned && parent.accepts(name) && !this.options.denied?.has(name))) return false;
+      this.install(tool, false);
+      return true;
+    });
   }
 
   private install(tool: Tool, deferred: boolean): void {
@@ -177,7 +194,7 @@ export class ToolRegistry {
     const allow = scope.allow ? new Set(scope.allow) : null;
     const deny = new Set(scope.deny ?? []);
     const compact = this.compact && [...PROTOCOL_TOOLS].every(name => this.get(name) && !deny.has(name));
-    const next = new ToolRegistry({ compact, ...(this.options.neverDefer ? { neverDefer: true } : {}), canRegister: name => (!this.options.canRegister || this.options.canRegister(name)) && !deny.has(name) && (!allow || allow.has(name) || compact && PROTOCOL_TOOLS.has(name)) }, this.middleware);
+    const next = new ToolRegistry({ compact, parent: this, denied: deny, ...(this.options.neverDefer ? { neverDefer: true } : {}), canRegister: name => (!this.options.canRegister || this.options.canRegister(name)) && !deny.has(name) && (!allow || allow.has(name) || compact && PROTOCOL_TOOLS.has(name)) }, this.middleware);
     for (const [name, tool] of this.tools) {
       if ((allow && !allow.has(name) && !(compact && PROTOCOL_TOOLS.has(name))) || deny.has(name)) continue;
       next.register(tool, this.compact && !compact ? false : this.deferred.has(name));

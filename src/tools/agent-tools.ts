@@ -153,7 +153,7 @@ export const agentTool: Tool = {
       slug,description,...(ctx.tools?.middleware?.currentOrigin().plugin&&ctx.tools.middleware.currentOrigin().plugin!=="engine"?{spawnedBy:ctx.tools.middleware.currentOrigin().plugin}:{}), role: type.name, goal: type.initialPrompt?type.initialPrompt.replaceAll("{{intent}}",prompt):prompt,
       ...(type.maxTurns ? { maxTurns: type.maxTurns } : {}), ...(type.autoCompactWindow ? { autoCompactWindow: type.autoCompactWindow } : {}),
       ...(type.permissionMode ? { permissionMode: type.permissionMode } : {}), ...(type.memory ? { memory: type.memory } : {}),
-      ...(type.skills ? { skills: type.skills } : {}), ...(type.mcpServers ? { mcpServers: type.mcpServers } : {}),
+      ...(ctx.forkedSkill ? { forkedSkill: ctx.forkedSkill } : {}), ...(type.skills ? { skills: type.skills } : {}), ...(type.mcpServers ? { mcpServers: type.mcpServers } : {}),
       ...(type.isolation ? { isolation: type.isolation } : {}), ...(type.omitClaudeMd ? { omitClaudeMd: true } : {}),
       ...(effectiveModel ? { model: effectiveModel } : {}),
       ...(effort ? { effort } : {}), ...(hooks.length ? { hooks } : {}),

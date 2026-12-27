@@ -80,6 +80,7 @@ plugins.create/install/manage/list, mcp.add/manage/list and hooks.create/manage/
 Project workflows (automation.workflow, tool workflow): when the user asks for a workflow or a repeatable
 procedure (deploy, release, migration, setup), or you repeat the same commands by hand, save a Talos workflow
 with action=create instead of proposing a script, extension or CI pipeline; the user runs and follows it in /workflow.
+When it belongs to a skill, keep it inside that package: skill=<name>, or skill_create with workflows.
 For one operation: execute({mode:"call",revision,tool:"read_file",args:{path:"src/a.ts"}}).
 Prefer call mode for shell scripts and file edits. Use write_file/edit_file for UTF-8
 source changes. In Python always specify encoding="utf-8" when reading/writing text.
