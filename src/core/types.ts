@@ -278,6 +278,7 @@ export interface ModelTurn {
   readonly text: string;
   readonly toolCalls: readonly ToolCallPart[];
   readonly stopReason: "end" | "tool_use" | "max_tokens" | "error";
+  readonly retryAfterMs?: number;
   readonly paused?: boolean;
   readonly suspended?: import("./sleep-watch.js").SleepSpan;
   readonly usage?: Usage;

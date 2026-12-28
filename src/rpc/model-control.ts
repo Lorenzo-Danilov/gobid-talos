@@ -22,6 +22,7 @@ export interface RpcModelHost {
     list(): readonly { readonly id: string; readonly models: readonly string[] }[];
     resolve(model: string): { readonly provider: { readonly id: string }; readonly modelId: string } | null;
   };
+  approveModel?(model: string): Promise<void>;
   setModel(model: string): void;
   refreshModels?(options?: { signal?: AbortSignal }): Promise<void>;
   deps(confirm: AgentDeps["confirm"]): AgentDeps;
@@ -29,6 +30,7 @@ export interface RpcModelHost {
 
 export interface RpcModelControl {
   describe(refresh?: boolean): Promise<RpcModelState>;
+  approve?(change: RpcModelChange): Promise<void>;
   apply(change: RpcModelChange): RpcModelState;
   deps(confirm: AgentDeps["confirm"]): AgentDeps;
 }
@@ -54,6 +56,11 @@ export function createModelControl(
     async describe(refresh = false) {
       if (refresh && host.refreshModels) await host.refreshModels({ signal: AbortSignal.timeout(15000) }).catch(() => {});
       return state();
+    },
+    async approve(change) {
+      const requested = typeof change.model === "string" ? fullModelId(host, change.model.trim()) : null;
+      if (!requested || requested === (fullModelId(host, host.config.model) ?? host.config.model)) return;
+      try { await host.approveModel?.(requested); } catch (error) { throw new RpcModelError((error as Error).message); }
     },
     apply(change) {
       let model = fullModelId(host, host.config.model) ?? host.config.model;

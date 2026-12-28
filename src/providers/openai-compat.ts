@@ -1,3 +1,4 @@
+import { retryAfter } from "./retry-after.js";
 import { prematureTurn } from "./premature-turn.js";
 import { parseResponsesStream, toResponsesInput } from "./openai-oauth.js";
 import {countOpenAITokens} from "./count-openai-tokens.js";
@@ -104,7 +105,7 @@ export class OpenAICompatProvider implements Provider {
     if (!res.ok && strict.refuse(res.status, detail)) return this.completeResponses(req, key, NO_STRICT);
     const turn: ModelTurn = res.ok && res.body
       ? await parseResponsesStream(res.body, req.onDelta, req.onToolDelta, req)
-      : { text: messaggioErroreTurno(`provider ${this.id}`, res.status, detail), toolCalls: [], stopReason: "error" };
+      : { text: messaggioErroreTurno(`provider ${this.id}`, res.status, detail), toolCalls: [], stopReason: "error", ...retryAfter(res.headers) };
     return limits ? { ...turn, limits } : turn;
   }
 
@@ -221,7 +222,7 @@ export class OpenAICompatProvider implements Provider {
         return {
           text: messaggioErroreTurno(`provider ${this.id}`, res.status, detail),
           toolCalls: [],
-          stopReason: "error",
+          stopReason: "error", ...retryAfter(res.headers),
           ...(limits ? { limits } : {}),
         };
       }

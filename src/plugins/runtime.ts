@@ -90,7 +90,7 @@ export class PluginRuntime {
   loadedNames(): readonly string[] { return this.loaded.map(item => item.record.name); }
   environment(): NodeJS.ProcessEnv {
     const directories = this.loaded.flatMap(entry => entry.plugin.bin ? [entry.plugin.bin] : []);
-    const path = [...directories, this.env["PATH"] ?? this.env["Path"] ?? ""].join(delimiter);
+    const path = [this.env["PATH"] ?? this.env["Path"] ?? "", ...directories].filter(Boolean).join(delimiter);
     return directories.length ? cloneRuntimeEnvironment(this.env, { PATH: path, ...(process.platform === "win32" ? { Path: path } : {}) }) : this.env;
   }
   defaultAgent(): import("../core/agent-types.js").AgentType | undefined {

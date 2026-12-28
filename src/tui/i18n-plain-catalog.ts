@@ -136,6 +136,7 @@ export const PLAIN_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["Date and time, for example 2026-12-31T09:00", "Fecha y hora, por ejemplo 2026-12-31T09:00", "Datum und Uhrzeit, zum Beispiel 2026-12-31T09:00"],
   ["What should Talos do?", "¿Qué debe hacer Talos?", "Was soll Talos tun?"],
   ["Invalid text", "Texto no válido", "Ungültiger Text"],
+  ["Services ignored in config.json: {names}", "Servicios ignorados en config.json: {names}", "In config.json ignorierte Dienste: {names}"],
   ["The message is too long", "El mensaje es demasiado largo", "Die Nachricht ist zu lang"],
   ["The message queue is not available", "La cola de mensajes no está disponible", "Die Nachrichtenwarteschlange ist nicht verfügbar"],
   ["The message is no longer waiting.", "El mensaje ya no está en espera.", "Die Nachricht wartet nicht mehr."],

@@ -141,6 +141,11 @@ export function skillsInRoot(root: string, source = "import"): readonly Skill[] 
   return [...found.values()];
 }
 
+function skillFileName(path: string): string {
+  const named = path.replace(/[\\/]+SKILL\.md$/i, "");
+  return named.replace(/.*[\\/]/, "").replace(/\.md$/i, "");
+}
+
 export interface SkillDiscoveryOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly extraPaths?: readonly string[];
@@ -163,7 +168,7 @@ export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): r
   }
   for (const path of opts.extraPaths ?? []) {
     const file = path.toLowerCase().endsWith(".md") ? path : join(path, "SKILL.md");
-    const skill = skillFromFile(file, path.replace(/.*[\\/]/, "").replace(/\.md$/i, ""));
+    const skill = skillFromFile(file, skillFileName(path));
     if (skill) byName.set(skill.name, { ...skill, source: "flagSettings" });
   }
   return [...byName.values()];

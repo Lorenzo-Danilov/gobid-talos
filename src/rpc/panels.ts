@@ -63,6 +63,7 @@ export async function runSettingPanel(command: string, args: string, host: RpcPa
       if (!picked) return;
       model = state.models[labels.indexOf(picked)] ?? "";
     }
+    await host.models.approve?.({ model });
     const next = host.models.apply({ model });
     host.emit({ type: "model_state", state: next });
     return say(host.emit, command, `Modello: **${next.model}**${next.effort ? ` · sforzo ${next.effort}` : ""}`);

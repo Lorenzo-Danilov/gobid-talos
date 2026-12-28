@@ -17,6 +17,7 @@ export interface ConfigDoctorInput {
   readonly instructionFiles: readonly { path: string; text: string }[];
   readonly skillProblems?: readonly { path: string; reason: string }[];
   readonly policyProblem?: string;
+  readonly providerProblems?: readonly { readonly id: string; readonly reason: string }[];
   readonly unreachableRules?: readonly string[];
   readonly brokenFiles?: readonly BrokenConfigFile[];
 }
@@ -53,6 +54,7 @@ export function runConfigDoctor(input: ConfigDoctorInput): DoctorFinding[] {
   for (const problem of hasBroken("hook") ? [] : input.hookErrors) findings.push({ area: "hook", level: "error", message: `configurazione ${problem.scope} non valida: ${problem.error}` });
   if (!input.hookErrors.length && !hasBroken("hook")) findings.push({ area: "hook", level: "ok", message: `${input.hookCount} hook configurati` });
 
+  for (const { id, reason } of input.providerProblems ?? []) findings.push({ area: "provider", level: "warn", message: `Servizio ${id} ignorato in config.json: ${reason}` });
   if (input.policyProblem) findings.push({ area: "permessi", level: "error", message: input.policyProblem });
   for (const message of input.unreachableRules ?? []) findings.push({ area: "permessi", level: "warn", message });
   const unloaded = (input.skillProblems ?? []).filter((problem) => !files.some((file) => file.path === problem.path));

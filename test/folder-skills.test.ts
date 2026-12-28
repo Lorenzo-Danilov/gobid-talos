@@ -19,7 +19,7 @@ function monorepo(t: TestContext) {
   mkdirSync(join(app, "src"), { recursive: true }); mkdirSync(join(root, ".git"));
   writeFileSync(join(app, "src/a.ts"), "export {};\n");
   const skill = (folder: string, name: string, extra = "") => { mkdirSync(join(folder, name), { recursive: true }); writeFileSync(join(folder, name, "SKILL.md"), `---\nname: ${name}\ndescription: About ${name}\n${extra}---\nBODY of ${name}\n`); };
-  const env = { ...process.env, HOME: join(base, "home"), TALOS_CONFIG_DIR: join(base, "config"), TALOS_SESSION_DIR: join(base, "sessions"), TALOS_NO_SKILLS: "", TALOS_SAFE_MODE: "" } as NodeJS.ProcessEnv;
+  const env = { ...process.env, HOME: join(base, "home"), TALOS_CONFIG_DIR: join(base, "config"), TALOS_SESSION_DIR: join(base, "sessions"), TALOS_DEFAULT_TRUST: "", TALOS_NO_SKILLS: "", TALOS_SAFE_MODE: "" } as NodeJS.ProcessEnv;
   return { base, root, app, skill, env };
 }
 

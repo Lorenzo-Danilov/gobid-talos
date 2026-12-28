@@ -79,6 +79,8 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_PERPLEXITY_API_KEY` | nessuna | Chiave di Perplexity, usata per la ricerca web quando nessun account ha la ricerca nativa. Vale anche `PERPLEXITY_API_KEY`. |
+| `TALOS_ANTHROPIC_BASE_URL` | nessuna | Indirizzo di un gateway che parla come Anthropic. |
+| `TALOS_ANTHROPIC_AUTH_TOKEN` | nessuna | Token inviato al gateway come `Authorization: Bearer`, al posto della chiave API. Vale anche `ANTHROPIC_AUTH_TOKEN`. Conta solo con `TALOS_ANTHROPIC_BASE_URL`: non viene mai inviato ad Anthropic. |
 | `TALOS_WEB_SEARCH_MODEL` | automatico | Modello per la ricerca web; `perplexity` usa sempre Perplexity. |
 | `TALOS_OPENROUTER_IMAGE_MODEL` | `minimax/minimax-h3-image` | Modello per le immagini con OpenRouter. |
 | `TALOS_TRANSCRIBE_MODEL` | `gpt-transcribe` | Modello OpenAI per trascrivere un file audio. |

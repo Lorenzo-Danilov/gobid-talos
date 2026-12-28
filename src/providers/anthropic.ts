@@ -1,3 +1,4 @@
+import { retryAfter } from "./retry-after.js";
 import { switchedOn } from "../core/values.js";
 import {AnthropicContentCollector,nativeAnthropicReplay,ADVISOR_BLOCK_TYPES} from "./anthropic-native-content.js";
 import {fetchProviderModels} from "./provider-models.js";
@@ -453,14 +454,15 @@ export class AnthropicProvider implements Provider {
 
   private readonly baseUrl: string;
 
-  constructor(private readonly apiKey: string, baseUrl = DEFAULT_BASE_URL) {
+  constructor(private readonly apiKey: string, baseUrl = DEFAULT_BASE_URL, private readonly bearer = false) {
     this.baseUrl = (baseUrl.trim() || DEFAULT_BASE_URL).replace(/\/+$/, "").replace(/\/v1$/, "");
   }
-  listModels(signal:AbortSignal){return fetchProviderModels(`${this.baseUrl}/v1`,{"x-api-key":this.apiKey,"anthropic-version":VERSION},signal,true);}
+  private access(): Record<string, string> { return this.bearer ? { authorization: `Bearer ${this.apiKey}` } : { "x-api-key": this.apiKey }; }
+  listModels(signal:AbortSignal){return fetchProviderModels(`${this.baseUrl}/v1`,{...this.access(),"anthropic-version":VERSION},signal,true);}
 
-  async httpAuthorization(_signal: AbortSignal) { return this.apiKey ? { kind: "api-key" as const, secret: this.apiKey } : null; }
+  async httpAuthorization(_signal: AbortSignal) { return this.apiKey && this.baseUrl === DEFAULT_BASE_URL ? { kind: "api-key" as const, secret: this.apiKey } : null; }
 
-  countTokens(request: import("../core/types.js").TokenCountRequest) { return countAnthropicTokens(request,{"x-api-key":this.apiKey}); }
+  countTokens(request: import("../core/types.js").TokenCountRequest) { return countAnthropicTokens(request,this.access(),undefined,this.baseUrl); }
 
   private readonly advisorRefusals = new AdvisorRefusals();
   private readonly threads = new MessageThreads();
@@ -483,7 +485,7 @@ export class AnthropicProvider implements Provider {
 
     const headers: Record<string, string> = {
       "content-type": "application/json",
-      "x-api-key": this.apiKey,
+      ...this.access(),
       "anthropic-version": VERSION,
     };
     const beta = anthropicBetaHeader(
@@ -514,7 +516,7 @@ export class AnthropicProvider implements Provider {
       return {
         text: messaggioErroreTurno("provider Anthropic", res.status, detail),
         toolCalls: [],
-        stopReason: "error",
+        stopReason: "error", ...retryAfter(res.headers),
         ...(limits ? { limits } : {}),
       };
     }

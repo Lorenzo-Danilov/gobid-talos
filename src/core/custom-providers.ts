@@ -35,6 +35,16 @@ export function loadCustomProviders(env: NodeJS.ProcessEnv): readonly StoredCust
     });
   } catch { return []; }
 }
+export function customProviderProblems(env: NodeJS.ProcessEnv): readonly { readonly id: string; readonly reason: string }[] {
+  let raw: unknown;
+  try { raw = readConfigObject(globalConfigFile(env))["customProviders"]; } catch { return []; }
+  if (raw === undefined) return [];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [{ id: "customProviders", reason: "serve un oggetto con un servizio per voce" }];
+  return Object.entries(raw).flatMap(([id, value]) => {
+    try { valid({ ...(value as StoredCustomProvider), id }); return []; }
+    catch (error) { return [{ id, reason: error instanceof TypeError ? "campi mancanti o non validi: servono label, baseUrl, apiKey e models" : (error as Error).message }]; }
+  });
+}
 export function saveCustomProvider(env: NodeJS.ProcessEnv, input: StoredCustomProvider, createOnly = false): void {
   const provider = valid(input);
   updateConfigObject(globalConfigFile(env), current => {

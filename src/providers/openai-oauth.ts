@@ -1,3 +1,4 @@
+import { retryAfter } from "./retry-after.js";
 import { prematureTurn } from "./premature-turn.js";
 import { liveOAuthCredentials } from "./live-oauth-credentials.js";
 import {ResponsesContentCollector,nativeResponsesReplay} from "./responses-native-content.js";
@@ -249,7 +250,7 @@ export class OpenAIOAuthProvider implements Provider {
       return {
         text: messaggioErroreTurno("ChatGPT OAuth", res.status, detail),
         toolCalls: [],
-        stopReason: "error",
+        stopReason: "error", ...retryAfter(res.headers),
         ...(limits ? { limits } : {}),
       };
     }

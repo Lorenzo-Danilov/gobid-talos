@@ -471,6 +471,7 @@ export function startRpc(
         void (async () => {
           try {
             const changing = request.model !== undefined || request.effort !== undefined;
+            if (changing) await models.approve?.({ model: request.model });
             const state = changing ? models.apply({ model: request.model, effort: request.effort }) : await models.describe(request.refresh === true);
             emit(id, { type: "model_state", state });
             emit(id, { type: "done" });

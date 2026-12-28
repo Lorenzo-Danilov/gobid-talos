@@ -12,7 +12,7 @@ import { preferenceRows } from "./preference-rows.js";
 import { CACHE_WARM, KEEP_AWAKE, switchEnabled, switchForced, VIM_KEYS } from "./saved-switch.js";
 
 export function registerCoreConfiguration(registry: ConfigurationRegistry, options: {
-  get(): PiConfig; set(config: PiConfig): void; model(value: string): void; providers(): ProviderRegistry; env: NodeJS.ProcessEnv;
+  get(): PiConfig; set(config: PiConfig): void; model(value: string): void; approveModel?(value: string): Promise<void> | undefined; providers(): ProviderRegistry; env: NodeJS.ProcessEnv;
 }): void {
   const owner = { plugin: "engine", tier: "core" as const };
   const save = (patch: PersistableSettings, signal: AbortSignal) => {
@@ -21,7 +21,7 @@ export function registerCoreConfiguration(registry: ConfigurationRegistry, optio
   };
   const rows: ConfigurationRow[] = [
     { key: "model", label: "Model", kind: "text", provider: owner, read: () => options.get().model,
-      write: (value, signal) => { const model = String(value); if (!options.providers().resolve(model)) throw new Error("Modello non disponibile"); save({ model }, signal); options.model(model); } },
+      write: async (value, signal) => { const model = String(value); if (!options.providers().resolve(model)) throw new Error("Modello non disponibile"); await options.approveModel?.(model); save({ model }, signal); options.model(model); } },
     { key: "effort", label: "Reasoning effort", kind: "choice", provider: owner, options: () => modelEfforts(options.get().model), read: () => options.get().effort,
       write: (value, signal) => { const effort = String(value) as PiConfig["effort"]; save({ effort }, signal); options.set({ ...options.get(), effort }); } },
     { key: "autoCompact", label: "Auto compact", kind: "boolean", provider: owner, read: () => options.get().compaction.enabled,

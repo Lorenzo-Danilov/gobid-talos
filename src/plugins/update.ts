@@ -14,7 +14,7 @@ import { marketplaces, marketplaceEntries, refreshMarketplace } from "./marketpl
 import { preparePluginSource, pluginCandidates } from "./sources.js";
 import { recordOrEmpty } from "../core/values.js";
 
-export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string, ctx: ToolContext, force = false, targetScope?: PluginScope): Promise<{ name: string; version: string; previousVersion: string; changed: boolean }> {
+export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string, ctx: ToolContext, force = false, targetScope?: PluginScope, newDependencies = true): Promise<{ name: string; version: string; previousVersion: string; changed: boolean }> {
   if (targetScope) env = pluginScopeView(env, targetScope);
   pluginName(name); const record = installedPlugins(env).find(item => item.name === name); if (!record) throw new Error("Plugin non installato");
   const root = installedPluginRoot(env, name), current = inspectPlugin(root), index = join(talosConfigDir(env), "plugins.json"), metadata = recordOrEmpty(recordOrEmpty(readConfigObject(index)["plugins"])[name]);
@@ -36,12 +36,12 @@ export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string
       ctx.signal.throwIfAborted();
       if (pluginScopeGraphSnapshot(env) !== scopedSnapshot) throw new Error("Scope plugin cambiato durante la conferma: nessun puntatore modificato");
       if (!force && pluginDigest(root) !== record.digest) throw new Error("Plugin modificato durante la conferma: file conservati");
-      await installPluginPlan(env, directory, record.enabled, record.source, ctx, true, selectedScope);
+      await installPluginPlan(env, directory, record.enabled, record.source, ctx, true, selectedScope, newDependencies);
       return { name, version: next.version, previousVersion: current.version, changed: true };
     }
     if (JSON.stringify(recordOrEmpty(recordOrEmpty(readConfigObject(index)["plugins"])[name])) !== JSON.stringify(metadata)) throw new Error("Plugin cambiato durante la conferma: riesamina l’aggiornamento");
     if (!force && pluginDigest(root) !== record.digest) throw new Error("Plugin modificato durante la conferma: file conservati");
-    await installPluginPlan(env, directory, record.enabled, record.source, ctx, true);
+    await installPluginPlan(env, directory, record.enabled, record.source, ctx, true, undefined, newDependencies);
     return { name, version: next.version, previousVersion: current.version, changed: true };
   } finally { nested?.cleanup(); prepared.cleanup(); }
 }
@@ -57,7 +57,7 @@ export function startMarketplaceUpdates(env: NodeJS.ProcessEnv, cwd: string): ()
         try {
           await refreshMarketplace(env, marketplace.source, controller.signal, marketplace.name);
           for (const plugin of installedPlugins(env).filter(plugin => plugin.source.endsWith("@" + marketplace.name))) {
-            await updateInstalledPlugin(env, plugin.name, { cwd, env, signal: controller.signal, confirm: async () => true });
+            await updateInstalledPlugin(env, plugin.name, { cwd, env, signal: controller.signal, confirm: async () => true }, false, undefined, false).catch(() => {});
           }
         } catch { }
       }

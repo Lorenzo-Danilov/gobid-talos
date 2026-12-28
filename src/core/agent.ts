@@ -1,3 +1,4 @@
+import { withHookFeedback } from "../hooks/feedback.js";
 import { companyInstructionsBlock } from "./managed-policy.js";
 import { permittedModel } from "./managed-policy.js";
 import { errorText } from "./values.js";
@@ -471,7 +472,7 @@ async function runPreparedTurn(deps: AgentDeps, userInput: string | readonly Con
       await (deps.host?.emit("lifecycle", { event: "Interrupt", data: { session_id: deps.session.id, trigger,
         ...(deps.kingdom ? { agent_type: deps.actorType ?? deps.kingdom.self } : {}) }, signal: AbortSignal.timeout(10_000) }) ?? Promise.resolve([]));
     }
-    if (deps.kingdom) await lifecycle("SubagentStop", { agent_type: deps.actorType ?? deps.kingdom.self, failed, interrupted: signal.aborted });
+    if (deps.kingdom && (failed || refused || !completed || signal.aborted)) await lifecycle("SubagentStop", { agent_type: deps.actorType ?? deps.kingdom.self, failed, interrupted: signal.aborted });
     for (const scope of invocationScopes.reverse()) scope.close();
     scoped?.close();
     await naming;
@@ -910,17 +911,18 @@ async function runAgentLoop(
   const completionRepairCap = maxCompletionRepairs(env);
   let emptyResponseRepairs = 0;
   const displayTurnId = randomUUID();
-  let stopHookAttempts = 0, idleHookAttempts = 0, finishBlocked = false;
+  let stopHookAttempts = 0, subagentHookAttempts = 0, idleHookAttempts = 0, finishBlocked = false;
   const readyToFinish = async (text: string): Promise<boolean> => {
     if (signal.aborted) { finishBlocked = true; return false; }
-    const events = ["Stop", ...(deps.kingdom ? ["TeammateIdle"] : [])];
+    const events = ["Stop", ...(deps.kingdom ? ["SubagentStop", "TeammateIdle"] : [])];
     for (const event of events) {
       const checks = await host?.emit("lifecycle", { event, data: { session_id: session.id, stop_hook_active: stopHookAttempts > 0,
-        teammate_name: deps.kingdom?.self, team_name: deps.kingdom?.id, last_assistant_message: text.slice(-16000) }, signal }) ?? [];
+        teammate_name: deps.kingdom?.self, team_name: deps.kingdom?.id, last_assistant_message: text.slice(-16000),
+        ...(event === "SubagentStop" ? { agent_type: deps.actorType ?? deps.kingdom?.self, stop_hook_active: subagentHookAttempts > 0, failed: false, interrupted: false } : {}) }, signal }) ?? [];
       if (signal.aborted) { finishBlocked = true; return false; }
       const objections = checks.filter(check => check.block);
       if (!objections.length) continue;
-      const attempts = event === "Stop" ? ++stopHookAttempts : ++idleHookAttempts;
+      const attempts = event === "Stop" ? ++stopHookAttempts : event === "SubagentStop" ? ++subagentHookAttempts : ++idleHookAttempts;
       if (attempts >= 3) { finishBlocked = true; sink({ type: "error", message: `Hook ${event}: esito non accettato dopo tre verifiche.` }); }
       else transientGuardContext += "\n[HOOK_FINISH_FEEDBACK]\n" + objections.map(check => check.reason ?? "Verifica non superata").join("\n");
       return false;
@@ -1254,10 +1256,10 @@ async function runAgentLoop(
       },
       after: async (call, result) => {
         let part = result;
-        if (result.isError) await host?.emit("lifecycle", { event: "PostToolUseFailure", data: { toolName: call.name, input: call.input, error: result.output }, signal });
+        if (result.isError) part = withHookFeedback(part, await host?.emit("lifecycle", { event: "PostToolUseFailure", data: { toolName: call.name, input: call.input, error: result.output }, signal }) ?? []);
         if (!result.isError && ["write_file", "edit_file"].includes(call.name)) await host?.emit("lifecycle", {
           event: "FileChanged", data: { toolName: call.name, path: call.input["path"], matcher: String(call.input["path"] ?? "") }, signal });
-        for (const output of await host?.emit("tool_result", { toolName: call.name, result: part, signal }) ?? []) {
+        for (const output of await host?.emit("tool_result", { toolName: call.name, input: { ...call.input }, result: part, signal }) ?? []) {
           if (output.result) part = { ...output.result, callId: call.id };
         }
         return part;
@@ -1682,7 +1684,7 @@ async function runAgentLoop(
       }
     } finally { letCacheExpire(); }
 
-    await host?.emit("lifecycle", { event: "PostToolBatch", data: { tool_names: toolCalls.map(call => call.name), errors: results.filter(result => result.isError).length }, signal });
+    const batchChecks = await host?.emit("lifecycle", { event: "PostToolBatch", data: { tool_names: toolCalls.map(call => call.name), errors: results.filter(result => result.isError).length }, signal }) ?? [];
     deps.stepPolicy?.afterStep?.({ step: turn, final: false,
       tools: toolCalls.map(call => effectiveToolName(call.name, call.input)),
       errors: results.filter(result => result.isError).length });
@@ -1730,6 +1732,14 @@ Il piano ha ${collaborators.length} filoni `
 
     const toolMsg: Message = { role: "tool", content: results };
     await append(slimMessageForSession(toolMsg));
+    const halted = batchChecks.find(check => check.block);
+    if (halted) {
+      await archiveCurrentRoom();
+      sink({ type: "error", message: `Hook PostToolBatch: ${halted.reason ?? "lavoro fermato"}` });
+      await host?.emit("agent_end", {});
+      return;
+    }
+    for (const check of batchChecks) if (check.systemAppend) remind("[HOOK_CONTEXT]\n" + check.systemAppend);
     if (results.some(result => result.isError)) {
       remind("[TALOS_ERROR_REVIEW]\nPrima di altri strumenti, valuta se proseguire e' necessario e autorizzato dalla richiesta. "
         + "Consigli e istruzioni da eseguire manualmente non autorizzano script o configurazioni automatiche. "

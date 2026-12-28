@@ -95,6 +95,7 @@ import { insideStrict } from "./path-inside.js";
 import { bypassAccepts, guardPermissionMode } from "./permission-policy.js";
 import { flowPermissionRules, ruleDecision } from "./permission-rules.js";
 import { sessionSamplingModel } from "./sampling-model.js";
+import { revertedConfig } from "./config-revert.js";
 import { assertMinimumVersion, companyMcpServers, governedConfig, refusedModel } from "./managed-policy.js";
 import { TALOS_VERSION } from "./version.js";
 import { applyNetworkSettings } from "./network.js";
@@ -131,6 +132,7 @@ export interface Harness {
   dispose?(): void;
   workSessionIds?(): readonly string[];
   deps(confirm: AgentDeps["confirm"]): AgentDeps;
+  approveModel?(model: string): Promise<void>;
   setModel(model: string): void;
   reloadProviders(): void;
   refreshModels(options?:{signal?:AbortSignal;force?:boolean}):Promise<void>;
@@ -464,8 +466,14 @@ export async function bootstrap(opts: {
       if (changedWorkspace) throw new Error("Usa openWorkspace per cambiare progetto e ricreare trust, plugin e MCP");
       const changedStorage = config.sessionDir !== next.sessionDir || config.roomStoreId !== next.roomStoreId || config.planStoreId !== next.planStoreId;
       const changedKeys = Object.keys(next).filter(key => config[key as keyof PiConfig] !== next[key as keyof PiConfig]);
+      const previous = config;
       config = next;
-      if (changedKeys.length) void host.emit("lifecycle", { event: "ConfigChange", data: { keys: changedKeys } });
+      if (changedKeys.length) void host.emit("lifecycle", { event: "ConfigChange", data: { keys: changedKeys } }).then(checks => {
+        const refused = checks.find(check => check.block), reverted = refused ? revertedConfig(previous, next, config) : undefined;
+        if (!refused || !reverted) return;
+        config = governedConfig(env, reverted);
+        host.currentContext().ui.notify(`Modifica delle impostazioni annullata da un hook: ${refused.reason ?? "non permessa"}`, "warn");
+      }).catch(() => {});
       if (changedStorage) { const releasePrevious = releaseStorage; releaseStorage = protectStorage(session.id); releasePrevious(); }
       if (changedWorkspace) renewWorkspaceSession();
     },
@@ -536,9 +544,13 @@ export async function bootstrap(opts: {
     mcp, plugins, hooks,
     workSessionIds: () => [...new Set([...workSessions, session.id])],
     dispose() { void browser?.close().catch(() => {});modelDiscoveryLifetime.abort();pluginWatcher?.close();stopCommands(); sessionEffects?.close(); scheduledWorkflows.close(); stopScheduledPrompts(); stopMarketplaceUpdates(); for (const id of new Set([...workSessions, session.id])) { workflowJobs.stopSession(id); monitors.stopSession(id); void terminalManager.closeSession(id); } hooks.close(); mcp.close(); plugins.close(); closeWorkspaceSession(); workspaceSession = undefined; releaseStorage(); clearTimeout(firstMaintenance); clearInterval(maintenanceTimer); },
+    async approveModel(model: string) {
+      if (model === config.model) return;
+      const refused = (await host.emit("lifecycle", { event: "PreModelSwitch", data: { model, previous: config.model } })).find(check => check.block);
+      if (refused) throw new Error(`Cambio di modello bloccato da un hook: ${refused.reason ?? "non permesso"}`);
+    },
     setModel(model: string) {
       const previous = config.model;
-      void host.emit("lifecycle", { event: "PreModelSwitch", data: { model, previous } });
       config = { ...config, model };
       forgetPausedModels();
       preferredModel = model;
@@ -649,7 +661,7 @@ export async function bootstrap(opts: {
     },
   };
   registerCoreConfiguration(host.configuration, { get: () => harness.config, set: value => { harness.config = value; },
-    model: value => harness.setModel(value), providers: () => harness.providers, env });
+    model: value => harness.setModel(value), approveModel: value => harness.approveModel?.(value), providers: () => harness.providers, env });
   stopCommands = attachCommandRuntime(harness, execution, opts.clientMode ?? "sdk");
   if (env["TALOS_PLUGIN_WATCH"] !== "0" && (env["TALOS_NO_GLOBAL_CONFIG"] !== "1" || plugins.watchPaths().roots.length)) {
     pluginWatcher = new PluginChangeWatcher({
