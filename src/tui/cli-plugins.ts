@@ -155,7 +155,7 @@ export async function runPluginCommand(argv: readonly string[], context: CliComm
   }
   const extra = EXTRA_ACTIONS.includes(action);
   if (!extra && !Object.hasOwn(FLAGS, action)) throw new CliArgumentError("comando sconosciuto. Scrivi talos {command} --help", "unknown command. Type talos {command} --help", { command: "plugin list" });
-  const request = extra ? { names: [], flags: new Set<string>() } : parse(action, rest), readsOnly = ["catalog", "marketplace"].includes(action) && [undefined, "list", "--json"].includes(rest[0]) || action === "configure" && rest.length === 1;
+  const request = extra ? { names: [], flags: new Set<string>() } : parse(action, rest), readsOnly = action === "catalog" && [undefined, "list", "--json"].includes(rest[0]) || action === "configure" && rest.length === 1;
   if (env["TALOS_NO_GLOBAL_CONFIG"] === "1") { warn(tr("I plugin sono spenti: la variabile TALOS_NO_GLOBAL_CONFIG esclude le tue impostazioni.", "Plugins are off: the TALOS_NO_GLOBAL_CONFIG variable leaves out your settings.")); return 1; }
   if (!SAFE_ACTIONS.includes(action) && !readsOnly && !questions.interactive) { warn(tr("Serve la tua conferma: apri un terminale e ripeti il comando.", "Your confirmation is needed: open a terminal and repeat the command.")); return 1; }
   const tools: ToolContext = { cwd: context.cwd, env, signal: new AbortController().signal,

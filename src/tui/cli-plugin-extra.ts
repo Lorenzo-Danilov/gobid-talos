@@ -14,7 +14,7 @@ import type { CliCommandContext } from "./cli-subcommands.js";
 import { cliTable } from "./cli-table.js";
 import { pluginSummary } from "./plugins-menu.js";
 
-export const EXTRA_ACTIONS: readonly string[] = ["details", "init", "configure", "tag", "catalog", "marketplace"];
+export const EXTRA_ACTIONS: readonly string[] = ["details", "init", "configure", "tag", "catalog"];
 export const EXTRA_WITHOUT_QUESTIONS: readonly string[] = ["details", "init", "tag"];
 interface Work { readonly context: CliCommandContext; readonly questions: CliQuestions; readonly record: (name: string) => InstalledPlugin; readonly signal: AbortSignal }
 type Values = Readonly<Record<string, string>>;

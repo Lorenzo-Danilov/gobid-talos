@@ -65,7 +65,7 @@ async function main(): Promise<void> {
       write: text => process.stdout.write(text + "\n"), read: () => readPipedText(process.stdin) });
     return;
   }
-  if (raw[0] === "plugin" && ["list", "install", "update", "enable", "disable", "remove", "details", "init", "configure", "tag", "catalog", "marketplace"].includes(raw[1] ?? "")) {
+  if (raw[0] === "plugin" && ["list", "install", "update", "enable", "disable", "remove", "details", "init", "configure", "tag", "catalog"].includes(raw[1] ?? "")) {
     process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
     return;
   }
