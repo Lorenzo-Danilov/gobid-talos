@@ -1,3 +1,4 @@
+import { retryAfter } from "./retry-after.js";
 import { liveOAuthCredentials } from "./live-oauth-credentials.js";
 import {GeminiContentCollector,nativeGeminiReplay} from "./gemini-native-content.js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -295,7 +296,7 @@ export class GeminiOAuthProvider implements Provider {
     });
     if (!res.ok || !res.body) {
       const detail = await res.text().catch(() => res.statusText);
-      return { text: messaggioErroreTurno("Gemini OAuth", res.status, detail), toolCalls: [], stopReason: "error" };
+      return { text: messaggioErroreTurno("Gemini OAuth", res.status, detail), toolCalls: [], stopReason: "error", ...retryAfter(res.headers) };
     }
     return parseGeminiStream(res.body, req);
   }

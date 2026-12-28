@@ -48,6 +48,8 @@ export class MiddlewareRegistry {
   get revision(): number { return this.generation; }
   private readonly diagnosticStore = new MiddlewareDiagnostics();
   diagnostics() { return this.diagnosticStore.snapshot(); }
+  skippedHooks() { return this.diagnosticStore.skipped(); }
+  skipped(plugin: string, event: string, error: unknown): void { this.diagnosticStore.skip(plugin, event, error); }
   register(event: string, handler: MiddlewareHandler, options: { plugin: string; signal: AbortSignal; tier?: Exclude<MiddlewareTier, "core">; when?: (input: MiddlewareData) => boolean; catcher?: MiddlewareHandler; failureMode?: "absent" }): () => void {
     options.signal.throwIfAborted();
     const controller = new AbortController();
@@ -174,6 +176,7 @@ export class MiddlewareRegistry {
           trace.unshift(Object.freeze({ plugin: entry.plugin, tier: entry.tier, state: "threw" }));
           if (callerSignal.aborted || entry.signal.aborted) throw error;
           this.raiseUiFault(event, value, entry.plugin, error);
+          if (!entry.catcher) this.skipped(entry.plugin, event, error);
           if (!entry.catcher) {
             if (entry.failureMode === "absent") return lastCall ?? dispatch(index + 1, value, callerSignal);
             throw error;
@@ -182,7 +185,7 @@ export class MiddlewareRegistry {
           try {
             const recovered = await invoke(entry.catcher, budget, { kind: timedOut ? "timeout" : "throw", message: String(error instanceof Error ? error.message : error), budget });
             if (recovered !== undefined) return recovered;
-          } catch { }
+          } catch (failed) { this.skipped(entry.plugin, event, failed); }
           return lastCall ?? dispatch(index + 1, value, callerSignal);
         }
       };

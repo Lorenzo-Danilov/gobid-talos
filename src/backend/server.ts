@@ -9,6 +9,7 @@ import { RoomMemoryAssetSink } from "./asset-events.js";
 import { AuthService } from "./auth.js";
 import { EngineBridge } from "./engine.js";
 import { buildRouter } from "./routes.js";
+import { addAdminRoutes } from "./admin-routes.js";
 import { applyCors, sendError, sendJson } from "./http.js";
 import { handleUpgrade, isChatUpgrade } from "./ws-handler.js";
 
@@ -34,7 +35,7 @@ export function createBackend(env: NodeJS.ProcessEnv = process.env): BackendServ
   const assets = AssetStore.open(config.dataDir, assetSink);
   const auth = new AuthService(users, config);
   const engine = new EngineBridge(config);
-  const router = buildRouter({ auth, conversations, assets, engine, config });
+  const router = addAdminRoutes(buildRouter({ auth, conversations, assets, engine, config }), { adminToken: config.adminToken, env });
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const origin = req.headers["origin"];

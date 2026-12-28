@@ -1860,7 +1860,7 @@ async function drive(
     const mode = getPermMode();
     const hookAsks = action === "hook_permission_request" || action === "sandbox_escape" || action === "permission_rule_ask";
     if (mode === "bypassPermissions" && bypassAccepts(deps.harness.config.bypassLevel, action)) return true;
-    if (!hookAsks && autoApproves(mode, action)) return true;
+    if (!hookAsks && autoApproves(mode, action, detail)) return true;
     if (mode === "dontAsk") return false;
     if (mode === "plan") return action === "bash" && /^(?:pwd|git status(?: --short)?|git diff(?: --stat)?|git log -\d+)$/.test(detail.trim());
     if (!hookAsks && mode === "auto") {
@@ -1894,14 +1894,14 @@ async function drive(
         ctl.cyclePermissionMode!();
         if (getPermMode() === "auto") return { label: "Auto", detail: "", value: "auto" as const };
 
-        return autoApproves(getPermMode(), action)
+        return autoApproves(getPermMode(), action, detail)
           ? { label: tr("Consentito dalla modalità corrente", "Allowed by the current mode"), detail: "", value: true }
           : undefined;
       } : undefined,
       options: [
         { key: "yes", label: tr("Sì, esegui", "Yes, run it"), detail: tr("solo per questa volta", "just this once"), value: true },
         ...(!origin?.permission && action!=="hook_permission_request" && ctl.cyclePermissionMode ? [
-          ...(autoApproves("acceptEdits", action) ? [{ key: "edits", label: tr("Accetta le modifiche ai file", "Accept edits for me"),
+          ...(autoApproves("acceptEdits", action, detail) ? [{ key: "edits", label: tr("Accetta le modifiche ai file", "Accept edits for me"),
             detail: tr("approva le modifiche successive; chiedi per i comandi", "approve future edits; ask for commands"), value: "acceptEdits" as const }] : []),
           { key: "auto", label: tr("Auto — valuta e approva per me", "Auto — review and approve for me"),
             detail: tr("un revisore controlla le prossime azioni al posto tuo", "a reviewer checks the next actions for you"), value: "auto" as const },
@@ -2100,6 +2100,9 @@ async function drive(
       }
       return;
     }
+
+    const suggestion = (await import("./plugin-suggestion.js")).pluginSuggestionNotice(deps.harness);
+    if (suggestion) notifyStatus(ctl, suggestion);
 
     if (!signal.aborted) await (await import("./sandbox-network-card.js")).offerDeniedSandboxHosts((question, options) => ask(question, options), env);
 
@@ -3546,12 +3549,21 @@ async function handleSlashCommand(
     }
     case "pr": {
       const { pullRequestPanel } = await import("./pull-request-panel.js");
-      const request = await pullRequestPanel(harness.config.cwd, { ctl, theme, terminalColumns, signal });
+      const { followPullRequest } = await import("../core/pull-request-watch.js");
+      const request = await pullRequestPanel(harness.config.cwd, { ctl, theme, terminalColumns, signal }, undefined, undefined,
+        (forge, pull) => { followPullRequest({ forge, cwd: harness.config.cwd, sessionId: harness.session.id, number: pull.number }); });
       return request ? { input: request } : null;
     }
+    case "ship": {
+      const outcome = await (await import("./ship-command.js")).runShip(args, { cwd: harness.config.cwd, sessionId: harness.session.id, signal });
+      if ("error" in outcome) { notifyStatus(ctl, outcome.error, true); return null; }
+      notifyStatus(ctl, outcome.notice);
+      return "input" in outcome ? { input: outcome.input } : null;
+    }
+    case "security-review":
     case "code-review": {
       const { codeReviewInput } = await import("./code-review-command.js");
-      const outcome = await codeReviewInput(args, harness.config.cwd);
+      const outcome = await codeReviewInput(cmd === "security-review" ? `--security ${args}` : args, harness.config.cwd);
       if ("error" in outcome) { notifyStatus(ctl, outcome.error); return null; }
       return { input: outcome.input };
     }
@@ -4280,6 +4292,16 @@ async function handleSlashCommand(
     case "hook":
     case "hooks": {
       await (await loadHooksMenu()).showHooksMenu({ harness, ctl, theme, terminalColumns, signal, args });
+      return null;
+    }
+    case "enterprise":
+    case "azienda": {
+      await (await loadEnterpriseMenu()).showEnterpriseMenu({ env: harness.env, ctl, theme, terminalColumns, signal, args });
+      return null;
+    }
+    case "integrations":
+    case "integrazioni": {
+      await (await loadEnterpriseMenu()).showIntegrationsMenu({ env: harness.env, ctl, theme, terminalColumns, signal, args });
       return null;
     }
     case "reload-plugins": {
@@ -5817,6 +5839,7 @@ const loadFeedbackMenu = () => import("./feedback-menu.js");
 const loadFusionMenu = () => import("./fusion-menu.js");
 const loadDivePanel = () => import("./dive-panel.js");
 const loadDictation = () => import("./dictation.js");
+const loadEnterpriseMenu = () => import("./enterprise-menu.js");
 const loadHooksMenu = () => import("./hooks-menu.js");
 const loadImportMenu = () => import("./import-menu.js");
 const loadKingdomChannel = () => import("../gobidgroup/kingdom-channel.js");

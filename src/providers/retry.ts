@@ -1,6 +1,7 @@
 import type { CompletionRequest, ModelTurn, PlanLimits, Provider } from "../core/types.js";
 import { sleepWatch, type SleepSpan, type SleepWatch } from "../core/sleep-watch.js";
 import { LOCAL_PROVIDER_IDS } from "./catalog.js";
+import { MAX_RETRY_AFTER_MS } from "./retry-after.js";
 import { streamWatchdog } from "./stream-watchdog.js";
 import { cleanProviderText, providerResetAt } from "./provider-reset.js";
 import { quotaLimitsFromError, quotaResetAt, rejectedQuotaWindows } from "./quota-limits.js";
@@ -395,11 +396,13 @@ export class RetryProvider implements Provider {
             continue;
           }
           if (delivered) return result;
-          if (!req.signal.aborted && this.retriesOverload(req, attempt, result.text)) {
+          const asked = result.retryAfterMs, waitText = asked === undefined ? result.text : `${result.text}\nretry_after_ms: ${asked}`;
+          if (asked !== undefined && asked > (req.failover ? FAILOVER_MAX_WAIT_MS : MAX_RETRY_AFTER_MS)) return result;
+          if (!req.signal.aborted && this.retriesOverload(req, attempt, waitText)) {
             const nextAttempt = attempt + 1;
             recoveringFromOverload = true;
             tm.cleanup();
-            await this.waitForOverload(req, nextAttempt, result.text);
+            await this.waitForOverload(req, nextAttempt, waitText);
             attempt = nextAttempt;
             continue;
           }
@@ -413,8 +416,8 @@ export class RetryProvider implements Provider {
             genAttempt += 1;
             req.onActivity?.(isUpstreamRouterError(result.text)
               ? `il modello a monte ha fallito, riprovo (${genAttempt}/${this.cfg.maxRetries})…`
-              : `errore temporaneo, riprovo (${genAttempt}/${this.cfg.maxRetries})…`);
-            await retryDelay(this.backoff(genAttempt), req.signal);
+              : asked ? `il servizio chiede di aspettare ${Math.ceil(asked / 1000)}s, poi riprovo (${genAttempt}/${this.cfg.maxRetries})…` : `errore temporaneo, riprovo (${genAttempt}/${this.cfg.maxRetries})…`);
+            await retryDelay(Math.max(asked ?? 0, this.backoff(genAttempt)), req.signal);
             continue;
           }
         }

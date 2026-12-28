@@ -196,7 +196,7 @@ export interface ExtensionEvents {
   readonly turn_start: { readonly turn: number };
   readonly turn_end: { readonly stopReason: string };
   readonly tool_call: { readonly toolName: string; readonly input: Record<string, unknown>; readonly signal?: AbortSignal };
-  readonly tool_result: { readonly toolName: string; readonly result: ToolResultPart; readonly signal?: AbortSignal };
+  readonly tool_result: { readonly toolName: string; readonly input?: Record<string, unknown>; readonly result: ToolResultPart; readonly signal?: AbortSignal };
   readonly context: { readonly messages: readonly Message[] };
   readonly project_trust: {
     readonly trusted: boolean;

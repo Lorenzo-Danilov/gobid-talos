@@ -33,6 +33,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 |---|---|---|
 | `TALOS_CONTEXT_PACK_INLINE` | spento | Mette nel prompt i ricordi scelti. Da spento il modello riceve solo un rimando a `recall` e la selezione non viene calcolata. |
 | `TALOS_AGENT` | nessuno | Agente principale della chat, come `--agent`. Nel file di impostazioni dell'utente: `agent`. |
+| `TALOS_PLUGIN_SUGGESTIONS` | acceso | Suggerisce i plugin dei cataloghi salvati adatti al lavoro in corso. Il confronto avviene solo sul computer. |
 | `TALOS_OFFLINE` | spento | Nessuna rete non necessaria: niente controllo aggiornamenti, novita', catalogo dei modelli e aggiornamento dei marketplace. Come `--offline`. |
 | `TALOS_SYSTEM_PROMPT` | istruzioni di Talos | Testo che sostituisce le istruzioni di base, come `--system-prompt`. |
 | `TALOS_SYSTEM_APPEND` | vuoto | Istruzioni aggiunte a quelle di base, come `--append-system-prompt`. |
@@ -50,6 +51,10 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 |---|---|---|
 | `TALOS_EFFORT` | quello di `/effort` | Livello di ragionamento del modello: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. `--effort` lo imposta per un solo avvio e segnala i livelli che il modello non accetta. |
 | `TALOS_FALLBACK_MODEL` | quello di `/fallback`, altrimenti nessuno | Modelli di riserva, fino a tre separati da virgola, come `servizio/modello`. Talos li usa quando il modello scelto è sovraccarico o la quota è finita. Dopo un sovraccarico riprova il primo modello passati 5 minuti; dopo una quota finita al suo reset, o passati 15 minuti se il servizio non lo comunica. `--fallback-model` li imposta per un solo avvio. |
+| `TALOS_PERM_MODE` | `normal` | Modalita' dei permessi all'avvio: `normal`, `plan`, `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`. Con `talos -p` `bypassPermissions` vale solo insieme a `--yolo`. |
+| `TALOS_PROVIDER_FIRST_TOKEN_MS` | 600000 | Attesa massima, in millisecondi, della prima parte della risposta. |
+| `TALOS_PROVIDER_STREAM_IDLE_MS` | 120000 | Pausa massima, in millisecondi, fra una parte e l'altra della risposta. |
+| `TALOS_PROVIDER_TIMEOUT_MS` | nessuno | Durata massima, in millisecondi, di una richiesta al modello. |
 | `TALOS_TITLE_MODEL` | quello di `/model title`, altrimenti il modello della chat | Modello che scrive i titoli delle chat, come `servizio/modello`: conviene uno economico. Se non e' disponibile si usa quello della chat. |
 | `TALOS_RESPONSE_STYLE` | quello di `/style`, altrimenti `default` | Come scrive il modello: `default`, `concise`, `explanatory`, `learning`, `formal`. |
 | `TALOS_RESPONSE_LANGUAGE` | quella di `/reply-language`, altrimenti quella in cui scrivi | Lingua delle risposte del modello, separata da quella dell'interfaccia. `auto` segue la tua. |
@@ -60,6 +65,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_SUBAGENT_EFFORT` | nessuno | Impegno dei sub agent: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `TALOS_TOOLS` | tutti | Gli unici strumenti concessi, separati da virgola. `mcp__server__*` indica tutti quelli di un server MCP, `none` nessuno. Vale anche per sub agent, plugin e server MCP. `--tools` lo imposta per un solo avvio. |
 | `TALOS_EXCLUDE_TOOLS` | nessuno | Strumenti tolti, separati da virgola. Vince su `TALOS_TOOLS`. `--exclude-tools` lo imposta per un solo avvio. |
+| `TALOS_BACKGROUND_AGENTS` | acceso | Con `0` Talos aspetta il risultato di ogni sub agent invece di lasciarlo lavorare in background. |
 | `TALOS_KINGDOM_CONCURRENCY` | 8 | Collaboratori di un piano al lavoro insieme. |
 | `TALOS_MAX_CONCURRENT_SUBAGENTS` | 64, 32 con poca memoria | Sub agent attivi insieme, da 1 a 256. |
 | `TALOS_TOOL_CONCURRENCY` | 4 | Strumenti eseguiti insieme, al massimo 16. |
@@ -74,6 +80,8 @@ Le chiavi si leggono dall'ambiente o dalle credenziali salvate in Talos. Ogni ri
 | Variabile | Predefinito | Effetto |
 |---|---|---|
 | `TALOS_PERPLEXITY_API_KEY` | nessuna | Chiave di Perplexity, usata per la ricerca web quando nessun account ha la ricerca nativa. Vale anche `PERPLEXITY_API_KEY`. |
+| `TALOS_ANTHROPIC_BASE_URL` | nessuna | Indirizzo di un gateway che parla come Anthropic. |
+| `TALOS_ANTHROPIC_AUTH_TOKEN` | nessuna | Token inviato al gateway come `Authorization: Bearer`, al posto della chiave API. Vale anche `ANTHROPIC_AUTH_TOKEN`. Conta solo con `TALOS_ANTHROPIC_BASE_URL`: non viene mai inviato ad Anthropic. |
 | `TALOS_WEB_SEARCH_MODEL` | automatico | Modello per la ricerca web; `perplexity` usa sempre Perplexity. |
 | `TALOS_OPENROUTER_IMAGE_MODEL` | `minimax/minimax-h3-image` | Modello per le immagini con OpenRouter. |
 | `TALOS_TRANSCRIBE_MODEL` | `gpt-transcribe` | Modello OpenAI per trascrivere un file audio. |
@@ -288,3 +296,9 @@ Via SSH e dentro tmux il terminale spesso non si riconosce: scegli il modo a man
 Se il terminale mette `OSC7577_TOKEN` nell'ambiente, Talos gli comunica il comando per riaprire la chat dopo un riavvio (OSC 7577). Il codice non viene mai inviato ne' passato ai programmi avviati da Talos. Il comando non viene comunicato se cartelle, sandbox o permessi dipendono da variabili `TALOS_` che il comando non puo' riportare.
 
 Per decidere queste cose su tutti i computer di un'azienda c'e' [un file apposta](regole-aziendali.md).
+
+| Variabile | Predefinito | Effetto |
+|---|---|---|
+| `TALOS_AUTOMATION_FLOW` | nessuno | Flusso di automazione aziendale dell'applicazione che avvia Talos: aggiunge le sue regole a quelle generali. Se non e' nel file aziendale Talos non parte. |
+| `TALOS_BACKEND_ADMIN_TOKEN` | nessuno | Accende gli endpoint aziendali in sola lettura; almeno 32 caratteri. Vedi [integrazioni.md](integrazioni.md). |
+| `TALOS_BACKEND_MANAGE_TOKEN` | nessuno | Accende la gestione completa di Talos da un'applicazione con `talos enterprise serve`; almeno 32 caratteri, diverso dal precedente. `talos dashboard` e `Sources` ne creano uno da soli. Vedi [integrazioni.md](integrazioni.md). |

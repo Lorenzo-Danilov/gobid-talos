@@ -4,7 +4,7 @@ import { normalizeSandboxNetworkRules } from "./sandbox-network-policy.js";
 import { filtersNetwork } from "./denied-domains.js";
 import { assertSandboxExit, managedPolicy, withManagedSandbox } from "./managed-policy.js";
 import { processEnvironment } from "./runtime-environment.js";
-import { existsSync, lstatSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { readConfigObject, updateConfigObject } from "./config-storage.js";
@@ -69,12 +69,20 @@ export function sandboxProcess(command: string, args: readonly string[], ctx: Pi
     return realpathSync(path);
   });
   const temporary = mkdtempSync(join(tmpdir(), "talos-sandbox-")), cleanup = () => { try { rmSync(temporary, { recursive: true, force: true }); } catch {} };
+  const configuredWrites = policy.writePaths.map(path => locate(path, ctx.cwd, ctx.env ?? process.env));
+  const repositories = writable.map(path => join(path, ".git")).filter(path => existsSync(path) && statSync(path).isDirectory() && !configuredWrites.some(allowed => startsInside(path, allowed)));
   if (process.platform === "darwin") {
-    const quote = (value: string) => JSON.stringify(value), profile = `(version 1)(deny default)(allow process*)(allow sysctl-read)(allow file-read*)(allow file-write* ${writable.map(path => `(subpath ${quote(path)})`).join(" ")} ${controlFiles.map(path => `(literal ${quote(path)})`).join(" ")} (subpath ${quote(temporary)}))(deny file-read* ${denied.map(path => `(subpath ${quote(path)})`).join(" ")})${granted.length ? `(allow file-read* ${granted.map(path => `(subpath ${quote(path)})`).join(" ")})` : ""}${stillDenied.length ? `(deny file-read* ${stillDenied.map(path => `(subpath ${quote(path)})`).join(" ")})` : ""}${policy.network && !options.force && !options.networkBridge ? "(allow network*)" : "(deny network*)"}`;
+    const quote = (value: string) => JSON.stringify(value), profile = `(version 1)(deny default)(allow process*)(allow sysctl-read)(allow file-read*)(allow file-write* ${writable.map(path => `(subpath ${quote(path)})`).join(" ")} ${controlFiles.map(path => `(literal ${quote(path)})`).join(" ")} (subpath ${quote(temporary)}))${repositories.length ? `(deny file-write* ${repositories.map(path => `(subpath ${quote(join(path, "hooks"))}) (literal ${quote(join(path, "config"))})`).join(" ")})` : ""}(deny file-read* ${denied.map(path => `(subpath ${quote(path)})`).join(" ")})${granted.length ? `(allow file-read* ${granted.map(path => `(subpath ${quote(path)})`).join(" ")})` : ""}${stillDenied.length ? `(deny file-read* ${stillDenied.map(path => `(subpath ${quote(path)})`).join(" ")})` : ""}${policy.network && !options.force && !options.networkBridge ? "(allow network*)" : "(deny network*)"}`;
     return { command: backend, args: ["-p", profile, command, ...args], env: { ...env, TMPDIR: temporary }, cleanup };
   }
   const flags = ["--die-with-parent", "--new-session", "--unshare-all", ...(policy.network && !options.force && !options.networkBridge ? ["--share-net"] : []), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", temporary, "/tmp"];
   for (const path of writable) flags.push("--bind", path, path);
+  const empty = join(temporary, ".empty");
+  if (repositories.length) mkdirSync(empty);
+  for (const path of repositories) {
+    const hooks = join(path, "hooks"), config = join(path, "config");
+    flags.push("--bind", path, path, "--ro-bind", existsSync(hooks) ? hooks : empty, hooks, ...(existsSync(config) ? ["--ro-bind", config, config] : []));
+  }
   for (const path of controlFiles) flags.push("--dir", dirname(path), "--bind", path, path);
   const mask = (path: string) => lstatSync(path).isDirectory() ? ["--tmpfs", path] : ["--ro-bind", "/dev/null", path];
   for (const path of denied) if (!granted.includes(path)) flags.push(...mask(path));

@@ -13,6 +13,8 @@ export interface BackendConfig {
   readonly corsOrigins: readonly string[];
   readonly autoApprove: boolean;
   readonly registrationToken: string;
+  readonly adminToken: string;
+  readonly manageToken: string;
 }
 
 export function buildBackendConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
@@ -25,6 +27,7 @@ export function buildBackendConfig(env: NodeJS.ProcessEnv = process.env): Backen
     ? resolve(cwd, env["TALOS_BACKEND_SESSION_DIR"])
     : join(dataDir, "sessions");
 
+  const anyPort = env["TALOS_BACKEND_PORT"] === "0";
   const port = Number(env["TALOS_BACKEND_PORT"] ?? env["PORT"] ?? 8787);
   const ttl = Number(env["TALOS_BACKEND_TOKEN_TTL"] ?? 60 * 60 * 24 * 7);
 
@@ -37,8 +40,13 @@ export function buildBackendConfig(env: NodeJS.ProcessEnv = process.env): Backen
   }
   const registrationToken = env["TALOS_BACKEND_REGISTRATION_TOKEN"] ?? "";
   if (registrationToken && registrationToken.length < 32) throw new Error("Registration token must contain at least 32 characters");
+  const adminToken = env["TALOS_BACKEND_ADMIN_TOKEN"] ?? "";
+  if (adminToken && adminToken.length < 32) throw new Error("Admin token must contain at least 32 characters");
+  const manageToken = env["TALOS_BACKEND_MANAGE_TOKEN"] ?? "";
+  if (manageToken && manageToken.length < 32) throw new Error("Manage token must contain at least 32 characters");
+  if (manageToken && manageToken === adminToken) throw new Error("Manage token and admin token must be different");
   return {
-    port: Number.isFinite(port) && port > 0 ? port : 8787,
+    port: anyPort ? 0 : Number.isFinite(port) && port > 0 ? port : 8787,
     host,
     dataDir,
     sessionDir,
@@ -49,5 +57,7 @@ export function buildBackendConfig(env: NodeJS.ProcessEnv = process.env): Backen
     corsOrigins,
     autoApprove: env["TALOS_BACKEND_AUTO_APPROVE"] === "1",
     registrationToken,
+    adminToken,
+    manageToken,
   };
 }

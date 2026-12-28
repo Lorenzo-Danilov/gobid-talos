@@ -47,7 +47,8 @@ export class CoworkEngine {
     return this.harness;
   }
 
-  setModel(model: string): void {
+  async setModel(model: string): Promise<void> {
+    await this.harness?.approveModel?.(model);
     this.harness?.setModel(model);
   }
 

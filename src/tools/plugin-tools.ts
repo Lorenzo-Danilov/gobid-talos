@@ -1,3 +1,5 @@
+import { dependentPlugins, leftoverPluginData } from "../plugins/store.js";
+import { isRemotePlugin } from "../plugins/catalog-entries.js";
 import { collectPluginVersions } from "../plugins/version-lifecycle.js";
 import { updatePluginScope, clearPluginScope, pluginScopeView } from "../plugins/scopes.js";
 import { updateInstalledPlugin } from "../plugins/update.js";
@@ -62,10 +64,10 @@ export function registerPluginTools(tools: ToolRegistry, env: NodeJS.ProcessEnv,
         const candidates = pluginCandidates(directory);
         const selected = input["plugin"] ? candidates.find(candidate => candidate.label === input["plugin"]) : candidates.length === 1 ? candidates[0] : undefined;
         if (!selected) return protocolError("selection_required", "Indica plugin o subdirectory; nessun plugin è stato installato", { candidates: candidates.slice(0, 50).map(candidate => candidate.label) });
-        if (selected.path.startsWith("https://")) { nested = await preparePluginSource(selected.path, ctx.cwd, env, ctx.signal); directory = nested.path; }
+        if (isRemotePlugin(selected.path)) { nested = await preparePluginSource(selected.path, ctx.cwd, env, ctx.signal); directory = nested.path; }
         else directory = selected.path;
         ctx.signal.throwIfAborted();
-        const plugin = await installPluginPlan(env, directory, enabled, source, ctx, scope !== "user", scope === "project" || scope === "local" ? scope : undefined);
+        const plugin = await installPluginPlan(env, directory, enabled && (input["enabled"] === true || !inspectPlugin(directory).startsDisabled), source, ctx, scope !== "user", scope === "project" || scope === "local" ? scope : undefined);
         await reload(ctx.signal);
         return protocolResult(summary(plugin.name));
       } catch (error) { return protocolError("install_failed", "Installazione non completata: " + (error as Error).message.slice(0, 1500)); }
@@ -107,14 +109,15 @@ export function registerPluginTools(tools: ToolRegistry, env: NodeJS.ProcessEnv,
           if (action === "remove" && !installedPlugins(env).some(record => record.name === name)) return protocolResult({ name, removed: true, scope });
           return protocolResult({ ...summary(name), ...(action === "remove" ? { override_removed: true, scope } : {}) });
         }
+        const stopped = ["disable", "remove"].includes(action) ? dependentPlugins(view, name) : [];
         if (action === "disable") updatePlugin(view, name, { enabled: false });
         if (action === "configure") {
           const record = installedPlugins(view).find(record => record.name === name)!;
           const plugin = inspectPlugin(installedPluginRoot(view, name));
           updatePlugin(view, name, { options: normalizePluginOptions(plugin.userConfig, { ...record.options, ...rawOptions as Record<string, unknown> }) });
         }
-        if (action === "remove") { updatePlugin(view, name, { enabled: false }); await reload(ctx.signal); uninstallPlugin(view, name); return protocolResult({ name, removed: true }); }
-        await reload(ctx.signal); return protocolResult(summary(name));
+        if (action === "remove") { updatePlugin(view, name, { enabled: false }); await reload(ctx.signal); uninstallPlugin(view, name); const data = leftoverPluginData(view, name); return protocolResult({ name, removed: true, ...(stopped.length ? { stopped_dependents: stopped } : {}), ...(data ? { data_left_in: data } : {}) }); }
+        await reload(ctx.signal); return protocolResult({ ...summary(name), ...(stopped.length ? { stopped_dependents: stopped } : {}) });
       } catch (error) { return protocolError("manage_failed", "Gestione plugin non completata: " + (error as Error).message.slice(0, 1500)); }
     } }, true);
 }

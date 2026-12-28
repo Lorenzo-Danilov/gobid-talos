@@ -9,6 +9,7 @@ import { parseTokenCount } from "./context-policy.js";
 import { listVibeModes, parseVibeMode, type VibeModeSelection } from "./vibe-modes.js";
 import { defaultMemoryDir, defaultSessionDir, homeDirFromEnv, talosConfigDir } from "./env-paths.js";
 import { EXECUTION_GUIDANCE } from "./execution-guidance.js";
+import { initialModel, initialPermissionMode } from "./managed-policy.js";
 import { fusionFromEnv, parseFusion, type FusionConfig } from "./fusion.js";
 import { parseUserGuide, userGuideFromEnv, type UserGuideConfig } from "./user-guide.js";
 import { mergePlainSettings, type SettingsSources, type SettingsSource } from "./settings-view.js";
@@ -577,12 +578,17 @@ function configFiles(cwd: string, env: NodeJS.ProcessEnv): readonly string[] {
   return [...discovered, explicitPath];
 }
 
-function applyConfigFiles(cwd: string, env: NodeJS.ProcessEnv, initial: ConfigAccumulator): ConfigAccumulator {
+function untrustedPatch(patch: ConfigPatch): ConfigPatch {
+  const { permMode: mode, bypassLevel: _level, statusLine: _line, ...rest } = patch;
+  return { ...rest, ...(mode === "plan" || mode === "dontAsk" ? { permMode: mode } : {}) };
+}
+
+function applyConfigFiles(cwd: string, env: NodeJS.ProcessEnv, initial: ConfigAccumulator, trusted: boolean): ConfigAccumulator {
   return configFiles(cwd, env).reduce((acc, file, index, files) => {
-    const patch = parseConfigFile(file);
-    const next = mergeConfig(acc, patch);
     const source: SettingsSource = env["TALOS_CONFIG"] && index === files.length - 1 && file === resolve(cwd, env["TALOS_CONFIG"]!) ? "flag"
       : file === join(talosConfigDir(env), "config.json") ? "user" : "project";
+    const written = parseConfigFile(file), patch = source === "project" && !trusted ? untrustedPatch(written) : written;
+    const next = mergeConfig(acc, patch);
     const settingsSources = { ...acc.settingsSources, [source]: mergePlainSettings(acc.settingsSources?.[source] ?? {}, patch) };
     return { ...next, settingsSources, loadedConfigFiles: [...next.loadedConfigFiles, file] };
   }, initial);
@@ -592,10 +598,11 @@ export function buildConfig(opts: {
   cwd?: string;
   model?: string;
   env: NodeJS.ProcessEnv;
+  projectTrusted?: boolean;
 }): PiConfig {
   const cwd = resolve(opts.cwd ?? process.cwd());
   const base: ConfigAccumulator = {
-    model: "anthropic/claude-sonnet-4-6",
+    model: initialModel(opts.env, "anthropic/claude-sonnet-4-6"),
     maxTokens: 0,
     sessionDir: defaultSessionDir(cwd, opts.env),
     contextFiles: DEFAULT_CONTEXT_FILES,
@@ -608,11 +615,11 @@ export function buildConfig(opts: {
     fast: false,
     advisorModel: "",
     fallbackModel: "",
-    permMode: "normal",
+    permMode: initialPermissionMode(opts.env),
     bypassLevel: "safe",
     vibeMode: "classic",
   };
-  const withFiles = applyConfigFiles(cwd, opts.env, base);
+  const withFiles = applyConfigFiles(cwd, opts.env, base, opts.projectTrusted !== false);
   const withEnv = mergeConfig(withFiles, envPatch(opts.env));
   const finalConfig = mergeConfig(withEnv, { model: opts.model });
   const projectCtx = loadProjectContext(cwd, finalConfig.contextFiles, opts.env);

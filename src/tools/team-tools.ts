@@ -1,3 +1,4 @@
+import { backgroundAgentsAllowed } from "../core/managed-policy.js";
 import {runtimeEvents} from "../core/runtime-events.js";
 import { readTeamHandoff, type TeamHandoff } from "../gobidgroup/team-handoff.js";
 import type { LiveTeam } from "../gobidgroup/team-session.js";
@@ -131,7 +132,7 @@ export const teamEngageTool: Tool = {
       const ok = await ctx.confirm("team_engage", dettaglio);
       if (!ok) return "Ingaggio rifiutato dall'utente";
       if (ctx.signal.aborted) return "ingaggio interrotto";
-      const result = await ctx.spawnKingdom(members, { detach: true });
+      const result = await ctx.spawnKingdom(members, { detach: backgroundAgentsAllowed(ctx.env ?? process.env) });
       for (const name of ["team_say", "team_inbox", "team_wait", "team_report", "gobidgroup_status"]) ctx.tools?.promote?.(name);
       return result;
     } finally { engagements.delete(session); }

@@ -1,3 +1,4 @@
+import { retryAfter } from "./retry-after.js";
 import { liveOAuthCredentials } from "./live-oauth-credentials.js";
 import {fetchProviderModels} from "./provider-models.js";
 import {refreshCliModels} from "./cli-models.js";
@@ -172,7 +173,7 @@ export class AnthropicOAuthProvider implements Provider {
       return {
         text: messaggioErroreTurno("Claude Code OAuth", res.status, detail),
         toolCalls: [],
-        stopReason: "error",
+        stopReason: "error", ...retryAfter(res.headers),
         ...(limits ? { limits } : {}),
       };
     }

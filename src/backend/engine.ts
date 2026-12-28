@@ -1,5 +1,6 @@
 import { bootstrap, type Harness } from "../core/bootstrap.js";
 import { runTurn } from "../core/agent.js";
+import { permitsBypass } from "../core/managed-policy.js";
 import { observeModEvent } from "../core/mod-native-events.js";
 import type { AgentEvent, EventSink } from "../core/types.js";
 import type { BackendConfig } from "./config.js";
@@ -49,7 +50,7 @@ export class EngineBridge {
     }
     const controller = new AbortController();
     live.controller = controller;
-    const deps = live.harness.deps(async () => this.config.autoApprove);
+    const deps = live.harness.deps(async () => this.config.autoApprove && permitsBypass(live.harness.env));
     try {
       await runTurn(deps, text, sink, controller.signal);
     } catch (err) {

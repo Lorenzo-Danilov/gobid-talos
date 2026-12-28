@@ -1,3 +1,4 @@
+import { isRemotePlugin } from "../plugins/catalog-entries.js";
 import { selectPluginVersion } from "../plugins/version-selection.js";
 import { pluginSecretBackend, configurePluginSecretBackend } from "../plugins/secrets.js";
 import { invokeToolCall } from "../core/tool-executor.js";
@@ -17,6 +18,8 @@ import { readConfigObject, updateConfigObject } from "../core/config-storage.js"
 import { installedPlugins, installPlugin, scaffoldPlugin } from "../plugins/store.js";
 import { inspectPlugin, type PluginDescriptor } from "../plugins/manifest.js";
 import { pluginsRoot } from "../plugins/paths.js";
+import { suggestedPlugins, suggestionReason } from "./plugin-suggestion.js";
+import { pluginWeight } from "../plugins/plugin-tokens.js";
 import { installedPluginSources, pluginCandidates, preparePluginSource, type PluginCandidate } from "../plugins/sources.js";
 import { selectOption } from "./selector.js";
 import { showMessage } from "./menu-dialogs.js";
@@ -26,8 +29,10 @@ import { tr } from "./i18n.js";
 import { showModDiagnostics } from "./mod-diagnostics-menu.js";
 
 export function pluginSummary(plugin: PluginDescriptor): string[] {
-  return [`${plugin.name} · ${plugin.version} · ${plugin.format}`, plugin.description, "",
+  const weight = pluginWeight(plugin);
+  return [`${plugin.displayName ? `${plugin.displayName} (${plugin.name})` : plugin.name} · ${plugin.version} · ${plugin.format}`, plugin.description, "",
     `${plugin.skills.length} skill · ${plugin.commands.length} comandi · ${plugin.agents.length} agenti · ${plugin.hooks.length} hook · ${Object.keys(plugin.mcp).length} server MCP`,
+    tr("Peso stimato: {always} token in ogni chat, altri {use} se usi tutti i suoi contenuti (server MCP esclusi)", "Estimated weight: {always} tokens in every chat, {use} more if you use all its content (MCP servers excluded)", { always: weight.always, use: weight.onUse }),
     ...(plugin.modules?.length ? [tr("Contiene {p0} mod: eseguono codice sul tuo computer", "Contains {p0} mods: they run code on your computer", { p0: plugin.modules.length })] : []),
     ...(plugin.environment?.get.length ? [tr("Variabili lette: {names}", "Environment reads: {names}", { names: plugin.environment.get.join(", ") })] : []),
     ...(plugin.environment?.set.length ? [tr("Variabili modificate: {names}", "Environment writes: {names}", { names: plugin.environment.set.join(", ") })] : []),
@@ -92,7 +97,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
       if (!candidates.length) throw new Error(tr("Qui non ci sono plugin che Talos può usare.", "There are no plugins here that Talos can use."));
       const path = candidates.length === 1 ? candidates[0]!.path : await chooseCandidate(candidates);
       if (!path || signal.aborted) return;
-      if (path.startsWith("https://")) { await importSource(path, registeredMarketplaces(env).find(item => item.source === source)?.name); return; }
+      if (isRemotePlugin(path)) { await importSource(path, registeredMarketplaces(env).find(item => item.source === source)?.name); return; }
       const plugin = inspectPlugin(path);
       await show(tr("Anteprima compatibilità", "Compatibility preview"), pluginSummary(plugin));
       if (signal.aborted) return;
@@ -170,7 +175,9 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
     }
     while (!signal.aborted) {
       const installed = installedPlugins(env), native = harness.host.inventory().filter(item => !item.id.startsWith("plugin:") && !item.id.startsWith("hook:"));
+      const suggested = suggestedPlugins(harness);
       const choice = await selectOption({ ...common, title: "/plugins", filterable: true, searchPlaceholder: tr("Cerca plugin o estensione", "Search plugins or extensions"), options: [
+        ...suggested.map((item, index) => ({ label: item.entry.label, detail: `${tr("Consigliato", "Suggested")} · ${suggestionReason(item)} · ${item.entry.marketplace}`, value: `__suggested__${index}` })),
         { label: tr("Crea plugin", "Create plugin"), detail: tr("Skill, comandi, agenti, hook, MCP ed estensioni Talos", "Skills, commands, agents, hooks, MCP and Talos extensions"), value: "__create__", alwaysVisible: true },
         { label: tr("Importa plugin", "Import plugin"), detail: "Claude Code · Codex · Agent Plugins · cartella / Git", value: "__import__", alwaysVisible: true },
         { label: "Marketplace", detail: tr("Aggiungi e sfoglia cataloghi", "Add and browse catalogs"), value: "__market__", alwaysVisible: true },
@@ -187,6 +194,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
           const backend = await selectOption({ ...common, title: "/plugins · " + tr("Password e chiavi", "Passwords and keys"), hint: tr("Password e chiavi dei plugin vengono spostate. Se qualcosa non va, restano dove sono.", "Plugin passwords and keys are moved. If something goes wrong, they stay where they are."), options: [{ label: tr("Portachiavi del sistema", "System keychain"), detail: tr("Su Linux serve il programma secret-tool", "On Linux it needs the secret-tool program"), value: "system" as const }, { label: tr("File privato", "Private file"), detail: tr("Leggibile solo da te, ma non cifrato", "Readable only by you, but not encrypted"), value: "file" as const }] });
           if (backend) { configurePluginSecretBackend(env, backend.value); await refresh(); } continue;
         }
+        if (choice.value.startsWith("__suggested__")) { const { entry } = suggested[Number(choice.value.slice(13))]!; await importSource(entry.path, entry.marketplace); continue; }
         if (choice.value === "__create__") { await create(); continue; }
         if (choice.value === "__import__") { await importSource(); continue; }
         if (choice.value === "__market__") { await marketplaces(); continue; }

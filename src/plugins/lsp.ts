@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFile, realpath, stat } from "node:fs/promises";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { resolve, extname } from "node:path";
 import { insideStrict } from "../core/path-inside.js";
 import { pathToFileURL } from "node:url";
@@ -8,9 +9,22 @@ import type { Tool } from "../core/types.js";
 import { recordOrEmpty } from "../core/values.js";
 import { ReceiveBuffer } from "../core/receive-buffer.js";
 
+const REQUEST_MS = 20_000, DIAGNOSTICS_MS = 3000;
+
+async function listenOnce(): Promise<{ readonly port: number; connected(signal: AbortSignal): Promise<Socket>; close(): void }> {
+  const server = createServer(), first = new Promise<Socket>(done => server.once("connection", socket => { server.close(); done(socket); }));
+  await new Promise<void>((ready, failed) => { server.once("error", failed); server.listen(0, "127.0.0.1", ready); });
+  return { port: (server.address() as AddressInfo).port, close: () => { server.close(); },
+    connected: signal => new Promise((done, failed) => {
+      const expired = (): void => failed(new Error("Il server LSP non si e' collegato in tempo"));
+      signal.addEventListener("abort", expired, { once: true });
+      void first.then(socket => { signal.removeEventListener("abort", expired); if (signal.aborted) socket.destroy(); else done(socket); });
+    }) };
+}
 
 export class PluginLsp {
   private child?: ChildProcessWithoutNullStreams;
+  private channel?: Socket;
   private sequence = 0;
   private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   private incoming = new ReceiveBuffer();
@@ -18,14 +32,22 @@ export class PluginLsp {
   private capabilities: Record<string, unknown> = {};
   private documents = new Map<string, { text: string; version: number }>();
   private diagnostics = new Map<string, unknown>();
+  private readonly awaiting = new Set<() => void>();
+  private readonly folder: string;
+  private failure = "";
+  private crashes = 0;
   constructor(private readonly config: Record<string, unknown>, private readonly cwd: string, private readonly env: NodeJS.ProcessEnv) {
     if (typeof config["command"] !== "string" || !config["command"].trim() || config["args"] !== undefined && (!Array.isArray(config["args"]) || config["args"].some(arg => typeof arg !== "string"))) throw new Error("Configurazione LSP non valida");
-    if (config["transport"] !== undefined && config["transport"] !== "stdio") throw new Error("LSP: supportato il trasporto stdio");
+    for (const field of ["startupTimeout", "maxRestarts"]) if (config[field] !== undefined && (!Number.isInteger(config[field]) || Number(config[field]) < (field === "maxRestarts" ? 0 : 1))) throw new Error(`LSP: ${field} deve essere un numero intero`);
+    if (config["workspaceFolder"] !== undefined && typeof config["workspaceFolder"] !== "string") throw new Error("LSP: workspaceFolder deve essere una cartella");
+    this.folder = typeof config["workspaceFolder"] === "string" ? resolve(cwd, config["workspaceFolder"]) : cwd;
+    if (config["transport"] !== undefined && !["stdio", "socket"].includes(String(config["transport"]))) throw new Error("LSP: transport deve essere stdio o socket");
   }
   private send(message: Record<string, unknown>): void {
-    if (!this.child?.stdin.writable) throw new Error("Server LSP non connesso");
+    const output = this.config["transport"] === "socket" ? this.channel : this.child?.stdin;
+    if (!output?.writable) throw new Error("Server LSP non connesso");
     const body = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...message }));
-    this.child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`); this.child.stdin.write(body);
+    output.write(`Content-Length: ${body.length}\r\n\r\n`); output.write(body);
   }
   private receive(chunk: Buffer): void {
     let buffer = this.incoming.add(chunk);
@@ -42,11 +64,12 @@ export class PluginLsp {
         if (typeof message["method"] === "string") {
           if (message["method"] === "textDocument/publishDiagnostics") {
             const params = recordOrEmpty(message["params"]); this.diagnostics.set(String(params["uri"]), params["diagnostics"]);
+            for (const wake of [...this.awaiting]) wake();
           }
           if (message["id"] !== undefined) {
             const supported = ["workspace/configuration", "workspace/workspaceFolders", "window/workDoneProgress/create", "client/registerCapability", "client/unregisterCapability"].includes(message["method"]);
-            const result = message["method"] === "workspace/configuration" ? (Array.isArray(recordOrEmpty(message["params"])["items"]) ? recordOrEmpty(message["params"])["items"] as unknown[] : []).map(() => this.config["settings"] ?? {})
-              : message["method"] === "workspace/workspaceFolders" ? [{ uri: pathToFileURL(this.cwd).href, name: "workspace" }] : null;
+            const result = message["method"] === "workspace/configuration" ? (Array.isArray(recordOrEmpty(message["params"])["items"]) ? recordOrEmpty(message["params"])["items"] as unknown[] : []).map(item => this.settingsFor(recordOrEmpty(item)["section"]))
+              : message["method"] === "workspace/workspaceFolders" ? [{ uri: pathToFileURL(this.folder).href, name: "workspace" }] : null;
             this.send({ id: message["id"], ...(supported ? { result } : { error: { code: -32601, message: "Read-only LSP client: method not supported" } }) });
           }
         } else if (typeof message["id"] === "number") {
@@ -57,8 +80,26 @@ export class PluginLsp {
       } catch { this.close(); return; }
     }
   }
-  private async request(method: string, params: unknown, signal: AbortSignal): Promise<unknown> {
-    const id = ++this.sequence, bound = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+  private settingsFor(section: unknown): unknown {
+    const settings = recordOrEmpty(this.config["settings"]);
+    if (typeof section !== "string" || !section) return settings;
+    return Object.hasOwn(settings, section) ? settings[section] : section.split(".").reduce<unknown>((value, key) => Object.hasOwn(recordOrEmpty(value), key) ? recordOrEmpty(value)[key] : null, settings);
+  }
+  private stopped(reason = ""): void {
+    this.crashes += 1;
+    if (reason) this.failure = reason;
+    this.close();
+  }
+  private published(uri: string, signal: AbortSignal): Promise<void> {
+    return new Promise(done => {
+      const finish = (): void => { clearTimeout(timer); signal.removeEventListener("abort", finish); this.awaiting.delete(check); done(); };
+      const check = (): void => { if (this.diagnostics.has(uri)) finish(); };
+      const timer = setTimeout(finish, DIAGNOSTICS_MS);
+      signal.addEventListener("abort", finish, { once: true }); this.awaiting.add(check); check();
+    });
+  }
+  private async request(method: string, params: unknown, signal: AbortSignal, timeoutMs = REQUEST_MS): Promise<unknown> {
+    const id = ++this.sequence, bound = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
     bound.throwIfAborted();
     let abort: (() => void) | undefined;
     try {
@@ -72,18 +113,28 @@ export class PluginLsp {
   }
   async connect(signal: AbortSignal): Promise<void> {
     if (this.connecting) return this.connecting;
+    const allowed = this.config["maxRestarts"];
+    if (typeof allowed === "number" && this.crashes > allowed) throw new Error(`Il server LSP si e' chiuso ${this.crashes} volte e non viene riavviato${this.detail()}`);
+    this.failure = "";
     this.connecting = (async () => {
       const env = recordOrEmpty(this.config["env"]);
       if (Object.values(env).some(value => typeof value !== "string")) throw new Error("Ambiente LSP non valido");
-      this.child = spawn(String(this.config["command"]), (this.config["args"] ?? []) as string[], {
-        cwd: this.cwd, env: { ...this.env, ...env as Record<string, string> }, windowsHide: true, detached: process.platform !== "win32", stdio: "pipe" });
+      const socket = this.config["transport"] === "socket" ? await listenOnce() : undefined, startupMs = typeof this.config["startupTimeout"] === "number" ? this.config["startupTimeout"] : REQUEST_MS;
+      this.child = spawn(String(this.config["command"]), [...(this.config["args"] ?? []) as string[], ...(socket ? [`--socket=${socket.port}`] : [])], {
+        cwd: this.folder, env: { ...this.env, ...env as Record<string, string> }, windowsHide: true, detached: process.platform !== "win32", stdio: "pipe" });
       const child = this.child;
-      child.stdout.on("data", chunk => { if (this.child === child) this.receive(chunk); }); child.stderr.on("data", () => {});
-      child.stdin.on("error", () => { if (this.child === child) this.close(); }); child.on("error", () => { if (this.child === child) this.close(); }); child.on("exit", () => { if (this.child === child) this.close(); });
-      const initialized = recordOrEmpty(await this.request("initialize", { processId: process.pid, rootUri: pathToFileURL(this.cwd).href,
-        workspaceFolders: [{ uri: pathToFileURL(this.cwd).href, name: "workspace" }],
+      child.stdout.on("data", chunk => { if (this.child === child && !socket) this.receive(chunk); }); child.stderr.setEncoding("utf8").on("data", (text: string) => { if (this.child === child) this.failure = (this.failure + text).slice(-500); });
+      child.stdin.on("error", () => {}); child.on("error", error => { if (this.child === child) this.stopped((error as NodeJS.ErrnoException).code === "ENOENT" ? `programma non trovato: ${String(this.config["command"])}` : error.message); }); child.on("close", () => { if (this.child === child) this.stopped(); });
+      await new Promise<void>((started, failed) => { child.once("spawn", started); child.once("error", () => failed(new Error("Server LSP non avviato" + this.detail()))); }).catch(error => { socket?.close(); throw error; });
+      if (socket) {
+        const gone = new Promise<never>((_, failed) => { child.once("close", () => failed(new Error("Server LSP chiuso prima di collegarsi" + this.detail()))); });
+        this.channel = await Promise.race([socket.connected(AbortSignal.any([signal, AbortSignal.timeout(startupMs)])), gone]).finally(() => socket.close());
+        this.channel.on("data", (chunk: Buffer) => { if (this.child === child) this.receive(chunk); }).on("error", () => {}).on("close", () => { if (this.child === child) this.stopped(); });
+      }
+      const initialized = recordOrEmpty(await this.request("initialize", { processId: process.pid, rootUri: pathToFileURL(this.folder).href,
+        workspaceFolders: [{ uri: pathToFileURL(this.folder).href, name: "workspace" }],
         capabilities: { general: { positionEncodings: ["utf-16"] }, workspace: { configuration: true, workspaceFolders: true, applyEdit: false }, textDocument: { publishDiagnostics: {}, hover: { contentFormat: ["markdown", "plaintext"] } } },
-        initializationOptions: this.config["initializationOptions"] ?? {} }, signal));
+        initializationOptions: this.config["initializationOptions"] ?? {} }, signal, startupMs));
       this.capabilities = recordOrEmpty(initialized["capabilities"]); this.send({ method: "initialized", params: {} });
       if (this.config["settings"]) this.send({ method: "workspace/didChangeConfiguration", params: { settings: this.config["settings"] } });
     })().catch(error => { this.close(); throw error; });
@@ -99,11 +150,12 @@ export class PluginLsp {
       const languageId = String(recordOrEmpty(this.config["extensionToLanguage"])[extname(file)] ?? extname(file).slice(1));
       this.send({ method: "textDocument/didOpen", params: { textDocument: { uri, languageId, version: 1, text } } });
     } else if (previous.text !== text) {
-      const version = previous.version + 1; this.documents.set(uri, { text, version });
+      const version = previous.version + 1; this.documents.set(uri, { text, version }); this.diagnostics.delete(uri);
       this.send({ method: "textDocument/didChange", params: { textDocument: { uri, version }, contentChanges: [{ text }] } });
     }
     if (operation === "diagnostics") {
       if (this.capabilities["diagnosticProvider"]) return this.request("textDocument/diagnostic", { textDocument: { uri } }, signal);
+      await this.published(uri, signal);
       return { diagnostics: this.diagnostics.get(uri) ?? [], pending: !this.diagnostics.has(uri) };
     }
     const methods: Record<string, string> = { definition: "textDocument/definition", references: "textDocument/references", hover: "textDocument/hover", symbols: "textDocument/documentSymbol", workspace_symbols: "workspace/symbol", implementations: "textDocument/implementation" };
@@ -112,9 +164,13 @@ export class PluginLsp {
       textDocument: { uri }, position: { line: line - 1, character: column - 1 }, ...(operation === "references" ? { context: { includeDeclaration: true } } : {}),
     }, signal);
   }
+  private detail(): string {
+    const text = this.failure.trim();
+    return text ? `: ${text}` : "";
+  }
   close(): void {
-    for (const pending of this.pending.values()) pending.reject(new Error("Connessione LSP chiusa")); this.pending.clear();
-    const child = this.child; this.child = undefined; this.connecting = undefined; this.incoming = new ReceiveBuffer(); this.documents.clear(); this.diagnostics.clear();
+    for (const pending of this.pending.values()) pending.reject(new Error("Connessione LSP chiusa" + this.detail())); this.pending.clear();
+    const child = this.child; this.child = undefined; this.channel?.destroy(); this.channel = undefined; this.connecting = undefined; this.incoming = new ReceiveBuffer(); this.documents.clear(); this.diagnostics.clear();
     if (child) terminateChildProcess(child, process.platform !== "win32");
   }
 }

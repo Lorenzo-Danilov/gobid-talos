@@ -3,7 +3,7 @@ import { internalEnvironment } from "./internal-env.js";
 import { FORGE_TIMEOUT_MS, PullRequestError, type CheckState, type Forge, type PullRequest, type PullRequestCheck, type PullRequestProblem, type RunForge } from "./pull-requests.js";
 import { recordOrEmpty } from "./values.js";
 
-const LIST_LIMIT = 30, JOB_LIMIT = 100;
+const LIST_LIMIT = 30, JOB_LIMIT = 100, NOTE_LIMIT = 100;
 const STATES: Readonly<Record<string, string>> = { opened: "OPEN", merged: "MERGED", closed: "CLOSED", locked: "CLOSED" };
 const JOB_STATES: Readonly<Record<string, CheckState>> = { success: "passed", failed: "failed", canceled: "failed", skipped: "skipped", manual: "skipped" };
 const text = (value: unknown): string => typeof value === "string" ? value : "";
@@ -70,6 +70,13 @@ export function gitlabForge(run: RunForge = runGlab): Forge {
     async open(cwd, signal) {
       const rows: unknown = JSON.parse(await run(["mr", "list", "--per-page", String(LIST_LIMIT), "--output", "json"], cwd, signal));
       return Array.isArray(rows) ? rows.map(row => parseMergeRequest(row)) : [];
+    },
+    async comments(cwd, signal, target) {
+      const read = async (path: string): Promise<unknown> => JSON.parse(await run(["api", path], cwd, signal));
+      const [notes, me] = await Promise.all([read(`projects/:id/merge_requests/${target}/notes?per_page=${NOTE_LIMIT}&order_by=created_at&sort=desc`), optional("user", cwd, signal)]);
+      const own = count(recordOrEmpty(me)["id"]);
+      return (Array.isArray(notes) ? notes : []).map(recordOrEmpty)
+        .filter(note => note["system"] !== true && count(note["id"]) > 0 && !(own && count(recordOrEmpty(note["author"])["id"]) === own)).map(note => String(note["id"]));
     },
   };
 }

@@ -48,7 +48,7 @@ La chiave del servizio si passa con `env` da un segreto del repository: `ANTHROP
 In un workflow nessuno può rispondere alle domande, quindi ciò che chiederebbe una conferma viene rifiutato.
 
 - `normal` va bene per leggere, spiegare e controllare.
-- `acceptEdits` lascia modificare i file.
+- `acceptEdits` lascia modificare i file, tranne quelli delicati come `.npmrc` e `.git`.
 - `bypassPermissions` permette tutto, comandi compresi.
 
 Il testo di una pull request può contenere istruzioni scritte da altri per ingannare il modello. Con le pull request di sconosciuti tieni `normal`, dai al workflow solo permessi di lettura e non usare `pull_request_target`.

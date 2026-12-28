@@ -23,6 +23,8 @@ import { editorFile, UNSAVED_NOTE } from "./editor-files.js";
 import { closestText, EDIT_HINTS, findEditMatch, type EditVia } from "./edit-match.js";
 import { startInEditor } from "./editor-process.js";
 import { cloneRuntimeEnvironment } from "../core/runtime-environment.js";
+import { globToRegExp } from "./name-glob.js";
+import { readEditableText } from "./editable-text.js";
 import { structuredHttpRequest } from "./http-request.js";
 import { hookEnvironmentFile, readPlainHookEnvironment, resetCwdHookEnvironment } from "../hooks/environment.js";
 import { sandboxPolicy } from "../core/sandbox.js";
@@ -895,12 +897,13 @@ export const writeTool: Tool = {
         ctx.signal.throwIfAborted();
         if (fromVault && before.exists) await safeToolPath(ctx,rel,"read");
         const source = fromVault
-          ? vaultDotenv(before.exists ? await readFile(abs,"utf8") : "", new ProjectVault(ctx.cwd,ctx.env ?? process.env).resolve(input["vault_env"]))
+          ? vaultDotenv(before.exists ? await readEditableText(abs) : "", new ProjectVault(ctx.cwd,ctx.env ?? process.env).resolve(input["vault_env"]))
           : String(input["content"]);
         if (!sameFileVersion(before, await fileVersion(abs))) return {output:diskConflict(ctx,abs),isError:true};
         await safeToolPath(ctx,rel,"write"); ctx.signal.throwIfAborted();
         if (fromVault && before.exists && process.platform !== "win32") await chmod(abs,0o600);
         const { testo: contenuto, rimossi } = senzaByteNul(source);
+        if (append && !inEditor && before.exists) await readEditableText(abs);
         let notaEditor = "";
         if (inEditor) notaEditor = await inEditor.write((append ? inEditor.text ?? "" : "") + contenuto);
         else await writeFile(abs, contenuto, { encoding: "utf8", flag: append ? "a" : "w", ...(fromVault ? {mode:0o600} : {}) });
@@ -976,7 +979,7 @@ export const editTool: Tool = {
       ctx.signal.throwIfAborted();
       const pulite = edits.map((item) => ({ old: senzaByteNul(String(item["old_string"] ?? "")), next: senzaByteNul(String(item["new_string"] ?? "")) }));
       const inEditor = segreto ? undefined : await editorFile(ctx, abs, "edit");
-      const cur = inEditor?.text ?? await readFile(abs, "utf8");
+      const cur = inEditor?.text ?? await readEditableText(abs);
       if (cur.includes("\u0000")) {
         return toolFailure("errore: il file contiene byte NUL (binario o corrotto): edit_file lavora solo su testo. "
           + "Risana il file rimuovendo i NUL (o riscrivilo con write_file).");
@@ -1562,25 +1565,11 @@ export async function wideSearchNote(root: string, visited: number): Promise<str
     + "Per essere piu' rapido e mirato ripeti con path=<progetto> quando sai gia' dove stai lavorando.]";
 }
 
-function globToRegExp(glob: string): RegExp {
-  let re = "";
-  for (let i = 0; i < glob.length; i += 1) {
-    const c = glob[i] as string;
-    if (c === "*") {
-      if (glob[i + 1] === "*") { re += ".*"; i += 1; if (glob[i + 1] === "/") i += 1; }
-      else re += "[^/]*";
-    } else if (c === "?") re += "[^/]";
-    else if ("\\^$+.()|{}[]".includes(c)) re += "\\" + c;
-    else re += c;
-  }
-  return new RegExp("^" + re + "$");
-}
-
 export const globTool: Tool = {
   name: "glob",
   execution: "parallel",
   description:
-    "Trova file per pattern di nome (glob: *, **, ?). Es. \"**/*.tsx\", \"*.json\". " +
+    "Trova file per pattern di nome (glob: *, **, ?, {a,b}). Es. \"**/*.tsx\", \"*.json\". " +
     "Cerca a partire da `path` (default cwd; accetta path assoluto o ../). Salta node_modules/.git ecc.",
   schema: {
     type: "object",

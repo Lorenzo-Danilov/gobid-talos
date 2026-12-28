@@ -3,6 +3,7 @@ import { createHash, createPrivateKey, sign } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dashboardBuild, dashboardResource } from "./dashboard-files.mjs";
 import { NATIVE_TARGETS as targets, archiveName as nativeArchive, hostUsesMusl, nativeTarget } from "./native-targets.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
@@ -35,6 +36,7 @@ try {
     run(bun, ["build", join(repo, `src/plugins/${name}.ts`), "--target=bun", "--format=esm", "--minify", "--sourcemap=none", `--outfile=${output}`]);
     resources[name] = readFileSync(output, "utf8");
   }
+  resources.dashboard = dashboardResource(dashboardBuild({ required: true }));
   const entry = join(stage, "entry.ts");
   writeFileSync(entry, `import {daemonCliRequest, fastCliRequest} from ${JSON.stringify(join(repo, "src/core/cli-entry.ts"))};
     import {paintInstantFrame} from ${JSON.stringify(join(repo, "src/tui/instant-frame.ts"))};

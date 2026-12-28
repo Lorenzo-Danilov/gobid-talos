@@ -1,0 +1,144 @@
+{
+  "register": {
+    "action": "register",
+    "map": {
+      "schema": 1,
+      "id": "schede-beni",
+      "name": "Schede dei beni",
+      "kind": "flow",
+      "framework": "LangGraph",
+      "description": "Scrive le schede",
+      "url": "https://admin.example.com/flussi",
+      "campoNuovo": "ignorato",
+      "nodes": [
+        {
+          "id": "__start__",
+          "name": "Inizio",
+          "kind": "start"
+        },
+        {
+          "id": "leggi"
+        },
+        {
+          "id": "scrivi",
+          "kind": "talos"
+        },
+        {
+          "id": "approva",
+          "kind": "human"
+        },
+        {
+          "id": "__end__",
+          "name": "Fine",
+          "kind": "end"
+        }
+      ],
+      "edges": [
+        {
+          "from": "__start__",
+          "to": "leggi"
+        },
+        {
+          "from": "leggi",
+          "to": "scrivi"
+        },
+        {
+          "from": "scrivi",
+          "to": "approva",
+          "label": "pronta",
+          "conditional": true
+        },
+        {
+          "from": "approva",
+          "to": "__end__"
+        }
+      ]
+    }
+  },
+  "saved": {
+    "schema": 1,
+    "id": "schede-beni",
+    "name": "Schede dei beni",
+    "kind": "flow",
+    "framework": "LangGraph",
+    "description": "Scrive le schede",
+    "url": "https://admin.example.com/flussi",
+    "nodes": [
+      {
+        "id": "__start__",
+        "name": "Inizio",
+        "kind": "start"
+      },
+      {
+        "id": "leggi",
+        "name": "leggi",
+        "kind": "step"
+      },
+      {
+        "id": "scrivi",
+        "name": "scrivi",
+        "kind": "talos"
+      },
+      {
+        "id": "approva",
+        "name": "approva",
+        "kind": "human"
+      },
+      {
+        "id": "__end__",
+        "name": "Fine",
+        "kind": "end"
+      }
+    ],
+    "edges": [
+      {
+        "from": "__start__",
+        "to": "leggi"
+      },
+      {
+        "from": "leggi",
+        "to": "scrivi"
+      },
+      {
+        "from": "scrivi",
+        "to": "approva",
+        "label": "pronta",
+        "conditional": true
+      },
+      {
+        "from": "approva",
+        "to": "__end__"
+      }
+    ]
+  },
+  "runKeys": [
+    "automationFlow",
+    "id",
+    "integration",
+    "pid",
+    "startedAt",
+    "state",
+    "steps"
+  ],
+  "stepKeys": [
+    "endedAt",
+    "id",
+    "node",
+    "startedAt",
+    "state"
+  ],
+  "runStates": [
+    "running",
+    "waiting",
+    "completed",
+    "failed",
+    "stopped",
+    "interrupted"
+  ],
+  "stepStates": [
+    "running",
+    "waiting",
+    "completed",
+    "failed"
+  ]
+}

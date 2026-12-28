@@ -3,6 +3,8 @@ import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { isInside } from "./path-inside.js";
 import { randomUUID } from "node:crypto";
+import { shipGuard } from "./ship-guard.js";
+import { errorText } from "./values.js";
 import { backgroundManager } from "./background.js";
 import { runtimeEvents } from "./runtime-events.js";
 import { invokeToolCall } from "./tool-executor.js";
@@ -14,7 +16,18 @@ class MonitorManager {
   private readonly entries = new Map<string, { state: MonitorStatus; close(): void }>();
   list(sessionId: string): readonly MonitorStatus[] { return [...this.entries.values()].filter(item => item.state.sessionId === sessionId).map(item => ({ ...item.state })); }
   stop(id: string, sessionId: string): void { const entry = this.entries.get(id); if (!entry || entry.state.sessionId !== sessionId) throw new Error("Monitor non appartenente alla sessione"); entry.close(); runtimeEvents.discard(sessionId, event => event.source === "monitor" && (event.data as Record<string, unknown>)["id"] === id); }
-  stopSession(sessionId: string): void { for (const entry of this.entries.values()) if (entry.state.sessionId === sessionId) this.stop(entry.state.id, sessionId); }
+  stopSession(sessionId: string): void { shipGuard.release(sessionId); for (const entry of this.entries.values()) if (entry.state.sessionId === sessionId) this.stop(entry.state.id, sessionId); }
+  follow(sessionId: string, source: string, work: (emit: (data: Record<string, unknown>) => void, signal: AbortSignal) => Promise<void>): MonitorStatus {
+    const active = this.list(sessionId).filter(entry => entry.status === "running"), known = active.find(entry => entry.source === source);
+    if (known) return known;
+    if (active.length >= 10) throw new Error("Massimo 10 monitor attivi nella sessione");
+    const state: MonitorStatus = { id: "monitor-" + randomUUID().slice(0, 8), sessionId, source, deadline: 0, status: "running", events: 0 }, controller = new AbortController();
+    const close = () => { if (state.status === "running") { state.status = "stopped"; controller.abort(); } };
+    const emit = (data: Record<string, unknown>) => { if (state.status === "running") { state.events++; runtimeEvents.publish(sessionId, "monitor", { id: state.id, data }); } };
+    this.entries.set(state.id, { state, close });
+    void work(emit, controller.signal).catch(error => emit({ error: errorText(error).slice(0, 500) })).finally(() => { if (state.status === "running") state.status = "completed"; });
+    return { ...state };
+  }
   async start(input: Readonly<Record<string, unknown>>, ctx: ToolContext, options: { sessionLifetime?: boolean } = {}): Promise<MonitorStatus> {
     if (!ctx.sessionId) throw new Error("Monitor senza sessione");
     const command = typeof input["command"] === "string" ? input["command"] : "", path = typeof input["path"] === "string" ? input["path"] : "", ws = typeof input["ws"] === "string" ? input["ws"] : "";

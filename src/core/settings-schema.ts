@@ -1,3 +1,5 @@
+import { COMPANY_KINDS } from "./managed-policy.js";
+import { AUTOMATION_FLOW_FIELDS } from "./automation-flows.js";
 import { CURSOR_SHAPES, TAB_PROGRESS } from "./ui-preferences.js";
 import { EFFORT_LEVELS } from "../providers/model-effort.js";
 import { NOTIFICATION_METHODS } from "../notifications/terminal.js";
@@ -196,19 +198,34 @@ const CONFIG: Fields = {
 
 const managedList = (description: string): Schema => texts(description, { maxItems: 256 });
 
-const MANAGED: Fields = {
+const mcpRuleList = (description: string): Schema => ({ type: "array", maxItems: 256, description, items: { anyOf: [{ type: "string", minLength: 1 },
+    { type: "object", properties: { name: text("Nome del server.", { minLength: 1 }), url: text("Indirizzo del server.", { minLength: 1 }), command: managedList("Programma e argomenti esatti.") },
+      anyOf: [{ required: ["name"] }, { required: ["url"] }, { required: ["command"] }], additionalProperties: false }] } });
+
+const COMPANY: Fields = {
   autoReview: autoReview("Si sommano a quelle dell'utente."),
   remoteInstructions: managedList("Indirizzi https di istruzioni aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
   remoteSkills: managedList("Indirizzi https di skill aziendali, al massimo 10. L'utente le vede e le approva in /instructions."),
   permissionModes: { type: "array", maxItems: 256, items: { type: "string", enum: [...PERMISSION_MODES] }, description: "Modalità permesse. normal e plan lo sono sempre." },
+  defaultPermissionMode: choice("Modalità con cui si apre Talos se l'utente non ne ha scelta una. Non supera permissionModes.", PERMISSION_MODES),
+  allowedProviders: managedList("Servizi di modelli permessi, come anthropic. Si somma ad allowedModels. * vale per qualsiasi testo."),
   allowedModels: managedList("Modelli permessi, come servizio/modello. * vale per qualsiasi testo."),
   deniedModels: managedList("Modelli vietati, come servizio/modello. Vince su allowedModels."),
   maxEffort: choice("Ragionamento massimo che si può chiedere ai modelli.", EFFORT_LEVELS),
   allowedMarketplaces: managedList("Da dove si possono installare plugin: proprietario/repository, indirizzo https o cartella. * vale per qualsiasi testo."),
   minimumVersion: text("Versione minima di Talos, come 1.2.3.", { minLength: 1 }),
-  allowedMcpServers: { type: "array", maxItems: 256, description: "Server MCP permessi.", items: { anyOf: [{ type: "string", minLength: 1 },
-    { type: "object", properties: { name: text("Nome del server.", { minLength: 1 }), url: text("Indirizzo del server.", { minLength: 1 }), command: managedList("Programma e argomenti esatti.") },
-      anyOf: [{ required: ["name"] }, { required: ["url"] }, { required: ["command"] }], additionalProperties: false }] } },
+  maximumVersion: text("Versione massima di Talos, come 1.2.3. Gli aggiornamenti successivi non vengono proposti.", { minLength: 1 }),
+  allowedMcpServers: mcpRuleList("Server MCP permessi."),
+  deniedMcpServers: mcpRuleList("Server MCP vietati. Vince su allowedMcpServers."),
+  mcpServers: { type: "object", description: "Server MCP forniti a tutti, scritti come in mcp.json.", additionalProperties: { type: "object" } },
+  deniedMarketplaces: managedList("Da dove non si possono installare né usare plugin. Vince su allowedMarketplaces."),
+  pluginFolders: managedList("Cartelle assolute di plugin attivi per tutti."),
+  companyOnly: { type: "array", maxItems: 256, items: { type: "string", enum: [...COMPANY_KINDS] }, description: "Di questi tipi valgono solo quelli forniti dall'azienda." },
+  instructions: text("Istruzioni aziendali, sempre valide senza approvazione. Al massimo 20000 caratteri.", { minLength: 1 }),
+  defaultModel: text("Modello iniziale, come servizio/modello, se l'utente non ne ha scelto uno.", { minLength: 1 }),
+  allowedHookDomains: managedList("Siti a cui gli hook http possono scrivere. *.esempio.it vale per i sottodomini."),
+  disableBackgroundAgents: flag("Gli agenti non restano in background: Talos aspetta che finiscano."),
+  disableSessionPlugins: flag("Vieta --plugin-dir e --plugin-url."),
   permissions: group("Regole sempre valide.", RULES),
   ...RULES,
   allowManagedPermissionRulesOnly: flag("Valgono solo le regole di questo file."),
@@ -238,7 +255,15 @@ const MANAGED: Fields = {
   }),
   telemetryEndpoint: text("Indirizzo a cui inviare le tracce OpenTelemetry.", { minLength: 1 }),
   ...PLUGIN_ORDER,
-  allowManagedModsOnly: flag("Funzionano solo i plugin scelti dall'azienda."),
+  allowManagedModsOnly: flag("Funzionano solo i mod dei plugin in prependPlugins o appendPlugins. Skill, comandi, agenti, hook e server MCP degli altri plugin restano attivi."),
+};
+
+const MANAGED: Fields = {
+  ...COMPANY,
+  automationFlows: table("Regole in più per le applicazioni che usano Talos, per nome del flusso. Possono solo stringere quelle generali.", group("Regole di un flusso di automazione.", {
+    description: text("A cosa serve il flusso."),
+    ...Object.fromEntries(AUTOMATION_FLOW_FIELDS.map(field => [field, COMPANY[field]!])),
+  })),
 };
 
 const document = (title: string, properties: Fields, additionalProperties: boolean): Schema =>

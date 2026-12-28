@@ -203,6 +203,7 @@ export class ExtensionHost {
   private readonly perExt = new Map<string, PerExt>();
   private currentExt: string | null = null;
   private readonly bundles = new Map<string, Extension>();
+  workerGuard?: Pick<ExtensionHost, "emit" | "hasHandlers">;
   private knownFiles: string[] = [];
   private settings: ExtensionSettingsStore;
   private userSettings?: ExtensionSettingsStore;

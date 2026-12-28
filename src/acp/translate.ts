@@ -1,3 +1,4 @@
+import { isRecord } from "../core/values.js";
 import type { TalosPermMode } from "../core/config.js";
 import { PERMISSION_MODES } from "../core/permission-policy.js";
 import { permModeLabel } from "../tui/perm-mode.js";
@@ -212,6 +213,12 @@ export interface AcpModelState {
 export const ACP_CONFIG_IDS = Object.freeze({ model: "model", mode: "mode", effort: "effort", profile: "profile" });
 export const ACP_PROFILES = Object.freeze(["talos", "dive"] as const);
 export type AcpProfile = (typeof ACP_PROFILES)[number];
+
+export const ACP_AUTOMATION_FLOW = "gobidgroup.com/automationFlow";
+
+export function requestedAutomationFlow(meta: unknown): unknown {
+  return isRecord(meta) ? meta[ACP_AUTOMATION_FLOW] : undefined;
+}
 
 export function isAcpProfile(value: unknown): value is AcpProfile {
   return typeof value === "string" && (ACP_PROFILES as readonly string[]).includes(value);

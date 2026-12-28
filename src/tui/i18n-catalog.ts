@@ -5,6 +5,7 @@ import { RULES_TRANSLATIONS } from "./i18n-c-regole-catalog.js";
 import { FALLBACK_TRANSLATIONS } from "./i18n-fallback-catalog.js";
 import { PROVIDER_FEATURE_TRANSLATIONS } from "./i18n-c-provider-catalog.js";
 import { HOOK_TRANSLATIONS } from "./i18n-hooks-catalog.js";
+import { ENTERPRISE_TRANSLATIONS } from "./i18n-enterprise-catalog.js";
 import { PANEL_TRANSLATIONS } from "./i18n-panels-catalog.js";
 import { WORKSPACE_TRANSLATIONS } from "./i18n-workspace-catalog.js";
 import { PLUGIN_TRANSLATIONS } from "./i18n-plugins-catalog.js";
@@ -65,7 +66,7 @@ export const TRANSLATION_ROWS: readonly (readonly [string, string, string])[] = 
   ...PLUGIN_TRANSLATIONS,
   ...WORKSPACE_TRANSLATIONS,
   ...PANEL_TRANSLATIONS,
-  ...HOOK_TRANSLATIONS,
+  ...HOOK_TRANSLATIONS, ...ENTERPRISE_TRANSLATIONS,
   ...CONTEXT_TRANSLATIONS,
   ...RUNTIME_TRANSLATIONS,
   ...WORDS_TRANSLATIONS,

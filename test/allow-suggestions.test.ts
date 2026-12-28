@@ -40,7 +40,7 @@ test("past chats are read, one accepted rule covers exactly that command and dis
   acceptAllowSuggestion(env, "Bash(git status)");
   const rules = loadPermissionRules(env, root), decide = (command: string) => permissionDecision(rules, { type: "tool_call", id: "1", name: "bash", input: { command } }, root, env);
   assert.deepEqual(rules, { allow: ["Bash(git status)"], ask: [], deny: ["Bash(rm *)"] });
-  assert.deepEqual(["git status", "git status -s", "git status; ls"].map(decide), ["allow", "none", "deny"]);
+  assert.deepEqual(["git status", "git status -s", "git status; ls", "git status; rm a"].map(decide), ["allow", "none", "none", "deny"]);
   assert.deepEqual(allowSuggestions(scope), []);
   writeFileSync(join(config, "permissions.json"), "{}");
   writeFileSync(managed, JSON.stringify({ allowManagedPermissionRulesOnly: true }));

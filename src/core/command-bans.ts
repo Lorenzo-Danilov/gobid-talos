@@ -1,4 +1,5 @@
 import { walkShell, type ShellCall, type ShellWord } from "../tools/shell-walk.js";
+import { harmlessSegment, plainSegments } from "./command-segments.js";
 import { permissionGlob } from "./permission-glob.js";
 
 export interface CommandReading { readonly text: string; readonly opaque: boolean; readonly altered: boolean }
@@ -64,9 +65,17 @@ function hiddenOnWindows(command: string, shell: "cmd" | "powershell"): boolean 
   return /[\^`]|%[^%\s]+%|![^!\s]+!/.test(command) || /^\s*[@(]/.test(command) || shell === "cmd" && /^\s*[^\s"]*[,;=]/.test(command);
 }
 
+function readableChain(command: string): boolean {
+  const segments = plainSegments(command);
+  return segments !== undefined && segments.length > 0 && segments.every(({ text, piped }) => {
+    const reading = readCommand(text), program = programName(reading.text.split(" ")[0] ?? "");
+    return !reading.opaque && !reading.altered && harmlessSegment(program, piped) && !INTERPRETER.test(program);
+  });
+}
+
 export function commandBanned(pattern: string, command: string, shell?: unknown, platform: NodeJS.Platform = process.platform): boolean {
   const windows = windowsShell(shell, platform);
-  if (readCommand(command).opaque || windows && hiddenOnWindows(command, windows)) return true;
+  if (readCommand(command).opaque && (windows !== undefined || !readableChain(command)) || windows && hiddenOnWindows(command, windows)) return true;
   const [banned = "", ...rest] = pattern.replace(/:\*$/, " *").split(" "), foldsCase = windows !== undefined || platform === "darwin" || platform === "win32" || /\.(?:exe|cmd|bat|com)\b/i.test(command);
   const fold = (text: string): string => foldsCase ? text.toLowerCase() : text;
   const patterns = [...new Set([[banned, ...rest], [programName(banned), ...rest]].map(parts => fold(parts.join(" "))))];

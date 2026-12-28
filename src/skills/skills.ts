@@ -1,3 +1,4 @@
+import { companyKindOnly, managedPolicy } from "../core/managed-policy.js";
 import { FRONTMATTER_LIMIT, parseFrontmatterDocument } from "../core/frontmatter.js";
 import { noteSkillProblem, skillHeaderProblem } from "./skill-problems.js";
 import { expandSkillArguments } from "./skill-arguments.js";
@@ -140,6 +141,11 @@ export function skillsInRoot(root: string, source = "import"): readonly Skill[] 
   return [...found.values()];
 }
 
+function skillFileName(path: string): string {
+  const named = path.replace(/[\\/]+SKILL\.md$/i, "");
+  return named.replace(/.*[\\/]/, "").replace(/\.md$/i, "");
+}
+
 export interface SkillDiscoveryOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly extraPaths?: readonly string[];
@@ -148,11 +154,12 @@ export interface SkillDiscoveryOptions {
 }
 
 export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): readonly Skill[] {
-  const byName = new Map<string, Skill>();
+  const byName = new Map<string, Skill>(), company = opts.env && companyKindOnly(opts.env, "skills") ? managedPolicy(opts.env).remoteSkills ?? [] : undefined;
   if (!opts.disabled) {
-    for (const { name, description, body, url, userOnly } of approvedRemoteSkills(opts.env ?? process.env))
+    for (const { name, description, body, url, userOnly } of approvedRemoteSkills(opts.env ?? process.env)) if (!company || company.includes(url))
       byName.set(name, { name, description, body, path: url, allowedTools: null, disableModelInvocation: userOnly, source: "remote" });
   }
+  if (company) return [...byName.values()];
   if (!opts.disabled && !safeMode(opts.env)) {
     for (const root of globalRootDirs(opts.env)) discoverInRoot(root, byName, "userSettings");
     if (opts.projectTrusted !== false) {
@@ -161,7 +168,7 @@ export function discoverSkills(cwd: string, opts: SkillDiscoveryOptions = {}): r
   }
   for (const path of opts.extraPaths ?? []) {
     const file = path.toLowerCase().endsWith(".md") ? path : join(path, "SKILL.md");
-    const skill = skillFromFile(file, path.replace(/.*[\\/]/, "").replace(/\.md$/i, ""));
+    const skill = skillFromFile(file, skillFileName(path));
     if (skill) byName.set(skill.name, { ...skill, source: "flagSettings" });
   }
   return [...byName.values()];

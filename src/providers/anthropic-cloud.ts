@@ -1,3 +1,4 @@
+import { retryAfter } from "./retry-after.js";
 import { switchedOn } from "../core/values.js";
 import { messaggioErroreTurno } from "../core/image-limits.js";
 import { resolveMaxTokens } from "../core/model-limits.js";
@@ -108,7 +109,7 @@ export class ClaudeCloudProvider implements Provider {
       return fetch(call.url, { method: "POST", headers: call.headers, body: call.body, signal: req.signal });
     };
     const first = await send(false), res = first.status === 401 || first.status === 403 ? await send(true) : first;
-    if (!res.ok || !res.body) return { text: messaggioErroreTurno(this.label, res.status, await res.text().catch(() => res.statusText)), toolCalls: [], stopReason: "error" };
+    if (!res.ok || !res.body) return { text: messaggioErroreTurno(this.label, res.status, await res.text().catch(() => res.statusText)), toolCalls: [], stopReason: "error", ...retryAfter(res.headers) };
     return parseAnthropicStream(this.cloud.stream(res.body), req.onDelta, req.onActivity, req.onReasoning, req.onToolDelta, req.model, req.onToolReady, req.onTransport);
   }
 }

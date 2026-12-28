@@ -65,7 +65,7 @@ async function main(): Promise<void> {
       write: text => process.stdout.write(text + "\n"), read: () => readPipedText(process.stdin) });
     return;
   }
-  if (raw[0] === "plugin" && ["list", "install", "update", "enable", "disable", "remove"].includes(raw[1] ?? "")) {
+  if (raw[0] === "plugin" && ["list", "install", "update", "enable", "disable", "remove", "details", "init", "configure", "tag", "catalog"].includes(raw[1] ?? "")) {
     process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
     return;
   }
@@ -86,7 +86,7 @@ async function main(): Promise<void> {
     process.exitCode = runStorageCommand(raw.slice(1), process.env, (text) => process.stdout.write(text + "\n"), tr);
     return;
   }
-  if (["auth", "models", "sessions", "schema", "stats"].includes(raw[0] ?? "")) {
+  if (["auth", "dashboard", "enterprise", "models", "sessions", "schema", "stats"].includes(raw[0] ?? "")) {
     process.exitCode = await (await import("./tui/cli-subcommands.js")).runCliSubcommand(raw) ?? 2;
     return;
   }
@@ -298,7 +298,8 @@ async function main(): Promise<void> {
     const { startRpc } = await import("./rpc/server.js");
     const { createModelControl } = await import("./rpc/model-control.js");
     const { commandSourcesFrom } = await import("./rpc/slash-commands.js");
-    startRpc(harness.deps(async () => yolo), { autoApprove: yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host,
+    const agents = (await import("./rpc/agents.js")).rpcAgents(harness);
+    startRpc(harness.deps(async () => yolo), { autoApprove: yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host, ...(agents ? { agents } : {}),
       onClose: () => { void finishOneShot(harness); },
       permModes: {
         get: () => harness.config.permMode,
@@ -320,7 +321,11 @@ async function main(): Promise<void> {
   if (args.mode === "print") {
     const tr = await cliTranslator();
     const { runtimeError } = await import("./tui/runtime-error.js");
-    const prompt = args.prompt || readStdin();
+    const { inputIsPiped, readPipedInput, withPipedInput } = await import("./core/piped-input.js");
+    const piped = args.prompt && !process.stdin.isTTY && inputIsPiped() ? await readPipedInput(process.stdin) : { text: "" };
+    if ("problem" in piped && piped.problem) process.stderr.write((piped.problem === "slow" ? tr("Nessun testo in arrivo dalla pipe: continuo con la sola richiesta", "No text is coming from the pipe: going on with the request alone")
+      : tr("Il testo della pipe supera 10 MB: continuo con la sola richiesta", "The piped text is over 10 MB: going on with the request alone")) + "\n");
+    const prompt = args.prompt ? withPipedInput(args.prompt, piped.text) : readStdin();
     if (!prompt) {
       process.stderr.write(tr("Manca la richiesta: scrivi talos -p \"richiesta\"", "The request is missing: type talos -p \"request\"") + "\n");
       process.exit(1);
@@ -355,13 +360,15 @@ async function main(): Promise<void> {
       }
       if (event.type === "error") failed = true;
     };
-    const deps = harness.deps(async () => yolo);
+    const { autoApproves } = await import("./tui/perm-mode.js");
+    const confirm = async (action: string, detail: string): Promise<boolean> => yolo || harness.config.permMode === "acceptEdits" && autoApproves("acceptEdits", action, detail);
+    const deps = harness.deps(confirm);
     const { runTurn } = await import("./core/agent.js");
     let input: Parameters<typeof runTurn>[1] = prompt;
-    if (args.prompt && skillName === undefined && prompt.includes("@")) {
+    if (args.prompt && skillName === undefined && args.prompt.includes("@")) {
       const { attachPrintedFiles } = await import("./tui/print-attachments.js");
-      const request = await attachPrintedFiles(prompt, harness, controller.signal);
-      input = request.input;
+      const request = await attachPrintedFiles(args.prompt, harness, controller.signal);
+      input = typeof request.input === "string" ? withPipedInput(request.input, piped.text) : [...request.input, ...(piped.text ? [{ type: "text" as const, text: withPipedInput("", piped.text) }] : [])];
       if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
     }
     if (attached) {
@@ -379,7 +386,7 @@ async function main(): Promise<void> {
       await finishPrintedWork({ harness, prompt, startedAt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
         resume: async (steer) => {
           if (finalText) finalText += "\n\n";
-          await runTurn({ ...harness.deps(async () => yolo), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
+          await runTurn({ ...harness.deps(confirm), promptOrigin: { kind: "system" } }, steer, sink, controller.signal);
           return !failed;
         } });
     }
@@ -405,7 +412,7 @@ async function main(): Promise<void> {
     }
     const gate = args.workVerify;
     const controller = new AbortController();
-    process.on("SIGINT", () => controller.abort());
+    for (const stop of ["SIGINT", "SIGTERM"] as const) process.on(stop, () => controller.abort());
     const report = await runWorkLoop({
       queue,
       owner: `cli-${process.pid}`,

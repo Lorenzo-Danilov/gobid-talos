@@ -85,3 +85,8 @@ test("the service is recognized from the remote, the chosen host or the CI file"
   mkdirSync(join(root, ".github"));
   assert.equal(await forgeOf(root, {}, git("https://codice.ditta.it/a/b.git")), "github");
 });
+
+test("new comments of other people are found, without own and automatic ones", async () => {
+  const notes = [{ id: 1, author: { id: 5 } }, { id: 2, system: true, author: { id: 5 } }, { id: 3, author: { id: 9 } }];
+  assert.deepEqual(await gitlabForge(fakeGlab({ "api projects/:id/merge_requests/7/notes": notes, "api user": { id: 9 } })).comments!("/x", signal, 7), ["1"]);
+});

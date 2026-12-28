@@ -1,5 +1,5 @@
 import { CliArgumentError } from "../core/cli-args.js";
-import { permittedMcpServers } from "../core/managed-policy.js";
+import { companyMcpServers } from "../core/managed-policy.js";
 import { applyNetworkSettings } from "../core/network.js";
 import { sanitizeText } from "../core/text-sanitize.js";
 import { projectAlreadyTrusted } from "../core/trust.js";
@@ -13,7 +13,7 @@ import { cliTable, wantsHelp } from "./cli-table.js";
 
 type Access = "disabled" | "local" | "key" | "signed-in" | "refreshable" | "none" | "misconfigured";
 
-const servers = ({ env, cwd }: CliCommandContext): Readonly<Record<string, McpConnectionConfig>> => permittedMcpServers(env, {
+const servers = ({ env, cwd }: CliCommandContext): Readonly<Record<string, McpConnectionConfig>> => companyMcpServers(env, {
   ...(projectAlreadyTrusted(cwd, env) ? approvedProjectServers(env, cwd) : {}), ...configuredMcpServers(env) });
 
 const ownKey = (config: McpConnectionConfig): boolean => Object.keys(config.headers ?? {}).some(name => name.toLowerCase() === "authorization");

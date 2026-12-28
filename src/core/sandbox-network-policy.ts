@@ -45,6 +45,13 @@ export function publicSandboxAddress(address: string): boolean {
   return first >= 0x2000 && first <= 0x3fff && first !== 0x2002 && !(first === 0x2001 && (second <= 0x1ff || second === 0xdb8));
 }
 
+const CLOUD_CREDENTIALS = new Set(["169.254.169.254", "169.254.170.2", "169.254.170.23", "100.100.100.200", "fd00:ec2::254", "fd00:ec2::23"]);
+function cloudCredentials(address: string): boolean {
+  const text = address.toLowerCase(), mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(text);
+  const plain = mapped ? [mapped[1]!, mapped[2]!].flatMap(part => { const value = Number.parseInt(part, 16); return [value >> 8, value & 255]; }).join(".") : text.replace(/^::ffff:/, "");
+  return CLOUD_CREDENTIALS.has(plain);
+}
+
 type AddressLookup = (host: string) => Promise<readonly { address: string; family: number }[]>;
 
 export async function resolveSandboxNetworkAddresses(rules: SandboxNetworkRules, hostname: string, port: number,
@@ -52,7 +59,7 @@ export async function resolveSandboxNetworkAddresses(rules: SandboxNetworkRules,
   const host = sandboxDestination(rules, hostname, port); signal?.throwIfAborted();
   const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host);
   signal?.throwIfAborted();
-  if (!addresses.length || addresses.length > 32 || addresses.some(row => !isIP(row.address) || deniedDomain(rules.deniedDomains, row.address) || !rules.allowPrivateNetwork && !publicSandboxAddress(row.address))) throw new Error("Indirizzo di rete sandbox non consentito");
+  if (!addresses.length || addresses.length > 32 || addresses.some(row => !isIP(row.address) || cloudCredentials(row.address) || deniedDomain(rules.deniedDomains, row.address) || !rules.allowPrivateNetwork && !publicSandboxAddress(row.address))) throw new Error("Indirizzo di rete sandbox non consentito");
   return addresses.map(row => row.address);
 }
 

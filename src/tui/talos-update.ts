@@ -4,7 +4,7 @@ import { stdin, stdout } from "node:process";
 import type { CliArgs } from "../core/cli-args.js";
 import { TALOS_VERSION } from "../core/version.js";
 import { withResumeToken } from "../core/resume-token.js";
-import { cachedTalosUpdate, checkForTalosUpdate, dismissUpdate, isDismissedUpdate, readUpdateCheck, shouldCheckForUpdate, TALOS_RELEASES_URL, UPDATE_CHECK_INTERVAL_MS, writeUpdateCheck, type TalosUpdate, type UpdateSource } from "../core/update-check.js";
+import { permittedUpdate, cachedTalosUpdate, checkForTalosUpdate, dismissUpdate, isDismissedUpdate, readUpdateCheck, shouldCheckForUpdate, TALOS_RELEASES_URL, UPDATE_CHECK_INTERVAL_MS, writeUpdateCheck, type TalosUpdate, type UpdateSource } from "../core/update-check.js";
 import { installTalosUpdate, TALOS_INSTALL_ROOT, type UpdateResult, type UpdateFailure } from "../core/self-update.js";
 import { detectInstallMethod, effectivePolicy, updatePolicy, type InstallMethod, type UpdatePolicy } from "../core/update-policy.js";
 import { claimAutoUpdate, releaseAutoUpdate, scheduleAutoUpdate, takeAutoUpdateResult, waitForExit, writeAutoUpdateResult, type AutoUpdateResult } from "../core/update-auto.js";
@@ -65,7 +65,7 @@ export function checkUpdateInBackground(env: NodeJS.ProcessEnv, deps: {
   const currentVersion = deps.currentVersion ?? TALOS_VERSION;
   const now = deps.now ?? Date.now;
   const record = readUpdateCheck(env);
-  const cached = cachedTalosUpdate(currentVersion, record);
+  const cached = permittedUpdate(env, cachedTalosUpdate(currentVersion, record));
   if (record && now() - record.checkedAt < UPDATE_CHECK_INTERVAL_MS) return Promise.resolve(cached);
   return (deps.check ?? checkForTalosUpdate)({ currentVersion, env, cwd: deps.cwd ?? process.cwd(),
     source: deps.source ?? sourceFor(installMethod()), timeoutMs: BACKGROUND_CHECK_TIMEOUT_MS })
@@ -100,7 +100,7 @@ export async function offerStartupUpdate(args: CliArgs, env: NodeJS.ProcessEnv, 
   const method = deps.method ?? installMethod();
   const finished = takeAutoUpdateResult(env);
   const record = readUpdateCheck(env);
-  const cached = cachedTalosUpdate(TALOS_VERSION, record);
+  const cached = permittedUpdate(env, cachedTalosUpdate(TALOS_VERSION, record));
   const offered = isDismissedUpdate(cached, record) ? null : cached;
   const plan = startupPlan(deps.policy ?? updatePolicy(env, [process.cwd(), TALOS_INSTALL_ROOT]), method, offered);
   const done = finished ? autoUpdateNotice(finished) : null;

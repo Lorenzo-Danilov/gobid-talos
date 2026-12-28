@@ -16,7 +16,7 @@ The `talos` command must be installed where the workspace runs. With WSL or Remo
 
 ## How it works
 
-The extension starts `talos --rpc` in the workspace folder and talks to it with the `gobidgroup.talos-rpc` protocol (JSON per line, version 12). Every Talos feature (models, tools, memory, plugins, MCP, skills) comes from your Talos installation and configuration.
+The extension starts `talos --rpc` in the workspace folder and talks to it with the `gobidgroup.talos-rpc` protocol (JSON per line, version 13). Every Talos feature (models, tools, memory, plugins, MCP, skills) comes from your Talos installation and configuration.
 
 ## Settings
 

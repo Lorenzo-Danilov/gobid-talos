@@ -208,7 +208,9 @@ export function defaultRegistry(
     const extraModels = customModels.get(spec.id) ?? [];
     if (spec.kind === "anthropic") {
       const key = providerEnvKey(env, spec.id) || String(env[spec.envKey] ?? "").trim();
-      const connect = (secret: string): Provider => new AnthropicProvider(secret, providerEnvBaseUrl(env, spec.id) || undefined);
+      const gateway = String(env["TALOS_ANTHROPIC_BASE_URL"] ?? "").trim(), token = gateway ? String(env["TALOS_ANTHROPIC_AUTH_TOKEN"] ?? env["ANTHROPIC_AUTH_TOKEN"] ?? "").trim() : "";
+      if (token) { add(new AnthropicProvider(token, gateway, true)); continue; }
+      const connect = (secret: string): Provider => new AnthropicProvider(secret, gateway || undefined);
       if (!addKeyed(spec.id, connect) && key) add(connect(key));
       continue;
     }

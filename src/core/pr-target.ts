@@ -1,15 +1,17 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { unattendedEnvironment } from "../tools/unattended-env.js";
+import { forgeOf } from "./forge.js";
+import { resolveMergeRequests } from "./mr-target.js";
 import { internalEnvironment } from "./internal-env.js";
 
 const run = promisify(execFile);
 const PR_FIELDS = "number,title,url,baseRefName,headRefName,headRefOid";
 export const MAX_STACK = 8;
 
-export type CommandRunner = (file: "git" | "gh", args: readonly string[], cwd: string) => Promise<string>;
+export type CommandRunner = (file: "git" | "gh" | "glab", args: readonly string[], cwd: string) => Promise<string>;
 
-export interface PullRequestRef { readonly number?: number; readonly repository?: string }
+export interface PullRequestRef { readonly number?: number; readonly repository?: string; readonly service?: "gitlab" }
 
 export interface PullRequestScope {
   readonly number: number;
@@ -19,6 +21,7 @@ export interface PullRequestScope {
   readonly headBranch: string;
   readonly headCommit: string;
   readonly range: string;
+  readonly gitlab?: { readonly project: number; readonly base: string; readonly start: string };
 }
 
 interface PullRequestData {
@@ -35,6 +38,7 @@ export const runCommand: CommandRunner = async (file, args, cwd) => {
     return (await run(file, [...args], { cwd, maxBuffer: 8 * 1024 * 1024, timeout: 120_000, windowsHide: true, env: unattendedEnvironment(internalEnvironment(process.env, {}, { remote: true })) })).stdout;
   } catch (error) {
     const failure = error as NodeJS.ErrnoException & { readonly stderr?: string };
+    if (file === "glab" && failure.code === "ENOENT") throw new Error("per le merge request serve GitLab CLI (glab) installato e con l'accesso fatto");
     if (file === "gh" && failure.code === "ENOENT") throw new Error("per le pull request serve GitHub CLI (gh) installato e con l'accesso fatto");
     throw new Error((failure.stderr ?? "").trim().split("\n")[0] || failure.message);
   }
@@ -44,11 +48,13 @@ export function parsePullRequest(text: string): PullRequestRef | undefined {
   const short = /^#?([1-9]\d{0,9})$/.exec(text);
   if (short) return { number: Number(short[1]) };
   const link = /^https:\/\/([^/\s]+\/[^/\s]+\/[^/\s]+)\/pull\/([1-9]\d{0,9})(?:[/?#]\S*)?$/.exec(text);
-  return link ? { number: Number(link[2]), repository: link[1]!.toLowerCase() } : undefined;
+  if (link) return { number: Number(link[2]), repository: link[1]!.toLowerCase() };
+  const merge = /^https:\/\/([^/\s]+(?:\/[^/\s]+){2,}?)\/-\/merge_requests\/([1-9]\d{0,9})(?:[/?#]\S*)?$/.exec(text);
+  return merge ? { number: Number(merge[2]), repository: merge[1]!.toLowerCase(), service: "gitlab" } : undefined;
 }
 
 export function repositoryOf(url: string): string | undefined {
-  const match = /^(?:[a-z+]+:\/\/(?:[^@/\s]+@)?|[^@/\s]+@)([^/:\s]+)(?::\d+(?=\/))?[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(url.trim());
+  const match = /^(?:[a-z+]+:\/\/(?:[^@/\s]+@)?|[^@/\s]+@)([^/:\s]+)(?::\d+(?=\/))?[/:]([^/\s]+(?:\/[^/\s]+?)+?)(?:\.git)?\/?$/i.exec(url.trim());
   return match ? `${match[1]}/${match[2]}`.toLowerCase() : undefined;
 }
 
@@ -79,6 +85,7 @@ async function scopeOf(data: PullRequestData, cwd: string, command: CommandRunne
 }
 
 export async function resolvePullRequests(ref: PullRequestRef, stack: boolean, cwd: string, command: CommandRunner = runCommand): Promise<readonly PullRequestScope[]> {
+  if (ref.service === "gitlab" || !ref.repository && await forgeOf(cwd) === "gitlab") return resolveMergeRequests(ref, stack, cwd, command);
   const selector = ref.number === undefined ? [] : [ref.repository ? `https://${ref.repository}/pull/${ref.number}` : String(ref.number)];
   const scopes: PullRequestScope[] = [];
   let data: PullRequestData | undefined = parseData(await command("gh", ["pr", "view", ...selector, "--json", PR_FIELDS], cwd));

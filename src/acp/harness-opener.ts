@@ -1,5 +1,7 @@
 import { AcpAuthRequiredError, type AcpTalosOpener } from "./session.js";
 import type { AcpAuthMethod } from "./v2.js";
+import { automationEnvironment } from "../core/automation-flows.js";
+import { managedPolicy } from "../core/managed-policy.js";
 import { tr } from "../tui/i18n.js";
 
 export interface AcpHarnessDefaults {
@@ -32,7 +34,9 @@ export async function hasConfiguredProvider(env: NodeJS.ProcessEnv): Promise<boo
 
 export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
   return async (request, io) => {
-    if (!await hasConfiguredProvider(defaults.env)) throw new AcpAuthRequiredError();
+    const env = { ...automationEnvironment(defaults.env, request.automationFlow) };
+    managedPolicy(env);
+    if (!await hasConfiguredProvider(env)) throw new AcpAuthRequiredError();
     const { bootstrap } = await import("../core/bootstrap.js");
     const { attachHarnessRpc } = await import("../rpc/harness-rpc.js");
     const { announceSessionNotices } = await import("../rpc/session-notices.js");
@@ -40,7 +44,7 @@ export function acpHarnessOpener(defaults: AcpHarnessDefaults): AcpTalosOpener {
     const harness = await bootstrap({
       clientMode: "rpc",
       cwd: request.cwd,
-      env: { ...defaults.env },
+      env,
       ...(roots.length ? { fsRoots: roots } : {}),
       ...(request.mcpServers && Object.keys(request.mcpServers).length ? { mcpServers: request.mcpServers } : {}),
       ...(defaults.model ? { model: defaults.model } : {}),

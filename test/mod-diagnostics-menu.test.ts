@@ -52,7 +52,7 @@ test("diagnostic panel refreshes after settlement and returns to its parent with
   finish(); await new Promise(resolve => setTimeout(resolve, 550));
   assert.match(plainText(frame.join("\n")), /Invocazione conclusa/);
   stdin.emit("data", "\r"); await settle();
-  assert.match(plainText(frame.join("\n")), /Nessun hook/);
+  assert.match(plainText(frame.join("\n")), /Saltato: 1/);
   stdin.emit("data", "\x03"); await panel;
   assert.equal(stdin.listenerCount("data"), beforeListeners);
 });

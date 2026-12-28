@@ -1,6 +1,7 @@
 import { replaceTextFile } from "./replace-file.js";
 import { parseUpdateVersion } from "./version-compare.js";
 import type { CliArgs } from "./cli-args.js";
+import { managedPolicy, withinMaximumVersion } from "./managed-policy.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
 import { fetchSignedRelease, type ReleaseTrust } from "./signed-release.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
@@ -87,6 +88,10 @@ export function shouldCheckForUpdate(
     && (!env.CI || /^(0|false)$/i.test(env.CI));
 }
 
+export function permittedUpdate(env: NodeJS.ProcessEnv, update: TalosUpdate | null): TalosUpdate | null {
+  return update && withinMaximumVersion(update.version, managedPolicy(env)) ? update : null;
+}
+
 export async function checkForTalosUpdate(options: {
   readonly currentVersion: string;
   readonly env: NodeJS.ProcessEnv;
@@ -100,23 +105,23 @@ export async function checkForTalosUpdate(options: {
   if (options.source === "gobidgroup" || options.source === "npm") {
     try {
       const release = await fetchSignedRelease("latest", { fetch: options.fetch, timeoutMs: options.timeoutMs ?? 2_500, trustedKeys: options.trustedKeys });
-      return updateFromRelease(options.currentVersion, { tag_name: `v${release.version}`, draft: false, prerelease: false });
+      return permittedUpdate(options.env, updateFromRelease(options.currentVersion, { tag_name: `v${release.version}`, draft: false, prerelease: false }));
     } catch { return null; }
   }
   const github = githubReader(options);
   const tags = await github(TAGS_PATH);
-  for (const update of productionTagCandidates(options.currentVersion, tags)) {
+  for (const update of productionTagCandidates(options.currentVersion, tags, update => permittedUpdate(options.env, update) !== null)) {
     if (taggedCommitIsOnBranch(await github(comparePath(update.tag)))) return update;
   }
   return null;
 }
 
-export function productionTagCandidates(currentVersion: string, tags: unknown): readonly TalosUpdate[] {
+export function productionTagCandidates(currentVersion: string, tags: unknown, permitted: (update: TalosUpdate) => boolean = () => true): readonly TalosUpdate[] {
   if (!Array.isArray(tags)) return [];
   const updates = tags.flatMap(tag => {
     const name = tag && typeof tag === "object" ? (tag as Record<string, unknown>).name : undefined;
     const update = updateFromRelease(currentVersion, { tag_name: name, draft: false, prerelease: false });
-    return update ? [update] : [];
+    return update && permitted(update) ? [update] : [];
   });
   return updates.map(update => ({ update, core: parseUpdateVersion(update.version)!.core }))
     .sort((a, b) => compareCore(b.core, a.core)).slice(0, MAX_CANDIDATE_TAGS).map(entry => entry.update);

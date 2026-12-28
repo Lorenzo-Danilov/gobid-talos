@@ -24,7 +24,7 @@ function machine() {
   put(join(config, "mcp.json"), JSON.stringify({ mcpServers: { tools: { command: process.execPath, args: ["-e", ""] } } }));
   put(join(config, "extensions/user.mjs"), extension("fromuser"));
   put(join(cwd, ".talos/extensions/project.mjs"), extension("fromproject"));
-  put(managed, JSON.stringify({ hooks: { audit: HOOK }, permissionModes: ["normal", "plan"], prependPlugins: ["company"] }));
+  put(managed, JSON.stringify({ hooks: { audit: HOOK }, permissionModes: ["normal", "plan"], prependPlugins: ["company"], pluginFolders: [join(root, "company")] }));
   const env: NodeJS.ProcessEnv = { HOME: root, TALOS_CONFIG_DIR: config, TALOS_MANAGED_PERMISSIONS: managed, TALOS_DEFAULT_TRUST: "trust", TALOS_WORKSPACE_SESSIONS: "0", TALOS_MODELS_DEV: "0",
     TALOS_SKILLS: join(root, "extra"), CLAUDE_CODE_PLUGIN_DIRS: [plugin("company"), plugin("personal")].join(process.platform === "win32" ? ";" : ":") };
   return { cwd, env, put, config, managed };

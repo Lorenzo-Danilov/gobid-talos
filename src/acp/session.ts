@@ -44,6 +44,7 @@ export interface AcpOpenRequest {
   readonly mcpServers?: Readonly<Record<string, AcpMcpConnection>>;
   readonly additionalDirectories?: readonly string[];
   readonly editor?: EditorHost;
+  readonly automationFlow?: string;
 }
 
 export interface AcpOpenedTalos {

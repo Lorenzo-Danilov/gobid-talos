@@ -9,6 +9,13 @@ const OVERFLOW_PATTERNS: readonly RegExp[] = [
   /input tokens? exceeds?/i,
   /input token count.*exceeds the maximum number of tokens/i,
   /prompt_too_long/i,
+  /prompt too long/i,
+  /exceed(?:s|ed)? (?:the )?(?:available |max(?:imum)? |model )?(?:context|token)[ _](?:size|length|window|limit)/i,
+  /(?:greater|longer|larger) than (?:the )?(?:model'?s? )?(?:maximum )?context (?:length|window|size)/i,
+  /context window exceeds/i,
+  /model_context_window_exceeded/i,
+  /tokens in request more than max tokens allowed/i,
+  /reduce the length of the (?:messages|prompt|input)/i,
 ];
 
 export function isContextOverflowError(text: string | undefined): boolean {

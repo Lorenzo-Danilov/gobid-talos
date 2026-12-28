@@ -6,7 +6,7 @@ import { nodeHttpRequest } from "./http-node-transport.js";
 import { authorizeUnixSocket } from "./http-unix-socket.js";
 import { httpAuthorizationVault } from "./http-authorization.js";
 import { sandboxPolicy } from "../core/sandbox.js";
-import { filtersNetwork, proxyRules } from "../core/denied-domains.js";
+import { deniedDomain, filtersNetwork, proxyRules } from "../core/denied-domains.js";
 import { normalizeSandboxNetworkRules, resolveSandboxNetworkAddress } from "../core/sandbox-network-policy.js";
 
 export async function structuredHttpRequest(input: Record<string, unknown>, ctx: ToolContext, transport = nodeHttpRequest, maxResponseBytes=64000) {
@@ -41,6 +41,7 @@ export async function structuredHttpRequest(input: Record<string, unknown>, ctx:
   }
   for (let redirects = 0; ; redirects++) {
     signal.throwIfAborted(); await socket?.revalidate();
+    if (!socket && deniedDomain(sandboxPolicy(ctx.env).deniedDomains, url.hostname.replace(/^\[|\]$/g, ""))) throw new Error("Sito vietato dalle regole di rete: " + url.hostname);
     const outgoing = new Headers(headers);
     let address: string | undefined;
     if (input.auth !== undefined) {

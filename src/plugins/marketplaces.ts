@@ -1,11 +1,13 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
 import { pluginJson, pluginName, pluginsSettingsFile } from "./paths.js";
 import { pluginCandidates, preparePluginSource, type PluginCandidate } from "./sources.js";
 import { recordOrEmpty } from "../core/values.js";
+import { catalogEntries, catalogRename } from "./catalog-entries.js";
+import { managedPolicy } from "../core/managed-policy.js";
 import { assertMarketplace, permittedMarketplace } from "./marketplace-policy.js";
 
 export interface Marketplace { readonly name: string; readonly source: string; readonly path: string; readonly updatedAt: number; readonly autoUpdate: boolean }
@@ -17,6 +19,28 @@ export function marketplaces(env: NodeJS.ProcessEnv): readonly Marketplace[] {
 }
 export function marketplaceEntries(env: NodeJS.ProcessEnv, name?: string): readonly (PluginCandidate & { marketplace: string })[] {
   return marketplaces(env).filter(market => (!name || market.name === name) && permittedMarketplace(env, market.source)).flatMap(market => pluginCandidates(market.path, market.name).map(entry => ({ ...entry, marketplace: market.name })));
+}
+export function marketplaceRename(env: NodeJS.ProcessEnv, marketplace: string, name: string): string | null | undefined {
+  const market = marketplaces(env).find(item => item.name === marketplace);
+  return market && permittedMarketplace(env, market.source) ? catalogRename(market.path, name) : undefined;
+}
+export function missingFromCatalog(env: NodeJS.ProcessEnv, marketplace: string, name: string): string {
+  const renamed = marketplaceRename(env, marketplace, name);
+  if (renamed === null) return `${name} e' stato tolto dal catalogo ${marketplace}: quello installato resta, senza aggiornamenti`;
+  return renamed ? `${name} ora si chiama ${renamed}: installa ${renamed}@${marketplace} e rimuovi ${name}` : `${name} non e' piu' nel catalogo ${marketplace}`;
+}
+export function marketplaceProblems(env: NodeJS.ProcessEnv, name?: string): readonly { readonly marketplace: string; readonly plugin: string; readonly problem: string }[] {
+  return marketplaces(env).filter(market => !name || market.name === name).flatMap(market => {
+    try { return catalogEntries(market.path, market.name).flatMap(entry => entry.problem ? [{ marketplace: market.name, plugin: entry.name, problem: entry.problem }] : []); }
+    catch (error) { return [{ marketplace: market.name, plugin: "", problem: (error as Error).message }]; }
+  });
+}
+export function installedSourcePermitted(env: NodeJS.ProcessEnv, source: string): boolean {
+  const { allowedMarketplaces, deniedMarketplaces } = managedPolicy(env);
+  if (!allowedMarketplaces && !deniedMarketplaces?.length) return true;
+  const catalog = /^[^@/\\]+@([^@/\\]+)$/.exec(source)?.[1];
+  if (catalog) { const market = marketplaces(env).find(item => item.name === catalog); return market ? permittedMarketplace(env, market.source) : !allowedMarketplaces; }
+  return !(/^https?:\/\//.test(source) || /^[\w.-]+\/[\w.-]+$/.test(source)) || permittedMarketplace(env, source.replace(/#.*$/, ""));
 }
 export async function refreshMarketplace(env: NodeJS.ProcessEnv, source: string, signal: AbortSignal, expectedName?: string, cwd = process.cwd()): Promise<Marketplace> {
   assertMarketplace(env, source, cwd);
@@ -34,8 +58,9 @@ export async function refreshMarketplace(env: NodeJS.ProcessEnv, source: string,
       mkdirSync(root, { recursive: true, mode: 0o700 }); let files = 0, bytes = 0, swapped = false;
       try {
         cpSync(prepared.path, staging, { recursive: true, filter: from => {
-          if (from.split(/[\\/]/).some(part => part === ".git" || part === "node_modules")) return false;
-          const stat = lstatSync(from); if (stat.isSymbolicLink() || ++files > 30000 || (bytes += stat.isFile() ? stat.size : 0) > 200 * 1024 * 1024) throw new Error("Catalogo troppo grande o con collegamenti simbolici");
+          const parts = relative(prepared.path, from).split(/[\\/]/), stat = lstatSync(from);
+          if (parts.includes(".git") || parts[0] === "node_modules" || parts.includes("node_modules") && stat.isSymbolicLink()) return false;
+          if (stat.isSymbolicLink() || ++files > 30000 || (bytes += stat.isFile() ? stat.size : 0) > 200 * 1024 * 1024) throw new Error("Catalogo troppo grande o con collegamenti simbolici");
           return true;
         } });
         signal.throwIfAborted(); if (existsSync(target)) renameSync(target, backup);

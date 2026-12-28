@@ -1,3 +1,5 @@
+import { modTierOf } from "./plugin-policy.js";
+import { companyKindOnly, companyPluginFolders, type CompanyKind } from "../core/managed-policy.js";
 import {raisePluginRegister} from "./plugin-register.js";
 import { permittedHooks } from "../core/managed-policy.js";
 import {pluginPolicy} from "./plugin-policy.js";
@@ -13,9 +15,11 @@ import { rememberPluginProject } from "./scopes.js";
 import { parseWorkflow } from "../core/workflows.js";
 import { monitors } from "../core/monitors.js";
 import type { ToolContext } from "../core/types.js";
+import { installedSourcePermitted } from "./marketplaces.js";
 import { loadPluginMods } from "./mods.js";
 import { installedPluginRoot } from "./store.js";
 import { PluginLsp, lspTool } from "./lsp.js";
+import { diagnosticsAfterEdit } from "./lsp-diagnostics.js";
 import { parseFrontmatterDocument } from "../core/frontmatter.js";
 import { resolvePluginDependencies } from "./dependencies.js";
 import { parseAgentFile } from "../core/agent-types.js";
@@ -47,12 +51,13 @@ export class PluginRuntime {
   readonly errors = new Map<string, string>();
   generation = 0;
   watchPaths(): {roots: string[]; files: string[]} {
-    if (this.env["TALOS_NO_GLOBAL_CONFIG"] === "1") return {roots: [], files: []};
+    const dirs = pluginPolicy(this.env, this.cwd).dirs;
+    if (this.env["TALOS_NO_GLOBAL_CONFIG"] === "1") return {roots: [...dirs], files: []};
     const files = [join(talosConfigDir(this.env), "plugins.json")];
     if (this.env["TALOS_PLUGIN_PROJECT_TRUSTED"] === "1") {
       const scoped = pluginScopeFiles(this.env); files.push(scoped.project, scoped.local);
     }
-    return {files, roots: installedPlugins(this.env).filter(record => record.enabled).map(record => installedPluginRoot(this.env, record.name))};
+    return {files, roots: [...new Set([...installedPlugins(this.env).filter(record => record.enabled).map(record => installedPluginRoot(this.env, record.name)), ...dirs])]};
   }
   private readonly monitorIds = new Map<string, { id: string; sessionId: string; plugin: string }>();
   private readonly monitorStarts = new Map<string, Promise<void>>();
@@ -87,7 +92,7 @@ export class PluginRuntime {
   loadedNames(): readonly string[] { return this.loaded.map(item => item.record.name); }
   environment(): NodeJS.ProcessEnv {
     const directories = this.loaded.flatMap(entry => entry.plugin.bin ? [entry.plugin.bin] : []);
-    const path = [...directories, this.env["PATH"] ?? this.env["Path"] ?? ""].join(delimiter);
+    const path = [this.env["PATH"] ?? this.env["Path"] ?? "", ...directories].filter(Boolean).join(delimiter);
     return directories.length ? cloneRuntimeEnvironment(this.env, { PATH: path, ...(process.platform === "win32" ? { Path: path } : {}) }) : this.env;
   }
   defaultAgent(): import("../core/agent-types.js").AgentType | undefined {
@@ -135,7 +140,7 @@ export class PluginRuntime {
     this.reloadTail=operation.catch(()=>{});return operation;
   }
   private async reloadOnce(signal: AbortSignal | undefined, mcpMode: "wait" | "background"): Promise<void> {
-    const policy=pluginPolicy(this.env,this.cwd),modTiers=policy.tiers;
+    const policy=pluginPolicy(this.env,this.cwd);
     rememberPluginProject(this.env);
     this.hookAbort.abort(); this.hookAbort = new AbortController();
     for (const client of this.languageServers) client.close(); this.languageServers.clear();
@@ -154,14 +159,20 @@ export class PluginRuntime {
     const resolved = resolvePluginDependencies(withConfigs, name => inspectPlugin(dirRoots.get(name) ?? installedPluginRoot(this.env, name)));
     for (const [name, reason] of resolved.errors) this.errors.set(name, reason);
     this.releaseVersions = retainPluginVersions(this.env, resolved.ordered.filter(entry => !dirRoots.has(entry.record.name)).map(entry => entry.plugin.root));
+    const companyFolders = companyPluginFolders(this.env), fromCompany = (name: string): boolean => companyFolders.includes(dirRoots.get(name) ?? "");
+    const modTiers = new Map(resolved.ordered.map(({ record, plugin }) => [plugin.name, modTierOf(policy, plugin.name, record.source, fromCompany(record.name))] as const));
     const modCohort=resolved.ordered.filter(entry=>entry.plugin.modules?.length).map(entry=>entry.plugin.name)
       .sort((a,b)=>(modTiers.get(a)==='prepend'?0:modTiers.get(a)==='append'?2:1)-(modTiers.get(b)==='prepend'?0:modTiers.get(b)==='append'?2:1));
-    for (const { record, plugin } of resolved.ordered) {
+    const only = (kind: CompanyKind): boolean => companyKindOnly(this.env, kind);
+    for (const { record, plugin: found } of resolved.ordered) {
+      const plugin = fromCompany(record.name) ? found : { ...found, ...(only("skills") ? { skills: [], commands: [] } : {}), ...(only("agents") ? { agents: [] } : {}), ...(only("mcp") ? { mcp: {} } : {}) };
       if(this.closed)throw new Error("Runtime plugin chiuso");
       if (signal?.aborted) break;
       try {
         const tier = modTiers.get(plugin.name) ?? "user";
-        if (policy.safeMode && !policy.companyPlugins.has(plugin.name)) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
+        if (!fromCompany(record.name) && only("plugins")) { this.errors.set(plugin.name, "Le regole aziendali permettono solo i plugin forniti dall'azienda"); continue; }
+        if (policy.safeMode && !fromCompany(record.name) && !(policy.companyPlugins.has(plugin.name) && modTiers.get(plugin.name) !== "user")) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
+        if (!dirRoots.has(record.name) && !installedSourcePermitted(this.env, record.source)) throw new Error(`Le regole aziendali non permettono plugin da ${record.source}`);
         const engineError = pluginEngineError(plugin.engines, TALOS_VERSION);
         if (engineError) throw new Error(engineError);
         const unavailable = (plugin.dependencies ?? []).find(dependency => !dependency.optional && !this.loaded.some(entry => entry.record.name === dependency.name));
@@ -207,6 +218,7 @@ export class PluginRuntime {
               env: { ...map(config["env"]), CLAUDE_PLUGIN_ROOT: plugin.root, CLAUDE_PLUGIN_DATA: data } };
             const client = new PluginLsp(expanded, this.cwd, processEnv); this.languageServers.add(client);
             api.registerTool(lspTool(plugin.name, name, client, expanded, hookSignal));
+            if (config["diagnostics"] !== false) api.on("tool_result", diagnosticsAfterEdit(`${plugin.name}/${name}`, client, expanded, this.cwd, hookSignal));
           }
           const styles = (plugin.outputStyles ?? []).map(path => ({ name: basename(path, ".md"), ...parseFrontmatterDocument(readFileSync(path, "utf8")) }));
           const selectedStyle = options["outputStyle"] ?? plugin.settings?.["outputStyle"];

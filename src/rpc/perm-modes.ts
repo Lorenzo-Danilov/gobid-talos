@@ -34,7 +34,7 @@ export function modeAwareConfirm(
     const mode = host.get();
     const hookAsks = HOOK_ASKS.has(action);
     if (mode === "bypassPermissions" && bypassAccepts(host.bypassLevel(), action)) return true;
-    if (!hookAsks && autoApproves(mode, action)) return true;
+    if (!hookAsks && autoApproves(mode, action, detail)) return true;
     if (mode === "dontAsk") return false;
     if (mode === "plan") return action === "bash" && PLAN_BASH.test(detail.trim());
     if (!hookAsks && mode === "auto" && host.review) {

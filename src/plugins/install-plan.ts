@@ -4,15 +4,16 @@ import { installedPlugins, installedPluginRoot } from "./store.js";
 import { dependencyVersionMatches } from "./dependencies.js";
 import { pluginEngineError } from "./plugin-engines.js";
 import { TALOS_VERSION } from "../core/version.js";
-import { marketplaceEntries, marketplaces } from "./marketplaces.js";
+import { marketplaceEntries, marketplaceRename, marketplaces, missingFromCatalog } from "./marketplaces.js";
 import { assertMarketplace } from "./marketplace-policy.js";
 import { preparePluginSource } from "./sources.js";
 import { pluginDigest } from "./files.js";
+import { remoteTags, taggedPluginSource, type ListTags } from "./dependency-tags.js";
 import { commitPluginGraph, pluginGraphSnapshot } from "./graph-transaction.js";
 import { commitPluginScopeGraph, pluginScopeGraphSnapshot } from "./scope-transaction.js";
 import { pluginScopeView } from "./scopes.js";
 
-export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: string, enabled: boolean, source: string, ctx: ToolContext, replaceRoot = false, scope?: "project" | "local"): Promise<PluginDescriptor> {
+export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: string, enabled: boolean, source: string, ctx: ToolContext, replaceRoot = false, scope?: "project" | "local", newDependencies = true, tagsOf: ListTags = remoteTags): Promise<PluginDescriptor> {
   const view = pluginScopeView(env, scope ?? "user");
   const root = inspectPlugin(directory), existing = installedPlugins(view), snapshot = pluginGraphSnapshot(env), scopeSnapshot = scope ? pluginScopeGraphSnapshot(env) : undefined;
   const planned = new Map<string, PluginDescriptor>(), order: PluginDescriptor[] = [], visiting = new Set<string>(), cleanup: (() => void)[] = [];
@@ -43,9 +44,16 @@ export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: strin
       if (!descriptor) {
         const candidates = marketplaceEntries(env, dependency.marketplace).filter(entry => entry.label === dependency.name);
         if (candidates.length !== 1 && dependency.optional) continue;
-        if (candidates.length !== 1) throw new Error(`Dipendenza non risolta o ambigua: ${dependency.name}. Registra il marketplace corretto.`);
+        if (candidates.length !== 1) {
+          const renamed = dependency.marketplace ? marketplaceRename(env, dependency.marketplace, dependency.name) : undefined;
+          throw new Error(renamed === undefined ? `Dipendenza non risolta o ambigua: ${dependency.name}. Registra il marketplace corretto.` : missingFromCatalog(env, dependency.marketplace!, dependency.name));
+        }
         const candidate = candidates[0]!, prepared = await preparePluginSource(candidate.path, ctx.cwd, env, ctx.signal); cleanup.push(prepared.cleanup);
         descriptor = inspectPlugin(prepared.path);
+        if (!dependencyVersionMatches(descriptor.version, dependency.version)) {
+          const market = marketplaces(env).find(item => item.name === candidate.marketplace)!, tagged = await taggedPluginSource(dependency.name, dependency.version, candidate.path, market, env, ctx.signal, tagsOf);
+          if (tagged) { const older = await preparePluginSource(tagged, ctx.cwd, env, ctx.signal); cleanup.push(older.cleanup); descriptor = inspectPlugin(older.path); }
+        }
         if (descriptor.name !== dependency.name) throw new Error("Identità della dipendenza diversa dal catalogo");
         provenance.set(descriptor.name, `${descriptor.name}@${candidate.marketplace}`);
       }
@@ -61,6 +69,8 @@ export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: strin
       const from = provenance.get(plugin.name)!, market = from.startsWith(`${plugin.name}@`) ? marketplaces(env).find(item => item.name === from.slice(plugin.name.length + 1)) : undefined;
       assertMarketplace(env, market?.source ?? from, ctx.cwd);
     }
+    const added = order.filter(plugin => plugin.name !== root.name && !existing.some(record => record.name === plugin.name));
+    if (!newDependencies && added.length) throw new Error(`L'aggiornamento di ${root.name} chiede plugin nuovi (${added.map(plugin => plugin.name).join(", ")}): aggiornalo a mano per esaminarli`);
     if (order.length > 1 && !await ctx.confirm("plugin_dependencies", `Installa/aggiorna e ${enabled ? "attiva" : "conserva disattivato"} questi pacchetti insieme:\n${order.map(plugin => `${plugin.name}@${plugin.version} · ${plugin.hooks.length} hook · ${Object.keys(plugin.mcp).length} MCP · ${plugin.entry ? "codice nativo" : "componenti dichiarativi"}`).join("\n")}`, ctx.signal)) throw new Error("Dipendenze non autorizzate");
     const entries = order.map(plugin => ({ plugin, digest: digests.get(plugin.name)!, enabled, source: provenance.get(plugin.name)!, replace: plugin.name === root.name ? replaceRoot : existing.some(record => record.name === plugin.name) }));
     if (scope) commitPluginScopeGraph(env, scope, entries, scopeSnapshot!, ctx.signal);

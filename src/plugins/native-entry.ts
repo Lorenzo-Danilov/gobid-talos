@@ -36,7 +36,7 @@ export async function loadNativeExtensionEntry(root:string,entryPath:string,api:
   return (...args:unknown[])=>{signal.throwIfAborted();if(released)throw new Error('Plugin nativo chiuso');return Reflect.apply(value,target,args);};
  }});
  try{
-  copyPluginDirectory(root,cache);
+  copyPluginDirectory(root,cache,[],false);
   if(preserveExternalImports)preserveExtensionImports(root,cache);
   let ancestor=root;
   while(true){

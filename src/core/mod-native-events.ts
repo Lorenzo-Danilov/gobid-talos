@@ -1,10 +1,11 @@
 import type { MiddlewareRegistry } from "../extensions/middleware.js";
-import type { ModelTurn, ToolCallPart, ToolDef } from "./types.js";
+import type { CompletionRequest, ModelTurn, ToolCallPart, ToolDef } from "./types.js";
+import { ccToolName } from "./mod-tool-names.js";
+import { streamsTurnStep } from "./mod-turn-step-stream.js";
+import { runStreamedTurnStep, type TurnStepCall } from "./mod-turn-step.js";
 import { validateToolCheck, type ToolCheckResult } from "./tool-check.js";
 
 type Data = Record<string, unknown>;
-export const CC_TOOL_NAMES: Readonly<Record<string, string>> = { bash: "Bash", read_file: "Read", write_file: "Write", edit_file: "Edit", agent: "Agent", skill_invoke: "Skill" };
-export const ccToolName = (name: string): string => CC_TOOL_NAMES[name] ?? name;
 
 const denied = (value: unknown): string | undefined => value && typeof value === "object" && typeof (value as Data).deny === "string" ? String((value as Data).deny) : undefined;
 
@@ -14,12 +15,13 @@ export function observeModEvent(registry: MiddlewareRegistry | undefined, event:
 }
 
 export async function runTurnStep(registry: MiddlewareRegistry | undefined, step: { turnId: string; index: number; model: string; messageCount: number; agentId?: string },
-  signal: AbortSignal, call: () => Promise<ModelTurn | null>): Promise<ModelTurn | null> {
-  if (!registry?.has("turn.step")) return call();
-  let turn: ModelTurn | null | undefined;
-  const result = await registry.dispatch("turn.step", { ...step }, async final => {
+  signal: AbortSignal, call: TurnStepCall, request: CompletionRequest): Promise<ModelTurn | null> {
+  if (!registry?.has("turn.step")) return call(request);
+  let turn: ModelTurn | null | undefined, result: unknown;
+  if (streamsTurnStep(registry)) ({ turn, result } = await runStreamedTurnStep(registry, step, request, signal, call));
+  else result = await registry.dispatch("turn.step", { ...step }, async final => {
     if (final.turnId !== step.turnId || final.index !== step.index) throw new Error("turn.step: identita' del passo immutabile");
-    turn = await call();
+    turn = await call(request);
     if (!turn) return { turnId: step.turnId, index: step.index, answer: "", stopReason: "interrupted", usage: null, toolUses: [] };
     return { turnId: step.turnId, index: step.index, answer: turn.text, stopReason: turn.stopReason, usage: turn.usage ?? null,
       toolUses: turn.toolCalls.map(part => ({ id: part.id, name: ccToolName(part.name), input: part.input })) };

@@ -1,5 +1,6 @@
 import type { Harness } from "../core/bootstrap.js";
 import { sessionAccountChanged } from "../core/session-account.js";
+import { customProviderProblems } from "../core/custom-providers.js";
 import { unknownAllowedTools } from "../core/allowed-tools.js";
 import type { TuiTheme } from "./branding.js";
 import { tr } from "./i18n.js";
@@ -43,8 +44,13 @@ export function missingToolsNotice(harness: NoticeHarness): string {
   return names.length ? tr("Strumenti di --tools che non esistono: {names}", "Tools named in --tools that do not exist: {names}", { names: names.join(", ") }) : "";
 }
 
+export function ignoredProvidersNotice(harness: NoticeHarness): string {
+  const problems = customProviderProblems(harness.env);
+  return problems.length ? tr("Servizi ignorati in config.json: {names}", "Services ignored in config.json: {names}", { names: problems.map(({ id, reason }) => `${oneLine(plainText(id))} (${reason})`).join("; ") }) : "";
+}
+
 export function sessionNotices(harness: NoticeHarness): readonly string[] {
-  return [openElsewhereNotice, accountChangedNotice, missingToolsNotice].flatMap((notice) => {
+  return [openElsewhereNotice, accountChangedNotice, missingToolsNotice, ignoredProvidersNotice].flatMap((notice) => {
     try { return [notice(harness)].filter(Boolean); } catch { return []; }
   });
 }

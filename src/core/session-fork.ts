@@ -27,9 +27,9 @@ export function forkSession(baseDir: string, sourceId: string, targetId = newSes
   return target.id;
 }
 
-export function archiveSession(baseDir: string, id: string): void {
+export function archiveSession(baseDir: string, id: string, archived = true): void {
   const file = sessionFilePath(baseDir, id);
   if (!existsSync(file)) throw new SessionForkError(`sessione non trovata: ${id}`);
   const session = Session.load(baseDir, id, { cold: true });
-  if (!session.archived) session.setArchived(true);
+  if (session.archived !== archived) session.setArchived(archived);
 }

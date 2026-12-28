@@ -45,6 +45,7 @@ export async function applyModelChoice(model: string, harness: Harness, ctl: Inp
   const previous = harness.providers.resolve(harness.config.model);
   const previousModel = previous ? `${previous.provider.id}/${previous.modelId}` : harness.config.model;
   const modelChanged = previousModel !== fullModel;
+  if (modelChanged) try { await harness.approveModel?.(fullModel); } catch (error) { notifyStatus(ctl, (error as Error).message, true); return false; }
   saveGlobalSettings(harness.env, { model: fullModel, effort });
   harness.setModel(fullModel);
   harness.config = { ...harness.config, effort };
