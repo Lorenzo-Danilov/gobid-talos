@@ -298,7 +298,8 @@ async function main(): Promise<void> {
     const { startRpc } = await import("./rpc/server.js");
     const { createModelControl } = await import("./rpc/model-control.js");
     const { commandSourcesFrom } = await import("./rpc/slash-commands.js");
-    startRpc(harness.deps(async () => yolo), { autoApprove: yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host,
+    const agents = (await import("./rpc/agents.js")).rpcAgents(harness);
+    startRpc(harness.deps(async () => yolo), { autoApprove: yolo, models: createModelControl(harness), commands: commandSourcesFrom(harness), extensionHost: harness.host, ...(agents ? { agents } : {}),
       onClose: () => { void finishOneShot(harness); },
       permModes: {
         get: () => harness.config.permMode,

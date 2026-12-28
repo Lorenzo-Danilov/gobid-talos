@@ -251,7 +251,7 @@ export function makeAgentUnitRunner(opts: GranularKingdomOptions): TaskRunner {
       ...(harness.editor && !isolated ? { editor: harness.editor } : {}),
       confirm,
       ask: opts.ask,
-      host: undefined,
+      host: harness.host?.workerGuard,
       inbox,
       ...(opts.fileCoordination ? {
         fileCoordination: withFileActor(

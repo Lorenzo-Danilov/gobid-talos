@@ -28,6 +28,14 @@ class TalosError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class ProgramTool:
+    run: Callable[..., Any]
+    name: str
+    description: str
+    input_schema: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
 class Answer:
     text: str
     usage: Mapping[str, Any] = field(default_factory=dict)
@@ -63,7 +71,9 @@ class Talos:
         fallback_model: str | None = None,
         on_event: Callable[[dict[str, Any]], None] | None = None,
         on_permission: Callable[[str, str], bool | tuple[bool, str]] | None = None,
-        on_tool: Callable[[str, dict[str, Any]], str | None] | None = None,
+        on_tool: Callable[[str, dict[str, Any]], str | dict[str, Any] | None] | None = None,
+        program_tools: Sequence[ProgramTool] = (),
+        agents: bool = False,
         on_question: Callable[[str, list[str]], str | None] | None = None,
         resume: str | None = None,
         continue_last: bool = False,
@@ -83,6 +93,8 @@ class Talos:
         environment = {name: value for name, value in {**os.environ, **(env or {})}.items() if value is not None}
         if automation_flow:
             environment["TALOS_AUTOMATION_FLOW"] = automation_flow
+        if agents:
+            environment |= {"TALOS_RPC_AGENTS": "1", "TALOS_BACKGROUND_AGENTS": "0"}
         for name in ("TALOS_BACKEND_ADMIN_TOKEN", "TALOS_BACKEND_MANAGE_TOKEN", "TALOS_DASHBOARD_SOURCES"):
             environment.pop(name, None)
         program = shutil.which(command[0], path=environment.get("PATH")) or command[0]
@@ -108,6 +120,7 @@ class Talos:
         self._on_event = on_event
         self._on_permission = on_permission
         self._on_tool = on_tool
+        self._program_tools = {tool.name: tool for tool in program_tools}
         self._on_question = on_question
         self._ids = itertools.count(1)
         self._waiting: dict[str, queue.Queue[Any]] = {}
@@ -182,8 +195,11 @@ class Talos:
     def chat_id(self) -> str:
         return self._result("history", "history")["sessionId"]
 
-    def chats(self) -> list[dict[str, Any]]:
-        return self._result("sessions", "sessions")["sessions"]
+    def chats(self, archived: bool = False) -> list[dict[str, Any]]:
+        return self._result("sessions", "sessions", archived=archived)["sessions"]
+
+    def archive(self, chat: str | None = None, archived: bool = True) -> None:
+        self._result("archive", "archived", archived=archived, **({"sessionId": chat} if chat is not None else {}))
 
     def rewind_points(self) -> list[dict[str, Any]]:
         return self._result("rewind", "rewind_points")["points"]
@@ -240,14 +256,9 @@ class Talos:
                 if event is CLOSED:
                     raise self._closed_error()
                 name = event.get("type")
-                if name == "permission_request":
-                    self._decide_permission(event)
-                    continue
-                if name == "tool_guard_request":
-                    self._decide_tool(event)
-                    continue
-                if name == "ui_request":
-                    self._answer_question(event)
+                answer = self._answers().get(name)
+                if answer:
+                    answer(event)
                     continue
                 if on_event:
                     on_event(event)
@@ -294,6 +305,8 @@ class Talos:
             self.request("configure", permissions="interactive")
         if self._on_tool:
             self.request("tool_guard", enabled=True)
+        if self._program_tools:
+            self.request("program_tools", tools=[{"name": tool.name, "description": tool.description, "inputSchema": dict(tool.input_schema)} for tool in self._program_tools.values()])
 
     def _integration(self, result: str, **fields: Any) -> dict[str, Any]:
         return self._result("integration", "integration", **fields)[result]
@@ -303,6 +316,18 @@ class Talos:
             if event.get("type") == answer:
                 return event
         raise TalosError("Risposta di Talos incompleta", "PROTOCOL")
+
+    def _answers(self) -> dict[str, Callable[[dict[str, Any]], None]]:
+        return {"permission_request": self._decide_permission, "tool_guard_request": self._decide_tool, "program_tool_request": self._run_program_tool, "ui_request": self._answer_question}
+
+    def _run_program_tool(self, event: Mapping[str, Any]) -> None:
+        name, failed = event.get("name", ""), False
+        try:
+            value = self._program_tools[name].run(**event.get("input", {}))
+            output = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+        except Exception as error:
+            output, failed = f"{name} non e' riuscito: {error}", True
+        self._send({"id": f"program-{next(self._ids)}", "type": "program_tool_answer", "requestId": event["requestId"], "output": output, "isError": failed})
 
     def _decide_permission(self, event: Mapping[str, Any]) -> None:
         allowed, note = False, ""
@@ -326,11 +351,12 @@ class Talos:
             self._send({"id": f"ui-{next(self._ids)}", "type": "ui_response", "requestId": event["requestId"], "value": value})
 
     def _decide_tool(self, event: Mapping[str, Any]) -> None:
-        reason: str | None = "Il controllo del flusso non e' riuscito"
+        answer: str | dict[str, Any] | None = "Il controllo del flusso non e' riuscito"
         try:
-            reason = self._on_tool(event.get("toolName", ""), event.get("input", {})) if self._on_tool else reason
+            answer = self._on_tool(event.get("toolName", ""), event.get("input", {})) if self._on_tool else answer
         finally:
-            self._send({"id": f"guard-{next(self._ids)}", "type": "tool_guard_answer", "requestId": event["requestId"], "allow": reason is None, **({} if reason is None else {"reason": str(reason)})})
+            decision = {"allow": True} if answer is None else {"allow": True, "input": answer} if isinstance(answer, dict) else {"allow": False, "reason": str(answer)}
+            self._send({"id": f"guard-{next(self._ids)}", "type": "tool_guard_answer", "requestId": event["requestId"], **decision})
 
     def _send(self, message: Mapping[str, Any]) -> None:
         line = json.dumps(message, ensure_ascii=False) + "\n"
@@ -371,8 +397,7 @@ class Talos:
                 waiting.put(CLOSED)
 
     def _outside(self, event: dict[str, Any], unowned: bool) -> None:
-        answers = {"permission_request": self._decide_permission, "tool_guard_request": self._decide_tool, "ui_request": self._answer_question}
-        answer = answers.get(event.get("type", "")) or (self._on_event if unowned else None)
+        answer = self._answers().get(event.get("type", "")) or (self._on_event if unowned else None)
         if answer:
             try:
                 answer(event)

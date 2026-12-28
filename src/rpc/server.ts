@@ -29,6 +29,10 @@ import { IntegrationStore } from "../integrations/store.js";
 import { RpcIntegrations, type RpcIntegrationEvent, type RpcStepTarget } from "./integrations.js";
 import { StructuredAnswer, type RpcStructuredEvent } from "./structured-answer.js";
 import { handleRewind, type RpcRewindEvent } from "./rewind.js";
+import { archiveSession } from "../core/session-fork.js";
+import { isRecord } from "../core/values.js";
+import type { RpcAgents } from "./agents.js";
+import { RpcProgramTools, type RpcProgramToolEvent } from "./program-tools.js";
 import { RpcToolGuard, type RpcToolGuardEvent, type ToolGuardHost } from "./tool-guard.js";
 
 /** Session profile: plain Talos, or the Gobid Dive chat (PC guide, Computer Use already allowed). */
@@ -51,7 +55,10 @@ type RpcRequest =
   | { readonly id: string; readonly type: "rewind"; readonly point?: unknown; readonly restore?: unknown }
   | { readonly id: string; readonly type: "integration"; readonly [field: string]: unknown }
   | { readonly id: string; readonly type: "tool_guard"; readonly enabled?: unknown }
-  | { readonly id: string; readonly type: "tool_guard_answer"; readonly requestId?: unknown; readonly allow?: unknown; readonly reason?: unknown }
+  | { readonly id: string; readonly type: "tool_guard_answer"; readonly requestId?: unknown; readonly allow?: unknown; readonly reason?: unknown; readonly input?: unknown }
+  | { readonly id: string; readonly type: "program_tools"; readonly tools?: unknown }
+  | { readonly id: string; readonly type: "program_tool_answer"; readonly requestId?: unknown; readonly output?: unknown; readonly isError?: unknown }
+  | { readonly id: string; readonly type: "archive"; readonly sessionId?: unknown; readonly archived?: unknown }
   | {
       readonly id: string;
       readonly type: "bash";
@@ -62,7 +69,7 @@ type RpcRequest =
   | { readonly id: string; readonly type: "send"; readonly text: string; readonly messageId?: string }
   | { readonly id: string; readonly type: "ping" }
   | { readonly id: string; readonly type: "capabilities" }
-  | { readonly id: string; readonly type: "sessions" }
+  | { readonly id: string; readonly type: "sessions"; readonly archived?: unknown }
   | { readonly id: string; readonly type: "commands" }
   | { readonly id: string; readonly type: "history" }
   | { readonly id: string; readonly type: "plan" }
@@ -83,6 +90,10 @@ type RpcEvent =
   | RpcRewindEvent
   | { readonly type: "tool_guard"; readonly enabled: boolean }
   | { readonly type: "tool_guard_answered"; readonly requestId: string }
+  | { readonly type: "program_tools"; readonly tools: readonly string[] }
+  | { readonly type: "program_tool_answered"; readonly requestId: string }
+  | { readonly type: "archived"; readonly sessionId: string; readonly archived: boolean }
+  | RpcProgramToolEvent
   | { readonly type: "pong" }
   | { readonly type: "queued"; readonly position: number }
   | { readonly type: "aborted"; readonly target: string }
@@ -108,15 +119,15 @@ type RpcEvent =
 
 export interface RpcProtocolInfo {
   readonly name: "gobidgroup.talos-rpc";
-  readonly version: 14;
+  readonly version: 15;
   readonly requests: readonly string[];
   readonly singleFlight: true;
 }
 
 export const RPC_PROTOCOL: RpcProtocolInfo = Object.freeze({
   name: "gobidgroup.talos-rpc",
-  version: 14,
-  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "ui_response", "ui_pane_event", "usage", "library", "configure", "permission", "model", "integration", "tool_guard", "tool_guard_answer", "rewind"]) as readonly string[],
+  version: 15,
+  requests: Object.freeze(["prompt", "send", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "ui_response", "ui_pane_event", "usage", "library", "configure", "permission", "model", "integration", "tool_guard", "tool_guard_answer", "rewind", "archive", "program_tools", "program_tool_answer"]) as readonly string[],
   singleFlight: true,
 });
 
@@ -198,6 +209,7 @@ export function startRpc(
     commands?: RpcCommandSources;
     extensionHost?: { bind(bindings: { readonly mode: RunMode; readonly ui: ExtensionUi }): void } & Partial<ToolGuardHost>;
     onClose?: () => void;
+    agents?: RpcAgents;
     permModes?: RpcPermModeHost;
     computerUse?: RpcComputerUse;
   },
@@ -219,7 +231,9 @@ export function startRpc(
     usage: () => currentUsage().session,
   });
   const guardHost = opts.extensionHost;
-  const toolGuard = new RpcToolGuard(guardHost?.setBundle ? { setBundle: (id, extension) => guardHost.setBundle!(id, extension) } : undefined, (event) => emit(queue.runningId, event));
+  const bundleHost = guardHost?.setBundle ? guardHost as ToolGuardHost : undefined;
+  const toolGuard = new RpcToolGuard(bundleHost, (event) => emit(queue.runningId, event));
+  const programTools = new RpcProgramTools(bundleHost, (name) => agent.tools.get(name) !== undefined, (event) => emit(queue.runningId, event));
   let lastGoal = "";
   const hostModes = opts.permModes;
   const permModes: RpcPermModeHost | undefined = hostModes && {
@@ -288,7 +302,7 @@ export function startRpc(
         return;
       case "sessions": {
         try {
-          emit(id, { type: "sessions", sessions: listSessions(agent.config.sessionDir) });
+          emit(id, { type: "sessions", sessions: listSessions(agent.config.sessionDir, { includeArchived: req.archived === true }) });
           emit(id, { type: "done" });
         } catch (err) {
           emit(id, { type: "error", message: (err as Error).message, code: "RPC_SESSIONS" });
@@ -344,12 +358,44 @@ export function startRpc(
         return;
       }
       case "tool_guard_answer": {
-        if (!toolGuard.answer(req.requestId, req.allow === true, typeof req.reason === "string" ? req.reason : undefined)) {
+        if (req.input !== undefined && !isRecord(req.input)) {
+          emit(id, { type: "error", message: "input deve essere un oggetto", code: "RPC_BAD_REQUEST" });
+          return;
+        }
+        if (!toolGuard.answer(req.requestId, req.allow === true, typeof req.reason === "string" ? req.reason : undefined, isRecord(req.input) ? req.input : undefined)) {
           emit(id, { type: "error", message: "richiesta di controllo sconosciuta", code: "RPC_UNKNOWN_TOOL_GUARD" });
           return;
         }
         emit(id, { type: "tool_guard_answered", requestId: String(req.requestId) });
         emit(id, { type: "done" });
+        return;
+      }
+      case "program_tools": {
+        void programTools.set(req.tools).then((tools) => {
+          emit(id, { type: "program_tools", tools });
+          emit(id, { type: "done" });
+        }, (error: unknown) => emit(id, { type: "error", message: errorText(error), code: "RPC_BAD_TOOLS" }));
+        return;
+      }
+      case "program_tool_answer": {
+        if (!programTools.answer(req.requestId, req.output, req.isError === true)) {
+          emit(id, { type: "error", message: "richiesta di strumento sconosciuta", code: "RPC_UNKNOWN_PROGRAM_TOOL" });
+          return;
+        }
+        emit(id, { type: "program_tool_answered", requestId: String(req.requestId) });
+        emit(id, { type: "done" });
+        return;
+      }
+      case "archive": {
+        try {
+          const sessionId = typeof req.sessionId === "string" && req.sessionId ? req.sessionId : agent.session.id, archived = req.archived !== false;
+          if (sessionId === agent.session.id) agent.session.setArchived(archived);
+          else archiveSession(agent.config.sessionDir, sessionId, archived);
+          emit(id, { type: "archived", sessionId, archived });
+          emit(id, { type: "done" });
+        } catch (err) {
+          emit(id, { type: "error", message: errorText(err), code: "RPC_ARCHIVE" });
+        }
         return;
       }
       case "ui_response": {
@@ -549,6 +595,9 @@ export function startRpc(
           try {
             turnAgent = opts.models ? opts.models.deps(confirm) : agent;
             if (profile === "dive") turnAgent = { ...turnAgent, config: withDiveChat(turnAgent.config) };
+            const offered = programTools.instructions();
+            if (offered) turnAgent = { ...turnAgent, config: { ...turnAgent.config, system: turnAgent.config.system + offered } };
+            if (opts.agents) turnAgent = { ...turnAgent, spawnKingdom: opts.agents.spawner((event) => emit(queue.runningId, event), signal, confirm) };
           } catch (err) {
             emit(id, { type: "error", message: (err as Error).message, code: "RPC_MODEL" });
             return;
@@ -743,6 +792,8 @@ export function startRpc(
   rl.on("close", () => {
     permissions.cancelAll();
     toolGuard.cancelAll();
+    programTools.cancelAll();
+    opts.agents?.close();
     extensionUi.cancelAll();
     opts.onClose?.();
   });

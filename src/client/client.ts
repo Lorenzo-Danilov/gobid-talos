@@ -11,7 +11,7 @@ export interface Usage { readonly requests: number; readonly inputTokens: number
 export interface Answer<Value = unknown> { readonly text: string; readonly usage?: Usage; readonly value?: Value }
 export interface Question { readonly text: string; readonly options: readonly string[] }
 export type Image = { readonly path: string } | { readonly data: string; readonly mime: string; readonly filename?: string };
-export interface ChatSummary { readonly id: string; readonly name?: string | null }
+export interface ChatSummary { readonly id: string; readonly name?: string | null; readonly archived?: boolean }
 export interface RewindPoint { readonly id: string; readonly at: number; readonly prompt: string; readonly files: readonly string[] }
 export type RewindScope = "both" | "files" | "chat";
 export interface StepTarget { readonly integration: string; readonly run: string; readonly node: string }
@@ -25,6 +25,8 @@ export interface IntegrationMap {
 export type PermissionAnswer = boolean | { readonly allow: boolean; readonly reason?: string };
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max" | (string & {});
 export interface ModelState { readonly model: string; readonly effort: string; readonly efforts: readonly string[]; readonly models: readonly string[] }
+export type ToolAnswer = string | null | undefined | void | { readonly input: Readonly<Record<string, unknown>> };
+export interface ProgramTool { readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>>; readonly run: (input: never) => unknown }
 export interface CommandSummary { readonly name: string; readonly description?: string }
 export interface TalosOptions {
   readonly cwd?: string;
@@ -40,7 +42,9 @@ export interface TalosOptions {
   readonly fallbackModel?: string;
   readonly onEvent?: (event: TalosEvent) => void;
   readonly onPermission?: (action: string, detail: string) => PermissionAnswer | Promise<PermissionAnswer>;
-  readonly onTool?: (name: string, input: Readonly<Record<string, unknown>>) => string | null | undefined | void | Promise<string | null | undefined | void>;
+  readonly onTool?: (name: string, input: Readonly<Record<string, unknown>>) => ToolAnswer | Promise<ToolAnswer>;
+  readonly programTools?: readonly ProgramTool[];
+  readonly agents?: boolean;
   readonly onQuestion?: (question: Question) => string | null | undefined | Promise<string | null | undefined>;
   readonly resume?: string;
   readonly continueLast?: boolean;
@@ -119,7 +123,7 @@ export class Talos {
     const [program, ...given] = options.command ?? installedTalos();
     if (!program) throw new TalosError("command non puo' essere vuoto");
     this.process = spawn(program, [...given, ...startArguments(options)], {
-      env: { ...process.env, ...options.env, ...PRIVATE, ...(options.automationFlow ? { TALOS_AUTOMATION_FLOW: options.automationFlow } : {}) }, windowsHide: true,
+      env: { ...process.env, ...options.env, ...PRIVATE, ...(options.automationFlow ? { TALOS_AUTOMATION_FLOW: options.automationFlow } : {}), ...(options.agents ? { TALOS_RPC_AGENTS: "1", TALOS_BACKGROUND_AGENTS: "0" } : {}) }, windowsHide: true,
     });
     this.process.stdin.on("error", () => {});
     this.process.stderr.setEncoding("utf8").on("data", (text: string) => { this.failure = (this.failure + text).slice(-KEPT_ERROR); });
@@ -163,8 +167,12 @@ export class Talos {
     return String((await this.result("history", {}, "history"))["sessionId"]);
   }
 
-  async chats(): Promise<readonly ChatSummary[]> {
-    return (await this.result("sessions", {}, "sessions"))["sessions"] as readonly ChatSummary[];
+  async archive(chat?: string, archived = true): Promise<void> {
+    await this.result("archive", { ...(chat === undefined ? {} : { sessionId: chat }), archived }, "archived");
+  }
+
+  async chats({ archived = false }: { readonly archived?: boolean } = {}): Promise<readonly ChatSummary[]> {
+    return (await this.result("sessions", { archived }, "sessions"))["sessions"] as readonly ChatSummary[];
   }
 
   async history(): Promise<TalosEvent> {
@@ -220,6 +228,7 @@ export class Talos {
     if (protocol?.name !== PROTOCOL || !NEEDED.every(name => protocol.requests?.includes(name))) throw new TalosError("Questa versione di Talos non parla con l'SDK: aggiorna con talos update", "PROTOCOL");
     if (this.options.onPermission) await this.request("configure", { permissions: "interactive" });
     if (this.options.onTool) await this.request("tool_guard", { enabled: true });
+    if (this.options.programTools?.length) await this.request("program_tools", { tools: this.options.programTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
   }
 
   private async integration(result: "integration" | "run" | "step", fields: Readonly<Record<string, unknown>>): Promise<{ readonly id: string }> {
@@ -254,9 +263,8 @@ export class Talos {
       this.waiting.set(id, {
         fail: error => settle(() => reject(error)),
         accept: event => {
-          if (event.type === "permission_request") { void this.decidePermission(event).catch(stop); return; }
-          if (event.type === "tool_guard_request") { void this.decideTool(event).catch(stop); return; }
-          if (event.type === "ui_request") { void this.answerQuestion(event).catch(stop); return; }
+          const answering = this.answering(event);
+          if (answering) { void answering.catch(stop); return; }
           try { onEvent?.(event); } catch (error) { stop(error); return; }
           if (!onEvent) received.push(event);
           if (event.type === "error") settle(() => reject(new TalosError(String(event["message"] ?? "errore di Talos"), typeof event["code"] === "string" ? event["code"] : undefined)));
@@ -265,6 +273,24 @@ export class Talos {
       });
       this.write({ id, type, ...fields });
     });
+  }
+
+  private answering(event: TalosEvent): Promise<void> | undefined {
+    if (event.type === "permission_request") return this.decidePermission(event);
+    if (event.type === "tool_guard_request") return this.decideTool(event);
+    if (event.type === "program_tool_request") return this.runProgramTool(event);
+    return event.type === "ui_request" ? this.answerQuestion(event) : undefined;
+  }
+
+  private async runProgramTool(event: TalosEvent): Promise<void> {
+    const tool = this.options.programTools?.find(item => item.name === event["name"]);
+    let output: string, isError = false;
+    try {
+      const value = await tool?.run(event["input"] as never);
+      output = typeof value === "string" ? value : JSON.stringify(value) ?? "";
+    } catch (error) { output = `${String(event["name"])} non e' riuscito: ${error instanceof Error ? error.message : String(error)}`; isError = true; }
+    this.counter += 1;
+    this.write({ id: `program-${this.counter}`, type: "program_tool_answer", requestId: event["requestId"], output, ...(isError ? { isError } : {}) });
   }
 
   private async decidePermission(event: TalosEvent): Promise<void> {
@@ -290,9 +316,13 @@ export class Talos {
   }
 
   private async decideTool(event: TalosEvent): Promise<void> {
-    let reason: string | undefined = "Il controllo dell'applicazione non e' riuscito";
-    try { reason = await this.options.onTool?.(String(event["toolName"]), event["input"] as Readonly<Record<string, unknown>>) ?? undefined; }
-    finally { this.counter += 1; this.write({ id: `guard-${this.counter}`, type: "tool_guard_answer", requestId: event["requestId"], allow: reason === undefined, ...(reason === undefined ? {} : { reason }) }); }
+    let answer: ToolAnswer = "Il controllo dell'applicazione non e' riuscito";
+    try { answer = await this.options.onTool?.(String(event["toolName"]), event["input"] as Readonly<Record<string, unknown>>); }
+    finally {
+      this.counter += 1;
+      const decision = typeof answer === "string" ? { allow: false, reason: answer } : { allow: true, ...(answer ? { input: answer.input } : {}) };
+      this.write({ id: `guard-${this.counter}`, type: "tool_guard_answer", requestId: event["requestId"], ...decision });
+    }
   }
 
   private write(message: Readonly<Record<string, unknown>>): void {
@@ -314,7 +344,7 @@ export class Talos {
   }
 
   private outside(event: TalosEvent, unowned: boolean): void {
-    const answer = event.type === "permission_request" ? this.decidePermission(event) : event.type === "tool_guard_request" ? this.decideTool(event) : event.type === "ui_request" ? this.answerQuestion(event) : undefined;
+    const answer = this.answering(event);
     if (answer) { answer.catch(() => {}); return; }
     if (unowned) try { this.options.onEvent?.(event); } catch { }
   }

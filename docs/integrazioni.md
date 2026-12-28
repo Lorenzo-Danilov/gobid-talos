@@ -109,10 +109,23 @@ talos.App("fatture", "Controllo fatture", on_tool=controlla, on_permission=lambd
 - La modalita' dei permessi si sceglie all'avvio con `env={"TALOS_PERM_MODE": "plan"}`. Per cambiarla a chat aperta, in Python: `chat.request("configure", permMode="plan")`; per il modello `chat.request("model", model="servizio/modello")`.
 - Talos usa le impostazioni dell'utente che avvia il programma: cio' che li' e' gia' permesso non chiede conferma. Per un'applicazione senza nessuno davanti usa un flusso aziendale con `"permissionModes": []` e i divieti necessari.
 - Il testo che passi e' sempre un messaggio: `!`, `/` e `@` all'inizio non diventano comandi ne' allegati.
-- Se Talos fa una domanda risponde `on_question(testo, scelte)`. Se manca, l'SDK dice che non c'e' nessuno e il lavoro continua. I sub-agenti non partono.
+- Se Talos fa una domanda risponde `on_question(testo, scelte)`. Se manca, l'SDK dice che non c'e' nessuno e il lavoro continua. I sub-agenti partono solo con `agents=True` (in JavaScript `agents: true`): Talos aspetta il loro risultato e ogni loro strumento passa da `on_tool` e `on_permission` come i suoi.
+- Per cambiare cio' che uno strumento riceve, `on_tool` restituisce i nuovi argomenti completi come dizionario, in JavaScript `{ input: {...} }`. Permessi e conferme si calcolano sui nuovi argomenti; gli hook hanno gia' visto quelli di partenza.
 - Se il tuo codice non risponde entro due minuti, si chiude o va in errore, lo strumento non parte.
 
 ## Una tua funzione come strumento di Talos
+
+Se il programma usa gia' l'SDK, passa la funzione alla chat: gira nel tuo processo, senza server da avviare.
+
+```python
+prezzo = talos.ProgramTool(lambda bene: {"bene": bene, "euro": 1200}, "prezzo_bene", "Dice il prezzo di un bene",
+    {"type": "object", "properties": {"bene": {"type": "string"}}, "required": ["bene"]})
+print(talos.ask("Quanto costa il trattore?", program_tools=[prezzo]).text)
+```
+
+In JavaScript: `programTools: [{ name, description, inputSchema, run: ({ bene }) => ... }]`. Al massimo 64 strumenti, con nomi diversi da quelli di Talos. La funzione non chiede conferma, perche' e' codice tuo, ma passa da `on_tool`.
+
+Per usarla anche dal terminale o da altri programmi serve un server:
 
 ```python
 import talos
@@ -168,7 +181,9 @@ await app.close();
 | `automation_flow`, `on_tool`, `on_permission` | `automationFlow`, `onTool`, `onPermission` |
 | `effort`, `tools`, `exclude_tools`, `add_dirs`, `agent`, `fallback_model` | `effort`, `tools`, `excludeTools`, `addDirs`, `agent`, `fallbackModel` |
 | `on_event` nel costruttore, per gli eventi senza una richiesta in corso | `onEvent` in `new Talos` |
-| `model()`, `commands()`, `history()`, `rename()` | gli stessi nomi |
+| `model()`, `commands()`, `history()`, `rename()`, `archive()` | gli stessi nomi |
+| `chats(archived=True)`, anche le chat archiviate | `chats({ archived: true })` |
+| `program_tools`, `agents` | `programTools`, `agents` |
 | `timeout` in secondi | `timeoutMs` in millisecondi |
 
 - Di norma viene avviato il Talos installato insieme al pacchetto. Per usare quello del computer passa `command: ["talos"]`.
@@ -392,13 +407,17 @@ In altri linguaggi: `POST /api/admin/operations` con `{"operation": "...", ...ca
 
 ## Altri linguaggi
 
-I due SDK usano `talos --rpc`: una riga JSON per richiesta, protocollo `gobidgroup.talos-rpc` 14. Con la richiesta `capabilities` controlli cosa sa fare la versione installata.
+I due SDK usano `talos --rpc`: una riga JSON per richiesta, protocollo `gobidgroup.talos-rpc` 15. Con la richiesta `capabilities` controlli cosa sa fare la versione installata.
 
 | Richiesta | Campi |
 |---|---|
 | `integration` | `action`: `register` (`map`), `run_start` (`integration`), `step` (`integration`, `run`, `node`, `state`, e `step` per chiuderlo), `run_end` (`state`) |
 | `prompt` | `text`, `literal`: `true` se il testo arriva da un'applicazione (altrimenti `!` e `/` sono comandi) e, per legarlo a un passo, `step`: `{"integration", "run", "node"}` |
 | `tool_guard` | `enabled`; poi arrivano eventi `tool_guard_request` |
-| `tool_guard_answer` | `requestId`, `allow`, `reason` |
+| `tool_guard_answer` | `requestId`, `allow`, `reason` e, per cambiare gli argomenti, `input` |
+| `program_tools` | `tools`: elenco di `name`, `description`, `inputSchema`; poi arrivano eventi `program_tool_request` |
+| `program_tool_answer` | `requestId`, `output`, `isError` |
+| `archive` | `sessionId` (altrimenti la chat aperta), `archived` |
+| `sessions` | `archived`: `true` per avere anche le chat archiviate |
 
 Mappe ed esecuzioni stanno in `~/.talos/integrations`; per ogni integrazione restano le ultime 200 esecuzioni. La forma dei dati e' bloccata da `test/compatibility-fixtures/integration-contract-2026-12-27.json`.

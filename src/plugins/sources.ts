@@ -8,6 +8,7 @@ import { catalogEntries } from "./catalog-entries.js";
 import { inspectPlugin } from "./manifest.js";
 import { prepareNpmPlugin } from "./npm-source.js";
 import { pluginPath } from "./paths.js";
+import { isZipSource, prepareZipPlugin } from "./zip-source.js";
 export interface PluginCandidate { label: string; path: string; source: string; relevance?: unknown }
 export function pluginCandidates(directory: string, source = "Cartella"): readonly PluginCandidate[] {
   try { const plugin = inspectPlugin(directory); return [{ label: plugin.name, path: plugin.root, source }]; } catch { }
@@ -42,10 +43,11 @@ export async function preparePluginSource(value: string, cwd: string, env: NodeJ
   if (!/^https?:\/\//.test(source)) {
     if (source.startsWith("~/")) source = join(homeDirFromEnv(env), source.slice(2));
     if (process.platform !== "win32" && /^[a-z]:[\\/]/i.test(source)) source = `/mnt/${source[0]!.toLowerCase()}/${source.slice(3).replace(/\\/g, "/")}`;
-    return { path: resolve(cwd, source), cleanup() {} };
+    return isZipSource(source) ? prepareZipPlugin(resolve(cwd, source), signal) : { path: resolve(cwd, source), cleanup() {} };
   }
   const url = new URL(source);
   if (url.protocol !== "https:" || url.username || url.password || url.search) throw new Error("Usa un repository Git HTTPS senza credenziali nell’URL.");
+  if (!url.hash && isZipSource(url.pathname)) return prepareZipPlugin(url.href, signal);
   const [fragment = "", folder] = (url.hash ? decodeURIComponent(url.hash.slice(1)) : "").split("&path="); url.hash = "";
   const commit = fragment.startsWith("commit=") ? fragment.slice(7) : "";
   const branch = commit ? "" : fragment;

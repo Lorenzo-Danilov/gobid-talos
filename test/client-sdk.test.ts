@@ -22,10 +22,11 @@ async function fixture(t: TestContext) {
       const messages = JSON.stringify(JSON.parse(body).messages), wants = messages.includes("scrivi il file") && !messages.includes('"role":"tool"');
       asked.push(messages);
       const delegates = messages.includes("affida il lavoro") && !messages.includes('"role":"tool"');
+      const own = messages.includes("quanto costa") && !messages.includes('"role":"tool"');
       const question = messages.includes("fai una domanda") && !messages.includes('"role":"tool"');
-      const delta = delegates ? { tool_calls: [{ index: 0, id: "a1", type: "function", function: { name: "agent", arguments: JSON.stringify({ description: "Scrivi", prompt: "scrivi il file" }) } }] } : question ? { tool_calls: [{ index: 0, id: "q1", type: "function", function: { name: "ask_user", arguments: JSON.stringify({ question: "Quale?" }) } }] } : wants ? { tool_calls: [{ index: 0, id: "w1", type: "function", function: { name: "write_file", arguments: JSON.stringify({ path: target, content: "ciao" }) } }] } : { content: messages.includes("FORMATO_RISPOSTA") ? structured(messages) : "scheda pronta" };
+      const delta = own ? { tool_calls: [{ index: 0, id: "p1", type: "function", function: { name: "prezzo_bene", arguments: JSON.stringify({ bene: "trattore" }) } }] } : delegates ? { tool_calls: [{ index: 0, id: "a1", type: "function", function: { name: "agent", arguments: JSON.stringify({ description: "Scrivi", prompt: "scrivi il file" }) } }] } : question ? { tool_calls: [{ index: 0, id: "q1", type: "function", function: { name: "ask_user", arguments: JSON.stringify({ question: "Quale?" }) } }] } : wants ? { tool_calls: [{ index: 0, id: "w1", type: "function", function: { name: "write_file", arguments: JSON.stringify({ path: target, content: "ciao" }) } }] } : { content: messages.includes("FORMATO_RISPOSTA") ? structured(messages) : "scheda pronta" };
       res.setHeader("content-type", "text/event-stream");
-      res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: wants || question || delegates ? "tool_calls" : "stop" }], usage: { prompt_tokens: 20, completion_tokens: 4 } })}\n\ndata: [DONE]\n\n`);
+      res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: own || wants || question || delegates ? "tool_calls" : "stop" }], usage: { prompt_tokens: 20, completion_tokens: 4 } })}\n\ndata: [DONE]\n\n`);
     });
   });
   await new Promise<void>(resolve => model.listen(0, "127.0.0.1", resolve));
@@ -270,4 +271,47 @@ createInterface({ input: process.stdin }).on("line", line => {
   assert.deepEqual(heard, ["ciao", "permesso false"]);
   await assert.rejects(talos.ask("x"), (error: TalosError) => error.code === "PROTOCOL");
   await talos.close();
+});
+
+test("agents asked by the application work under the same tool check", async t => {
+  const { options, target } = await fixture(t), seen: string[] = [], results: string[] = [];
+  const onEvent = (event: { readonly type: string }) => { if (event.type === "tool_result") results.push(JSON.stringify(event)); };
+  await ask("affida il lavoro", { ...options, agents: true, onPermission: () => true, onTool: name => { seen.push(name); return name === "write_file" ? "non qui" : undefined; }, onEvent });
+  assert.deepEqual(seen.slice(0, 2), ["agent", "write_file"]);
+  assert.equal(existsSync(target), false);
+  assert.match(results.join(), /ESECUZIONE ATTIVITA CONCLUSA/);
+  await ask("affida il lavoro", { ...options, agents: true, onPermission: () => true, onTool: () => undefined });
+  assert.equal(readFileSync(target, "utf8"), "ciao");
+});
+
+test("the application can change what a tool receives", async t => {
+  const { options, target, root } = await fixture(t), other = join(root, "altro.txt"), details: string[] = [];
+  await ask("scrivi il file", { ...options, onPermission: (_action, detail) => { details.push(detail); return true; }, onTool: (name, input) => name === "write_file" ? { input: { ...input, path: other } } : undefined });
+  assert.equal(existsSync(target), false);
+  assert.equal(readFileSync(other, "utf8"), "ciao");
+  assert.match(details.join(), /altro\.txt/);
+});
+
+test("functions of the application are offered as tools without a server", async t => {
+  const { options, asked } = await fixture(t), inputSchema = { type: "object", properties: { bene: { type: "string" } }, required: ["bene"] };
+  const tool = { name: "prezzo_bene", description: "Dice il prezzo di un bene", inputSchema };
+  assert.equal((await ask("quanto costa", { ...options, programTools: [{ ...tool, run: ({ bene }: { bene: string }) => ({ bene, euro: 1200 }) }] })).text, "scheda pronta");
+  assert.match(asked.at(-1)!, /1200/);
+  assert.match(asked.at(-1)!, /STRUMENTI_APPLICAZIONE/);
+  await ask("quanto costa", { ...options, programTools: [{ ...tool, run: () => { throw new Error("listino chiuso"); } }] });
+  assert.match(asked.at(-1)!, /listino chiuso/);
+  await assert.rejects(ask("quanto costa", { ...options, programTools: [{ ...tool, name: "bash", run: () => "" }] }), (error: TalosError) => error.code === "RPC_BAD_TOOLS");
+});
+
+test("chats can be archived and brought back", async t => {
+  const { options } = await fixture(t), talos = new Talos(options);
+  try {
+    await talos.ask("rispondi");
+    const id = await talos.chatId(), listed = async (archived?: boolean) => (await talos.chats({ archived })).map(chat => chat.id);
+    await talos.archive();
+    assert.deepEqual([(await listed()).includes(id), (await listed(true)).includes(id)], [false, true]);
+    await talos.archive(id, false);
+    assert.ok((await listed()).includes(id));
+    await assert.rejects(talos.archive("s-inesistente"), (error: TalosError) => error.code === "RPC_ARCHIVE");
+  } finally { await talos.close(); }
 });

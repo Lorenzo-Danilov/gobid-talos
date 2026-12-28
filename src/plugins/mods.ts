@@ -97,7 +97,7 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
   let releaseLoader = () => {};
   if (plugin.modules?.length) {
     cache = mkdtempSync(join(tmpdir(), "talos-mod-"));
-    try { copyPluginDirectory(plugin.root, cache); } catch (error) { rmSync(cache, { recursive: true, force: true }); throw error; }
+    try { copyPluginDirectory(plugin.root, cache, [], false); } catch (error) { rmSync(cache, { recursive: true, force: true }); throw error; }
     const path = cache;
     releaseCache = () => { lifetime.removeEventListener("abort", releaseCache); releaseLoader(); rmSync(path, { recursive: true, force: true }); };
     lifetime.addEventListener("abort", releaseCache, { once: true });

@@ -8,11 +8,12 @@ import { marketplaceEntries, marketplaces } from "./marketplaces.js";
 import { assertMarketplace } from "./marketplace-policy.js";
 import { preparePluginSource } from "./sources.js";
 import { pluginDigest } from "./files.js";
+import { remoteTags, taggedPluginSource, type ListTags } from "./dependency-tags.js";
 import { commitPluginGraph, pluginGraphSnapshot } from "./graph-transaction.js";
 import { commitPluginScopeGraph, pluginScopeGraphSnapshot } from "./scope-transaction.js";
 import { pluginScopeView } from "./scopes.js";
 
-export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: string, enabled: boolean, source: string, ctx: ToolContext, replaceRoot = false, scope?: "project" | "local", newDependencies = true): Promise<PluginDescriptor> {
+export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: string, enabled: boolean, source: string, ctx: ToolContext, replaceRoot = false, scope?: "project" | "local", newDependencies = true, tagsOf: ListTags = remoteTags): Promise<PluginDescriptor> {
   const view = pluginScopeView(env, scope ?? "user");
   const root = inspectPlugin(directory), existing = installedPlugins(view), snapshot = pluginGraphSnapshot(env), scopeSnapshot = scope ? pluginScopeGraphSnapshot(env) : undefined;
   const planned = new Map<string, PluginDescriptor>(), order: PluginDescriptor[] = [], visiting = new Set<string>(), cleanup: (() => void)[] = [];
@@ -46,6 +47,10 @@ export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: strin
         if (candidates.length !== 1) throw new Error(`Dipendenza non risolta o ambigua: ${dependency.name}. Registra il marketplace corretto.`);
         const candidate = candidates[0]!, prepared = await preparePluginSource(candidate.path, ctx.cwd, env, ctx.signal); cleanup.push(prepared.cleanup);
         descriptor = inspectPlugin(prepared.path);
+        if (!dependencyVersionMatches(descriptor.version, dependency.version)) {
+          const market = marketplaces(env).find(item => item.name === candidate.marketplace)!, tagged = await taggedPluginSource(dependency.name, dependency.version, candidate.path, market, env, ctx.signal, tagsOf);
+          if (tagged) { const older = await preparePluginSource(tagged, ctx.cwd, env, ctx.signal); cleanup.push(older.cleanup); descriptor = inspectPlugin(older.path); }
+        }
         if (descriptor.name !== dependency.name) throw new Error("Identità della dipendenza diversa dal catalogo");
         provenance.set(descriptor.name, `${descriptor.name}@${candidate.marketplace}`);
       }

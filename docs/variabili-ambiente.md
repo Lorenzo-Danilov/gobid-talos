@@ -65,6 +65,7 @@ Ogni controllo fa almeno una richiesta in piu' al modello.
 | `TALOS_SUBAGENT_EFFORT` | nessuno | Impegno dei sub agent: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `TALOS_TOOLS` | tutti | Gli unici strumenti concessi, separati da virgola. `mcp__server__*` indica tutti quelli di un server MCP, `none` nessuno. Vale anche per sub agent, plugin e server MCP. `--tools` lo imposta per un solo avvio. |
 | `TALOS_EXCLUDE_TOOLS` | nessuno | Strumenti tolti, separati da virgola. Vince su `TALOS_TOOLS`. `--exclude-tools` lo imposta per un solo avvio. |
+| `TALOS_BACKGROUND_AGENTS` | acceso | Con `0` Talos aspetta il risultato di ogni sub agent invece di lasciarlo lavorare in background. |
 | `TALOS_KINGDOM_CONCURRENCY` | 8 | Collaboratori di un piano al lavoro insieme. |
 | `TALOS_MAX_CONCURRENT_SUBAGENTS` | 64, 32 con poca memoria | Sub agent attivi insieme, da 1 a 256. |
 | `TALOS_TOOL_CONCURRENCY` | 4 | Strumenti eseguiti insieme, al massimo 16. |

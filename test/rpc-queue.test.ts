@@ -89,7 +89,7 @@ describe("RpcTurnQueue", () => {
 
 describe("RPC_PROTOCOL", () => {
   test("dichiara la superficie v13 con integrazioni, controllo degli strumenti, libreria, computer use, modalita' di permesso, usage, interfaccia estensioni, progresso, piano, storia, comandi, permessi, modello e single-flight", () => {
-    expect(RPC_PROTOCOL.version).toBe(14);
+    expect(RPC_PROTOCOL.version).toBe(15);
     expect(RPC_PROTOCOL.singleFlight).toBe(true);
     for (const required of ["prompt", "bash", "abort", "ping", "capabilities", "sessions", "commands", "history", "rename", "plan", "configure", "permission", "model", "library", "integration", "tool_guard", "tool_guard_answer"]) {
       expect(RPC_PROTOCOL.requests).toContain(required);

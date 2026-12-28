@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { internalEnvironment } from "../core/internal-env.js";
+import { recordOrEmpty } from "../core/values.js";
+import { pluginJson } from "./paths.js";
 
-const DOWNLOAD_MS = 60_000;
+const DOWNLOAD_MS = 180_000;
 const PACKAGE = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(?:@[\w.~^+-]{1,64})?$/;
 
 function run(program: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<void> {
@@ -29,6 +31,9 @@ export async function prepareNpmPlugin(source: string, env: NodeJS.ProcessEnv, s
     const archive = readdirSync(dir).find(file => file.endsWith(".tgz"));
     if (!archive) throw new Error("Pacchetto npm non scaricato.");
     await run("tar", ["-xzf", archive], dir, environment, signal);
-    return { path: join(dir, "package"), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+    const folder = join(dir, "package"), manifest = join(folder, "package.json");
+    if (existsSync(manifest) && !existsSync(join(folder, "node_modules")) && Object.keys(recordOrEmpty(pluginJson(manifest)["dependencies"])).length)
+      await run("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", ...(registry ? ["--registry", registry] : [])], folder, environment, signal);
+    return { path: folder, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
   } catch (error) { rmSync(dir, { recursive: true, force: true }); throw error; }
 }

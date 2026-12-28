@@ -135,7 +135,7 @@ export async function runPluginTests(root: string, options: { readonly filter?: 
   const scratch = mkdtempSync(join(tmpdir(), "talos-plugin-test-")), copy = join(scratch, "plugin");
   const results: PluginTestResult[] = [];
   mkdirSync(copy);
-  copyPluginDirectory(root, copy);
+  copyPluginDirectory(root, copy, [], false);
   kitShim(copy);
   const release = installModModuleLoader(copy);
   try {

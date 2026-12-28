@@ -1,5 +1,5 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
@@ -49,8 +49,9 @@ export async function refreshMarketplace(env: NodeJS.ProcessEnv, source: string,
       mkdirSync(root, { recursive: true, mode: 0o700 }); let files = 0, bytes = 0, swapped = false;
       try {
         cpSync(prepared.path, staging, { recursive: true, filter: from => {
-          if (from.split(/[\\/]/).some(part => part === ".git" || part === "node_modules")) return false;
-          const stat = lstatSync(from); if (stat.isSymbolicLink() || ++files > 30000 || (bytes += stat.isFile() ? stat.size : 0) > 200 * 1024 * 1024) throw new Error("Catalogo troppo grande o con collegamenti simbolici");
+          const parts = relative(prepared.path, from).split(/[\\/]/), stat = lstatSync(from);
+          if (parts.includes(".git") || parts[0] === "node_modules" || parts.includes("node_modules") && stat.isSymbolicLink()) return false;
+          if (stat.isSymbolicLink() || ++files > 30000 || (bytes += stat.isFile() ? stat.size : 0) > 200 * 1024 * 1024) throw new Error("Catalogo troppo grande o con collegamenti simbolici");
           return true;
         } });
         signal.throwIfAborted(); if (existsSync(target)) renameSync(target, backup);

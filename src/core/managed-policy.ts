@@ -430,7 +430,7 @@ export function assertHookAddress(env: NodeJS.ProcessEnv, address: string): void
 }
 
 export function backgroundAgentsAllowed(env: NodeJS.ProcessEnv): boolean {
-  return managedPolicy(env).backgroundAgentsDisabled !== true;
+  return env["TALOS_BACKGROUND_AGENTS"] !== "0" && managedPolicy(env).backgroundAgentsDisabled !== true;
 }
 
 export function policyOrigins(env: NodeJS.ProcessEnv, systemFile = MANAGED_SYSTEM_FILE): Readonly<Record<string, readonly string[]>> {

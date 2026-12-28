@@ -34,7 +34,9 @@ class FakeModel(BaseHTTPRequestHandler):
             return
         messages = body["messages"]
         done = any(message["role"] == "tool" for message in messages)
-        if "scrivi il file" in json.dumps(messages, ensure_ascii=False) and not done:
+        if "quanto costa" in json.dumps(messages, ensure_ascii=False) and not done:
+            delta = {"tool_calls": [{"index": 0, "id": "p1", "type": "function", "function": {"name": "prezzo_bene", "arguments": json.dumps({"bene": "trattore"})}}]}
+        elif "scrivi il file" in json.dumps(messages, ensure_ascii=False) and not done:
             delta = {"tool_calls": [{"index": 0, "id": "w1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"path": "scritto.txt", "content": "ciao"})}}]}
         else:
             asked = json.dumps(messages, ensure_ascii=False)
@@ -186,6 +188,23 @@ class ClientTest(WithTalos):
         with Talos(command=[sys.executable, str(fake)], on_event=lambda event: (heard.append(event["message"]), arrived.set())):
             self.assertTrue(arrived.wait(5))
         self.assertEqual(heard, ["ciao"])
+
+    def test_functions_are_offered_as_tools(self):
+        asked = []
+        tool = talos.ProgramTool(lambda bene: asked.append(bene) or {"euro": 1200}, "prezzo_bene", "Dice il prezzo", {"type": "object", "properties": {"bene": {"type": "string"}}})
+        with Talos(**self.options, program_tools=[tool]) as client:
+            self.assertTrue(client.ask("quanto costa").text)
+        self.assertEqual(asked, ["trattore"])
+
+    def test_the_input_of_a_tool_can_change_and_chats_are_archived(self):
+        other = self.root / "altro.txt"
+        with Talos(**self.options, on_permission=lambda *_: True, on_tool=lambda name, data: {**data, "path": str(other)} if name == "write_file" else None) as client:
+            client.ask("scrivi il file")
+            self.assertTrue(other.exists())
+            chat = client.chat_id()
+            client.archive()
+            self.assertNotIn(chat, [item["id"] for item in client.chats()])
+            self.assertIn(chat, [item["id"] for item in client.chats(archived=True)])
 
     def test_files_go_back(self):
         with Talos(**self.options, on_permission=lambda *_: True) as client:

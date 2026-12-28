@@ -873,7 +873,7 @@ async function runVassal(
   const sessionEffects = new SessionStartEffects({ cwd: () => runConfig.cwd, roots: () => workerRoots ?? [],
     session: () => session.id, empty: () => !session.head, reloadSkills: () => skillCatalog.reload(),
     host: { hasHandlers: event => hookScope.host.hasHandlers(event), emit: (event, payload) => hookScope.host.emit(event, payload) } });
-  try { hookScope = await scopedHookHost(undefined, workerHookBindings, runtimeSignal, { session_id: session.id }, runConfig.cwd, {
+  try { hookScope = await scopedHookHost(harness.host?.workerGuard, workerHookBindings, runtimeSignal, { session_id: session.id }, runConfig.cwd, {
     setSessionName: name => session.setName(name), onSessionStart: (result, context, signal) => sessionEffects.apply(result, context, signal),
   }); }
   catch (error) { sessionEffects.close(); scopedRuntime.close(); runtimeController.abort(); throw error; }
