@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { companyKindOnly, companyPluginFolders } from "../core/managed-policy.js";
 import { pluginVersionInUse, withPluginCacheLock } from "./version-lifecycle.js";
 import { pinnedPluginVersions } from "./version-pins.js";
@@ -125,4 +126,15 @@ export function scaffoldPlugin(destination: string, name: string, description: s
     write("README.md", `# ${name}\n\n${description}\n\nSkill: skills/workflow/SKILL.md\nComandi: commands/*.md\nAgenti: agents/*.md\nHook: hooks/hooks.json\nMCP: .mcp.json\n\nTalos: /plugins → Importa → seleziona questa cartella.\nClaude Code: claude --plugin-dir ${JSON.stringify(destination)}\nCodex: aggiungi la cartella a un marketplace locale.\n\nLa compatibilità dei componenti specifici dell'host è indicata nell'anteprima Talos.\n`);
     return inspectPlugin(destination);
   } catch (error) { rmSync(destination, { recursive: true, force: true }); throw error; }
+}
+
+export function dependentPlugins(env: NodeJS.ProcessEnv, name: string): readonly string[] {
+  return installedPlugins(env).filter(record => record.enabled && record.name !== name).flatMap(record => {
+    try { return inspectPlugin(installedPluginRoot(env, record.name)).dependencies?.some(item => item.name === name && !item.optional) ? [record.name] : []; } catch { return []; }
+  });
+}
+
+export function leftoverPluginData(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const folder = pluginPath(pluginsRoot(env), ".data/" + pluginName(name));
+  try { return readdirSync(folder).length ? folder : undefined; } catch { return undefined; }
 }

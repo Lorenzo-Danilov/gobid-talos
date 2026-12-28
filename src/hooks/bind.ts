@@ -14,6 +14,7 @@ export interface HookBindingOptions {
   root: string; data: string; cwd: string; env: NodeJS.ProcessEnv; options: Record<string, string>;
   onAsyncResult?: (outcome: EventOutcome | void) => void;
   allowOnce?: boolean;
+  run?: (payload: unknown, signal: AbortSignal) => Promise<EventOutcome | void>;
   evaluate?: import("../plugins/hooks.js").HookEvaluationOptions["evaluate"];
   onSessionStart?: (result: import("../extensions/types.js").EventOutcome, context: Record<string, unknown>, signal: AbortSignal) => Promise<void>;
   signal: AbortSignal; context(): Record<string, unknown>; onRun?(run: HookRun): void;
@@ -22,6 +23,11 @@ export async function executeBoundHook(hook: PluginHook, payload: unknown, opts:
   const at = Date.now();
   try {
     opts.signal.throwIfAborted();
+    if (opts.run) {
+      const outcome = await opts.run(payload, opts.signal);
+      opts.onRun?.({ at, durationMs: Date.now() - at, ok: true, blocked: outcome?.block === true, timeout: false });
+      return outcome;
+    }
     return await runPluginHook(hook, payload, { ...opts, onComplete: report => opts.onRun?.({ at, durationMs: Date.now() - at, ok: report.ok, blocked: report.blocked, timeout: report.timeout }) });
   } catch {
     const block = hookFailureBlocks(hook);

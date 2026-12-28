@@ -47,10 +47,13 @@ import { join, relative } from "node:path";
 import type { ExtensionApi, EventName, EventOutcome, ExtensionContext } from "../extensions/types.js";
 import { hookToolContext } from "../hooks/tool-context.js";
 import { invokeToolCall } from "../core/tool-executor.js";
+import { bindClassicMod, MOD_CLASSIC_HOOKS } from "./mod-classic.js";
+import { plainAnswer } from "./mod-plain-answer.js";
 import { createModStore } from "./mod-store.js";
 import type { PluginDescriptor } from "./manifest.js";
 
 type Data = Record<string, unknown>;
+const CLASSIC_MS = 30_000;
 const invocationSignal = new AsyncLocalStorage<{ signal: AbortSignal; active: boolean; frames: ReadonlySet<string> }>();
 async function inInvocation<T>(signal: AbortSignal, frame: string, fn: () => T | Promise<T>): Promise<T> {
   const parent = invocationSignal.getStore();
@@ -79,7 +82,7 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
   let streamContext:ExtensionContext|undefined;
   const on = (event: string, matcher: Data | Handler, callback?: Handler) => {
     if (!accepting) throw new Error("Gli hook si registrano soltanto durante register");
-    if (!events[event] && !LOCAL_MOD_EVENTS.includes(event) && !MOD_API_EVENTS.includes(event) && !MOD_NATIVE_EVENTS.includes(event) && event !== "process.spawn" && event !== "engine.create" && !((hasModEngine(api.middleware?.registry)||registrations.some(r=>r.event==="engine.create")) && /^[a-zA-Z]\w*\.\w+$/.test(event) && !["fs","process","prompt","model","ui","session","tool","env","http","store","clock","agent","config","settings","command","mcp"].includes(event.split(".")[0]!))) unsupported(`evento ${event}`);
+    if (!events[event] && !LOCAL_MOD_EVENTS.includes(event) && !MOD_API_EVENTS.includes(event) && !MOD_NATIVE_EVENTS.includes(event) && !MOD_CLASSIC_HOOKS.includes(event) && event !== "process.spawn" && event !== "engine.create" && !((hasModEngine(api.middleware?.registry)||registrations.some(r=>r.event==="engine.create")) && /^[a-zA-Z]\w*\.\w+$/.test(event) && !["fs","process","prompt","model","ui","session","tool","env","http","store","clock","agent","config","settings","command","mcp"].includes(event.split(".")[0]!))) unsupported(`evento ${event}`);
     const registration: Registration = { event, matcher: typeof matcher === "function" ? {} : matcher, handler: typeof matcher === "function" ? matcher : callback! };
     if (typeof registration.handler !== "function") throw new Error("Handler mod mancante");
     registrations.push(registration); return { catch: (handler: Handler) => {
@@ -465,14 +468,33 @@ export async function loadPluginMods(plugin: PluginDescriptor, api: ExtensionApi
       trackTurnStepStream(api.middleware.registry, lifetime);
     }
     let initialized = false, initializedSession: unknown;
+    const answered = (next: import("../extensions/middleware.js").MiddlewareNext, call: (next: import("../extensions/middleware.js").MiddlewareNext) => unknown): Promise<unknown> | unknown => MOD_API_EVENTS.includes(registration.event) ? plainAnswer(registration.event, next, call) : call(next);
     api.middleware.register(registration.event, async (input, next, ctx) => {
       if (registration.event === "session.start") { initialized = true; initializedSession = input.sessionId; }
-      return inInvocation(next.signal, plugin.name + ":" + registration.event, async () => registration.handler(await eventApi(ctx), freeze(input), (["prompt.section","prompt.context","prompt.compose","prompt.attachment","prompt.edit"].includes(registration.event) ? promptLifecycleContinuation(registration.event,input,next) : registration.event === "ui.message" ? uiMessageContinuation(input,next) : registration.event === "agent.spawn" ? agentSpawnContinuation(input,next) : registration.event === "agent.offer" ? agentOfferContinuation(input,next) : registration.event === "skill.prompt" ? skillPromptContinuation(input, next) : registration.event === "tool.check" ? pinToolCheckContinuation(input, next) : registration.event === "prompt.submit" ? promptSubmitContinuation(plugin.name, input, next) : next) as Next));
+      return answered(next, next => inInvocation(next.signal, plugin.name + ":" + registration.event, async () => registration.handler(await eventApi(ctx), freeze(input), (["prompt.section","prompt.context","prompt.compose","prompt.attachment","prompt.edit"].includes(registration.event) ? promptLifecycleContinuation(registration.event,input,next) : registration.event === "ui.message" ? uiMessageContinuation(input,next) : registration.event === "agent.spawn" ? agentSpawnContinuation(input,next) : registration.event === "agent.offer" ? agentOfferContinuation(input,next) : registration.event === "skill.prompt" ? skillPromptContinuation(input, next) : registration.event === "tool.check" ? pinToolCheckContinuation(input, next) : registration.event === "prompt.submit" ? promptSubmitContinuation(plugin.name, input, next) : next) as Next)));
     }, { plugin: plugin.name, tier, signal: lifetime, ...(tier==="user"?{failureMode:"absent" as const}:{}), ...(registration.catcher ? { catcher: (input: Data, next: import("../extensions/middleware.js").MiddlewareNext, ctx: ExtensionContext) =>
-      inInvocation(next.signal, plugin.name + ":" + registration.event, async () => registration.catcher!(await eventApi(ctx), freeze(input), (["prompt.section","prompt.context","prompt.compose","prompt.attachment","prompt.edit"].includes(registration.event) ? promptLifecycleContinuation(registration.event,input,next) : registration.event === "ui.message" ? uiMessageContinuation(input,next) : registration.event === "agent.spawn" ? agentSpawnContinuation(input,next) : registration.event === "agent.offer" ? agentOfferContinuation(input,next) : registration.event === "skill.prompt" ? skillPromptContinuation(input, next) : registration.event === "tool.check" ? pinToolCheckContinuation(input, next) : registration.event === "prompt.submit" ? promptSubmitContinuation(plugin.name, input, next) : next) as Next)) } : {}), when: input => {
+      answered(next, next => inInvocation(next.signal, plugin.name + ":" + registration.event, async () => registration.catcher!(await eventApi(ctx), freeze(input), (["prompt.section","prompt.context","prompt.compose","prompt.attachment","prompt.edit"].includes(registration.event) ? promptLifecycleContinuation(registration.event,input,next) : registration.event === "ui.message" ? uiMessageContinuation(input,next) : registration.event === "agent.spawn" ? agentSpawnContinuation(input,next) : registration.event === "agent.offer" ? agentOfferContinuation(input,next) : registration.event === "skill.prompt" ? skillPromptContinuation(input, next) : registration.event === "tool.check" ? pinToolCheckContinuation(input, next) : registration.event === "prompt.submit" ? promptSubmitContinuation(plugin.name, input, next) : next) as Next))) } : {}), when: input => {
       if (registration.event === "session.start" && initialized && initializedSession === input.sessionId) return false;
       if (registration.event === "tool.call" && customTools.has(String(input.tool)) && api.middleware?.currentOwner() !== plugin.name) return false;
       return matchesMod(registration.matcher, input);
+    } });
+  }
+  for (const registration of registrations) if (MOD_CLASSIC_HOOKS.includes(registration.event)) {
+    bindClassicMod(api, { event: registration.event, root: plugin.root, data: dataDirectory, source: `mod:${plugin.name}`, signal: lifetime, context, run: async (input, caller) => {
+      const ctx = api.currentContext?.();
+      if (!ctx || !matchesMod(registration.matcher, input)) return undefined;
+      const life = new AbortController(), signal = AbortSignal.any([lifetime, caller, life.signal, AbortSignal.timeout(CLASSIC_MS)]);
+      const next = Object.assign(async () => ({}), { signal, origin: { plugin: "engine", tier: "core" }, budget: { ms: CLASSIC_MS, remainingMs: CLASSIC_MS } }) as unknown as Next;
+      const call = (handler: Handler): Promise<unknown> => inInvocation(signal, plugin.name + ":" + registration.event, async () => handler(await eventApi(ctx), freeze(structuredClone(input)), next));
+      const expired = new Promise<never>((_, reject) => { signal.addEventListener("abort", () => reject(new Error("Tempo scaduto")), { once: true }); });
+      expired.catch(() => {});
+      try { return await Promise.race([call(registration.handler), expired]); }
+      catch (error) {
+        if (registration.catcher && !signal.aborted) { next.error = { kind: "throw", message: String(error) }; return await Promise.race([call(registration.catcher), expired]); }
+        api.middleware?.registry.skipped(plugin.name, registration.event, error);
+        if (tier === "user") return undefined;
+        throw error;
+      } finally { life.abort(); }
     } });
   }
   for (const [event, hostEvent] of Object.entries(events)) {

@@ -1,9 +1,12 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { catalogEntries, catalogFile } from "./catalog-entries.js";
+import { pluginJson, pluginName, pluginPath } from "./paths.js";
 import { inspectPlugin, type PluginDescriptor } from "./manifest.js";
 import { MOD_API_EVENTS, MOD_NATIVE_EVENTS } from "./mod-api-events.js";
 import { modSourceTokens, type SourceToken } from "./mod-source-tokens.js";
 import { LOCAL_MOD_EVENTS } from "./mod-ui.js";
+import { MOD_CLASSIC_HOOKS } from "./mod-classic.js";
 import { MOD_CLASSIC_EVENTS } from "./mods.js";
 import { pluginRegisterInput } from "./plugin-register.js";
 import { typecheckModules, type TypeCompiler } from "./plugin-typecheck.js";
@@ -21,7 +24,7 @@ export interface PluginValidateReport {
 }
 
 const SUFFIXES = [".ts", ".tsx", ".jsx", ".js", ".mjs", ".cjs", ".mts", ".cts"];
-const KNOWN = new Set([...MOD_CLASSIC_EVENTS, ...LOCAL_MOD_EVENTS, ...MOD_API_EVENTS, ...MOD_NATIVE_EVENTS, "process.spawn", "engine.create"]);
+const KNOWN = new Set([...MOD_CLASSIC_HOOKS, ...MOD_CLASSIC_EVENTS, ...LOCAL_MOD_EVENTS, ...MOD_API_EVENTS, ...MOD_NATIVE_EVENTS, "process.spawn", "engine.create"]);
 const finding = (path: string, message: string): PluginValidateFinding => ({ path, message, code: null });
 const emptyReport = (path: string, type: PluginValidateFile["type"]): PluginValidateFile => ({ file: path, type, errors: [], warnings: [], notes: [], gatingHooks: [], wasm: [] });
 
@@ -85,6 +88,32 @@ function typeFindings(root: string, contents: readonly PluginValidateFile[], com
   if (!outcome.findings.length) modules[0]!.notes.push("tipi: nessun errore");
 }
 
+const PATH_FIELDS = ["skills", "commands", "agents", "workflows", "outputStyles", "hooks", "mcpServers", "lspServers"];
+const MANIFEST_FIELDS = new Set([...PATH_FIELDS, "$schema", "name", "version", "description", "displayName", "author", "homepage", "repository", "license", "keywords", "category", "tags", "dependencies", "optionalDependencies", "engines",
+  "settings", "userConfig", "channels", "experimental", "extensions", "apps", "hooksModule", "interface", "bin", "entry", "defaultEnabled"]);
+
+function manifestFindings(root: string, file: string, report: PluginValidateFile): void {
+  let manifest: Record<string, unknown>;
+  try { manifest = pluginJson(file); } catch { return; }
+  for (const field of Object.keys(manifest)) if (!MANIFEST_FIELDS.has(field)) report.warnings.push(finding(field, "Campo sconosciuto: " + field));
+  for (const field of PATH_FIELDS) for (const path of [manifest[field]].flat()) {
+    if (typeof path !== "string") continue;
+    try { if (!existsSync(pluginPath(root, path))) report.errors.push(finding(field, `${field}: percorso inesistente ${path}`)); }
+    catch (error) { report.errors.push(finding(field, `${field}: ${(error as Error).message}`)); }
+  }
+}
+
+function catalogReport(root: string, file: string): PluginValidateFile {
+  const report = emptyReport(file, "plugin");
+  try {
+    const entries = catalogEntries(root, "catalogo");
+    pluginName(pluginJson(join(root, file))["name"]);
+    for (const { name, problem, candidate } of entries) if (problem) (candidate ? report.warnings : report.errors).push(finding(name, `${name}: ${problem}`));
+    report.notes.push("plugin nel catalogo: " + entries.filter(entry => entry.candidate).length);
+  } catch (error) { report.errors.push(finding("root", (error as Error).message)); }
+  return report;
+}
+
 export function validatePlugin(target: string, options: { readonly strict?: boolean; readonly compiler?: TypeCompiler | null } = {}): PluginValidateReport {
   const root = resolve(target), manifestPath = join(root, ".claude-plugin/plugin.json");
   const manifest = existsSync(manifestPath) ? emptyReport(".claude-plugin/plugin.json", "plugin") : null;
@@ -92,7 +121,13 @@ export function validatePlugin(target: string, options: { readonly strict?: bool
   let plugin: PluginDescriptor | undefined;
   try { plugin = inspectPlugin(root); }
   catch (error) { (manifest ?? contents[contents.push(emptyReport(".", "plugin")) - 1]!).errors.push(finding("root", (error as Error).message)); }
-  if (!manifest && plugin && !plugin.modules?.length && !plugin.skills.length && !plugin.agents.length && !plugin.commands.length) contents.push({ ...emptyReport(".", "plugin"), errors: [finding("root", "Nessun plugin in questa cartella")] });
+  if (manifest) manifestFindings(root, manifestPath, manifest);
+  const catalog = catalogFile(root);
+  if (catalog) {
+    if (!manifest && !plugin) contents.length = 0;
+    contents.push(catalogReport(root, catalog));
+  }
+  if (!manifest && plugin && !catalog && !plugin.modules?.length && !plugin.skills.length && !plugin.agents.length && !plugin.commands.length) contents.push({ ...emptyReport(".", "plugin"), errors: [finding("root", "Nessun plugin in questa cartella")] });
   if (plugin) {
     for (const warning of plugin.warnings) (manifest ?? contents[0] ?? contents[contents.push(emptyReport(".", "plugin")) - 1]!).warnings.push(finding("root", warning));
     const seen = new Set<string>();

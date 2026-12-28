@@ -969,7 +969,7 @@ async function runAgentLoop(
     const spent = signal.aborted ? undefined : deps.budget?.takeTurn();
     if (spent) {
       await archiveCurrentRoom();
-      sink({ type: "error", message: spent });
+      sink({ type: "error", message: spent, code: "BUDGET" });
       await host?.emit("agent_end", {});
       return;
     }

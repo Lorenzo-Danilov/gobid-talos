@@ -1,5 +1,5 @@
 import type { ToolRegistry } from "./registry.js";
-import { marketplaces, marketplaceEntries, refreshMarketplace, configureMarketplace } from "../plugins/marketplaces.js";
+import { marketplaces, marketplaceEntries, marketplaceProblems, refreshMarketplace, configureMarketplace } from "../plugins/marketplaces.js";
 import { preparePluginSource } from "../plugins/sources.js";
 import { installPluginPlan } from "../plugins/install-plan.js";
 
@@ -9,7 +9,7 @@ export function registerMarketplaceTools(tools: ToolRegistry, env: NodeJS.Proces
     schema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "refresh", "remove", "install", "auto_update"] }, source: { type: "string" }, marketplace: { type: "string" }, plugin: { type: "string" }, enabled: { type: "boolean" } }, required: ["action"] },
     handler: async (input, ctx) => {
       const action = String(input["action"]), name = String(input["marketplace"] ?? "");
-      if (action === "list") return JSON.stringify({ marketplaces: marketplaces(env), plugins: marketplaceEntries(env, name || undefined) });
+      if (action === "list") return JSON.stringify({ marketplaces: marketplaces(env), plugins: marketplaceEntries(env, name || undefined), problems: marketplaceProblems(env, name || undefined) });
       if (!["add", "refresh", "remove", "install", "auto_update"].includes(action)) return { isError: true, output: "Azione marketplace non valida" };
       const record = marketplaces(env).find(item => item.name === name), source = String(input["source"] ?? record?.source ?? "");
       if (!await ctx.confirm("plugin_marketplace", `${action}: ${name || source}${action === "auto_update" && input["enabled"] === true ? " · autorizza aggiornamenti futuri dei pacchetti da questa sorgente" : ""}`, ctx.signal)) return { isError: true, output: "Operazione marketplace non autorizzata" };

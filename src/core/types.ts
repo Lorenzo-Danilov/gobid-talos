@@ -552,7 +552,7 @@ export type AgentEvent =
   | { readonly type: "session_naming"; readonly phase: "start" | "end"; readonly title: string }
   | { readonly type: "compaction_end" }
   | { readonly type: "user_message"; readonly id: string; readonly text: string; readonly at: number; readonly immediate?: boolean }
-  | { readonly type: "error"; readonly message: string; readonly providerId?: string; readonly resetAt?: number; readonly quota?: true }
+  | { readonly type: "error"; readonly message: string; readonly code?: "BUDGET"; readonly providerId?: string; readonly resetAt?: number; readonly quota?: true }
   | { readonly type: "prompt_suggestion"; readonly sessionId: string; readonly prompt: string }
   | { readonly type: "done" };
 

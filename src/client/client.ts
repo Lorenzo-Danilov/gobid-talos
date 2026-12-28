@@ -22,13 +22,24 @@ export interface IntegrationMap {
   readonly framework?: string; readonly description?: string; readonly url?: string;
   readonly nodes: readonly IntegrationNode[]; readonly edges: readonly IntegrationEdge[];
 }
+export type PermissionAnswer = boolean | { readonly allow: boolean; readonly reason?: string };
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max" | (string & {});
+export interface ModelState { readonly model: string; readonly effort: string; readonly efforts: readonly string[]; readonly models: readonly string[] }
+export interface CommandSummary { readonly name: string; readonly description?: string }
 export interface TalosOptions {
   readonly cwd?: string;
   readonly automationFlow?: string;
   readonly model?: string;
   readonly command?: readonly string[];
   readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly onPermission?: (action: string, detail: string) => boolean | Promise<boolean>;
+  readonly effort?: Effort;
+  readonly tools?: readonly string[];
+  readonly excludeTools?: readonly string[];
+  readonly addDirs?: readonly string[];
+  readonly agent?: string;
+  readonly fallbackModel?: string;
+  readonly onEvent?: (event: TalosEvent) => void;
+  readonly onPermission?: (action: string, detail: string) => PermissionAnswer | Promise<PermissionAnswer>;
   readonly onTool?: (name: string, input: Readonly<Record<string, unknown>>) => string | null | undefined | void | Promise<string | null | undefined | void>;
   readonly onQuestion?: (question: Question) => string | null | undefined | Promise<string | null | undefined>;
   readonly resume?: string;
@@ -63,6 +74,12 @@ function startArguments(options: TalosOptions): readonly string[] {
   return ["--rpc",
     ...(options.cwd ? ["--cwd", options.cwd] : []),
     ...(options.model ? ["--model", options.model] : []),
+    ...(options.effort ? ["--effort", options.effort] : []),
+    ...(options.tools ? ["--tools", options.tools.join(",")] : []),
+    ...(options.excludeTools?.length ? ["--exclude-tools", options.excludeTools.join(",")] : []),
+    ...(options.addDirs ?? []).flatMap(path => ["--add-dir", path]),
+    ...(options.agent ? ["--agent", options.agent] : []),
+    ...(options.fallbackModel ? ["--fallback-model", options.fallbackModel] : []),
     ...(options.resume !== undefined ? ["--session-id", options.resume] : []),
     ...(options.continueLast ? ["--continue"] : []),
     ...(options.fork ? ["--fork"] : []),
@@ -94,6 +111,7 @@ export class Talos {
   private readonly ready: Promise<void>;
   private readonly exited: Promise<void>;
   private failure = "";
+  private broken = false;
   private closed = false;
   private counter = 0;
 
@@ -147,6 +165,22 @@ export class Talos {
 
   async chats(): Promise<readonly ChatSummary[]> {
     return (await this.result("sessions", {}, "sessions"))["sessions"] as readonly ChatSummary[];
+  }
+
+  async history(): Promise<TalosEvent> {
+    return await this.result("history", {}, "history");
+  }
+
+  async rename(name: string): Promise<void> {
+    await this.result("rename", { name }, "renamed");
+  }
+
+  async commands(): Promise<readonly CommandSummary[]> {
+    return (await this.result("commands", {}, "commands"))["commands"] as readonly CommandSummary[];
+  }
+
+  async model(change: { readonly model?: string; readonly effort?: Effort } = {}): Promise<ModelState> {
+    return (await this.result("model", change, "model_state"))["state"] as ModelState;
   }
 
   async rewindPoints(): Promise<readonly RewindPoint[]> {
@@ -234,9 +268,13 @@ export class Talos {
   }
 
   private async decidePermission(event: TalosEvent): Promise<void> {
-    let allow = false;
-    try { allow = await this.options.onPermission?.(String(event["action"]), String(event["detail"])) === true; }
-    finally { this.counter += 1; this.write({ id: `permission-${this.counter}`, type: "permission", requestId: event["requestId"], allow }); }
+    let allow = false, note: string | undefined;
+    try {
+      const answer = await this.options.onPermission?.(String(event["action"]), String(event["detail"]));
+      allow = typeof answer === "object" && answer !== null ? answer.allow === true : answer === true;
+      if (!allow && typeof answer === "object" && answer?.reason) note = answer.reason;
+    }
+    finally { this.counter += 1; this.write({ id: `permission-${this.counter}`, type: "permission", requestId: event["requestId"], allow, ...(note ? { note } : {}) }); }
   }
 
   private async answerQuestion(event: TalosEvent): Promise<void> {
@@ -263,8 +301,22 @@ export class Talos {
 
   private read(line: string): void {
     let message: { readonly id?: unknown; readonly event?: TalosEvent };
-    try { message = JSON.parse(line) as typeof message; } catch { return; }
-    if (typeof message?.id === "string" && message.event) this.waiting.get(message.id)?.accept(message.event);
+    try { message = JSON.parse(line) as typeof message; } catch {
+      if (!line.trimStart().startsWith("{")) return;
+      this.broken = true;
+      this.process.kill("SIGKILL");
+      return;
+    }
+    if (!message?.event) return;
+    const waiting = typeof message.id === "string" ? this.waiting.get(message.id) : undefined;
+    if (waiting) waiting.accept(message.event);
+    else this.outside(message.event, message.id === null || message.id === undefined);
+  }
+
+  private outside(event: TalosEvent, unowned: boolean): void {
+    const answer = event.type === "permission_request" ? this.decidePermission(event) : event.type === "tool_guard_request" ? this.decideTool(event) : event.type === "ui_request" ? this.answerQuestion(event) : undefined;
+    if (answer) { answer.catch(() => {}); return; }
+    if (unowned) try { this.options.onEvent?.(event); } catch { }
   }
 
   private end(): void {
@@ -273,6 +325,7 @@ export class Talos {
   }
 
   private closedError(): TalosError {
+    if (this.broken) return new TalosError("Talos ha mandato una risposta illeggibile", "PROTOCOL");
     const detail = this.failure.trim();
     return new TalosError(detail ? `Talos si e' chiuso: ${detail}` : "Talos si e' chiuso", "CLOSED");
   }

@@ -237,3 +237,37 @@ test("a function is served to Talos as a tool", () => {
   assert.equal(answers.get(3).content[0].text, '{"nome":"Rossi"}');
   assert.equal(answers.get(4).isError, true);
 });
+
+test("options, chat and model are managed from the code", async t => {
+  const { options } = await fixture(t), talos = new Talos({ ...options, excludeTools: ["web_fetch"], addDirs: [tmpdir()] });
+  try {
+    assert.match((await talos.model()).model, /prova$/);
+    assert.ok((await talos.commands()).length > 0);
+    await talos.rename("Prova dal codice");
+    assert.equal(typeof (await talos.history())["sessionId"], "string");
+    await assert.rejects(talos.model({ model: "nessuno/modello" }), (error: TalosError) => error.code === "RPC_BAD_MODEL");
+  } finally { await talos.close(); }
+});
+
+test("a refusal carries its reason, loose events are heard and a broken answer has a code", async t => {
+  const { root, options, target, asked } = await fixture(t);
+  await ask("scrivi il file", { ...options, onPermission: () => ({ allow: false, reason: "solo di lunedi" }) });
+  assert.equal(existsSync(target), false);
+  assert.match(JSON.stringify(asked), /solo di lunedi/);
+  const fake = join(root, "finto.mjs"), heard: unknown[] = [];
+  const ready = { type: "capabilities", protocol: { name: "gobidgroup.talos-rpc", requests: ["prompt", "integration", "tool_guard"] } };
+  writeFileSync(fake, `import { createInterface } from "node:readline";
+const say = (id, event) => console.log(JSON.stringify({ id, event }));
+let lines = 0;
+createInterface({ input: process.stdin }).on("line", line => {
+  const request = JSON.parse(line);
+  if (++lines === 1) { say(request.id, ${JSON.stringify(ready)}); say(request.id, { type: "done" }); say(null, { type: "ui_notify", message: "ciao" }); say(null, { type: "permission_request", requestId: "p1", action: "bash", detail: "ls" }); }
+  else if (request.type === "permission") say(null, { type: "ui_notify", message: "permesso " + request.allow });
+  else console.log('{"id":"rotto');
+});`);
+  const talos = new Talos({ command: [process.execPath, fake], onEvent: event => heard.push(event["message"]) });
+  for (let at = 0; at < 100 && heard.length < 2; at++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(heard, ["ciao", "permesso false"]);
+  await assert.rejects(talos.ask("x"), (error: TalosError) => error.code === "PROTOCOL");
+  await talos.close();
+});

@@ -1,3 +1,4 @@
+import { modTierOf } from "./plugin-policy.js";
 import { companyKindOnly, companyPluginFolders, type CompanyKind } from "../core/managed-policy.js";
 import {raisePluginRegister} from "./plugin-register.js";
 import { permittedHooks } from "../core/managed-policy.js";
@@ -138,7 +139,7 @@ export class PluginRuntime {
     this.reloadTail=operation.catch(()=>{});return operation;
   }
   private async reloadOnce(signal: AbortSignal | undefined, mcpMode: "wait" | "background"): Promise<void> {
-    const policy=pluginPolicy(this.env,this.cwd),modTiers=policy.tiers;
+    const policy=pluginPolicy(this.env,this.cwd);
     rememberPluginProject(this.env);
     this.hookAbort.abort(); this.hookAbort = new AbortController();
     for (const client of this.languageServers) client.close(); this.languageServers.clear();
@@ -157,9 +158,10 @@ export class PluginRuntime {
     const resolved = resolvePluginDependencies(withConfigs, name => inspectPlugin(dirRoots.get(name) ?? installedPluginRoot(this.env, name)));
     for (const [name, reason] of resolved.errors) this.errors.set(name, reason);
     this.releaseVersions = retainPluginVersions(this.env, resolved.ordered.filter(entry => !dirRoots.has(entry.record.name)).map(entry => entry.plugin.root));
+    const companyFolders = companyPluginFolders(this.env), fromCompany = (name: string): boolean => companyFolders.includes(dirRoots.get(name) ?? "");
+    const modTiers = new Map(resolved.ordered.map(({ record, plugin }) => [plugin.name, modTierOf(policy, plugin.name, record.source, fromCompany(record.name))] as const));
     const modCohort=resolved.ordered.filter(entry=>entry.plugin.modules?.length).map(entry=>entry.plugin.name)
       .sort((a,b)=>(modTiers.get(a)==='prepend'?0:modTiers.get(a)==='append'?2:1)-(modTiers.get(b)==='prepend'?0:modTiers.get(b)==='append'?2:1));
-    const companyFolders = companyPluginFolders(this.env), fromCompany = (name: string): boolean => companyFolders.includes(dirRoots.get(name) ?? "");
     const only = (kind: CompanyKind): boolean => companyKindOnly(this.env, kind);
     for (const { record, plugin: found } of resolved.ordered) {
       const plugin = fromCompany(record.name) ? found : { ...found, ...(only("skills") ? { skills: [], commands: [] } : {}), ...(only("agents") ? { agents: [] } : {}), ...(only("mcp") ? { mcp: {} } : {}) };
@@ -168,7 +170,7 @@ export class PluginRuntime {
       try {
         const tier = modTiers.get(plugin.name) ?? "user";
         if (!fromCompany(record.name) && only("plugins")) { this.errors.set(plugin.name, "Le regole aziendali permettono solo i plugin forniti dall'azienda"); continue; }
-        if (policy.safeMode && !fromCompany(record.name) && !policy.companyPlugins.has(plugin.name)) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
+        if (policy.safeMode && !fromCompany(record.name) && !(policy.companyPlugins.has(plugin.name) && modTiers.get(plugin.name) !== "user")) { this.errors.set(plugin.name, "Spento da --safe-mode"); continue; }
         if (!dirRoots.has(record.name) && !installedSourcePermitted(this.env, record.source)) throw new Error(`Le regole aziendali non permettono plugin da ${record.source}`);
         const engineError = pluginEngineError(plugin.engines, TALOS_VERSION);
         if (engineError) throw new Error(engineError);

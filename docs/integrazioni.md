@@ -105,7 +105,7 @@ talos.App("fatture", "Controllo fatture", on_tool=controlla, on_permission=lambd
 ```
 
 - `on_tool` vede ogni strumento prima che parta, anche quelli chiamati dentro un programma `execute`. Un testo lo ferma, `None` lo lascia proseguire verso i permessi normali: non puo' aggirarli.
-- `on_permission` risponde quando Talos chiede conferma. Se manca, la risposta e' no.
+- `on_permission` risponde quando Talos chiede conferma. Se manca, la risposta e' no. Per dire anche il motivo del rifiuto restituisci `(False, "motivo")`, in JavaScript `{ allow: false, reason: "motivo" }`: il motivo arriva a Talos.
 - La modalita' dei permessi si sceglie all'avvio con `env={"TALOS_PERM_MODE": "plan"}`. Per cambiarla a chat aperta, in Python: `chat.request("configure", permMode="plan")`; per il modello `chat.request("model", model="servizio/modello")`.
 - Talos usa le impostazioni dell'utente che avvia il programma: cio' che li' e' gia' permesso non chiede conferma. Per un'applicazione senza nessuno davanti usa un flusso aziendale con `"permissionModes": []` e i divieti necessari.
 - Il testo che passi e' sempre un messaggio: `!`, `/` e `@` all'inizio non diventano comandi ne' allegati.
@@ -166,6 +166,9 @@ await app.close();
 | `app.invoke(grafo, dati, config)` | uguale, con `await` e `@langchain/langgraph` |
 | `talos.serve(funzione, nome, descrizione, schema)` | `serve(funzione, { name, description, inputSchema })`: la funzione riceve un solo oggetto |
 | `automation_flow`, `on_tool`, `on_permission` | `automationFlow`, `onTool`, `onPermission` |
+| `effort`, `tools`, `exclude_tools`, `add_dirs`, `agent`, `fallback_model` | `effort`, `tools`, `excludeTools`, `addDirs`, `agent`, `fallbackModel` |
+| `on_event` nel costruttore, per gli eventi senza una richiesta in corso | `onEvent` in `new Talos` |
+| `model()`, `commands()`, `history()`, `rename()` | gli stessi nomi |
 | `timeout` in secondi | `timeoutMs` in millisecondi |
 
 - Di norma viene avviato il Talos installato insieme al pacchetto. Per usare quello del computer passa `command: ["talos"]`.

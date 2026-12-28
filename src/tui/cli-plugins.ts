@@ -1,3 +1,5 @@
+import { dependentPlugins, leftoverPluginData } from "../plugins/store.js";
+import { isRemotePlugin } from "../plugins/catalog-entries.js";
 import { CliArgumentError } from "../core/cli-args.js";
 import { applyNetworkSettings } from "../core/network.js";
 import { sanitizeText } from "../core/text-sanitize.js";
@@ -75,7 +77,7 @@ async function install(request: Request, { context, questions, tools }: Work): P
         : tr("Qui non ci sono plugin che Talos può usare.", "There are no plugins here that Talos can use."));
       return 1;
     }
-    if (chosen.path.startsWith("https://")) nested = await preparePluginSource(chosen.path, cwd, env);
+    if (isRemotePlugin(chosen.path)) nested = await preparePluginSource(chosen.path, cwd, env);
     const plugin = inspectPlugin(nested?.path ?? chosen.path);
     write(sanitizeText(pluginSummary(plugin).join("\n")));
     const question = enabled ? tr("Installare e attivare {name}? Hook, server MCP ed estensioni eseguono codice sul tuo computer. [s/N]", "Install and enable {name}? Hooks, MCP servers and extensions run code on your computer. [y/N]", { name: plugin.name })
@@ -98,8 +100,15 @@ async function enable(name: string, { context, questions, tools }: Work): Promis
   return 0;
 }
 
-function disable(name: string, { env, tr, write }: CliCommandContext): number {
+function warnDependents(name: string, { env, tr, warn }: CliCommandContext): void {
+  const names = dependentPlugins(env, name);
+  if (names.length) warn(tr("Senza {name} si fermano anche: {names}", "Without {name} these stop too: {names}", { name, names: names.join(", ") }));
+}
+
+function disable(name: string, context: CliCommandContext): number {
+  const { env, tr, write } = context;
   installed(env, name);
+  warnDependents(name, context);
   updatePlugin(env, name, { enabled: false });
   write(tr("{name} disattivato dal prossimo avvio di Talos.", "{name} disabled the next time Talos starts.", { name }));
   return 0;
@@ -108,8 +117,11 @@ function disable(name: string, { env, tr, write }: CliCommandContext): number {
 async function remove(name: string, { context, questions }: Work): Promise<number> {
   const { env, tr, write, warn } = context;
   installed(env, name);
+  warnDependents(name, context);
   if (!await agrees(questions, tr("Rimuovere {name} con le sue impostazioni? [s/N]", "Remove {name} with its settings? [y/N]", { name }))) { warn(tr("Nessuna modifica.", "Nothing changed.")); return 1; }
   uninstallPlugin(env, name);
+  const data = leftoverPluginData(env, name);
+  if (data) write(tr("I dati salvati dal plugin restano in {path}: cancellali se non servono.", "The data saved by the plugin stays in {path}: delete it if you do not need it.", { path: data }));
   write(tr("{name} rimosso.", "{name} removed.", { name }));
   return 0;
 }

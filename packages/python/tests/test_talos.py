@@ -167,6 +167,26 @@ class ClientTest(WithTalos):
                 client.ask("ciao")
             self.assertEqual(failure.exception.code, code)
 
+    def test_chat_and_model_are_managed(self):
+        with Talos(**self.options, exclude_tools=["web_fetch"]) as client:
+            self.assertTrue(client.model()["model"].endswith("prova"))
+            self.assertTrue(client.commands())
+            client.rename("Prova dal codice")
+            self.assertIn("sessionId", client.history())
+            with self.assertRaises(TalosError) as failure:
+                client.model("nessuno/modello")
+            self.assertEqual(failure.exception.code, "RPC_BAD_MODEL")
+
+    def test_events_without_a_request_are_heard(self):
+        fake = self.root / "eventi.py"
+        ready = json.dumps({"id": "py-1", "event": {"type": "capabilities", "protocol": {"name": "gobidgroup.talos-rpc", "requests": ["prompt", "integration", "tool_guard"]}}})
+        done, loose = json.dumps({"id": "py-1", "event": {"type": "done"}}), json.dumps({"id": None, "event": {"type": "ui_notify", "message": "ciao"}})
+        fake.write_text(f"import sys\nsys.stdin.readline()\nprint({ready!r}, flush=True)\nprint({done!r}, flush=True)\nprint({loose!r}, flush=True)\nsys.stdin.read()\n", encoding="utf-8")
+        heard, arrived = [], threading.Event()
+        with Talos(command=[sys.executable, str(fake)], on_event=lambda event: (heard.append(event["message"]), arrived.set())):
+            self.assertTrue(arrived.wait(5))
+        self.assertEqual(heard, ["ciao"])
+
     def test_files_go_back(self):
         with Talos(**self.options, on_permission=lambda *_: True) as client:
             client.ask("scrivi il file")

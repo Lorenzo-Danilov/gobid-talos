@@ -401,6 +401,8 @@ export const PLAIN_TRANSLATIONS: readonly (readonly [string, string, string])[] 
   ["{name} cannot get advice from a second model", "{name} no puede recibir consejos de un segundo modelo", "{name} kann keinen Rat von einem zweiten Modell erhalten"],
   ["{name} cannot give advice to another model", "{name} no puede aconsejar a otro modelo", "{name} kann kein anderes Modell beraten"],
   ["Note: {advisor} is less capable than {main}, so Talos starts without a second model.", "Atención: {advisor} es menos capaz que {main}, así que Talos empieza sin segundo modelo.", "Hinweis: {advisor} ist weniger leistungsfähig als {main}, daher startet Talos ohne zweites Modell."],
+  ["No text is coming from the pipe: going on with the request alone", "No llega texto por la tubería: sigo solo con la petición", "Über die Pipe kommt kein Text: Es geht nur mit der Anfrage weiter"],
+  ["The piped text is over 10 MB: going on with the request alone", "El texto de la tubería supera 10 MB: sigo solo con la petición", "Der Text aus der Pipe ist größer als 10 MB: Es geht nur mit der Anfrage weiter"],
   ["The request is missing: type talos -p \"request\"", "Falta la petición: escribe talos -p \"petición\"", "Die Anfrage fehlt: gib talos -p \"Anfrage\" ein"],
   ["Fix or restore the settings file, then open Talos again.", "Corrige o restaura el archivo de ajustes y vuelve a abrir Talos.", "Korrigiere oder stelle die Einstellungsdatei wieder her und öffne Talos erneut."],
   ["Talos closed because of an unexpected error: {reason}", "Talos se cerró por un error inesperado: {reason}", "Talos wurde wegen eines unerwarteten Fehlers beendet: {reason}"],

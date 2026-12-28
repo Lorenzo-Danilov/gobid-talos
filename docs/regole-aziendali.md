@@ -69,7 +69,7 @@ Tutti facoltativi: quello che non scrivi resta libero.
 | `limits` | Tetti per ogni richiesta: `turns`, `tokens`, `costUsd`. Vale il più basso fra questo e quello scelto dall'utente. |
 | `network` | Certificati: `caFile`, `systemCa`, `clientCert`, `clientKey`, `clientCertHosts`. |
 | `telemetryEndpoint` | Indirizzo a cui inviare tracce e metriche OpenTelemetry. Le attiva per tutti. |
-| `prependPlugins`, `appendPlugins` | Nomi dei plugin scelti dall'azienda: i loro mod si caricano prima o dopo quelli dell'utente. Al massimo 128 per elenco, e un plugin può stare in uno solo dei due. Non li installano. Se ci sono regole aziendali, gli stessi elenchi in `config.json` non contano. |
+| `prependPlugins`, `appendPlugins` | Nomi dei plugin scelti dall'azienda: i loro mod si caricano prima o dopo quelli dell'utente. Al massimo 128 per elenco, e un plugin può stare in uno solo dei due. Non li installano. Se ci sono regole aziendali, gli stessi elenchi in `config.json` non contano. Un nome scritto come `nome@catalogo` vale solo per il plugin preso da quel catalogo; senza catalogo vale per qualsiasi plugin installato con quel nome. Un plugin aperto con `--plugin-dir` non conta mai come aziendale: per una cartella usa `pluginFolders`. |
 | `allowManagedModsOnly` | `true`: funzionano solo i mod dei plugin in `prependPlugins` o `appendPlugins`. I mod sono i moduli JavaScript con cui un plugin cambia Talos. |
 | `automationFlows` | Regole in più per ogni applicazione che usa Talos. Vedi [Flussi di automazione](#flussi-di-automazione). |
 | `pluginConfigs` | Opzioni dei plugin, per nome: `{ "nome": { "options": { "voce": "valore" } } }`. Sono valori di partenza: se l'utente ne ha già scelto uno per quel plugin, resta il suo. |

@@ -11,7 +11,17 @@ export interface MiddlewareDiagnosticSnapshot {
   readonly omitted: number;
 }
 
+export interface SkippedHook { readonly plugin: string; readonly event: string; readonly message: string; readonly count: number; readonly at: number }
+
 export class MiddlewareDiagnostics {
+  private readonly failures = new Map<string, SkippedHook>();
+  skipped(): readonly SkippedHook[] { return [...this.failures.values()].reverse(); }
+  skip(plugin: string, event: string, error: unknown): void {
+    const key = plugin + "\0" + event, count = (this.failures.get(key)?.count ?? 0) + 1;
+    this.failures.delete(key);
+    if (this.failures.size >= this.limit) this.failures.delete(this.failures.keys().next().value!);
+    this.failures.set(key, Object.freeze({ plugin, event, message: (error instanceof Error ? error.message : String(error)).slice(0, 500), count, at: Date.now() }));
+  }
   private readonly hooks = new Map<number, LingeringHook>();
   private omitted = 0;
   private sequence = 0;

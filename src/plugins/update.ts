@@ -1,3 +1,4 @@
+import { isRemotePlugin } from "./catalog-entries.js";
 import { pluginScopeView, type PluginScope } from "./scopes.js";
 import { pluginScopeGraphSnapshot } from "./scope-transaction.js";
 import { installPluginPlan } from "./install-plan.js";
@@ -26,7 +27,7 @@ export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string
   try {
     const choice = pluginCandidates(prepared.path).find(entry => entry.label === name); if (!choice) throw new Error("La sorgente aggiornata non contiene questo plugin");
     let directory = choice.path;
-    if (directory.startsWith("https://")) { nested = await preparePluginSource(directory, ctx.cwd, env, ctx.signal); directory = nested.path; }
+    if (isRemotePlugin(directory)) { nested = await preparePluginSource(directory, ctx.cwd, env, ctx.signal); directory = nested.path; }
     const next = inspectPlugin(directory); if (next.name !== name) throw new Error("Identità del plugin aggiornata non valida");
     const previewDigest = pluginDigest(directory);
     if (previewDigest === record.digest) return { name, version: current.version, previousVersion: current.version, changed: false };

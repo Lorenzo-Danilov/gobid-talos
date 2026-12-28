@@ -6,6 +6,7 @@ import { readConfigObject, updateConfigObject } from "../core/config-storage.js"
 import { pluginJson, pluginName, pluginsSettingsFile } from "./paths.js";
 import { pluginCandidates, preparePluginSource, type PluginCandidate } from "./sources.js";
 import { recordOrEmpty } from "../core/values.js";
+import { catalogEntries } from "./catalog-entries.js";
 import { managedPolicy } from "../core/managed-policy.js";
 import { assertMarketplace, permittedMarketplace } from "./marketplace-policy.js";
 
@@ -18,6 +19,12 @@ export function marketplaces(env: NodeJS.ProcessEnv): readonly Marketplace[] {
 }
 export function marketplaceEntries(env: NodeJS.ProcessEnv, name?: string): readonly (PluginCandidate & { marketplace: string })[] {
   return marketplaces(env).filter(market => (!name || market.name === name) && permittedMarketplace(env, market.source)).flatMap(market => pluginCandidates(market.path, market.name).map(entry => ({ ...entry, marketplace: market.name })));
+}
+export function marketplaceProblems(env: NodeJS.ProcessEnv, name?: string): readonly { readonly marketplace: string; readonly plugin: string; readonly problem: string }[] {
+  return marketplaces(env).filter(market => !name || market.name === name).flatMap(market => {
+    try { return catalogEntries(market.path, market.name).flatMap(entry => entry.problem ? [{ marketplace: market.name, plugin: entry.name, problem: entry.problem }] : []); }
+    catch (error) { return [{ marketplace: market.name, plugin: "", problem: (error as Error).message }]; }
+  });
 }
 export function installedSourcePermitted(env: NodeJS.ProcessEnv, source: string): boolean {
   const { allowedMarketplaces, deniedMarketplaces } = managedPolicy(env);

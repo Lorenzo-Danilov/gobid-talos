@@ -1,3 +1,4 @@
+import { isRemotePlugin } from "../plugins/catalog-entries.js";
 import { selectPluginVersion } from "../plugins/version-selection.js";
 import { pluginSecretBackend, configurePluginSecretBackend } from "../plugins/secrets.js";
 import { invokeToolCall } from "../core/tool-executor.js";
@@ -93,7 +94,7 @@ export async function showPluginsMenu(opts: PluginPanelOptions & { harness: Harn
       if (!candidates.length) throw new Error(tr("Qui non ci sono plugin che Talos può usare.", "There are no plugins here that Talos can use."));
       const path = candidates.length === 1 ? candidates[0]!.path : await chooseCandidate(candidates);
       if (!path || signal.aborted) return;
-      if (path.startsWith("https://")) { await importSource(path, registeredMarketplaces(env).find(item => item.source === source)?.name); return; }
+      if (isRemotePlugin(path)) { await importSource(path, registeredMarketplaces(env).find(item => item.source === source)?.name); return; }
       const plugin = inspectPlugin(path);
       await show(tr("Anteprima compatibilità", "Compatibility preview"), pluginSummary(plugin));
       if (signal.aborted) return;

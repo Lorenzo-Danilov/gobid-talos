@@ -55,7 +55,14 @@ class Talos:
         model: str | None = None,
         command: Sequence[str] = ("talos",),
         env: Mapping[str, str | None] | None = None,
-        on_permission: Callable[[str, str], bool] | None = None,
+        effort: str | None = None,
+        tools: Sequence[str] | None = None,
+        exclude_tools: Sequence[str] = (),
+        add_dirs: Sequence[str | os.PathLike[str]] = (),
+        agent: str | None = None,
+        fallback_model: str | None = None,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
+        on_permission: Callable[[str, str], bool | tuple[bool, str]] | None = None,
         on_tool: Callable[[str, dict[str, Any]], str | None] | None = None,
         on_question: Callable[[str, list[str]], str | None] | None = None,
         resume: str | None = None,
@@ -80,6 +87,13 @@ class Talos:
             environment.pop(name, None)
         program = shutil.which(command[0], path=environment.get("PATH")) or command[0]
         arguments = [program, *command[1:], "--rpc", *(["--cwd", os.fspath(cwd)] if cwd else []), *(["--model", model] if model else [])]
+        arguments += ["--effort", effort] if effort else []
+        arguments += ["--tools", ",".join(tools)] if tools is not None else []
+        arguments += ["--exclude-tools", ",".join(exclude_tools)] if exclude_tools else []
+        for folder in add_dirs:
+            arguments += ["--add-dir", os.fspath(folder)]
+        arguments += ["--agent", agent] if agent else []
+        arguments += ["--fallback-model", fallback_model] if fallback_model else []
         arguments += ["--session-id", resume] if resume is not None else []
         arguments += ["--continue"] if continue_last else []
         arguments += ["--fork"] if fork else []
@@ -91,6 +105,7 @@ class Talos:
         for path in plugins:
             arguments += ["--plugin-dir", os.fspath(path)]
         self._timeout = timeout
+        self._on_event = on_event
         self._on_permission = on_permission
         self._on_tool = on_tool
         self._on_question = on_question
@@ -172,6 +187,19 @@ class Talos:
 
     def rewind_points(self) -> list[dict[str, Any]]:
         return self._result("rewind", "rewind_points")["points"]
+
+    def history(self) -> dict[str, Any]:
+        return self._result("history", "history")
+
+    def rename(self, name: str) -> None:
+        self._result("rename", "renamed", name=name)
+
+    def commands(self) -> list[dict[str, Any]]:
+        return self._result("commands", "commands")["commands"]
+
+    def model(self, model: str | None = None, effort: str | None = None) -> dict[str, Any]:
+        change = {key: value for key, value in (("model", model), ("effort", effort)) if value is not None}
+        return self._result("model", "model_state", **change)["state"]
 
     def rewind(self, point: str, restore: str = "both") -> list[str]:
         return self._result("rewind", "rewound", point=point, restore=restore)["files"]
@@ -277,11 +305,13 @@ class Talos:
         raise TalosError("Risposta di Talos incompleta", "PROTOCOL")
 
     def _decide_permission(self, event: Mapping[str, Any]) -> None:
-        allowed = False
+        allowed, note = False, ""
         try:
-            allowed = bool(self._on_permission and self._on_permission(event.get("action", ""), event.get("detail", "")) is True)
+            answer = self._on_permission(event.get("action", ""), event.get("detail", "")) if self._on_permission else False
+            allowed = answer[0] is True if isinstance(answer, tuple) else answer is True
+            note = str(answer[1]) if isinstance(answer, tuple) and not allowed else ""
         finally:
-            self._send({"id": f"permission-{next(self._ids)}", "type": "permission", "requestId": event["requestId"], "allow": allowed})
+            self._send({"id": f"permission-{next(self._ids)}", "type": "permission", "requestId": event["requestId"], "allow": allowed, **({"note": note} if note else {})})
 
     def _answer_question(self, event: Mapping[str, Any]) -> None:
         value: str | int | None = None
@@ -329,6 +359,8 @@ class Talos:
                     waiting = self._waiting.get(message.get("id") or "")
                 if waiting:
                     waiting.put(event)
+                else:
+                    threading.Thread(target=self._outside, args=(event, message.get("id") is None), daemon=True).start()
         except ValueError:
             pass
         finally:
@@ -337,6 +369,15 @@ class Talos:
                 waiting_all = list(self._waiting.values())
             for waiting in waiting_all:
                 waiting.put(CLOSED)
+
+    def _outside(self, event: dict[str, Any], unowned: bool) -> None:
+        answers = {"permission_request": self._decide_permission, "tool_guard_request": self._decide_tool, "ui_request": self._answer_question}
+        answer = answers.get(event.get("type", "")) or (self._on_event if unowned else None)
+        if answer:
+            try:
+                answer(event)
+            except Exception:
+                pass
 
     def _closed_error(self) -> TalosError:
         if self._broken:

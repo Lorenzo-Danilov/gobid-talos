@@ -1,3 +1,4 @@
+import { isRemotePlugin } from "../plugins/catalog-entries.js";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
@@ -53,7 +54,7 @@ async function installPlugin(input: OperationInput, env: NodeJS.ProcessEnv): Pro
   try {
     const candidates = pluginCandidates(prepared.path), chosen = wanted ? candidates.find(item => item.label === wanted) : candidates.length === 1 ? candidates[0] : undefined;
     if (!chosen) throw new EnterpriseError(`scegli il plugin con plugin: ${candidates.slice(0, 50).map(item => item.label).join(", ") || "nessuno trovato"}`, "not_found");
-    if (chosen.path.startsWith("https://")) nested = await preparePluginSource(chosen.path, folder, env);
+    if (isRemotePlugin(chosen.path)) nested = await preparePluginSource(chosen.path, folder, env);
     const directory = nested?.path ?? chosen.path, market = marketplaces(env).find(item => item.source === source), from = market ? `${inspectPlugin(directory).name}@${market.name}` : source;
     const plugin = await withPluginChange(input, env, context => installPluginPlan(env, directory, !optionalFlag(input, "disabled"), from, context));
     return { name: plugin.name, version: plugin.version };

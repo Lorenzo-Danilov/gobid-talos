@@ -320,7 +320,11 @@ async function main(): Promise<void> {
   if (args.mode === "print") {
     const tr = await cliTranslator();
     const { runtimeError } = await import("./tui/runtime-error.js");
-    const prompt = args.prompt || readStdin();
+    const { inputIsPiped, readPipedInput, withPipedInput } = await import("./core/piped-input.js");
+    const piped = args.prompt && !process.stdin.isTTY && inputIsPiped() ? await readPipedInput(process.stdin) : { text: "" };
+    if ("problem" in piped && piped.problem) process.stderr.write((piped.problem === "slow" ? tr("Nessun testo in arrivo dalla pipe: continuo con la sola richiesta", "No text is coming from the pipe: going on with the request alone")
+      : tr("Il testo della pipe supera 10 MB: continuo con la sola richiesta", "The piped text is over 10 MB: going on with the request alone")) + "\n");
+    const prompt = args.prompt ? withPipedInput(args.prompt, piped.text) : readStdin();
     if (!prompt) {
       process.stderr.write(tr("Manca la richiesta: scrivi talos -p \"richiesta\"", "The request is missing: type talos -p \"request\"") + "\n");
       process.exit(1);
@@ -360,10 +364,10 @@ async function main(): Promise<void> {
     const deps = harness.deps(confirm);
     const { runTurn } = await import("./core/agent.js");
     let input: Parameters<typeof runTurn>[1] = prompt;
-    if (args.prompt && skillName === undefined && prompt.includes("@")) {
+    if (args.prompt && skillName === undefined && args.prompt.includes("@")) {
       const { attachPrintedFiles } = await import("./tui/print-attachments.js");
-      const request = await attachPrintedFiles(prompt, harness, controller.signal);
-      input = request.input;
+      const request = await attachPrintedFiles(args.prompt, harness, controller.signal);
+      input = typeof request.input === "string" ? withPipedInput(request.input, piped.text) : [...request.input, ...(piped.text ? [{ type: "text" as const, text: withPipedInput("", piped.text) }] : [])];
       if (request.skipped.length) process.stderr.write(tr("File non allegati (segreti, vietati dalle regole o non leggibili): {files}", "Files not attached (secret, denied by the rules or unreadable): {files}", { files: request.skipped.join(", ") }) + "\n");
     }
     if (attached) {

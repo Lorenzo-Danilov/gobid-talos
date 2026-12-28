@@ -53,7 +53,10 @@ export function inspectPlugin(directory: string): PluginDescriptor {
   const skills = [...new Set(paths("skills", "./skills", true).flatMap(path => pluginFiles(root, path, file => basename(file) === "SKILL.md")))];
   if (!skills.length && existsSync(pluginPath(root, "SKILL.md"))) skills.push(pluginPath(root, "SKILL.md"));
   bounded(skills);
-  const commands = bounded(markdown("commands", "./commands")).flatMap(path => { const parsed = parseTemplateFile(path); return parsed ? [parsed] : []; });
+  const commands = paths("commands", "./commands").flatMap(place => bounded(pluginFiles(root, place, file => file.endsWith(".md"))).flatMap(path => {
+    const parsed = parseTemplateFile(path), inside = relative(pluginPath(root, place), path).split(/[\\/]/).slice(0, -1);
+    return parsed ? [{ ...parsed, name: [...inside, parsed.name].join(":") }] : [];
+  }));
   for (const [key, raw] of Object.entries(recordOrEmpty(manifest["commands"]))) {
     const value = recordOrEmpty(raw); const id = pluginName(key);
     const template = typeof value["source"] === "string" ? parseTemplateFile(pluginPath(root, value["source"])) : null;
