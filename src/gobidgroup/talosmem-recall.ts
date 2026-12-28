@@ -89,8 +89,10 @@ function exactMatches(model: GraphMemory, query: string, direct: readonly Scored
   const words = [...new Set(tokenize(query))].map((word) => model.termId(word));
   if (!words.length || words.some((word) => word === undefined)) return [];
   const out: number[] = [];
+  const hits = new Map<number, number>();
+  for (const word of words) model.forEachPosting(word!, (n) => hits.set(n, (hits.get(n) ?? 0) + 1));
   for (const [n] of direct) {
-    if (words.every((word) => model.tf(n, word!) > 0)) out.push(n);
+    if (hits.get(n) === words.length) out.push(n);
     if (out.length >= EXACT_KEEP) break;
   }
   return out;
