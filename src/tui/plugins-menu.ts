@@ -19,6 +19,7 @@ import { installedPlugins, installPlugin, scaffoldPlugin } from "../plugins/stor
 import { inspectPlugin, type PluginDescriptor } from "../plugins/manifest.js";
 import { pluginsRoot } from "../plugins/paths.js";
 import { suggestedPlugins, suggestionReason } from "./plugin-suggestion.js";
+import { pluginWeight } from "../plugins/plugin-tokens.js";
 import { installedPluginSources, pluginCandidates, preparePluginSource, type PluginCandidate } from "../plugins/sources.js";
 import { selectOption } from "./selector.js";
 import { showMessage } from "./menu-dialogs.js";
@@ -28,8 +29,10 @@ import { tr } from "./i18n.js";
 import { showModDiagnostics } from "./mod-diagnostics-menu.js";
 
 export function pluginSummary(plugin: PluginDescriptor): string[] {
-  return [`${plugin.name} · ${plugin.version} · ${plugin.format}`, plugin.description, "",
+  const weight = pluginWeight(plugin);
+  return [`${plugin.displayName ? `${plugin.displayName} (${plugin.name})` : plugin.name} · ${plugin.version} · ${plugin.format}`, plugin.description, "",
     `${plugin.skills.length} skill · ${plugin.commands.length} comandi · ${plugin.agents.length} agenti · ${plugin.hooks.length} hook · ${Object.keys(plugin.mcp).length} server MCP`,
+    tr("Peso stimato: {always} token in ogni chat, altri {use} se usi tutti i suoi contenuti (server MCP esclusi)", "Estimated weight: {always} tokens in every chat, {use} more if you use all its content (MCP servers excluded)", { always: weight.always, use: weight.onUse }),
     ...(plugin.modules?.length ? [tr("Contiene {p0} mod: eseguono codice sul tuo computer", "Contains {p0} mods: they run code on your computer", { p0: plugin.modules.length })] : []),
     ...(plugin.environment?.get.length ? [tr("Variabili lette: {names}", "Environment reads: {names}", { names: plugin.environment.get.join(", ") })] : []),
     ...(plugin.environment?.set.length ? [tr("Variabili modificate: {names}", "Environment writes: {names}", { names: plugin.environment.set.join(", ") })] : []),

@@ -1,4 +1,4 @@
-import { withHookFeedback } from "../hooks/feedback.js";
+import { mergeToolResults, withHookFeedback } from "../hooks/feedback.js";
 import { companyInstructionsBlock } from "./managed-policy.js";
 import { permittedModel } from "./managed-policy.js";
 import { errorText } from "./values.js";
@@ -1259,10 +1259,7 @@ async function runAgentLoop(
         if (result.isError) part = withHookFeedback(part, await host?.emit("lifecycle", { event: "PostToolUseFailure", data: { toolName: call.name, input: call.input, error: result.output }, signal }) ?? []);
         if (!result.isError && ["write_file", "edit_file"].includes(call.name)) await host?.emit("lifecycle", {
           event: "FileChanged", data: { toolName: call.name, path: call.input["path"], matcher: String(call.input["path"] ?? "") }, signal });
-        for (const output of await host?.emit("tool_result", { toolName: call.name, input: { ...call.input }, result: part, signal }) ?? []) {
-          if (output.result) part = { ...output.result, callId: call.id };
-        }
-        return part;
+        return mergeToolResults(part, await host?.emit("tool_result", { toolName: call.name, input: { ...call.input }, result: part, signal }) ?? []);
       },
       finalize: (call, result) => {
         repeatGuard.finished(call, result);

@@ -67,7 +67,7 @@ export function registerPluginTools(tools: ToolRegistry, env: NodeJS.ProcessEnv,
         if (isRemotePlugin(selected.path)) { nested = await preparePluginSource(selected.path, ctx.cwd, env, ctx.signal); directory = nested.path; }
         else directory = selected.path;
         ctx.signal.throwIfAborted();
-        const plugin = await installPluginPlan(env, directory, enabled, source, ctx, scope !== "user", scope === "project" || scope === "local" ? scope : undefined);
+        const plugin = await installPluginPlan(env, directory, enabled && (input["enabled"] === true || !inspectPlugin(directory).startsDisabled), source, ctx, scope !== "user", scope === "project" || scope === "local" ? scope : undefined);
         await reload(ctx.signal);
         return protocolResult(summary(plugin.name));
       } catch (error) { return protocolError("install_failed", "Installazione non completata: " + (error as Error).message.slice(0, 1500)); }

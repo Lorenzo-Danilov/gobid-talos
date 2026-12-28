@@ -30,6 +30,17 @@ function remoteAddress(source: Readonly<Record<string, unknown>>, location: unkn
   return address + (place || folder ? "#" + place : "") + (folder ? "&path=" + folder.replace(/^\.\//, "") : "");
 }
 
+export function catalogRename(directory: string, name: string): string | null | undefined {
+  const file = catalogFile(directory), renames = file ? recordOrEmpty(pluginJson(join(directory, file))["renames"]) : {}, seen = new Set<string>();
+  let current: string | null | undefined;
+  for (let key = name; Object.hasOwn(renames, key) && !seen.has(key); key = current) {
+    seen.add(key);
+    current = text(renames[key]) ?? null;
+    if (current === null) return null;
+  }
+  return current;
+}
+
 export function catalogEntries(directory: string, source: string): readonly CatalogEntry[] {
   const file = catalogFile(directory);
   if (!file) return [];

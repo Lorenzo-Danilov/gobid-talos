@@ -7,6 +7,7 @@ import { basename, dirname, relative, resolve } from "node:path";
 import { pluginFiles, pluginJson, pluginName, pluginPath } from "./paths.js";
 import { parseTemplateFile, type PromptTemplate } from "../prompts/templates.js";
 import { normalizeMcpConfig, type McpConnectionConfig } from "../mcp/config.js";
+import { sanitizeText } from "../core/text-sanitize.js";
 import { recordOrEmpty } from "../core/values.js";
 import { optionalPluginDependencies, pluginEngines } from "./plugin-engines.js";
 
@@ -27,6 +28,8 @@ export interface PluginDescriptor {
   workflows?: readonly string[];
   bin?: string;
   lsp?: Readonly<Record<string, unknown>>;
+  displayName?: string;
+  startsDisabled?: true;
   entry?: string; userConfig: Record<string, unknown>; warnings: readonly string[];
 }
 const stringOrList = (value: unknown): string[] => typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -158,6 +161,7 @@ export function inspectPlugin(directory: string): PluginDescriptor {
   const entry = typeof native["entry"] === "string" ? pluginPath(root, native["entry"]) : undefined;
   if (entry && !existsSync(entry)) throw new Error("Entry point Talos mancante.");
 
-  return { root, name, version: String(manifest["version"] ?? "0.0.0"), description: String(manifest["description"] ?? "").slice(0, 2000), format, skills, commands,
+  const displayName = typeof manifest["displayName"] === "string" ? sanitizeText(manifest["displayName"]).replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  return { root, name, ...(displayName ? { displayName } : {}), ...(manifest["defaultEnabled"] === false ? { startsDisabled: true as const } : {}), version: String(manifest["version"] ?? "0.0.0"), description: String(manifest["description"] ?? "").slice(0, 2000), format, skills, commands,
     agents: bounded(markdown("agents", "./agents")), channels, monitors, modules: [...modules], ...(modules.size ? { environment: inspectEnvironmentDeclarations(root), promptRead: inspectPromptRead(root) } : {}), workflows, hooks, mcp, dependencies, ...(Object.keys(engines).length ? { engines } : {}), outputStyles, lsp, ...(existsSync(pluginPath(root, "bin")) ? { bin: pluginPath(root, "bin") } : {}), settings: existsSync(pluginPath(root, "settings.json")) ? pluginJson(pluginPath(root, "settings.json")) : recordOrEmpty(manifest["settings"]), entry, userConfig, warnings: [...new Set(warnings)] };
 }

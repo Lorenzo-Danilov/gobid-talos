@@ -4,7 +4,7 @@ import { installedPlugins, installedPluginRoot } from "./store.js";
 import { dependencyVersionMatches } from "./dependencies.js";
 import { pluginEngineError } from "./plugin-engines.js";
 import { TALOS_VERSION } from "../core/version.js";
-import { marketplaceEntries, marketplaces } from "./marketplaces.js";
+import { marketplaceEntries, marketplaceRename, marketplaces, missingFromCatalog } from "./marketplaces.js";
 import { assertMarketplace } from "./marketplace-policy.js";
 import { preparePluginSource } from "./sources.js";
 import { pluginDigest } from "./files.js";
@@ -44,7 +44,10 @@ export async function installPluginPlan(env: NodeJS.ProcessEnv, directory: strin
       if (!descriptor) {
         const candidates = marketplaceEntries(env, dependency.marketplace).filter(entry => entry.label === dependency.name);
         if (candidates.length !== 1 && dependency.optional) continue;
-        if (candidates.length !== 1) throw new Error(`Dipendenza non risolta o ambigua: ${dependency.name}. Registra il marketplace corretto.`);
+        if (candidates.length !== 1) {
+          const renamed = dependency.marketplace ? marketplaceRename(env, dependency.marketplace, dependency.name) : undefined;
+          throw new Error(renamed === undefined ? `Dipendenza non risolta o ambigua: ${dependency.name}. Registra il marketplace corretto.` : missingFromCatalog(env, dependency.marketplace!, dependency.name));
+        }
         const candidate = candidates[0]!, prepared = await preparePluginSource(candidate.path, ctx.cwd, env, ctx.signal); cleanup.push(prepared.cleanup);
         descriptor = inspectPlugin(prepared.path);
         if (!dependencyVersionMatches(descriptor.version, dependency.version)) {

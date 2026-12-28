@@ -6,7 +6,7 @@ import { readConfigObject, updateConfigObject } from "../core/config-storage.js"
 import { pluginJson, pluginName, pluginsSettingsFile } from "./paths.js";
 import { pluginCandidates, preparePluginSource, type PluginCandidate } from "./sources.js";
 import { recordOrEmpty } from "../core/values.js";
-import { catalogEntries } from "./catalog-entries.js";
+import { catalogEntries, catalogRename } from "./catalog-entries.js";
 import { managedPolicy } from "../core/managed-policy.js";
 import { assertMarketplace, permittedMarketplace } from "./marketplace-policy.js";
 
@@ -19,6 +19,15 @@ export function marketplaces(env: NodeJS.ProcessEnv): readonly Marketplace[] {
 }
 export function marketplaceEntries(env: NodeJS.ProcessEnv, name?: string): readonly (PluginCandidate & { marketplace: string })[] {
   return marketplaces(env).filter(market => (!name || market.name === name) && permittedMarketplace(env, market.source)).flatMap(market => pluginCandidates(market.path, market.name).map(entry => ({ ...entry, marketplace: market.name })));
+}
+export function marketplaceRename(env: NodeJS.ProcessEnv, marketplace: string, name: string): string | null | undefined {
+  const market = marketplaces(env).find(item => item.name === marketplace);
+  return market && permittedMarketplace(env, market.source) ? catalogRename(market.path, name) : undefined;
+}
+export function missingFromCatalog(env: NodeJS.ProcessEnv, marketplace: string, name: string): string {
+  const renamed = marketplaceRename(env, marketplace, name);
+  if (renamed === null) return `${name} e' stato tolto dal catalogo ${marketplace}: quello installato resta, senza aggiornamenti`;
+  return renamed ? `${name} ora si chiama ${renamed}: installa ${renamed}@${marketplace} e rimuovi ${name}` : `${name} non e' piu' nel catalogo ${marketplace}`;
 }
 export function marketplaceProblems(env: NodeJS.ProcessEnv, name?: string): readonly { readonly marketplace: string; readonly plugin: string; readonly problem: string }[] {
   return marketplaces(env).filter(market => !name || market.name === name).flatMap(market => {

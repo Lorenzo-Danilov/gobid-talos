@@ -19,6 +19,7 @@ import { installedSourcePermitted } from "./marketplaces.js";
 import { loadPluginMods } from "./mods.js";
 import { installedPluginRoot } from "./store.js";
 import { PluginLsp, lspTool } from "./lsp.js";
+import { diagnosticsAfterEdit } from "./lsp-diagnostics.js";
 import { parseFrontmatterDocument } from "../core/frontmatter.js";
 import { resolvePluginDependencies } from "./dependencies.js";
 import { parseAgentFile } from "../core/agent-types.js";
@@ -217,6 +218,7 @@ export class PluginRuntime {
               env: { ...map(config["env"]), CLAUDE_PLUGIN_ROOT: plugin.root, CLAUDE_PLUGIN_DATA: data } };
             const client = new PluginLsp(expanded, this.cwd, processEnv); this.languageServers.add(client);
             api.registerTool(lspTool(plugin.name, name, client, expanded, hookSignal));
+            if (config["diagnostics"] !== false) api.on("tool_result", diagnosticsAfterEdit(`${plugin.name}/${name}`, client, expanded, this.cwd, hookSignal));
           }
           const styles = (plugin.outputStyles ?? []).map(path => ({ name: basename(path, ".md"), ...parseFrontmatterDocument(readFileSync(path, "utf8")) }));
           const selectedStyle = options["outputStyle"] ?? plugin.settings?.["outputStyle"];

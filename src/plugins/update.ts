@@ -11,7 +11,7 @@ import { pluginName } from "./paths.js";
 import { inspectPlugin } from "./manifest.js";
 import { pluginDigest } from "./files.js";
 import { installedPlugins, installedPluginRoot } from "./store.js";
-import { marketplaces, marketplaceEntries, refreshMarketplace } from "./marketplaces.js";
+import { marketplaces, marketplaceEntries, missingFromCatalog, refreshMarketplace } from "./marketplaces.js";
 import { preparePluginSource, pluginCandidates } from "./sources.js";
 import { recordOrEmpty } from "../core/values.js";
 
@@ -22,7 +22,7 @@ export async function updateInstalledPlugin(env: NodeJS.ProcessEnv, name: string
   const selectedScope = targetScope ?? record.scope ?? "user", scopedSnapshot = selectedScope === "user" ? undefined : pluginScopeGraphSnapshot(env);
   if (!force && record.digest !== pluginDigest(root)) throw new Error("Plugin modificato localmente o privo di baseline: confronta i file prima di usare force");
   const scoped = /^([^@]+)@([^@]+)$/.exec(record.source), candidate = scoped ? marketplaceEntries(env, scoped[2]).find(entry => entry.label === scoped[1]) : undefined;
-  if (scoped && !candidate) throw new Error("Marketplace o plugin non più disponibile nel catalogo");
+  if (scoped && !candidate) throw new Error(missingFromCatalog(env, scoped[2]!, scoped[1]!));
   const prepared = await preparePluginSource(candidate?.path ?? record.source, ctx.cwd, env, ctx.signal); let nested: typeof prepared | undefined;
   try {
     const choice = pluginCandidates(prepared.path).find(entry => entry.label === name); if (!choice) throw new Error("La sorgente aggiornata non contiene questo plugin");

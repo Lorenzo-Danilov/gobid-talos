@@ -1,6 +1,7 @@
 import type { ToolRegistry } from "./registry.js";
 import { marketplaces, marketplaceEntries, marketplaceProblems, refreshMarketplace, configureMarketplace } from "../plugins/marketplaces.js";
 import { preparePluginSource } from "../plugins/sources.js";
+import { inspectPlugin } from "../plugins/manifest.js";
 import { installPluginPlan } from "../plugins/install-plan.js";
 
 export function registerMarketplaceTools(tools: ToolRegistry, env: NodeJS.ProcessEnv, reload: (signal: AbortSignal) => Promise<void>): void {
@@ -20,7 +21,7 @@ export function registerMarketplaceTools(tools: ToolRegistry, env: NodeJS.Proces
       const candidate = marketplaceEntries(env, name).find(entry => entry.label === String(input["plugin"]));
       if (!candidate) return { isError: true, output: "Plugin non trovato nel marketplace" };
       const prepared = await preparePluginSource(candidate.path, ctx.cwd, env, ctx.signal);
-      try { const plugin = await installPluginPlan(env, prepared.path, true, `${candidate.label}@${name}`, ctx); await reload(ctx.signal); return JSON.stringify({ installed: plugin.name, version: plugin.version }); }
+      try { const plugin = await installPluginPlan(env, prepared.path, !inspectPlugin(prepared.path).startsDisabled, `${candidate.label}@${name}`, ctx); await reload(ctx.signal); return JSON.stringify({ installed: plugin.name, version: plugin.version, enabled: !plugin.startsDisabled }); }
       finally { prepared.cleanup(); }
     },
   }, true);

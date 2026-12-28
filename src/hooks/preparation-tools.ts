@@ -1,7 +1,7 @@
 import { createToolExecutor, type ToolExecutionHooks } from "../core/tool-executor.js";
 import type { ToolContext } from "../core/types.js";
 import type { HookHost } from "./scoped.js";
-import { withHookFeedback } from "./feedback.js";
+import { mergeToolResults, withHookFeedback } from "./feedback.js";
 import { confirmWithHooks } from "./permission-request.js";
 
 export function preparationToolContext(ctx: ToolContext, host: HookHost | undefined): ToolContext {
@@ -18,8 +18,7 @@ export function preparationToolContext(ctx: ToolContext, host: HookHost | undefi
     },
     after: async (call, result) => {
       if (result.isError) result = withHookFeedback(result, await host?.emit("lifecycle", { event: "PostToolUseFailure", data: { toolName: call.name, input: call.input, error: result.output }, signal }) ?? []);
-      for (const outcome of await host?.emit("tool_result", { toolName: call.name, input: { ...call.input }, result, signal }) ?? []) if (outcome.result) result = { ...outcome.result, callId: call.id };
-      return result;
+      return mergeToolResults(result, await host?.emit("tool_result", { toolName: call.name, input: { ...call.input }, result, signal }) ?? []);
     },
   });
   return { ...ctx, invokeTool: (call, signal, guard, retainedSignal) => {
