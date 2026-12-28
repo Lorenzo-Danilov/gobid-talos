@@ -5,6 +5,7 @@ import { permissionGlob } from "./permission-glob.js";
 export { permissionGlob } from "./permission-glob.js";
 import { ManagedPolicyError, managedAllowFiles, managedFlowPermissions, managedPolicy, managedPolicyFiles } from "./managed-policy.js";
 import { commandBanned, readCommand } from "./command-bans.js";
+import { shipDecision, shipGuard } from "./ship-guard.js";
 import { readPass } from "./read-pass.js";
 import { callPathBanned, commandTouchesBannedPath, pathRuleCovers } from "./file-bans.js";
 import { quoteForShell } from "./text.js";
@@ -81,6 +82,7 @@ export function savePermissionRules(env: NodeJS.ProcessEnv, rules: PermissionRul
 export function personalPermissionRules(env: NodeJS.ProcessEnv): PermissionRules {
   return normalizePermissionRules(readConfigObject(join(talosConfigDir(env), "permissions.json")));
 }
+const runsCommand = (call: ToolCallPart): boolean => ["bash", "process_run", "process_spawn"].includes(call.name) || call.name === "monitor" && Boolean(call.input["command"]);
 function commandText(call: ToolCallPart): string {
   return ["process_run", "process_spawn"].includes(call.name) && Array.isArray(call.input["argv"]) ? call.input["argv"].map(arg => quoteForShell(String(arg))).join(" ") : String(call.input["command"] ?? "");
 }
@@ -97,7 +99,10 @@ export interface RuleScope {
   readonly session?: object;
 }
 export function ruleDecision({ env, cwd, trusted, session }: RuleScope, call: ToolCallPart): RuleDecision {
-  return permissionDecision(loadPermissionRules(env, cwd, trusted, session), call, cwd, env);
+  const rule = permissionDecision(loadPermissionRules(env, cwd, trusted, session), call, cwd, env);
+  if (rule === "deny" || !shipGuard.active()) return rule;
+  const shipping = shipDecision(call, runsCommand(call) ? commandText(call) : undefined);
+  return shipping === "none" ? rule : shipping;
 }
 export function permissionDecision(rules: PermissionRules, call: ToolCallPart, cwd: string, env: NodeJS.ProcessEnv): RuleDecision {
   const bannedElsewhere = (name: string, pattern: string, toolName: string, kind: "ask" | "deny"): boolean => {
@@ -107,7 +112,7 @@ export function permissionDecision(rules: PermissionRules, call: ToolCallPart, c
   };
   const matches = (rule: string, kind: "allow" | "ask" | "deny"): RuleMatch => {
     const match = parseRule(rule)!; const name = aliases[match[1]!] ?? match[1]!;
-    const toolName = call.name === "file_stat" ? "read_file" : ["process_run","process_spawn"].includes(call.name) || call.name === "monitor" && call.input["command"] ? "bash" : call.name;
+    const toolName = call.name === "file_stat" ? "read_file" : runsCommand(call) ? "bash" : call.name;
     const pattern = match[2];
     const wholeServer = pattern === undefined && /^mcp__(?!.*__)[^*?]+$/.test(name) && toolName.startsWith(name + "__");
     if (!wholeServer && !permissionGlob(name, toolName)) return pattern !== undefined && kind !== "allow" && bannedElsewhere(name, pattern, toolName, kind);

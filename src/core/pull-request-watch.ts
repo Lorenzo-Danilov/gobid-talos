@@ -1,5 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { errorText } from "./values.js";
+import { shipGuard } from "./ship-guard.js";
 import { monitors, type MonitorStatus } from "./monitors.js";
 import type { Forge, PullRequest } from "./pull-requests.js";
 
@@ -31,17 +32,18 @@ export interface PullRequestWatch { readonly forge: Forge; readonly cwd: string;
 
 export function followPullRequest({ forge, cwd, sessionId, number, intervalMs = PULL_REQUEST_WATCH_MS, waitMs = PULL_REQUEST_WAIT_MS }: PullRequestWatch): MonitorStatus {
   const nameOf = (target: number): string => `${forge.service} ${forge.sign}${target}`, startedAt = Date.now();
-  return monitors.follow(sessionId, number === undefined ? `${forge.service} /ship` : nameOf(number), async (emit, signal) => {
+  const status = monitors.follow(sessionId, number === undefined ? `${forge.service} /ship` : nameOf(number), async (emit, signal) => {
+    await Promise.resolve();
     let before: PullRequestSnapshot | undefined, failures = 0, target = number;
     while (!signal.aborted) {
       try {
         const pull = await forge.branch(cwd, signal, target);
-        if (target === undefined && pull?.state === "OPEN") target = pull.number;
+        if (target === undefined && pull?.state === "OPEN") { target = pull.number; shipGuard.found(sessionId, status.id, target); }
         if (target !== undefined) {
           if (!pull) throw new Error("richiesta non trovata");
           const now = { pull, comments: await forge.comments?.(cwd, signal, target) ?? [] }, news = pullRequestNews(before, now);
           if (news.length) emit({ pullRequest: nameOf(target), url: pull.url, news });
-          if (news.some(item => item.change === "merged" || item.change === "closed")) return;
+          if (news.some(item => item.change === "merged" || item.change === "closed")) { shipGuard.finished(sessionId, target); return; }
           before = now;
         } else if (Date.now() - startedAt >= waitMs) return;
         failures = 0;
@@ -53,4 +55,5 @@ export function followPullRequest({ forge, cwd, sessionId, number, intervalMs = 
       await wait(intervalMs, undefined, { signal, ref: false }).catch(() => {});
     }
   });
+  return status;
 }

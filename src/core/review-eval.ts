@@ -1,5 +1,5 @@
-import { basename, dirname, join } from "node:path";
-import { codeReviewPrompt, REVIEW_GUIDE_BYTES, reviewChangedFiles, reviewGuides, type ReviewGuide } from "./code-review.js";
+import { basename, join } from "node:path";
+import { codeReviewPrompt, guidesAt, reviewChangedFiles, reviewGuides, type ReviewGuide } from "./code-review.js";
 import { parsePullRequest, remoteFor, resolvePullRequests, type CommandRunner } from "./pr-target.js";
 import { recordOrEmpty } from "./values.js";
 
@@ -62,18 +62,6 @@ export async function reviewCase(selector: string, cwd: string, command: Command
   const expected = truth.expected.filter(item => files.includes(item.file));
   if (!expected.length) throw new Error(`#${scope.number}: i commenti non riguardano i file modificati`);
   return { number: scope.number, title: scope.title, commit: truth.commit, files, diff, expected };
-}
-
-export async function guidesAt(commit: string, cwd: string, files: readonly string[], command: CommandRunner): Promise<readonly ReviewGuide[]> {
-  const id = (await command("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", commit + "^{commit}"], cwd)).trim();
-  if (!sha(id)) throw new Error("commit non trovato: " + commit);
-  const present = new Set((await command("git", ["ls-tree", "-r", "-z", "--name-only", id], cwd)).split("\0").filter(path => basename(path) === "REVIEW.md"));
-  const folders = new Set(files.flatMap(file => { const parents = ["."]; for (let folder = dirname(file); folder !== "."; folder = dirname(folder)) parents.push(folder); return parents; }));
-  const paths = [...folders].map(folder => folder === "." ? "REVIEW.md" : folder + "/REVIEW.md").filter(path => present.has(path)).sort((a, b) => a.length - b.length || a.localeCompare(b));
-  return Promise.all(paths.map(async path => {
-    const text = await command("git", ["show", "--end-of-options", `${id}:${path}`], cwd), bytes = Buffer.from(text, "utf8");
-    return bytes.length > REVIEW_GUIDE_BYTES ? { path, text: bytes.subarray(0, REVIEW_GUIDE_BYTES).toString("utf8"), truncated: true } : { path, text, truncated: false };
-  }));
 }
 
 export async function reviewArms(test: ReviewCase, root: string, before: string, command: CommandRunner): Promise<Readonly<Record<ReviewArm, readonly ReviewGuide[]>>> {

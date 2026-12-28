@@ -3555,11 +3555,10 @@ async function handleSlashCommand(
       return request ? { input: request } : null;
     }
     case "ship": {
-      const [{ shipInput }, { followPullRequest }] = await Promise.all([import("./ship-command.js"), import("../core/pull-request-watch.js")]);
-      const outcome = await shipInput(args, harness.config.cwd, signal);
+      const outcome = await (await import("./ship-command.js")).runShip(args, { cwd: harness.config.cwd, sessionId: harness.session.id, signal });
       if ("error" in outcome) { notifyStatus(ctl, outcome.error, true); return null; }
-      followPullRequest({ forge: outcome.forge, cwd: harness.config.cwd, sessionId: harness.session.id, ...(outcome.number === undefined ? {} : { number: outcome.number }) });
-      return { input: outcome.input };
+      notifyStatus(ctl, outcome.notice);
+      return "input" in outcome ? { input: outcome.input } : null;
     }
     case "security-review":
     case "code-review": {
