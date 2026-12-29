@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const TALOS_PACKAGE = "@vascend/talos";
+export const TALOS_PACKAGE = "opentalos";
 export const FORMER_PACKAGE = "gobidgroup-talos";
 export type TalosPackageName = typeof TALOS_PACKAGE | typeof FORMER_PACKAGE;
 

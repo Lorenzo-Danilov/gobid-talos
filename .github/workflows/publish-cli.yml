@@ -4,6 +4,12 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      package:
+        description: Nome del pacchetto npm
+        type: choice
+        default: opentalos
+        options: [opentalos, gobidgroup-talos]
 
 permissions:
   contents: read
@@ -34,11 +40,16 @@ jobs:
             exit 1
           fi
 
+      - name: Pubblica col nome precedente
+        if: inputs.package == 'gobidgroup-talos'
+        run: npm pkg set name=gobidgroup-talos
+
       - name: La versione non e' gia' pubblicata
         run: |
+          package="$(node -p "require('./package.json').name")"
           version="$(node -p "require('./package.json').version")"
-          if npm view "@vascend/talos@$version" version >/dev/null 2>&1; then
-            echo "@vascend/talos@$version e' gia' su npm"
+          if npm view "$package@$version" version >/dev/null 2>&1; then
+            echo "$package@$version e' gia' su npm"
             exit 1
           fi
 

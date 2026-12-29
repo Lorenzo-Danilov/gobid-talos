@@ -8,7 +8,7 @@ const read = (file: string) => readFileSync(resolve(root, file), "utf8");
 test("install.sh scarica l'archivio della release per Linux e macOS e ne verifica il checksum", () => {
   const script = read("install.sh");
   expect(script.startsWith("#!/bin/sh\nset -eu\n")).toBe(true);
-  expect(script).toContain('repo="VascendTechnologies/vascend-talos"');
+  expect(script).toContain('repo="VascendTechnologies/opentalos"');
   expect(script).toContain('target="$platform-$arch$libc"');
   expect(script).toContain('archive="talos-v$version-$target.tar.gz"');
   expect(script).toContain("sha256sum -c -");
@@ -22,7 +22,7 @@ test("install.sh scarica l'archivio della release per Linux e macOS e ne verific
 
 test("install.ps1 scarica lo zip Windows della release, verifica il checksum e aggiorna il PATH utente", () => {
   const script = read("install.ps1");
-  expect(script).toContain("$repo = 'VascendTechnologies/vascend-talos'");
+  expect(script).toContain("$repo = 'VascendTechnologies/opentalos'");
   expect(script).toContain('$name = "talos-$version-windows-x64"');
   expect(script).toContain("Get-FileHash");
   expect(script).toContain("SetEnvironmentVariable('Path'");
@@ -32,8 +32,8 @@ test("install.ps1 scarica lo zip Windows della release, verifica il checksum e a
 test("i README installano con npm e con gli script di una riga", () => {
   for (const file of ["README.md", "README.it.md", "README.es.md", "README.de.md"]) {
     const text = read(file);
-    expect(text).toContain("npm install -g @vascend/talos");
-    expect(text).toContain("curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.sh | sh");
-    expect(text).toContain("irm https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.ps1 | iex");
+    expect(text).toContain("npm install -g opentalos");
+    expect(text).toContain("curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/opentalos/Production/install.sh | sh");
+    expect(text).toContain("irm https://raw.githubusercontent.com/VascendTechnologies/opentalos/Production/install.ps1 | iex");
   }
 });

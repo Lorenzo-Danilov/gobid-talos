@@ -1,10 +1,10 @@
 {
-  "name": "@vascend/talos",
+  "name": "opentalos",
   "version": "0.1.36",
   "description": "Danilov Talos - extensible coding agent for your terminal",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/VascendTechnologies/vascend-talos.git"
+    "url": "git+https://github.com/VascendTechnologies/opentalos.git"
   },
   "homepage": "https://vascend.it/talos",
   "type": "module",

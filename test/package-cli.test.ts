@@ -15,7 +15,7 @@ test("package: distribuisce talos dalla build compilata", () => {
     scripts?: Record<string, string>;
   };
 
-  expect(pkg.name).toBe("@vascend/talos");
+  expect(pkg.name).toBe("opentalos");
   expect(pkg.private).toBeUndefined();
   expect(pkg.license).toBe("SEE LICENSE IN LICENSE");
   const license = readFileSync(resolve(import.meta.dir, "../LICENSE"), "utf8");
@@ -23,7 +23,7 @@ test("package: distribuisce talos dalla build compilata", () => {
   expect(license).not.toContain("Noncommercial");
   expect(license).toContain("Required Notice: To request a commercial license, contact l.danilov@vascend.it.");
   expect(pkg.publishConfig).toEqual({ access: "public", provenance: true });
-  expect(pkg.repository?.url).toBe("git+https://github.com/VascendTechnologies/vascend-talos.git");
+  expect(pkg.repository?.url).toBe("git+https://github.com/VascendTechnologies/opentalos.git");
   expect(pkg.scripts?.["build:native"]).toBe("node scripts/build-native.mjs");
   expect(pkg.bin).toEqual({ talos: "dist/index.js" });
   expect(pkg.files).toEqual(["dist", "!dist/windows", "!dist/vsix", "schemas", "templates"]);

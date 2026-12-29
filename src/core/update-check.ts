@@ -10,8 +10,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 
-export const TALOS_REPOSITORY = "VascendTechnologies/vascend-talos";
-export const FORMER_REPOSITORY = "Lorenzo-Danilov/gobid-talos";
+export const TALOS_REPOSITORY = "VascendTechnologies/opentalos";
+export const FORMER_REPOSITORIES: readonly string[] = ["VascendTechnologies/vascend-talos", "Lorenzo-Danilov/gobid-talos"];
 export const TALOS_RELEASES_URL = `https://github.com/${TALOS_REPOSITORY}/releases`;
 export const TALOS_UPDATE_BRANCH = "Production";
 const GITHUB_API = "https://api.github.com/";

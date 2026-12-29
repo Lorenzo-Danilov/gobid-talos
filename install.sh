@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 
-repo="VascendTechnologies/vascend-talos"
+repo="VascendTechnologies/opentalos"
 dir="${TALOS_INSTALL_DIR:-$HOME/.local/bin}"
-npm_hint="npm install -g @vascend/talos"
+npm_hint="npm install -g opentalos"
 
 case "$(uname -m)" in
   x86_64 | amd64) arch=x64 ;;

@@ -10,7 +10,7 @@ zero da Danilov. Ha la stessa completezza di Claude Code e compete con
 OpenCode: agente, provider, strumenti, permessi, sandbox, TUI, sessioni e
 memoria sono implementazioni proprie, senza codice derivato da altri harness.
 
-- Pacchetto `@vascend/talos`, comando `talos` (`dist/index.js`).
+- Pacchetto `opentalos`, comando `talos` (`dist/index.js`).
 - Gira su Node >= 20; in sviluppo si usa Bun (`bun run src/index.ts`).
 - Brand: solo "Danilov" o "Danilov Talos", dominio `vascend.it`.
 

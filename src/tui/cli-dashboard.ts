@@ -41,7 +41,7 @@ export async function runDashboardCommand(argv: readonly string[], { env, tr, wr
     return 0;
   }
   const { port, sources: file, assets: folder, readOnly = false, noOpen = false, withParent = false } = wanted(argv), assets = loadAssets(folder);
-  if (!assets) { warn(tr("Errore: questa installazione di Talos non contiene la dashboard. Installa la versione completa con npm install -g @vascend/talos.", "Error: this Talos installation does not include the dashboard. Install the full version with npm install -g @vascend/talos.")); return 1; }
+  if (!assets) { warn(tr("Errore: questa installazione di Talos non contiene la dashboard. Installa la versione completa con npm install -g opentalos.", "Error: this Talos installation does not include the dashboard. Install the full version with npm install -g opentalos.")); return 1; }
   let sources: Sources;
   const { command, args } = selfCommand();
   try { sources = new Sources(listed(env, file), { env, command: [command, ...args.slice(0, -1)] }); }

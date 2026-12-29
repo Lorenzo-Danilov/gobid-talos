@@ -147,10 +147,10 @@ Per un grafo LangGraph c'e' `talos.serve_graph(grafo, nome, descrizione, schema)
 
 Funziona con Node 20 o successivo e con Bun. I tipi sono inclusi.
 
-    npm install @vascend/talos
+    npm install opentalos
 
 ```ts
-import { App, Talos, ask, serve } from "@vascend/talos/client";
+import { App, Talos, ask, serve } from "opentalos/client";
 
 console.log((await ask("Riassumi il file relazione.md", { cwd: "/srv/dati" })).text);
 
@@ -241,7 +241,7 @@ for ricordo in azienda.follow("id-progetto", "id-chat"):
 ```
 
 ```ts
-import { Enterprise } from "@vascend/talos/client";
+import { Enterprise } from "opentalos/client";
 
 const azienda = new Enterprise({ token: process.env.CHIAVE_TALOS });
 const { revision } = await azienda.call<{ revision: string }>("company.read");
@@ -279,7 +279,7 @@ with talos.Sources([
 ```
 
 ```ts
-import { Sources } from "@vascend/talos/client";
+import { Sources } from "opentalos/client";
 
 const fonti = new Sources([
   { name: "Portatile" },
