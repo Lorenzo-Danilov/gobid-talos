@@ -5,5 +5,5 @@
   "mounts": [
     "source=talos-config-${devcontainerId},target=/home/node/.talos,type=volume"
   ],
-  "onCreateCommand": "sudo chown node:node /home/node/.talos && npm install --global --ignore-scripts --no-audit --no-fund gobidgroup-talos"
+  "onCreateCommand": "sudo chown node:node /home/node/.talos && npm install --global --ignore-scripts --no-audit --no-fund @vascend/talos"
 }

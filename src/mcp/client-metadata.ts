@@ -1,6 +1,6 @@
 import { recordOrEmpty } from "../core/values.js";
 
-export const CLIENT_METADATA_ADDRESS = "https://lorenzo-danilov.github.io/gobid-talos/mcp-client.json";
+export const CLIENT_METADATA_ADDRESS = "https://vascendtechnologies.github.io/vascend-talos/mcp-client.json";
 export const CLIENT_METADATA_PORTS: readonly number[] = [41571, 41572, 41573];
 
 export function clientMetadataDocument(address: string): Readonly<Record<string, unknown>> {

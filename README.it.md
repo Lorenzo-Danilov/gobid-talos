@@ -198,7 +198,7 @@ Funziona anche qualsiasi endpoint compatibile OpenAI. Oppure accedi con l'accoun
 Serve [Node.js](https://nodejs.org) 20 o più recente.
 
 ```bash
-npm install -g gobidgroup-talos
+npm install -g @vascend/talos
 ```
 
 Talos installato con npm si aggiorna da solo.
@@ -211,7 +211,7 @@ Talos installato con npm si aggiorna da solo.
 Un solo eseguibile nativo per x64 e arm64, installato in `~/.local/bin` senza `sudo`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/Production/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.sh | sh
 ```
 
 Rilancialo per aggiornare.
@@ -224,7 +224,7 @@ Rilancialo per aggiornare.
 In **PowerShell**, senza diritti di amministratore. Installa in `%LOCALAPPDATA%\Talos`, lo aggiunge al `PATH` e include l'estensione per VS Code.
 
 ```powershell
-irm https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/Production/install.ps1 | iex
+irm https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.ps1 | iex
 ```
 
 Poi apri un nuovo terminale. Rilancialo per aggiornare.
@@ -237,7 +237,7 @@ Poi apri un nuovo terminale. Rilancialo per aggiornare.
 Serve [Bun](https://bun.sh).
 
 ```bash
-git clone https://github.com/Lorenzo-Danilov/gobid-talos.git
+git clone https://github.com/VascendTechnologies/vascend-talos.git
 cd gobid-talos
 bun install
 npm run install:cli

@@ -2,7 +2,7 @@ import { parseUpdateVersion } from "./version-compare.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TALOS_REPOSITORY, TALOS_UPDATE_BRANCH, type TalosUpdate } from "./update-check.js";
+import { FORMER_REPOSITORY, TALOS_REPOSITORY, TALOS_UPDATE_BRANCH, type TalosUpdate } from "./update-check.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
 import { isTalosPackage } from "./package-names.js";
 import { installPackageUpdate } from "./package-update.js";
@@ -36,7 +36,7 @@ export async function installTalosUpdate(update: TalosUpdate, options: {
   let changed = false;
   try {
     const origin = await git("remote", "get-url", "origin");
-    const official = new RegExp(`^(?:https://github\\.com/|git@github\\.com:|ssh://git@github\\.com/)${TALOS_REPOSITORY}(?:\\.git)?/?$`, "i");
+    const official = new RegExp(`^(?:https://github\\.com/|git@github\\.com:|ssh://git@github\\.com/)(?:${TALOS_REPOSITORY}|${FORMER_REPOSITORY})(?:\\.git)?/?$`, "i");
     if (!official.test(origin)) return { ok: false, reason: "unsupported", changed: false };
     if (await git("status", "--porcelain", "--untracked-files=normal")) {
       return { ok: false, reason: "modified", changed: false };

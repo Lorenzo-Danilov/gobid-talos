@@ -1,10 +1,10 @@
 {
-  "name": "gobidgroup-talos",
+  "name": "@vascend/talos",
   "version": "0.1.35",
   "description": "Danilov Talos - extensible coding agent for your terminal",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Lorenzo-Danilov/gobid-talos.git"
+    "url": "git+https://github.com/VascendTechnologies/vascend-talos.git"
   },
   "homepage": "https://vascend.it/talos",
   "type": "module",

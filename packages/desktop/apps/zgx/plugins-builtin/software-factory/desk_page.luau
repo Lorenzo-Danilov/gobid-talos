@@ -9,7 +9,7 @@ local icons = require("./icons")
 local look = require("./look")
 local parts = require("./parts")
 
-local ISSUES = "https://github.com/Lorenzo-Danilov/gobid-talos/issues/new"
+local ISSUES = "https://github.com/VascendTechnologies/vascend-talos/issues/new"
 local MOST = 4000
 local TITLE = 70
 local AT_ONCE = { "0", "1", "2", "3", "5", "8" }

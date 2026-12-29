@@ -50,7 +50,7 @@ for (const [title, system, target] of [
 
 test("install.sh installs nothing when the download is missing, altered or does not start", { skip: !unix }, t => {
   const missing = install(t, { os: "Darwin", machine: "arm64", missing: true });
-  assert.equal(missing.status, 1); assert.equal(missing.installed, false); assert.match(missing.text, /npm install -g gobidgroup-talos/);
+  assert.equal(missing.status, 1); assert.equal(missing.installed, false); assert.match(missing.text, /npm install -g @vascend\/talos/);
   const corrupt = install(t, { os: "Linux", machine: "x86_64", corrupt: true });
   assert.equal(corrupt.status, 1); assert.equal(corrupt.installed, false); assert.match(corrupt.text, /checksum/);
   const broken = install(t, { os: "Linux", machine: "x86_64", musl: true, broken: true });
