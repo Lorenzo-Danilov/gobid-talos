@@ -2,7 +2,7 @@
   "name": "talos",
   "displayName": "Danilov Talos",
   "description": "%description%",
-  "version": "0.14.20",
+  "version": "0.14.21",
   "icon": "media/gobid-icon.png",
   "publisher": "danilov",
   "license": "SEE LICENSE IN LICENSE.txt",
