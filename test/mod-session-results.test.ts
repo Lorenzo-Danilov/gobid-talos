@@ -14,7 +14,7 @@ import { inspectPlugin } from "../src/plugins/manifest.js";
 import { loadPluginMods } from "../src/plugins/mods.js";
 import { saveSessionUsage } from "../src/core/session-usage.js";
 import { Session } from "../src/core/session.js";
-import { workerExtensionFactory } from "../src/gobidgroup/worker-extension-context.js";
+import { workerExtensionFactory } from "../src/danilov/worker-extension-context.js";
 import { hookToolContext } from "../src/hooks/tool-context.js";
 
 const contracts: [string, unknown, unknown][] = [

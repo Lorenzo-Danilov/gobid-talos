@@ -35,7 +35,7 @@ import type { RpcAgents } from "./agents.js";
 import { RpcProgramTools, type RpcProgramToolEvent } from "./program-tools.js";
 import { RpcToolGuard, type RpcToolGuardEvent, type ToolGuardHost } from "./tool-guard.js";
 
-/** Session profile: plain Talos, or the Gobid Dive chat (PC guide, Computer Use already allowed). */
+/** Session profile: plain Talos, or the Talos Dive chat (PC guide, Computer Use already allowed). */
 export type RpcProfile = "talos" | "dive";
 export const RPC_PROFILES: readonly RpcProfile[] = ["talos", "dive"];
 export function parseRpcProfile(value: unknown): RpcProfile | null {

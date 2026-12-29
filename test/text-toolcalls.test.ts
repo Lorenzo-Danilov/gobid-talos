@@ -12,7 +12,7 @@ test("recupera tool-call emessa come testo (bash)", () => {
 });
 
 test("coercizione parametri: array JSON e stringa", () => {
-  const text = '<invoke name="gobidgroup_plan"><parameter name="title">Doc</parameter><parameter name="tasks">["a","b"]</parameter></invoke>';
+  const text = '<invoke name="danilov_plan"><parameter name="title">Doc</parameter><parameter name="tasks">["a","b"]</parameter></invoke>';
   const r = parseTextToolCalls(text, 1);
   assert.equal(r.calls[0]?.input["title"], "Doc");
   assert.deepEqual(r.calls[0]?.input["tasks"], ["a", "b"]);

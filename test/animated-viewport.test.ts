@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/headless";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { animatedWelcome } from "../src/tui/animated-welcome.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
@@ -15,7 +15,7 @@ for (const windows of [false, true]) test(`animated viewport recovers geometry a
     ...(windows ? { windowsPty: { backend: "conpty", buildNumber: 26100 } } as const : {}) });
   const original = stdout.write;
   stdout.write = ((chunk: unknown) => { output += String(chunk); return true; }) as typeof stdout.write;
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const ui = new BottomInput({ promptText: () => "> ", placeholder: () => "PROMPT-UNIQUE", composerPadding: () => true,
     footerLines: () => ["MODEL-UNIQUE"], headerLines: () => ["HEADER-UNIQUE"], hint: () => "", completion: () => null,
     welcomeLines: (width, height, frame) => animatedWelcome(width, height, frame, theme), onSubmit: async () => {}, onQuit: () => {} });
@@ -27,7 +27,7 @@ for (const windows of [false, true]) test(`animated viewport recovers geometry a
   const check = () => {
     const actual = Array.from({ length: rows }, (_, i) => terminal.buffer.active.getLine(i)!.translateToString(true).trimEnd());
     assert.deepEqual(actual, probe.paintedRows.map(line => plainText(line).trimEnd()));
-    for (const text of ["HEADER-UNIQUE", "PROMPT-UNIQUE", "MODEL-UNIQUE", "GOBIDGROUP TALOS"]) assert.equal(actual.filter(line => line.includes(text)).length, 1, text);
+    for (const text of ["HEADER-UNIQUE", "PROMPT-UNIQUE", "MODEL-UNIQUE", "DANILOV TALOS"]) assert.equal(actual.filter(line => line.includes(text)).length, 1, text);
   };
   ui.refresh(); const firstFrame = await flush(); assert.match(firstFrame, /\x1b\[2 q/); check();
   await new Promise<void>(resolve => terminal.write("\x1b[6;18r\x1b[?6h", resolve));

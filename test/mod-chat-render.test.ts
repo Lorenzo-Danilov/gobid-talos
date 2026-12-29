@@ -8,7 +8,7 @@ import {ModChatRender,type ChatDrawing} from '../src/tui/mod-chat-render.js';
 import {jsx} from '../src/plugins/mod-ui-tree.js';
 import {makeTheme} from '../src/tui/branding.js';
 import {DEFAULT_UI} from '../src/core/config.js';
-import {GOBIDGROUP_DARK} from '../src/tui/theme.js';
+import {DANILOV_DARK} from '../src/tui/theme.js';
 import {ExtensionHost} from '../src/extensions/loader.js';
 import {ToolRegistry} from '../src/tools/registry.js';
 import {loadPluginMods} from '../src/plugins/mods.js';
@@ -20,7 +20,7 @@ import {resolveModUiElements} from '../src/plugins/mod-ui-tree.js';
 import {ReviewStore} from '../src/tui/review-store.js';
 import {ModToolGroup} from '../src/tui/mod-tool-group.js';
 import type {AgentEvent} from '../src/core/types.js';
-const theme=makeTheme(DEFAULT_UI,GOBIDGROUP_DARK);
+const theme=makeTheme(DEFAULT_UI,DANILOV_DARK);
 function renderer(registry:MiddlewareRegistry,life:AbortController,write:(drawing:ChatDrawing)=>void,alive=()=>true){
  return new ModChatRender({registry,signal:life.signal,context:()=>({cwd:'/worker',sessionId:'worker',signal:life.signal}),columns:()=>80,theme:()=>theme,alive,write});
 }

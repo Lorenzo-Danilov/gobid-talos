@@ -191,6 +191,10 @@ await app.close();
 - Finche' non chiami `close()` il programma resta aperto.
 - L'SDK avvia un processo: funziona sul server, non nel browser.
 
+## Rust e app desktop
+
+`packages/desktop/crates/sdk` e' lo stesso SDK per i programmi Rust, app desktop compresa: `ask`, `Talos`, `Enterprise` e `Server`, che avvia `talos enterprise serve` e lo chiude da solo. Esempi e limiti sono nel suo README.
+
 ## Il menu dentro Talos
 
 - `/enterprise`: regole aziendali, flussi e integrazioni. Dal menu le regole si leggono soltanto; si cambiano dall'applicazione aziendale.
@@ -407,7 +411,7 @@ In altri linguaggi: `POST /api/admin/operations` con `{"operation": "...", ...ca
 
 ## Altri linguaggi
 
-I due SDK usano `talos --rpc`: una riga JSON per richiesta, protocollo `gobidgroup.talos-rpc` 15. Con la richiesta `capabilities` controlli cosa sa fare la versione installata.
+Gli SDK usano `talos --rpc`: una riga JSON per richiesta, protocollo `gobidgroup.talos-rpc` 15. Con la richiesta `capabilities` controlli cosa sa fare la versione installata.
 
 | Richiesta | Campi |
 |---|---|

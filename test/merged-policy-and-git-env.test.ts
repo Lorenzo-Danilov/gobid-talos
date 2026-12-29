@@ -13,8 +13,8 @@ test("company-only rules keep the registry allow rules and drop the user's", t =
   const root = mkdtempSync(join(tmpdir(), "merged-policy-")), file = join(root, "managed.json");
   const base = "HKLM\\SOFTWARE\\Policies";
   const answers: Readonly<Record<string, RegistryAnswer>> = {
-    [base]: key(["GobidGroup"]), [base + "\\GobidGroup"]: key(["Talos"]),
-    [base + "\\GobidGroup\\Talos"]: key([], { permissions: { allow: ["Bash(git log)"] } }),
+    [base]: key(["Danilov"]), [base + "\\Danilov"]: key(["Talos"]),
+    [base + "\\Danilov\\Talos"]: key([], { permissions: { allow: ["Bash(git log)"] } }),
   };
   const restore = useRegistryReader({ platform: "win32", read: path => answers[path] ?? key([]) });
   t.after(() => { restore(); rmSync(root, { recursive: true, force: true }); });

@@ -58,7 +58,7 @@ test("analytics overview opens before session tables and supports its fourth tab
     const frame = screen.render(width, 48);
     assert.equal(frame.length, 48);
     assert.ok(frame.every(row => terminalWidth(row) < width));
-    assert.match(plainText(frame.join("\n")), /GOBIDGROUP TALOS/);
+    assert.match(plainText(frame.join("\n")), /DANILOV TALOS/);
   }
   screen.key("", { name: "left" });
   assert.match(plainText(screen.render(100, 24).join("\n")), /Nessuna chiamata/);

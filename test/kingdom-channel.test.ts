@@ -7,8 +7,8 @@ import {
   PersistentKingdomChannel,
   resolveKingdomBus,
   kingdomIpcEnabled,
-} from "../src/gobidgroup/kingdom-channel.js";
-import { kingdomBus } from "../src/gobidgroup/kingdom-bus.js";
+} from "../src/danilov/kingdom-channel.js";
+import { kingdomBus } from "../src/danilov/kingdom-bus.js";
 
 function tmpSession(): string {
   return mkdtempSync(join(tmpdir(), "talos-kchan-"));

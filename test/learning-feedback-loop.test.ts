@@ -5,14 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   runLearningFeedbackLoop,
-} from "../src/gobidgroup/context-feedback-loop.js";
+} from "../src/danilov/context-feedback-loop.js";
 import {
   TunerBaselineStore,
   mergeObservation,
   initialBaseline,
   type BaselineObservation,
-} from "../src/gobidgroup/tuner-baseline-store.js";
-import { DEFAULT_CONFIG } from "../src/gobidgroup/context-autotuner.js";
+} from "../src/danilov/tuner-baseline-store.js";
+import { DEFAULT_CONFIG } from "../src/danilov/context-autotuner.js";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "learn-loop-"));

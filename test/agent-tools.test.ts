@@ -7,8 +7,8 @@ import { findAgentType, loadAgentTypes, parseAgentFile } from "../src/core/agent
 import { Session } from "../src/core/session.js";
 import { WorkspaceSession, watchWorkspaceInbox, workspaceMessageText } from "../src/core/workspace-sessions.js";
 import { builtinTools } from "../src/tools/builtin.js";
-import { AGENT_ASSIGNMENT, registerTeam, teamForSession, __resetTeams } from "../src/gobidgroup/team-session.js";
-import { agentNotification } from "../src/gobidgroup/kingdom-run.js";
+import { AGENT_ASSIGNMENT, registerTeam, teamForSession, __resetTeams } from "../src/danilov/team-session.js";
+import { agentNotification } from "../src/danilov/kingdom-run.js";
 import type { SpawnAgentSpec, SpawnKingdomOptions, Tool, ToolContext } from "../src/core/types.js";
 
 function tool(name: string): Tool {

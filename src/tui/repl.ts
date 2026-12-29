@@ -85,7 +85,7 @@ import * as readline from "node:readline";
 import { spawn } from "node:child_process";
 import { watch, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { stdin, stdout } from "node:process";
-import { repoRoot, currentBranch } from "../gobidgroup/worktree.js";
+import { repoRoot, currentBranch } from "../danilov/worktree.js";
 import { runTurn, compactNow } from "../core/agent.js";
 import { createUserInbox, pendingText, type UserInbox } from "../core/user-inbox.js";
 import { formatShellMessage, isShellMessage, parseShellInput } from "../core/user-shell.js";
@@ -154,8 +154,8 @@ import {
   renderStartup,
   renderUserMessage,
   promptAttachmentRow,
-  renderGobidGroupStatus,
-  renderGobidGroupNotice,
+  renderDanilovStatus,
+  renderDanilovNotice,
   renderCastleBorn,
   fileLink,
   type TuiTheme,
@@ -216,20 +216,20 @@ import { advisorTranscriptLine, runAdvisorCommand } from "./advisor-command.js";
 import { fallbackNotice, noFallbackChoice, runFallbackCommand } from "./fallback-command.js";
 import { fullModelName } from "../core/model-fallback.js";
 import { ADVISOR_PROVIDERS, advisorDisabled } from "../providers/advisor.js";
-import { runKingdomWarm, warmConcurrency, decomposeKingdom, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../gobidgroup/kingdom.js";
-import { worktreeMode } from "../gobidgroup/worktree.js";
+import { runKingdomWarm, warmConcurrency, decomposeKingdom, collectConflicts, formatConflictList, type CastleSpec, type VassalReport } from "../danilov/kingdom.js";
+import { worktreeMode } from "../danilov/worktree.js";
 import { watchWorkspaceInbox } from "../core/workspace-sessions.js";
-import { kingdomLive } from "../gobidgroup/kingdom-live.js";
-import { kingdomBus } from "../gobidgroup/kingdom-bus.js";
+import { kingdomLive } from "../danilov/kingdom-live.js";
+import { kingdomBus } from "../danilov/kingdom-bus.js";
 import { endOfWorkNotices } from "./end-of-work-notices.js";
-import { selfImproveEnabled } from "../gobidgroup/self-improve.js";
-import { RoomMemory } from "../gobidgroup/room-memory.js";
-import { renderArchitectureMap, scanArchitectureMap } from "../gobidgroup/architecture-map.js";
+import { selfImproveEnabled } from "../danilov/self-improve.js";
+import { RoomMemory } from "../danilov/room-memory.js";
+import { renderArchitectureMap, scanArchitectureMap } from "../danilov/architecture-map.js";
 import { isAbsolute, resolve } from "node:path";
 import {
   defaultThemeName,
   findTheme,
-  GOBIDGROUP_DARK,
+  DANILOV_DARK,
   loadThemes,
   tokenAnsi,
   parseThemeFile,
@@ -244,8 +244,8 @@ import {
 } from "../prompts/templates.js";
 import { findSkill, renderSkillInvocation } from "../skills/skills.js";
 import { loginRows, loginStatusLabel, type LoginRow } from "./login-menu.js";
-import { GobidGroupRuntime, validateKingdom } from "../gobidgroup/runtime.js";
-import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
+import { DanilovRuntime, validateKingdom } from "../danilov/runtime.js";
+import { DanilovPlanStore } from "../danilov/plan-store.js";
 import { failedMcpServers, mcpStartupNotice, MCP_STARTUP_NOTICE_MS } from "./mcp-startup-notice.js";
 import { pendingUpdateNotice } from "./talos-update.js";
 import { UPDATE_REMINDER_MS, UpdateReminderSlot } from "./update-reminder.js";
@@ -300,15 +300,15 @@ import { redactSecrets } from "../core/secrets.js";
 import { TeamLiveCard } from "./team-live.js";
 import { teamMessagesOf, teamSlugs, teamToolSummary } from "./team-tool-presentation.js";
 import { seenTeamMessages, writeTeamMessage } from "./team-message-rows.js";
-import { teamChanges } from "../gobidgroup/team-session.js";
-import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
+import { teamChanges } from "../danilov/team-session.js";
+import { resolveKingdomBus } from "../danilov/kingdom-channel.js";
 import { listVibeModes, parseVibeMode } from "../core/vibe-modes.js";
 import {
   contextProjectKey,
   loadContextFrame,
   resetContextFrame,
   updateContextPins,
-} from "../gobidgroup/context-fabric.js";
+} from "../danilov/context-fabric.js";
 import { fermaRemoto, sessioneRemota } from "../remote/index.js";
 import { startTerminalReports, type TerminalReports } from "./terminal-reports.js";
 import { resumeToken } from "../core/resume-token.js";
@@ -345,7 +345,7 @@ interface SlashModelInput {
   readonly inspection?: { readonly context: string };
   readonly skill?: { readonly originalPrompt?: string; readonly definition: import("../skills/skills.js").Skill; readonly args: string; readonly origin: "user" };
   readonly input: string;
-  readonly gobidgroup?: boolean;
+  readonly danilov?: boolean;
 }
 
 
@@ -692,7 +692,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   bindCommandCatalog(harness);
   let commandDescriptions: ReadonlyMap<string, string> | undefined, describedRevision = "", describingCommands = false;
   const commandDescriptionsLifetime = new AbortController();
-  const gobidgroup = new GobidGroupRuntime(harness.config.cwd, "sticky");
+  const danilov = new DanilovRuntime(harness.config.cwd, "sticky");
 
   const getPermMode = (): PermMode => harness.config.permMode;
 
@@ -709,7 +709,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   review.sessions.restoreMain(readSessionUsage(harness.config.sessionDir, harness.session.id));
   const reviewContext = () => {
     const cost = costTracker.snapshot(harness.config.model);
-    const tasks = gobidgroup.state().kingdom.castles.flatMap(c => c.tasks);
+    const tasks = danilov.state().kingdom.castles.flatMap(c => c.tasks);
     return {
       cwd: harness.config.cwd, model: harness.config.model,
       permissions: permModeLabel(getPermMode()), sessionId: harness.session.id,
@@ -894,10 +894,10 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         userDrawing.push({type:'user_message',id:randomUUID(),text:line,at:Date.now()});await userDrawing.finish();
         if(signal.aborted||harness.session.id!==userSession)return;
         const imageParts = queued ? queued.parts.filter(part => part.type === "image") : imageRegistry.imagePartsFor(line);
-        const prepared = gobidgroup.prepareUserInput(queued ? pendingText(queued) : await expandFileMentionsWith(pasteRegistry.expandMarked(imageRegistry.withPaths(line)),
+        const prepared = danilov.prepareUserInput(queued ? pendingText(queued) : await expandFileMentionsWith(pasteRegistry.expandMarked(imageRegistry.withPaths(line)),
           harness.config.cwd, harness.fsRoots, modMentionGate(harness.tools.middleware, signal)) + await readSourceBlocks(line, mentionSources, harnessResourceReader(harness, signal)));
         if (signal.aborted) return;
-        await drive(deps, prepared.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, prepared.active ? gobidgroup : undefined, line, imageParts);
+        await drive(deps, prepared.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, prepared.active ? danilov : undefined, line, imageParts);
         return;
       }
       const reviewCommand = /^\/(?:review|revisione)(?:\s+(.*))?$/i.exec(line);
@@ -914,12 +914,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       if (await attachImage(line, ctl)) return;
       const handled = await handleSlash(
         line === "/" ? "/commands" : line,
-        deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal,
+        deps, ctl, theme, terminalColumns, themeCtl, templates, danilov, stats, signal,
         () => resetSessionUi(ctl),
       );
       if (handled === "quit") return "quit";
       if (handled !== null) {
-        await drive(deps, handled.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, handled.gobidgroup ? gobidgroup : undefined, undefined, undefined, handled.skill, handled.inspection, handled.mcpPrompt);
+        await drive(deps, handled.input, ctl, liveTheme, terminalColumns, stats, signal, getPermMode, handled.danilov ? danilov : undefined, undefined, undefined, handled.skill, handled.inspection, handled.mcpPrompt);
       }
     } catch (err) {
       ctl.pauseQueuedMessages?.();
@@ -952,7 +952,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
   }
 
   if (BottomInput.supported() && env["TALOS_CLASSIC_INPUT"] !== "1" && !screenReader) {
-    gobidgroup.loadPlan(harness.config.sessionDir, harness.session.id);
+    danilov.loadPlan(harness.config.sessionDir, harness.session.id);
 
     let statusOrder = harness.config.statusLine;
     let statusExt: StatusExt = await loadStatusExt(harness.config.cwd, harness.projectTrusted);
@@ -986,12 +986,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
     let planVersion = "";
     const activityLifecycle = new ActivityLifecycle();
     const activityGroups = () => {
-      const version = harness.session.id + "\0" + GobidGroupPlanStore.version(harness.config.sessionDir, harness.session.id);
+      const version = harness.session.id + "\0" + DanilovPlanStore.version(harness.config.sessionDir, harness.session.id);
       if (version !== planVersion) {
-        gobidgroup.loadPlan(harness.config.sessionDir, harness.session.id);
+        danilov.loadPlan(harness.config.sessionDir, harness.session.id);
         planVersion = version;
       }
-      const groups = gobidgroup.state().kingdom.castles;
+      const groups = danilov.state().kingdom.castles;
       activityLifecycle.observe(groups);
       return groups;
     };
@@ -1305,7 +1305,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         input.showScreen(new ActivityScreen(main ? activityGroups : storedPlanReader(() => viewed), () => theme, task, {
           working: () => main ? input.isWorking || review.sessions.list().some(session => session.id !== "main" && !session.chat && session.running) : parallelChats.chats.busy(chat),
           chapters: () => input.viewedChapters(), jump: (group, id) => input.showTaskInChat(group, id), copy: text => copyText(text), refresh: () => input.refresh(),
-          ...(main ? { clear: () => { if (input.isWorking) return false; gobidgroup.resetPlan(harness.config.sessionDir, harness.session.id); return true; } } : {}),
+          ...(main ? { clear: () => { if (input.isWorking) return false; danilov.resetPlan(harness.config.sessionDir, harness.session.id); return true; } } : {}),
         }));
       },
       onCycleMode: () => {
@@ -1379,7 +1379,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         });
         input.updateTaskChapters(chapters => pauseChapter(chapters, input.transcriptPosition(), Date.now()));
         const result = await handleSlash(line === "/" ? "/commands" : line, deps, ctl, liveTheme,
-          terminalColumns, themeCtl, templates, gobidgroup, stats, signal, () => {});
+          terminalColumns, themeCtl, templates, danilov, stats, signal, () => {});
         if (input.isWorking) input.updateTaskChapters(chapters => resumeChapter(chapters, input.transcriptPosition(), Date.now()));
         if (result === "quit") input.requestQuit();
       },
@@ -1392,7 +1392,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
         const { config, session: conversation } = chat.harness;
         const usage = new SessionUsageState(createCostTracker(env), stats.limits);
         usage.restore(config.sessionDir, conversation.id);
-        const plan = new GobidGroupRuntime(config.cwd, "sticky");
+        const plan = new DanilovRuntime(config.cwd, "sticky");
         const result = await handleSlash(line === "/" ? "/commands" : line, { ...deps, harness: chat.harness, chat }, ctl, liveTheme,
           terminalColumns, themeCtl, templates, plan, usage, signal, () => {});
         if (result === "quit") input.requestQuit();
@@ -1550,12 +1550,12 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
       abortTurn: source => input.stopTurn(source),
       modTheme: {
         set: (colors, override) => {
-          const base = activeSpec ?? GOBIDGROUP_DARK, { spec, applied } = modThemeSpec(base, colors, override);
+          const base = activeSpec ?? DANILOV_DARK, { spec, applied } = modThemeSpec(base, colors, override);
           if (!applied) return { reason: tr("nessun colore riconosciuto dal terminale", "no color the terminal recognizes") };
           theme = makeTheme(harness.config.ui, spec); input.refresh();
           return { applied };
         },
-        clear: () => { theme = makeTheme(harness.config.ui, activeSpec ?? GOBIDGROUP_DARK); input.refresh(); },
+        clear: () => { theme = makeTheme(harness.config.ui, activeSpec ?? DANILOV_DARK); input.refresh(); },
       },
       promptBox: { sessionId: () => harness.session.id, read: () => input.readPromptBox(),
         fill: (text, mode, origin) => input.fillPromptBox(text, mode, origin), suggest: text => input.suggestPromptBox(text) },
@@ -1596,7 +1596,7 @@ export async function startRepl(deps: ReplDeps): Promise<Harness | void> {
             const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
           } });
           const result = await handleSlash(`/${request.command}${request.args ? " " + request.args : ""}`, deps, commandCtl, liveTheme,
-            terminalColumns, themeCtl, templates, gobidgroup, stats, signal, () => resetSessionUi(input), request.origin);
+            terminalColumns, themeCtl, templates, danilov, stats, signal, () => resetSessionUi(input), request.origin);
           if (result && result !== "quit" && result.input) await drive(deps, result.input, input, liveTheme, terminalColumns, stats, signal, getPermMode,
             undefined, undefined, undefined, result.skill, result.inspection, result.mcpPrompt, request.origin, revalidate);
           if (result === "quit") input.requestQuit();
@@ -1814,7 +1814,7 @@ async function drive(
   stats: { last?: Usage; cost?: CostTracker; observe?: SessionUsageState["observe"]; context?: ContextMeter; restingCache?: SessionUsageState["restingCache"] },
   signal: AbortSignal,
   getPermMode: () => PermMode,
-  gobidgroup?: GobidGroupRuntime,
+  danilov?: DanilovRuntime,
   rawGoal?: string,
   imageParts?: readonly import("../core/types.js").ImagePart[],
   skill?: import("../core/agent.js").AgentDeps["skill"],
@@ -2050,7 +2050,7 @@ async function drive(
 
   const sdir = deps.harness.config.sessionDir;
   const sid = deps.harness.session.id;
-  const baseSink = makeSink(theme, terminalColumns, deps.harness.config.cwd, env, ctl, gobidgroup ? { sdir, sid } : undefined, false, name => deps.harness.host.toolOwner(name), deps.harness.config.memoryDir);
+  const baseSink = makeSink(theme, terminalColumns, deps.harness.config.cwd, env, ctl, danilov ? { sdir, sid } : undefined, false, name => deps.harness.host.toolOwner(name), deps.harness.config.memoryDir);
   const displaySession=deps.harness.session.id;
   const chatRender=new ModChatRender({registry:deps.harness.tools.middleware,signal,
     context:()=>deps.harness.host.currentContext().createToolContext?.(signal),theme:()=>theme,columns:()=>ctl.transcriptWidth?.()??ctl.conversationWidth?.()??terminalColumns(),
@@ -2106,10 +2106,10 @@ async function drive(
 
     if (!signal.aborted) await (await import("./sandbox-network-card.js")).offerDeniedSandboxHosts((question, options) => ask(question, options), env);
 
-    if (gobidgroup && !signal.aborted) {
-      const { finishOpenWork } = await import("../gobidgroup/end-of-work.js");
-      await finishOpenWork({ harness: deps.harness, plan: gobidgroup, sessionId: sid, request: rawGoal ?? input, ...(rawGoal ? { goal: rawGoal } : {}), startedAt, env, signal, inbox,
-        reorganize: () => runTeamReviewer(deps, gobidgroup, sdir, sid, ctl, theme, terminalColumns, signal),
+    if (danilov && !signal.aborted) {
+      const { finishOpenWork } = await import("../danilov/end-of-work.js");
+      await finishOpenWork({ harness: deps.harness, plan: danilov, sessionId: sid, request: rawGoal ?? input, ...(rawGoal ? { goal: rawGoal } : {}), startedAt, env, signal, inbox,
+        reorganize: () => runTeamReviewer(deps, danilov, sdir, sid, ctl, theme, terminalColumns, signal),
         notify: endOfWorkNotices(ctl, theme),
         resume: async (prompt) => {
           await runTurn({ ...deps.harness.deps(confirm), promptOrigin: { kind: "system" }, interactiveDisplay: true, ephemeralContext: relatedMemoryIndex, guardToolCall: call => guardPermissionMode(getPermMode(), call), ask, spawnKingdom, inbox }, prompt, wrappedSink, signal);
@@ -2135,11 +2135,11 @@ async function drive(
     baseSink.close();
     ctl.review?.finish(signal.aborted);
     ctl.setStatus(null);
-    if (gobidgroup) {
-      gobidgroup.loadPlan(sdir, sid);
-      const box = ctl.hasKingdomBoard() ? "" : renderGobidGroupStatus(gobidgroup.state(), theme, terminalColumns());
+    if (danilov) {
+      danilov.loadPlan(sdir, sid);
+      const box = ctl.hasKingdomBoard() ? "" : renderDanilovStatus(danilov.state(), theme, terminalColumns());
       if (box.trim()) ctl.refresh?.();
-      const v = validateKingdom(gobidgroup.state());
+      const v = validateKingdom(danilov.state());
       if (v.total > 0) {
         if (v.ok) {
           notifyStatus(ctl, theme.green(`\n  ${tr("✓ Lista verificata: {p0}/{p1} attività completate", "✓ List checked: {p0}/{p1} tasks completed", { p0: v.done, p1: v.total })}\n`));
@@ -2153,7 +2153,7 @@ async function drive(
 
 async function runTeamReviewer(
   deps: ReplDeps,
-  gobidgroup: GobidGroupRuntime,
+  danilov: DanilovRuntime,
   sdir: string,
   sid: string,
   ctl: InputControl,
@@ -2161,10 +2161,10 @@ async function runTeamReviewer(
   terminalColumns: () => number,
   signal: AbortSignal,
 ): Promise<void> {
-  const digest = (await loadReviewer()).buildRoomMetricsDigest(gobidgroup.state());
+  const digest = (await loadReviewer()).buildRoomMetricsDigest(danilov.state());
   notifyStatus(ctl, theme.accent(`\n  ${tr("◳ Riordino il lavoro del team", "◳ Reorganizing the team's work")}`) + theme.dim(` ${tr("· guardo com'è andata finora e sistemo le attività rimaste", "· looking at how it went so far and adjusting the remaining tasks")}\n`));
   const base = deps.harness.deps(async () => true);
-  const allow = new Set(["recall", "read_file", "list_dir", "glob", "grep", "web_fetch", "gobidgroup_note", "gobidgroup_skill", "gobidgroup_addtasks"]);
+  const allow = new Set(["recall", "read_file", "list_dir", "glob", "grep", "web_fetch", "danilov_note", "danilov_skill", "danilov_addtasks"]);
   const tools = new ToolRegistry();
   for (const name of base.tools.names()) {
     if (allow.has(name)) { const t = base.tools.get(name); if (t) tools.register(t); }
@@ -2194,7 +2194,7 @@ async function runTeamReviewer(
   } catch (err) {
     notifyStatus(ctl, theme.dim(`  revisore interrotto: ${(err as Error).message}\n`));
   }
-  gobidgroup.loadPlan(sdir, sid);
+  danilov.loadPlan(sdir, sid);
 }
 
 export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "handlesInterruptionNotice" | "showBackgroundCompletion" | "setBackgroundRead" | "clearBackgroundRead" | "registerCommandBackground" | "clearCommandBackground" | "markResponseStarted" | "setStreamingPreview" | "batchTranscript" | "fold" | "openFold" | "closeFold" | "updateFold" | "updateFoldSummary" | "registerToolRegion" | "submitExternal">> & Pick<InputControl, "write" | "setStatus" | "setTokens" | "logLength" | "refresh"
@@ -2202,7 +2202,7 @@ export type TranscriptControl = Partial<Pick<InputControl, "replaceTail" | "hand
   | "acceptQueuedMessage" | "pauseQueuedMessages" | "queueQuestion" | "turnFinished" | "review"> & Partial<Pick<InputControl, "conversationWidth" | "quietGroups" | "quietDiscovery" | "appendCommandOutput" | "setLiveRows" | "clearLiveRows"
   | "transcriptWidth" | "transcriptPosition" | "updateTaskChapters" | "setTurnActive">>;
 
-const SETS_UP_TASKS = /^(?:gobidgroup_\w+|resolve|execute|tool_invoke|run_program|ask_user|suggest_prompt|bash_output)$/;
+const SETS_UP_TASKS = /^(?:danilov_\w+|resolve|execute|tool_invoke|run_program|ask_user|suggest_prompt|bash_output)$/;
 
 export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: string, env: NodeJS.ProcessEnv,
   ctl: TranscriptControl, plan?: { sdir: string; sid: string }, mode: boolean | "session" = false, extensionOwner?: (name: string) => string | undefined, memoryDir?: string, now: () => number = Date.now) {
@@ -2213,7 +2213,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
   const continueTask = (): void => ctl.updateTaskChapters?.(chapters => resumeChapter(chapters, position(), now()));
   const markedAt = new Map<string, number>(), planTotals = new Map<string, number>();
   const taskTotal = (group: string): number | undefined => planTotals.get(group)
-    ?? (plan ? GobidGroupPlanStore.open(plan.sdir, plan.sid).castle(group)?.tasks.length : undefined);
+    ?? (plan ? DanilovPlanStore.open(plan.sdir, plan.sid).castle(group)?.tasks.length : undefined);
   const followMarks = (output: string, at: number): void => {
     for (const mark of taskMarks(output)) {
       const total = taskTotal(mark.task.group);
@@ -2481,7 +2481,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ctl.setStatusTool?.(event.call.name);
           break;
         }
-        if (event.call.name === "gobidgroup_mark") {
+        if (event.call.name === "danilov_mark") {
           if (textBuffer.trim()) { flushText(); }
           calls.set(event.call.id, event.call);
           markedAt.set(event.call.id, position());
@@ -2548,9 +2548,9 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
         ctl.setStatus(activities.finish(event.result.callId));
         stopDot();
         const call = calls.get(event.result.callId);
-        if (call?.name === "gobidgroup_mark") followMarks(event.result.output, markedAt.get(call.id) ?? position());
+        if (call?.name === "danilov_mark") followMarks(event.result.output, markedAt.get(call.id) ?? position());
         markedAt.delete(event.result.callId);
-        const planned = call?.name === "gobidgroup_plan" ? plannedTasks(event.result.output) : undefined;
+        const planned = call?.name === "danilov_plan" ? plannedTasks(event.result.output) : undefined;
         if (planned) planTotals.set(planned.group, planned.total);
         const before = preContent.get(event.result.callId);
         if (call?.name === "bash") turnSummary.command();
@@ -2684,10 +2684,10 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           ctl.review?.change(call.id, { before: call.input["append"] === true ? "" : before,
             after: String(call.input["content"] ?? ""), scope: call.input["append"] === true ? "append" : "file" });
         }
-        if (plan && call && call.name === "gobidgroup_mark" && !event.result.isError) {
+        if (plan && call && call.name === "danilov_mark" && !event.result.isError) {
           trackRoomTokens(plan, call, event.result.output, outTok, roomStart, summarized, ctl, theme, terminalColumns());
         }
-        if (call && call.name === "gobidgroup_mark" && !event.result.isError) {
+        if (call && call.name === "danilov_mark" && !event.result.isError) {
           const task = String(call.input["task"] ?? "");
           const slug = String(call.input["group"] ?? call.input["castle"] ?? "master");
           const st = String(call.input["status"] ?? "completed");
@@ -2699,7 +2699,7 @@ export function makeSink(theme: TuiTheme, physicalColumns: () => number, cwd: st
           break;
         }
         const notice = call && !event.result.isError
-          ? renderGobidGroupToolNotice(call, event.result.output, theme, terminalColumns())
+          ? renderDanilovToolNotice(call, event.result.output, theme, terminalColumns())
           : null;
         if (notice) {
           if (toolCard?.painted && ctl.setLogLine && (!ctl.getLogLine || ctl.getLogLine(toolCard.index) === toolCard.header))
@@ -3004,7 +3004,7 @@ function trackRoomTokens(
   }
   if (status !== "completed" && status !== "failed") return;
   const start = roomStart.get(key);
-  const store = GobidGroupPlanStore.open(plan.sdir, plan.sid);
+  const store = DanilovPlanStore.open(plan.sdir, plan.sid);
   if (start !== undefined) {
     store.setRoomTokens(slug, id, Math.max(0, outTok - start));
     roomStart.delete(key);
@@ -3108,8 +3108,8 @@ function safeRead(abs: string): string {
   }
 }
 
-function renderGobidGroupToolNotice(call: ToolCallPart, output: string, theme: TuiTheme, columns: number): string | null {
-  if (call.name === "gobidgroup_plan") {
+function renderDanilovToolNotice(call: ToolCallPart, output: string, theme: TuiTheme, columns: number): string | null {
+  if (call.name === "danilov_plan") {
     const title = String(call.input["title"] ?? "");
     const slug = String(call.input["group"] ?? call.input["castle"] ?? "master");
     const tasks = Array.isArray(call.input["tasks"]) ? (call.input["tasks"] as unknown[]).map(String) : [];
@@ -3117,14 +3117,14 @@ function renderGobidGroupToolNotice(call: ToolCallPart, output: string, theme: T
     const kingdom = m ? Number(m[1]) : 1;
     return renderCastleBorn({ title, slug, tasks, kingdomCount: kingdom }, theme, columns);
   }
-  if (call.name === "gobidgroup_mark") {
+  if (call.name === "danilov_mark") {
     const task = String(call.input["task"] ?? "");
     const slug = String(call.input["group"] ?? call.input["castle"] ?? "master");
     const st = String(call.input["status"] ?? "completed");
     const where = slug === "master" ? "" : `${slug}/`;
-    if (st === "running") return renderGobidGroupNotice("start", taskActivityLabel(`${where}${task}`, "running"), theme);
-    if (st === "failed") return renderGobidGroupNotice("fail", taskActivityLabel(`${where}${task}`, "failed"), theme);
-    return renderGobidGroupNotice("done", taskActivityLabel(`${where}${task}`, "completed"), theme);
+    if (st === "running") return renderDanilovNotice("start", taskActivityLabel(`${where}${task}`, "running"), theme);
+    if (st === "failed") return renderDanilovNotice("fail", taskActivityLabel(`${where}${task}`, "failed"), theme);
+    return renderDanilovNotice("done", taskActivityLabel(`${where}${task}`, "completed"), theme);
   }
   return null;
 }
@@ -3271,7 +3271,7 @@ function sessionOptions(list: readonly SessionSummary[]): SelectOption<string>[]
 
 async function resumeInto(
   harness: Harness,
-  gobidgroup: GobidGroupRuntime,
+  danilov: DanilovRuntime,
   id: string,
   ctl: InputControl,
   theme: TuiTheme,
@@ -3289,7 +3289,7 @@ async function resumeInto(
     ctl.write(theme.yellow("\n  " + tr("impossibile aprire la sessione {id}: {error}", "Unable to open session {id}: {error}", { id, error: (err as Error).message }) + "\n"));
     return false;
   }
-  gobidgroup.loadPlan(harness.config.sessionDir, loaded.id);
+  danilov.loadPlan(harness.config.sessionDir, loaded.id);
   resetSessionUi();
   replaySession(loaded, ctl, theme, tcols());
   if (harness.config.model !== previousModel) notifyStatus(ctl, tr(
@@ -3338,7 +3338,7 @@ async function handleSlash(
   terminalColumns: () => number,
   themeCtl: ThemeControl,
   templates: readonly PromptTemplate[],
-  gobidgroup: GobidGroupRuntime,
+  danilov: DanilovRuntime,
   stats: { last?: Usage; cost: CostTracker; limits?: SessionUsageState["limits"]; incomplete?: boolean; missing?: number; unsaved?: boolean; observe?: SessionUsageState["observe"]; context?: ContextMeter },
   signal: AbortSignal,
   resetSessionUi: () => void,
@@ -3354,7 +3354,7 @@ async function handleSlash(
     return null;
   }
   return withCommandFeedback(ctl, commandCtl => handleSlashCommand(
-    line, deps, commandCtl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin,
+    line, deps, commandCtl, theme, terminalColumns, themeCtl, templates, danilov, stats, signal, resetSessionUi, promptOrigin,
   ), lines => showReadonlyOverlay({ title: line.split(/\s+/)[0]!, lines, ctl, theme, terminalColumns })).finally(() => deps.chat?.settled(name));
 }
 
@@ -3366,7 +3366,7 @@ async function handleSlashCommand(
   terminalColumns: () => number,
   themeCtl: ThemeControl,
   templates: readonly PromptTemplate[],
-  gobidgroup: GobidGroupRuntime,
+  danilov: DanilovRuntime,
   stats: { last?: Usage; cost: CostTracker; limits?: SessionUsageState["limits"]; incomplete?: boolean; missing?: number; unsaved?: boolean; observe?: SessionUsageState["observe"]; context?: ContextMeter },
   signal: AbortSignal,
   resetSessionUi: () => void,
@@ -3381,7 +3381,7 @@ async function handleSlashCommand(
     resetSessionUi(); replaySession(harness.session, ctl, theme, terminalColumns());
   };
   const resume = async (id: string): Promise<boolean> => {
-    if (!chat) return resumeInto(harness, gobidgroup, id, ctl, theme, terminalColumns, resetSessionUi, signal);
+    if (!chat) return resumeInto(harness, danilov, id, ctl, theme, terminalColumns, resetSessionUi, signal);
     if (existsSync(sessionFilePath(harness.config.sessionDir, id))) return chat.open(id);
     notifyStatus(ctl, tr("impossibile aprire la sessione {id}: {error}", "Unable to open session {id}: {error}", { id, error: tr("sessione non trovata", "session not found") }), true);
     return false;
@@ -3410,7 +3410,7 @@ async function handleSlashCommand(
     case "setup": case "onboarding": {
       const { themePickerEntries } = await loadThemeMenu();
       const setup = await (await loadSetupMenu()).showSetupMenu({ harness, ctl, theme: () => makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns, signal,
-        themes: { entries: () => themePickerEntries(themeCtl.available, themeCtl.autoSpec()), current: themeCtl.activeName, spec: () => themeCtl.spec() ?? GOBIDGROUP_DARK, apply: name => themeCtl.apply(name) },
+        themes: { entries: () => themePickerEntries(themeCtl.available, themeCtl.autoSpec()), current: themeCtl.activeName, spec: () => themeCtl.spec() ?? DANILOV_DARK, apply: name => themeCtl.apply(name) },
         connect: id => connectAccess(id, harness, quietControl(ctl), makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns),
         chooseModel: async () => { await pickModel(harness, ctl, makeTheme(harness.config.ui, themeCtl.spec()), terminalColumns); },
         chooseTheme: async () => {
@@ -3470,7 +3470,7 @@ async function handleSlashCommand(
           const result = await showSkillImportMenu({ ctl, theme, terminalColumns, signal, env: harness.env, cwd: harness.config.cwd, installed: harness.skills });
           return result?.imported.length ? harness.reloadSkills() : null;
         } });
-      return invocation ? handleSlashCommand(invocation, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin) : null;
+      return invocation ? handleSlashCommand(invocation, deps, ctl, theme, terminalColumns, themeCtl, templates, danilov, stats, signal, resetSessionUi, promptOrigin) : null;
     }
     case "memory":
     case "memoria": {
@@ -3793,7 +3793,7 @@ async function handleSlashCommand(
       const shortcut = paletteShortcut(selected.value);
       if (shortcut) { ctl.pressShortcut?.(shortcut); return null; }
       return handleSlash(
-        `/${selected.value}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal,
+        `/${selected.value}`, deps, ctl, theme, terminalColumns, themeCtl, templates, danilov, stats, signal,
         resetSessionUi,
       );
     }
@@ -4057,7 +4057,7 @@ async function handleSlashCommand(
               if (result.deny) notifyStatus(ctl, String(result.deny), true);
             }
           }
-          return handleSlash(`/${cmd}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin);
+          return handleSlash(`/${cmd}`, deps, ctl, theme, terminalColumns, themeCtl, templates, danilov, stats, signal, resetSessionUi, promptOrigin);
         }
         if (selected.value === "chatWidth" || isPreference(selected.value)) return null;
         if (selected.value === "autocompact") {
@@ -4065,7 +4065,7 @@ async function handleSlashCommand(
           return null;
         }
         return handleSlash(
-          `/${selected.value}`, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal,
+          `/${selected.value}`, deps, ctl, theme, terminalColumns, themeCtl, templates, danilov, stats, signal,
           resetSessionUi,
         );
       }
@@ -4139,7 +4139,7 @@ async function handleSlashCommand(
               archived: reading.archived.reduce((sum, block) => sum + block.tokens, 0), profile: harness.config.vibeMode,
               pins: frame?.leases.filter(lease => lease.source === "pinned").map(lease => lease.term) ?? [] };
           },
-          action: async command => { await handleSlashCommand(command, deps, ctl, theme, terminalColumns, themeCtl, templates, gobidgroup, stats, signal, resetSessionUi, promptOrigin); },
+          action: async command => { await handleSlashCommand(command, deps, ctl, theme, terminalColumns, themeCtl, templates, danilov, stats, signal, resetSessionUi, promptOrigin); },
           show: (title, lines) => showReadonlyOverlay({ title, lines, ctl, theme, terminalColumns }),
         });
         return null;
@@ -4214,8 +4214,8 @@ async function handleSlashCommand(
     case "attivita":
     case "piano": {
       if (ctl.showPlan && stdin.isTTY && stdout.isTTY) { ctl.showPlan(); return null; }
-      gobidgroup.loadPlan(harness.config.sessionDir, harness.session.id);
-      const castles = gobidgroup.state().kingdom.castles;
+      danilov.loadPlan(harness.config.sessionDir, harness.session.id);
+      const castles = danilov.state().kingdom.castles;
       if (!castles.length) {
         ctl.write(
           theme.dim(`\n  ${tr("Nessuna attività.", "No tasks.")}\n`) +
@@ -4228,7 +4228,7 @@ async function handleSlashCommand(
       ctl.write(theme.bold(`\n  ${tr("Attività · {p2}/{p3} completate · gruppi: {p0}", "Tasks · {p2}/{p3} completed · groups: {p0}", { p0: castles.length, p2: done, p3: total })}\n`));
       for (const c of castles) {
         ctl.write(theme.silver(`    ◆ ${c.title || c.slug} [${c.slug}]\n`));
-        for (const t of c.tasks) ctl.write(theme.dim(`      ${gobidgroupRoomGlyph(t.status)} ${t.title} · ${TASK_STATUS_LABELS[t.status]}\n`));
+        for (const t of c.tasks) ctl.write(theme.dim(`      ${danilovRoomGlyph(t.status)} ${t.title} · ${TASK_STATUS_LABELS[t.status]}\n`));
       }
       ctl.write("\n");
       return null;
@@ -4411,9 +4411,10 @@ async function handleSlashCommand(
       }
       return null;
     }
-    case "gobidgroup-clear": {
-      gobidgroup.resetPlan(harness.config.sessionDir, harness.session.id);
-      const result = gobidgroup.handleCommand("clear");
+    case "gobidgroup-clear":
+    case "danilov-clear": {
+      danilov.resetPlan(harness.config.sessionDir, harness.session.id);
+      const result = danilov.handleCommand("clear");
       ctl.write(theme.green(`\n  ${result.message}\n`));
       return null;
     }
@@ -4676,9 +4677,9 @@ async function handleSlashCommand(
         selection: harness.config.vibeMode,
         preservePins: false,
       });
-      gobidgroup.resetPlan(harness.config.sessionDir, fresh.id);
-      gobidgroup.handleCommand("clear");
-      gobidgroup.loadPlan(harness.config.sessionDir, fresh.id);
+      danilov.resetPlan(harness.config.sessionDir, fresh.id);
+      danilov.handleCommand("clear");
+      danilov.loadPlan(harness.config.sessionDir, fresh.id);
       resetSessionUi();
       if (cmd === "clear") ctl.clearConversation?.();
       else ctl.write(tr("nuova sessione {id} · chat precedente salvata: /resume {previous}", "New session {id} · previous chat saved: /resume {previous}", { id: fresh.id, previous: previousId }) + "\n");
@@ -5800,7 +5801,7 @@ function renderKingdomReport(reports: readonly VassalReport[], theme: TuiTheme, 
   return out.join("\n") + "\n";
 }
 
-function gobidgroupRoomGlyph(status: string): string {
+function danilovRoomGlyph(status: string): string {
   if (status === "completed") return "✦";
   if (status === "running") return "▸";
   if (status === "failed") return "✗";
@@ -5842,9 +5843,9 @@ const loadDictation = () => import("./dictation.js");
 const loadEnterpriseMenu = () => import("./enterprise-menu.js");
 const loadHooksMenu = () => import("./hooks-menu.js");
 const loadImportMenu = () => import("./import-menu.js");
-const loadKingdomChannel = () => import("../gobidgroup/kingdom-channel.js");
-const loadKingdomKpi = () => import("../gobidgroup/kingdom-kpi.js");
-const loadKingdomRun = () => import("../gobidgroup/kingdom-run.js");
+const loadKingdomChannel = () => import("../danilov/kingdom-channel.js");
+const loadKingdomKpi = () => import("../danilov/kingdom-kpi.js");
+const loadKingdomRun = () => import("../danilov/kingdom-run.js");
 const loadMcpAuthMenu = () => import("./mcp-auth-menu.js");
 const loadMcpTasksMenu = () => import("./mcp-tasks-menu.js");
 const loadRemoteTextsMenu = () => import("./remote-texts-menu.js");
@@ -5856,7 +5857,7 @@ const loadOpenrouterManualFallback = () => import("../providers/openrouter-manua
 const loadPermissionReview = () => import("../core/permission-review.js");
 const loadPluginsMenu = () => import("./plugins-menu.js");
 const loadRemoteCommand = () => import("./remote-command.js");
-const loadReviewer = () => import("../gobidgroup/reviewer.js");
+const loadReviewer = () => import("../danilov/reviewer.js");
 const loadRewindMenu = () => import("./rewind-menu.js");
 const loadSecurityMenu = () => import("./security-menu.js");
 const loadSetupMenu = () => import("./setup-menu.js");

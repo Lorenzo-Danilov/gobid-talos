@@ -25,7 +25,7 @@ function discoveryArea(name: string): string {
   const family = /^[a-z]+/.exec(name)?.[0] ?? "";
   if (/^(?:read_file|write_file|edit_file|list_dir|grep|glob|files)$/.test(name) || family === "files") return tr("file", "files");
   if (/^(?:bash|bash_output|monitor|wait|process_\w+)$/.test(name) || family === "process") return tr("comandi", "commands");
-  if (family === "gobidgroup" || family === "plan") return tr("attività", "tasks");
+  if (family === "danilov" || family === "plan") return tr("attività", "tasks");
   if (family === "recall" || family === "memory") return tr("memoria", "memory");
   switch (family) {
     case "web": return tr("web", "web");

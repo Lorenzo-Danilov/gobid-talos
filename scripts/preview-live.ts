@@ -31,9 +31,9 @@ export function previewLive(theme: TuiTheme, width: number): string[] {
   };
   send({ type: "text", delta: "Controllo il layout della chat e la gestione dei comandi." });
   for (const [id, name, input] of [
-    ["plan", "gobidgroup_plan", { title: "Aggiornare la chat", tasks: ["Leggere il layout", "Verificare il risultato"] }],
-    ["note", "gobidgroup_note", { task: "T01", text: "Mantieni i comandi visibili e le attività interne compatte." }],
-    ["status", "gobidgroup_status", {}],
+    ["plan", "danilov_plan", { title: "Aggiornare la chat", tasks: ["Leggere il layout", "Verificare il risultato"] }],
+    ["note", "danilov_note", { task: "T01", text: "Mantieni i comandi visibili e le attività interne compatte." }],
+    ["status", "danilov_status", {}],
   ] as const) {
     send({ type: "tool_call", call: { type: "tool_call", id, name, input } });
     send({ type: "tool_result", result: { type: "tool_result", callId: id, output: "Aggiornamento registrato", isError: false } });

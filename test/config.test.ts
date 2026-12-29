@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildConfig, InvalidConfigError } from "../src/core/config.js";
 import { renderStartup } from "../src/tui/branding.js";
-import { renderBlockLogo, renderGobidGroupTerminalLogo } from "../src/tui/logo.js";
+import { renderBlockLogo, renderDanilovTerminalLogo } from "../src/tui/logo.js";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "talos-config-"));
@@ -31,7 +31,7 @@ test("config: JSON vuoto, troncato o di forma errata blocca l'avvio prima dei fa
 test("config: carica .talos/config.json e personalizza il tema", () => {
   const dir = tmp();
   mkdirSync(join(dir, ".talos"));
-  writeFileSync(join(dir, "TEAM.md"), "Regole team GobidGroup");
+  writeFileSync(join(dir, "TEAM.md"), "Regole team Danilov");
   writeFileSync(join(dir, ".talos", "config.json"), JSON.stringify({
     model: "openai/gpt-4o",
     maxTokens: 2048,
@@ -40,7 +40,7 @@ test("config: carica .talos/config.json e personalizza il tema", () => {
     systemAppend: "Rispondi in italiano tecnico.",
     ui: {
       banner: "custom",
-      logoLines: ["CUSTOM GOBIDGROUP"],
+      logoLines: ["CUSTOM DANILOV"],
       prompt: "talos> ",
       accentColor: "magenta",
       showMeta: false,
@@ -54,10 +54,10 @@ test("config: carica .talos/config.json e personalizza il tema", () => {
   assert.equal(cfg.sessionDir, join(dir, ".cache", "talos-sessions"));
   assert.deepEqual(cfg.contextFiles, ["TEAM.md", "../secrets.md"]);
   assert.deepEqual(cfg.loadedConfigFiles, [join(dir, ".talos", "config.json")]);
-  assert.match(cfg.system, /Regole team GobidGroup/);
+  assert.match(cfg.system, /Regole team Danilov/);
   assert.match(cfg.system, /Rispondi in italiano tecnico/);
   assert.equal(cfg.ui.banner, "custom");
-  assert.deepEqual(cfg.ui.logoLines, ["CUSTOM GOBIDGROUP"]);
+  assert.deepEqual(cfg.ui.logoLines, ["CUSTOM DANILOV"]);
   assert.equal(cfg.ui.prompt, "talos> ");
   assert.equal(cfg.ui.accentColor, "magenta");
   assert.equal(cfg.ui.showMeta, false);
@@ -83,16 +83,16 @@ test("config: env e flag modello hanno priorita' sul file", () => {
   assert.equal(cfg.ui.showMeta, false);
 });
 
-test("startup: banner default mostra il logo GobidGroup Terminal a blocchi", () => {
+test("startup: banner default mostra il logo Danilov Terminal a blocchi", () => {
   const cfg = buildConfig({ cwd: tmp(), env: cleanEnv });
   const out = renderStartup(cfg);
-  const logo = renderGobidGroupTerminalLogo().join("\n");
+  const logo = renderDanilovTerminalLogo().join("\n");
 
   if (logo) assert.match(logo, /[█▀▄]/);
   assert.match(renderBlockLogo('<svg viewBox="0 0 10 10"><path d="M0 0 L10 0 L10 10 L0 10 Z"/></svg>').join("\n"), /[█▀▄]/);
   assert.doesNotMatch(logo, /[@%#]/);
   if (logo) assert.match(out, /[█▀▄]/);
-  assert.match(out, /GobidGroup Talos/);
+  assert.match(out, /Danilov Talos/);
 });
 
 test("config: TALOS_CONTEXT_1M imposta la finestra a 1M", () => {
@@ -123,7 +123,7 @@ test("config: profilo host chat usa il system minimale ma conserva contesto e ap
   assert.doesNotMatch(cfg.system, /actually call team_engage/);
   assert.match(cfg.system, /PROJECT_CONTEXT_SENTINEL/);
   assert.match(cfg.system, /SYSTEM_APPEND_SENTINEL/);
-  assert.doesNotMatch(cfg.system, /Metodo GobidGroup\/Danilov nativo/);
+  assert.doesNotMatch(cfg.system, /Metodo Danilov\/Danilov nativo/);
   assert.doesNotMatch(cfg.system, /notazione Danilov/);
 });
 
@@ -137,7 +137,7 @@ test("config: default e profili sconosciuti usano la guida della chat", () => {
       } as NodeJS.ProcessEnv,
     });
     assert.match(cfg.system, /^# Talos/m);
-    assert.doesNotMatch(cfg.system, /Metodo GobidGroup\/Danilov nativo/);
+    assert.doesNotMatch(cfg.system, /Metodo Danilov\/Danilov nativo/);
   }
 });
 
@@ -148,5 +148,5 @@ test("config: il profilo legacy usa la voce naturale", () => {
   });
 
   assert.match(cfg.system, /^# Talos/m);
-  assert.doesNotMatch(cfg.system, /Metodo GobidGroup\/Danilov nativo/);
+  assert.doesNotMatch(cfg.system, /Metodo Danilov\/Danilov nativo/);
 });

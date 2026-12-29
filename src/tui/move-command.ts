@@ -4,9 +4,9 @@ import { bootstrap, type Harness } from "../core/bootstrap.js";
 import { buildConfig } from "../core/config.js";
 import { isInside } from "../core/path-inside.js";
 import { copySessionTo } from "../core/session-transfer.js";
-import { KeptBackupError } from "../gobidgroup/working-changes-clear.js";
-import { planWorktreeMove, prepareWorktreeMove, type MovePlan } from "../gobidgroup/worktree-move.js";
-import { isolatedAgentRoots } from "../gobidgroup/agent-worktree-directory.js";
+import { KeptBackupError } from "../danilov/working-changes-clear.js";
+import { planWorktreeMove, prepareWorktreeMove, type MovePlan } from "../danilov/worktree-move.js";
+import { isolatedAgentRoots } from "../danilov/agent-worktree-directory.js";
 import { tr } from "./i18n.js";
 
 export type MoveChoice = "move" | "copy";

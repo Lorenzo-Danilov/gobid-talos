@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runDeepSelfImprove } from "../src/gobidgroup/context-feedback-loop.js";
-import { TunerBaselineStore } from "../src/gobidgroup/tuner-baseline-store.js";
+import { runDeepSelfImprove } from "../src/danilov/context-feedback-loop.js";
+import { TunerBaselineStore } from "../src/danilov/tuner-baseline-store.js";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "deep-self-improve-"));

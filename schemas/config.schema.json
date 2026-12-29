@@ -401,7 +401,7 @@
         "banner": {
           "type": "string",
           "enum": [
-            "gobidgroup-terminal",
+            "danilov-terminal",
             "minimal",
             "custom",
             "none"

@@ -15,22 +15,22 @@ import {
   renderDecisions,
   renderFailures,
   renderPatchPlan,
-} from "../src/gobidgroup/dev-context-layout.js";
-import { normalizeCandidate } from "../src/gobidgroup/context-candidate.js";
-import { compileDevContext } from "../src/gobidgroup/dev-context-compiler.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
+} from "../src/danilov/dev-context-layout.js";
+import { normalizeCandidate } from "../src/danilov/context-candidate.js";
+import { compileDevContext } from "../src/danilov/dev-context-compiler.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
 
 
 test("dev mission anchor: missione tecnica, stack, ambito e done", () => {
   const a = buildDevMissionAnchor({
     goal: "Implementare il dev context layout",
     stack: ["TypeScript", "Node"],
-    scope: ["src/gobidgroup"],
+    scope: ["src/danilov"],
     done: "tsc + bun test verdi",
   });
   assert.match(a, /@missione\[tecnica\]: "Implementare il dev context layout"/);
   assert.match(a, /@stack\[attivo\]: TypeScript, Node/);
-  assert.match(a, /@ambito\[moduli\]: src\/gobidgroup/);
+  assert.match(a, /@ambito\[moduli\]: src\/danilov/);
   assert.match(a, /@done\[definizione\]: "tsc \+ bun test verdi"/);
 });
 

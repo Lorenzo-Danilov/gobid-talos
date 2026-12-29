@@ -6,7 +6,7 @@ import { showSkillsMenu } from "../src/tui/skills-menu.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 const skill = (name: string) => ({ name, description: `Skill ${name}`, path: `/skills/${name}/SKILL.md`, body: name, allowedTools: null, disableModelInvocation: false });
 
@@ -25,7 +25,7 @@ test("going back from a skill keeps the panel open, the cursor on that skill and
   const selectedRow = () => plainText(frame.find(line => plainText(line).includes("›")) ?? "");
   const onList = () => plainText(frame.join("\n")).includes("Cerca una skill") || plainText(frame.join("\n")).includes("beta-one");
   const pending = showSkillsMenu({ skills: [skill("alpha"), skill("beta-one"), skill("beta-two"), skill("gamma")], commandsEnabled: true, title: "Skills",
-    ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal });
+    ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: controller.signal });
   await press("b"); await press("e");
   await press("\x1b[B");
   assert.match(selectedRow(), /beta-two/);

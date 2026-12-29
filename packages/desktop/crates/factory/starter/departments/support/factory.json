@@ -1,0 +1,11 @@
+{
+  "openfactory": 1,
+  "title": "Support desk",
+  "goal": "Every customer hears back the same day",
+  "words": {
+    "todo": "New",
+    "working": "Answering",
+    "done": "Done",
+    "today": "answered today"
+  }
+}

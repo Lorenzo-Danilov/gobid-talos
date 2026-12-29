@@ -18,7 +18,7 @@ import {
   progress,
   type Roadmap,
   type Outcome,
-} from "../src/gobidgroup/ramification.js";
+} from "../src/danilov/ramification.js";
 
 function apri(): Roadmap {
   let r = createRoadmap({

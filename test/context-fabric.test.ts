@@ -11,10 +11,10 @@ import {
   loadContextFrame,
   resetContextFrame,
   updateContextPins,
-} from "../src/gobidgroup/context-fabric.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import { clampToBudget } from "../src/gobidgroup/budget-allocator.js";
+} from "../src/danilov/context-fabric.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import { clampToBudget } from "../src/danilov/budget-allocator.js";
 
 function workspace(): { dir: string; sessions: string } {
   const dir = mkdtempSync(join(tmpdir(), "talos-fabric-"));
@@ -375,8 +375,8 @@ test("context fabric: frame corrotto o con mode sconosciuta viene ignorato", () 
 
 test("context fabric: frame nel file unico, vecchio context-fabric/<id>.json letto e migrato", async () => {
   const { existsSync, readFileSync, rmSync } = await import("node:fs");
-  const { listContextMemoryScopes } = await import("../src/gobidgroup/context-fabric.js");
-  const { clearContextScopeIndexes } = await import("../src/gobidgroup/context-scope-index.js");
+  const { listContextMemoryScopes } = await import("../src/danilov/context-fabric.js");
+  const { clearContextScopeIndexes } = await import("../src/danilov/context-scope-index.js");
   const { dir, sessions } = workspace();
   const key = contextProjectKey(dir);
   const base = { sessionDir: sessions, cwd: dir, selection: "debug" as const };

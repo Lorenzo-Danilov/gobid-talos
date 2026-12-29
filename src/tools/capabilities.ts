@@ -10,12 +10,12 @@ export const BUILTIN_CAPABILITIES: Readonly<Record<string, readonly string[]>> =
   bash: ["process.run"], bash_output: ["process.observe"], process_monitor: ["process.monitor"], process_stop: ["process.stop"],
   terminal_open: ["terminal.open"], terminal_read: ["terminal.read"], terminal_write: ["terminal.write"], terminal_handover: ["terminal.handover"], terminal_close: ["terminal.close"], wait: ["process.wait"],
   output_page: ["output.read"], recall: ["memory.recall"], session_actions: ["memory.actions", "workspace.actions"], user_profile: ["memory.profile"],
-  gobidgroup_plan: ["plan.create"], gobidgroup_mark: ["plan.update"], gobidgroup_status: ["plan.inspect"], gobidgroup_vision: ["plan.vision"],
-  gobidgroup_note: ["plan.note"], gobidgroup_addtasks: ["plan.extend"], work_queue: ["plan.queue"],
+  danilov_plan: ["plan.create"], danilov_mark: ["plan.update"], danilov_status: ["plan.inspect"], danilov_vision: ["plan.vision"],
+  danilov_note: ["plan.note"], danilov_addtasks: ["plan.extend"], work_queue: ["plan.queue"],
   ask_user: ["user.ask"], workspace_sessions: ["workspace.sessions"],
   browser_open: ["browser.navigate"], browser_read: ["browser.read"], browser_click: ["browser.click"], browser_type: ["browser.type"], browser_screenshot: ["browser.screenshot"], browser_close: ["browser.close"],
   architecture_map: ["code.architecture"], code_map: ["code.map", "code.wiki"], code_search: ["code.search", "code.outline"], mermaid_render: ["image.diagram", "code.diagram"], web_fetch: ["web.fetch"], web_search: ["web.search"], image_generate: ["image.generate"],
-  skill_search: ["skills.search"], skill_load: ["skills.load"], gobidgroup_skill: ["skills.create"],
+  skill_search: ["skills.search"], skill_load: ["skills.load"], danilov_skill: ["skills.create"],
   skill_create: ["skills.author"], memory_save: ["memory.save"], memory_read: ["memory.read"],
   skill_install: ["skills.install"],
   memory_delete: ["memory.delete"],
@@ -35,13 +35,13 @@ export const BUILTIN_CONTINUATIONS: Readonly<Record<string, readonly string[]>> 
   bash: ["bash_output", "process_monitor", "process_stop"],
   process_monitor: ["process_stop"], bash_output: ["process_stop"],
   terminal_open: ["terminal_read", "terminal_write", "terminal_handover", "terminal_close"],
-  gobidgroup_plan: ["gobidgroup_mark", "gobidgroup_status"], gobidgroup_vision: ["gobidgroup_plan"],
+  danilov_plan: ["danilov_mark", "danilov_status"], danilov_vision: ["danilov_plan"],
   skill_search: ["skill_load"], team_engage: ["team_say", "team_inbox", "team_report"],
   agent: ["send_message", "list_agents", "agent_stop"],
 };
 
 export const COMPACT_TOOL_GUIDANCE = `Tool protocol: resolve and execute
-All operation names mentioned elsewhere (bash, read_file, gobidgroup_plan, ask_user, etc.)
+All operation names mentioned elsewhere (bash, read_file, danilov_plan, ask_user, etc.)
 are internal tools. Use execute to call them; only tools in the native list can be
 called at top level. Interpret the user's language yourself and emit stable capability
 IDs; never translate file paths, search patterns or user data to discover a tool.

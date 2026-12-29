@@ -5,7 +5,7 @@ import { createAttachmentHighlighter } from "../src/tui/attachment-highlight.js"
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
 import { buildConfig } from "../src/core/config.js";
-import { BUILTIN_THEMES, GOBIDGROUP_LIME, tokenAnsi } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, DANILOV_LIME, tokenAnsi } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { PromptQueue } from "../src/tui/prompt-queue.js";
 import { queuePreview } from "../src/tui/queue-screen.js";
@@ -36,7 +36,7 @@ test("chat attachments: wrapping, chat background and surrounding text survive i
 });
 
 test("composer attachments: color changes neither cursor positions, wrapped rows nor the submitted input", async () => {
-  const theme = makeTheme(config.ui, GOBIDGROUP_LIME);
+  const theme = makeTheme(config.ui, DANILOV_LIME);
   const text = "Prima img #1 poi [Image #123456789] e txt #2, fine";
   const sent: string[] = [];
   for (const width of [24, 48, 80]) {

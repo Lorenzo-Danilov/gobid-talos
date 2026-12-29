@@ -57,12 +57,12 @@ test("a new chat shows the lime sky with stars, clouds and the walking landscape
   assert.equal(rows.length, 30);
   assert.ok(rows.every(row => terminalWidth(row) === 99));
   const text = rows.map(plainText);
-  const title = text.findIndex(row => row.includes("GOBIDGROUP TALOS"));
+  const title = text.findIndex(row => row.includes("DANILOV TALOS"));
   assert.ok(title > TALOS_WORDMARK.length && title < 30 - PET_STRIP_ROWS, "the brand floats in the sky");
   const mark = text.slice(title - TALOS_WORDMARK.length - 1, title - 1);
   const left = [...mark[1]!].findIndex((char, x) => char === "▀" && [...TALOS_WORDMARK[1]!].every((wanted, dx) => wanted === " " || [...mark[1]!][x + dx] === wanted));
   assert.ok(left >= 0 && TALOS_WORDMARK.every((line, y) => [...line].every((wanted, dx) => wanted === " " || [...mark[y]!][left + dx] === wanted)), "the wordmark is drawn above the brand");
-  assert.ok(text.some(row => row.includes("GOBIDGROUP TALOS")) && text.some(row => row.includes("/model")));
+  assert.ok(text.some(row => row.includes("DANILOV TALOS")) && text.some(row => row.includes("/model")));
   const sky = petPixels(99, 40, 60);
   const decorated = sky.slice(0, 40).some(row => row.some(cell => key(cell) === INK || key(cell) === "238,247,180"));
   assert.ok(decorated, "clouds or the bird appear in the sky");

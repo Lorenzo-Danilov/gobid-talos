@@ -8,6 +8,7 @@ local sessions = require("@account/sessions")
 local appearance = require("@app/screens/shell/appearance")
 local art = require("@app/screens/shell/art")
 local boundary = require("@app/screens/shell/boundary")
+local modes = require("@app/screens/shell/modes")
 local remote = require("@app/screens/settings/remote")
 local talos_dock = require("@app/screens/chat/talos_dock")
 local talos_panel = require("@app/screens/chat/talos_panel")
@@ -194,7 +195,7 @@ return function(props: Props): Node
 				end), motion.sidebar),
 				x = full_screen_shift(ds.TitleBar.full_screen_now(), false),
 				right = function(): number
-					return ui.raw(TITLE_RIGHT - 10 + ds.TitleBar.actions_right(), "the title bar's controls at the right, and their room")
+					return ui.raw(TITLE_RIGHT - 10 + modes.room() + ds.TitleBar.actions_right(), "the title bar's controls at the right, and their room")
 				end,
 				gap = "$zeron.space.tight",
 				items = "center",

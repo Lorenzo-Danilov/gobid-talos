@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentEvent } from "../src/core/types.js";
-import type { LiveTeam, TeamMember } from "../src/gobidgroup/team-session.js";
-import { __resetTeams, registerTeam, updateTeamMember } from "../src/gobidgroup/team-session.js";
+import type { LiveTeam, TeamMember } from "../src/danilov/team-session.js";
+import { __resetTeams, registerTeam, updateTeamMember } from "../src/danilov/team-session.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import type { TuiTheme } from "../src/tui/branding.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";

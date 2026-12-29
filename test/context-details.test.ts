@@ -6,7 +6,7 @@ import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 const state: ContextDetailsState = {
   model: "provider/model", profile: "classic", frame: null,
@@ -46,7 +46,7 @@ test("context frame fields retain full objectives, pins and routing without raw 
 });
 
 test("technical context uses the shared full-height striped panel with aligned values and separate footer", () => {
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+  const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
   const options = contextDetailOptions(state);
   for (const columns of [24, 48, 100, 180]) for (const rows of [16, 24, 40]) {
     const lines = renderSelector({ title: "/context · Dettagli tecnici", options, index: 0, pageSize: rows - 8,

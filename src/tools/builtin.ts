@@ -44,16 +44,16 @@ import { basename, join, dirname, resolve, isAbsolute, extname } from "node:path
 import { invokeToolCall } from "../core/tool-executor.js";
 import type { HostFilePolicy, Tool, ToolContext, ToolDef, ToolHandlerOutput } from "../core/types.js";
 import { containsSecret, liveSecretValues, maskSecretFile, secretShape, redactSecrets, secretFileKind, secretMaskEnabled, secretMaskingOn, type SecretFileKind } from "../core/secrets.js";
-import { formatSessionHits, searchSessions } from "../gobidgroup/session-search.js";
-import { goalHistory } from "../gobidgroup/context-fabric.js";
-import { formatUserProfile, forgetUserFact, readUserProfile, rememberUserFact } from "../gobidgroup/user-profile.js";
-import { formatQueue, WorkQueue } from "../gobidgroup/work-queue.js";
-import { listMemoryScopes, type MemoryDomain, type MemoryEvent } from "../gobidgroup/memory-store.js";
-import { openScopeRecall, type ScopeRecall } from "../gobidgroup/memory-search-view.js";
-import { RoomMemory } from "../gobidgroup/room-memory.js";
-import { DecisionStore, decisionToRoomRecord } from "../gobidgroup/decision-promotion.js";
-import { ContractStore, contractToRoomRecord } from "../gobidgroup/contract-memory.js";
-import { GobidGroupPlanStore, type PlanTaskStatus } from "../gobidgroup/plan-store.js";
+import { formatSessionHits, searchSessions } from "../danilov/session-search.js";
+import { goalHistory } from "../danilov/context-fabric.js";
+import { formatUserProfile, forgetUserFact, readUserProfile, rememberUserFact } from "../danilov/user-profile.js";
+import { formatQueue, WorkQueue } from "../danilov/work-queue.js";
+import { listMemoryScopes, type MemoryDomain, type MemoryEvent } from "../danilov/memory-store.js";
+import { openScopeRecall, type ScopeRecall } from "../danilov/memory-search-view.js";
+import { RoomMemory } from "../danilov/room-memory.js";
+import { DecisionStore, decisionToRoomRecord } from "../danilov/decision-promotion.js";
+import { ContractStore, contractToRoomRecord } from "../danilov/contract-memory.js";
+import { DanilovPlanStore, type PlanTaskStatus } from "../danilov/plan-store.js";
 import { discoverSkills, findSkill } from "../skills/skills.js";
 import { toolSkillOptions } from "../skills/tool-skills.js";
 import { backgroundManager, type BgTask, DEFAULT_BACKGROUND_TIMEOUT_MS, MAX_BACKGROUND_TIMEOUT_MS, newProcessTree, PROCESS_TAG_ENV } from "../core/background.js";
@@ -67,8 +67,8 @@ import { similarPath } from "./similar-path.js";
 import { CELL_SCHEMA, completeCellEdit, editNotebook, isNotebook, notebookText } from "./notebook.js";
 import { teamTools } from "./team-tools.js";
 import { ramificationTools } from "./ramification-tools.js";
-import { knowledgeBase } from "../gobidgroup/competitor-knowledge.js";
-import { renderArchitectureMap, scanArchitectureMap } from "../gobidgroup/architecture-map.js";
+import { knowledgeBase } from "../danilov/competitor-knowledge.js";
+import { renderArchitectureMap, scanArchitectureMap } from "../danilov/architecture-map.js";
 import { compileSearchPattern, wholeTextPrefilter } from "./regex-compat.js";
 import { toolInputSchema } from "../mcp/protocol.js";
 import { LEGACY_DISCOVERY_TOOL_NAMES, toolInventory, toolListTool } from "./discovery.js";
@@ -85,8 +85,8 @@ import { requestProtectedReads } from "./sandbox-read-request.js";
 import { EndsBuffer, keepEnds } from "./head-tail.js";
 import { workspaceSessionsTool } from "./workspace-sessions.js";
 import { agentStopTool, agentTool, listAgentsTool, sendMessageTool } from "./agent-tools.js";
-import { gobidgroupStatusTool } from "./plan-status.js";
-import { gobidgroupVisionTool } from "./vision-tool.js";
+import { danilovStatusTool } from "./plan-status.js";
+import { danilovVisionTool } from "./vision-tool.js";
 import { askUserTool } from "./ask-user.js";
 import { memoryTools } from "./memory-tools.js";
 import { createCodeMapTool } from "./code-map-tool.js";
@@ -98,7 +98,7 @@ import { toolSpaceTools } from "./tool-space-tools.js";
 import { skillCreateTool } from "./skill-tools.js";
 export { askUserTool } from "./ask-user.js";
 export { resolveShell, spawnFailure } from "./shell-launch.js";
-import { freshGroupSlug, hasTaskEvidence, isCastleDone, isConcreteTaskEvidence, planBlockers, sameCastlePlan, taskTitles } from "../gobidgroup/plan-progress.js";
+import { freshGroupSlug, hasTaskEvidence, isCastleDone, isConcreteTaskEvidence, planBlockers, sameCastlePlan, taskTitles } from "../danilov/plan-progress.js";
 import { fileActor, formatFileConflicts, type FileLease, type FilePresence } from "../core/file-coordination.js";
 import { isNoMatchExit } from "./search-exit.js";
 import { sleepUnlessAborted } from "../core/abortable-sleep.js";
@@ -1454,7 +1454,7 @@ export const webFetchTool: Tool = {
       const fromCache = page !== undefined;
       if (!page) {
         const result = await structuredHttpRequest({ url, timeout_ms: timeoutMs, headers: {
-          "user-agent": "Mozilla/5.0 (compatible; GobidGroupTalos/1.0; +https://gobidgroup.com)",
+          "user-agent": "Mozilla/5.0 (compatible; DanilovTalos/1.0; +https://vascend.it)",
           accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         } }, ctx, undefined, Number(maxResponseBytes));
         if (!result.ok) return toolFailure(`errore http ${result.status} ${result.statusText} su ${url}`);
@@ -1737,8 +1737,8 @@ function truncateLine(s: string, max: number): string {
   return t.length > max ? t.slice(0, max) + "…" : t;
 }
 
-export const gobidgroupPlanTool: Tool = {
-  name: "gobidgroup_plan",
+export const danilovPlanTool: Tool = {
+  name: "danilov_plan",
   description:
     "Definisci i passaggi di quello che stai facendo ADESSO (attivita di un gruppo, piano di lavoro): "
     + "compaiono sulla board mentre lavori. Se stai eseguendo un nodo di un piano a rami, questi sono i "
@@ -1748,8 +1748,8 @@ export const gobidgroupPlanTool: Tool = {
     "non allungare una lista esistente. Puoi preparare in anticipo piu' liste future in ordine: ognuna con `after` " +
     "sullo slug della precedente parte quando quella e' completa. Senza `group`, se esiste gia' una lista diversa " +
     "ne viene creata una nuova con slug ricavato dal titolo. " +
-    "Poi completa ogni attivita con gobidgroup_mark. Usa gobidgroup_status per riprendere; " +
-    "gobidgroup_addtasks serve solo per passi scoperti DENTRO lo stesso lavoro ancora aperto. Ridefinire un piano diverso richiede replace=true.",
+    "Poi completa ogni attivita con danilov_mark. Usa danilov_status per riprendere; " +
+    "danilov_addtasks serve solo per passi scoperti DENTRO lo stesso lavoro ancora aperto. Ridefinire un piano diverso richiede replace=true.",
   schema: {
     type: "object",
     properties: {
@@ -1773,8 +1773,8 @@ export const gobidgroupPlanTool: Tool = {
     const sid = planScope(ctx);
     if (!ctx.sessionDir || !sid) return "piano non disponibile in questo contesto";
     const tasks = taskTitles(input["tasks"]);
-    const store = GobidGroupPlanStore.open(ctx.sessionDir, sid, { strict: true });
-    if (ctx.planCastle) return { output: "il piano assegnato va conservato: usa gobidgroup_status, gobidgroup_mark e gobidgroup_note; chiedi al coordinatore di ridefinirlo", isError: true };
+    const store = DanilovPlanStore.open(ctx.sessionDir, sid, { strict: true });
+    if (ctx.planCastle) return { output: "il piano assegnato va conservato: usa danilov_status, danilov_mark e danilov_note; chiedi al coordinatore di ridefinirlo", isError: true };
     const requested = input["group"] ?? input["castle"] ?? ctx.kingdom?.self;
     const after = typeof input["after"] === "string" ? (input["after"] as string) : undefined;
     const title = String(input["title"] ?? "");
@@ -1785,10 +1785,10 @@ export const gobidgroupPlanTool: Tool = {
     const slug = newList ? freshGroupSlug(title || tasks[0]!, store.castles().map((castle) => castle.slug)) : defaultSlug;
     const existing = store.castle(slug);
     if (existing && sameCastlePlan(existing, title, tasks, after)) {
-      return `piano [${slug}] gia' presente: stati, note e prove conservati. Usa gobidgroup_status per riprendere.`;
+      return `piano [${slug}] gia' presente: stati, note e prove conservati. Usa danilov_status per riprendere.`;
     }
     if (existing && input["replace"] !== true) {
-      return { output: `lista [${slug}] conservata: per un nuovo lavoro crea un'altra lista con un group nuovo (after="${slug}" per farla partire dopo), gobidgroup_addtasks solo per passi dello stesso lavoro, oppure replace=true per ridefinirla.`, isError: true };
+      return { output: `lista [${slug}] conservata: per un nuovo lavoro crea un'altra lista con un group nuovo (after="${slug}" per farla partire dopo), danilov_addtasks solo per passi dello stesso lavoro, oppure replace=true per ridefinirla.`, isError: true };
     }
     const proposal = { slug, after: after?.trim(), tasks: [] };
     const candidate = { ...proposal, title, maskTarget: "0x0000", custom: true as const };
@@ -1808,12 +1808,12 @@ export const gobidgroupPlanTool: Tool = {
     const total = store.castles().length;
     const dep = plan.after ? ` (dopo "${plan.after}")` : "";
     return `gruppo "${plan.title}" [${plan.slug}]${dep} pianificato (${plan.tasks.length} attivita):\n${rows}\n` +
-      `piano: ${total} grupp${total === 1 ? "o" : "i"}. completa ogni attivita con gobidgroup_mark (indica group="${plan.slug}").`;
+      `piano: ${total} grupp${total === 1 ? "o" : "i"}. completa ogni attivita con danilov_mark (indica group="${plan.slug}").`;
   },
 };
 
-export const gobidgroupNoteTool: Tool = {
-  name: "gobidgroup_note",
+export const danilovNoteTool: Tool = {
+  name: "danilov_note",
   description:
     "Aggiungi una nota (dossier) a una attivita o a un gruppo del piano, nel piano di lavoro. " +
     "Indica `task` (es. \"T02\") per annotare la attivita, oppure ometti `task` per annotare il gruppo. " +
@@ -1830,8 +1830,8 @@ export const gobidgroupNoteTool: Tool = {
   handler: async (input, ctx) => {
     const sid = planScope(ctx);
     if (!ctx.sessionDir || !sid) return "piano non disponibile in questo contesto";
-    const store = GobidGroupPlanStore.open(ctx.sessionDir, sid);
-    if (!store.hasAny()) return "nessun gruppo pianificato: usa prima gobidgroup_plan";
+    const store = DanilovPlanStore.open(ctx.sessionDir, sid);
+    if (!store.hasAny()) return "nessun gruppo pianificato: usa prima danilov_plan";
     const slug = String(input["group"] ?? input["castle"] ?? "master");
     const task = typeof input["task"] === "string" && input["task"] ? (input["task"] as string) : null;
     const ok = store.addNote(slug, task, String(input["note"] ?? ""));
@@ -1840,12 +1840,12 @@ export const gobidgroupNoteTool: Tool = {
   },
 };
 
-export const gobidgroupSkillTool: Tool = {
-  name: "gobidgroup_skill",
+export const danilovSkillTool: Tool = {
+  name: "danilov_skill",
   description:
     "Abbina una o piu' skill a una attivita o gruppo IN ANTICIPO (piano di lavoro). " +
     "Indica `task` per la attivita, oppure ometti per il gruppo. Le skill abbinate vengono " +
-    "richiamate automaticamente quando avvii la attivita con gobidgroup_mark (status running). " +
+    "richiamate automaticamente quando avvii la attivita con danilov_mark (status running). " +
     "Passa `load: true` per ricevere subito il contenuto delle skill risolte.",
   schema: {
     type: "object",
@@ -1860,8 +1860,8 @@ export const gobidgroupSkillTool: Tool = {
   handler: async (input, ctx) => {
     const sid = planScope(ctx);
     if (!ctx.sessionDir || !sid) return "piano non disponibile in questo contesto";
-    const store = GobidGroupPlanStore.open(ctx.sessionDir, sid);
-    if (!store.hasAny()) return "nessun gruppo pianificato: usa prima gobidgroup_plan";
+    const store = DanilovPlanStore.open(ctx.sessionDir, sid);
+    if (!store.hasAny()) return "nessun gruppo pianificato: usa prima danilov_plan";
     const slug = String(input["group"] ?? input["castle"] ?? "master");
     const task = typeof input["task"] === "string" && input["task"] ? (input["task"] as string) : null;
     const skills = Array.isArray(input["skills"]) ? (input["skills"] as unknown[]).map(String) : [];
@@ -1869,18 +1869,18 @@ export const gobidgroupSkillTool: Tool = {
     const ok = store.bindSkills(slug, task, skills);
     if (!ok) return `destinazione non trovata: ${slug}${task ? `/${task}` : ""}`;
     const head = `skill abbinate a ${slug}${task ? `/${task}` : " (gruppo)"}: ${skills.join(", ")}`;
-    if (input["load"] !== true) return head + "\nverranno richiamate all'avvio della attivita (gobidgroup_mark running).";
+    if (input["load"] !== true) return head + "\nverranno richiamate all'avvio della attivita (danilov_mark running).";
     const body = resolveSkillBodies(ctx, skills);
     return body ? `${head}\n\n${body}` : `${head}\n(nessuna skill risolta sul disco: verifica gli slug)`;
   },
 };
 
-export const gobidgroupAddRoomsTool: Tool = {
-  name: "gobidgroup_addtasks",
+export const danilovAddRoomsTool: Tool = {
+  name: "danilov_addtasks",
   description:
     "Aggiunge passi (pending) a una lista ancora aperta, quando emergono DENTRO lo stesso lavoro, senza toccare quelli completati. " +
-    "Una nuova richiesta o un nuovo lavoro va in una lista nuova con gobidgroup_plan e un group nuovo (after per metterla in coda), non qui. " +
-    "Una lista gia' completa si riapre solo con reopen=true. Stessi token inline di gobidgroup_plan (@skill,@file,@w,@compact).",
+    "Una nuova richiesta o un nuovo lavoro va in una lista nuova con danilov_plan e un group nuovo (after per metterla in coda), non qui. " +
+    "Una lista gia' completa si riapre solo con reopen=true. Stessi token inline di danilov_plan (@skill,@file,@w,@compact).",
   schema: {
     type: "object",
     properties: {
@@ -1893,14 +1893,14 @@ export const gobidgroupAddRoomsTool: Tool = {
   handler: async (input, ctx) => {
     const sid = planScope(ctx);
     if (!ctx.sessionDir || !sid) return "piano non disponibile in questo contesto";
-    const store = GobidGroupPlanStore.open(ctx.sessionDir, sid, { strict: true });
-    if (!store.hasAny()) return "nessun gruppo pianificato: usa prima gobidgroup_plan";
+    const store = DanilovPlanStore.open(ctx.sessionDir, sid, { strict: true });
+    if (!store.hasAny()) return "nessun gruppo pianificato: usa prima danilov_plan";
     const slug = String(input["group"] ?? input["castle"] ?? "master");
     const current = store.castle(slug);
     if (!current) return { output: `gruppo non trovato: ${slug}`, isError: true };
     if (ctx.planCastle) return { output: "chiedi al coordinatore di estendere il piano condiviso; il tuo mandato copre le attivita gia' assegnate", isError: true };
     if (isCastleDone(current) && input["reopen"] !== true) {
-      return { output: `la lista [${slug}] e' completa: per il nuovo lavoro crea un'altra lista con gobidgroup_plan (group nuovo, after="${slug}" se deve seguirla). reopen=true solo se manca davvero un passo di quel lavoro.`, isError: true };
+      return { output: `la lista [${slug}] e' completa: per il nuovo lavoro crea un'altra lista con danilov_plan (group nuovo, after="${slug}" se deve seguirla). reopen=true solo se manca davvero un passo di quel lavoro.`, isError: true };
     }
     const tasks = taskTitles(input["tasks"], 16 - current.tasks.length);
     const added = store.addTasks(slug, tasks);
@@ -1983,13 +1983,13 @@ async function resolveFileBodies(cwd: string, files: readonly string[], fsRoots?
   return parts.join("\n\n");
 }
 
-export const gobidgroupMarkTool: Tool = {
-  name: "gobidgroup_mark",
+export const danilovMarkTool: Tool = {
+  name: "danilov_mark",
   description:
     "Aggiorna una attivita: running avvia/riprende, completed conclude, failed registra un errore da riprovare, suspended sospende per un motivo tecnico concreto (con evidence: motivo e cosa serve per riprendere), pending rimette in attesa. " +
     "Un solo running per gruppo; le dipendenze after devono essere concluse. Riaprire richiede nuove prove. " +
     "Per completed devi allegare evidence concreta (file modificati, test/comando e risultato osservato). " +
-    "Indica la attivita per id (es. \"T02\") o numero bit (0-based), e il `group` se non e' \"master\". Richiede un piano creato con gobidgroup_plan. " +
+    "Indica la attivita per id (es. \"T02\") o numero bit (0-based), e il `group` se non e' \"master\". Richiede un piano creato con danilov_plan. " +
     "Per passare al passo successivo completa e avvia insieme: status=completed con next=\"T03\".",
   schema: {
     type: "object",
@@ -2005,8 +2005,8 @@ export const gobidgroupMarkTool: Tool = {
   handler: async (input, ctx) => {
     const sid = planScope(ctx);
     if (!ctx.sessionDir || !sid) return "piano non disponibile in questo contesto";
-    const store = GobidGroupPlanStore.open(ctx.sessionDir, sid, { strict: true });
-    if (!store.hasAny()) return { output: "nessun gruppo pianificato: usa prima gobidgroup_plan", isError: true };
+    const store = DanilovPlanStore.open(ctx.sessionDir, sid, { strict: true });
+    if (!store.hasAny()) return { output: "nessun gruppo pianificato: usa prima danilov_plan", isError: true };
     const st = String(input["status"] ?? "completed") as PlanTaskStatus;
     const valid: PlanTaskStatus[] = ["pending", "running", "completed", "failed", "suspended"];
     if (!valid.includes(st)) return { output: "errore: status deve essere pending, running, completed, failed o suspended", isError: true };
@@ -2021,7 +2021,7 @@ export const gobidgroupMarkTool: Tool = {
     }
     if (st === "running" || st === "completed") {
       const blockers = planBlockers(store.castles(), slug.trim() || "master");
-      if (blockers.length) return { output: `attivita bloccata dalle dipendenze: ${blockers.map((blocker) => `${blocker.castle} (${blocker.reason})`).join(", ")}. Usa gobidgroup_status.`, isError: true };
+      if (blockers.length) return { output: `attivita bloccata dalle dipendenze: ${blockers.map((blocker) => `${blocker.castle} (${blocker.reason})`).join(", ")}. Usa danilov_status.`, isError: true };
     }
     if (st === "running") {
       const running = store.castle(slug)?.tasks.find((task) => task.status === "running" && task.id !== existing.id
@@ -2056,7 +2056,7 @@ export const gobidgroupMarkTool: Tool = {
     }
     const next = String(input["next"] ?? "").trim();
     if (next && st === "completed") {
-      const started = await gobidgroupMarkTool.handler({ group: slug, task: next, status: "running" }, ctx) as string | ToolHandlerOutput;
+      const started = await danilovMarkTool.handler({ group: slug, task: next, status: "running" }, ctx) as string | ToolHandlerOutput;
       out += `\n${typeof started === "string" ? started : started.output ?? ""}`;
       if (typeof started !== "string" && started.isError) return { output: out, isError: true };
     }
@@ -2287,9 +2287,9 @@ export const DEFERRED_TOOLS: ReadonlySet<string> = new Set([
   "architecture_map",
   "code_map",
   "mermaid_render",
-  "gobidgroup_note",
-  "gobidgroup_skill",
-  "gobidgroup_addtasks",
+  "danilov_note",
+  "danilov_skill",
+  "danilov_addtasks",
   "market_compare",
   "team_wait",
   "team_report",
@@ -2452,7 +2452,7 @@ export const userProfileTool: Tool = {
   description:
     "Ricorda (o dimentica) un fatto DUREVOLE sulla persona con cui lavori: preferenze di lavoro, "
     + "decisioni gia' prese da non ridiscutere, vincoli che valgono sempre. Non usarlo per lo stato "
-    + "del progetto (quello va in gobidgroup_note) ne' per dati sensibili. I fatti ricordati entrano "
+    + "del progetto (quello va in danilov_note) ne' per dati sensibili. I fatti ricordati entrano "
     + "all'inizio delle sessioni successive: scrivi frasi brevi e verificabili, non impressioni.",
   schema: {
     type: "object",
@@ -2577,13 +2577,13 @@ const legacyBuiltinTools: readonly Tool[] = [
   codeSearchTool,
   mermaidRenderTool,
   imageGenerateTool,
-  gobidgroupPlanTool,
-  gobidgroupStatusTool,
-  gobidgroupVisionTool,
-  gobidgroupMarkTool,
-  gobidgroupNoteTool,
-  gobidgroupSkillTool,
-  gobidgroupAddRoomsTool,
+  danilovPlanTool,
+  danilovStatusTool,
+  danilovVisionTool,
+  danilovMarkTool,
+  danilovNoteTool,
+  danilovSkillTool,
+  danilovAddRoomsTool,
 ];
 
 export const builtinTools: readonly Tool[] = legacyBuiltinTools.map((tool) => {

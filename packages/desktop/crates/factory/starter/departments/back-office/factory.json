@@ -1,0 +1,9 @@
+{
+  "openfactory": 1,
+  "title": "Back office",
+  "goal": "The books match, every month",
+  "words": {
+    "done": "Matched",
+    "today": "papers matched today"
+  }
+}

@@ -1,6 +1,6 @@
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { withLockSync } from "../gobidgroup/file-lock.js";
+import { withLockSync } from "../danilov/file-lock.js";
 
 type ConfigObject = Record<string, unknown>;
 

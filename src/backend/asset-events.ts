@@ -1,6 +1,6 @@
-import { splitTerms } from "../gobidgroup/ascii-terms.js";
-import { MemoryEventSink } from "../gobidgroup/memory-event-sink.js";
-import { RoomMemory, type RoomRecord } from "../gobidgroup/room-memory.js";
+import { splitTerms } from "../danilov/ascii-terms.js";
+import { MemoryEventSink } from "../danilov/memory-event-sink.js";
+import { RoomMemory, type RoomRecord } from "../danilov/room-memory.js";
 import type { Asset } from "./types.js";
 import { quoteSafe } from "../core/text.js";
 

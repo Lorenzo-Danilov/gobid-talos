@@ -14,7 +14,7 @@ import type { RpcAsk } from "./user-ask.js";
 import type { RunBudget } from "../core/run-budget.js";
 import { runLimitsPanel } from "./limits-panel.js";
 import type { RpcPlanGroup } from "./plan-watch.js";
-import type { PlanTaskStatus } from "../gobidgroup/plan-store.js";
+import type { PlanTaskStatus } from "../danilov/plan-store.js";
 import { durationLabel } from "../core/duration.js";
 
 /** The terminal's setting panels over ACP: each is a choice the client shows as a question (an elicitation). */

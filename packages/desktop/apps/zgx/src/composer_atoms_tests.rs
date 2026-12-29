@@ -458,6 +458,29 @@ fn mention_launcher_luau_suite_passes() {
 }
 
 #[test]
+fn talos_brand_luau_suite_passes() {
+    let ui = ui_dir();
+    for filter in [
+        "Agent mark:",
+        "Talos mark:",
+        "Talos Dive chat:",
+        "the sidebar's foot has the settings",
+        "the foot has the settings",
+        "the foot's settings row opens",
+        "Tab reads each part of the shell",
+    ] {
+        let report = zgx_script::test_runner::run(&ui, Some(filter), |outcome| {
+            if let Some(failure) = &outcome.failure {
+                eprintln!("{}: {failure}", outcome.name);
+            }
+        })
+        .expect("the brand tests run");
+        assert!(!report.outcomes.is_empty(), "no test matched {filter:?}");
+        assert_eq!(report.failed(), 0, "{report:?}");
+    }
+}
+
+#[test]
 fn lightbox_morph_to_rest_handoff_never_blanks_a_frame() {
     let mut app = mount_fixture("lightbox_fixture.luau");
     run_cmd(&app, "test.lightbox_snapshots");

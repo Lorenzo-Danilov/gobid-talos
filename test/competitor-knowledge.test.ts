@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KnowledgeBase, knowledgeBase } from "../src/gobidgroup/competitor-knowledge.js";
-import type { BestPractice, Competitor } from "../src/gobidgroup/competitor-knowledge.js";
+import { KnowledgeBase, knowledgeBase } from "../src/danilov/competitor-knowledge.js";
+import type { BestPractice, Competitor } from "../src/danilov/competitor-knowledge.js";
 
 test("knowledge base: query per dominio, concorrente, categoria", () => {
   const kb = KnowledgeBase.default();

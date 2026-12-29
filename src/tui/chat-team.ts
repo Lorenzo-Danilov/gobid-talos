@@ -1,6 +1,6 @@
 import type { Harness } from "../core/bootstrap.js";
 import type { AgentEvent, EventSink, SpawnKingdom } from "../core/types.js";
-import type { runKingdomForHost } from "../gobidgroup/kingdom-run.js";
+import type { runKingdomForHost } from "../danilov/kingdom-run.js";
 import type { ChatConfirm } from "./parallel-chats.js";
 
 export interface ChatTeamOptions {
@@ -15,7 +15,7 @@ export interface ChatTeamOptions {
 
 export function chatTeamSpawner(o: ChatTeamOptions): SpawnKingdom {
   const spawn: SpawnKingdom = async (castles, options) => {
-    const run = o.run ?? (await import("../gobidgroup/kingdom-run.js")).runKingdomForHost;
+    const run = o.run ?? (await import("../danilov/kingdom-run.js")).runKingdomForHost;
     return run({
       harness: o.harness, castles, sink: o.sink, confirm: o.confirm, env: o.harness.env, retainSessions: "queued",
       signal: options?.notify ? o.life : AbortSignal.any([options?.signal ?? o.turn, o.life]),

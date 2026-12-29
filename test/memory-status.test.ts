@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RoomMemory, formatRoomRecord } from "../src/gobidgroup/room-memory.js";
-import { memoryStatus } from "../src/gobidgroup/memory-status.js";
+import { RoomMemory, formatRoomRecord } from "../src/danilov/room-memory.js";
+import { memoryStatus } from "../src/danilov/memory-status.js";
 import type { Message } from "../src/core/types.js";
 
 function turn(prompt: string, file: string): Message[] {

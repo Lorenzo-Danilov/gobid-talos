@@ -67,27 +67,27 @@ test("startup keeps a stable frame, aligns metadata and abbreviates paths withou
   const original = getLanguage();
   setLanguage("en");
   try {
-    const data = { model: "chatgpt/gpt-6-astra", effort: "xhigh", cwd: "C:\\Users\\l.danilov\\Desktop\\gobidgroup", permissions: "auto", width: 92 };
+    const data = { model: "chatgpt/gpt-6-astra", effort: "xhigh", cwd: "C:\\Users\\l.danilov\\Desktop\\danilov", permissions: "auto", width: 92 };
     const lines = buildTerminalStartup(data, theme);
     const frameWidth = terminalWidth(lines[0]!);
     assert.ok(lines.filter(line => /^ [╭│╰]/.test(line)).every(line => terminalWidth(line) === frameWidth));
-    assert.match(lines[1]!, />_ GobidGroup Talos\s+v\d+\.\d+\.\d+/);
-    assert.match(lines.join("\n"), /Developed by GobidGroup/);
+    assert.match(lines[1]!, />_ Danilov Talos\s+v\d+\.\d+\.\d+/);
+    assert.match(lines.join("\n"), /Developed by Danilov/);
     setLanguage("it");
-    assert.match(buildTerminalStartup(data, theme).join("\n"), /Sviluppato da GobidGroup/);
+    assert.match(buildTerminalStartup(data, theme).join("\n"), /Sviluppato da Danilov/);
     setLanguage("en");
-    assert.match(lines.join("\n"), /Workspace\s+C:\\Users\\l.danilov\\Desktop\\gobidgroup/);
+    assert.match(lines.join("\n"), /Workspace\s+C:\\Users\\l.danilov\\Desktop\\danilov/);
     assert.match(lines.join("\n"), /Permissions\s+! Auto review/);
     const model = lines.find(line => line.includes("gpt-6-astra"))!;
     const workspace = lines.find(line => line.includes(data.cwd))!;
     assert.equal(model.indexOf("gpt-6-astra"), workspace.indexOf(data.cwd));
     assert.doesNotMatch(lines.join("\n"), /\/model/);
-    for (const cwd of ["C:\\Users\\someone\\a-very-long-folder\\another-folder\\gobidgroup", "/home/someone/a-very-long-folder/another-folder/gobidgroup"]) {
+    for (const cwd of ["C:\\Users\\someone\\a-very-long-folder\\another-folder\\danilov", "/home/someone/a-very-long-folder/another-folder/danilov"]) {
       const narrow = buildTerminalStartup({ ...data, cwd, width: 64 }, theme);
       assert.equal(narrow.length, buildTerminalStartup({ ...data, width: 64 }, theme).length, "path length does not grow the card at the same width");
-      assert.match(narrow.find(line => line.includes("Workspace"))!, /…[\\/]gobidgroup/);
+      assert.match(narrow.find(line => line.includes("Workspace"))!, /…[\\/]danilov/);
       assert.doesNotMatch(narrow.find(line => line.includes("Workspace"))!, /\x1b/, "path clipping does not leak terminal resets into plain text");
-      assert.match(buildStartupRuntime({ ...data, cwd, width: 64 }, theme), /(?:…|another-folder)[\\/]gobidgroup$/);
+      assert.match(buildStartupRuntime({ ...data, cwd, width: 64 }, theme), /(?:…|another-folder)[\\/]danilov$/);
     }
     const extended = buildTerminalStartup({ ...data, sessionLabel: "Review API", width: 200 }, theme);
     assert.ok(terminalWidth(extended[0]!) < 100, "the card does not stretch across ultrawide terminals");
@@ -138,7 +138,7 @@ for (const cols of [40, 64, 80, 100, 128, 180]) {
     const term = new Terminal({ cols, rows: 28, scrollback: 100, allowProposedApi: true });
     t.after(() => term.dispose());
     const painted = makeTheme({} as TalosUiConfig, BUILTIN_THEMES[0]);
-    const data = { model: "chatgpt/gpt-6-astra", effort: "xhigh", cwd: "C:\\Users\\l.danilov\\Desktop\\gobidgroup", permissions: "auto", width: cols };
+    const data = { model: "chatgpt/gpt-6-astra", effort: "xhigh", cwd: "C:\\Users\\l.danilov\\Desktop\\danilov", permissions: "auto", width: cols };
     const header = buildTerminalStartup(data, painted);
     const log = buildTerminalWelcome(cols, painted, "Account connected · Plan free").split("\n").map((text, index) => ({ id: index + 1, text }));
     const input = new BottomInput({ promptText: () => "> ", placeholder: () => "Describe a task or type / for commands",
@@ -151,7 +151,7 @@ for (const cols of [40, 64, 80, 100, 128, 180]) {
     const output = renderer.render(log, layout, cols, 28, false, header);
     await new Promise<void>(resolve => term.write(output, resolve));
     const rows = Array.from({ length: term.buffer.active.length }, (_, i) => term.buffer.active.getLine(i)!.translateToString(true));
-    assert.equal(rows.filter(row => row.includes("GobidGroup Talos")).length, 1);
+    assert.equal(rows.filter(row => row.includes("Danilov Talos")).length, 1);
     const artwork = talosArtwork(Math.min(30, cols - 12));
     const artStart = artwork.length ? header.findIndex(line => line.includes(artwork[0]!)) : -1;
     if (artwork.length) assert.ok(artStart >= 0);

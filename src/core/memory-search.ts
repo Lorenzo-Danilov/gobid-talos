@@ -1,4 +1,4 @@
-import { bm25Score, buildSynonyms, expandQuery, tokenize, type IndexedDoc } from "../gobidgroup/lexical-search.js";
+import { bm25Score, buildSynonyms, expandQuery, tokenize, type IndexedDoc } from "../danilov/lexical-search.js";
 import { listMemories, type MemoryEntry } from "./project-memory.js";
 
 export interface MemoryHit {

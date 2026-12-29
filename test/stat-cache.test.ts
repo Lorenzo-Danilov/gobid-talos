@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createStatCache } from "../src/gobidgroup/stat-cache.js";
+import { createStatCache } from "../src/danilov/stat-cache.js";
 
 test("stat cache: riusa il valore finche' il file non cambia e rilegge ogni modifica", t => {
   const root = mkdtempSync(join(tmpdir(), "talos-stat-cache-"));

@@ -148,12 +148,12 @@ const board = {
         notesBody: "# Shop 2.5.0\n\n- Neues Flag `shop --version`\n", announceBody: "Shop 2.5.0 ist da: probiere `shop --version`.\n",
         done: "Alle drei Listen sind der Reihe nach fertig: Release, Notes und Ankündigung. Tagge es mit `git tag v2.5.0`, wenn du so weit bist." },
     });
-    const mark = (group, task, status, next) => call("gobidgroup_mark", { group, task, status, ...(next ? { next } : {}), ...(status === "completed" ? { evidence: "diff checked" } : {}) });
+    const mark = (group, task, status, next) => call("danilov_mark", { group, task, status, ...(next ? { next } : {}), ...(status === "completed" ? { evidence: "diff checked" } : {}) });
     return [{ replies: [
-      { text: t.plan, tool: resolve(["gobidgroup_plan", "gobidgroup_mark", "edit_file", "write_file"]) },
-      { tool: call("gobidgroup_plan", { group: "release", title: pick(lang, board.title), tasks: t.tasks }), think: 400 },
-      { tool: call("gobidgroup_plan", { group: "notes", title: t.notes, after: "release", tasks: t.notesTasks }), think: 400 },
-      { tool: call("gobidgroup_plan", { group: "announce", title: t.announce, after: "notes", tasks: t.announceTasks }), think: 400 },
+      { text: t.plan, tool: resolve(["danilov_plan", "danilov_mark", "edit_file", "write_file"]) },
+      { tool: call("danilov_plan", { group: "release", title: pick(lang, board.title), tasks: t.tasks }), think: 400 },
+      { tool: call("danilov_plan", { group: "notes", title: t.notes, after: "release", tasks: t.notesTasks }), think: 400 },
+      { tool: call("danilov_plan", { group: "announce", title: t.announce, after: "notes", tasks: t.announceTasks }), think: 400 },
       { tool: mark("release", "T01", "running"), think: 400 },
       { tool: call("edit_file", { path: "CHANGELOG.md", old_string: "# Changelog\n", new_string: "# Changelog\n\n## 2.5.0\n\n- New `shop --version` flag\n" }), think: 800 },
       { tool: mark("release", "T01", "completed", "T02"), think: 500 },

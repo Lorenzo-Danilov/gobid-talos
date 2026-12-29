@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runKingdomForHost } from "../src/gobidgroup/kingdom-run.js";
+import { runKingdomForHost } from "../src/danilov/kingdom-run.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { builtinTools } from "../src/tools/builtin.js";
 import { buildConfig } from "../src/core/config.js";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { AgentEvent, ModelTurn, Provider } from "../src/core/types.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { kingdomLive } from "../src/gobidgroup/kingdom-live.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { kingdomLive } from "../src/danilov/kingdom-live.js";
 
 function fakeProvider(): Provider {
   return {
@@ -70,12 +70,12 @@ test("kingdom-run: l'host riceve apertura, vassalli e chiusura come eventi", asy
   const dir = mkdtempSync(join(tmpdir(), "talos-krun-"));
   const events: AgentEvent[] = [];
   const harness = fakeHarness(dir);
-  GobidGroupPlanStore.open(harness.config.sessionDir, harness.session.id).setCastle("backend", "Backend", ["Implementa", "Verifica"]);
+  DanilovPlanStore.open(harness.config.sessionDir, harness.session.id).setCastle("backend", "Backend", ["Implementa", "Verifica"]);
   let calls = 0;
   harness.providers.register({ id: "fake", models: ["m"], async complete() {
     if (calls++ > 0) return { text: "castello concluso", toolCalls: [], stopReason: "end" };
     return { text: "", stopReason: "tool_use", toolCalls: ["T01", "T02"].map((task) => ({
-      type: "tool_call" as const, id: task, name: "gobidgroup_mark",
+      type: "tool_call" as const, id: task, name: "danilov_mark",
       input: { castle: "backend", task, evidence: "src/api.ts verificato; bun test passed" },
     })) };
   } });
@@ -213,7 +213,7 @@ test("kingdom-run: mark e scritture dei collaboratori raggiungono board e riepil
             {
               type: "tool_call",
               id: "mark-1",
-              name: "gobidgroup_mark",
+              name: "danilov_mark",
               input: { castle: "design", task: "T01", status: "completed", evidence: "src/design.ts aggiornato; bun test: passed" },
             },
             {
@@ -237,7 +237,7 @@ test("kingdom-run: mark e scritture dei collaboratori raggiungono board e riepil
     env: { TALOS_NO_GLOBAL_CONFIG: "1" } as NodeJS.ProcessEnv,
   });
   const sessionId = "s-event-forward";
-  GobidGroupPlanStore.open(config.sessionDir, sessionId).setCastle("design", "Design", ["Sistema contrasto"]);
+  DanilovPlanStore.open(config.sessionDir, sessionId).setCastle("design", "Design", ["Sistema contrasto"]);
   const harness = { providers, tools, config, session: { id: sessionId } } as unknown as Harness;
 
   await runKingdomForHost({

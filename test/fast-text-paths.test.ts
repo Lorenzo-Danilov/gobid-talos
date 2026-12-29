@@ -5,9 +5,9 @@ import { DEFAULT_UI } from "../src/core/config.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { wrapInline } from "../src/tui/markdown-inline.js";
 import { fitLine, plainText, terminalWidth, truncateCells } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const PIECES = ["parola", " ", "perché", "│ ", "…", "──", "中文", "e\u0301", "\u{1f44d}", "a\u00adb", "\u00a0", "x", "12;34m", "[0m",
   "\x1b[0m", "\x1b[1m", "\x1b[38;2;10;200;30m", "\x1b[48;5;12m", "\x1b[m"];

@@ -9,7 +9,7 @@ import {loadPluginMods} from '../dist/plugins/mods.js';
 import {ModPaneScreen} from '../dist/tui/mod-pane-screen.js';
 import {makeTheme} from '../dist/tui/branding.js';
 import {DEFAULT_UI} from '../dist/core/config.js';
-import {GOBIDGROUP_DARK} from '../dist/tui/theme.js';
+import {DANILOV_DARK} from '../dist/tui/theme.js';
 import {plainText} from '../dist/tui/terminal-text.js';
 const root=mkdtempSync(join(tmpdir(),'native-client-')),controller=new AbortController();let screen;
 try{
@@ -28,7 +28,7 @@ try{
  host.bind({mode:'tui',ui:{openPane:p=>pane=p,confirm:async()=>false,input:async()=>null,select:async()=>null,notify(){},setStatus(){},setWidget(){}}});
  await host.setBundle('native-client',api=>loadPluginMods(inspectPlugin(root),api,{},root,()=>({session_id:'main'}),controller.signal));
  await host.emit('session_start',{reason:'startup'});await host.commands.get('native-client').run('',host.publicApi());assert.ok(pane);
- screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});
+ screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});
  const wait=async pattern=>{let text='';for(let i=0;i<100;i++){text=plainText(screen.render(60,14).join('\n'));if(pattern.test(text))return;await new Promise(resolve=>setTimeout(resolve,5));}assert.match(text,pattern);};
  await wait(/Initial 0/);screen.key('',{name:'return'});await wait(/Reply 1/);assert.equal(leaked,0);
  controller.abort();await assert.rejects(pane.render(60,14));

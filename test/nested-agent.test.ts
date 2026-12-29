@@ -11,9 +11,9 @@ import {ProviderRegistry} from '../src/providers/registry.js';
 import {ToolRegistry} from '../src/tools/registry.js';
 import {builtinTools} from '../src/tools/builtin.js';
 import {agentTool,listAgentsTool,agentStopTool,sendMessageTool} from '../src/tools/agent-tools.js';
-import {runKingdomForHost} from '../src/gobidgroup/kingdom-run.js';
-import {kingdomLive} from '../src/gobidgroup/kingdom-live.js';
-import {teamsForSession,__resetTeams} from '../src/gobidgroup/team-session.js';
+import {runKingdomForHost} from '../src/danilov/kingdom-run.js';
+import {kingdomLive} from '../src/danilov/kingdom-live.js';
+import {teamsForSession,__resetTeams} from '../src/danilov/team-session.js';
 import {runtimeEvents} from '../src/core/runtime-events.js';
 const deferred=<T>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>resolve=r);return{promise,resolve};};
 const wait=async(check:()=>boolean)=>{const until=Date.now()+4000;while(!check()&&Date.now()<until)await new Promise(r=>setTimeout(r,5));assert.ok(check(),'condition did not become true');};
@@ -183,7 +183,7 @@ test('resuming a finished nested child preserves its original read-only tools',a
 });
 
 test('worker controls cover all owned teams and cannot target another session',async t=>{
- const {registerTeam}=await import('../src/gobidgroup/team-session.js');
+ const {registerTeam}=await import('../src/danilov/team-session.js');
  const {createUserInbox}=await import('../src/core/user-inbox.js');
  const f=fixture(t,async()=>done('unused')),inboxes=new Map<string,ReturnType<typeof createUserInbox>>(),stopped:string[]=[];
  for(const [id,owner] of [['one','owner'],['two','owner'],['foreign','other']]){

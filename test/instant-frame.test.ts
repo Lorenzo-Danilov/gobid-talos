@@ -52,7 +52,7 @@ test("l'eco del testo ignora sequenze di escape e gestisce il backspace", () => 
 
 test("schermata e riga di prompt stanno nella larghezza del terminale", () => {
   const screen = instantFrameScreen("/tmp/progetto", 10, 40);
-  assert.match(screen, /GOBIDGROUP TALOS \u00b7 progetto/);
+  assert.match(screen, /DANILOV TALOS \u00b7 progetto/);
   assert.match(screen, /\x1b\[\?1049h/);
   assert.equal(instantPromptLine(10, 8, "abcdefghij"), "\x1b[9;1H\x1b[2K\u203a fghij");
 });

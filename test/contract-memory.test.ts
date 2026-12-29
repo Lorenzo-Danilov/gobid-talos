@@ -9,7 +9,7 @@ import {
   promoteContractChanges,
   contractToRoomRecord,
   ContractStore,
-} from "../src/gobidgroup/contract-memory.js";
+} from "../src/danilov/contract-memory.js";
 import type { Message } from "../src/core/types.js";
 
 

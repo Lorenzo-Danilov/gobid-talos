@@ -5,7 +5,7 @@ import { SelectorMouseInput, selectorMouseIndex } from "../src/tui/selector-mous
 import { renderSelector } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
 import type { TalosUiConfig } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
 test("mouse reports survive splitting at every byte without entering the search query", () => {
@@ -37,7 +37,7 @@ test("mouse rows match scrolled, bottom-aligned overlays and reject title/footer
 
 test("help shows descriptions only on the selected row", () => {
   const options = [{ label: "/copy", detail: "Copy the response", value: 0 }, { label: "/queue", detail: "Manage waiting messages", value: 1 }];
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const frame = plainText(renderSelector({ title: "Commands", options, index: 1, pageSize: 7, columns: 100, theme, selectedDetailsOnly: true }).join("\n"));
   assert.match(frame, /\/copy/); assert.match(frame, /\/queue/);
   assert.doesNotMatch(frame, /Copy the response/); assert.match(frame, /Manage waiting messages/);
@@ -71,7 +71,7 @@ test("a terminal that answers every focus enable with focus-in does not trigger 
   let frames = 0;
   const ctl = { pause() {}, resume() {}, write() {}, setOverlay(lines: string[] | null) { if (lines) frames++; }, redraw() {} };
   const controller = new AbortController();
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const pending = selectOption({ ctl, theme, title: "/theme", terminalColumns: () => 100, signal: controller.signal,
     options: [{ label: "Auto", detail: "", value: "auto" }, { label: "White", detail: "", value: "white" }] });
   await delay(80);

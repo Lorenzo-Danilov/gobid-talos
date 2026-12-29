@@ -13,10 +13,10 @@ import { makeSink } from "../src/tui/repl.js";
 import { ReviewStore } from "../src/tui/review-store.js";
 import { selectOption } from "../src/tui/selector.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { TurnSummary } from "../src/tui/turn-summary.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function chat(command = "npm test") {

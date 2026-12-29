@@ -35,7 +35,7 @@ test("a late answer never types into a menu", () => {
 
 test("the two automatic themes can be chosen, and a missing one falls back", () => {
   const name = (mode: "light" | "dark" | null, chosen: object) => automaticThemeName(mode, {}, BUILTIN_THEMES, chosen);
-  assert.equal(name("light", {}), "gobidgroup-white"); assert.equal(name("dark", {}), "gobidgroup-dark");
-  assert.equal(name("light", { themeLight: "gobidgroup-light" }), "gobidgroup-light"); assert.equal(name("dark", { themeDark: "gobidgroup-rose", themeLight: "gobidgroup-light" }), "gobidgroup-rose");
-  assert.equal(name("dark", { themeDark: "sparito" }), "gobidgroup-dark"); assert.equal(typeof name(null, {}), "string");
+  assert.equal(name("light", {}), "danilov-white"); assert.equal(name("dark", {}), "danilov-dark");
+  assert.equal(name("light", { themeLight: "danilov-light" }), "danilov-light"); assert.equal(name("dark", { themeDark: "danilov-rose", themeLight: "danilov-light" }), "danilov-rose");
+  assert.equal(name("dark", { themeDark: "sparito" }), "danilov-dark"); assert.equal(typeof name(null, {}), "string");
 });

@@ -4747,6 +4747,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "talos-factory"
+version = "0.3.32"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6778,6 +6786,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "similar",
+ "talos-factory",
  "tempfile",
  "tokio",
  "ttf-parser",

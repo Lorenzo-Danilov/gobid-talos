@@ -4,7 +4,7 @@ import { ReviewStore } from "../src/tui/review-store.js";
 import { ReviewScreen } from "../src/tui/review-screen.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { panelPalette } from "../src/tui/panel-kit.js";
 
@@ -15,7 +15,7 @@ function fixture() {
     store.record({ type: "tool_call", call: { type: "tool_call", id: String(i), name: "bash", input: { command: `command-${i}` } } });
     store.record({ type: "tool_result", result: { type: "tool_result", callId: String(i), isError: i === 3, output: `result-${i}` } });
   }
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+  const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
   return new ReviewScreen(store, () => theme, () => ({ cwd: "/project", model: "model", permissions: "normal", sessionId: "session" }));
 }
 
@@ -25,10 +25,10 @@ test("review has divided header and footer, themed section buttons and striped r
   assert.equal(rows.length, 30);
   assert.match(plainText(rows[1]!), /─/); assert.match(plainText(rows[3]!), /─/);
   assert.match(plainText(rows.at(-3)!), /─/);
-  assert.ok(rows[2]!.includes(`48;2;${panelPalette(GOBIDGROUP_DARK).primary.join(";")}m`), "the active section uses the theme primary colour");
+  assert.ok(rows[2]!.includes(`48;2;${panelPalette(DANILOV_DARK).primary.join(";")}m`), "the active section uses the theme primary colour");
   screen.key("2", {}); rows = screen.render(110, 30);
-  assert.ok(rows.some(row => row.includes(`48;2;${panelPalette(GOBIDGROUP_DARK).card.join(";")}m`)), "striped rows use the theme card colour");
-  assert.ok(rows.some(row => row.includes(`48;2;${panelPalette(GOBIDGROUP_DARK).base.join(";")}m`)), "and alternate with the theme background");
+  assert.ok(rows.some(row => row.includes(`48;2;${panelPalette(DANILOV_DARK).card.join(";")}m`)), "striped rows use the theme card colour");
+  assert.ok(rows.some(row => row.includes(`48;2;${panelPalette(DANILOV_DARK).base.join(";")}m`)), "and alternate with the theme background");
   assert.ok(rows.every(row => terminalWidth(row) < 110));
 });
 

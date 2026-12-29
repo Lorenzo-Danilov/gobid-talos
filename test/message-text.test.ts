@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Message } from "../src/core/types.js";
 import { flattenMessage, joinedTextParts } from "../src/core/message-text.js";
-import { asciiTerms } from "../src/gobidgroup/ascii-terms.js";
+import { asciiTerms } from "../src/danilov/ascii-terms.js";
 
 const message = { role: "assistant", content: [
   { type: "text", text: "prima" },

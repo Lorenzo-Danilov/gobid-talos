@@ -1,7 +1,7 @@
 {
   "client_id": "https://lorenzo-danilov.github.io/gobid-talos/mcp-client.json",
-  "client_name": "GobidGroup Talos",
-  "client_uri": "https://gobidgroup.com",
+  "client_name": "Danilov Talos",
+  "client_uri": "https://vascend.it",
   "redirect_uris": [
     "http://localhost:41571/callback",
     "http://localhost:41572/callback",

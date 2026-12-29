@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryStore, type MemoryDomain } from "../src/gobidgroup/memory-store.js";
-import { clearMemorySearchViews, openScopeRecall, searchScopeMemories, warmScopeMemories } from "../src/gobidgroup/memory-search-view.js";
+import { MemoryStore, type MemoryDomain } from "../src/danilov/memory-store.js";
+import { clearMemorySearchViews, openScopeRecall, searchScopeMemories, warmScopeMemories } from "../src/danilov/memory-search-view.js";
 import { sessionLogFile } from "../src/core/session-log.js";
 
 const WORDS = ["session", "cache", "memoria", "plan", "task", "sidebar", "vault", "refresh", "index", "città", "il", "x"];

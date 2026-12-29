@@ -1,6 +1,6 @@
-import { listMemoryScopes } from "../gobidgroup/memory-store.js";
-import { warmScopeMemories } from "../gobidgroup/memory-search-view.js";
-import { sessionDirsFor, warmSessionIndex } from "../gobidgroup/session-search.js";
+import { listMemoryScopes } from "../danilov/memory-store.js";
+import { warmScopeMemories } from "../danilov/memory-search-view.js";
+import { sessionDirsFor, warmSessionIndex } from "../danilov/session-search.js";
 import { primeSessionLog, sessionLogFile } from "./session-log.js";
 import { plainScope } from "./session-layout.js";
 import type { PromptMemoryContext } from "./prompt-memories.js";

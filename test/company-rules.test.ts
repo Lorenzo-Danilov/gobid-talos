@@ -72,8 +72,8 @@ test("inside WSL the Windows rules apply and stay when Windows stops answering",
   const read: RegistryReader = path => {
     reads++;
     if (!answers) return { kind: "failed", reason: "ETIMEDOUT" };
-    if (path === `HKLM\\${base}`) return key(present ? ["GobidGroup"] : []);
-    if (path === `HKLM\\${base}\\GobidGroup`) return key(["Talos"]);
+    if (path === `HKLM\\${base}`) return key(present ? ["Danilov"] : []);
+    if (path === `HKLM\\${base}\\Danilov`) return key(["Talos"]);
     return path.startsWith("HKLM") ? key([], [["settings", { type: "REG_SZ", data: '{"deniedModels":["x/*"]}' }]]) : key([]);
   };
   const restart = () => { restore(); restore = useRegistryReader({ platform: "linux", wsl: true, read, now: () => now, remembered }); };
@@ -152,9 +152,9 @@ test("every rule says where it comes from and a file chosen by the user adds not
   const { env } = company(t, { maxEffort: "low", mcpServers: { mio: { command: "x" } }, instructions: "mie" });
   assert.deepEqual(Object.keys(enterpriseView(env).origins), ["maxEffort", "mcpServers", "instructions"]);
   const key = (keys: string[], data?: string): RegistryAnswer => ({ kind: "key", keys, values: new Map(data ? [["settings", { type: "REG_SZ", data }]] : []) });
-  const restore = useRegistryReader({ platform: "win32", read: path => path === "HKLM\\SOFTWARE\\Policies" ? key(["GobidGroup"]) : path.endsWith("\\GobidGroup") ? key(["Talos"]) : key([], '{"maxEffort":"high","allowedMcpServers":[]}') });
+  const restore = useRegistryReader({ platform: "win32", read: path => path === "HKLM\\SOFTWARE\\Policies" ? key(["Danilov"]) : path.endsWith("\\Danilov") ? key(["Talos"]) : key([], '{"maxEffort":"high","allowedMcpServers":[]}') });
   t.after(restore);
-  const view = enterpriseView(env), registry = "HKLM\\SOFTWARE\\Policies\\GobidGroup\\Talos";
+  const view = enterpriseView(env), registry = "HKLM\\SOFTWARE\\Policies\\Danilov\\Talos";
   assert.deepEqual(view.origins, { maxEffort: [registry, env.TALOS_MANAGED_PERMISSIONS], allowedMcpServers: [registry] });
   assert.equal(view.rules.maxEffort, "low");
   assert.deepEqual(companyMcpServers(env, { mio: { command: "x" } }), {});

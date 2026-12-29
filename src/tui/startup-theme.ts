@@ -3,12 +3,12 @@ import { BUILTIN_THEMES, defaultThemeName, findTheme, loadThemes, type ThemeMode
 import { globalConfigPath } from "../core/global-config-file.js";
 import { isRecord } from "../core/values.js";
 
-export const AUTOMATIC_THEMES = { light: "gobidgroup-white", dark: "gobidgroup-dark" } as const;
+export const AUTOMATIC_THEMES = { light: "danilov-white", dark: "danilov-dark" } as const;
 
 export function automaticThemeName(mode: ThemeMode | null, env: NodeJS.ProcessEnv, themes: readonly ThemeSpec[], chosen: { readonly themeLight?: unknown; readonly themeDark?: unknown }): string {
   const fallback = defaultThemeName(env), wanted = mode ?? findTheme(BUILTIN_THEMES, fallback)?.mode ?? "dark";
   const name = wanted === "light" ? chosen.themeLight : chosen.themeDark;
-  return typeof name === "string" && findTheme(themes, name) ? name : mode ? AUTOMATIC_THEMES[mode] : fallback;
+  return typeof name === "string" && findTheme(themes, name) ? findTheme(themes, name)!.name : mode ? AUTOMATIC_THEMES[mode] : fallback;
 }
 
 export function startupThemeSpec(env: NodeJS.ProcessEnv, cwd: string, mode: ThemeMode | null = null): ThemeSpec {

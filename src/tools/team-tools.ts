@@ -1,13 +1,13 @@
 import { backgroundAgentsAllowed } from "../core/managed-policy.js";
 import {runtimeEvents} from "../core/runtime-events.js";
-import { readTeamHandoff, type TeamHandoff } from "../gobidgroup/team-handoff.js";
-import type { LiveTeam } from "../gobidgroup/team-session.js";
+import { readTeamHandoff, type TeamHandoff } from "../danilov/team-handoff.js";
+import type { LiveTeam } from "../danilov/team-session.js";
 import type { SpawnAgentSpec, Tool, ToolContext } from "../core/types.js";
-import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
-import { MemoryStore } from "../gobidgroup/memory-store.js";
-import { pendingMembers, teamById, teamByKingdom, teamForSession } from "../gobidgroup/team-session.js";
+import { resolveKingdomBus } from "../danilov/kingdom-channel.js";
+import { MemoryStore } from "../danilov/memory-store.js";
+import { pendingMembers, teamById, teamByKingdom, teamForSession } from "../danilov/team-session.js";
 import { applyPlanHandoff, mandateStillOpen, memberSlug, parseTeamMembers, planHandoff, reassignMember } from "./team-input.js";
-import { kingdomLive } from "../gobidgroup/kingdom-live.js";
+import { kingdomLive } from "../danilov/kingdom-live.js";
 import { messageAgent } from "./agent-tools.js";
 import { sleepUnlessAborted } from "../core/abortable-sleep.js";
 import { trimmedField } from "./input-fields.js";
@@ -133,7 +133,7 @@ export const teamEngageTool: Tool = {
       if (!ok) return "Ingaggio rifiutato dall'utente";
       if (ctx.signal.aborted) return "ingaggio interrotto";
       const result = await ctx.spawnKingdom(members, { detach: backgroundAgentsAllowed(ctx.env ?? process.env) });
-      for (const name of ["team_say", "team_inbox", "team_wait", "team_report", "gobidgroup_status"]) ctx.tools?.promote?.(name);
+      for (const name of ["team_say", "team_inbox", "team_wait", "team_report", "danilov_status"]) ctx.tools?.promote?.(name);
       return result;
     } finally { engagements.delete(session); }
   },

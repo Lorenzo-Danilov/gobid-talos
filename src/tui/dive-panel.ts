@@ -18,7 +18,7 @@ import { microphoneLease } from "./dictation.js";
 
 type Row = "listen" | "talk" | "mode" | "speech" | "key" | "language" | "decision" | "decisionKey" | "microphone" | "help";
 
-export const DIVE_PANEL_TITLE = "Gobid Dive";
+export const DIVE_PANEL_TITLE = "Talos Dive";
 export const DIVE_TALK_KEY = "Ctrl+Space";
 const LANGUAGES = ["", "it", "en", "es", "de", "fr", "pt"] as const;
 
@@ -40,13 +40,13 @@ let active: { session: DiveSession; harness: Harness; ctl: InputControl } | unde
 export function diveStatusLabel(status: DiveStatus): { readonly label: string | null; readonly state: "running" | "done" | "failed" } {
   switch (status.kind) {
     case "listening": return { label: status.pushToTalk
-      ? tr("Gobid Dive pronto · {key} per parlare", "Gobid Dive ready · {key} to talk", { key: DIVE_TALK_KEY })
-      : tr("Gobid Dive in ascolto · {device}", "Gobid Dive listening · {device}", { device: status.device }), state: "running" };
+      ? tr("Talos Dive pronto · {key} per parlare", "Talos Dive ready · {key} to talk", { key: DIVE_TALK_KEY })
+      : tr("Talos Dive in ascolto · {device}", "Talos Dive listening · {device}", { device: status.device }), state: "running" };
     case "talking": return { label: tr("Ti ascolto · {key} per inviare", "Listening to you · {key} to send", { key: DIVE_TALK_KEY }), state: "running" };
-    case "partial": return { label: status.text ? tr("Voce: {text}", "Voice: {text}", { text: status.text }) : tr("Gobid Dive in ascolto", "Gobid Dive listening"), state: "running" };
+    case "partial": return { label: status.text ? tr("Voce: {text}", "Voice: {text}", { text: status.text }) : tr("Talos Dive in ascolto", "Talos Dive listening"), state: "running" };
     case "sent": return { label: tr("Voce inviata: {text}", "Voice sent: {text}", { text: status.text }), state: "running" };
-    case "error": return { label: tr("Gobid Dive fermo: {message}", "Gobid Dive stopped: {message}", { message: status.message }), state: "failed" };
-    case "stopped": return { label: tr("Gobid Dive in pausa", "Gobid Dive paused"), state: "done" };
+    case "error": return { label: tr("Talos Dive fermo: {message}", "Talos Dive stopped: {message}", { message: status.message }), state: "failed" };
+    case "stopped": return { label: tr("Talos Dive in pausa", "Talos Dive paused"), state: "done" };
   }
 }
 
@@ -196,8 +196,8 @@ export function diveRows(harness: Harness, session: DiveSession): SelectOption<R
       note: tr("Formato provider/modello, come in Fusion: openai/gpt-6-luna usa OpenAI Decisions. Scrivi off per usare solo il modello principale, lascia vuoto per il Jev predefinito.",
         "provider/model format, as in Fusion: openai/gpt-6-luna uses OpenAI Decisions. Write off to use the main model only, leave empty for the default Jev.") },
     { key: "decisionKey", group: decisions, label: tr("Chiave", "Key"), value: "decisionKey", ...decisionKeyRow(harness, guide),
-      note: tr("Una chiave {service} usata solo dal decision model mentre Gobid Dive è attivo: il resto di Talos continua a usare /login.",
-        "A {service} key used only by the decision model while Gobid Dive is on: the rest of Talos keeps using /login.", { service }) },
+      note: tr("Una chiave {service} usata solo dal decision model mentre Talos Dive è attivo: il resto di Talos continua a usare /login.",
+        "A {service} key used only by the decision model while Talos Dive is on: the rest of Talos keeps using /login.", { service }) },
     { key: "microphone", group: device, label: tr("Microfono", "Microphone"), value: "microphone", detail: microphoneLabel(harness, guide),
       note: tr("Comando che scrive PCM 16 bit mono su stdout; {rate} diventa la frequenza. Vuoto per il rilevamento automatico.",
         "Command writing 16-bit mono PCM to stdout; {rate} becomes the sample rate. Empty for automatic detection.", { rate: "{rate}" }) },
@@ -236,7 +236,7 @@ export async function showDivePanel(opts: DivePanelOptions, choose = selectOptio
     return error;
   };
   const pickSpeech = async (guide: UserGuideConfig): Promise<void> => {
-    const picked = await choose({ ...common, title: tr("Gobid Dive · Trascrizione", "Gobid Dive · Transcription"),
+    const picked = await choose({ ...common, title: tr("Talos Dive · Trascrizione", "Talos Dive · Transcription"),
       hint: tr("Realtime scrive mentre parli; gli altri a ogni pausa. La chiave resta nell'ambiente o in /login.",
         "Realtime writes while you speak; the others at every pause. The key stays in the environment or /login."),
       currentKey: SPEECH_PRESETS.find(item => item.label === speechLabel(guide))?.id,
@@ -296,14 +296,14 @@ export async function showDivePanel(opts: DivePanelOptions, choose = selectOptio
   const editDecisionKey = (guide: UserGuideConfig): Promise<void> => editDedicatedKey({
     id: DIVE_DECISION_KEY_ID, keyEnv: DIVE_DECISION_KEY_ENV,
     title: tr("Chiave del decision model", "Decision model key"), service: guide.decisionModel ?? tr("Jev predefinito", "Default Jev"),
-    hint: tr("Una chiave {service} usata solo dal decision model mentre Gobid Dive è attivo: il resto di Talos continua a usare /login.",
-      "A {service} key used only by the decision model while Gobid Dive is on: the rest of Talos keeps using /login.", { service: decisionService(guide) }),
-    scope: tr("Vale solo per il decision model di Gobid Dive, su {service}", "Applies only to the Gobid Dive decision model, on {service}", { service: decisionService(guide) }),
+    hint: tr("Una chiave {service} usata solo dal decision model mentre Talos Dive è attivo: il resto di Talos continua a usare /login.",
+      "A {service} key used only by the decision model while Talos Dive is on: the rest of Talos keeps using /login.", { service: decisionService(guide) }),
+    scope: tr("Vale solo per il decision model di Talos Dive, su {service}", "Applies only to the Talos Dive decision model, on {service}", { service: decisionService(guide) }),
     fallback: tr("Si torna alla chiave {service} di /login", "Falls back to the {service} key from /login", { service: decisionService(guide) }),
     savedNotice: tr("Chiave dedicata salvata: la usa solo il decision model.", "Dedicated key saved: only the decision model uses it."),
   });
   const pickLanguage = async (guide: UserGuideConfig): Promise<void> => {
-    const picked = await choose({ ...common, title: tr("Gobid Dive · Lingua parlata", "Gobid Dive · Spoken language"),
+    const picked = await choose({ ...common, title: tr("Talos Dive · Lingua parlata", "Talos Dive · Spoken language"),
       hint: tr("Indicare la lingua migliora precisione e velocità.", "Setting the language improves accuracy and speed."),
       currentKey: guide.speech.language ?? "auto",
       options: LANGUAGES.map(code => ({ key: code || "auto", label: code || tr("Come Talos", "Same as Talos"), value: code,
@@ -362,7 +362,7 @@ export async function showDivePanel(opts: DivePanelOptions, choose = selectOptio
         case "decision": await editText(guide, "decisionModel"); break;
         case "microphone": await editText(guide, "microphone"); break;
         case "help":
-          await message(tr("Gobid Dive · Come funziona", "Gobid Dive · How it works"), tr(
+          await message(tr("Talos Dive · Come funziona", "Talos Dive · How it works"), tr(
             "1. Avvia l'ascolto e parla normalmente.\n2. Il modello di trascrizione trasforma la voce in testo mentre parli; ogni frase finita arriva a Talos.\n3. Fusion e il decision model scelgono il passo, Talos usa il computer con gli strumenti computer use.\n4. Se parli mentre lavora, la frase arriva come correzione.\n\nTalos chiede sempre prima di inviare, comprare, pubblicare o eliminare. Le password si usano solo dal Vault, mai a voce.",
             "1. Start listening and speak normally.\n2. The transcription model turns speech into text while you talk; every finished sentence reaches Talos.\n3. Fusion and the decision model pick the step, Talos uses the computer with the computer use tools.\n4. If you speak while it works, the sentence arrives as a correction.\n\nTalos always asks before sending, buying, publishing or deleting. Passwords come only from the Vault, never by voice."));
           break;

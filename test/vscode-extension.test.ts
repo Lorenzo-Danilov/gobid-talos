@@ -341,7 +341,7 @@ describe("markdown", () => {
     expect(renderMarkdown("```\naperto")).toBe("<pre><code>aperto</code></pre>");
     expect(renderMarkdown("Siamo in **`/home/x`**, ok")).toBe("<p>Siamo in <strong><code>/home/x</code></strong>, ok</p>");
     expect(renderMarkdown("Siamo in ** `a*b` **")).toBe("<p>Siamo in <strong><code>a*b</code></strong></p>");
-    expect(renderMarkdown("*corsivo* e [sito](https://gobidgroup.com)")).toBe('<p><em>corsivo</em> e <a href="https://gobidgroup.com">sito</a></p>');
+    expect(renderMarkdown("*corsivo* e [sito](https://vascend.it)")).toBe('<p><em>corsivo</em> e <a href="https://vascend.it">sito</a></p>');
     expect(renderMarkdown("> nota\n\n---")).toBe("<blockquote>nota</blockquote><hr>");
     expect(renderMarkdown("| ID | Stato |\n|---|---|\n| T01 | `fatto` |")).toBe('<div class="tv-table"><table><thead><tr><th>ID</th><th>Stato</th></tr></thead><tbody><tr><td>T01</td><td><code>fatto</code></td></tr></tbody></table></div>');
     expect(renderMarkdown("## Titolo")).toBe("<h4>Titolo</h4>");

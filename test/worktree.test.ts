@@ -7,8 +7,8 @@ import {
   runGit, isGitRepo, repoRoot, currentBranch, resolveBaseBranch,
   sanitizeRef, vassalBranchName, addWorktree, commitAll, mergeBack,
   removeWorktree, deleteBranch, worktreeMode, verifyBaseBranch,
-} from "../src/gobidgroup/worktree.js";
-import { finalizeVassalWorktree } from "../src/gobidgroup/kingdom.js";
+} from "../src/danilov/worktree.js";
+import { finalizeVassalWorktree } from "../src/danilov/kingdom.js";
 
 test("worktreeMode: default OFF, si accende via env", () => {
   assert.equal(worktreeMode({} as NodeJS.ProcessEnv), false);

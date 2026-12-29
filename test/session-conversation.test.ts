@@ -17,7 +17,7 @@ test("REPL startup, new, clear, resume and tree replace the visible conversation
   saved.append({ role: "assistant", content: [{ type: "text", text: "ORIGINAL-ANSWER" }] });
   const harness = await bootstrap({ cwd: root, sessionId: saved.id, env: {
     TALOS_CONFIG_DIR: join(root, "config"), TALOS_SESSION_DIR: dir, TALOS_NO_GLOBAL_CONFIG: "1",
-    TALOS_NO_LOGIN: "1", TALOS_THEME: "gobidgroup-dark", TALOS_MODELS_DEV: "0",
+    TALOS_NO_LOGIN: "1", TALOS_THEME: "danilov-dark", TALOS_MODELS_DEV: "0",
     TALOS_NO_SKILLS: "1", TALOS_DEFAULT_TRUST: "deny", TALOS_WORKSPACE_SESSIONS: "0", TALOS_COMPUTER_USE: "0",
   } });
   const supported = BottomInput.supported;

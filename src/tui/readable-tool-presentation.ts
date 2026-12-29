@@ -38,7 +38,7 @@ function shortId(value: unknown): string {
   return text.length > 8 ? text.slice(0, 8) : text;
 }
 
-const READABLE = new Set(["browser_open", "browser_read", "browser_click", "browser_type", "browser_screenshot", "browser_close", "workspace_sessions", "process_stop", "gobidgroup_status"]);
+const READABLE = new Set(["browser_open", "browser_read", "browser_click", "browser_type", "browser_screenshot", "browser_close", "workspace_sessions", "process_stop", "danilov_status"]);
 
 function planSummary(value: Input | null): string | null {
   const summary = value?.["summary"];
@@ -110,7 +110,7 @@ export function readableToolArg(call: Pick<ToolCallPart, "name" | "input"> & { r
     case "process_stop": case "bash_output": return clipReadable(processCallTitle(call), 70);
     case "process_monitor": return input["id"] ? clipReadable(processCallTitle(call), 70) : tr("tutti i comandi", "all commands");
     case "workflow": return workflowToolArg(input);
-    case "gobidgroup_status": {
+    case "danilov_status": {
       const group = clipReadable(input["group"] ?? input["castle"], 40), task = clipReadable(input["task"], 12);
       if (group) return task ? `${group}/${task.toUpperCase()}` : group;
       return input["include_completed"] === true ? tr("intero piano, anche completate", "whole plan, including completed") : tr("intero piano", "whole plan");
@@ -178,7 +178,7 @@ export function readableToolSummary(wrapped: Pick<ToolCallPart, "name" | "input"
     }
     case "browser_close": return value?.["status"] === "closed" ? tr("Pagina chiusa", "Page closed") : null;
     case "process_stop": return stopSummary(output.trim());
-    case "gobidgroup_status": return planSummary(value);
+    case "danilov_status": return planSummary(value);
     case "workspace_sessions": {
       if (!value) return null;
       if (value["status"] === "queued") return tr("Inviato, lo leggerà appena libera", "Sent, it will be read when free");

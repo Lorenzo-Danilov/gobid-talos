@@ -9,7 +9,7 @@ import { ProviderRegistry } from "../src/providers/registry.js";
 import { THINKING_BINDING_BETA, enforcesHistoryBinding, withHistoryBinding } from "../src/providers/thinking-binding.js";
 import { contextWindowFor } from "../src/core/compaction.js";
 import { maxOutputFor } from "../src/core/model-limits.js";
-import { runSelfImprove } from "../src/gobidgroup/self-improve.js";
+import { runSelfImprove } from "../src/danilov/self-improve.js";
 import type { Harness } from "../src/core/bootstrap.js";
 
 const SSE = [

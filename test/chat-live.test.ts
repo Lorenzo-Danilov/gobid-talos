@@ -10,11 +10,11 @@ import { permissionQuestion } from "../src/tui/permission-question.js";
 import { makeSink } from "../src/tui/repl.js";
 import { ReviewStore } from "../src/tui/review-store.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { activityHeadline } from "../src/tui/transcript-verbosity.js";
 import { TurnSummary } from "../src/tui/turn-summary.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const call = (name: string, input: Record<string, unknown>, id = name) => ({ type: "tool_call" as const, id, name, input });
 
 function chat(columns = 90, verbosity: "low" | "medium" = "low") {

@@ -8,7 +8,7 @@ import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { builtinTools } from "../src/tools/builtin.js";
-import { makeAgentUnitRunner } from "../src/gobidgroup/granular-kingdom.js";
+import { makeAgentUnitRunner } from "../src/danilov/granular-kingdom.js";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { AgentEvent, ModelTurn, Provider, SpawnAgentSpec } from "../src/core/types.js";
 
@@ -29,13 +29,13 @@ test("host chat: un piano multi-workstream NON avvia i collaboratori da solo", a
             {
               type: "tool_call",
               id: "plan-ui",
-              name: "gobidgroup_plan",
+              name: "danilov_plan",
               input: { castle: "ui", title: "Interfaccia", tasks: ["Costruisci la UI", "Verifica il rendering"] },
             },
             {
               type: "tool_call",
               id: "plan-api",
-              name: "gobidgroup_plan",
+              name: "danilov_plan",
               input: { castle: "api", title: "Backend", tasks: ["Implementa API", "Esegui i test"] },
             },
           ],
@@ -140,13 +140,13 @@ test("CLI: un piano non avvia collaboratori senza un ingaggio esplicito", async 
             {
               type: "tool_call",
               id: "cli-plan-a",
-              name: "gobidgroup_plan",
+              name: "danilov_plan",
               input: { castle: "a", title: "A", tasks: ["Task A"] },
             },
             {
               type: "tool_call",
               id: "cli-plan-b",
-              name: "gobidgroup_plan",
+              name: "danilov_plan",
               input: { castle: "b", title: "B", tasks: ["Task B"] },
             },
           ],

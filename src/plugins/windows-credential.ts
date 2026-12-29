@@ -40,7 +40,7 @@ public static class TalosCredential {
     IntPtr pointer=Marshal.AllocHGlobal(bytes.Length);
     try {
       Marshal.Copy(bytes,0,pointer,bytes.Length);
-      var credential=new Credential {Type=1,TargetName=target,Comment="GobidGroup Talos plugin configuration",CredentialBlobSize=(uint)bytes.Length,CredentialBlob=pointer,Persist=2,UserName=Environment.UserName};
+      var credential=new Credential {Type=1,TargetName=target,Comment="Danilov Talos plugin configuration",CredentialBlobSize=(uint)bytes.Length,CredentialBlob=pointer,Persist=2,UserName=Environment.UserName};
       if(!Write(ref credential,0))throw new Win32Exception(Marshal.GetLastWin32Error());
     } finally { Array.Clear(bytes,0,bytes.Length); Marshal.Copy(bytes,0,pointer,bytes.Length); Marshal.FreeHGlobal(pointer); }
   }

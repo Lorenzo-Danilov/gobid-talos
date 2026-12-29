@@ -15,9 +15,9 @@ import { rememberProjectFolder } from "../src/core/project-folders.js";
 import { saveSessionUsage } from "../src/core/session-usage.js";
 import { Session } from "../src/core/session.js";
 import { withHiddenValues, withRestoredValues } from "../src/enterprise/hidden-values.js";
-import { normalizeCandidate } from "../src/gobidgroup/context-candidate.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { openTalosMem } from "../src/gobidgroup/talosmem-store.js";
+import { normalizeCandidate } from "../src/danilov/context-candidate.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { openTalosMem } from "../src/danilov/talosmem-store.js";
 import { scaffoldPlugin } from "../src/plugins/store.js";
 import { discoverSkills } from "../src/skills/skills.js";
 
@@ -172,7 +172,7 @@ test("plugins and catalogs follow the company rules and ask before adding depend
   await talos.call("plugins.remove", { name: "report" });
   await talos.call("catalogs.remove", { name: "azienda" });
 
-  writeFileSync(managed, JSON.stringify({ allowedMarketplaces: ["https://github.com/gobidgroup/*"] }));
+  writeFileSync(managed, JSON.stringify({ allowedMarketplaces: ["https://github.com/danilov/*"] }));
   await assert.rejects(talos.call("plugins.install", { source }), /regole aziendali/);
   await assert.rejects(talos.call("catalogs.save", { source: catalog }), /regole aziendali/);
   assert.equal(existsSync(join(env["TALOS_CONFIG_DIR"]!, "plugins/report")), false);
@@ -210,8 +210,8 @@ test("a hidden value never moves to another entry", () => {
 test("every company field can be saved back unchanged", async t => {
   const { managed, talos } = await fixture(t);
   const rules = { $schema: "./managed.schema.json", permissionModes: ["normal"], allowedModels: ["anthropic/*"], deniedModels: ["vietato/*"], maxEffort: "high", minimumVersion: "0.1.0", allowedMcpServers: ["crm", { name: "erp", command: ["erp"] }],
-    allowedMarketplaces: ["gobidgroup/*"], allow: ["Bash(git status)"], deny: ["Bash(rm *)"], allowManagedPermissionRulesOnly: true, allowManagedHooksOnly: true, allowManagedModsOnly: true, hooks: COMPANY.hooks,
-    sandbox: { enabled: true, network: true, protectCredentials: true, allowedDomains: ["gobidgroup.com"], denyReadPaths: ["/segreti"] }, network: { systemCa: true }, telemetryEndpoint: "https://raccolta.example.com", limits: { turns: 10, costUsd: 2 },
+    allowedMarketplaces: ["danilov/*"], allow: ["Bash(git status)"], deny: ["Bash(rm *)"], allowManagedPermissionRulesOnly: true, allowManagedHooksOnly: true, allowManagedModsOnly: true, hooks: COMPANY.hooks,
+    sandbox: { enabled: true, network: true, protectCredentials: true, allowedDomains: ["vascend.it"], denyReadPaths: ["/segreti"] }, network: { systemCa: true }, telemetryEndpoint: "https://raccolta.example.com", limits: { turns: 10, costUsd: 2 },
     prependPlugins: ["report"], appendPlugins: ["base"], pluginConfigs: { report: { options: { lingua: "it" } } }, automationFlows: { schede: { description: "Schede", limits: { costUsd: 1 }, permissions: { ask: ["Bash(git push *)"] } } } };
   writeFileSync(managed, JSON.stringify(rules));
   const { revision } = await talos.call<{ revision: string }>("company.read");

@@ -1,20 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stdin, stdout } from "node:process";
-import { buildArchitectureMap } from "../src/gobidgroup/architecture-map.js";
+import { buildArchitectureMap } from "../src/danilov/architecture-map.js";
 import { architectureRows, showArchitectureMenu } from "../src/tui/architecture-menu.js";
 import { renderSelector } from "../src/tui/selector.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 const map = buildArchitectureMap([
   { path: "src/core/main.ts", source: "import {run} from '../tools/run.js'; export const main=run;" },
   { path: "src/tools/run.ts", source: "import {main} from '../core/main.js'; import fs from 'node:fs'; export const run=main;" },
 ], { rootName: "demo" });
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 
 test("architecture tables preserve dependency counts and fit narrow and wide panel layouts", () => {
   for (const columns of [20, 50, 100, 180]) {

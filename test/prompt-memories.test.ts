@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { Session } from "../src/core/session.js";
 import { saveMemory } from "../src/core/project-memory.js";
 import { findPromptMemories, promptMemoryIndex, readPromptMemories } from "../src/core/prompt-memories.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { pickObjective } from "../src/gobidgroup/session-search.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { pickObjective } from "../src/danilov/session-search.js";
 import { recallTool } from "../src/tools/builtin.js";
 
 function fixture() {

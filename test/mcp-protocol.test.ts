@@ -92,11 +92,11 @@ test("MCP Apps viene negoziato e i metadata UI sono nascosti ai client legacy", 
     name: "inspect_target",
     description: "Mostra target",
     inputSchema: { type: "object" },
-    _meta: { ui: { resourceUri: "ui://browser/confirm-target.html" }, vendor: "gobidgroup" },
+    _meta: { ui: { resourceUri: "ui://browser/confirm-target.html" }, vendor: "danilov" },
   };
   assert.equal(supportsMcpApps(uiCapabilities), true);
   assert.deepEqual(toolDefinitionForCapabilities(tool, uiCapabilities), tool);
-  assert.deepEqual(toolDefinitionForCapabilities(tool, {})._meta, { vendor: "gobidgroup" });
+  assert.deepEqual(toolDefinitionForCapabilities(tool, {})._meta, { vendor: "danilov" });
 });
 
 test("il loop Talos conserva CallToolResult ricco e passa al modello il fallback testuale", async () => {

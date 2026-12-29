@@ -10,7 +10,7 @@ import {
   formatAssetEventRecord,
   type AssetEvent,
 } from "../src/backend/asset-events.js";
-import { RoomMemory } from "../src/gobidgroup/room-memory.js";
+import { RoomMemory } from "../src/danilov/room-memory.js";
 
 function tmp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));

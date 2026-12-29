@@ -5,8 +5,8 @@ import {
   buildProofChain,
   renderProofChain,
   renderProofChains,
-} from "../src/gobidgroup/proof-chains.js";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
+} from "../src/danilov/proof-chains.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
 
 function cand(over: Partial<ContextCandidate> = {}): ContextCandidate {
   return normalizeCandidate({

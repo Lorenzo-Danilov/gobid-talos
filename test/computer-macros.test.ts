@@ -72,7 +72,7 @@ test("volume is read and set natively with validated input", async () => {
   const muted = await h.call("computer_volume", { action: "mute" });
   assert.equal(muted.muted, true);
   assert.match(muted.summary, /spento/);
-  assert.match(h.runs[0]!.script, /IAudioEndpointVolume|GobidGroupAudio/);
+  assert.match(h.runs[0]!.script, /IAudioEndpointVolume|DanilovAudio/);
   assert.equal((await h.call("computer_volume", { action: "set", level: 140 })).code, "BAD_INPUT");
   assert.equal((await h.call("computer_volume", { action: "shout" })).code, "BAD_INPUT");
   const failing = harness(() => ({ ok: false, error: "COM non disponibile" }));

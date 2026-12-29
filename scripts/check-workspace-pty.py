@@ -18,7 +18,7 @@ def wait_for(text,timeout=12):
   if p.poll() is not None:break
  raise RuntimeError('Missing '+text+'; last screen: '+re.sub(r'\x1b\[[0-9;?]*[A-Za-z]','',raw[-3500:]))
 try:
- wait_for('GOBIDGROUP');os.write(master,('/cd '+second+'\r').encode());wait_for('Apri un nuovo workspace');raw='';os.write(master,b'\x1b[B\r');wait_for('second-project');raw='';os.write(master,b'/workspace\r');wait_for(second);print('PASS: /cd confirms, recreates the TUI and /workspace shows the new project')
+ wait_for('DANILOV');os.write(master,('/cd '+second+'\r').encode());wait_for('Apri un nuovo workspace');raw='';os.write(master,b'\x1b[B\r');wait_for('second-project');raw='';os.write(master,b'/workspace\r');wait_for(second);print('PASS: /cd confirms, recreates the TUI and /workspace shows the new project')
 finally:
  try:os.killpg(p.pid,signal.SIGTERM)
  except ProcessLookupError:pass

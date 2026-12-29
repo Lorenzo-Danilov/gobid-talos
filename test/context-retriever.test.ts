@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeCandidate, candidateFromEvent } from "../src/gobidgroup/context-candidate.js";
-import { retrieve } from "../src/gobidgroup/context-retriever.js";
+import { normalizeCandidate, candidateFromEvent } from "../src/danilov/context-candidate.js";
+import { retrieve } from "../src/danilov/context-retriever.js";
 
 test("context retriever: espande i link strutturati senza citazioni testuali", () => {
   const root = normalizeCandidate({

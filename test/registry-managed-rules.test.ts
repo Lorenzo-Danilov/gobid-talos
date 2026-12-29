@@ -13,7 +13,7 @@ import { sandboxPolicy } from "../src/core/sandbox.js";
 import { traceTarget } from "../src/core/turn-traces.js";
 import { managedHooks } from "../src/hooks/store.js";
 
-const BASE = "HKLM\\SOFTWARE\\Policies", PRODUCT = `${BASE}\\GobidGroup\\Talos`;
+const BASE = "HKLM\\SOFTWARE\\Policies", PRODUCT = `${BASE}\\Danilov\\Talos`;
 const key = (keys: string[], settings?: string): RegistryAnswer => ({ kind: "key", keys, values: new Map(settings === undefined ? [] : [["settings", { type: "REG_SZ", data: settings }]]) });
 
 function fixture(t: TestContext) {
@@ -24,7 +24,7 @@ function fixture(t: TestContext) {
   t.after(() => { restore(); rmSync(root, { recursive: true, force: true }); });
   const registry = (settings: unknown) => {
     const text = typeof settings === "string" ? settings : JSON.stringify(settings);
-    const answers: Record<string, RegistryAnswer> = { [BASE]: key(["GobidGroup"]), [`${BASE}\\GobidGroup`]: key(["Talos"]), [PRODUCT]: key([], text) };
+    const answers: Record<string, RegistryAnswer> = { [BASE]: key(["Danilov"]), [`${BASE}\\Danilov`]: key(["Talos"]), [PRODUCT]: key([], text) };
     restore(); restore = useRegistryReader({ platform: "win32", read: name => answers[name] ?? { kind: "refused" } });
   };
   const broken = () => { restore(); restore = useRegistryReader({ platform: "win32", read: () => ({ kind: "failed", reason: "ETIMEDOUT" }) }); };

@@ -98,7 +98,7 @@ export function instantPromptLine(rows: number, columns: number, typed: string):
 }
 
 export function instantFrameScreen(cwd: string, rows: number, columns: number, typed = ""): string {
-  const title = Array.from(`  GOBIDGROUP TALOS \u00b7 ${baseName(cwd)}`).slice(0, Math.max(1, columns)).join("");
+  const title = Array.from(`  DANILOV TALOS \u00b7 ${baseName(cwd)}`).slice(0, Math.max(1, columns)).join("");
   return `${ALT_ON}${PASTE_ON}\x1b[2J\x1b[H${title}${instantPromptLine(rows, columns, typed)}`;
 }
 

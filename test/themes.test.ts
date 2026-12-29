@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   THEME_TOKENS,
   BUILTIN_THEMES,
-  GOBIDGROUP_DARK,
+  DANILOV_DARK,
   ansiFor,
   tokenAnsi,
   parseThemeFile,
@@ -47,40 +47,40 @@ test("ogni tema builtin definisce tutti i token, incluso il colore degli allegat
 });
 
 test("ansiFor: hex -> truecolor foreground", () => {
-  assert.equal(ansiFor(GOBIDGROUP_DARK, "#ff0000"), "\x1b[38;2;255;0;0m");
-  assert.equal(ansiFor(GOBIDGROUP_DARK, "#ff0000", true), "\x1b[48;2;255;0;0m");
+  assert.equal(ansiFor(DANILOV_DARK, "#ff0000"), "\x1b[38;2;255;0;0m");
+  assert.equal(ansiFor(DANILOV_DARK, "#ff0000", true), "\x1b[48;2;255;0;0m");
 });
 
 test("ansiFor: indice 256 -> codice palette", () => {
-  assert.equal(ansiFor(GOBIDGROUP_DARK, 240), "\x1b[38;5;240m");
-  assert.equal(ansiFor(GOBIDGROUP_DARK, 240, true), "\x1b[48;5;240m");
+  assert.equal(ansiFor(DANILOV_DARK, 240), "\x1b[38;5;240m");
+  assert.equal(ansiFor(DANILOV_DARK, 240, true), "\x1b[48;5;240m");
 });
 
 test("ansiFor: var risolve al valore della var", () => {
-  assert.equal(ansiFor(GOBIDGROUP_DARK, "silver"), ansiFor(GOBIDGROUP_DARK, "#d2d6dc"));
+  assert.equal(ansiFor(DANILOV_DARK, "silver"), ansiFor(DANILOV_DARK, "#d2d6dc"));
 });
 
 test("ansiFor: stringa vuota -> default terminale (nessun codice)", () => {
-  assert.equal(ansiFor(GOBIDGROUP_DARK, ""), "");
+  assert.equal(ansiFor(DANILOV_DARK, ""), "");
 });
 
 test("tokenAnsi: tema Dark grigio scuro neutro con accento lime e testo chiaro", () => {
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "accent"), ansiFor(GOBIDGROUP_DARK, "#d3e65d"));
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "borderAccent"), tokenAnsi(GOBIDGROUP_DARK, "accent"));
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "background", true), ansiFor(GOBIDGROUP_DARK, "#181818", true));
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "userMessageBg", true), ansiFor(GOBIDGROUP_DARK, "#2a2a2a", true));
-  assert.equal(tokenAnsi(GOBIDGROUP_DARK, "userMessageText"), ansiFor(GOBIDGROUP_DARK, "#e8e8e8"));
+  assert.equal(tokenAnsi(DANILOV_DARK, "accent"), ansiFor(DANILOV_DARK, "#d3e65d"));
+  assert.equal(tokenAnsi(DANILOV_DARK, "borderAccent"), tokenAnsi(DANILOV_DARK, "accent"));
+  assert.equal(tokenAnsi(DANILOV_DARK, "background", true), ansiFor(DANILOV_DARK, "#181818", true));
+  assert.equal(tokenAnsi(DANILOV_DARK, "userMessageBg", true), ansiFor(DANILOV_DARK, "#2a2a2a", true));
+  assert.equal(tokenAnsi(DANILOV_DARK, "userMessageText"), ansiFor(DANILOV_DARK, "#e8e8e8"));
 });
 
-test("gobidgroup-lime: accento lime del marchio, dei token GobidGroup", () => {
-  const lime = findTheme(BUILTIN_THEMES, "gobidgroup-lime");
+test("danilov-lime: accento lime del marchio, dei token Danilov", () => {
+  const lime = findTheme(BUILTIN_THEMES, "danilov-lime");
   assert.ok(lime);
   if (!lime) return;
   assert.equal(tokenAnsi(lime, "accent"), "\x1b[38;2;211;230;93m");
   assert.equal(ansiFor(lime, "limeScuro"), "\x1b[38;2;194;214;78m");
   assert.equal(ansiFor(lime, "suLime"), "\x1b[38;2;16;16;16m");
-  assert.equal(lime.colors.success, GOBIDGROUP_DARK.colors.success);
-  assert.equal(lime.colors.error, GOBIDGROUP_DARK.colors.error);
+  assert.equal(lime.colors.success, DANILOV_DARK.colors.success);
+  assert.equal(lime.colors.error, DANILOV_DARK.colors.error);
   assert.equal(lime.colors.text, "#e8ebef");
   assert.equal(lime.mode, "dark");
 });
@@ -93,7 +93,7 @@ test("parseThemeFile: token mancanti ereditano dal tema base", () => {
   assert.ok(spec);
   assert.equal(spec?.name, "mio");
   assert.equal(spec?.colors.accent, "#123456");
-  assert.equal(spec?.colors.error, GOBIDGROUP_DARK.colors.error);
+  assert.equal(spec?.colors.error, DANILOV_DARK.colors.error);
 });
 
 test("parseThemeFile: file non valido -> null", () => {
@@ -111,8 +111,8 @@ test("loadThemes: include i builtin + i custom dalla dir di progetto", () => {
     JSON.stringify({ name: "neon", mode: "dark", colors: { accent: "#00ffaa" } }),
   );
   const loaded = loadThemes(cwd, {} as NodeJS.ProcessEnv);
-  assert.ok(findTheme(loaded.themes, "gobidgroup-dark"));
-  assert.ok(findTheme(loaded.themes, "gobidgroup-light"));
+  assert.ok(findTheme(loaded.themes, "danilov-dark"));
+  assert.ok(findTheme(loaded.themes, "danilov-light"));
   assert.ok(findTheme(loaded.themes, "neon"));
   assert.ok(loaded.paths["neon"]?.endsWith("neon.json"));
 });
@@ -122,7 +122,7 @@ test("detectTerminalMode: COLORFGBG con bg scuro -> dark", () => {
   assert.equal(detectTerminalMode({ COLORFGBG: "0;15" } as NodeJS.ProcessEnv), "light");
 });
 
-test("defaultThemeName: default e' gobidgroup-dark (brand)", () => {
-  assert.equal(defaultThemeName({} as NodeJS.ProcessEnv), "gobidgroup-dark");
-  assert.equal(defaultThemeName({ COLORFGBG: "0;15" } as NodeJS.ProcessEnv), "gobidgroup-white");
+test("defaultThemeName: default e' danilov-dark (brand)", () => {
+  assert.equal(defaultThemeName({} as NodeJS.ProcessEnv), "danilov-dark");
+  assert.equal(defaultThemeName({ COLORFGBG: "0;15" } as NodeJS.ProcessEnv), "danilov-white");
 });

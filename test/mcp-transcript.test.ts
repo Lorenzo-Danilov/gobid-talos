@@ -7,8 +7,8 @@ import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 const theme = new Proxy({}, { get: () => (s: string) => s }) as TuiTheme;
 
 test("MCP names: prefix and dotted names, native tools unchanged", () => {
-  assert.equal(mcpName("mcp__dokploy-gobidgroup__api_call"), "dokploy-gobidgroup.api_call");
-  assert.equal(mcpName("dokploy-gobidgroup.api_call"), "dokploy-gobidgroup.api_call");
+  assert.equal(mcpName("mcp__dokploy-danilov__api_call"), "dokploy-danilov.api_call");
+  assert.equal(mcpName("dokploy-danilov.api_call"), "dokploy-danilov.api_call");
   assert.equal(mcpName("read_file"), undefined);
   assert.equal(mcpName("bash"), undefined);
 });

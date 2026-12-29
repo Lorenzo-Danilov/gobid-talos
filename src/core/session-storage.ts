@@ -2,7 +2,7 @@ import { cpSync, existsSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { isInside } from "./path-inside.js";
 import { defaultSessionDir } from "./env-paths.js";
-import { withLockSync } from "../gobidgroup/file-lock.js";
+import { withLockSync } from "../danilov/file-lock.js";
 
 export function prepareSessionStorage(
   config: { readonly cwd: string; readonly sessionDir: string },

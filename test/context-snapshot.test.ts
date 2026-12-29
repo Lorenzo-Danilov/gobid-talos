@@ -7,10 +7,10 @@ import {
   invalidateContextSnapshots,
   loadContextStoreSnapshot,
   storeSignature,
-} from "../src/gobidgroup/context-snapshot.js";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+} from "../src/danilov/context-snapshot.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), "talos-snapshot-"));
@@ -95,7 +95,7 @@ test("snapshot: compileContext produce lo stesso pack con e senza snapshot iniet
 test("compiler: la control lane include i task aperti solo quando il piano e' vincolante", () => {
   invalidateContextSnapshots();
   const dir = tempDir();
-  GobidGroupPlanStore.open(dir, "control").setCastle("master", "Migrazione", ["PROVA-IRRIPETIBILE completa lo schema"]);
+  DanilovPlanStore.open(dir, "control").setCastle("master", "Migrazione", ["PROVA-IRRIPETIBILE completa lo schema"]);
   const base = { sessionDir: dir, scopeId: "control", userText: "dimmi ciao", now: 1_700_000_000_000 };
 
   const unrelated = compileContext(base).pack.match(/\[CONTROL_LANE\]([\s\S]*?)\[\/CONTROL_LANE\]/)?.[1] ?? "";

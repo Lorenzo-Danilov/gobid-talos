@@ -1,6 +1,6 @@
 export const LIVE_GUIDE_URI = "talos://guide";
 
-export const LIVE_GUIDE = `# GobidGroup Talos from Claude
+export const LIVE_GUIDE = `# Danilov Talos from Claude
 
 Talos is a coding agent that runs in the user's terminal. This MCP server drives the Talos terminals that are open on this machine.
 Everything you do appears live in the terminal and in the Talos live view: the user always sees what you type and what Talos answers.

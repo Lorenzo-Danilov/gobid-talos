@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { normalizeCandidate } from "../src/gobidgroup/context-candidate.js";
-import { ContextSearchIndex } from "../src/gobidgroup/context-search-index.js";
-import { retrieve } from "../src/gobidgroup/context-retriever.js";
-import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/gobidgroup/context-snapshot.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
+import { normalizeCandidate } from "../src/danilov/context-candidate.js";
+import { ContextSearchIndex } from "../src/danilov/context-search-index.js";
+import { retrieve } from "../src/danilov/context-retriever.js";
+import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/danilov/context-snapshot.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
 
 test("indexed retrieval preserves fuzzy, synonym, exact and graph rankings", () => {
   const pool = Array.from({ length: 140 }, (_, i) => normalizeCandidate({

@@ -41,7 +41,7 @@ const PLUGIN_ORDER: Fields = {
 };
 
 const ui = group("Aspetto del terminale.", {
-  banner: choice("Intestazione all'avvio.", ["gobidgroup-terminal", "minimal", "custom", "none"]),
+  banner: choice("Intestazione all'avvio.", ["danilov-terminal", "minimal", "custom", "none"]),
   logoLines: texts("Righe del logo quando banner è custom."),
   title: text("Titolo mostrato all'avvio."),
   subtitle: text("Sottotitolo mostrato all'avvio."),

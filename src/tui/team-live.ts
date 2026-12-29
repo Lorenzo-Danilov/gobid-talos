@@ -1,11 +1,11 @@
-import type { LiveTeam, TeamMember } from "../gobidgroup/team-session.js";
+import type { LiveTeam, TeamMember } from "../danilov/team-session.js";
 import { joinDotted } from "../core/text.js";
 import { agentName } from "./agent-label.js";
 import { tr } from "./i18n.js";
 import { oneLine, plainText } from "./terminal-text.js";
 import { LiveCard, fitLiveRows, type LiveCardOptions } from "./live-card.js";
 import { elapsedText, type WorkflowLiveStyle } from "./workflow-live.js";
-import { memberSettled } from "../gobidgroup/team-member-state.js";
+import { memberSettled } from "../danilov/team-member-state.js";
 
 const MAX_MEMBERS = 10;
 

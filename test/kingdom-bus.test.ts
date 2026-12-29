@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KingdomBus } from "../src/gobidgroup/kingdom-bus.js";
+import { KingdomBus } from "../src/danilov/kingdom-bus.js";
 
 test("kingdom-bus: inbox consegna broadcast e messaggi mirati, non i propri", () => {
   const bus = new KingdomBus();

@@ -31,15 +31,15 @@ test("each built-in theme has distinct artwork bounded by terminal dimensions", 
     assert.deepEqual(setupScene(spec.name, theme, 48, 4), []);
   }
   assert.equal(illustrations.size, BUILTIN_THEMES.length);
-  assert.deepEqual(pixelScene("custom"), pixelScene("gobidgroup-dark"));
-  assert.deepEqual(renderPixelScene(pixelScene("gobidgroup-lime"), 0, 12), []);
+  assert.deepEqual(pixelScene("custom"), pixelScene("danilov-dark"));
+  assert.deepEqual(renderPixelScene(pixelScene("danilov-lime"), 0, 12), []);
 });
 
 test("scene panel reserves artwork space, updates the scene and adapts after resize", t => {
   const previousRows = Object.getOwnPropertyDescriptor(stdout, "rows");
   Object.defineProperty(stdout, "rows", { configurable: true, value: 30 });
   t.after(() => previousRows ? Object.defineProperty(stdout, "rows", previousRows) : Reflect.deleteProperty(stdout, "rows"));
-  let columns = 140, name = "gobidgroup-lime", frame: string[] | null = null;
+  let columns = 140, name = "danilov-lime", frame: string[] | null = null;
   const control = { setOverlay(lines: string[] | null) { frame = lines; } } as unknown as InputControl;
   const panel = scenePanel(control, { columns: () => columns, name: () => name,
     theme: () => makeTheme(DEFAULT_UI, BUILTIN_THEMES.find(spec => spec.name === name)) });
@@ -49,7 +49,7 @@ test("scene panel reserves artwork space, updates the scene and adapts after res
   assert.match(plainText(frame!.join("\n")), /LIME/);
   assert.ok(frame!.every(line => terminalWidth(line) < columns));
   assert.deepEqual(panel.banner(panel.terminalColumns(), 30), []);
-  name = "gobidgroup-acqua"; draw();
+  name = "danilov-acqua"; draw();
   assert.match(plainText(frame!.join("\n")), /ACQUA/);
   columns = 80; draw();
   assert.equal(panel.terminalColumns(), columns);

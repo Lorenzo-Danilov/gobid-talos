@@ -1,6 +1,6 @@
 import { replaceTextFile } from "./replace-file.js";
 import { sha256Hex } from "./sha256.js";
-import { withLockSync } from "../gobidgroup/file-lock.js";
+import { withLockSync } from "../danilov/file-lock.js";
 import type { ToolResultPart } from "./types.js";
 import { sessionArtifactDir } from "./session-layout.js";
 import { oncePerPass } from "./read-pass.js";

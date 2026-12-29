@@ -4,9 +4,9 @@ import { setImmediate as breathe } from "node:timers/promises";
 import { listMemories } from "../core/project-memory.js";
 import { listSessions } from "../core/session.js";
 import { isRecord } from "../core/values.js";
-import { ContractStore } from "../gobidgroup/contract-memory.js";
-import { DecisionStore } from "../gobidgroup/decision-promotion.js";
-import { MemoryStore, listMemoryScopes, type MemoryEvent } from "../gobidgroup/memory-store.js";
+import { ContractStore } from "../danilov/contract-memory.js";
+import { DecisionStore } from "../danilov/decision-promotion.js";
+import { MemoryStore, listMemoryScopes, type MemoryEvent } from "../danilov/memory-store.js";
 import { linkedNames, pageOf, type GraphEdge, type GraphNode, type GraphPage, type GraphRange } from "./memory-graph.js";
 import type { Project } from "./projects.js";
 

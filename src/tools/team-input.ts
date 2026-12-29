@@ -1,11 +1,11 @@
 import { posix } from "node:path";
 import type { SpawnAgentSpec, ToolContext } from "../core/types.js";
-import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
-import { validateTeamGraph } from "../gobidgroup/team-scheduler.js";
-import { planBlockers } from "../gobidgroup/plan-progress.js";
-import type { CastlePlan, PlanTask } from "../gobidgroup/plan-store.js";
-import { AGENT_ASSIGNMENT, type TeamMember } from "../gobidgroup/team-session.js";
-import { memberSettled } from "../gobidgroup/team-member-state.js";
+import { DanilovPlanStore } from "../danilov/plan-store.js";
+import { validateTeamGraph } from "../danilov/team-scheduler.js";
+import { planBlockers } from "../danilov/plan-progress.js";
+import type { CastlePlan, PlanTask } from "../danilov/plan-store.js";
+import { AGENT_ASSIGNMENT, type TeamMember } from "../danilov/team-session.js";
+import { memberSettled } from "../danilov/team-member-state.js";
 
 export function memberSlug(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -49,7 +49,7 @@ export function parseTeamMembers(raw: unknown, ctx: ToolContext): readonly Spawn
   if (!members.some((member) => member.castle)) return members;
   const scope = ctx.planStoreId ?? ctx.roomStoreId ?? ctx.sessionId;
   if (!ctx.sessionDir || !scope) throw new Error("lista non disponibile per assegnare gruppi e attivita");
-  const store = GobidGroupPlanStore.open(ctx.sessionDir, scope, { strict: true });
+  const store = DanilovPlanStore.open(ctx.sessionDir, scope, { strict: true });
   const owners = new Map<string, string>();
   const resolved = members.map((member): SpawnAgentSpec => {
     if (!member.castle) return member;
@@ -110,7 +110,7 @@ export function mandateStillOpen(ctx: ToolContext, castle?: string, refs?: reado
   const scope = planScope(ctx);
   if (!castle || !ctx.sessionDir || !scope) return true;
   try {
-    const plan = GobidGroupPlanStore.open(ctx.sessionDir, scope).castle(castle);
+    const plan = DanilovPlanStore.open(ctx.sessionDir, scope).castle(castle);
     if (!plan) return false;
     return selectTasks(plan, refs).some((task) => task.status !== "completed");
   } catch { return true; }
@@ -139,7 +139,7 @@ export function planHandoff(ctx: ToolContext, members: readonly TeamMember[], sl
   group: string, refs: readonly string[], force: boolean): PlanHandoff {
   const scope = planScope(ctx);
   if (!ctx.sessionDir || !scope) throw new Error("piano non disponibile per assegnare gruppi e attivita");
-  const store = GobidGroupPlanStore.open(ctx.sessionDir, scope, { strict: true });
+  const store = DanilovPlanStore.open(ctx.sessionDir, scope, { strict: true });
   const castle = store.castle(group);
   if (!castle) throw new Error(`gruppo non trovato: ${group}`);
   const open = selectTasks(castle, refs).filter((task) => task.status !== "completed");
@@ -174,7 +174,7 @@ export function applyPlanHandoff(ctx: ToolContext, handoff: PlanHandoff, slug: s
   if (!handoff.forced.length) return;
   const scope = planScope(ctx);
   if (!ctx.sessionDir || !scope) return;
-  const store = GobidGroupPlanStore.open(ctx.sessionDir, scope, { strict: true });
+  const store = DanilovPlanStore.open(ctx.sessionDir, scope, { strict: true });
   store.setAfter(handoff.castle, "");
   store.addNote(handoff.castle, null, `force: dipendenza da ${handoff.previousAfter} ignorata (${handoff.forced.join(", ")}) per passaggio di consegna a ${slug}`);
 }

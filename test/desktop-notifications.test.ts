@@ -40,7 +40,7 @@ test("riconosce Windows, macOS, Linux e WSL", () => {
 });
 
 test("su WSL usa powershell.exe di Windows: riquadro Talos via stdin, testo fuori dalla riga di comando", () => {
-  const spec = notificationSpawn({ ...notice, folder: "progetto", theme: "gobidgroup-acqua" }, { platform: "linux", env: { WSL_DISTRO_NAME: "Ubuntu" },
+  const spec = notificationSpawn({ ...notice, folder: "progetto", theme: "danilov-acqua" }, { platform: "linux", env: { WSL_DISTRO_NAME: "Ubuntu" },
     windowsPowerShell: () => "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe", hasCommand: () => true });
   assert.equal(spec?.backend, "windows-popup");
   assert.equal(spec?.command, "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe");
@@ -54,7 +54,7 @@ test("su WSL usa powershell.exe di Windows: riquadro Talos via stdin, testo fuor
   assert.equal(payload.body, notice.body);
   assert.equal(payload.folder, "progetto");
   assert.equal(payload.style, "talos");
-  assert.equal(payload.theme.theme, POPUP_THEMES["gobidgroup-acqua"]);
+  assert.equal(payload.theme.theme, POPUP_THEMES["danilov-acqua"]);
   assert.equal(payload.source, WINDOWS_POPUP_SOURCE);
   assert.equal(payload.hash, POPUP_SOURCE_HASH);
   assert.match(script, /TalosNotifica\.Riquadro/);
@@ -66,8 +66,8 @@ test("su WSL usa powershell.exe di Windows: riquadro Talos via stdin, testo fuor
 test("temi del riquadro: auto segue Windows, tema sconosciuto usa lo scuro", () => {
   assert.equal(popupTheme(undefined).theme, "auto");
   assert.equal(popupTheme("auto").theme, "auto");
-  assert.equal(popupTheme("gobidgroup-rose").theme, POPUP_THEMES["gobidgroup-rose"]);
-  assert.equal(popupTheme("sconosciuto").theme, POPUP_THEMES["gobidgroup-dark"]);
+  assert.equal(popupTheme("danilov-rose").theme, POPUP_THEMES["danilov-rose"]);
+  assert.equal(popupTheme("sconosciuto").theme, POPUP_THEMES["danilov-dark"]);
 });
 
 test("su WSL senza interop ripiega su notify-send, altrimenti nessun backend", () => {

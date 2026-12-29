@@ -12,10 +12,10 @@ import { pluginPolicy } from "../src/plugins/plugin-policy.js";
 import type { ToolContext } from "../src/core/types.js";
 
 const SEP = String.fromCharCode(92), path = (...parts: string[]) => parts.join(SEP);
-const BASE = path("SOFTWARE", "Policies"), PRODUCT = path(BASE, "GobidGroup", "Talos");
+const BASE = path("SOFTWARE", "Policies"), PRODUCT = path(BASE, "Danilov", "Talos");
 const key = (keys: string[], values: Record<string, [string, string]> = {}): RegistryAnswer => ({ kind: "key", keys, values: new Map(Object.entries(values).map(([name, [type, data]]) => [name, { type, data }])) });
 const reader = (answers: Record<string, RegistryAnswer>): RegistryReader => name => answers[name] ?? { kind: "refused" };
-const hive = (name: string, product: RegistryAnswer): Record<string, RegistryAnswer> => ({ [path(name, BASE)]: key(["GobidGroup"]), [path(name, BASE, "GobidGroup")]: key(["Talos"]), [path(name, PRODUCT)]: product });
+const hive = (name: string, product: RegistryAnswer): Record<string, RegistryAnswer> => ({ [path(name, BASE)]: key(["Danilov"]), [path(name, BASE, "Danilov")]: key(["Talos"]), [path(name, PRODUCT)]: product });
 const NONE = { [path("HKLM", BASE)]: key(["Altro"]), [path("HKCU", BASE)]: key([]) };
 const json = (value: unknown) => key([], { settings: ["REG_SZ", JSON.stringify(value)] });
 const call = (name: string, input: Record<string, unknown> = {}) => ({ type: "tool_call" as const, id: "x", name, input });
@@ -33,7 +33,7 @@ test("la chiave del computer vince su quella dell'utente; assente, vietata e gua
   const user = readRegistryPolicy(reader({ ...NONE, ...hive("HKCU", json({ deny: ["Read"] })) })); assert.match(user!.source, /^HKCU/);
   assert.equal(readRegistryPolicy(reader(NONE)), undefined);
   assert.equal(readRegistryPolicy(reader({ [path("HKLM", BASE)]: key([]) })), undefined);
-  assert.equal(readRegistryPolicy(reader({ ...NONE, [path("HKLM", BASE)]: key(["GobidGroup"]), [path("HKLM", BASE, "GobidGroup")]: key(["Talos"]) }))?.state, "unreadable");
+  assert.equal(readRegistryPolicy(reader({ ...NONE, [path("HKLM", BASE)]: key(["Danilov"]), [path("HKLM", BASE, "Danilov")]: key(["Talos"]) }))?.state, "unreadable");
   assert.equal(readRegistryPolicy(() => ({ kind: "failed", reason: "ENOENT" }))?.state, "unknown");
   for (const product of [key([], { settings: ["REG_SZ", "{rotto"] }), key([], { settings: ["REG_DWORD", "0x1"] }), key([], { altro: ["REG_SZ", "x"] }), key([], { settingsfile: ["REG_SZ", "/percorso/assente.json"] })]) assert.equal(readRegistryPolicy(reader({ ...NONE, ...hive("HKLM", product) }))?.state, "unreadable");
 });

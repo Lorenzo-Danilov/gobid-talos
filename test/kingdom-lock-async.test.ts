@@ -4,10 +4,10 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PersistentKingdomChannel, resolveKingdomBus } from "../src/gobidgroup/kingdom-channel.js";
-import { isLockTimeout, readTeamHandoff, saveTeamHandoff, saveTeamHandoffAsync } from "../src/gobidgroup/team-handoff.js";
-import { __resetTeams, registerTeam, updateTeamMember, teamById } from "../src/gobidgroup/team-session.js";
-import { withLock } from "../src/gobidgroup/file-lock.js";
+import { PersistentKingdomChannel, resolveKingdomBus } from "../src/danilov/kingdom-channel.js";
+import { isLockTimeout, readTeamHandoff, saveTeamHandoff, saveTeamHandoffAsync } from "../src/danilov/team-handoff.js";
+import { __resetTeams, registerTeam, updateTeamMember, teamById } from "../src/danilov/team-session.js";
+import { withLock } from "../src/danilov/file-lock.js";
 
 const dir = (t: TestContext): string => {
   const root = mkdtempSync(join(tmpdir(), "talos-lock-async-"));
@@ -67,7 +67,7 @@ test("concurrent async posts from this process and a foreign lock keep unique, i
 test("two real processes posting through the async path never lose or duplicate a message", async t => {
   const root = dir(t);
   const script = join(root, "child.mts");
-  writeFileSync(script, `import { PersistentKingdomChannel } from ${JSON.stringify(new URL("../src/gobidgroup/kingdom-channel.ts", import.meta.url).href)};
+  writeFileSync(script, `import { PersistentKingdomChannel } from ${JSON.stringify(new URL("../src/danilov/kingdom-channel.ts", import.meta.url).href)};
     const c = new PersistentKingdomChannel(process.argv[2]!);
     for (let i = 0; i < 25; i++) await c.postAsync("k1", process.argv[3]!, null, process.argv[3] + i, i);`);
   const run = (who: string) => new Promise<number>((resolve, reject) => {

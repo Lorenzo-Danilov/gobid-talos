@@ -10,9 +10,9 @@ import type { LinearDialog } from "../src/tui/linear-select.js";
 import { screenReaderWanted } from "../src/tui/screen-reader-env.js";
 import { LinearWriter, linearText } from "../src/tui/screen-reader.js";
 import { selectOption } from "../src/tui/selector.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const link = (label: string, href: string) => "\x1b]8;;" + href + "\x1b\\" + label + "\x1b]8;;\x1b\\";
 const glyph = (...codes: number[]) => String.fromCodePoint(...codes);
 

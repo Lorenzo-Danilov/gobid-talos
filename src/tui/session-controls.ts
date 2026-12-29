@@ -1,6 +1,6 @@
 import type { UserInbox } from "../core/user-inbox.js";
 import type { ContentPart } from "../core/types.js";
-import { kingdomLive } from "../gobidgroup/kingdom-live.js";
+import { kingdomLive } from "../danilov/kingdom-live.js";
 import type { AgentSession } from "./agent-sessions.js";
 import type { TuiTheme } from "./branding.js";
 import { compactContextTokens } from "./context-bar.js";

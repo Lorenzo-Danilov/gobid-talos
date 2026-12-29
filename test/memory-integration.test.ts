@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recallTool } from "../src/tools/builtin.js";
 import { teamSayTool } from "../src/tools/team-tools.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { createVision, GobidGroupVisionStore } from "../src/gobidgroup/vision.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { createVision, DanilovVisionStore } from "../src/danilov/vision.js";
 
 test("memory-integration: plan, note e skill emettono eventi cross-domain", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-memory-int-"));
-  const plan = GobidGroupPlanStore.open(dir, "s1");
+  const plan = DanilovPlanStore.open(dir, "s1");
 
   plan.setCastle("auth", "Autenticazione", ["Login OAuth", "Sessioni sicure"]);
   plan.mark("auth", "T01", "completed");
@@ -35,7 +35,7 @@ test("memory-integration: VisionStore emette evento vision.updated", () => {
     features: [{ title: "Recall cross-domain", priority: "core" }],
   });
 
-  GobidGroupVisionStore.open(dir, "s1").set(vision);
+  DanilovVisionStore.open(dir, "s1").set(vision);
 
   const events = MemoryStore.open(dir, "s1").query({ domain: "vision" });
   assert.equal(events.length, 1);
@@ -47,7 +47,7 @@ test("memory-integration: VisionStore emette evento vision.updated", () => {
 test("memory-integration: recall cerca note e vision anche senza stanze", async () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-memory-int-"));
   const signal = new AbortController().signal;
-  const plan = GobidGroupPlanStore.open(dir, "s1");
+  const plan = DanilovPlanStore.open(dir, "s1");
   plan.setCastle("auth", "Autenticazione", ["Login OAuth"]);
   plan.addNote("auth", "T01", "root cause: callback OAuth perde state su redirect");
 
@@ -64,7 +64,7 @@ test("memory-integration: recall cerca note e vision anche senza stanze", async 
 test("memory-integration: recall in nuova sessione cerca eventi recenti di progetto", async () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-memory-int-"));
   const signal = new AbortController().signal;
-  const old = GobidGroupPlanStore.open(dir, "old-session");
+  const old = DanilovPlanStore.open(dir, "old-session");
   old.setCastle("crm", "Restyling CRM", ["Localizza workspace"]);
   old.addNote("crm", "T01", "scoperta: localhost:3000/workspace appartiene al CRM, non altrove");
 

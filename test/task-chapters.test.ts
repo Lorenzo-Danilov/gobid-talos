@@ -50,8 +50,8 @@ function chat(options: { level?: TranscriptVerbosity; columns?: number; rows?: n
   const view = (): string => { p.render(); return p.paintedRows.map(row => plainText(row).trimEnd()).join("\n"); };
   return { input, p, send, start, finish, run, view,
     wait: (milliseconds: number) => { clock += milliseconds; },
-    plan: () => run("gobidgroup_plan", { group: "chat", title: "Chat", tasks: ["Leggere", "Scrivere", "Provare"] }, PLAN),
-    mark: (output: string) => run("gobidgroup_mark", { group: "chat", task: "T01" }, output),
+    plan: () => run("danilov_plan", { group: "chat", title: "Chat", tasks: ["Leggere", "Scrivere", "Provare"] }, PLAN),
+    mark: (output: string) => run("danilov_mark", { group: "chat", task: "T01" }, output),
     click: (pattern: RegExp) => {
       p.render();
       const entry = [...p.transcriptRows].find(([row]) => pattern.test(plainText(p.paintedRows[row - 1]!)))?.[1];
@@ -76,7 +76,7 @@ test("the running task keeps its section open with one row per operation and fol
     assert.match(open, /^ │ ● {2}Legge[^\n]*a\.ts[^\n]*\n │ ● {2}Stato del ramo · pulito$/m);
     assert.match(open, /^ │ Trovato il punto da cambiare\.$/m);
     f.wait(72_000);
-    f.run("gobidgroup_mark", { group: "chat", task: "T01", next: "T02" }, marked("T01", "completed", "Leggere il codice") + "\n" + marked("T02", "running", "Scrivere la modifica"));
+    f.run("danilov_mark", { group: "chat", task: "T01", next: "T02" }, marked("T01", "completed", "Leggere il codice") + "\n" + marked("T02", "running", "Scrivere la modifica"));
     f.run("read_file", { path: "src/b.ts" }, "tre");
     const next = f.view();
     assert.match(next, /^ ✓ Leggere il codice {2}1\/3 · 1m 12s {2}▸ 3 operazioni\n [◐◓◑◒] Scrivere la modifica {2}2\/3\n │ ● {2}Legge[^\n]*b\.ts/m);
@@ -242,11 +242,11 @@ test("a reopened chat shows the same sections, also when the marks come from a p
   try {
     const call = (id: string, name: string, input: Record<string, unknown>) => ({ type: "tool_call" as const, id, name, input });
     const outcome = (callId: string, output: string) => ({ role: "tool" as const, content: [{ type: "tool_result" as const, callId, output }] });
-    const code = "await tools.gobidgroup_mark({})";
+    const code = "await tools.danilov_mark({})";
     const messages: Message[] = [
       { role: "user", content: [{ type: "text", text: "sistema" }] },
-      { role: "assistant", content: [call("p", "gobidgroup_plan", { tasks: ["a", "b", "c"] })] }, outcome("p", PLAN),
-      { role: "assistant", content: [call("m1", "execute", { mode: "call", tool: "gobidgroup_mark", args: { task: "T01" } })] }, outcome("m1", marked("T01", "running", "Leggere")),
+      { role: "assistant", content: [call("p", "danilov_plan", { tasks: ["a", "b", "c"] })] }, outcome("p", PLAN),
+      { role: "assistant", content: [call("m1", "execute", { mode: "call", tool: "danilov_mark", args: { task: "T01" } })] }, outcome("m1", marked("T01", "running", "Leggere")),
       { role: "assistant", content: [{ type: "text", text: "Guardo il file." }, call("r", "read_file", { path: "a.ts" })] }, outcome("r", "uno"),
       { role: "assistant", content: [call("m2", "execute", { mode: "program", code })] },
       outcome("m2", marked("T01", "completed", "Leggere") + "\n" + marked("T02", "running", "Scrivere")),
@@ -272,11 +272,11 @@ test("a program that says nothing about the list still leaves its sections in a 
     const messages: Message[] = [
       { role: "user", content: [{ type: "text", text: "sistema" }] },
       { role: "assistant", content: [call("a", "execute", { mode: "program", code: "await prepara()" })] },
-      silent("a", [...planTraceRows("gobidgroup_plan", PLAN), ...planTraceRows("gobidgroup_mark", marked("T01", "running", "Leggere"))]),
+      silent("a", [...planTraceRows("danilov_plan", PLAN), ...planTraceRows("danilov_mark", marked("T01", "running", "Leggere"))]),
       { role: "assistant", content: [{ type: "text", text: "Guardo il file." }, call("r", "read_file", { path: "a.ts" })] },
       { role: "tool", content: [{ type: "tool_result", callId: "r", output: "uno", isError: false }] },
       { role: "assistant", content: [call("b", "execute", { mode: "program", code: "await chiudi()" })] },
-      silent("b", planTraceRows("gobidgroup_mark", marked("T01", "completed", "Leggere"))),
+      silent("b", planTraceRows("danilov_mark", marked("T01", "completed", "Leggere"))),
       { role: "assistant", content: [{ type: "text", text: "Ecco fatto." }] },
     ];
     const session = { nodeChain: () => messages.map((message, index) => ({ id: String(index), message, ts: 1000 + index * 1000 })), activityArchives: () => [], entries: () => [] } as unknown as Session;
@@ -296,7 +296,7 @@ test("a program that closes a task and opens the next one never hides the work t
     const outcome = (callId: string, output: string, planTrace?: readonly string[]) => ({ role: "tool" as const, content: [{ type: "tool_result" as const, callId, output, isError: false, ...(planTrace ? { structuredContent: { planTrace } } : {}) }] });
     const messages: Message[] = [
       { role: "user", content: [{ type: "text", text: "sistema" }] },
-      { role: "assistant", content: [call("a", "gobidgroup_mark", { task: "T01", status: "running" })] }, outcome("a", marked("T01", "running", "Leggere")),
+      { role: "assistant", content: [call("a", "danilov_mark", { task: "T01", status: "running" })] }, outcome("a", marked("T01", "running", "Leggere")),
       { role: "assistant", content: [call("r", "read_file", { path: "a.ts" })] }, outcome("r", "uno"),
       { role: "assistant", content: [call("p", "execute", { mode: "program", code: "await avanti()" })] },
       outcome("p", "ok", [marked("T01", "completed", "Leggere"), marked("T02", "running", "Scrivere")]),
@@ -317,14 +317,14 @@ test("a program that only updates the list does not reopen the previous task aft
     const call = (id: string, name: string, input: Record<string, unknown>) => ({ type: "tool_call" as const, id, name, input });
     const messages: Message[] = [
       { role: "user", content: [{ type: "text", text: "sistema" }] },
-      { role: "assistant", content: [call("a", "gobidgroup_mark", { task: "T01", status: "running" })] },
+      { role: "assistant", content: [call("a", "danilov_mark", { task: "T01", status: "running" })] },
       { role: "tool", content: [{ type: "tool_result", callId: "a", output: marked("T01", "running", "Leggere"), isError: false }] },
       { role: "assistant", content: [call("r", "read_file", { path: "a.ts" })] },
       { role: "tool", content: [{ type: "tool_result", callId: "r", output: "uno", isError: false }] },
       { role: "user", content: [{ type: "text", text: "fai in fretta" }] },
       { role: "assistant", content: [call("p", "execute", { mode: "program", code: "await avanti()" })] },
       { role: "tool", content: [{ type: "tool_result", callId: "p", output: "ok", isError: false, structuredContent: {
-        toolsUsed: [{ name: "gobidgroup_mark", count: 1 }], planTrace: [marked("T01", "completed", "Leggere"), marked("T02", "running", "Scrivere")] } }] },
+        toolsUsed: [{ name: "danilov_mark", count: 1 }], planTrace: [marked("T01", "completed", "Leggere"), marked("T02", "running", "Scrivere")] } }] },
       { role: "assistant", content: [call("w", "read_file", { path: "b.ts" })] },
       { role: "tool", content: [{ type: "tool_result", callId: "w", output: "due", isError: false }] },
     ];
@@ -340,8 +340,8 @@ test("a program that only updates the list does not reopen the previous task aft
 
 test("only list changes are kept for a reopened chat, never the files attached to them", () => {
   const output = marked("T01", "running", "Leggere") + "\nskill abbinate: x\n" + marked("T09", "running", "Finta");
-  assert.deepEqual(planTraceRows("gobidgroup_mark", output), [marked("T01", "running", "Leggere")]);
-  assert.deepEqual(planTraceRows("gobidgroup_plan", PLAN), ['gruppo "Chat" [chat] pianificato (3 attivita):']);
+  assert.deepEqual(planTraceRows("danilov_mark", output), [marked("T01", "running", "Leggere")]);
+  assert.deepEqual(planTraceRows("danilov_plan", PLAN), ['gruppo "Chat" [chat] pianificato (3 attivita):']);
   assert.deepEqual(planTraceRows("read_file", output), []);
   assert.equal(planTraceOf({}), undefined);
 });
@@ -351,7 +351,7 @@ test("lists planned one after the other stay together", () => {
   try {
     f.send({ type: "turn_start", turn: 1 });
     f.send({ type: "text", delta: "Mi organizzo." });
-    for (const title of ["Rilascio", "Annuncio"]) f.run("gobidgroup_plan", { group: title, title, tasks: ["a"] }, `gruppo "${title}" [x] pianificato (1 attivita):`);
+    for (const title of ["Rilascio", "Annuncio"]) f.run("danilov_plan", { group: title, title, tasks: ["a"] }, `gruppo "${title}" [x] pianificato (1 attivita):`);
     assert.match(f.view(), /^ Mi organizzo\.\n\n[^\n]*Lista attività Rilascio · 1 attività[^\n]*\n[^\n]*Lista attività Annuncio · 1 attività/m);
   } finally { f.close(); }
 });

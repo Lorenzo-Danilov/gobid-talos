@@ -140,13 +140,13 @@ test("con la colonna visibile marchio, progetto e permessi passano in cima alla 
   const branded = { ...data, brand: { project: "gobid-talos", permissions: "bypassPermissions" } };
   const wide = sessionSidebarRows(branded, 40, theme, { height: 20 }).map(row => plainText(row).trimEnd());
   assert.deepEqual(wide.slice(0, 4), TALOS_WORDMARK.map(line => "  " + line.trimEnd()), "la scritta talos a blocchi apre la colonna");
-  assert.ok(!wide.some(row => row.includes("GOBIDGROUP TALOS")), "la scritta a blocchi sostituisce il testo");
+  assert.ok(!wide.some(row => row.includes("DANILOV TALOS")), "la scritta a blocchi sostituisce il testo");
   assert.equal(wide[4], "");
   assert.match(wide[5]!, /^  gobid-talos\s+Bypass permessi$/);
   assert.equal(wide[7], "  Colonna in stile OpenCode");
   assert.ok(TALOS_WORDMARK.every(line => terminalWidth(line) === TALOS_WORDMARK_WIDTH && /^[▀▄█ ]+$/.test(line)));
   const narrow = sessionSidebarRows(branded, 20, theme, { height: 40 }).map(row => plainText(row).trimEnd());
-  assert.ok(narrow[0]!.startsWith("  GOBIDGROUP TALOS"), "in una colonna stretta resta la scritta");
+  assert.ok(narrow[0]!.startsWith("  DANILOV TALOS"), "in una colonna stretta resta la scritta");
   assert.ok(sessionSidebarRows(branded, 36, theme).some(row => row.includes("talos-tasks:open") && plainText(row).includes("Colonna in stile")),
     "il titolo della sessione apre le attivita'");
   for (const [cols, sidebar] of [[170, true], [120, false]] as const) {

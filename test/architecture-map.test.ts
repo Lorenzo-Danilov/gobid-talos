@@ -12,7 +12,7 @@ import {
   renderArchitectureMap,
   resolveRelativeImport,
   scanArchitectureMap,
-} from "../src/gobidgroup/architecture-map.js";
+} from "../src/danilov/architecture-map.js";
 
 describe("moduleIdOf", () => {
   test("raggruppa per i primi N segmenti di directory", () => {

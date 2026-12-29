@@ -4,7 +4,7 @@ import { AgentSessions } from "../src/tui/agent-sessions.js";
 import { DEFAULT_PANEL_PALETTE, panelPalette } from "../src/tui/panel-kit.js";
 import { chatCloseHref, sessionTabHref, sessionTabId, sessionTabsRow, SESSION_TAB_PICK } from "../src/tui/session-tabs.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_LIGHT } from "../src/tui/theme.js";
+import { DANILOV_LIGHT } from "../src/tui/theme.js";
 import { bgRgb } from "../src/tui/rgb.js";
 
 const now = Date.UTC(2026, 11, 16, 12);
@@ -35,7 +35,7 @@ test("every live session becomes a clickable tab on one row, the active one fill
   const active = row.indexOf(sessionTabHref("chat:a"));
   assert.ok(row.slice(active, active + 80).includes(bgRgb(DEFAULT_PANEL_PALETTE.primary)));
   assert.equal(sessionTabId(sessionTabHref("chat:é b")), "chat:é b");
-  const light = panelPalette(GOBIDGROUP_LIGHT);
+  const light = panelPalette(DANILOV_LIGHT);
   assert.ok(sessionTabsRow(sessions, "main", 160, { palette: light }).includes(bgRgb(light.primary)), "colours follow the theme");
 });
 

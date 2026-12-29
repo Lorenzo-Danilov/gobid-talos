@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireLockSync, withLock } from "../../../src/gobidgroup/file-lock.js";
+import { acquireLockSync, withLock } from "../../../src/danilov/file-lock.js";
 
 const dir = (t: TestContext): string => {
   const root = mkdtempSync(join(tmpdir(), "adv-lock-"));
@@ -59,7 +59,7 @@ test("withLock: abort durante l'attesa rilascia tutto e non lascia lock", async 
 });
 
 const WORKER = `
-import { withLockSync } from ${JSON.stringify(join(import.meta.dir, "../../../src/gobidgroup/file-lock.js"))};
+import { withLockSync } from ${JSON.stringify(join(import.meta.dir, "../../../src/danilov/file-lock.js"))};
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 const [target, counter, n] = process.argv.slice(2);
 for (let i = 0; i < Number(n); i++) {

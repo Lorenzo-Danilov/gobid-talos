@@ -5,7 +5,7 @@ import { promptSuggestionOffered } from "../src/core/prompt-suggestion.js";
 import { ModAbovePromptHost, type AbovePromptArrangement } from "../src/tui/mod-above-prompt-host.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { maxConcurrentSubagents } from "../src/core/subagent-limit.js";
 import type { ExtensionPane } from "../src/extensions/types.js";
 
@@ -28,7 +28,7 @@ test("ui.offer: la suggestion nel prompt si chiede prima di generarla e si puo' 
 
 test("AbovePromptList riceve isFocused e agent.limits usa il limite dei sub agent", async () => {
   const states: AbovePromptArrangement[] = [];
-  const band = new ModAbovePromptHost(() => makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), () => {}, (plugins, state) => { states.push(state); return plugins; });
+  const band = new ModAbovePromptHost(() => makeTheme(DEFAULT_UI, DANILOV_DARK), () => {}, (plugins, state) => { states.push(state); return plugins; });
   const controller = new AbortController();
   const pane: ExtensionPane = { id: "p:AbovePrompt", title: "", signal: controller.signal, render: async () => ({ type: "Text", props: { children: "ciao" } }),
     invoke: async () => undefined, subscribe: () => () => {}, close: () => controller.abort() } as unknown as ExtensionPane;

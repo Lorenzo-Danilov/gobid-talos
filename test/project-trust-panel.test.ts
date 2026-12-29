@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {makeTheme} from '../src/tui/branding.js';
 import {DEFAULT_UI} from '../src/core/config.js';
-import {GOBIDGROUP_DARK} from '../src/tui/theme.js';
+import {DANILOV_DARK} from '../src/tui/theme.js';
 import {renderProjectTrustPanel} from '../src/tui/project-trust-panel.js';
 import {promptProjectTrust} from '../src/tui/project-trust-prompt.js';
 import {selectOption,renderSelector} from '../src/tui/selector.js';
@@ -13,7 +13,7 @@ import {CliCancelled} from '../src/core/cli-cancelled.js';
 import {getLanguage,setLanguage} from '../src/tui/i18n.js';
 import {plainText,terminalWidth} from '../src/tui/terminal-text.js';
 
-const theme=makeTheme(DEFAULT_UI,GOBIDGROUP_DARK);
+const theme=makeTheme(DEFAULT_UI,DANILOV_DARK);
 const options=[{value:false,label:'Continua senza risorse locali',detail:'Le risorse non vengono caricate.'},{value:true,label:'Mi fido di questo progetto',detail:'Carica le risorse locali.'}];
 test('trust panel has Talos branding, source paths, a highlighted decision and bounded responsive rows',()=>{
  const original=getLanguage();setLanguage('it');
@@ -22,7 +22,7 @@ test('trust panel has Talos branding, source paths, a highlighted decision and b
    const lines=renderProjectTrustPanel({cwd:'/home/user/progetti/company-os',resources:['.talos/extensions','.talos/hooks.json'],index:0,columns,rows,theme,options});
    const text=plainText(lines.join('\n'));
    assert.ok(lines.length<rows,`${columns}x${rows}`);assert.ok(lines.every(line=>terminalWidth(line)<columns));
-   assert.match(text,/GOBIDGROUP TALOS/);assert.match(text,/Fiducia nel progetto/);assert.match(text,/Esc/);
+   assert.match(text,/DANILOV TALOS/);assert.match(text,/Fiducia nel progetto/);assert.match(text,/Esc/);
    assert.match(text,columns<48?/Non caricare/:/Continua senza risorse locali/);
    assert.match(text,columns<48?/Mi fido/:/Mi fido di questo progetto/);
    if(rows>=24)assert.match(text,/\.talos\/extensions/);
@@ -51,8 +51,8 @@ test('pre-trust appearance uses global theme preferences rather than project the
  const cwd=mkdtempSync(join(tmpdir(),'talos-trust-theme-'));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
  const original=getLanguage();t.after(()=>setLanguage(original));
  mkdirSync(join(cwd,'config'));mkdirSync(join(cwd,'.talos'));
- writeFileSync(join(cwd,'config/config.json'),JSON.stringify({ui:{theme:'gobidgroup-dark'}}));
- writeFileSync(join(cwd,'.talos/settings.json'),JSON.stringify({ui:{theme:'gobidgroup-light'}}));
+ writeFileSync(join(cwd,'config/config.json'),JSON.stringify({ui:{theme:'danilov-dark'}}));
+ writeFileSync(join(cwd,'.talos/settings.json'),JSON.stringify({ui:{theme:'danilov-light'}}));
  const input={cwd,resources:['.talos/settings.json'],env:{TALOS_CONFIG_DIR:join(cwd,'config'),TALOS_LANGUAGE:'en'}};
  await promptProjectTrust(input,(async opts=>{assert.equal(opts.theme.selected('selection'),theme.selected('selection'));return opts.options[0];}) as typeof selectOption,true);
 });

@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildConfig } from "../src/core/config.js";
 import { createToolRegistry } from "../src/core/bootstrap.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 import { PERM_CYCLE } from "../src/tui/perm-mode.js";
 import { parseTeamMembers } from "../src/tools/team-input.js";
 import type { ToolContext } from "../src/core/types.js";
 import { BUILTIN_COMMANDS, visibleBuiltinNames } from "../src/tui/commands.js";
 import { outputEntry } from "../src/tui/command-output-registry.js";
-import { RoomMemory, formatRoomRecord, formatRollupRecord } from "../src/gobidgroup/room-memory.js";
+import { RoomMemory, formatRoomRecord, formatRollupRecord } from "../src/danilov/room-memory.js";
 
 test("removed permission mode migrates to auto and never forces notation", () => {
   const dir = mkdtempSync(join(tmpdir(), "plan-language-"));
@@ -34,18 +34,18 @@ test("plan group contract preserves legacy data and old input aliases", async ()
       assert.notEqual(result.isError, true, result.output);
       return result.output;
     };
-    await call("gobidgroup_plan", { group: "api", tasks: ["Implementa", "Verifica"] });
-    await call("gobidgroup_mark", { group: "api", task: "T01", status: "running" });
-    assert.equal(GobidGroupPlanStore.open(dir, "owner").castle("api")!.tasks[0]!.status, "running");
-    await call("gobidgroup_addrooms", { castle: "api", tasks: ["Documenta"] });
-    const status = JSON.parse(await call("gobidgroup_status", { group: "api" }));
+    await call("danilov_plan", { group: "api", tasks: ["Implementa", "Verifica"] });
+    await call("danilov_mark", { group: "api", task: "T01", status: "running" });
+    assert.equal(DanilovPlanStore.open(dir, "owner").castle("api")!.tasks[0]!.status, "running");
+    await call("danilov_addrooms", { castle: "api", tasks: ["Documenta"] });
+    const status = JSON.parse(await call("danilov_status", { group: "api" }));
     assert.equal(status.summary.groups, 1);
     assert.equal(status.summary.total, 3);
     assert.ok("group_notes" in status.tasks[0]);
-    const schema = registry.get("gobidgroup_plan")!.inputSchema as { properties: Record<string, unknown> };
+    const schema = registry.get("danilov_plan")!.inputSchema as { properties: Record<string, unknown> };
     assert.ok(schema.properties.group);
     assert.equal(schema.properties.castle, undefined);
-    assert.equal(registry.get("gobidgroup_addrooms")!.name, "gobidgroup_addtasks");
+    assert.equal(registry.get("danilov_addrooms")!.name, "danilov_addtasks");
     const members = parseTeamMembers([{ slug: "worker", group: "api" }], ctx);
     assert.equal(members[0]!.castle, "api");
   } finally { rmSync(dir, { recursive: true, force: true }); }

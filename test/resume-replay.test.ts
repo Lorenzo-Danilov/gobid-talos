@@ -108,12 +108,12 @@ test("resume of an empty session does not add a special wrapper", () => {
   assert.equal(out, "");
 });
 
-test("resume hides the internal GobidGroup envelope and shows the original user input", () => {
-  const wrapped = `[GOBIDGROUP_VISION]\nvisione interna\n\n[GOBIDGROUP_GOAL]\nGOAL: deve supportare anche la multi lingua\nMODE: sticky\nINPUT_UTENTE\ndeve supportare anche la multi lingua`;
+test("resume hides the internal Danilov envelope and shows the original user input", () => {
+  const wrapped = `[DANILOV_VISION]\nvisione interna\n\n[DANILOV_GOAL]\nGOAL: deve supportare anche la multi lingua\nMODE: sticky\nINPUT_UTENTE\ndeve supportare anche la multi lingua`;
   assert.equal(visibleUserText(wrapped), "deve supportare anche la multi lingua");
   const out = resumeReplay(session([user(wrapped), assistant("Procedo.")]), theme, 80);
   assert.match(out, /deve supportare anche la multi lingua/);
-  assert.doesNotMatch(out, /GOBIDGROUP_GOAL|GOBIDGROUP_VISION|GOAL:|MODE:|INPUT_UTENTE|visione interna/);
+  assert.doesNotMatch(out, /DANILOV_GOAL|DANILOV_VISION|GOAL:|MODE:|INPUT_UTENTE|visione interna/);
 });
 
 test("resume does not alter ordinary user text containing a similar heading", () => {

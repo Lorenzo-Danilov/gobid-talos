@@ -7,8 +7,8 @@ import type { ToolContext } from "../src/core/types.js";
 import { globTool, grepTool } from "../src/tools/builtin.js";
 import { clearSearchTextCache, searchTextCacheBytes } from "../src/tools/search-cache.js";
 import { clearSourceCache } from "../src/tools/code-search.js";
-import { CodeWikiCatalog, clearParsedCodeMaps } from "../src/gobidgroup/code-wiki-store.js";
-import { emptyState } from "../src/gobidgroup/code-wiki-model.js";
+import { CodeWikiCatalog, clearParsedCodeMaps } from "../src/danilov/code-wiki-store.js";
+import { emptyState } from "../src/danilov/code-wiki-model.js";
 
 function ctx(cwd: string, env: NodeJS.ProcessEnv = process.env): ToolContext {
   return { cwd, env, signal: new AbortController().signal, confirm: async () => true };

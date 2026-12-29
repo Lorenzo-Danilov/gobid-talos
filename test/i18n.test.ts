@@ -15,7 +15,7 @@ import { buildTerminalStartup } from "../src/tui/startup.js";
 import { buildTerminalWelcome } from "../src/tui/status-line.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { commandOutput, commandPreview } from "../src/tui/command-transcript.js";
 import { mcpOutput, mcpPreview } from "../src/tui/mcp-transcript.js";
@@ -54,7 +54,7 @@ test("account language changes cached command and task labels without changing c
     assert.match(BUILTIN_COMMANDS.find(c => c.name === "help")!.desc, /arrow keys/);
     assert.equal(TASK_STATUS_LABELS.running, "running");
     assert.equal(commandsByCategory().find(g => g.category === "attivita")?.label, "task list");
-    const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+    const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
     for (const width of [28, 48, 80, 120]) {
       const lines = buildTerminalStartup({ model: "chatgpt/gpt-6-astra", cwd: "/project", permissions: "auto", width }, theme);
       for (const line of lines) assert.ok(terminalWidth(line) < width);
@@ -136,7 +136,7 @@ test("all localized UI messages have Spanish and German translations with intact
 test("all four languages translate menus and keep narrow terminal layouts readable", () => {
   const original = getLanguage();
   const names = BUILTIN_COMMANDS.map(command => command.name);
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   try {
     for (const { id } of LINGUE) {
       setLanguage(id);
@@ -161,7 +161,7 @@ test("all four languages translate menus and keep narrow terminal layouts readab
 
 test("localized command previews and chat picker fit narrow terminals and retain detail access", () => {
   const original = getLanguage();
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const output = Array.from({ length: 40 }, (_, i) => `OUTPUT-${i}`).join("\n");
   try {
     for (const language of SUPPORTED_LANGUAGES) {

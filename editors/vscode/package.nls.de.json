@@ -1,5 +1,5 @@
 {
-  "description": "GobidGroup Talos im Editor: mit dem Talos-Agenten chatten, Aktionen freigeben und Sitzungen fortsetzen.",
+  "description": "Danilov Talos im Editor: mit dem Talos-Agenten chatten, Aktionen freigeben und Sitzungen fortsetzen.",
   "untrusted": "Talos fuehrt Befehle aus und bearbeitet Dateien: vertraue zuerst dem Arbeitsbereich.",
   "view.sessions": "Sitzungen",
   "command.focus": "Talos-Chat oeffnen",

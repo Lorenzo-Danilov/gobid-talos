@@ -14,14 +14,12 @@ local function shows(app: any, scope: string, text: string): boolean
 	return app:tree(scope):find(text, 1, true) ~= nil
 end
 
-test("restoring: the sidebar's foot says no workspace of its own", function()
-	local app = open("settings_stub.restoring")
-	expect(shows(app, SIDE, "Local")).to_be(false)
-end)
-
-test("signed out, said by the engine: the sidebar's foot says Local", function()
-	local app = open("settings_stub.signed_out")
-	expect(shows(app, SIDE, "Local")).to_be(true)
+test("the sidebar's foot has the settings and no account, signed in or not", function()
+	for _, state in { "settings_stub.restoring", "settings_stub.signed_out" } do
+		local app = open(state)
+		expect(shows(app, SIDE, "Settings")).to_be(true)
+		expect(shows(app, SIDE, "Local")).to_be(false)
+	end
 end)
 
 test("restoring: the Account page isn't the signed-out one", function()

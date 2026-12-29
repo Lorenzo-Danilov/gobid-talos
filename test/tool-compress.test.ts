@@ -10,7 +10,7 @@ test("tool-compress: output corti passano intatti", () => {
   assert.equal(compressToolOutput(s, "bash", opts), s);
 });
 
-test("tool-compress: denylist non comprime (recall, bash_output, gobidgroup_*)", () => {
+test("tool-compress: denylist non comprime (recall, bash_output, danilov_*)", () => {
   const big = "x".repeat(5000);
   for (const name of NO_COMPRESS_TOOLS) {
     assert.equal(compressToolOutput(big, name, opts), big);
@@ -35,7 +35,7 @@ test("tool-compress: disabilitato passa intatto", () => {
 test("tool-compress: JSON conserva tutte le righe, gli identificatori e il cursore", () => {
   const data = { tasks: Array.from({ length: 200 }, (_, i) => ({ id: i, name: `item-${i}`, note: "x".repeat(800) })), next_cursor: 200 };
   const pretty = JSON.stringify(data, null, 2);
-  const out = compressToolOutput(pretty, "gobidgroup_status", opts);
+  const out = compressToolOutput(pretty, "danilov_status", opts);
   assert.deepEqual(JSON.parse(out), data);
   assert.deepEqual(JSON.parse(compressToolOutput(JSON.stringify(data), "bash", opts)), data);
 });

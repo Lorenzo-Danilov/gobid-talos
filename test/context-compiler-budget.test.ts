@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
-import type { ContextStoreSnapshot } from "../src/gobidgroup/context-snapshot.js";
-import { DEFAULT_POLICY } from "../src/gobidgroup/budget-allocator.js";
-import { renderCapsule } from "../src/gobidgroup/expansion-levels.js";
-import { renderEvidence, renderHandle } from "../src/gobidgroup/context-pack-render.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
+import type { ContextStoreSnapshot } from "../src/danilov/context-snapshot.js";
+import { DEFAULT_POLICY } from "../src/danilov/budget-allocator.js";
+import { renderCapsule } from "../src/danilov/expansion-levels.js";
+import { renderEvidence, renderHandle } from "../src/danilov/context-pack-render.js";
 
 const NOW = 1_700_000_000_000;
 

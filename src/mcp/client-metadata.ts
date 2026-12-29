@@ -6,8 +6,8 @@ export const CLIENT_METADATA_PORTS: readonly number[] = [41571, 41572, 41573];
 export function clientMetadataDocument(address: string): Readonly<Record<string, unknown>> {
   return {
     client_id: clientMetadataUrl(address).href,
-    client_name: "GobidGroup Talos",
-    client_uri: "https://gobidgroup.com",
+    client_name: "Danilov Talos",
+    client_uri: "https://vascend.it",
     redirect_uris: CLIENT_METADATA_PORTS.map(port => `http://localhost:${port}/callback`),
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],

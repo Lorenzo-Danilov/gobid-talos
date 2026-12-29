@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RamificationStore } from "../src/gobidgroup/ramification-store.js";
-import { addBranch, addNode } from "../src/gobidgroup/ramification.js";
+import { RamificationStore } from "../src/danilov/ramification-store.js";
+import { addBranch, addNode } from "../src/danilov/ramification.js";
 import { builtinTools } from "../src/tools/builtin.js";
 import type { Tool, ToolContext } from "../src/core/types.js";
 

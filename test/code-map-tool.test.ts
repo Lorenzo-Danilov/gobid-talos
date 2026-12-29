@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "../src/core/types.js";
 import { builtinTools, codeMapTool } from "../src/tools/builtin.js";
-import { applyBuild, buildCodeMap, emptyState, upsertNote, CodeWikiError } from "../src/gobidgroup/code-wiki-model.js";
-import { stateCandidates } from "../src/gobidgroup/code-wiki-graph.js";
-import { closeCodeWikiCapsules } from "../src/gobidgroup/code-wiki-store.js";
+import { applyBuild, buildCodeMap, emptyState, upsertNote, CodeWikiError } from "../src/danilov/code-wiki-model.js";
+import { stateCandidates } from "../src/danilov/code-wiki-graph.js";
+import { closeCodeWikiCapsules } from "../src/danilov/code-wiki-store.js";
 
 const FILES = [
   { path: "src/auth/token.ts", source: "import { hashKey } from '../util/hash.js';\nexport function verifyToken(raw: string): boolean { return !!hashKey(raw); }\nfunction internal() {}\n" },

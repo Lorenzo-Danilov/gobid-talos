@@ -1,5 +1,5 @@
-import type { WorkItem } from "../gobidgroup/work-queue.js";
-import type { LoopReport, StopReason } from "../gobidgroup/work-runner.js";
+import type { WorkItem } from "../danilov/work-queue.js";
+import type { LoopReport, StopReason } from "../danilov/work-runner.js";
 import { tr } from "./i18n.js";
 import { oneLine, plainText, truncateCells } from "./terminal-text.js";
 

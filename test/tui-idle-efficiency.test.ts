@@ -3,20 +3,20 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {GobidGroupPlanStore} from '../src/gobidgroup/plan-store.js';
+import {DanilovPlanStore} from '../src/danilov/plan-store.js';
 import {CommandQueue} from '../src/extensions/command-queue.js';
 
 const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 
 test('plan version changes only when the plan file changes',()=>{
  const dir=mkdtempSync(join(tmpdir(),'talos-planv-'));
- assert.equal(GobidGroupPlanStore.version(dir,'s1'),'none');
- const store=GobidGroupPlanStore.open(dir,'s1');
+ assert.equal(DanilovPlanStore.version(dir,'s1'),'none');
+ const store=DanilovPlanStore.open(dir,'s1');
  store.setCastle('master','Piano',['uno','due']);
- const first=GobidGroupPlanStore.version(dir,'s1');assert.notEqual(first,'none');
- assert.equal(GobidGroupPlanStore.version(dir,'s1'),first,'nessuna modifica: stessa versione');
+ const first=DanilovPlanStore.version(dir,'s1');assert.notEqual(first,'none');
+ assert.equal(DanilovPlanStore.version(dir,'s1'),first,'nessuna modifica: stessa versione');
  store.mark('master','T01','running');
- assert.notEqual(GobidGroupPlanStore.version(dir,'s1'),first);
+ assert.notEqual(DanilovPlanStore.version(dir,'s1'),first);
 });
 
 test('command queue notifies on enqueue so the host can drain without polling',async()=>{

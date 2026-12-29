@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildStatusLine, buildTerminalHeader } from "../src/tui/status-line.js";
 import type { TuiTheme } from "../src/tui/branding.js";
-import { beginActivity, __resetActivities } from "../src/gobidgroup/activity-status.js";
+import { beginActivity, __resetActivities } from "../src/danilov/activity-status.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 
 const plain: TuiTheme = new Proxy({}, { get: () => (s: string) => s }) as TuiTheme;
@@ -50,7 +50,7 @@ test("testata terminale: identita' e contesto distinti senza sigle tecniche", ()
   assert.match(header, /Revisione automatica/);
   assert.equal(lines.length, 1);
   assert.doesNotMatch(header, /WORKSPACE|MODEL/);
-  assert.match(header, /GOBIDGROUP TALOS · progetto/);
+  assert.match(header, /DANILOV TALOS · progetto/);
   assert.doesNotMatch(header, /\/commands|\/config/);
 });
 

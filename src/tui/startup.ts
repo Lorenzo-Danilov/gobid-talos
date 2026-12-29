@@ -37,13 +37,13 @@ export function buildTerminalStartup(d: StatusData, t: TuiTheme): readonly strin
   const artWidth = Math.max(0, ...art.map(terminalWidth));
   const artBeside = art.length > 0 && fullContent >= artWidth + 3 + 35;
   const content = artBeside ? fullContent - artWidth - 3 : fullContent;
-  const brand = t.accent(">_ ") + t.bold(t.silver("GobidGroup Talos"));
+  const brand = t.accent(">_ ") + t.bold(t.silver("Danilov Talos"));
   const version = t.muted(`v${TALOS_VERSION}`);
   const gap = content - terminalWidth(brand) - terminalWidth(version);
   const body: string[] = gap >= 2
     ? [brand + " ".repeat(gap) + version]
     : [fitLine(brand, content), fitLine(version, content)];
-  if (content >= 30) body.push(t.muted(fitLine(tr("Sviluppato da GobidGroup", "Developed by GobidGroup"), content)));
+  if (content >= 30) body.push(t.muted(fitLine(tr("Sviluppato da Danilov", "Developed by Danilov"), content)));
   body.push("");
 
   const labels = {

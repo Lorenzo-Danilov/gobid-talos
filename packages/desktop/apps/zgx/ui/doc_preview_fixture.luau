@@ -42,7 +42,7 @@ end
 local function long(): { any }
 	local out: { any } = {
 		{ t = "h", l = 1, s = { { x = `Verbale {rev:peek()}` } } },
-		{ t = "p", s = { { x = "Testo " }, { x = "forte", b = true }, { x = " **non markdown** <b>x</b> " }, { x = "sito", a = "https://gobidgroup.com" } } },
+		{ t = "p", s = { { x = "Testo " }, { x = "forte", b = true }, { x = " **non markdown** <b>x</b> " }, { x = "sito", a = "https://vascend.it" } } },
 		{ t = "p", s = { { x = "timbro", picture = true } } },
 		{ t = "ul", start = 1, items = { { words("primo"), { t = "ol", start = 3, items = { { words("terzo") } } } } } },
 		{ t = "table", head = { { { x = "Voce" } }, { { x = "Euro" } } }, rows = { { { { x = "Affitto" } }, { { x = "900" } } } } },

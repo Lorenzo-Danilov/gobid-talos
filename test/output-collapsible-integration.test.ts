@@ -23,7 +23,7 @@ function migratedCommandNames(): readonly string[] {
   } catch {
     fromRegistry = [];
   }
-  const fallback = ["config", "sessions", "tree", "bg", "gobidgroup"];
+  const fallback = ["config", "sessions", "tree", "bg", "danilov"];
   const names = fromRegistry.length ? fromRegistry : fallback;
   return names.includes("tree") ? names : [...names, "tree"];
 }
@@ -96,10 +96,10 @@ test("lifecycle: persistenza temporanea dello stato aperto, rimossa al cleanup f
   const statePath = outputStatePath(dir);
   const host = makeFakeHost(["a", "B0", "B1"]);
   const life = new OutputLifecycle(host, statePath);
-  const id = life.register({ command: "gobidgroup", start: 1, length: 2, summary: "stato regno" });
+  const id = life.register({ command: "danilov", start: 1, length: 2, summary: "stato regno" });
   assert.equal(existsSync(statePath), true, "lo stato aperto deve essere persistito");
   const persisted = life.loadPersistedOpen();
-  assert.ok(persisted.some((p) => p.id === id && p.command === "gobidgroup"));
+  assert.ok(persisted.some((p) => p.id === id && p.command === "danilov"));
   life.close(id);
   assert.equal(existsSync(statePath), false, "chiuso l'ultimo output, lo stato persistito va rimosso");
 });

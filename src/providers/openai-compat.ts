@@ -150,8 +150,8 @@ export class OpenAICompatProvider implements Provider {
       const headers: Record<string, string> = { "content-type": "application/json" };
       Object.assign(headers, gatewayHeaders(key, this.auth));
       if (/openrouter\.ai|gateway\.ai|vercel/i.test(this.baseUrl)) {
-        headers["http-referer"] = "https://gobidgroup.dev";
-        headers["x-title"] = "GobidGroup Talos";
+        headers["http-referer"] = "https://vascend.it";
+        headers["x-title"] = "Danilov Talos";
       }
       if (req.sessionId && /mistral\.ai/i.test(this.baseUrl)) headers["x-session-id"] = req.sessionId;
 

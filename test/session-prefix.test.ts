@@ -8,9 +8,9 @@ import { buildConfig } from "../src/core/config.js";
 import { deleteMemory, saveMemory } from "../src/core/project-memory.js";
 import { Session } from "../src/core/session.js";
 import { forkSession } from "../src/core/session-fork.js";
-import { memoryIndexUpdate, profileUpdate, sessionPrefix } from "../src/gobidgroup/session-prefix.js";
+import { memoryIndexUpdate, profileUpdate, sessionPrefix } from "../src/danilov/session-prefix.js";
 import type { CompletionRequest, Message, Provider } from "../src/core/types.js";
-import { forgetUserFact, rememberUserFact } from "../src/gobidgroup/user-profile.js";
+import { forgetUserFact, rememberUserFact } from "../src/danilov/user-profile.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 
 const root = mkdtempSync(join(tmpdir(), "talos-prefix-"));

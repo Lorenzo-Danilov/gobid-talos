@@ -2845,8 +2845,6 @@
     "sidebar": {
       "unknown_device": "Unknown device",
       "chats": "Chats",
-      "local": "Local",
-      "you": "You",
       "filter": {
         "a_plugin": "A plugin",
         "state": {
@@ -2995,6 +2993,9 @@
       }
     },
     "title_bar": {
+      "mode": "Mode",
+      "mode_chat": "Chat",
+      "mode_factory": "Factory",
       "hide_details": "Hide session details",
       "show_details": "Show session details",
       "panel": "Panel",
@@ -3590,11 +3591,11 @@
       "stop_failed": "Couldn't stop that subagent"
     },
     "dive_chat": {
-      "button": "Gobid Dive",
+      "button": "Talos Dive",
       "hint": "PC guide",
       "description": "A new Talos chat that helps you get around your computer: Computer Use already allowed, Haiku 5.5.",
-      "no_model": "Haiku 5.5 isn't available for Talos here: pick another model for the Gobid Dive chat.",
-      "loading": "Loading Talos's models for the Gobid Dive chat…"
+      "no_model": "Haiku 5.5 isn't available for Talos here: pick another model for the Talos Dive chat.",
+      "loading": "Loading Talos's models for the Talos Dive chat…"
     },
     "talos_panel": {
       "title": "Talos panel",

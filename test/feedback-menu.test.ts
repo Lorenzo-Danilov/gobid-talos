@@ -4,7 +4,7 @@ import { stdin, stdout } from "node:process";
 import { showFeedbackMenu, feedbackUrl } from "../src/tui/feedback-menu.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { InputControl } from "../src/tui/repl.js";
 
@@ -29,7 +29,7 @@ test("feedback composes and previews in panels and opens a draft only after the 
   } as unknown as InputControl;
   const signal = new AbortController(); t.after(() => signal.abort());
   t.after(() => overrides.forEach(([target, key], index) => saved[index] ? Object.defineProperty(target, key, saved[index]!) : Reflect.deleteProperty(target, key)));
-  const options = { ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: signal.signal,
+  const options = { ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: signal.signal,
     open: async (url: string) => { opened.push(url); return opened.length > 1; } };
   const press = async (data: string) => { stdin.emit("data", data); await new Promise(resolve => data === "\x1b" ? setTimeout(resolve, 650) : setImmediate(resolve)); };
   const pending = showFeedbackMenu(options);

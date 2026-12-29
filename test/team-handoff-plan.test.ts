@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { SpawnAgentSpec, SpawnKingdomOptions, ToolContext, ToolHandlerOutput } from "../src/core/types.js";
 import { createToolRegistry } from "../src/core/bootstrap.js";
-import { forgetTeam, registerTeam, teamByKingdom } from "../src/gobidgroup/team-session.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { forgetTeam, registerTeam, teamByKingdom } from "../src/danilov/team-session.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 
 function setup(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "talos-handoff-"));
@@ -20,7 +20,7 @@ function setup(t: TestContext) {
         members: specs.map((s) => ({ slug: s.slug, role: s.role ?? "", mandate: s.goal, ...(s.castle ? { castle: s.castle } : {}), ...(s.tasks ? { tasks: s.tasks } : {}) })) });
       return "Squadra al lavoro";
     } } as ToolContext;
-  const store = GobidGroupPlanStore.open(dir, sessionId, { strict: true });
+  const store = DanilovPlanStore.open(dir, sessionId, { strict: true });
   store.setCastle("stile", "Stile", ["Palette"]);
   store.mark("stile", "T01", "completed", "src/a.ts test ok");
   store.setCastle("marketing", "Marketing", ["Pagina"]);
@@ -38,7 +38,7 @@ function setup(t: TestContext) {
     const result = await registry.get("team_say")!.handler(args, ctx);
     return typeof result === "string" ? { output: result } : result as ToolHandlerOutput;
   };
-  return { dir, id: sessionId, spawned, call, plan: () => GobidGroupPlanStore.open(dir, sessionId, { strict: true }), member: (slug: string) => teamByKingdom(sessionId)!.members.find((m) => m.slug === slug)! };
+  return { dir, id: sessionId, spawned, call, plan: () => DanilovPlanStore.open(dir, sessionId, { strict: true }), member: (slug: string) => teamByKingdom(sessionId)!.members.find((m) => m.slug === slug)! };
 }
 
 test("handoff: chi ha finito il gruppo riceve un nuovo gruppo/task e il vecchio incarico si libera", async (t) => {

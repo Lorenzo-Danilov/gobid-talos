@@ -6,7 +6,7 @@ import {registerModServices} from '../dist/tools/mod-services.js';
 import {agentTool} from '../dist/tools/agent-tools.js';
 import {buildConfig} from '../dist/core/config.js';
 import {bindModAgentOwner,sessionAgentTypes} from '../dist/plugins/mod-agent-types.js';
-import {registerTeam,__resetTeams} from '../dist/gobidgroup/team-session.js';
+import {registerTeam,__resetTeams} from '../dist/danilov/team-session.js';
 import {invokeToolCall} from '../dist/core/tool-executor.js';
 const root=mkdtempSync(join(tmpdir(),'mod-agent-node-')),lifetime=new AbortController();
 try{

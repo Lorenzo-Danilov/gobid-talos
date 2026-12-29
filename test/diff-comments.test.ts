@@ -6,9 +6,9 @@ import { makeTheme } from "../src/tui/branding.js";
 import { commentPrompt, numberedLines } from "../src/tui/diff-comments.js";
 import { DiffScreen } from "../src/tui/diff-screen.js";
 import { plainText } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const lines = ["@@ -10,3 +10,3 @@ funzione", " uno", "-due", "+DUE", " tre", "@@ -30 +30,2 @@", "+nuova"];
 const repository: RepositoryDiff = { root: "/lavoro", name: "lavoro", branch: "main", truncated: false, files: [
   { path: "a.ts", state: "modified", added: 2, removed: 1, lines }, { path: "chiave.pem", state: "untracked", added: 0, removed: 0, lines: [], hidden: "secret" }] };

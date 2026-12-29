@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { renderSelector } from "../src/tui/selector.js";
 import { selectorMouseIndex } from "../src/tui/selector-mouse.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK, tokenAnsi } from "../src/tui/theme.js";
+import { DANILOV_DARK, tokenAnsi } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const options = ["Context window", "Automatic compaction", "Work profile", "Pinned information", "Compact now", "Technical details"]
   .map((label, value) => ({ label, detail: `Current setting ${value}`, value }));
 
@@ -20,7 +20,7 @@ test("context settings fill the viewport with a bold lime title aligned to the r
     const heading = plainText(lines[0]!);
     assert.ok(heading.endsWith("Context settings"));
     assert.equal(terminalWidth(heading), columns - 1);
-    assert.ok(lines[0]!.includes(tokenAnsi(GOBIDGROUP_DARK, "accent") + "\x1b[1mContext settings"));
+    assert.ok(lines[0]!.includes(tokenAnsi(DANILOV_DARK, "accent") + "\x1b[1mContext settings"));
     assert.match(plainText(lines[4]!), /Context/);
     assert.match(plainText(lines.at(-2)!), /Esc/);
   }

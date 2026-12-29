@@ -121,7 +121,7 @@ L'applicazione dichiara il suo flusso così:
 | Script Python, JavaScript e TypeScript | `automation_flow="schede-beni"` in Python, `automationFlow: "schede-beni"` in JavaScript, vedi [integrazioni.md](integrazioni.md) |
 | SDK | `bootstrap({ automationFlow: "schede-beni" })` |
 | ACP, per tutte le sessioni | La stessa variabile, quando si avvia `talos` |
-| ACP, per una sessione | `"_meta": { "gobidgroup.com/automationFlow": "schede-beni" }` in `session/new`, `session/load`, `session/resume` e `session/fork` |
+| ACP, per una sessione | `"_meta": { "vascend.it/automationFlow": "schede-beni" }` in `session/new`, `session/load`, `session/resume` e `session/fork` |
 
 Se il flusso non esiste, Talos non parte. Se è già impostato con la variabile, SDK e ACP non possono cambiarlo. Quando si riapre una sessione il flusso va indicato di nuovo.
 
@@ -129,7 +129,7 @@ Se il flusso non esiste, Talos non parte. Se è già impostato con la variabile,
 
 ## Registro di Windows
 
-Su Windows le stesse regole si possono distribuire con i criteri di gruppo. Talos legge la chiave `HKLM\SOFTWARE\Policies\GobidGroup\Talos` e, se manca, la stessa sotto `HKCU`.
+Su Windows le stesse regole si possono distribuire con i criteri di gruppo. Talos legge la chiave `HKLM\SOFTWARE\Policies\Danilov\Talos` e, se manca, la stessa sotto `HKCU`. Legge ancora anche la vecchia chiave `Policies\GobidGroup\Talos`.
 
 | Valore | Tipo | Contenuto |
 |---|---|---|

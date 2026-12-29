@@ -1,3 +1,4 @@
+import { FORMER_POLICY_VENDOR } from "./former-names.js";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, win32 } from "node:path";
@@ -16,7 +17,7 @@ export type RegistryPolicy =
   | { readonly state: "unknown"; readonly source: string; readonly reason: string };
 
 const HIVES = ["HKLM", "HKCU"] as const;
-const BASE = "SOFTWARE\\Policies", VENDOR = "GobidGroup", PRODUCT = "Talos";
+const BASE = "SOFTWARE\\Policies", VENDORS = ["Danilov", FORMER_POLICY_VENDOR] as const, PRODUCT = "Talos";
 const CACHE_MS = 60_000, READ_TIMEOUT_MS = 5_000;
 const VALUE_LINE = /^ {4}(.+?) {4}(REG_[A-Z_]+)(?: {4}(.*))?$/;
 
@@ -60,16 +61,18 @@ function settingsOf(answer: Extract<RegistryAnswer, { kind: "key" }>, source: st
 
 export function readRegistryPolicy(read: RegistryReader, env: NodeJS.ProcessEnv = {}, locate: (path: string) => string = path => path): RegistryPolicy | undefined {
   for (const hive of HIVES) {
-    const source = [hive, BASE, VENDOR, PRODUCT].join("\\"), root = read(hive + "\\" + BASE);
-    if (root.kind === "failed" || root.kind === "refused" && hive === "HKLM") return { state: "unknown", source, reason: root.kind === "failed" ? root.reason : "chiave dei criteri non leggibile" };
-    if (!lists(root, VENDOR)) continue;
-    const vendor = read([hive, BASE, VENDOR].join("\\"));
-    if (vendor.kind !== "key") return { state: "unreadable", source, reason: "accesso negato" };
-    if (!lists(vendor, PRODUCT)) continue;
-    const product = read(source);
-    if (product.kind !== "key") return { state: "unreadable", source, reason: "accesso negato" };
-    const policy = settingsOf(product, source, env, locate);
-    if (policy) return policy;
+    const root = read(hive + "\\" + BASE);
+    if (root.kind === "failed" || root.kind === "refused" && hive === "HKLM") return { state: "unknown", source: [hive, BASE, VENDORS[0], PRODUCT].join("\\"), reason: root.kind === "failed" ? root.reason : "chiave dei criteri non leggibile" };
+    for (const name of VENDORS) {
+      if (!lists(root, name)) continue;
+      const source = [hive, BASE, name, PRODUCT].join("\\"), vendor = read([hive, BASE, name].join("\\"));
+      if (vendor.kind !== "key") return { state: "unreadable", source, reason: "accesso negato" };
+      if (!lists(vendor, PRODUCT)) continue;
+      const product = read(source);
+      if (product.kind !== "key") return { state: "unreadable", source, reason: "accesso negato" };
+      const policy = settingsOf(product, source, env, locate);
+      if (policy) return policy;
+    }
   }
   return undefined;
 }

@@ -95,7 +95,7 @@ export class TalosLiveMcp {
         this.client = String(info?.title ?? info?.name ?? "").slice(0, 60);
         const requested = typeof params["protocolVersion"] === "string" ? params["protocolVersion"] : PROTOCOL_VERSION;
         return { protocolVersion: requested, capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, logging: {} },
-          serverInfo: { name: "talos", title: "GobidGroup Talos", version: "1" },
+          serverInfo: { name: "talos", title: "Danilov Talos", version: "1" },
           instructions: "Drive the Talos terminals open on this machine; everything you do appears live to the user. Read talos_guide first, call talos_show once to open the live view, then use the talos tool with an action." };
       }
       case "ping": return {};

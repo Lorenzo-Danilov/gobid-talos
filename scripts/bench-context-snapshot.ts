@@ -5,11 +5,11 @@ import { join } from "node:path";
 
 const tree = process.argv.includes("--dist") ? "dist" : "src";
 const ext = tree === "dist" ? "js" : "ts";
-const { loadContextStoreSnapshot, invalidateContextSnapshots } = await import(`../${tree}/gobidgroup/context-snapshot.${ext}`) as typeof import("../src/gobidgroup/context-snapshot.js");
-const { MemoryStore } = await import(`../${tree}/gobidgroup/memory-store.${ext}`) as typeof import("../src/gobidgroup/memory-store.js");
-const { GobidGroupPlanStore } = await import(`../${tree}/gobidgroup/plan-store.${ext}`) as typeof import("../src/gobidgroup/plan-store.js");
-const { RoomMemory } = await import(`../${tree}/gobidgroup/room-memory.${ext}`) as typeof import("../src/gobidgroup/room-memory.js");
-const { GobidGroupVisionStore } = await import(`../${tree}/gobidgroup/vision.${ext}`) as typeof import("../src/gobidgroup/vision.js");
+const { loadContextStoreSnapshot, invalidateContextSnapshots } = await import(`../${tree}/danilov/context-snapshot.${ext}`) as typeof import("../src/danilov/context-snapshot.js");
+const { MemoryStore } = await import(`../${tree}/danilov/memory-store.${ext}`) as typeof import("../src/danilov/memory-store.js");
+const { DanilovPlanStore } = await import(`../${tree}/danilov/plan-store.${ext}`) as typeof import("../src/danilov/plan-store.js");
+const { RoomMemory } = await import(`../${tree}/danilov/room-memory.${ext}`) as typeof import("../src/danilov/room-memory.js");
+const { DanilovVisionStore } = await import(`../${tree}/danilov/vision.${ext}`) as typeof import("../src/danilov/vision.js");
 const dir = mkdtempSync(join(tmpdir(), "talos-snapshot-bench-"));
 const rooms = Array.from({ length: 8 }, (_, i) => ({ room: `R${i + 1}`, level: 0, title: `Parser checkpoint ${i + 1}`,
   body: `Verified parser ${i + 1}: ${"assert result; ".repeat(12)}`, terms: ["parser"], children: [], parent: null, createdAt: 1001 + i }));
@@ -20,7 +20,7 @@ const mirrors = rooms.map((room, i) => ({ id: `E${1001 + i}`, type: "room.closed
   summary: room.title, body: room.body, terms: room.terms, links: [], payload: { room }, createdAt: room.createdAt }));
 const events = [...history, ...mirrors];
 const data = events.map(e => JSON.stringify(e)).join("\n") + "\n";
-const originals = { memory: MemoryStore.open, plan: GobidGroupPlanStore.open, rooms: RoomMemory.open, vision: GobidGroupVisionStore.open };
+const originals = { memory: MemoryStore.open, plan: DanilovPlanStore.open, rooms: RoomMemory.open, vision: DanilovVisionStore.open };
 let opens: Record<string, number> = {};
 function count(kind: string): void { opens[kind] = (opens[kind] ?? 0) + 1; }
 function measure(name: string, run: () => void) {
@@ -39,9 +39,9 @@ try {
   writeFileSync(join(dir, "current.castle.json"), JSON.stringify({ castles: [{ slug: "master", title: "Parser", maskTarget: "0x0001", tasks: [task] }] }), "utf8");
   writeFileSync(join(dir, "current.vision.json"), "{}", "utf8");
   MemoryStore.open = (...args) => { count("events"); return originals.memory(...args); };
-  GobidGroupPlanStore.open = (...args) => { count("plan"); return originals.plan(...args); };
+  DanilovPlanStore.open = (...args) => { count("plan"); return originals.plan(...args); };
   RoomMemory.open = (...args) => { count("rooms"); return originals.rooms(...args); };
-  GobidGroupVisionStore.open = (...args) => { count("vision"); return originals.vision(...args); };
+  DanilovVisionStore.open = (...args) => { count("vision"); return originals.vision(...args); };
   const input = { sessionDir: dir, scopeId: "current", sharedProjectMemory: false };
   const first = loadContextStoreSnapshot(input);
   const coldOpens = { ...opens }; opens = {};
@@ -67,7 +67,7 @@ try {
     ],
   }, null, 2));
 } finally {
-  MemoryStore.open = originals.memory; GobidGroupPlanStore.open = originals.plan;
-  RoomMemory.open = originals.rooms; GobidGroupVisionStore.open = originals.vision;
+  MemoryStore.open = originals.memory; DanilovPlanStore.open = originals.plan;
+  RoomMemory.open = originals.rooms; DanilovVisionStore.open = originals.vision;
   invalidateContextSnapshots(); rmSync(dir, { recursive: true, force: true });
 }

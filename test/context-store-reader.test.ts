@@ -3,36 +3,36 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { RoomMemory } from "../src/gobidgroup/room-memory.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { GobidGroupVisionStore, createVision } from "../src/gobidgroup/vision.js";
-import { ContextStoreReader } from "../src/gobidgroup/context-store-reader.js";
-import { DecisionStore, decisionToRoomRecord, isRecognizedDecision, promoteDecisions, type DecisionEvent } from "../src/gobidgroup/decision-promotion.js";
-import { collectCandidates } from "../src/gobidgroup/candidate-collector.js";
-import { buildMemoryPacket } from "../src/gobidgroup/memory-packet.js";
-import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/gobidgroup/context-snapshot.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { RoomMemory } from "../src/danilov/room-memory.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { DanilovVisionStore, createVision } from "../src/danilov/vision.js";
+import { ContextStoreReader } from "../src/danilov/context-store-reader.js";
+import { DecisionStore, decisionToRoomRecord, isRecognizedDecision, promoteDecisions, type DecisionEvent } from "../src/danilov/decision-promotion.js";
+import { collectCandidates } from "../src/danilov/candidate-collector.js";
+import { buildMemoryPacket } from "../src/danilov/memory-packet.js";
+import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/danilov/context-snapshot.js";
 
 function fixture(run: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "talos-reader-"));
   try { run(dir); } finally { invalidateContextSnapshots(); rmSync(dir, { recursive: true, force: true }); }
 }
 function seed(dir: string, scope: string): void {
-  GobidGroupPlanStore.open(dir, scope).setCastle("master", "Plan", ["Check"]);
-  GobidGroupVisionStore.open(dir, scope).set(createVision({ taskId: "T1", goal: "Goal", value: "Continuity" }));
+  DanilovPlanStore.open(dir, scope).setCastle("master", "Plan", ["Check"]);
+  DanilovVisionStore.open(dir, scope).set(createVision({ taskId: "T1", goal: "Goal", value: "Continuity" }));
   RoomMemory.open(dir, scope).append({ room: "R1", title: "Room", body: "Body", terms: ["room"],
     children: [], parent: null, createdAt: 1, level: 0 });
 }
 
 test("context reader: each store opens once per scope across collector and packet; views stay stable", () => fixture(dir => {
   seed(dir, "current"); seed(dir, "other");
-  const originals = { memory: MemoryStore.open, plan: GobidGroupPlanStore.open, rooms: RoomMemory.open, vision: GobidGroupVisionStore.open };
+  const originals = { memory: MemoryStore.open, plan: DanilovPlanStore.open, rooms: RoomMemory.open, vision: DanilovVisionStore.open };
   const counts = new Map<string, number>();
   const count = (kind: string, scope: string): void => { const key = `${kind}/${scope}`; counts.set(key, (counts.get(key) ?? 0) + 1); };
   MemoryStore.open = (...args) => { count("memory", args[1]); return originals.memory(...args); };
-  GobidGroupPlanStore.open = (...args) => { count("plan", args[1]); return originals.plan(...args); };
+  DanilovPlanStore.open = (...args) => { count("plan", args[1]); return originals.plan(...args); };
   RoomMemory.open = (...args) => { count("rooms", args[1]); return originals.rooms(...args); };
-  GobidGroupVisionStore.open = (...args) => { count("vision", args[1]); return originals.vision(...args); };
+  DanilovVisionStore.open = (...args) => { count("vision", args[1]); return originals.vision(...args); };
   try {
     const input = { sessionDir: dir, scopeId: "current", planScopeId: "other", projectScopes: ["other"] };
     const reader = new ContextStoreReader(dir);
@@ -45,8 +45,8 @@ test("context reader: each store opens once per scope across collector and packe
     assert.equal(buildMemoryPacket(input, reader), packet, "reader is a frozen view for this attempt");
     assert.match(buildMemoryPacket(input), /NEW_EVENT/, "a new reader sees disk changes");
   } finally {
-    MemoryStore.open = originals.memory; GobidGroupPlanStore.open = originals.plan;
-    RoomMemory.open = originals.rooms; GobidGroupVisionStore.open = originals.vision;
+    MemoryStore.open = originals.memory; DanilovPlanStore.open = originals.plan;
+    RoomMemory.open = originals.rooms; DanilovVisionStore.open = originals.vision;
   }
 }));
 
@@ -93,8 +93,8 @@ test("plan and vision readers open memory lazily and keep append identities corr
   let opens = 0;
   MemoryStore.open = (...args) => { opens++; return original(...args); };
   try {
-    const plan = GobidGroupPlanStore.open(dir, "current", { strict: true });
-    const vision = GobidGroupVisionStore.open(dir, "current");
+    const plan = DanilovPlanStore.open(dir, "current", { strict: true });
+    const vision = DanilovVisionStore.open(dir, "current");
     plan.castles(); vision.all();
     assert.equal(opens, 0);
     const concurrent = original(dir, "current");
@@ -107,8 +107,8 @@ test("plan and vision readers open memory lazily and keep append identities corr
     assert.equal(new Set(events.map(e => e.id)).size, events.length);
     assert.ok(events.some(e => e.id === external.id));
     assert.ok(events.some(e => e.type === "plan.task.marked"));
-    assert.equal(GobidGroupPlanStore.open(dir, "current").castles()[0]?.tasks[0]?.status, "running");
-    assert.equal(GobidGroupVisionStore.open(dir, "current").all().length, 2);
+    assert.equal(DanilovPlanStore.open(dir, "current").castles()[0]?.tasks[0]?.status, "running");
+    assert.equal(DanilovVisionStore.open(dir, "current").all().length, 2);
   } finally { MemoryStore.open = original; }
 }));
 

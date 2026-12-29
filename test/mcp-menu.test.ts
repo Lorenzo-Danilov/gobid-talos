@@ -8,7 +8,7 @@ import { liveCommandAllowed } from "../src/tui/live-command.js";
 import { stdin, stdout } from "node:process";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
 function registry() {
@@ -29,7 +29,7 @@ test("empty MCP opens a full terminal panel without falling back to chat", async
     if (saved[i]) Object.defineProperty(target, key, saved[i]!); else Reflect.deleteProperty(target, key);
   }));
   let frame: string[] = [];
-  const pending = showMcpMenu({ tools: new ToolRegistry(), theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK),
+  const pending = showMcpMenu({ tools: new ToolRegistry(), theme: makeTheme(DEFAULT_UI, DANILOV_DARK),
     signal: new AbortController().signal, terminalColumns: () => 100,
     ctl: { pause() {}, resume() {}, write() { assert.fail("must not write to chat"); },
       setOverlay(lines) { if (lines) frame = lines; } },
@@ -43,7 +43,7 @@ test("empty MCP opens a full terminal panel without falling back to chat", async
   stdin.emit("data", "\x03");
   await pending;
   let imports = 0;
-  const withImport = showMcpMenu({ tools: new ToolRegistry(), theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK),
+  const withImport = showMcpMenu({ tools: new ToolRegistry(), theme: makeTheme(DEFAULT_UI, DANILOV_DARK),
     signal: new AbortController().signal, terminalColumns: () => 100,
     onImport: async () => { imports++; },
     ctl: { pause() {}, resume() {}, write() { assert.fail("must not write to chat"); },

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {ModAbovePromptHost} from '../dist/tui/mod-above-prompt-host.js';
 import {makeTheme} from '../dist/tui/branding.js';
 import {DEFAULT_UI} from '../dist/core/config.js';
-import {GOBIDGROUP_DARK} from '../dist/tui/theme.js';
+import {DANILOV_DARK} from '../dist/tui/theme.js';
 import {plainText,terminalWidth} from '../dist/tui/terminal-text.js';
 const controller=new AbortController();let calls=0;
-const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});
+const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});
 band.set({id:'node:above',title:'',signal:controller.signal,
  render:async(_width,_height,state)=>({type:'Button',props:{key:'go',label:state?.view?.agentId??'main',onPress:()=>calls++}}),
  invoke:async(_event,_key,_value,callback)=>callback?.(),subscribe:()=>()=>{},close:()=>controller.abort()});

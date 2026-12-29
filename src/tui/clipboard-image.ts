@@ -58,7 +58,7 @@ function captureMac(deadline: number): ClipboardImageResult {
     if (bytes && mime) return { ok: true, bytes, mime };
     return { ok: false, reason: "empty", detail: tr("Non c'è nessuna immagine negli appunti", "There is no image in the clipboard") };
   }
-  const dir = mkdtempSync(join(tmpdir(), "gobidgroup-clip-"));
+  const dir = mkdtempSync(join(tmpdir(), "danilov-clip-"));
   const file = join(dir, "clip.png");
   const script = `set theFile to (POSIX file "${file}")\n` +
     `try\n  set pngData to the clipboard as «class PNGf»\n  set fh to open for access theFile with write permission\n  write pngData to fh\n  close access fh\non error\n  try\n    close access theFile\n  end try\n  return "no-image"\nend try\nreturn "ok"`;

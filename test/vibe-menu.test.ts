@@ -8,7 +8,7 @@ import { showVibeMenu } from "../src/tui/vibe-menu.js";
 import { loadVibeProfiles } from "../src/core/vibe-profiles.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
@@ -26,7 +26,7 @@ test("vibe panels create, edit and delete personal profiles while keeping Classi
     setOverlay(lines: string[] | null) { if (lines) frame = lines; },
     promptInput: async () => answers.shift() ?? null,
   } as unknown as InputControl;
-  const opts = { env, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: signal.signal,
+  const opts = { env, ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: signal.signal,
     current: () => current, select: (id: string) => { current = id; return true; } };
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
   const create = showVibeMenu(opts);

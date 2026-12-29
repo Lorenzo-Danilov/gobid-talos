@@ -1,18 +1,18 @@
-# AGENTS.md - GobidGroup Talos
+# AGENTS.md - Danilov Talos
 
 Istruzioni di progetto per gli agenti che lavorano in questo repository.
 Talos le inietta nel system prompt quando opera in questa cartella.
 
 ## Progetto
 
-GobidGroup Talos e' un harness CLI completo per agenti di coding, scritto da
-zero da GobidGroup. Ha la stessa completezza di Claude Code e compete con
+Danilov Talos e' un harness CLI completo per agenti di coding, scritto da
+zero da Danilov. Ha la stessa completezza di Claude Code e compete con
 OpenCode: agente, provider, strumenti, permessi, sandbox, TUI, sessioni e
 memoria sono implementazioni proprie, senza codice derivato da altri harness.
 
 - Pacchetto `gobidgroup-talos`, comando `talos` (`dist/index.js`).
 - Gira su Node >= 20; in sviluppo si usa Bun (`bun run src/index.ts`).
-- Brand: solo "GobidGroup" o "GobidGroup Talos", dominio `gobidgroup.com`.
+- Brand: solo "Danilov" o "Danilov Talos", dominio `vascend.it`.
 
 ## Cosa offre
 

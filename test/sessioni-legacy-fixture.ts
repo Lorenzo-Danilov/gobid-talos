@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatRoomRecord } from "../src/gobidgroup/room-memory.js";
-import { buildContextFabric, contextFramePath } from "../src/gobidgroup/context-fabric.js";
+import { formatRoomRecord } from "../src/danilov/room-memory.js";
+import { buildContextFabric, contextFramePath } from "../src/danilov/context-fabric.js";
 
 export function legacySession(sessionDir: string, id: string, cwd: string): { frame: unknown; attachment: string } {
   mkdirSync(sessionDir, { recursive: true });

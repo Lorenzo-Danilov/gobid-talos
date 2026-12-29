@@ -7,7 +7,7 @@ import { selectorOverlayTop } from "../src/tui/selector-mouse.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 test("clicking a skill opens its actions, instructions stay in a panel, and explicit use returns its invocation", async t => {
   const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true], [stdin, "setRawMode", () => stdin],
@@ -20,7 +20,7 @@ test("clicking a skill opens its actions, instructions stay in a panel, and expl
     setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async () => { prompts++; return "only staged files"; } } as unknown as InputControl;
   const skill = { name: "commit-helper", description: "Prepare a commit", path: "/skills/commit-helper/SKILL.md", body: "Inspect staged files and write the commit message.", allowedTools: null, disableModelInvocation: false };
   const controller = new AbortController(); t.after(() => controller.abort());
-  const options = { skills: [skill], commandsEnabled: true, title: "Skills", ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal };
+  const options = { skills: [skill], commandsEnabled: true, title: "Skills", ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: controller.signal };
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
   const pending = showSkillsMenu(options);
   const row = frame.findIndex(line => plainText(line).includes("commit-helper"));
@@ -52,7 +52,7 @@ test("the skills list offers an import entry that refreshes the list with the im
   let imports = 0;
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
   const pending = showSkillsMenu({ skills: [skill("commit-helper")], commandsEnabled: true, title: "Skills", ctl,
-    theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal,
+    theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: controller.signal,
     onImport: async () => { imports++; return [skill("commit-helper"), skill("review-pr")]; } });
   assert.match(plainText(frame.join("\n")), /Importa skill/);
   assert.doesNotMatch(plainText(frame.join("\n")), /review-pr/);

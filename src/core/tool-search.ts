@@ -1,4 +1,4 @@
-import { STOP, bm25Score, buildSynonyms, expandQuery, foldAccents, tokenize, type IndexedDoc } from "../gobidgroup/lexical-search.js";
+import { STOP, bm25Score, buildSynonyms, expandQuery, foldAccents, tokenize, type IndexedDoc } from "../danilov/lexical-search.js";
 import { TOOL_KEYWORDS } from "./tool-keywords.js";
 import type { ToolFacts } from "./tool-space-defaults.js";
 

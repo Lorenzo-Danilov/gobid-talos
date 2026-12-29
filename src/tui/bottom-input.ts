@@ -1793,7 +1793,7 @@ export class BottomInput extends ConversationHost {
         run.push(index);
       }
       close();
-      const plans = headerIndexes.filter(index => this.toolEntry(headers.get(index)!)?.tool === "gobidgroup_plan").sort((a, b) => a - b);
+      const plans = headerIndexes.filter(index => this.toolEntry(headers.get(index)!)?.tool === "danilov_plan").sort((a, b) => a - b);
       for (const [position, index] of plans.entries()) {
         const between = position ? this.log.slice(plans[position - 1]! + 1, index) : [];
         if (between.every(isBlankText)) between.forEach((_, offset) => runGap.add(index - between.length + offset));

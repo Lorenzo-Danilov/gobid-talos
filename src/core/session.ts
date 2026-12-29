@@ -1,3 +1,4 @@
+import { currentMessage } from "./former-names.js";
 import {hiddenConversationMessage,continuationSummary} from "./message-visibility.js";
 import {
   appendFileSync,
@@ -396,7 +397,7 @@ export class Session {
       return next;
     }
     if (!isSessionNode(parsed)) return next;
-    const node = parsed;
+    const node = { ...parsed, message: currentMessage(parsed.message) };
     this.nodes.set(node.id, node);
     this.locations.set(node.id, { offset: lineOffset, length: lineLength });
     this.headId = node.id;
@@ -406,7 +407,7 @@ export class Session {
   private readMessage(id: string): Message {
     const location = this.locations.get(id);
     const parse = (text: string): Message | null => {
-      try { const node = JSON.parse(text) as SessionNode; return node.id === id && node.message ? node.message : null; }
+      try { const node = JSON.parse(text) as SessionNode; return node.id === id && node.message ? currentMessage(node.message) : null; }
       catch { return null; }
     };
     if (location) {

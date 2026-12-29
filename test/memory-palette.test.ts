@@ -18,7 +18,7 @@ const ui = buildConfig({ cwd: process.cwd(), env: { TALOS_NO_GLOBAL_CONFIG: "1" 
 const input = { name: "m", type: "project", description: "d", body: "Vedi [[altra]].\nuno\ndue\ntre\nquattro" };
 
 test("the black theme gives grey panels over black shades, white text and grey buttons with yellow labels", () => {
-  const spec = findTheme(BUILTIN_THEMES, "gobidgroup-dark")!;
+  const spec = findTheme(BUILTIN_THEMES, "danilov-dark")!;
   const palette = memoryPalette(spec);
   for (const code of [palette.panel, palette.header]) { const c = rgb(code, 48); assert.ok(grey(c)); assert.ok(light(c) > 10 && light(c) < 60); }
   assert.ok(light(rgb(palette.header, 48)) > light(rgb(palette.panel, 48)), "the header band is a lighter grey");
@@ -41,7 +41,7 @@ test("every builtin theme gets a matching palette: light themes stay light, dark
 });
 
 test("the chat card and the window use the active theme palette", () => {
-  const spec = findTheme(BUILTIN_THEMES, "gobidgroup-white")!;
+  const spec = findTheme(BUILTIN_THEMES, "danilov-white")!;
   const theme = makeTheme(ui, spec);
   assert.ok(theme.memory);
   const card = memoryCard(input, 80, theme, { href: "talos-detail:1" })!;

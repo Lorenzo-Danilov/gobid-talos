@@ -14,9 +14,9 @@ import {
   updatePatchPlan,
   validatePatchPlan,
   type PatchPlanDraft,
-} from "../src/gobidgroup/patch-plan.js";
-import { GobidGroupPatchPlanStore } from "../src/gobidgroup/patch-plan-store.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
+} from "../src/danilov/patch-plan.js";
+import { DanilovPatchPlanStore } from "../src/danilov/patch-plan-store.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
 
 function tmp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -137,7 +137,7 @@ test("summary e verification riflettono lo stato dei test", () => {
 test("buildPatchPlanBlock produce notazione Danilov con goal, file e verifica", () => {
   const p = createPatchPlan(draft);
   const block = buildPatchPlanBlock(p);
-  assert.match(block, /GOBIDGROUP_PATCH_PLAN P1/);
+  assert.match(block, /DANILOV_PATCH_PLAN P1/);
   assert.match(block, /idempotente/);
   assert.match(block, /client\.ts/);
   assert.match(block, /verificato=false/);
@@ -148,14 +148,14 @@ test("buildPatchPlanBlock produce notazione Danilov con goal, file e verifica", 
 test("create persiste su file e genera id progressivi", () => {
   const dir = tmp("talos-pp-");
   try {
-    const store = GobidGroupPatchPlanStore.open(dir, "sess");
+    const store = DanilovPatchPlanStore.open(dir, "sess");
     const a = store.create(draft);
     const b = store.create({ goal: "altra patch", files: [{ path: "x.ts" }] });
     assert.equal(a.id, "P1");
     assert.equal(b.id, "P2");
     assert.ok(existsSync(join(dir, "sess.patches.json")));
 
-    const re = GobidGroupPatchPlanStore.open(dir, "sess");
+    const re = DanilovPatchPlanStore.open(dir, "sess");
     assert.equal(re.all().length, 2);
     assert.equal(re.get("P1")!.goal, draft.goal);
     assert.equal(re.nextId(), "P3");
@@ -167,7 +167,7 @@ test("create persiste su file e genera id progressivi", () => {
 test("lifecycle: draft -> approved -> applied -> verified (solo con test passati)", () => {
   const dir = tmp("talos-pp-life-");
   try {
-    const store = GobidGroupPatchPlanStore.open(dir, "sess");
+    const store = DanilovPatchPlanStore.open(dir, "sess");
     const p = store.create(draft);
 
     assert.equal(store.approve(p.id)!.status, "approved");
@@ -189,7 +189,7 @@ test("lifecycle: draft -> approved -> applied -> verified (solo con test passati
 test("recordTest aggiunge un test sconosciuto e abandon scarta il piano", () => {
   const dir = tmp("talos-pp-test-");
   try {
-    const store = GobidGroupPatchPlanStore.open(dir, "sess");
+    const store = DanilovPatchPlanStore.open(dir, "sess");
     const p = store.create({ goal: "g", files: [{ path: "a.ts" }] });
     assert.equal(p.tests.length, 0);
     const up = store.recordTest(p.id, "T9", "failed", "bun test a")!;
@@ -205,7 +205,7 @@ test("recordTest aggiunge un test sconosciuto e abandon scarta il piano", () => 
 test("eventi sul MemoryStore (dominio patches) sono indicizzati e richiamabili via recall", () => {
   const dir = tmp("talos-pp-recall-");
   try {
-    const store = GobidGroupPatchPlanStore.open(dir, "sess");
+    const store = DanilovPatchPlanStore.open(dir, "sess");
     store.create(draft);
     store.create({ goal: "rifattorizzare parser markdown", files: [{ path: "src/md.ts" }] });
 
@@ -227,7 +227,7 @@ test("eventi sul MemoryStore (dominio patches) sono indicizzati e richiamabili v
 test("update e remove sono coerenti; update di id inesistente e' no-op", () => {
   const dir = tmp("talos-pp-upd-");
   try {
-    const store = GobidGroupPatchPlanStore.open(dir, "sess");
+    const store = DanilovPatchPlanStore.open(dir, "sess");
     const p = store.create(draft);
     assert.equal(store.update("PX", { goal: "nope" }), undefined);
     const up = store.update(p.id, { goal: "nuovo obiettivo" })!;

@@ -6,9 +6,9 @@ import {
   zonePrice,
   formatMarketResult,
   type MarketContext,
-} from "../src/gobidgroup/token-market.js";
-import { capsuleFromCandidate } from "../src/gobidgroup/context-capsule.js";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
+} from "../src/danilov/token-market.js";
+import { capsuleFromCandidate } from "../src/danilov/context-capsule.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
 
 function cand(over: Partial<ContextCandidate> = {}): ContextCandidate {
   return normalizeCandidate({

@@ -10,7 +10,7 @@ import {
   objectiveDecisionSummary,
   parseDecision,
   type RequirementChecklistLike,
-} from "../src/gobidgroup/objective-revision.js";
+} from "../src/danilov/objective-revision.js";
 
 const checklist: RequirementChecklistLike = {
   goal: "app TODO",

@@ -1676,7 +1676,7 @@ function computerUseTools(options = {}) {
       handler: async (input, ctx) => {
         if (!reactiveFastLane) {
           return JSON.stringify(fail('RAC_CONTROLLER_REQUIRED', 'Il controller visuale full-duplex non e configurato.',
-            ['Configura e avvia GOBIDGROUP_RAC_CONTROLLER_URL, poi ripeti computer_reactive_goal']));
+            ['Configura e avvia DANILOV_RAC_CONTROLLER_URL, poi ripeti computer_reactive_goal']));
         }
         if (!attachedTarget) {
           return JSON.stringify(fail('NO_ATTACHED_WINDOW', 'Collega prima la finestra da controllare.',
@@ -1720,7 +1720,7 @@ function computerUseTools(options = {}) {
       handler: async () => {
         if (!reactiveFastLane) return JSON.stringify(fail('RAC_CONTROLLER_REQUIRED',
           'Fast lane non configurato.',
-          ['Configura GOBIDGROUP_RAC_CONTROLLER_URL per il ciclo visuale full-duplex.'],
+          ['Configura DANILOV_RAC_CONTROLLER_URL per il ciclo visuale full-duplex.'],
           { fastLane: null }));
         const fastLane = reactiveFastLane.state();
         if (!fastLane.controller || fastLane.controller.connected !== true) {

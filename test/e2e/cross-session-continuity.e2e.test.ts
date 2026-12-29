@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildMemoryPacket } from "../../src/gobidgroup/memory-packet.js";
-import { GobidGroupPlanStore } from "../../src/gobidgroup/plan-store.js";
-import { RoomMemory, formatRoomRecord } from "../../src/gobidgroup/room-memory.js";
-import { createVision, GobidGroupVisionStore } from "../../src/gobidgroup/vision.js";
-import { MemoryStore } from "../../src/gobidgroup/memory-store.js";
+import { buildMemoryPacket } from "../../src/danilov/memory-packet.js";
+import { DanilovPlanStore } from "../../src/danilov/plan-store.js";
+import { RoomMemory, formatRoomRecord } from "../../src/danilov/room-memory.js";
+import { createVision, DanilovVisionStore } from "../../src/danilov/vision.js";
+import { MemoryStore } from "../../src/danilov/memory-store.js";
 import type { Message } from "../../src/core/types.js";
 import { recallTool } from "../../src/tools/builtin.js";
 import { AssetStore } from "../../src/backend/assets.js";
@@ -35,7 +35,7 @@ test("E2E continuita': nuova sessione ricostruisce il working set tecnico via Me
   const dir = mkdtempSync(join(tmpdir(), "talos-e2e-cont-"));
   const oldSession = "dev-session-1";
 
-  const plan = GobidGroupPlanStore.open(dir, oldSession);
+  const plan = DanilovPlanStore.open(dir, oldSession);
   plan.setCastle("auth-refactor", "Refactor modulo auth", [
     "Estrarre OAuth in package dedicato",
     "Migrare schema tabella sessions",
@@ -47,7 +47,7 @@ test("E2E continuita': nuova sessione ricostruisce il working set tecnico via Me
   plan.addNote("auth-refactor", "T02", "root cause migrazione: la colonna sessions.expires_at era TEXT, va a TIMESTAMP");
   plan.addNote("auth-refactor", "T03", "bug token: refreshToken non azzerava expiresAt -> sessioni zombie");
 
-  GobidGroupVisionStore.open(dir, oldSession).set(createVision({
+  DanilovVisionStore.open(dir, oldSession).set(createVision({
     taskId: "auth-refactor",
     goal: "Modulo auth refactored: OAuth isolato, schema migrato, token corretti",
     value: "Auth manutenibile e senza sessioni zombie",
@@ -94,7 +94,7 @@ test("E2E continuita': nuova sessione ricostruisce il working set tecnico via Me
 
   const newSession = "dev-session-2";
   assert.equal(RoomMemory.open(dir, newSession).frontier().length, 0);
-  assert.equal(GobidGroupPlanStore.open(dir, newSession).castles().length, 0);
+  assert.equal(DanilovPlanStore.open(dir, newSession).castles().length, 0);
 
   const packet = buildMemoryPacket({ sessionDir: dir, scopeId: newSession });
   assert.ok(packet, "il memory packet non deve essere vuoto in una nuova sessione di progetto");
@@ -111,7 +111,7 @@ test("E2E continuita': recall in nuova sessione recupera root cause del debug pr
   const dir = mkdtempSync(join(tmpdir(), "talos-e2e-cont2-"));
   const signal = new AbortController().signal;
 
-  const plan = GobidGroupPlanStore.open(dir, "debug-session");
+  const plan = DanilovPlanStore.open(dir, "debug-session");
   plan.setCastle("perf", "Debug lentezza query", ["Profilare query lista ordini"]);
   plan.addNote("perf", "T01", "root cause: manca indice su orders.customer_id, full scan su 2M righe");
 
@@ -127,7 +127,7 @@ test("E2E continuita': eventi cross-domain del refactor sono interrogabili (plan
   const dir = mkdtempSync(join(tmpdir(), "talos-e2e-cont3-"));
   const signal = new AbortController().signal;
 
-  const plan = GobidGroupPlanStore.open(dir, "migration-session");
+  const plan = DanilovPlanStore.open(dir, "migration-session");
   plan.setCastle("db-migrate", "Migrazione Postgres", ["Convertire JSON in JSONB", "Backfill dati"]);
   plan.mark("db-migrate", "T01", "completed");
   plan.addNote("db-migrate", "T01", "scelta: JSONB con indice GIN per query su payload");

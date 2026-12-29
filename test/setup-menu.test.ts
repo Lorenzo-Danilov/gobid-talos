@@ -13,7 +13,7 @@ import { showWelcome, welcomeView } from "../src/tui/welcome-consent.js";
 import { themePickerEntries } from "../src/tui/theme-menu.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { BUILTIN_THEMES, GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, DANILOV_DARK } from "../src/tui/theme.js";
 import { defaultRegistry, resolveStartupModel } from "../src/providers/registry.js";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { InputControl } from "../src/tui/repl.js";
@@ -22,7 +22,7 @@ import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 
-const entries = themePickerEntries(BUILTIN_THEMES, GOBIDGROUP_DARK);
+const entries = themePickerEntries(BUILTIN_THEMES, DANILOV_DARK);
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 5));
 
 function isolated(t: { after(fn: () => void): void }): NodeJS.ProcessEnv {
@@ -39,8 +39,8 @@ function guide(env: NodeJS.ProcessEnv, overrides: Partial<SetupMenuOptions> = {}
   const harness = { env, config: { cwd, model: "anthropic/claude-sonnet-4-6", effort: "medium", permMode: "normal" }, providers: defaultRegistry({ ...env }) } as unknown as Harness;
   const close = (owner: TerminalScreen): void => { if (screen === owner) { screen = undefined; owner.dispose?.(); } };
   const controller = new AbortController();
-  const pending = showSetupMenu({ harness, signal: controller.signal, theme: () => makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100,
-    themes: { entries: () => entries, current: () => theme, spec: () => GOBIDGROUP_DARK, apply: name => { theme = name; return true; } },
+  const pending = showSetupMenu({ harness, signal: controller.signal, theme: () => makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100,
+    themes: { entries: () => entries, current: () => theme, spec: () => DANILOV_DARK, apply: name => { theme = name; return true; } },
     connect: async () => {}, chooseModel: async () => {}, chooseTheme: async () => true, commandAvailable: () => true,
     ctl: { write() { assert.fail("the guide must stay in its screens"); }, showScreen(next: TerminalScreen) { screen = next; }, dismissScreen: close } as unknown as InputControl,
     ...overrides });
@@ -73,7 +73,7 @@ test("the guide goes step by step, saves the choices and hands a first request t
   assert.match(await g.view(), /Scegli l'aspetto/);
   await g.press("down"); await g.press("return");
   assert.match(await g.view(), /Il modello è pronto[\s\S]*Continua con claude-sonnet-4-6/);
-  assert.equal(g.theme(), "gobidgroup-white");
+  assert.equal(g.theme(), "danilov-white");
   await g.press("return");
   assert.match(await g.view(), /Quanta libertà dai a Talos\?/);
   assert.equal(existsSync(join(env["TALOS_CONFIG_DIR"]!, "setup.json")), false);
@@ -136,7 +136,7 @@ test("local providers count only when they really have the model, and never win 
 });
 
 test("every step fits any terminal and keeps the chosen row in view", () => {
-  const spec = GOBIDGROUP_DARK, project = { name: "shop", empty: false, git: true };
+  const spec = DANILOV_DARK, project = { name: "shop", empty: false, git: true };
   const env = { TALOS_CONFIG_DIR: "/nonexistent", HOME: "/nonexistent", CLAUDE_CONFIG_DIR: "/nonexistent", CODEX_HOME: "/nonexistent", PATH: "" };
   const access = setupAccess(env, defaultRegistry(env), new Map(), () => true);
   const original = getLanguage();
@@ -161,15 +161,15 @@ test("terms need an explicit choice: early keys are ignored, the language change
   setLanguage("it");
   try {
     let time = 0, choice: SetupChoice | undefined;
-    const early = new SetupScreen({ view: () => welcomeView(GOBIDGROUP_DARK, false), typeAheadMs: 400, now: () => time, done: value => { choice = value; } });
+    const early = new SetupScreen({ view: () => welcomeView(DANILOV_DARK, false), typeAheadMs: 400, now: () => time, done: value => { choice = value; } });
     assert.equal(early.key("", { name: "return" }), undefined);
     time = 500;
     assert.equal(early.key("", { name: "return" }), "close");
     early.dispose();
     assert.deepEqual(choice, { kind: "choose", key: "accept" });
     const small = plainText(early.render(60, 16).join("\n"));
-    assert.match(small, /gobidgroup\.com\/terms/); assert.match(small, /gobidgroup\.com\/privacy/);
-    const changed = await showWelcome({ spec: GOBIDGROUP_DARK, returning: false }, async create => {
+    assert.match(small, /vascend\.it\/terms/); assert.match(small, /vascend\.it\/privacy/);
+    const changed = await showWelcome({ spec: DANILOV_DARK, returning: false }, async create => {
       const screen = create(() => {});
       screen.key("", { name: "down" }); screen.key("", { name: "right" });
       assert.match(plainText(screen.render(100, 30).join("\n")), /Welcome to Talos[\s\S]*English/);
@@ -182,7 +182,7 @@ test("terms need an explicit choice: early keys are ignored, the language change
 test("clicking a choice confirms it and the first requests match the folder", t => {
   setLanguage("it");
   let closed = false, choice: SetupChoice | undefined;
-  const view = permissionStep({ spec: GOBIDGROUP_DARK, cwd: "/app", mode: "normal" });
+  const view = permissionStep({ spec: DANILOV_DARK, cwd: "/app", mode: "normal" });
   const screen = new SetupScreen({ view: () => view, close: () => { closed = true; screen.dispose(); }, done: value => { choice = value; } });
   const row = plainText(screen.render(100, 30).join("\n")).split("\n").findIndex(line => line.includes("Solo analisi e proposte"));
   assert.equal(screen.pointer(10, row + 1, true), true);

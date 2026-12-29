@@ -5,8 +5,8 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {Session} from '../src/core/session.js';
 import {TeamMailbox} from '../src/core/team-mailbox.js';
-import {registerTeam,forgetTeam} from '../src/gobidgroup/team-session.js';
-import {resolveKingdomBus} from '../src/gobidgroup/kingdom-channel.js';
+import {registerTeam,forgetTeam} from '../src/danilov/team-session.js';
+import {resolveKingdomBus} from '../src/danilov/kingdom-channel.js';
 import {teamSayTool} from '../src/tools/team-tools.js';
 import {runtimeEvents} from '../src/core/runtime-events.js';
 import {runTurn} from '../src/core/agent.js';
@@ -88,7 +88,7 @@ test('mail arriving during a tool is notified after its result, without injectin
 
 test('cold owner recovers every team and reads an older inbox explicitly',async t=>{
  const f=fixture(t);
- const {saveTeamHandoff}=await import('../src/gobidgroup/team-handoff.js');
+ const {saveTeamHandoff}=await import('../src/danilov/team-handoff.js');
  const {teamInboxTool}=await import('../src/tools/team-tools.js');
  saveTeamHandoff(f.config.sessionDir,{id:'older',sessionId:f.session.id,members:[],done:true,failed:false,report:''});
  saveTeamHandoff(f.config.sessionDir,{id:'newer',sessionId:f.session.id,members:[],done:true,failed:false,report:''});
@@ -106,7 +106,7 @@ test('cold owner recovers every team and reads an older inbox explicitly',async 
 test('durable bus polling wakes the owner once without consuming the report',async t=>{
  const f=fixture(t);
  const {watchTeamMailbox}=await import('../src/core/team-mailbox-watch.js');
- const {PersistentKingdomChannel}=await import('../src/gobidgroup/kingdom-channel.js');
+ const {PersistentKingdomChannel}=await import('../src/danilov/kingdom-channel.js');
  const stop=watchTeamMailbox(()=>({session:f.session,directory:f.config.sessionDir,env:f.env}),10);t.after(stop);
  const events:unknown[]=[];const unsubscribe=runtimeEvents.subscribe(e=>{if(e.sessionId===f.session.id)events.push(e);});t.after(unsubscribe);
  new PersistentKingdomChannel(f.config.sessionDir).post(f.id,'worker','orchestratore','DURABLE_PAYLOAD',Date.now());

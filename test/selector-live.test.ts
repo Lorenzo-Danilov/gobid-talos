@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { stdin, stdout } from "node:process";
 import { selectOption } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
@@ -21,7 +21,7 @@ test("live panels refresh rows, preserve the selected key and stop updating when
   const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 3000); t.after(() => clearTimeout(timeout));
   const result = await selectOption({ title: "/workflows", options: base, currentKey: "b", signal: controller.signal,
     refreshOptions: () => { refreshes++; return ready ? [{ ...base[1]!, detail: "completed" }] : base; },
-    theme: makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK), terminalColumns: () => 80, commandList: true, fullHeight: true,
+    theme: makeTheme({} as TalosUiConfig, DANILOV_DARK), terminalColumns: () => 80, commandList: true, fullHeight: true,
     ctl: { pause() {}, resume() {}, write() {}, setOverlay(lines) {
       if (!lines) return;
       frames++;

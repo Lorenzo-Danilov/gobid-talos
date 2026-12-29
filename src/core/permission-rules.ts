@@ -1,3 +1,4 @@
+import { currentToolName } from "./former-names.js";
 import { protectedFile } from "./protected-files.js";
 import { mkdirSync, statSync } from "node:fs";
 import { automationFlowName } from "./automation-flows.js";
@@ -28,7 +29,7 @@ const aliases: Readonly<Record<string, string>> = { Bash: "bash", Read: "read_fi
 const parseRule = (rule: string) => /^([A-Za-z_*][\w*:.-]*)(?:\(([^\r\n]*)\))?$/.exec(rule);
 export function ruleParts(rule: string): { readonly tool: string; readonly pattern?: string } | undefined {
   const match = parseRule(rule);
-  return match ? { tool: aliases[match[1]!] ?? match[1]!, ...(match[2] !== undefined ? { pattern: match[2] } : {}) } : undefined;
+  return match ? { tool: aliases[match[1]!] ?? currentToolName(match[1]!), ...(match[2] !== undefined ? { pattern: match[2] } : {}) } : undefined;
 }
 
 export function normalizePermissionRules(value: unknown): PermissionRules {
@@ -111,8 +112,8 @@ export function permissionDecision(rules: PermissionRules, call: ToolCallPart, c
     return pathRuleCovers(name, toolName, kind) && callPathBanned(pattern, toolName, call.input["path"], cwd, env, kind);
   };
   const matches = (rule: string, kind: "allow" | "ask" | "deny"): RuleMatch => {
-    const match = parseRule(rule)!; const name = aliases[match[1]!] ?? match[1]!;
-    const toolName = call.name === "file_stat" ? "read_file" : runsCommand(call) ? "bash" : call.name;
+    const match = parseRule(rule)!; const name = aliases[match[1]!] ?? currentToolName(match[1]!);
+    const toolName = call.name === "file_stat" ? "read_file" : runsCommand(call) ? "bash" : currentToolName(call.name);
     const pattern = match[2];
     const wholeServer = pattern === undefined && /^mcp__(?!.*__)[^*?]+$/.test(name) && toolName.startsWith(name + "__");
     if (!wholeServer && !permissionGlob(name, toolName)) return pattern !== undefined && kind !== "allow" && bannedElsewhere(name, pattern, toolName, kind);

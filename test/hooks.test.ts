@@ -74,9 +74,9 @@ test("TaskCreated blocks the plan handler before any task is created", async t =
   const { cwd, env } = setup(), harness = await bootstrap({ cwd, env }); t.after(() => harness.dispose?.());
   await call(harness, "hook_create", exec("deny-task", "TaskCreated", "process.exit(2)"));
   let mutations = 0, turns = 0;
-  harness.tools.register({ name: "gobidgroup_plan", description: "Fixture plan", schema: { type: "object" }, handler: async () => { mutations++; return "created"; } }, true);
+  harness.tools.register({ name: "danilov_plan", description: "Fixture plan", schema: { type: "object" }, handler: async () => { mutations++; return "created"; } }, true);
   const provider = { id: "fixture", models: [], complete: async () => ++turns === 1
-    ? { text: "", stopReason: "tool_use" as const, toolCalls: [{ type: "tool_call" as const, id: "plan", name: "gobidgroup_plan", input: { goal: "test" } }] }
+    ? { text: "", stopReason: "tool_use" as const, toolCalls: [{ type: "tool_call" as const, id: "plan", name: "danilov_plan", input: { goal: "test" } }] }
     : { text: "Plan blocked", stopReason: "end" as const, toolCalls: [] } };
   await runTurn({ ...harness.deps(async () => true), provider }, "Create plan", () => {}, new AbortController().signal);
   assert.equal(mutations, 0);

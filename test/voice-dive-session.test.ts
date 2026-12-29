@@ -74,7 +74,7 @@ test("dive session reports a transcriber that cannot start", async () => {
   assert.equal(statuses[0]?.kind, "error");
 });
 
-test("gobid-dive panel waits for open panels and labels voice states in every language", () => {
+test("talos-dive panel waits for open panels and labels voice states in every language", () => {
   const sent: string[] = [];
   const ctl = { panelOpen: true, waitingForUser: false, submitExternal: (text: string) => { sent.push(text); return true; } } as unknown as InputControl;
   assert.equal(diveSubmitter(ctl)("ciao"), false);
@@ -91,7 +91,7 @@ test("gobid-dive panel waits for open panels and labels voice states in every la
   } finally { setLanguage(original); }
 });
 
-test("gobid-dive panel lists settings like the vault and saves the chosen transcription", async () => {
+test("talos-dive panel lists settings like the vault and saves the chosen transcription", async () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-dive-panel-"));
   try {
     const harness = { env: { TALOS_CONFIG_DIR: dir, PATH: "" }, config: { userGuide: DEFAULT_USER_GUIDE } } as unknown as Harness;
@@ -110,7 +110,7 @@ test("gobid-dive panel lists settings like the vault and saves the chosen transc
     assert.equal(rows.find(row => row.value === "speech")!.tone, undefined);
     assert.equal(rows.find(row => row.value === "key")!.tone, "error");
     await showDivePanel({ harness, ctl, theme: {} as TuiTheme, signal: new AbortController().signal, terminalColumns: () => 100 }, choose);
-    assert.equal(titles[0], "Gobid Dive");
+    assert.equal(titles[0], "Talos Dive");
     assert.equal(harness.config.userGuide?.speech.model, "whisper-large-v3-turbo");
     assert.equal(harness.config.userGuide?.enabled, true);
     const saved = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
@@ -124,7 +124,7 @@ test("Settings lists the Voice row that opens /dive", () => {
   assert.match(repl, /case "dive": \{/);
 });
 
-test("gobid-dive panel saves and removes a key used only for transcription", async () => {
+test("talos-dive panel saves and removes a key used only for transcription", async () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-dive-key-"));
   try {
     const env: NodeJS.ProcessEnv = { TALOS_CONFIG_DIR: dir, PATH: "" };
@@ -155,7 +155,7 @@ test("gobid-dive panel saves and removes a key used only for transcription", asy
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("gobid-dive panel saves a key used only by the decision model and Fusion becomes ready", async () => {
+test("talos-dive panel saves a key used only by the decision model and Fusion becomes ready", async () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-dive-decision-"));
   try {
     const env: NodeJS.ProcessEnv = { TALOS_CONFIG_DIR: dir, PATH: "" };
@@ -202,7 +202,7 @@ test("the Dive panel groups its rows, explains each one in the side pane and kee
     assert.deepEqual(rows.filter(row => row.tone === "error").map(row => row.value), ["key"]);
     assert.match(rows[0]!.detail, /Enter/);
     assert.ok(rows.filter(row => row.value !== "listen" && row.value !== "help").every(row => row.note && row.note !== row.detail));
-    const pane = renderCommandPanel({ title: "Gobid Dive", options: rows, index: rows.findIndex(row => row.value === "key"), pageSize: 20,
+    const pane = renderCommandPanel({ title: "Talos Dive", options: rows, index: rows.findIndex(row => row.value === "key"), pageSize: 20,
       columns: 140, rows: 30, theme: {} as TuiTheme, commandList: true }).join("\n").replace(/\x1b\[[0-9;]*m/g, "");
     assert.match(pane, /TRANSCRIPTION/);
     assert.match(pane, /used only to turn speech into text/);

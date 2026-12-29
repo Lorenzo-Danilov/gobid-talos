@@ -8,7 +8,7 @@ import { rememberProjectFolder } from "../src/core/project-folders.js";
 import { ScheduledPrompts } from "../src/core/scheduled-prompts.js";
 import { runEnterpriseOperation } from "../src/enterprise/catalog.js";
 import { projects } from "../src/enterprise/projects.js";
-import { WorkQueue } from "../src/gobidgroup/work-queue.js";
+import { WorkQueue } from "../src/danilov/work-queue.js";
 
 function fixture(t: { after(work: () => void): void }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "talos-work-"))), folder = join(root, "negozio"), env = { HOME: root, TALOS_CONFIG_DIR: join(root, "config"), TALOS_MANAGED_PERMISSIONS: join(root, "managed.json") };

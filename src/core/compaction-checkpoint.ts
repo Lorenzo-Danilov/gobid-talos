@@ -1,7 +1,7 @@
 import type { PiConfig } from "./config.js";
 import type { Message } from "./types.js";
-import { GobidGroupPlanStore, type PlanTask } from "../gobidgroup/plan-store.js";
-import { hasTaskEvidence } from "../gobidgroup/plan-progress.js";
+import { DanilovPlanStore, type PlanTask } from "../danilov/plan-store.js";
+import { hasTaskEvidence } from "../danilov/plan-progress.js";
 import { clipDots } from "./text.js";
 
 export interface CheckpointTask extends PlanTask { readonly ref: string }
@@ -10,7 +10,7 @@ export function checkpointTasks(config: PiConfig, sessionId: string, owner?: str
   try {
     const scope = config.planStoreId ?? config.roomStoreId ?? sessionId;
     const group = config.planCastle ?? owner?.trim();
-    return GobidGroupPlanStore.open(config.sessionDir, scope, { strict: true }).castles()
+    return DanilovPlanStore.open(config.sessionDir, scope, { strict: true }).castles()
       .filter(plan => !group || plan.slug === group)
       .flatMap(plan => plan.tasks
         .filter(task => !config.planTasks?.length || config.planTasks.includes(task.id))
@@ -42,7 +42,7 @@ export function compactionCheckpoint(
     if (request) lines.push(`Richiesta utente in corso: ${JSON.stringify(clipDots(request, 8_000))}`);
   }
   if (tasks?.length) {
-    lines.push("Stato del piano al checkpoint; prima di agire verifica lo stato corrente con gobidgroup_status.");
+    lines.push("Stato del piano al checkpoint; prima di agire verifica lo stato corrente con danilov_status.");
     const priority = { running: 0, failed: 1, pending: 2, suspended: 3, completed: 4 };
     const open = tasks.filter(task => task.status !== "completed")
       .sort((a, b) => priority[a.status] - priority[b.status]);
@@ -53,7 +53,7 @@ export function compactionCheckpoint(
         ...(task.notes?.length ? { notes: clipDots(task.notes.slice(-3).join(" | "), 480) } : {}),
       });
       if (lines.join("\n").length + line.length > MAX_STATE_CHARS) {
-        lines.push("Altre attivita nel piano persistito: usa gobidgroup_status con paginazione.");
+        lines.push("Altre attivita nel piano persistito: usa danilov_status con paginazione.");
         break;
       }
       lines.push(line);

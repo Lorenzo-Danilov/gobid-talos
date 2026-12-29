@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { RoomMemory, formatRoomRecord, roomDisplayTitle } from "../src/gobidgroup/room-memory.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { RoomMemory, formatRoomRecord, roomDisplayTitle } from "../src/danilov/room-memory.js";
 import type { Message } from "../src/core/types.js";
 
 test('checkpoint conserva le immagini fuori dal testo e le recupera on demand dopo riapertura', () => {
@@ -52,9 +52,9 @@ test("room-memory: formatRoomRecord produce notazione Danilov con termini e outp
   assert.ok(rec.terms.includes("read_file"));
 });
 
-test("room-memory: estrae il titolo da un prompt avvolto [GOBIDGROUP_GOAL]", () => {
+test("room-memory: estrae il titolo da un prompt avvolto [DANILOV_GOAL]", () => {
   const wrapped: Message[] = [
-    { role: "user", content: [{ type: "text", text: "[GOBIDGROUP_GOAL]\nGOAL: x\nINPUT_UTENTE\nCorreggi il bug del login" }] },
+    { role: "user", content: [{ type: "text", text: "[DANILOV_GOAL]\nGOAL: x\nINPUT_UTENTE\nCorreggi il bug del login" }] },
     { role: "assistant", content: [{ type: "text", text: "fatto" }] },
   ];
   const rec = formatRoomRecord("R1", wrapped, 1);

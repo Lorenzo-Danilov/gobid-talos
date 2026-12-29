@@ -76,7 +76,7 @@ test("flows with the same name in two files add up", () => {
 test("with company rules only, a flow from a file the user chose cannot allow actions or add hooks", t => {
   const { env, cwd } = fixture(t, { automationFlows: { uno: { hooks: { mio: hook }, permissions: { allow: ["Bash(make)"], deny: ["Bash(rm *)"] } } } }, "uno");
   const settings = { allowManagedPermissionRulesOnly: true, allowManagedHooksOnly: true, automationFlows: { uno: { permissions: { allow: ["Bash(npm test)"] } } } };
-  const answer = (key: string): RegistryAnswer => ({ kind: "key", keys: key.endsWith("Policies") ? ["GobidGroup"] : key.endsWith("GobidGroup") ? ["Talos"] : [],
+  const answer = (key: string): RegistryAnswer => ({ kind: "key", keys: key.endsWith("Policies") ? ["Danilov"] : key.endsWith("Danilov") ? ["Talos"] : [],
     values: new Map(key.endsWith("Talos") ? [["settings", { type: "REG_SZ", data: JSON.stringify(settings) }]] : []) });
   t.after(useRegistryReader({ platform: "win32", read: answer }));
   const rules = loadPermissionRules(env, cwd);

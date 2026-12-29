@@ -985,7 +985,7 @@ M.Panel = ui.component(function(props: Props): Node
 			end
 			else STRIP_START,
 		pr = function(): number
-			return ui.raw(TOGGLE_ROOM - 10 + ds.TitleBar.actions_right(), "the title bar's panel toggle, and the window's buttons, stand over the strip's end")
+			return ui.raw(TOGGLE_ROOM - 10 + require("@app/screens/shell/modes").room() + ds.TitleBar.actions_right(), "the title bar's panel toggle, and the window's buttons, stand over the strip's end")
 		end,
 		items = "center",
 		window_drag = true,

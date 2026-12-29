@@ -11,8 +11,8 @@ export function waitingTip(elapsedMs: number, choose?: (slot: number, candidates
   const slot = Math.floor((elapsedMs - 12_000) / 30_000);
   if ((elapsedMs - 12_000) % 30_000 >= 12_000) return null;
   const tips = [
-    tr("Tip: visita {link}.", "Tip: visit {link}.", { link: siteLink("GobidGroup", TIP_LINK) }),
-    tr("Tip: /theme cambia i colori di GobidGroup Talos.", "Tip: /theme changes the GobidGroup Talos colors."),
+    tr("Tip: visita {link}.", "Tip: visit {link}.", { link: siteLink("Danilov", TIP_LINK) }),
+    tr("Tip: /theme cambia i colori di Danilov Talos.", "Tip: /theme changes the Danilov Talos colors."),
     tr("Tip: /rewind riporta la conversazione a un punto precedente.", "Tip: /rewind takes the conversation back to an earlier point."),
     tr("Tip: clicca su ▸ per aprire comandi e ragionamenti.", "Tip: click ▸ to open commands and reasoning."),
     tr("Tip: /model permette di cambiare modello.", "Tip: /model lets you change models."),

@@ -3,7 +3,7 @@ import { replaceTextFile } from "./replace-file.js";
 import { sha256Hex } from "./sha256.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { withLock, withLockSync } from "../gobidgroup/file-lock.js";
+import { withLock, withLockSync } from "../danilov/file-lock.js";
 import type { FileLease, FilePresence } from "./file-coordination.js";
 import { executionTargetKey, localExecutionTarget, type ExecutionTarget } from "./execution-target.js";
 import { tmpdir } from "node:os";

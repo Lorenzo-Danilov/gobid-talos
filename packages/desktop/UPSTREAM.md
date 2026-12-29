@@ -1,6 +1,6 @@
 # Origine di questa cartella
 
-Questa cartella è la base dell'app desktop **GobidGroup Talos**: una copia dei file del
+Questa cartella è la base dell'app desktop **Danilov Talos**: una copia dei file del
 repository [zeronsh/zeron](https://github.com/zeronsh/zeron), licenza MIT (vedi `LICENSE`).
 
 - Commit importato: `59afbb46be384c57673d6c3aa258a3f5a2667d44` (2026-12-17)
@@ -10,7 +10,7 @@ repository [zeronsh/zeron](https://github.com/zeronsh/zeron), licenza MIT (vedi 
   `apps/zgx/build.rs`, `crates/engine/build.rs`), `.cargo/config`, script e binari inclusi;
   nessun download o esecuzione sospetta in fase di build.
 
-Sostituisce la precedente base OpenCode desktop (le modifiche al logo GobidGroup di quella base
+Sostituisce la precedente base OpenCode desktop (le modifiche al logo Danilov di quella base
 sono archiviate in `output/backup-branding-opencode-desktop.tgz`).
 
 ## Aggiornare da Zeron

@@ -12,8 +12,8 @@ import {
   searchSessions,
   sessionDirsFor,
   describeWhen,
-} from "../src/gobidgroup/session-search.js";
-import { formatUserProfile, forgetUserFact, persistNudge, persistenceActivity, readUserProfile, rememberUserFact } from "../src/gobidgroup/user-profile.js";
+} from "../src/danilov/session-search.js";
+import { formatUserProfile, forgetUserFact, persistNudge, persistenceActivity, readUserProfile, rememberUserFact } from "../src/danilov/user-profile.js";
 import type { Message } from "../src/core/types.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { toolSearchTool, userProfileTool } from "../src/tools/builtin.js";
@@ -126,7 +126,7 @@ test("con workspace effimeri per run si cerca anche nelle cartelle sorelle", () 
 test("l obiettivo della sessione non e' il boilerplate del brief", () => {
   assert.equal(pickObjective(["[VASSALLO x] INDICE 1 = ruolo 2 = dipendenze", "sistema il fill"]), "sistema il fill");
   assert.equal(
-    pickObjective(["[GOBIDGROUP_GOAL] GOAL: apri spotify e cerca montagem MODE: sticky CHECKPOINT: vecchio"]),
+    pickObjective(["[DANILOV_GOAL] GOAL: apri spotify e cerca montagem MODE: sticky CHECKPOINT: vecchio"]),
     "apri spotify e cerca montagem",
   );
   assert.equal(pickObjective([]), "");
@@ -164,7 +164,7 @@ test("il nudge parla solo quando c'e' stato lavoro e nessuna scrittura", () => {
   assert.equal(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 3 }), "", "una chiacchierata breve non e' lavoro");
   const nudge = persistNudge({ memoryWrites: 0, editedFiles: 4, turns: 4 });
   assert.match(nudge, /4 file/);
-  assert.match(nudge, /gobidgroup_note/);
+  assert.match(nudge, /danilov_note/);
   assert.match(nudge, /user_profile/);
   assert.match(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 9 }), /superato 8 turni/);
   assert.equal(persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 5 }), persistNudge({ memoryWrites: 0, editedFiles: 0, turns: 7 }), "il testo resta uguale fra due soglie");
@@ -191,7 +191,7 @@ test("il nudge legge la cronologia: conta richieste vere, file modificati e salv
   assert.match(persistNudge(persistenceActivity(history)), /3 file/, "basta un file modificato, anche al primo turno");
   for (const save of [
     { name: "execute", input: { mode: "call", tool: "memory_save", args: {} } }, { name: "user_profile", input: {} },
-    { name: "gobidgroup_note", input: {} }, { name: "execute", input: { mode: "program", code: "await tools.memory_save({})" } },
+    { name: "danilov_note", input: {} }, { name: "execute", input: { mode: "program", code: "await tools.memory_save({})" } },
   ]) {
     const saved = persistenceActivity([...history, calls(save)]);
     assert.equal(saved.memoryWrites, 1, save.name);

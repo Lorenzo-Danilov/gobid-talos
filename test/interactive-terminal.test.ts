@@ -19,7 +19,7 @@ import { withScreenLoan } from "../src/tui/screen-loan.js";
 import { selectOption } from "../src/tui/selector.js";
 import { FULL_SCREEN_MODES, lendTerminal } from "../src/tui/terminal-handover.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 const cwd = mkdtempSync(join(tmpdir(), "talos-terminal-"));
 const tools = findPtyTools(process.env);
@@ -201,7 +201,7 @@ test("other questions wait until the person gives the screen back", async () => 
   let giveBack = (): void => {};
   const loan = withScreenLoan(ctl, new AbortController().signal, () => new Promise<void>(resolve => { giveBack = resolve; }));
   await delay(20);
-  const question = selectOption({ ctl, theme: makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK), terminalColumns: () => 80, title: "Posso?", options: [{ label: "Si", detail: "", value: true }] });
+  const question = selectOption({ ctl, theme: makeTheme({} as TalosUiConfig, DANILOV_DARK), terminalColumns: () => 80, title: "Posso?", options: [{ label: "Si", detail: "", value: true }] });
   await delay(120);
   assert.deepEqual(shown, []);
   giveBack();

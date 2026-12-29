@@ -16,7 +16,7 @@ export function renderProjectTrustPanel(input: ProjectTrustPanel): string[] {
   const row=(text:string,fill=p.card)=>" "+filledRow("  "+padLine(text,inner)+"  ",width,fill,p.text);
   const inherited=onlyInherited(input.resources);
   const top=" "+filledRow("",width,p.header,p.text),bottom=" "+filledRow("",width,p.card,p.text);
-  const heading=[row(ink(p.accent,"◆ ")+t.bold(ink(p.accent,"GOBIDGROUP TALOS")),p.header),
+  const heading=[row(ink(p.accent,"◆ ")+t.bold(ink(p.accent,"DANILOV TALOS")),p.header),
     row(t.bold(inherited?tr("Skill delle cartelle superiori","Skills from the folders above"):tr("Fiducia nel progetto","Project trust"))),
     ...wrapText(oneLine(input.cwd),inner,true).slice(0,compact?1:2).map(path=>row(t.muted(path)))];
   if(!compact)heading.push(row(""),...wrapText(inherited?tr(

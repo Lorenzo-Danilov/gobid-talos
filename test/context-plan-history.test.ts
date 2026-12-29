@@ -3,20 +3,20 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { collectCandidates } from "../src/gobidgroup/candidate-collector.js";
-import { buildMemoryPacket } from "../src/gobidgroup/memory-packet.js";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import { loadContextStoreSnapshot } from "../src/gobidgroup/context-snapshot.js";
-import { loadContextPlan, projectPlanEvents } from "../src/gobidgroup/context-plan-events.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { collectCandidates } from "../src/danilov/candidate-collector.js";
+import { buildMemoryPacket } from "../src/danilov/memory-packet.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import { loadContextStoreSnapshot } from "../src/danilov/context-snapshot.js";
+import { loadContextPlan, projectPlanEvents } from "../src/danilov/context-plan-events.js";
 
 function fixture(run: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "talos-plan-history-"));
   try { run(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-function seed(dir: string, scope = "current"): GobidGroupPlanStore {
-  const plan = GobidGroupPlanStore.open(dir, scope);
+function seed(dir: string, scope = "current"): DanilovPlanStore {
+  const plan = DanilovPlanStore.open(dir, scope);
   plan.setCastle("master", "Parser", ["Verificare parser"]);
   plan.mark("master", "T01", "running");
   plan.addEvidence("master", "T01", "Prova parser storica");

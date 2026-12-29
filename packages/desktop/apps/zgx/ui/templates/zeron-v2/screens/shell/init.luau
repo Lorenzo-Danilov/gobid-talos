@@ -397,7 +397,7 @@ return function(): Node
 				}
 				else nil,
 			boundary.screen(boundary.named("shell.boundary.screen.title_bar"), "@app/screens/shell/title_bar", function(TitleBar): Node
-				return TitleBar { collapsed = collapsed :: any, files = files, art = art, caption_over_art = true }
+				return TitleBar { collapsed = collapsed :: any, files = files, art = art, caption_over_art = true, mode_at_end = true }
 			end, { pass = true }),
 		},
 		ui.div {

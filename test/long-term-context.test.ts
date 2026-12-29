@@ -6,7 +6,7 @@ import {
   buildLongTermContextBlock,
   injectLongTermContext,
   type VisionLike,
-} from "../src/gobidgroup/long-term-context.js";
+} from "../src/danilov/long-term-context.js";
 
 const vision: VisionLike = {
   taskId: "task-1",
@@ -55,7 +55,7 @@ test("buildLongTermContextBlock: blocco Danilov con piani SEPARATI vision/immedi
     vision,
     immediate: { goal: "implementare l'upload", castle: "asset-store", room: "endpoint POST" },
   });
-  assert.match(block, /\[GOBIDGROUP_VISION\]/);
+  assert.match(block, /\[DANILOV_VISION\]/);
   assert.match(block, /@vision\[finale\]:.*stella_polare.*stabile/);
   assert.match(block, /piattaforma di vision-editing/);
   assert.match(block, /@vision\[funzionalita\]:/);
@@ -81,53 +81,53 @@ test("buildLongTermContextBlock: senza immediato segnala valore non_specificato"
 });
 
 test("injectLongTermContext: antepone il blocco al prompt immediato", () => {
-  const prompt = "[GOBIDGROUP_GOAL]\nGOAL: fare la cosa\n\nINPUT_UTENTE\nciao";
+  const prompt = "[DANILOV_GOAL]\nGOAL: fare la cosa\n\nINPUT_UTENTE\nciao";
   const out = injectLongTermContext(prompt, { vision, immediate: { goal: "fare la cosa" } });
-  assert.ok(out.indexOf("[GOBIDGROUP_VISION]") < out.indexOf("[GOBIDGROUP_GOAL]"));
+  assert.ok(out.indexOf("[DANILOV_VISION]") < out.indexOf("[DANILOV_GOAL]"));
   assert.match(out, /INPUT_UTENTE\nciao/);
 });
 
 test("injectLongTermContext: prompt invariato se nessuna Vision", () => {
-  const prompt = "[GOBIDGROUP_GOAL]\nGOAL: x";
+  const prompt = "[DANILOV_GOAL]\nGOAL: x";
   assert.equal(injectLongTermContext(prompt, { vision: null }), prompt);
   assert.equal(injectLongTermContext(prompt, {}), prompt);
 });
 
 import {
-  createGobidGroupState,
-  createGobidGroupGoal,
-  setGobidGroupVision,
-  wrapGobidGroupPrompt,
-} from "../src/gobidgroup/runtime.js";
+  createDanilovState,
+  createDanilovGoal,
+  setDanilovVision,
+  wrapDanilovPrompt,
+} from "../src/danilov/runtime.js";
 
-test("runtime: setGobidGroupVision e' immutabile e non tocca il goal momentaneo", () => {
-  const base = createGobidGroupGoal(createGobidGroupState(), "goal momentaneo");
-  const withVision = setGobidGroupVision(base, { goal: "visione finale" });
+test("runtime: setDanilovVision e' immutabile e non tocca il goal momentaneo", () => {
+  const base = createDanilovGoal(createDanilovState(), "goal momentaneo");
+  const withVision = setDanilovVision(base, { goal: "visione finale" });
   assert.equal(base.vision, undefined);
   assert.equal(withVision.vision?.goal, "visione finale");
   assert.equal(withVision.goal, "goal momentaneo");
 });
 
 test("runtime: cambiare goal momentaneo NON cancella la Vision finale", () => {
-  let st = setGobidGroupVision(createGobidGroupGoal(createGobidGroupState(), "g1"), { goal: "V" });
-  st = createGobidGroupGoal(st, "g2");
+  let st = setDanilovVision(createDanilovGoal(createDanilovState(), "g1"), { goal: "V" });
+  st = createDanilovGoal(st, "g2");
   assert.equal(st.goal, "g2");
   assert.equal(st.vision?.goal, "V");
 });
 
 test("runtime: Vision e goal restano nello stato senza entrare nel messaggio utente", () => {
-  const st = setGobidGroupVision(createGobidGroupGoal(createGobidGroupState(), "fare X ora"), {
+  const st = setDanilovVision(createDanilovGoal(createDanilovState(), "fare X ora"), {
     goal: "prodotto finale Y",
     value: { statement: "valore Z" },
   });
-  const out = wrapGobidGroupPrompt(st, "richiesta utente", "sticky");
+  const out = wrapDanilovPrompt(st, "richiesta utente", "sticky");
   assert.equal(out, "richiesta utente");
   assert.equal(st.vision?.goal, "prodotto finale Y");
   assert.equal(st.goal, "fare X ora");
 });
 
 test("runtime: senza Vision il prompt resta quello immediato", () => {
-  const st = createGobidGroupGoal(createGobidGroupState(), "solo goal");
-  const out = wrapGobidGroupPrompt(st, "u", "one-shot");
+  const st = createDanilovGoal(createDanilovState(), "solo goal");
+  const out = wrapDanilovPrompt(st, "u", "one-shot");
   assert.equal(out, "u");
 });

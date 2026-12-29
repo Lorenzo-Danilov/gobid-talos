@@ -419,7 +419,7 @@ fn provider(id: HarnessId) -> ProviderSpec {
             update_args: None,
             manual_command: "curl -fsSL https://fx.sh/setup.sh | bash",
         },
-        // GobidGroup Talos: releases on GitHub (tags `v0.1.25`), `talos update` installs the latest.
+        // Danilov Talos: releases on GitHub (tags `v0.1.25`), `talos update` installs the latest.
         HarnessId::Talos => ProviderSpec {
             version_args: &["--version"],
             latest: LatestSource::Github {

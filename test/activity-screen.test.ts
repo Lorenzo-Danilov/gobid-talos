@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { GobidGroupRuntime } from "../src/gobidgroup/runtime.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { DanilovRuntime } from "../src/danilov/runtime.js";
 import { ActivityScreen, type ActivityGroup, type ActivityLinks } from "../src/tui/activity-screen.js";
 import { activityChecklist, taskFacts } from "../src/tui/activity-facts.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
@@ -14,9 +14,9 @@ import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { storedPlanReader } from "../src/tui/stored-plan.js";
 import { beginChapter, settleChapter, type Chapters } from "../src/tui/task-chapters.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const old: ActivityGroup = { slug: "old", title: "Lista vecchia", tasks: [{ id: "T01", title: "Cosa già fatta", status: "completed", evidence: ["tutto provato"] }] };
 const shop: ActivityGroup = { slug: "shop", title: "Nuovo negozio", tasks: [
   { id: "T01", title: "Scegliere la struttura", status: "completed", tokens: 8200, evidence: ["Struttura scelta: home e catalogo"] },
@@ -184,14 +184,14 @@ test("what happened is told in words, without scratch files or secrets", () => i
 test("clearing the plan empties the lists shown in the interface and other chats read their own plan", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-activity-"));
   try {
-    GobidGroupPlanStore.open(dir, "uno").setCastle("a", "Lista A", ["primo"]);
-    GobidGroupPlanStore.open(dir, "due").setCastle("b", "Lista B", ["secondo"]);
-    const runtime = new GobidGroupRuntime();
+    DanilovPlanStore.open(dir, "uno").setCastle("a", "Lista A", ["primo"]);
+    DanilovPlanStore.open(dir, "due").setCastle("b", "Lista B", ["secondo"]);
+    const runtime = new DanilovRuntime();
     runtime.loadPlan(dir, "uno"); assert.equal(runtime.state().kingdom.castles.length, 1);
     runtime.resetPlan(dir, "uno"); assert.equal(runtime.state().kingdom.castles.length, 0);
     const read = storedPlanReader(() => ({ config: { sessionDir: dir }, session: { id: "due" } }) as never);
     assert.equal(read()[0]?.title, "Lista B"); assert.equal(read(), read(), "unchanged plans are not read again");
-    GobidGroupPlanStore.open(dir, "due").mark("b", "T01", "running"); assert.equal(read()[0]?.tasks[0]?.status, "running");
+    DanilovPlanStore.open(dir, "due").mark("b", "T01", "running"); assert.equal(read()[0]?.tasks[0]?.status, "running");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

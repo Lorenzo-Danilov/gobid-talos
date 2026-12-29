@@ -50,7 +50,7 @@ test("close riallinea gli offset delle regioni successive", () => {
 test("close notifica lo shift per il riallineamento dei fold", () => {
   const host = fakeHost(["x", "O0", "O1", "y"]);
   const life = new OutputLifecycle(host);
-  const id = life.register({ command: "gobidgroup", start: 1, length: 2 });
+  const id = life.register({ command: "danilov", start: 1, length: 2 });
   life.close(id);
   assert.deepEqual(host.shifts, [{ from: 1, count: 2 }]);
 });
@@ -114,13 +114,13 @@ test("loadPersistedOpen ricostruisce COSA era aperto (id/comando/sintesi)", () =
   const file = outputStatePath(dir);
   const host = fakeHost(["a", "b", "c"]);
   const life = new OutputLifecycle(host, file);
-  life.register({ command: "gobidgroup", start: 0, length: 2, summary: "gobidgroup status" });
+  life.register({ command: "danilov", start: 0, length: 2, summary: "danilov status" });
 
   const fresh = new OutputLifecycle(fakeHost([]), file);
   const open = fresh.loadPersistedOpen();
   assert.equal(open.length, 1);
-  assert.equal(open[0]!.command, "gobidgroup");
-  assert.equal(open[0]!.summary, "gobidgroup status");
+  assert.equal(open[0]!.command, "danilov");
+  assert.equal(open[0]!.summary, "danilov status");
 });
 
 test("clearPersisted cancella lo stato su disco", () => {

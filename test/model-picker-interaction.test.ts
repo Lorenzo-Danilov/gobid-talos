@@ -5,10 +5,10 @@ import { selectOption, type SelectOption } from "../src/tui/selector.js";
 import { renderModelPicker, type ModelPickerHit } from "../src/tui/model-picker.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 
 test("model keyboard and mouse choose effort inline, favorite and connect without leaking listeners, and survive resize", async () => {
   let columns = 140, rows = 24, effort = "low", frames: string[] = [];

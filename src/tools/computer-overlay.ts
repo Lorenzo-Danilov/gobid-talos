@@ -4,7 +4,7 @@ import { isWsl, wslPowerShellPath } from "./computer-wsl.js";
 
 /**
  * What Talos does on the desktop, made visible: a cursor glides to each control it acts on and the keys it presses show
- * for a moment at the bottom right (Windows and WSL). On while Gobid Dive listens, or always with TALOS_COMPUTER_OVERLAY=1
+ * for a moment at the bottom right (Windows and WSL). On while Talos Dive listens, or always with TALOS_COMPUTER_OVERLAY=1
  * (never with 0). Typed text never reaches the overlay: only how many characters, or that a vault value was typed.
  */
 
@@ -111,7 +111,7 @@ let diveListening = false;
 const overlays = new Set<ComputerOverlay>();
 let shared: ComputerOverlay | undefined;
 
-/** Gobid Dive turns the overlay on while it listens. */
+/** Talos Dive turns the overlay on while it listens. */
 export function setDiveOverlay(on: boolean): void {
   diveListening = on;
   if (!on) for (const overlay of overlays) overlay.refresh();

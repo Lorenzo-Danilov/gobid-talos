@@ -152,7 +152,7 @@ export class McpOAuth {
       let { clientId, clientSecret, tokenAuthMethod } = choice;
       if (!clientId) {
         const registered = await fetchJson(String(metadata["registration_endpoint"]), { method: "POST", signal, headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ client_name: "GobidGroup Talos", redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" }) });
+          body: JSON.stringify({ client_name: "Danilov Talos", redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" }) });
         if (typeof registered["client_id"] !== "string") throw new Error("Registrazione OAuth senza client_id");
         clientId = registered["client_id"]; clientSecret = typeof registered["client_secret"] === "string" ? registered["client_secret"] : undefined;
         tokenAuthMethod = String(registered["token_endpoint_auth_method"] ?? "none");

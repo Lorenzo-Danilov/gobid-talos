@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://gobidgroup.com"><img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos" width="64" valign="middle" /></a> GobidGroup Talos
+  <a href="https://vascend.it"><img src="assets/branding/talos-logo.svg" alt="Danilov Talos" width="64" valign="middle" /></a> Danilov Talos
 </h1>
 
 <p align="center">
@@ -33,7 +33,7 @@
   <b>~11 ms</b> bis zum ersten Frame &nbsp;·&nbsp; <b>2,8x</b> weniger Tokens als Claude Code &nbsp;·&nbsp; <b>0</b> Laufzeitabhängigkeiten &nbsp;·&nbsp; <b>12+</b> Modellanbieter
 </p>
 
-<p align="center"><sub>von <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, entwickelt und gepflegt von <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
+<p align="center"><sub>von <a href="https://vascend.it">Danilov Internal Lab</a>, entwickelt und gepflegt von <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
 
 ## Funktionen
 
@@ -250,7 +250,7 @@ Für das native Binary nimm `npm run build:native` statt der letzten Zeile.
 <details>
 <summary><b>Was jede Installation prüft</b></summary>
 
-- **npm**: Vor einem Update prüft Talos die Signatur der npm-Registry mit einem in Talos enthaltenen Schlüssel und danach den SHA-512 des Archivs. Schlägt eine Prüfung fehl, wird nichts installiert. Die Signatur stammt von der Registry, nicht von GobidGroup als Herausgeber.
+- **npm**: Vor einem Update prüft Talos die Signatur der npm-Registry mit einem in Talos enthaltenen Schlüssel und danach den SHA-512 des Archivs. Schlägt eine Prüfung fehl, wird nichts installiert. Die Signatur stammt von der Registry, nicht von Danilov als Herausgeber.
 - **Installer für Linux und Windows**: Der Download wird mit der Datei `SHA256SUMS` desselben GitHub-Release verglichen. Das erkennt einen beschädigten Download; die Echtheit hängt von HTTPS ab. Eine Herausgeber-Signatur gibt es noch nicht.
 - **Aus dem Quellcode**: `talos update` holt den Release-Tag aus dem offiziellen GitHub-Repository und verlangt, dass er auf dem Branch `Production` liegt. Die Echtheit hängt von HTTPS oder SSH zu GitHub ab; Tag-Signaturen werden nicht geprüft.
 
@@ -627,8 +627,8 @@ Lies vor einem Pull Request die Projektkonventionen in [AGENTS.md](AGENTS.md).
 
 Talos steht unter der **[PolyForm Internal Use License 1.0.0](LICENSE)**: Unternehmen dürfen Talos für ihre eigenen internen Geschäftsabläufe nutzen und ändern.
 
-Der Verkauf, die Weitergabe oder das Anbieten von Talos oder einer geänderten Version an Dritte, als Produkt oder als Dienst, erfordert eine separate schriftliche Lizenz von GobidGroup: [l.danilov@gobidgroup.com](mailto:l.danilov@gobidgroup.com).
+Der Verkauf, die Weitergabe oder das Anbieten von Talos oder einer geänderten Version an Dritte, als Produkt oder als Dienst, erfordert eine separate schriftliche Lizenz von GobidGroup: [l.danilov@vascend.it](mailto:l.danilov@vascend.it).
 
 ---
 
-**GobidGroup Internal Lab** [gobidgroup.com](https://gobidgroup.com) | [@Lorenzo-Danilov](https://github.com/Lorenzo-Danilov)
+**Danilov Internal Lab** [vascend.it](https://vascend.it) | [@Lorenzo-Danilov](https://github.com/Lorenzo-Danilov)

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { workerExtensionFactory } from "../src/gobidgroup/worker-extension-context.js";
+import { workerExtensionFactory } from "../src/danilov/worker-extension-context.js";
 import { Session } from "../src/core/session.js";
 import { buildConfig } from "../src/core/config.js";
 import { ToolRegistry } from "../src/tools/registry.js";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   launchGranular, topoOrder, granularConcurrency, formatGranularReport,
   GraphError, type TaskUnit, type TaskRunner,
-} from "../src/gobidgroup/granular-launcher.js";
+} from "../src/danilov/granular-launcher.js";
 
 const ac = (): AbortSignal => new AbortController().signal;
 

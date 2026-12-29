@@ -11,7 +11,7 @@ import { loadPluginMods } from "../src/plugins/mods.js";
 import { ModPaneScreen } from "../src/tui/mod-pane-screen.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 
@@ -39,7 +39,7 @@ return Box({children:[Button({key:'jump',label:'Jump',onPress:async()=>{
   await host.setBundle("lister", api => loadPluginMods(inspectPlugin(root), api, {}, root, () => ({ session_id: "session" }), lifetime.signal));
   await host.emit("session_start", { reason: "startup" });
   await host.commands.get("list")!.run("", host.publicApi()); assert.ok(pane);
-  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), () => {});
+  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, DANILOV_DARK), () => {});
   screen.render(80, 20); await tick(); screen.render(80, 20);
   screen.key("", { name: "return" });
   for (let i = 0; i < 20 && !status; i++) await tick();
@@ -74,7 +74,7 @@ return Box({children:[card,none]})});}
   await host.setBundle("cards", api => loadPluginMods(inspectPlugin(root), api, {}, root, () => ({ session_id: "session" }), lifetime.signal));
   await host.emit("session_start", { reason: "startup" });
   await host.commands.get("cards")!.run("", host.publicApi()); assert.ok(pane);
-  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), () => {});
+  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, DANILOV_DARK), () => {});
   screen.render(80, 20); await tick();
   assert.match(plainText(screen.render(80, 20).join("\n")), /Card Ace/);
   lifetime.abort();

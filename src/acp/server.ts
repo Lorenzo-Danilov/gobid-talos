@@ -315,7 +315,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
     if (v2) {
       return {
         protocolVersion: 2,
-        info: { name: "gobidgroup-talos", title: "GobidGroup Talos", version: TALOS_VERSION },
+        info: { name: "gobidgroup-talos", title: "Danilov Talos", version: TALOS_VERSION },
         capabilities: {
           session: {
             prompt: { image: {}, audio: {}, embeddedContext: {} },
@@ -336,7 +336,7 @@ export function startAcpServer(options: AcpServerOptions): AcpServer {
         mcpCapabilities: { http: true, sse: true },
         sessionCapabilities: { ...(options.list ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}), close: {}, resume: {}, additionalDirectories: {} },
       },
-      agentInfo: { name: "gobidgroup-talos", title: "GobidGroup Talos", version: TALOS_VERSION },
+      agentInfo: { name: "gobidgroup-talos", title: "Danilov Talos", version: TALOS_VERSION },
       authMethods: v1AuthMethods(authMethods),
     };
   };

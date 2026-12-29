@@ -9,7 +9,7 @@ import { createToolRegistry } from "../src/core/bootstrap.js";
 import { buildConfig } from "../src/core/config.js";
 import { runTurn } from "../src/core/agent.js";
 import { Session } from "../src/core/session.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 import { disposeProgramKernels } from "../src/tools/program.js";
 import type { AgentEvent, CompletionRequest, Provider, ToolCallPart, ToolResultPart } from "../src/core/types.js";
 
@@ -34,9 +34,9 @@ test("parallel work: confirmations stay ordered and cancelled queued calls do no
 
 test("efficiency: bounded reminders only for repeated successful single actions", () => {
   const guide = new ExecutionGuidance();
-  assert.equal(guide.observe([call("gobidgroup_mark")], [ok]), "");
-  assert.match(guide.observe([call("gobidgroup_mark")], [ok]), /sequential await/);
-  assert.equal(guide.observe([call("gobidgroup_mark")], [ok]), "");
+  assert.equal(guide.observe([call("danilov_mark")], [ok]), "");
+  assert.match(guide.observe([call("danilov_mark")], [ok]), /sequential await/);
+  assert.equal(guide.observe([call("danilov_mark")], [ok]), "");
   assert.equal(guide.observe([call("edit_file", { path: "a" })], [ok]), "");
   assert.equal(guide.observe([call("edit_file", { path: "b" })], [ok]), "");
   assert.equal(guide.observe([call("edit_file", { path: "b" })], [{ ...ok, isError: true }]), "");
@@ -79,8 +79,8 @@ test("small edit: two provider requests complete the edit without reopening unre
   const tools = createToolRegistry({});
   const ctx = { cwd, tools, signal: new AbortController().signal, confirm: async () => true,
     sessionDir: config.sessionDir, sessionId: session.id };
-  await tools.get("gobidgroup_plan")!.handler({ castle: "old", tasks: ["Migrare il database"], title: "Database" }, ctx);
-  await tools.get("gobidgroup_mark")!.handler({ castle: "old", task: "T01", status: "running" }, ctx);
+  await tools.get("danilov_plan")!.handler({ castle: "old", tasks: ["Migrare il database"], title: "Database" }, ctx);
+  await tools.get("danilov_mark")!.handler({ castle: "old", task: "T01", status: "running" }, ctx);
   const requests: CompletionRequest[] = [];
   const provider: Provider = { id: "test", models: ["test"], complete: async request => {
     requests.push(request);
@@ -96,7 +96,7 @@ test("small edit: two provider requests complete the edit without reopening unre
   assert.match(requests[0]!.turnContext!, /Small presentation change/);
   assert.match(readFileSync(join(cwd, "button.css"), "utf8"), /color: blue/);
   assert.ok(events.some(event => event.type === "done"));
-  assert.equal(GobidGroupPlanStore.open(config.sessionDir, session.id).castle("old")!.tasks[0]!.status, "running");
+  assert.equal(DanilovPlanStore.open(config.sessionDir, session.id).castle("old")!.tasks[0]!.status, "running");
   const trace = readFileSync(join(config.sessionDir, "small-edit.jsonl"), "utf8")
     .split("\n").filter(line => line.startsWith('{"type":"timing"')).join("\n");
   assert.match(trace, /provider_start/);

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { deleteMemory, listMemories, readMemory, saveMemory } from "../core/project-memory.js";
 import { containsSecret } from "../core/secrets.js";
 import { listSessions } from "../core/session.js";
-import { MemoryStore, type MemoryEvent } from "../gobidgroup/memory-store.js";
+import { MemoryStore, type MemoryEvent } from "../danilov/memory-store.js";
 import { EnterpriseError } from "./errors.js";
 import { withoutSecrets } from "./hidden-values.js";
 import { chatGraph, eventsGraph, notesGraph } from "./memory-graph.js";

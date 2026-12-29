@@ -6,12 +6,12 @@ import { detailsFace } from "../src/tui/link-button.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme, promptAttachmentRow, renderUserMessage } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { ScrollbackLine } from "../src/tui/native-scrollback.js";
 import type { LinkButton } from "../src/tui/link-button.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const entries = (text: string): ScrollbackLine[] => text.split("\n").map((text, id) => ({ id: id + 1, text }));
 const visibleText = (view: ReturnType<PromptViewport["view"]>) => plainText(view.entries.map(entry => entry?.text ?? "").join("\n"));
 

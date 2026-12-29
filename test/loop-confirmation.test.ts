@@ -8,7 +8,7 @@ import { registerAutomationTools } from "../src/tools/automation.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { showAutomationMenu } from "../src/tui/automation-menu.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 async function loop(answer: string) {
   const cwd = mkdtempSync(join(tmpdir(), "loop-confirm-")), env = { ...process.env, HOME: cwd, TALOS_CONFIG_DIR: join(cwd, "config") };
@@ -16,7 +16,7 @@ async function loop(answer: string) {
   registerAutomationTools(tools, env);
   const linear = { say: (text: string) => { said.push(text); }, ask: async () => { await new Promise(resolve => setTimeout(resolve, 450)); return answers.shift() ?? null; } };
   const harness = { config: { cwd, sessionDir: cwd }, env, session: { id: "s" }, tools };
-  await showAutomationMenu("loop", "5m controlla", harness as never, { ctl: { linear, write() {}, promptInput: async () => null }, theme: makeTheme({} as never, GOBIDGROUP_DARK), terminalColumns: () => 80, signal: new AbortController().signal } as never);
+  await showAutomationMenu("loop", "5m controlla", harness as never, { ctl: { linear, write() {}, promptInput: async () => null }, theme: makeTheme({} as never, DANILOV_DARK), terminalColumns: () => 80, signal: new AbortController().signal } as never);
   return { said: said.join("\n"), schedules: new ScheduledPrompts(env).list("s") };
 }
 

@@ -12,7 +12,7 @@ const palettes: Readonly<Record<string, readonly string[]>> = {
   rose: ["302135", "54364c", "81556b", "bc8496", "f5d5bd", "e9b7be"],
 };
 export function pixelScene(name: string): PixelScene {
-  const kind = name.replace(/^gobidgroup-/, ""), palette = palettes[kind] ?? palettes["dark"]!;
+  const kind = name.replace(/^danilov-/, ""), palette = palettes[kind] ?? palettes["dark"]!;
   const pixels = Array<string>(W * H).fill(palette[0]!);
   const dot = (x: number, y: number, c: number) => { if (x >= 0 && x < W && y >= 0 && y < H) pixels[y * W + x] = palette[c]!; };
   const rect = (x: number, y: number, w: number, h: number, c: number) => {

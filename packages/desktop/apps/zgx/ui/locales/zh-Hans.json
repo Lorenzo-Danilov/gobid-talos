@@ -2845,8 +2845,6 @@
     "sidebar": {
       "unknown_device": "未知设备",
       "chats": "对话",
-      "local": "本地",
-      "you": "你",
       "filter": {
         "a_plugin": "某个插件",
         "state": {
@@ -2995,6 +2993,9 @@
       }
     },
     "title_bar": {
+      "mode": "模式",
+      "mode_chat": "对话",
+      "mode_factory": "工厂",
       "hide_details": "隐藏会话详情",
       "show_details": "显示会话详情",
       "panel": "面板",
@@ -3590,11 +3591,11 @@
       "stop_failed": "无法停止该子代理"
     },
     "dive_chat": {
-      "button": "Gobid Dive",
+      "button": "Talos Dive",
       "hint": "电脑向导",
       "description": "新的 Talos 对话,帮助你使用电脑:已允许 Computer Use,使用 Haiku 5.5。",
-      "no_model": "这里的 Talos 没有 Haiku 5.5:请为 Gobid Dive 对话选择另一个模型。",
-      "loading": "正在为 Gobid Dive 对话加载 Talos 的模型…"
+      "no_model": "这里的 Talos 没有 Haiku 5.5:请为 Talos Dive 对话选择另一个模型。",
+      "loading": "正在为 Talos Dive 对话加载 Talos 的模型…"
     },
     "talos_panel": {
       "title": "Talos 面板",

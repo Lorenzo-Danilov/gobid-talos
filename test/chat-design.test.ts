@@ -5,7 +5,7 @@ import { disclosureRow } from "../src/tui/disclosure.js";
 import { BUILTIN_THEMES, findTheme, tokenAnsi } from "../src/tui/theme.js";
 
 test("i pulsanti prendono i colori del tema: fondo della selezione e testo in accento, invertiti al passaggio", () => {
-  const paper = findTheme(BUILTIN_THEMES, "gobidgroup-light")!;
+  const paper = findTheme(BUILTIN_THEMES, "danilov-light")!;
   const palette = buttonPalette(paper);
   const face = buttonFace("+ Show details", palette);
   assert.ok(face.includes(tokenAnsi(paper, "selectedBg", true)) && face.includes(tokenAnsi(paper, "accent")));

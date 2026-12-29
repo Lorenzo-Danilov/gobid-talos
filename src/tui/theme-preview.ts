@@ -60,7 +60,7 @@ function chatLines(spec: ThemeSpec, tone: Tone): readonly PreviewLine[] {
 function sidebarRows(spec: ThemeSpec, tone: Tone, width: number, height: number): readonly string[] {
   const { accent } = themeColors(spec);
   const ink = (rgb: Rgb, value: string): string => fgRgb(rgb) + value + "\x1b[39m";
-  const lines = ["", "  " + ink(accent, "GOBIDGROUP TALOS"), "", "  gobid-talos", "  " + ink(tone("muted"), "develop"), "",
+  const lines = ["", "  " + ink(accent, "DANILOV TALOS"), "", "  gobid-talos", "  " + ink(tone("muted"), "develop"), "",
     "  " + ink(tone("success"), "✓ ") + tr("Tema", "Theme"), "  " + ink(accent, "● ") + tr("Anteprima", "Preview")];
   const rows = Array.from({ length: height }, (_, index) => " " + fitLine(lines[index] ?? "", Math.max(1, width - 2)));
   return skySidebarRows(rows, width, themeLandscapePalette(spec));

@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contextInks, paintContext } from "../src/tui/context-palette.js";
-import { GOBIDGROUP_DARK, type ThemeSpec } from "../src/tui/theme.js";
+import { DANILOV_DARK, type ThemeSpec } from "../src/tui/theme.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { sessionSidebarRows } from "../src/tui/session-sidebar.js";
 
-const light: ThemeSpec = { ...GOBIDGROUP_DARK, mode: "light", colors: { ...GOBIDGROUP_DARK.colors, background: "#ffffff", text: "#101010" } };
+const light: ThemeSpec = { ...DANILOV_DARK, mode: "light", colors: { ...DANILOV_DARK.colors, background: "#ffffff", text: "#101010" } };
 
 test("context category colours follow the theme and stay distinct", () => {
-  const dark = contextInks(GOBIDGROUP_DARK), bright = contextInks(light);
+  const dark = contextInks(DANILOV_DARK), bright = contextInks(light);
   for (const key of ["messages", "tools", "mcp", "system", "archived", "buffer"]) {
     assert.match(dark[key]!, /^\x1b\[38;2;\d+;\d+;\d+m$/);
     assert.notEqual(dark[key], bright[key]);

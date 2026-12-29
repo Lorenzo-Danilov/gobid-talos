@@ -5,10 +5,10 @@ import { renderModPaneBody } from "../src/tui/mod-pane-render.js";
 import { progressFraction, renderModProgress } from "../src/tui/mod-pane-progress.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const identity = { fill: (text: string) => text, rest: (text: string) => text, label: (text: string) => text };
 
 test("Progress is part of the terminal pane table like in Claude Code", async () => {

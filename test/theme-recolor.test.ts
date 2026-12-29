@@ -10,9 +10,9 @@ import { BUILTIN_THEMES, findTheme, type ThemeSpec } from "../src/tui/theme.js";
 import { themeColors } from "../src/tui/theme-landscape.js";
 import { contrastRatio, followTheme, themeRecolor } from "../src/tui/theme-recolor.js";
 
-const white = findTheme(BUILTIN_THEMES, "gobidgroup-white")!, dark = findTheme(BUILTIN_THEMES, "gobidgroup-dark")!;
+const white = findTheme(BUILTIN_THEMES, "danilov-white")!, dark = findTheme(BUILTIN_THEMES, "danilov-dark")!;
 const paint = (spec: ThemeSpec) => makeTheme(DEFAULT_UI, spec);
-const MESSAGE = ["## Problemi corretti", "", "- **Falso:** vedeva `llama3.1` come modello in [guida](https://gobidgroup.com)", "", "> nota", "", "```ts", "const a = \"b\"; // c", "```", "", "| a | b |", "|---|---|", "| 1 | `x` |"].join("\n");
+const MESSAGE = ["## Problemi corretti", "", "- **Falso:** vedeva `llama3.1` come modello in [guida](https://vascend.it)", "", "> nota", "", "```ts", "const a = \"b\"; // c", "```", "", "| a | b |", "|---|---|", "| 1 | `x` |"].join("\n");
 
 function weakest(text: string, spec: ThemeSpec): number {
   const { background, text: ink } = themeColors(spec);

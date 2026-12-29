@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { Session } from "../src/core/session.js";
 import { buildConfig } from "../src/core/config.js";
 import { TeamMailbox } from "../src/core/team-mailbox.js";
-import { createWorkerSession } from "../src/gobidgroup/worker-session.js";
-import { createWorkerInbox, kingdomLive } from "../src/gobidgroup/kingdom-live.js";
+import { createWorkerSession } from "../src/danilov/worker-session.js";
+import { createWorkerInbox, kingdomLive } from "../src/danilov/kingdom-live.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import type { AgentEvent, Message } from "../src/core/types.js";
 

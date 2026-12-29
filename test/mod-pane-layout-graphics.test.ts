@@ -4,9 +4,9 @@ import {jsx,resolveModUiElements} from '../src/plugins/mod-ui-tree.js';
 import {renderModPaneBody} from '../src/tui/mod-pane-render.js';
 import {makeTheme} from '../src/tui/branding.js';
 import {DEFAULT_UI} from '../src/core/config.js';
-import {GOBIDGROUP_DARK} from '../src/tui/theme.js';
+import {DANILOV_DARK} from '../src/tui/theme.js';
 import {plainText,terminalWidth} from '../src/tui/terminal-text.js';
-const theme=makeTheme(DEFAULT_UI,GOBIDGROUP_DARK);
+const theme=makeTheme(DEFAULT_UI,DANILOV_DARK);
 const button=(key:string,props:Record<string,unknown>={})=>jsx('Button',{key,label:key,...props});
 
 test('row growth, shrinking and bounds keep controls on their painted cells',()=>{

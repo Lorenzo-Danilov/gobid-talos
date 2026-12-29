@@ -1,8 +1,8 @@
-import { formatLoopResult, runLearningFeedbackLoop } from "../gobidgroup/context-feedback-loop.js";
-import type { ContextStoreSnapshot } from "../gobidgroup/context-snapshot.js";
-import { TunerBaselineStore } from "../gobidgroup/tuner-baseline-store.js";
-import { compileContext, type CompileInput, type CompiledContext } from "../gobidgroup/context-window-compiler.js";
-import { formatMarketResult } from "../gobidgroup/token-market.js";
+import { formatLoopResult, runLearningFeedbackLoop } from "../danilov/context-feedback-loop.js";
+import type { ContextStoreSnapshot } from "../danilov/context-snapshot.js";
+import { TunerBaselineStore } from "../danilov/tuner-baseline-store.js";
+import { compileContext, type CompileInput, type CompiledContext } from "../danilov/context-window-compiler.js";
+import { formatMarketResult } from "../danilov/token-market.js";
 import type { ContextPackStats } from "./context-ledger.js";
 
 export const MEMORY_RECALL_POINTER = "[MEMORIA]\nMemoria del progetto fuori contesto, si apre con recall: senza argomenti l'indice, "

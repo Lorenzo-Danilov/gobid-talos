@@ -10,7 +10,7 @@ test("branded waiting tips retain the correct clickable destinations through com
  try {
   for(const language of ["it","en"] as const){
    setLanguage(language);
-   const cases=[{slot:0,url:"https://gobidgroup.com",label:"GobidGroup"}];
+   const cases=[{slot:0,url:"https://vascend.it",label:"Danilov"}];
    for(const item of cases)for(const width of [20,30,48,80,120]){
     const tip=waitingTip(12000+item.slot*30000)!;
     const rows=renderWaitingTip(tip,width,text=>"\x1b[90m"+text+"\x1b[0m");

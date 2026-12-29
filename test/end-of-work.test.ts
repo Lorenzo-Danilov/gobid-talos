@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { CompletionRequest, Message, ModelTurn } from "../src/core/types.js";
-import { finishOpenWork, type EndOfWork, type EndOfWorkNotice } from "../src/gobidgroup/end-of-work.js";
-import { finishPrintedWork } from "../src/gobidgroup/print-end-of-work.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { GobidGroupRuntime } from "../src/gobidgroup/runtime.js";
+import { finishOpenWork, type EndOfWork, type EndOfWorkNotice } from "../src/danilov/end-of-work.js";
+import { finishPrintedWork } from "../src/danilov/print-end-of-work.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { DanilovRuntime } from "../src/danilov/runtime.js";
 
 const BIG_GOAL = "Costruisci il gestionale\ncon login\ncon ordini\ncon fatture";
 const GO = '{"decision":"continue","reason":"serve","nextAction":"completa"}';
@@ -24,10 +24,10 @@ function fixture(t: { after(fn: () => void): void }, answer: (request: Completio
   const harness = { config: { cwd: sessionDir, sessionDir, model: "fixture/model", maxTokens: 1000 }, session: { id: "s1", history: () => history },
     providers: { resolve: () => ({ provider, modelId: "model" }) } } as unknown as Harness;
   const notices: EndOfWorkNotice[] = [], prompts: string[] = [];
-  const work = (patch: Partial<EndOfWork> = {}): EndOfWork => ({ harness, plan: new GobidGroupRuntime(sessionDir, "sticky"), sessionId: "s1", request: "lavora",
+  const work = (patch: Partial<EndOfWork> = {}): EndOfWork => ({ harness, plan: new DanilovRuntime(sessionDir, "sticky"), sessionId: "s1", request: "lavora",
     env: {}, signal: new AbortController().signal, notify: notice => notices.push(notice),
     resume: async prompt => { prompts.push(prompt); return true; }, ...patch });
-  return { harness, notices, prompts, work, store: () => GobidGroupPlanStore.open(sessionDir, "s1") };
+  return { harness, notices, prompts, work, store: () => DanilovPlanStore.open(sessionDir, "s1") };
 }
 
 const judgesGoal = (request: CompletionRequest): boolean => request.system.startsWith("# Critico");
@@ -43,7 +43,7 @@ test("open tasks resume the work at most twice and stop once they are done", asy
   f.store().setCastle("ui", "Interfaccia", ["Costruisci", "Verifica"]);
   await finishOpenWork(f.work());
   assert.equal(f.prompts.length, 2);
-  assert.match(f.prompts[0]!, /GOBIDGROUP_VALIDAZIONE/);
+  assert.match(f.prompts[0]!, /DANILOV_VALIDAZIONE/);
 
   f.prompts.length = 0;
   await finishOpenWork(f.work({ resume: async prompt => {

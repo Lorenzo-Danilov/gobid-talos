@@ -9,11 +9,11 @@ import { renderTable } from "../src/tui/markdown-table.js";
 import { memoryCard } from "../src/tui/memory-card.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { BUILTIN_THEMES, GOBIDGROUP_DARK, colorRgb } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, DANILOV_DARK, colorRgb } from "../src/tui/theme.js";
 import { renderWaitingTip, waitingTip } from "../src/tui/waiting-tip.js";
 import { luminance } from "../src/tui/rgb.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const contrast = (a: Rgb, b: Rgb): number => {
   const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (high + 0.05) / (low + 0.05);
@@ -38,7 +38,7 @@ test("command errors are readable red text without a box on every built-in theme
 test("the tip uses the theme colors and its link has no box", () => {
   const rows = renderWaitingTip(waitingTip(12_000)!, 80, theme.muted, theme.accent);
   assert.doesNotMatch(rows.join(""), /240;119;169|85;170;255/);
-  const rendered = renderLinkButtons(rows, undefined, chatButtonPalette(GOBIDGROUP_DARK));
+  const rendered = renderLinkButtons(rows, undefined, chatButtonPalette(DANILOV_DARK));
   assert.equal(rendered.links.length, 1);
   assert.doesNotMatch(rendered.rows.join(""), /\x1b\[48;/);
 });

@@ -87,7 +87,7 @@ test("joining registry and file never allows what one of them forbids", async t 
   const lab = laboratory(t), system = join(lab.root, "system.json"), base = "HKLM\\SOFTWARE\\Policies"; let restore = () => {};
   t.after(() => restore());
   const key = (keys: string[], settings?: unknown): RegistryAnswer => ({ kind: "key", keys, values: new Map(settings === undefined ? [] : [["settings", { type: "REG_SZ", data: JSON.stringify(settings) }]]) });
-  const useRegistry = (settings: unknown) => { restore(); const answers: Record<string, RegistryAnswer> = settings === undefined ? { [base]: key([]) } : { [base]: key(["GobidGroup"]), [`${base}\\GobidGroup`]: key(["Talos"]), [`${base}\\GobidGroup\\Talos`]: key([], settings) }; restore = useRegistryReader({ platform: "win32", read: name => answers[name] ?? key([]) }); };
+  const useRegistry = (settings: unknown) => { restore(); const answers: Record<string, RegistryAnswer> = settings === undefined ? { [base]: key([]) } : { [base]: key(["Danilov"]), [`${base}\\Danilov`]: key(["Talos"]), [`${base}\\Danilov\\Talos`]: key([], settings) }; restore = useRegistryReader({ platform: "win32", read: name => answers[name] ?? key([]) }); };
   const servers = { x: { command: "c" }, y: { command: "d" }, z: { url: "https://s/1" } }, open = { enabled: false, network: true, protectCredentials: false, denyReadPaths: [] as string[] };
   await fuzz(300, (random, index) => {
     const first = randomPolicy(random), second = randomPolicy(random), own = join(lab.root, `sola-${index}.json`), missing = join(lab.root, "manca.json");

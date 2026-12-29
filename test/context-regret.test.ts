@@ -4,11 +4,11 @@ import {
   computeContextRegret,
   formatContextRegret,
   DEFAULT_REGRET_WEIGHTS,
-} from "../src/gobidgroup/context-regret.js";
-import type { ContextScore, ContextScoreFactors } from "../src/gobidgroup/context-candidate.js";
-import { normalizeCandidate } from "../src/gobidgroup/context-candidate.js";
-import type { ContextMetrics } from "../src/gobidgroup/context-metrics.js";
-import type { LintReport } from "../src/gobidgroup/context-lint.js";
+} from "../src/danilov/context-regret.js";
+import type { ContextScore, ContextScoreFactors } from "../src/danilov/context-candidate.js";
+import { normalizeCandidate } from "../src/danilov/context-candidate.js";
+import type { ContextMetrics } from "../src/danilov/context-metrics.js";
+import type { LintReport } from "../src/danilov/context-lint.js";
 
 function factors(over: Partial<ContextScoreFactors> = {}): ContextScoreFactors {
   return {

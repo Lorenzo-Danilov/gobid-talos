@@ -1,4 +1,4 @@
--- Gobid Dive chat: a new Talos chat that guides the user around their computer. It starts on Haiku 5.5 with low
+-- Talos Dive chat: a new Talos chat that guides the user around their computer. It starts on Haiku 5.5 with low
 -- effort, full access and the Talos session option `profile = dive` (Talos's PC-guide instructions, Computer Use
 -- already allowed, the cursor/keys overlay on). The sidebar button asks for it; the new-chat composer applies it,
 -- and when Haiku 5.5 is missing from Talos's catalog it opens the model picker so the user chooses another one.

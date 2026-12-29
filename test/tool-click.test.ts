@@ -9,7 +9,7 @@ import type { Message } from "../src/core/types.js";
 import type { AgentEvent } from "../src/core/types.js";
 import { makeTheme, renderAssistantSegment, type TuiTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
@@ -339,7 +339,7 @@ test("clicking copy sends the original code to the clipboard and keeps the draft
   const copied: string[] = [];
   probe.h.copySelection = async text => { copied.push(text); return true; };
   try {
-    f.input.write(renderAssistantSegment("```sh\nnpm test &&\n  npm run build\n```", makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), 80));
+    f.input.write(renderAssistantSegment("```sh\nnpm test &&\n  npm run build\n```", makeTheme(DEFAULT_UI, DANILOV_DARK), 80));
     f.p.render();
     const button = probe.linkButtons.find(link => link.href.startsWith("talos-copy:"))!;
     assert.ok(button, "the code block has a copy button");

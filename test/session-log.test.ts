@@ -118,7 +118,7 @@ test("output dei tool: <id>/tool-outputs, la vecchia tool-outputs/<id> viene spo
 });
 
 test("memoria: il vecchio .memory.events.jsonl si legge e alla prima scrittura entra nel file unico", async () => {
-  const { MemoryStore } = await import("../src/gobidgroup/memory-store.js");
+  const { MemoryStore } = await import("../src/danilov/memory-store.js");
   const base = dir();
   const legacy = join(base, "s-mem.memory.events.jsonl");
   const old = (id: string, subject: string) => ({ id, type: "note.added", domain: "notes", subject, summary: subject, body: "", terms: [], links: [], payload: {}, createdAt: 1 });
@@ -132,7 +132,7 @@ test("memoria: il vecchio .memory.events.jsonl si legge e alla prima scrittura e
 });
 
 test("stanze: vecchio .rooms.jsonl e allegati restano leggibili, rollup scritto come delta", async () => {
-  const { RoomMemory, formatRoomRecord } = await import("../src/gobidgroup/room-memory.js");
+  const { RoomMemory, formatRoomRecord } = await import("../src/danilov/room-memory.js");
   const base = dir();
   const image = { type: "image" as const, data: "YWJj", mime: "image/png" };
   const seed = formatRoomRecord("R1", [{ role: "user", content: [{ type: "text", text: "schermata login" }, image] }], 1);

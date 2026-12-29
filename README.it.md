@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://gobidgroup.com"><img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos" width="64" valign="middle" /></a> GobidGroup Talos
+  <a href="https://vascend.it"><img src="assets/branding/talos-logo.svg" alt="Danilov Talos" width="64" valign="middle" /></a> Danilov Talos
 </h1>
 
 <p align="center">
@@ -33,7 +33,7 @@
   <b>~11 ms</b> al primo frame &nbsp;·&nbsp; <b>2,8x</b> meno token di Claude Code &nbsp;·&nbsp; <b>0</b> dipendenze a runtime &nbsp;·&nbsp; <b>12+</b> provider di modelli
 </p>
 
-<p align="center"><sub>di <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, creato e gestito da <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
+<p align="center"><sub>di <a href="https://vascend.it">Danilov Internal Lab</a>, creato e gestito da <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
 
 ## Funzionalità
 
@@ -250,7 +250,7 @@ Per il binario nativo usa `npm run build:native` al posto dell'ultima riga.
 <details>
 <summary><b>Cosa verifica ogni installazione</b></summary>
 
-- **npm**: prima di installare un aggiornamento, Talos controlla la firma del registry npm con una chiave inclusa in Talos, poi lo SHA-512 dell'archivio. Se uno dei due controlli fallisce, non installa nulla. La firma è del registry, non una firma di GobidGroup come editore.
+- **npm**: prima di installare un aggiornamento, Talos controlla la firma del registry npm con una chiave inclusa in Talos, poi lo SHA-512 dell'archivio. Se uno dei due controlli fallisce, non installa nulla. La firma è del registry, non una firma di Danilov come editore.
 - **Installer per Linux e Windows**: il file scaricato viene confrontato con `SHA256SUMS` della stessa release GitHub. Rileva un download danneggiato; l'autenticità dipende da HTTPS. Non c'è ancora una firma dell'editore.
 - **Dal sorgente**: `talos update` prende il tag di release dal repository GitHub ufficiale e richiede che sia sul ramo `Production`. L'autenticità dipende da HTTPS o SSH verso GitHub; le firme dei tag non vengono controllate.
 
@@ -627,8 +627,8 @@ Prima di aprire una pull request leggi le convenzioni del progetto in [AGENTS.md
 
 Talos è disponibile con la **[PolyForm Internal Use License 1.0.0](LICENSE)**: le aziende possono usare e modificare Talos per le proprie attività interne.
 
-Vendere, distribuire od offrire a terzi Talos o una sua versione modificata, come prodotto o come servizio, richiede una licenza scritta separata di GobidGroup: [l.danilov@gobidgroup.com](mailto:l.danilov@gobidgroup.com).
+Vendere, distribuire od offrire a terzi Talos o una sua versione modificata, come prodotto o come servizio, richiede una licenza scritta separata di GobidGroup: [l.danilov@vascend.it](mailto:l.danilov@vascend.it).
 
 ---
 
-**GobidGroup Internal Lab** [gobidgroup.com](https://gobidgroup.com) | [@Lorenzo-Danilov](https://github.com/Lorenzo-Danilov)
+**Danilov Internal Lab** [vascend.it](https://vascend.it) | [@Lorenzo-Danilov](https://github.com/Lorenzo-Danilov)

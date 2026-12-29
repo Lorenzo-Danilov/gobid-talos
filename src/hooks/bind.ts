@@ -1,3 +1,4 @@
+import { currentToolPattern } from "../core/former-names.js";
 import {shellCwd} from "../tools/shell-cwd.js";
 import type { ExtensionApi, EventName, ExtensionEvents, EventOutcome } from "../extensions/types.js";
 import type { PluginHook } from "../plugins/manifest.js";
@@ -52,7 +53,7 @@ export function bindCommandHook(api: ExtensionApi, hook: PluginHook, opts: HookB
     }
   });
   const event = events[hook.event];
-  const matcher = !["MessageDisplay", "CwdChanged"].includes(hook.event) && hook.matcher ? new RegExp(hook.matcher) : undefined;
+  const matcher = !["MessageDisplay", "CwdChanged"].includes(hook.event) && hook.matcher ? new RegExp(currentToolPattern(hook.matcher)) : undefined;
   let startupContext = "", initialized = false;
   let asyncContext = "", consumed = false;
   const base = opts; opts = { ...base, onAsyncResult: outcome => {

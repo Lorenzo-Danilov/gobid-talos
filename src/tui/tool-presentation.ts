@@ -9,31 +9,31 @@ import { patchPaths } from "../tools/patch-format.js";
 import { fallbackArg, fallbackLabel, wordArg, wordLabel } from "./tool-words.js";
 import { readableToolArg, readableToolLabel } from "./readable-tool-presentation.js";
 
-function gobidgroupArg(call: ToolCallPart): string | null {
+function danilovArg(call: ToolCallPart): string | null {
   const input = call.input;
   const castle = typeof input["castle"] === "string" && input["castle"] && input["castle"] !== "master"
     ? ` @${input["castle"]}` : "";
   switch (call.name) {
-    case "gobidgroup_plan": {
+    case "danilov_plan": {
       const tasks = Array.isArray(input["tasks"]) ? input["tasks"].length : 0;
       const title = typeof input["title"] === "string" ? input["title"] : "";
       const count = taskCountLabel(tasks);
       return truncateCells(title ? `${title} · ${count}${castle}` : `${count}${castle}`, 60);
     }
-    case "gobidgroup_addtasks": {
+    case "danilov_addtasks": {
       const tasks = Array.isArray(input["tasks"]) ? input["tasks"].length : 0;
       return truncateCells("+" + taskCountLabel(tasks) + castle, 56);
     }
-    case "gobidgroup_note": {
+    case "danilov_note": {
       const task = typeof input["task"] === "string" && input["task"] ? `${input["task"]}: ` : "";
       return truncateCells(`${task}${String(input["text"] ?? input["note"] ?? "")}`, 56);
     }
-    case "gobidgroup_vision": {
+    case "danilov_vision": {
       const closed = Array.isArray(input["met"]) ? input["met"].length : 0;
       if (typeof input["goal"] === "string" && input["goal"]) return truncateCells(input["goal"], 60);
       return closed ? tr("Criteri verificati: {count}", "Criteria verified: {count}", { count: closed }) : null;
     }
-    case "gobidgroup_skill": {
+    case "danilov_skill": {
       const task = typeof input["task"] === "string" && input["task"] ? `${input["task"]}: ` : "";
       const skills = Array.isArray(input["skills"])
         ? input["skills"].join(", ") : String(input["skills"] ?? input["skill"] ?? "");
@@ -58,11 +58,11 @@ export function toolLabel(name: string): string {
     tool_invoke: tr("Usa lo strumento", "Uses the tool"),
     kingdoms_warm: tr("Collaboratori", "Collaborators"),
     kingdom_send: "Send", kingdom_inbox: "Inbox", kingdom_wait: "WaitMsg",
-    gobidgroup_plan: tr("Lista attività", "Task list"),
-    gobidgroup_skill: "Skill",
-    gobidgroup_addtasks: tr("Aggiungi attività", "Add tasks"),
-    gobidgroup_addrooms: tr("Aggiungi attività", "Add tasks"),
-    gobidgroup_status: tr("Lista attività", "Task list"),
+    danilov_plan: tr("Lista attività", "Task list"),
+    danilov_skill: "Skill",
+    danilov_addtasks: tr("Aggiungi attività", "Add tasks"),
+    danilov_addrooms: tr("Aggiungi attività", "Add tasks"),
+    danilov_status: tr("Lista attività", "Task list"),
     memory_save: tr("Memoria salvata", "Memory saved"), memory_read: tr("Memoria letta", "Memory read"), memory_delete: tr("Memoria eliminata", "Memory deleted"),
   };
   return labels[name] ?? fallbackLabel(name);
@@ -121,7 +121,7 @@ export function toolArg(call: ToolCallPart): string {
   }
   if (call.name === "output_page") return outputPageArg(call.input);
   if (call.name === "skill_load") return String(call.input["name"] ?? "");
-  const danilov = gobidgroupArg(call);
+  const danilov = danilovArg(call);
   if (danilov !== null) return danilov;
   if (typeof path === "string" && path) return fileLabel(path);
   if (call.name === "bash") return truncateCells(oneLine(String(call.input["command"] ?? "")), 60);

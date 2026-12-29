@@ -10,13 +10,13 @@ import {plainText,terminalWidth} from '../src/tui/terminal-text.js';
 import type {ConfirmOrigin,HookPermissionSource,ToolContext} from '../src/core/types.js';
 import type {TuiTheme} from '../src/tui/branding.js';
 const theme=new Proxy({},{get:()=> (text:string)=>text}) as TuiTheme;
-const sources:HookPermissionSource[]=[{event:'PreToolUse',matcher:'Bash',source:'plugin:gobidgroup',reason:'Check the database permissions and verify the service after deployment.'}];
+const sources:HookPermissionSource[]=[{event:'PreToolUse',matcher:'Bash',source:'plugin:danilov',reason:'Check the database permissions and verify the service after deployment.'}];
 const call={type:'tool_call' as const,id:'bash',name:'bash',input:{command:'ssh example.test docker ps\ngit push origin HEAD:dev',description:'Check permissions and publish the three commits.'}};
 
 test('classic hook asks before any effect, preserves source and reason, and confirms only once',async()=>{
  const tools=new ToolRegistry();let effects=0,asks=0,origin:ConfirmOrigin|undefined;
  tools.register({name:'bash',description:'Test',schema:{type:'object'},handler:async(_input,ctx)=>{assert.equal(asks,1);if(await ctx.confirm('bash','native command'))effects++;return 'done';}});
- const ctx:ToolContext={cwd:process.cwd(),tools,signal:new AbortController().signal,confirm:async(action,detail,_signal,metadata)=>{asks++;assert.equal(action,'hook_permission_request');assert.match(detail,/Check the database/);assert.match(detail,/plugin:gobidgroup/);origin=metadata;assert.equal(effects,0);return true;}};
+ const ctx:ToolContext={cwd:process.cwd(),tools,signal:new AbortController().signal,confirm:async(action,detail,_signal,metadata)=>{asks++;assert.equal(action,'hook_permission_request');assert.match(detail,/Check the database/);assert.match(detail,/plugin:danilov/);origin=metadata;assert.equal(effects,0);return true;}};
  const result=await createToolExecutor(ctx,{before:async()=>({ask:true,permissionHooks:sources})})(call);
  assert.equal(result.isError,false);assert.equal(asks,1);assert.equal(effects,1);assert.equal(origin?.permission?.command,call.input.command);assert.equal(origin?.permission?.description,call.input.description);
 });
@@ -37,7 +37,7 @@ test('confirmation queues and PermissionRequest hooks preserve structured displa
 test('hook panel shows description, exact command, warning, source and native Yes/No choices',()=>{
  const prompt=hookPermissionPrompt(call,sources),options=[{label:'Yes',detail:''},{label:'No',detail:''}];
  const view=renderPermissionPanel({title:'Allow',command:'fallback',prompt,options,index:0,columns:100,rows:36,theme});
- const text=plainText(view.lines.join('\n'));assert.match(text,/Bash/);assert.match(text,/Check permissions and publish/);assert.match(text,/ssh example.test docker ps/);assert.match(text,/git push origin HEAD:dev/);assert.match(text,/PreToolUse:Bash/);assert.match(text,/Check the database permissions/);assert.match(text,/plugin:gobidgroup/);
+ const text=plainText(view.lines.join('\n'));assert.match(text,/Bash/);assert.match(text,/Check permissions and publish/);assert.match(text,/ssh example.test docker ps/);assert.match(text,/git push origin HEAD:dev/);assert.match(text,/PreToolUse:Bash/);assert.match(text,/Check the database permissions/);assert.match(text,/plugin:danilov/);
  assert.ok(text.indexOf('ssh example.test')<text.indexOf('Check the database permissions'));
  for(const [index,option]of options.entries())assert.match(plainText(view.lines[view.optionRows[index]!]!),new RegExp(option.label));
  assert.doesNotMatch(text,/bypass|accept edits|Shift\+Tab/i);

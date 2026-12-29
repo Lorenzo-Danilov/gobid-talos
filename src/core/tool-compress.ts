@@ -26,12 +26,12 @@ export const NO_COMPRESS_TOOLS: ReadonlySet<string> = new Set([
   "output_page",
   "ask_user",
   "image_generate",
-  "gobidgroup_plan",
-  "gobidgroup_mark",
-  "gobidgroup_note",
-  "gobidgroup_vision",
-  "gobidgroup_skill",
-  "gobidgroup_addtasks",
+  "danilov_plan",
+  "danilov_mark",
+  "danilov_note",
+  "danilov_vision",
+  "danilov_skill",
+  "danilov_addtasks",
 ]);
 
 function tryCompressJson(output: string): string | null {

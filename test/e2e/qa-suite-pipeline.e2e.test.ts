@@ -1,18 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseChecklist, buildRequirementsBlock, requirementsSummary } from "../../src/gobidgroup/requirements.js";
+import { parseChecklist, buildRequirementsBlock, requirementsSummary } from "../../src/danilov/requirements.js";
 import {
   selectEvaluators,
   parseEvaluatorVerdict,
   aggregateVerdicts,
   buildCouncilSteer,
   type EvaluatorVerdict,
-} from "../../src/gobidgroup/council.js";
+} from "../../src/danilov/council.js";
 import {
   decideFromCouncil,
   buildReopenSteer,
   objectiveDecisionSummary,
-} from "../../src/gobidgroup/objective-revision.js";
+} from "../../src/danilov/objective-revision.js";
 
 
 const DEV_GOAL =
@@ -68,7 +68,7 @@ test("E2E QA: requirements -> council -> objective-revision RIAPRE su requisiti 
   assert.equal(checklist.requirements.length, 4);
   const summary = requirementsSummary(checklist);
   assert.equal(summary.must, 3);
-  assert.ok(buildRequirementsBlock(checklist).includes("GOBIDGROUP_REQUISITI"));
+  assert.ok(buildRequirementsBlock(checklist).includes("DANILOV_REQUISITI"));
 
   const verdicts = evaluatorVerdicts({
     completeness: JSON.stringify({ score: 60, approve: false, rationale: "manca la migrazione DB", gaps: ["Migrare lo schema della tabella sessions"] }),
@@ -90,12 +90,12 @@ test("E2E QA: requirements -> council -> objective-revision RIAPRE su requisiti 
   assert.ok(decision.residuals.some((r) => /token/i.test(r.text)));
 
   const steer = buildReopenSteer(DEV_GOAL, decision);
-  assert.match(steer, /GOBIDGROUP_REVISIONE_OBIETTIVO/);
+  assert.match(steer, /DANILOV_REVISIONE_OBIETTIVO/);
   assert.match(steer, /riapri/i);
   assert.match(objectiveDecisionSummary(decision), /riapri/);
 
   const councilSteer = buildCouncilSteer(DEV_GOAL, verdict);
-  assert.match(councilSteer, /GOBIDGROUP_CONCILIO/);
+  assert.match(councilSteer, /DANILOV_CONCILIO/);
 });
 
 test("E2E QA: seconda passata CHIUDE quando il concilio approva tutti i MUST", () => {

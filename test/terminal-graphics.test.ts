@@ -8,7 +8,7 @@ import {jsx} from '../src/plugins/mod-ui-tree.js';
 import {ModPaneScreen} from '../src/tui/mod-pane-screen.js';
 import {makeTheme} from '../src/tui/branding.js';
 import {DEFAULT_UI} from '../src/core/config.js';
-import {GOBIDGROUP_DARK} from '../src/tui/theme.js';
+import {DANILOV_DARK} from '../src/tui/theme.js';
 const image:TerminalImage={x:2,y:3,columns:4,rows:2,imageColumns:4,imageRows:2,source:{width:2,height:2,rgba:Buffer.from([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255]).toString('base64')}};
 function commands(value:string){return [...value.matchAll(/\x1b_G([^;]*);([^\x1b]*)\x1b\\/g)].map(match=>({header:match[1]!,payload:match[2]!}));}
 test('native image protocols are selected only for a known interactive terminal',()=>{
@@ -53,7 +53,7 @@ test('malformed sources cannot inject terminal commands and text fallback has no
  }
 });
 test('Pane exposes clipped image geometry separately from text and interactive controls',async()=>{
- const life=new AbortController(),theme=makeTheme(DEFAULT_UI,GOBIDGROUP_DARK);
+ const life=new AbortController(),theme=makeTheme(DEFAULT_UI,DANILOV_DARK);
  const screen=new ModPaneScreen({id:'picture',title:'Picture',signal:life.signal,
   render:async()=>jsx('Image',{key:'image',source:image.source,columns:4,rows:2,alt:'pixels'}),
   invoke:async()=>{},subscribe:()=>()=>{},close:()=>life.abort()},()=>theme,()=>{});

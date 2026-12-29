@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { peerMessageCard, peerMessageFromText } from "../src/tui/peer-message-card.js";
 import { setLanguage } from "../src/tui/i18n.js";
@@ -15,7 +15,7 @@ import { Session } from "../src/core/session.js";
 import { workspaceMessageText } from "../src/core/workspace-sessions.js";
 import { resumeReplay } from "../src/tui/session-replay.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const message = "Sto per fare due modifiche piccole in scripts/bench-readme.mjs: 1) nel mio blocco QUALITY_TEXT; 2) una riga di avvertenza subito dopo il titolo.\n\nNon tocco i grafici.";
 
 test("the first row is a gray session notification and the details are plain readable text", () => {

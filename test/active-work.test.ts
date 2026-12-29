@@ -9,7 +9,7 @@ import { GoalStore } from "../src/core/goals.js";
 import { monitors } from "../src/core/monitors.js";
 import { ScheduledPrompts } from "../src/core/scheduled-prompts.js";
 import { createUserInbox } from "../src/core/user-inbox.js";
-import { kingdomLive } from "../src/gobidgroup/kingdom-live.js";
+import { kingdomLive } from "../src/danilov/kingdom-live.js";
 import { activeWork, activeWorkLines } from "../src/tui/active-work.js";
 import { BUILTIN_COMMANDS } from "../src/tui/commands.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";

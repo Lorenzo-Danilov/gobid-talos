@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { normalizeTerms, pickObjective, refreshSessionIndex, searchSessions } from "../src/gobidgroup/session-search.js";
+import { normalizeTerms, pickObjective, refreshSessionIndex, searchSessions } from "../src/danilov/session-search.js";
 
 const MAX_LINE_CHARS = 120_000;
 const MAX_TEXT = 240_000;

@@ -81,7 +81,7 @@ const PANEL_LINK = "talos-tasks:";
 export const QUEUE_LINK = "talos-queue:";
 const CONTEXT_LINK = "talos-context:";
 const SELF_STYLED_LINKS = [PANEL_LINK, QUEUE_LINK, "talos-prompt:", COPY_CODE_HREF, "talos-wide:", REVIEW_CHANGES_HREF] as const;
-export const TIP_LINK = "https://gobidgroup.com";
+export const TIP_LINK = "https://vascend.it";
 const QUIET_LINKS = [DETAILS_LINK, TIP_LINK, "talos-detail:", "talos-command-", "talos-process:", "talos-live-file:"] as const;
 const SIDEBAR_LINKS = ["talos-sidebar:", "talos-chat:", "talos-session:"] as const;
 export const isSidebarLink = (href: string): boolean => SIDEBAR_LINKS.some(prefix => href.startsWith(prefix));

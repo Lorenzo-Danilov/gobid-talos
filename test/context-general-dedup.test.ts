@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
-import { lintContext } from "../src/gobidgroup/context-lint.js";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import type { ContextStoreSnapshot } from "../src/gobidgroup/context-snapshot.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
+import { lintContext } from "../src/danilov/context-lint.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import type { ContextStoreSnapshot } from "../src/danilov/context-snapshot.js";
 
 const base = normalizeCandidate({
   id: "A", kind: "decision", domain: "decisions", scopeId: "current", trust: "high",

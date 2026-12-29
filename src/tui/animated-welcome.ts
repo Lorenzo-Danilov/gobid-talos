@@ -1,13 +1,13 @@
 import type { TuiTheme } from "./branding.js";
 import { renderBlockLogo } from "./logo.js";
-import { GOBIDGROUP_LOGO_SVG } from "./gobidgroup-art-data.js";
+import { DANILOV_LOGO_SVG } from "./danilov-art-data.js";
 import { fitLine, terminalWidth } from "./terminal-text.js";
 
 const artwork = new Map<number, readonly string[]>();
 function asciiLogo(size: number): readonly string[] {
   const cached = artwork.get(size);
   if (cached) return cached;
-  const lines = renderBlockLogo(GOBIDGROUP_LOGO_SVG, { columns: size, rows: Math.round(size / 3), samples: 4, ansi: false })
+  const lines = renderBlockLogo(DANILOV_LOGO_SVG, { columns: size, rows: Math.round(size / 3), samples: 4, ansi: false })
     .map(line => line.replace(/█/g, "#").replace(/▀/g, "+").replace(/▄/g, "."));
   const left = Math.min(...lines.filter(line => line.trim()).map(line => line.search(/\S/)));
   const right = Math.max(0, ...lines.map(line => line.trimEnd().length));
@@ -36,7 +36,7 @@ export function animatedWelcome(columns: number, rows: number, frame: number, th
       return distance < 2 ? theme.accent(cell) : distance < 5 ? theme.silver(cell) : theme.muted(cell);
     }).join("")),
     ...(logo.length ? [""] : []),
-    center(theme.silver("GOBIDGROUP TALOS")),
+    center(theme.silver("DANILOV TALOS")),
     ...(height >= logo.length + 5 ? [center(theme.muted("/model  ·  /resume  ·  /help"))] : []),
   ].slice(0, height);
   const top = Math.max(0, Math.floor((height - body.length) / 2));

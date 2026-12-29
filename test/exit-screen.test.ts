@@ -10,7 +10,7 @@ import type { TuiTheme } from "../src/tui/branding.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { liveCommandAllowed } from "../src/tui/live-command.js";
 import type { PromptQueue } from "../src/tui/prompt-queue.js";
-import { kingdomLive } from "../src/gobidgroup/kingdom-live.js";
+import { kingdomLive } from "../src/danilov/kingdom-live.js";
 import { createUserInbox } from "../src/core/user-inbox.js";
 
 const theme = new Proxy({}, { get: () => (text: string) => text }) as TuiTheme;

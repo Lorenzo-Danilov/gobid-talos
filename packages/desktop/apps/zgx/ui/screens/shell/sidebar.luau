@@ -5,12 +5,11 @@ local sessions = require("@account/sessions")
 local talos_live = require("@app/screens/chat/talos_live")
 local dive_chat = require("@app/screens/chat/dive_chat")
 local project_calls = require("@account/projects")
+local modes = require("@app/screens/shell/modes")
 local project_editor_used = ui.state("shell_project_editor_used", false)
 local function project_editor(): any
 	return require("@app/screens/shell/project_editor")
 end
-local auth = require("@account/auth")
-local PrivateText = require("@ds/private_text")
 local status = require("@ds/status")
 local route = require("@app/screens/shell/route")
 local view = require("@app/screens/shell/view")
@@ -578,22 +577,6 @@ local function filter_notice(): Node
 	)
 end
 
-type User = { id: string?, name: string }
-local function user(): User
-	local u = auth.user:get()
-	if u then
-		local name = if u.first_name then (u.first_name :: string):match("^%s*(.-)%s*$") else nil
-		local fallback = if PrivateText.hidden:get() then locale.s("shell.sidebar.you") else u.email
-		local settings_store: any = boundary.load("@app/screens/settings/store")
-		local avatar = if settings_store then settings_store.photo_file(settings_store.photo()) else ""
-		return { id = u.id, name = if name and name ~= "" then name else fallback, avatar = if avatar ~= "" then avatar else nil }
-	end
-	if auth.state:get() == "restoring" then
-		return { name = "" }
-	end
-	return { name = locale.s("shell.sidebar.local") }
-end
-
 local star: () -> Node
 local CONNECTION: { [string]: string } = {
 	unsaved = "shell.sidebar.connection.unsaved",
@@ -788,29 +771,18 @@ end
 
 local M = {}
 
-M.user = user
-M.account = {
-	on_user = function()
-		route.settings("profile")
-	end,
-	user_open = function(): boolean
-		local c = route.current:get()
-		return c.name == "settings" and c.page == "profile"
-	end,
-	on_settings = function()
-		local c = route.current:peek()
-		if c.name == "settings" and c.page ~= "profile" then
+M.settings = {
+	toggle = function()
+		if route.current:peek().name == "settings" then
 			route.leave_settings()
 		else
-			route.settings(if c.name == "settings" then "general" else nil)
+			route.settings(nil)
 		end
 	end,
-	settings_open = function(): boolean
-		local c = route.current:get()
-		return c.name == "settings" and c.page ~= "profile"
+	open = function(): boolean
+		return route.current:get().name == "settings"
 	end,
 }
-
 
 M.options = shared
 local sidebar_view = ui.shared("sidebar.view", {} :: { [string]: any })
@@ -1497,7 +1469,6 @@ M.Sidebar = ui.component(function(props: Props): Node
 			local _, here = devices()
 			return here
 		end :: any,
-		user = user,
 		top = props.top,
 		card = card,
 		on_new = function(project: string?, device: string?)
@@ -1515,17 +1486,23 @@ M.Sidebar = ui.component(function(props: Props): Node
 		on_unarchive = function(id: string)
 			sessions.unarchive(id)
 		end,
-		pages = ui.shared("plugins.pages", {} :: { any }),
+		pages = ui.computed(function(): { any }
+			local out: { any } = {}
+			for _, page in (ui.shared("plugins.pages", {} :: { any }):get() or {}) :: { any } do
+				if not modes.is_page(page) then
+					table.insert(out, page)
+				end
+			end
+			return out
+		end) :: any,
 		on_page = function(page: any)
 			route.plugin_page(page.plugin, page.id)
 		end,
 		on_search = function()
 			view.palette:set(true)
 		end,
-		on_user = M.account.on_user,
-		user_open = M.account.user_open,
-		on_settings = M.account.on_settings,
-		settings_open = M.account.settings_open,
+		on_settings = M.settings.toggle,
+		settings_open = M.settings.open,
 		menu = menu,
 		marked = if props.island then nil else shared.marked,
 		menu_many = menu_of,

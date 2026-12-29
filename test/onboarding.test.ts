@@ -52,9 +52,9 @@ test("onboarding: consenso interpretato nella lingua scelta", () => {
   assert.equal(consensoAffermativo("no", "it"), false);
 });
 
-test("onboarding: i link legali sono quelli ufficiali di gobidgroup.com", () => {
-  assert.equal(LINK_TERMINI, "https://gobidgroup.com/terms");
-  assert.equal(LINK_PRIVACY, "https://gobidgroup.com/privacy");
+test("onboarding: i link legali sono quelli ufficiali di vascend.it", () => {
+  assert.equal(LINK_TERMINI, "https://vascend.it/terms");
+  assert.equal(LINK_PRIVACY, "https://vascend.it/privacy");
 });
 
 test("onboarding: il dizionario copre le stesse voci in ogni lingua", () => {

@@ -42,8 +42,8 @@ import { traceTurn } from "./turn-traces.js";
 import { measureTurn } from "./turn-metrics.js";
 import { RepeatGuard, repeatLimit } from "./repeat-guard.js";
 import { improvementSignalsFor, proactiveToolsEnabled } from "./improvement-signals.js";
-import { looksBigGoal } from "../gobidgroup/goal-size.js";
-import { currentVision, openVisionBlock, VISION_REMINDER, wantsVisionReminder } from "../gobidgroup/task-vision.js";
+import { looksBigGoal } from "../danilov/goal-size.js";
+import { currentVision, openVisionBlock, VISION_REMINDER, wantsVisionReminder } from "../danilov/task-vision.js";
 import { keepCacheWarm } from "./cache-warm.js";
 import { requestSeenByExtensions } from "./model-request-event.js";
 import { awakeLock } from "./keep-awake.js";
@@ -74,7 +74,7 @@ import { responseStyleBlock } from "./response-style.js";
 import { remoteInstructionsBlock } from "./remote-texts.js";
 import { backgroundManager } from "./background.js";
 import { backgroundCompletionContext } from "./background-events.js";
-import { contextLearningIdentity } from "../gobidgroup/context-learning-identity.js";
+import { contextLearningIdentity } from "../danilov/context-learning-identity.js";
 import { trackSessionUsage } from "./session-usage.js";
 import { rememberSessionAccount } from "./session-account.js";
 import { watchFilesDuringWait } from "./resumed-files-notice.js";
@@ -91,18 +91,18 @@ import type { Session } from "./session.js";
 import { compactToolSystem, type PiConfig } from "./config.js";
 import { contextWindowFor, IMAGE_TOKEN_ESTIMATE } from "./compaction.js";
 import { withUserGuide } from "./user-guide.js";
-import { RoomMemory, formatRoomRecord } from "../gobidgroup/room-memory.js";
+import { RoomMemory, formatRoomRecord } from "../danilov/room-memory.js";
 import { type ContextPackStats, type ContextLedgerInput, type ContextBlockInput } from "./context-ledger.js";
 import { shrinkPromptImages } from "./image-shrink.js";
 import { acceptsDocuments, projectToolDocuments } from "./tool-documents.js";
 import { applyMediaEviction, applyToolResultDemotion, mediaBudgetPolicy, planMediaEviction, planToolResultDemotion, slimMessageForSession, toolIndexPolicy, EMPTY_PLAN } from "./tool-result-index.js";
 import { createToolExecutor, invokeToolCall } from "./tool-executor.js";
 import { ToolOutputStore } from "./tool-result-store.js";
-import type { CompileInput } from "../gobidgroup/context-window-compiler.js";
+import type { CompileInput } from "../danilov/context-window-compiler.js";
 import { buildContextPack, contextPackInline } from "./context-pack.js";
-import { runLearningFeedbackLoop } from "../gobidgroup/context-feedback-loop.js";
-import { loadContextStoreSnapshot } from "../gobidgroup/context-snapshot.js";
-import { persistNudge, persistenceActivity } from "../gobidgroup/user-profile.js";
+import { runLearningFeedbackLoop } from "../danilov/context-feedback-loop.js";
+import { loadContextStoreSnapshot } from "../danilov/context-snapshot.js";
+import { persistNudge, persistenceActivity } from "../danilov/user-profile.js";
 import { contextPolicy, workingContextLimits, type ContextPolicy } from "./context-policy.js";
 import { isContextOverflowError } from "./context-overflow.js";
 import { checkpointTasks, completedWaypoints } from "./compaction-checkpoint.js";
@@ -114,12 +114,12 @@ import { parseTextToolCalls } from "./text-tool-calls.js";
 import { PlanWakeTracker, planWakeContext } from "./plan-wake.js";
 import { offerTools, receiveWithMods, runTurnStep } from "./mod-native-events.js";
 import { maintainSessionStorage, protectSessionStorage } from "./storage-retention.js";
-import { pendingMembers, teamForSession, waitForTeamChange } from "../gobidgroup/team-session.js";
-import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
-import { getKingdomScribe } from "../gobidgroup/kingdom-scribe.js";
+import { pendingMembers, teamForSession, waitForTeamChange } from "../danilov/team-session.js";
+import { resolveKingdomBus } from "../danilov/kingdom-channel.js";
+import { getKingdomScribe } from "../danilov/kingdom-scribe.js";
 import { toolCompressOptions } from "./tool-compress.js";
 import { routeEffort, isRoutineBatch, effectiveToolName, effortRoutingEnabled, type Effort } from "./effort.js";
-import { buildContextFabric, type ContextFabricResult } from "../gobidgroup/context-fabric.js";
+import { buildContextFabric, type ContextFabricResult } from "../danilov/context-fabric.js";
 import { FileCoordinationHub, fileActor, type FileCoordinationContext } from "./file-coordination.js";
 import type { ExecutionTarget } from "./execution-target.js";
 import { runsConcurrently, toolResource } from "./tool-plan.js";
@@ -133,9 +133,9 @@ import { RunTiming } from "./run-timing.js";
 import { queuedConfirmation } from "./permission-queue.js";
 import type { StepDirective, StepPolicy } from "./step-policy.js";
 import { workspaceMessageText, workspacePeersContext, type WorkspaceSession } from "./workspace-sessions.js";
-import { sessionPrefix, type PrefixUpdate } from "../gobidgroup/session-prefix.js";
+import { sessionPrefix, type PrefixUpdate } from "../danilov/session-prefix.js";
 
-const CONTEXT_READ_TOOLS = new Set(["read_file", "glob", "grep", "list_dir", "recall", "output_page", "gobidgroup_status", "ram_status", "file_activity", "workspace_sessions", "tool_search", "tool_list", "tool_describe", "bash_output"]);
+const CONTEXT_READ_TOOLS = new Set(["read_file", "glob", "grep", "list_dir", "recall", "output_page", "danilov_status", "ram_status", "file_activity", "workspace_sessions", "tool_search", "tool_list", "tool_describe", "bash_output"]);
 
 export interface AgentDeps {
   readonly onPromptAccepted?: (text: string) => void;
@@ -944,7 +944,7 @@ async function runAgentLoop(
   const repeatGuard = new RepeatGuard(repeatLimit(env));
   const improvements = !deps.kingdom && proactiveToolsEnabled(env) && tools.get("skill_create") ? improvementSignalsFor(session) : undefined;
   if (!deps.kingdom && startedByUser(deps) && wantsVisionReminder({ env, big: looksBigGoal(deps.skill ? deps.skill.args : userText),
-    available: Boolean(tools.get("gobidgroup_vision")) && config.permMode !== "plan", vision: currentVision(config.sessionDir, session.id) })) remind(VISION_REMINDER);
+    available: Boolean(tools.get("danilov_vision")) && config.permMode !== "plan", vision: currentVision(config.sessionDir, session.id) })) remind(VISION_REMINDER);
   const compactionAnchors = (): readonly string[] => [
     ...new Set(
       [
@@ -1247,7 +1247,7 @@ async function runAgentLoop(
           if (output.systemAppend) transientGuardContext += "\n[PLUGIN_CONTEXT]\n" + output.systemAppend;
         }
         const effectiveInput = blocked?.replaceInput ? blocked.updatedInput ?? {} : { ...call.input, ...blocked?.updatedInput };
-        const taskEvent = call.name === "gobidgroup_plan" ? "TaskCreated" : call.name === "gobidgroup_mark" && (effectiveInput["status"] ?? "completed") === "completed" ? "TaskCompleted" : undefined;
+        const taskEvent = call.name === "danilov_plan" ? "TaskCreated" : call.name === "danilov_mark" && (effectiveInput["status"] ?? "completed") === "completed" ? "TaskCompleted" : undefined;
         if (taskEvent) for (const output of await host?.emit("lifecycle", { event: taskEvent, data: { ...effectiveInput, input: effectiveInput, task_id: effectiveInput["task"], team_name: effectiveInput["group"] ?? deps.kingdom?.id }, signal }) ?? []) {
           if (output.block) blocked = { ...blocked, block: true, reason: output.reason };
           if (output.systemAppend) transientGuardContext += "\n[HOOK_CONTEXT]\n" + output.systemAppend;
@@ -1702,11 +1702,11 @@ async function runAgentLoop(
     }
 
     const plannedThisBatch = toolCalls.some((call) =>
-      effectiveToolName(call.name, call.input) === "gobidgroup_plan");
+      effectiveToolName(call.name, call.input) === "danilov_plan");
     if (deps.config.autoDelegatePlans && !explicitKingdomCall && plannedThisBatch && deps.spawnKingdom) {
       const collaborators = plannedCollaboratorSpecs(deps);
       const planResultIndex = toolCalls.findLastIndex((call) =>
-        effectiveToolName(call.name, call.input) === "gobidgroup_plan");
+        effectiveToolName(call.name, call.input) === "danilov_plan");
       if (collaborators.length > 1 && planResultIndex >= 0 && results[planResultIndex]) {
         const signature = collaborators.map((item) => `${item.slug}:${item.goal}`).join("|");
         if (!delegatedPlanSignatures.has(signature)) {

@@ -1,3 +1,4 @@
+import { currentCall } from "./former-names.js";
 import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { redactSecrets } from "./secrets.js";
@@ -114,7 +115,8 @@ function partsOf(line: string): { calls: RawCall[]; results: RawResult[] } {
   for (const part of content) {
     if (!isRecord(part)) continue;
     if (part["type"] === "tool_call" && typeof part["id"] === "string" && typeof part["name"] === "string") {
-      calls.push({ id: part["id"], name: part["name"], input: part["input"] ?? {}, at });
+      const { name, input } = currentCall({ name: part["name"], input: part["input"] });
+      calls.push({ id: part["id"], name, input: input ?? {}, at });
     } else if (part["type"] === "tool_result" && typeof part["callId"] === "string") {
       results.push({ callId: part["callId"], output: typeof part["output"] === "string" ? part["output"] : "", isError: part["isError"] === true, at });
     }

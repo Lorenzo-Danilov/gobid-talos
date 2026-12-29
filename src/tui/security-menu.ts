@@ -22,7 +22,7 @@ const MODE_DETAILS: Readonly<Record<TalosPermMode, () => string>> = {
   bypassPermissions: () => tr("Esegue senza conferme; scegli il livello sotto", "Runs without confirmations; pick the level below"),
 };
 const LEVEL_DETAILS: Readonly<Record<TalosBypassLevel, () => string>> = {
-  safe: () => tr("Chiede comunque dove hook, plugin, MCP o estensioni richiedono un controllo (es. GobidGroup)", "Still asks where hooks, plugins, MCP or extensions require a check (e.g. GobidGroup)"),
+  safe: () => tr("Chiede comunque dove hook, plugin, MCP o estensioni richiedono un controllo (es. Danilov)", "Still asks where hooks, plugins, MCP or extensions require a check (e.g. Danilov)"),
   risk: () => tr("Accetta anche i controlli di hook, plugin, MCP ed estensioni", "Also accepts checks from hooks, plugins, MCP and extensions"),
 };
 function applyMode(harness: Harness, patch: { permMode?: TalosPermMode; bypassLevel?: TalosBypassLevel }): void {
