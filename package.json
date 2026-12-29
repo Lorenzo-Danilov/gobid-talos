@@ -1,6 +1,6 @@
 {
   "name": "opentalos",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "description": "Danilov Talos - extensible coding agent for your terminal",
   "repository": {
     "type": "git",
