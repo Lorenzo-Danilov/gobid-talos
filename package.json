@@ -1,6 +1,6 @@
 {
   "name": "@vascend/talos",
-  "version": "0.1.35",
+  "version": "0.1.36",
   "description": "Danilov Talos - extensible coding agent for your terminal",
   "repository": {
     "type": "git",
