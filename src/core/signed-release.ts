@@ -2,12 +2,13 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { archiveName, registryArchivePath, TALOS_PACKAGE, type TalosPackageName } from "./package-names.js";
 import { NPM_REGISTRY_KEYS, pinnedRegistryKey, type RegistryKey } from "./npm-registry-keys.js";
 
 export const TALOS_DOWNLOAD_ORIGIN = "https://gobidgroup.com";
 export const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export interface SignedRelease {
-  readonly name: "gobidgroup-talos";
+  readonly name: TalosPackageName;
   readonly version: string;
   readonly dist: { readonly integrity: string; readonly signatures: readonly { keyid: string; sig: string }[] };
 }
@@ -18,10 +19,10 @@ export function stableVersion(value: unknown): value is string {
 
 export interface ReleaseTrust { readonly trustedKeys?: readonly RegistryKey[] }
 
-export function verifyRelease(bytes: Uint8Array, registryKeys: unknown, options: { now?: number; version?: string } & ReleaseTrust = {}): SignedRelease {
+export function verifyRelease(bytes: Uint8Array, registryKeys: unknown, options: { now?: number; version?: string; name?: TalosPackageName } & ReleaseTrust = {}): SignedRelease {
   if (bytes.length > 64 * 1024) throw new Error("Release metadata is too large.");
   const data = JSON.parse(Buffer.from(bytes).toString("utf8"));
-  if (!data || data.name !== "gobidgroup-talos" || !stableVersion(data.version)
+  if (!data || data.name !== (options.name ?? TALOS_PACKAGE) || !stableVersion(data.version)
     || (options.version !== undefined && data.version !== options.version)) throw new Error("Unexpected release version.");
   if (typeof data.dist?.integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(data.dist.integrity)
     || data.dist.integrity.length !== 95 || !Array.isArray(data.dist.signatures) || data.dist.signatures.length > 10) throw new Error("Invalid npm release signature.");
@@ -76,24 +77,25 @@ export async function fetchReleaseBytes(url: string, limit: number, options: { f
   } finally { clearTimeout(timer); }
 }
 
-export async function fetchSignedRelease(version = "latest", options: { fetch?: typeof fetch; timeoutMs?: number } & ReleaseTrust = {}): Promise<SignedRelease> {
+export async function fetchSignedRelease(version = "latest", options: { fetch?: typeof fetch; timeoutMs?: number; name?: TalosPackageName } & ReleaseTrust = {}): Promise<SignedRelease> {
+  const name = options.name ?? TALOS_PACKAGE;
   if (version !== "latest" && !stableVersion(version)) throw new Error("Invalid Talos version.");
   const [metadata, keys] = await Promise.all([
-    fetchReleaseBytes(`https://registry.npmjs.org/gobidgroup-talos/${version}`, 64 * 1024, options),
+    fetchReleaseBytes(`https://registry.npmjs.org/${name.replace("/", "%2f")}/${version}`, 64 * 1024, options),
     fetchReleaseBytes("https://registry.npmjs.org/-/npm/v1/keys", 64 * 1024, options),
   ]);
-  return verifyRelease(metadata, JSON.parse(keys.toString("utf8")), { ...(version === "latest" ? {} : { version }), trustedKeys: options.trustedKeys });
+  return verifyRelease(metadata, JSON.parse(keys.toString("utf8")), { name, ...(version === "latest" ? {} : { version }), trustedKeys: options.trustedKeys });
 }
 
-export async function downloadVerifiedPackage(version: string, options: { fetch?: typeof fetch } & ReleaseTrust = {}): Promise<{ path: string; dispose: () => Promise<void> }> {
+export async function downloadVerifiedPackage(version: string, options: { fetch?: typeof fetch; name?: TalosPackageName } & ReleaseTrust = {}): Promise<{ path: string; dispose: () => Promise<void> }> {
   const release = await fetchSignedRelease(version, options);
-  const filename = `gobidgroup-talos-${release.version}.tgz`;
+  const filename = archiveName(release.name, release.version);
   let bytes: Buffer;
   try {
     bytes = await fetchReleaseBytes(`${TALOS_DOWNLOAD_ORIGIN}/talos/releases/${release.version}/${filename}`, 32 * 1024 * 1024, options);
     verifyPackage(bytes, release);
   } catch {
-    bytes = await fetchReleaseBytes(`https://registry.npmjs.org/gobidgroup-talos/-/gobidgroup-talos-${release.version}.tgz`, 32 * 1024 * 1024, options);
+    bytes = await fetchReleaseBytes(`https://registry.npmjs.org/${registryArchivePath(release.name, release.version)}`, 32 * 1024 * 1024, options);
     verifyPackage(bytes, release);
   }
   const directory = await mkdtemp(join(tmpdir(), "talos-verified-"));

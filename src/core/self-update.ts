@@ -4,13 +4,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TALOS_REPOSITORY, TALOS_UPDATE_BRANCH, type TalosUpdate } from "./update-check.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
+import { isTalosPackage } from "./package-names.js";
 import { installPackageUpdate } from "./package-update.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
 import { dirname } from "node:path";
 
 export const TALOS_INSTALL_ROOT = nativeRuntime() ? dirname(process.execPath) : fileURLToPath(new URL("../../", import.meta.url));
 export type UpdateFailure = "unsupported" | "modified" | "diverged" | "version" | "download" | "build" | "install" | "verification";
-export type UpdateResult = { readonly ok: true } | {
+export type UpdateResult = { readonly ok: true; readonly root?: string } | {
   readonly ok: false;
   readonly reason: UpdateFailure;
   readonly changed: boolean;
@@ -44,7 +45,7 @@ export async function installTalosUpdate(update: TalosUpdate, options: {
     const commit = await git("rev-parse", "--verify", "FETCH_HEAD^{commit}");
     if (!/^[a-f0-9]{40,64}$/.test(commit)) return { ok: false, reason: "version", changed: false };
     const pkg = JSON.parse(await git("show", `${commit}:package.json`)) as Record<string, unknown>;
-    if (pkg.name !== "gobidgroup-talos" || pkg.version !== update.version) {
+    if (!isTalosPackage(pkg.name) || pkg.version !== update.version) {
       return { ok: false, reason: "version", changed: false };
     }
     await git("fetch", "--no-tags", "origin", `refs/heads/${TALOS_UPDATE_BRANCH}`);

@@ -3,6 +3,7 @@ import { parseUpdateVersion } from "./version-compare.js";
 import type { CliArgs } from "./cli-args.js";
 import { managedPolicy, withinMaximumVersion } from "./managed-policy.js";
 import { runUpdateCommand, type UpdateRunner } from "./update-process.js";
+import { FORMER_PACKAGE, runningPackageName, TALOS_PACKAGE, type TalosPackageName } from "./package-names.js";
 import { fetchSignedRelease, type ReleaseTrust } from "./signed-release.js";
 import { nativeRuntime } from "../distribution/native-runtime.js";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -21,6 +22,7 @@ export interface TalosUpdate {
   readonly currentVersion: string;
   readonly version: string;
   readonly tag: string;
+  readonly packageName?: TalosPackageName;
 }
 
 export type UpdateSource = "github" | "npm" | "gobidgroup";
@@ -100,13 +102,13 @@ export async function checkForTalosUpdate(options: {
   readonly fetch?: typeof fetch;
   readonly run?: UpdateRunner;
   readonly source?: UpdateSource;
+  readonly installedPackage?: TalosPackageName;
 } & ReleaseTrust): Promise<TalosUpdate | null> {
   if (!parseUpdateVersion(options.currentVersion)) return null;
   if (options.source === "gobidgroup" || options.source === "npm") {
-    try {
-      const release = await fetchSignedRelease("latest", { fetch: options.fetch, timeoutMs: options.timeoutMs ?? 2_500, trustedKeys: options.trustedKeys });
-      return permittedUpdate(options.env, updateFromRelease(options.currentVersion, { tag_name: `v${release.version}`, draft: false, prerelease: false }));
-    } catch { return null; }
+    const latest = async (name: TalosPackageName): Promise<string> =>
+      (await fetchSignedRelease("latest", { name, fetch: options.fetch, timeoutMs: options.timeoutMs ?? 2_500, trustedKeys: options.trustedKeys })).version;
+    return newestPackageUpdate(options.currentVersion, options.installedPackage ?? runningPackageName(), latest, update => permittedUpdate(options.env, update) !== null);
   }
   const github = githubReader(options);
   const tags = await github(TAGS_PATH);
@@ -114,6 +116,18 @@ export async function checkForTalosUpdate(options: {
     if (taggedCommitIsOnBranch(await github(comparePath(update.tag)))) return update;
   }
   return null;
+}
+
+export async function newestPackageUpdate(currentVersion: string, installed: TalosPackageName, latest: (name: TalosPackageName) => Promise<string>,
+  permitted: (update: TalosUpdate) => boolean = () => true): Promise<TalosUpdate | null> {
+  const names: readonly TalosPackageName[] = installed === FORMER_PACKAGE ? [TALOS_PACKAGE, FORMER_PACKAGE] : [TALOS_PACKAGE];
+  const found = await Promise.all(names.map(async (packageName): Promise<TalosUpdate | null> => {
+    try {
+      const update = updateFromRelease(currentVersion, { tag_name: `v${await latest(packageName)}`, draft: false, prerelease: false });
+      return update && permitted({ ...update, packageName }) ? { ...update, packageName } : null;
+    } catch { return null; }
+  }));
+  return found.reduce((best, update) => !best || update && updateFromRelease(best.version, { tag_name: update.tag, draft: false, prerelease: false }) ? update : best, null);
 }
 
 export function productionTagCandidates(currentVersion: string, tags: unknown, permitted: (update: TalosUpdate) => boolean = () => true): readonly TalosUpdate[] {
