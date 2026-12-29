@@ -138,6 +138,7 @@ test("folders and archives follow the name of each package", () => {
   const modules = join(tmpdir(), "node_modules");
   for (const name of [TALOS_PACKAGE, FORMER_PACKAGE] as const) {
     assert.equal(modulesFolder(packageFolder(modules, name), name), modules);
+    assert.equal(modulesFolder(`${packageFolder(modules, name)}/`, name), modules);
     assert.equal(modulesFolder(join(dirname(modules), "other", "talos"), name), null);
   }
   assert.equal(archiveName(TALOS_PACKAGE, "0.2.0"), "opentalos-0.2.0.tgz");

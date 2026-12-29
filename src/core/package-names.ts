@@ -27,7 +27,7 @@ export function packageFolder(modules: string, name: TalosPackageName): string {
 
 export function modulesFolder(root: string, name: TalosPackageName): string | null {
   const modules = name.split("/").reduce(folder => dirname(folder), root);
-  return packageFolder(modules, name) === join(root) && modules.split(/[\\/]/).pop() === "node_modules" ? modules : null;
+  return packageFolder(modules, name) === join(root).replace(/[\\/]+$/, "") && modules.split(/[\\/]/).pop() === "node_modules" ? modules : null;
 }
 
 export function archiveName(name: TalosPackageName, version: string): string {
