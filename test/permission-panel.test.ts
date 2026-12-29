@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { renderPermissionPanel } from "../src/tui/permission-panel.js";
 import { highlightCommand } from "../src/tui/command-transcript.js";
 import { makeTheme, type TuiTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { contextMenuOptions } from "../src/tui/context-settings-menu.js";
 
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 test("permission panel preserves the command, numbered options and exact click rows after reflow", () => {
   for (const columns of [24, 48, 120, 180]) for (const rows of [12, 24, 40]) {
     const view = renderPermissionPanel({ title: "Allow: bash", command: "pwd; git status --short\n" + "git diff --stat\n".repeat(20),

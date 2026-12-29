@@ -150,7 +150,7 @@ export class SetupScreen implements TerminalScreen {
 
   private topRows(view: SetupView, width: number, margin: number, p: PanelPalette): readonly string[] {
     const line = (spans: readonly Span[]): string => paintSpans(spans, width, p.base, p.text);
-    const left: Span[] = [{ text: " ".repeat(margin) }, { text: "◆ ", fg: p.accent }, { text: "GOBIDGROUP TALOS", bold: true }];
+    const left: Span[] = [{ text: " ".repeat(margin) }, { text: "◆ ", fg: p.accent }, { text: "DANILOV TALOS", bold: true }];
     if (!view.steps) return [line([]), line(left), line([])];
     const { labels, index } = view.steps;
     const track = labels.flatMap((label, at): Span[] => [

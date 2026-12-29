@@ -1,4 +1,4 @@
-# SDK Python di GobidGroup Talos
+# SDK Python di Danilov Talos
 
 Usa Talos in qualsiasi script, servizio o flusso Python. Nessuna dipendenza: serve solo il comando `talos` installato.
 

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { clearMemorySearchViews, searchScopeMemories, warmScopeMemories } from "../src/gobidgroup/memory-search-view.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { clearMemorySearchViews, searchScopeMemories, warmScopeMemories } from "../src/danilov/memory-search-view.js";
 import { clearSessionLogCache, primeSessionLog, readSessionRecords, sessionLogFile, SESSION_RECORD_TYPES } from "../src/core/session-log.js";
-import { clearSessionScanCache, refreshSessionIndex, searchSessions, warmSessionIndex } from "../src/gobidgroup/session-search.js";
+import { clearSessionScanCache, refreshSessionIndex, searchSessions, warmSessionIndex } from "../src/danilov/session-search.js";
 
 const reset = () => { clearMemorySearchViews(); clearSessionLogCache(); clearSessionScanCache(); };
 import { findPromptMemories } from "../src/core/prompt-memories.js";

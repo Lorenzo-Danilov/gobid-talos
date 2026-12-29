@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { SpawnAgentSpec, ToolContext, ToolHandlerOutput } from "../src/core/types.js";
 import { createToolRegistry } from "../src/core/bootstrap.js";
-import { KingdomBus } from "../src/gobidgroup/kingdom-bus.js";
-import { PersistentKingdomChannel, resolveKingdomBus } from "../src/gobidgroup/kingdom-channel.js";
-import { disjointAreas } from "../src/gobidgroup/kingdom.js";
-import { scheduleTeam } from "../src/gobidgroup/team-scheduler.js";
-import { forgetTeam, pendingMembers, registerTeam, teamByKingdom, updateTeamMember } from "../src/gobidgroup/team-session.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { KingdomBus } from "../src/danilov/kingdom-bus.js";
+import { PersistentKingdomChannel, resolveKingdomBus } from "../src/danilov/kingdom-channel.js";
+import { disjointAreas } from "../src/danilov/kingdom.js";
+import { scheduleTeam } from "../src/danilov/team-scheduler.js";
+import { forgetTeam, pendingMembers, registerTeam, teamByKingdom, updateTeamMember } from "../src/danilov/team-session.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -117,7 +117,7 @@ test("engagement rejects malformed graphs before approval or spawning", async (t
 test("assignments retain castle/task ownership and inherit plan dependencies", async (t) => {
   const h = setup(t);
   const ctx = { ...h.ctx, sessionId: "owner" };
-  const store = GobidGroupPlanStore.open(h.dir, "owner");
+  const store = DanilovPlanStore.open(h.dir, "owner");
   store.setCastle("api", "Backend", ["Endpoint", "Test"]);
   store.setCastle("ui", "Frontend", ["Client"], "api");
   let assigned: readonly SpawnAgentSpec[] = [];

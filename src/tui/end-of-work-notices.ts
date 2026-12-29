@@ -1,4 +1,4 @@
-import type { EndOfWorkNotice } from "../gobidgroup/end-of-work.js";
+import type { EndOfWorkNotice } from "../danilov/end-of-work.js";
 import type { InputControl } from "./repl.js";
 import { tr } from "./i18n.js";
 import { notifyStatus } from "./command-feedback.js";

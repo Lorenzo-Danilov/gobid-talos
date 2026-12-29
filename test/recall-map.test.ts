@@ -8,7 +8,7 @@ import { rememberProjectFolder } from "../src/core/project-folders.js";
 import { Session } from "../src/core/session.js";
 import { runEnterpriseOperation } from "../src/enterprise/catalog.js";
 import type { GraphPage } from "../src/enterprise/memory-graph.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
 
 test("the project map holds everything recall can find, with each file only once", async t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "talos-mappa-"))), folder = join(root, "progetto");

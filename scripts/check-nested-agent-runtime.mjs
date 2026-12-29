@@ -8,8 +8,8 @@ import {ToolRegistry} from '../dist/tools/registry.js';
 import {builtinTools} from '../dist/tools/builtin.js';
 import {agentTool} from '../dist/tools/agent-tools.js';
 import {ProviderRegistry} from '../dist/providers/registry.js';
-import {runKingdomForHost} from '../dist/gobidgroup/kingdom-run.js';
-import {kingdomLive} from '../dist/gobidgroup/kingdom-live.js';
+import {runKingdomForHost} from '../dist/danilov/kingdom-run.js';
+import {kingdomLive} from '../dist/danilov/kingdom-live.js';
 const root=mkdtempSync(join(tmpdir(),'native-nested-')),controller=new AbortController();
 let release;const childDone=new Promise(resolve=>release=resolve);let parents=0,children=0;const events=[],requests=[];
 try{

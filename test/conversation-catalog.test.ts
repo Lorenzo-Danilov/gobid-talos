@@ -8,7 +8,7 @@ import { ConversationCatalog } from "../src/core/conversation-catalog.js";
 import { parseConversation, readConversationFile } from "../src/core/conversation-import.js";
 import { renderSelector, filterOptions } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK, tokenAnsi } from "../src/tui/theme.js";
+import { DANILOV_DARK, tokenAnsi } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { panelPalette } from "../src/tui/panel-kit.js";
@@ -88,15 +88,15 @@ test("Cursor title pages do not return conversation bodies and paginate within a
   assert.doesNotMatch(JSON.stringify(first), /DO-NOT-LOAD-BODY/);
 });
 test("import picker has alternating full-width rows and keeps paging actions visible during search", () => {
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const options = [0, 1, 2].map(value => ({ label: `Named session ${value}`, detail: "11/5/2026", value }));
   const frame = renderSelector({ title: "Import / Claude Code", options, index: 1, pageSize: 3, columns: 100, striped: true, labelRatio: .75, theme });
   const rows = frame.filter(row => plainText(row).includes("Named session"));
   assert.equal(rows.length, 3);
-  const palette = panelPalette(GOBIDGROUP_DARK);
+  const palette = panelPalette(DANILOV_DARK);
   assert.ok(rows[1]!.includes(bgRgb(palette.focus)), "the focused row uses the panel focus colour of the theme");
   assert.ok(rows[1]!.includes(fgRgb(palette.text)));
-  assert.ok(rows[0]!.includes(tokenAnsi(GOBIDGROUP_DARK, "background", true)));
+  assert.ok(rows[0]!.includes(tokenAnsi(DANILOV_DARK, "background", true)));
   const alternate = renderSelector({ title: "Import", options, index: 0, pageSize: 3, columns: 100, striped: true, theme });
   assert.ok(alternate.find(row => plainText(row).includes("Named session 1"))!.includes(bgRgb(palette.base)), "alternate rows use the panel base colour");
   assert.ok(rows.every(row => terminalWidth(row) < 100));

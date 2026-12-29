@@ -1,0 +1,60 @@
+name: Pubblica su npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: La versione del tag coincide con package.json
+        if: github.event_name == 'release'
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "${tag#v}" != "$version" ]; then
+            echo "Il tag $tag non corrisponde alla versione $version di package.json"
+            exit 1
+          fi
+
+      - name: La versione non e' gia' pubblicata
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if npm view "@vascend/talos@$version" version >/dev/null 2>&1; then
+            echo "@vascend/talos@$version e' gia' su npm"
+            exit 1
+          fi
+
+      - run: bun install --frozen-lockfile
+      - run: npm run typecheck
+      - name: Prende la dashboard compilata dalla release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          version="$(node -p "require('./package.json').version")"
+          folder="$RUNNER_TEMP/dashboard"
+          mkdir -p "$folder/out"
+          gh release download "v$version" -R "$GITHUB_REPOSITORY" -D "$folder" -p "talos-dashboard-$version.tar.gz" -p SHA256SUMS
+          (cd "$folder" && grep -F "  talos-dashboard-$version.tar.gz" SHA256SUMS | sha256sum -c -)
+          tar -xzf "$folder/talos-dashboard-$version.tar.gz" -C "$folder/out"
+          test -f "$folder/out/index.html"
+          echo "TALOS_DASHBOARD_BUILD=$folder/out" >> "$GITHUB_ENV"
+      - run: npm publish

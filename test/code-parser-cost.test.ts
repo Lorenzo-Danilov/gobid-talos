@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseSource } from "../src/gobidgroup/code-parser.js";
+import { parseSource } from "../src/danilov/code-parser.js";
 
 function generated(functions: number): string {
   const lines: string[] = [];

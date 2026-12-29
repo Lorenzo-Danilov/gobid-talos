@@ -1,3 +1,4 @@
+import { currentToolName } from "./former-names.js";
 import { companyKindOnly, companyPluginFolders } from "./managed-policy.js";
 import { agentFrontmatter, type AgentOptions } from "./agent-frontmatter.js";
 import { expandPluginValue, promptPluginOptions } from "../plugins/hooks.js";
@@ -22,7 +23,7 @@ export interface AgentType extends AgentOptions {
 
 const READ_ONLY_DENY = [
   "vault_request", "write_file", "edit_file", "apply_patch", "file_change", "agent", "team_engage", "image_generate", "audio_transcribe", "speech_generate", "video_generate", "memory_save", "memory_delete",
-  "skill_create", "gobidgroup_plan", "gobidgroup_mark", "gobidgroup_addtasks", "gobidgroup_note", "gobidgroup_vision",
+  "skill_create", "danilov_plan", "danilov_mark", "danilov_addtasks", "danilov_note", "danilov_vision",
   "extensions_create", "extensions_load", "extensions_promote", "extensions_to_skill", "extensions_set",
   "skill_install", "plugin_create", "plugin_install", "plugin_manage", "mcp_add", "mcp_manage",
   "hook_create", "hook_manage", "process_stop", "terminal_open", "terminal_write", "terminal_handover", "terminal_close", "monitor", "goal", "schedule", "plugin_marketplace", "mcp_tasks", "mcp_events", "permissions_manage", "sandbox_settings", "workflow", "plugin_eval",
@@ -60,14 +61,14 @@ export const BUILTIN_AGENT_TYPES: readonly AgentType[] = [
 const CLAUDE_TOOLS: Readonly<Record<string, readonly string[]>> = {
   read: ["read_file"], write: ["write_file"], edit: ["edit_file"], multiedit: ["edit_file"], notebookedit: ["edit_file"],
   bash: ["bash", "bash_output"], grep: ["grep"], glob: ["glob"], ls: ["list_dir"], webfetch: ["web_fetch"],
-  todowrite: ["gobidgroup_plan", "gobidgroup_mark", "gobidgroup_addtasks"], task: ["agent"], agent: ["agent"],
+  todowrite: ["danilov_plan", "danilov_mark", "danilov_addtasks"], task: ["agent"], agent: ["agent"],
   askuserquestion: ["ask_user"], sendmessage: ["send_message"],
 };
 
 function mapToolNames(list: readonly string[]): string[] {
   const out = new Set<string>();
   for (const raw of list) {
-    const name = raw.trim();
+    const name = currentToolName(raw.trim());
     if (!name || name === "*") continue;
     for (const mapped of CLAUDE_TOOLS[name.toLowerCase()] ?? [name]) out.add(mapped);
   }

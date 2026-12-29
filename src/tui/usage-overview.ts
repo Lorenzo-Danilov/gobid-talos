@@ -63,7 +63,7 @@ export function usageOverviewBlocks(history: UsageHistory, width: number, t: Tui
   const streak = usageStreaks(history.days, now);
   const peak = [...history.days.values()].reduce((max, value) => Math.max(max, value), 0);
   const dayLabel = (value: number) => `${value} ${(value === 1 ? tr("giorno", "day") : tr("giorni", "days"))}`;
-  const intro = [center(t.bold("GOBIDGROUP TALOS"), contentWidth),
+  const intro = [center(t.bold("DANILOV TALOS"), contentWidth),
     center(t.dim(tr("Analitiche dell’archivio locale", "Local archive analytics")), contentWidth), ""];
   const metrics = [
     [compactCount(history.tokens), tr("Token registrati", "Recorded tokens")],

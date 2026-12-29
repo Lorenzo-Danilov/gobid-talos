@@ -2,11 +2,11 @@ import { closeSync, openSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { plainScope } from "../core/session-layout.js";
 import type { MemoryEntry as ProjectMemory } from "../core/project-memory.js";
-import type { MemoryEvent } from "../gobidgroup/memory-store.js";
-import { GraphMemory, type Op } from "../gobidgroup/talosmem-model.js";
-import { scanFrames } from "../gobidgroup/talosmem-format.js";
-import { FileSource } from "../gobidgroup/talosmem-source.js";
-import { talosMemOptions } from "../gobidgroup/talosmem-store.js";
+import type { MemoryEvent } from "../danilov/memory-store.js";
+import { GraphMemory, type Op } from "../danilov/talosmem-model.js";
+import { scanFrames } from "../danilov/talosmem-format.js";
+import { FileSource } from "../danilov/talosmem-source.js";
+import { talosMemOptions } from "../danilov/talosmem-store.js";
 
 export interface GraphNode { readonly id: string; readonly kind: string; readonly label: string; readonly text: string; readonly group?: number; readonly at?: number }
 export interface GraphEdge { readonly from: string; readonly to: string; readonly kind: string; readonly weight?: number }

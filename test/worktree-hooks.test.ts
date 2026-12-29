@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ExtensionHost } from "../src/extensions/loader.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { createHookWorktree, removeHookWorktree } from "../src/gobidgroup/worktree-hooks.js";
-import { runGit } from "../src/gobidgroup/worktree.js";
+import { createHookWorktree, removeHookWorktree } from "../src/danilov/worktree-hooks.js";
+import { runGit } from "../src/danilov/worktree.js";
 import { runPluginHook } from "../src/plugins/hooks.js";
 
 async function fixture(t: { after(fn: () => void): void }) {

@@ -67,13 +67,13 @@ test("credentials: deleteCredential rimuove ed e' idempotente", () => {
 
 test("credentials: preserva le altre chiavi del config (model/ui)", () => {
   const { env } = withHome();
-  saveGlobalSettings(env, { model: "anthropic/claude-sonnet-4-6", ui: { theme: "gobidgroup-dark" } });
+  saveGlobalSettings(env, { model: "anthropic/claude-sonnet-4-6", ui: { theme: "danilov-dark" } });
   saveCredential(env, "anthropic", { apiKey: "sk-ant-xyz" });
 
   const path = globalConfigPath(env)!;
   const saved = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   assert.equal(saved["model"], "anthropic/claude-sonnet-4-6");
-  assert.equal((saved["ui"] as Record<string, unknown>)["theme"], "gobidgroup-dark");
+  assert.equal((saved["ui"] as Record<string, unknown>)["theme"], "danilov-dark");
   assert.deepEqual((saved["providers"] as Record<string, unknown>)["anthropic"], { apiKey: "sk-ant-xyz" });
 });
 

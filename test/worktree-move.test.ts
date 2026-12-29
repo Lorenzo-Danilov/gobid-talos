@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ExtensionHost } from "../src/extensions/loader.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { planWorktreeMove, prepareWorktreeMove } from "../src/gobidgroup/worktree-move.js";
-import { readWorkingChanges } from "../src/gobidgroup/working-changes.js";
+import { planWorktreeMove, prepareWorktreeMove } from "../src/danilov/worktree-move.js";
+import { readWorkingChanges } from "../src/danilov/working-changes.js";
 
 const signal = new AbortController().signal;
 

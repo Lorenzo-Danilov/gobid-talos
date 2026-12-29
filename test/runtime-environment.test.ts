@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cloneRuntimeEnvironment, createWorkerEnvironment, processEnvironment, runtimeEnvironmentView, updateRuntimeEnvironment } from "../src/core/runtime-environment.js";
 
 test("unset survives credential-style copies and child environment fallback without changing the process environment", () => {
-  const key = "GOBIDGROUP_RUNTIME_ENV_TEST", previous = process.env[key]; process.env[key] = "global-value";
+  const key = "DANILOV_RUNTIME_ENV_TEST", previous = process.env[key]; process.env[key] = "global-value";
   try {
     const base = { [key]: "host-value" }; updateRuntimeEnvironment(base, key, undefined);
     assert.equal(processEnvironment(cloneRuntimeEnvironment(base))[key], undefined);

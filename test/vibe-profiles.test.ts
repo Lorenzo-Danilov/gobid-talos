@@ -7,7 +7,7 @@ import { loadVibeProfiles, saveVibeProfile, deleteVibeProfile } from "../src/cor
 import { listVibeModes } from "../src/core/vibe-modes.js";
 import { saveGlobalSettings } from "../src/core/settings.js";
 import { buildConfig } from "../src/core/config.js";
-import { buildContextFabric } from "../src/gobidgroup/context-fabric.js";
+import { buildContextFabric } from "../src/danilov/context-fabric.js";
 import { runTurn } from "../src/core/agent.js";
 import { Session } from "../src/core/session.js";
 import { ToolRegistry } from "../src/tools/registry.js";

@@ -4,7 +4,7 @@ import { stdin, stdout } from "node:process";
 import { selectOption } from "../src/tui/selector.js";
 import { renderPermissionPanel } from "../src/tui/permission-panel.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 
 test("permission mouse clicks target only the visible options and focus reports never approve an action", async t => {
@@ -19,7 +19,7 @@ test("permission mouse clicks target only the visible options and focus reports 
   set(stdin, "isTTY", true); set(stdout, "isTTY", true); set(stdout, "rows", 24);
   set(stdin, "setRawMode", () => stdin); set(stdout, "write", () => true);
   t.after(() => { controller.abort(); for (const restore of restorers.reverse()) restore(); });
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const options = [{ key: "yes", label: "Yes, run it", detail: "", value: true }, { key: "no", label: "No, cancel", detail: "", value: false }];
   const ctl = { pause() {}, resume() { resumed++; }, write() {}, setOverlay(lines: string[] | null) { overlay = lines ?? []; }, redraw() { redrawn++; } };
   const chosen = selectOption({ title: "Allow: bash", hint: "pwd; git status --short", permission: true,

@@ -119,9 +119,9 @@ function ownSummary(call: Call, out: string): string | null {
     case "grep": case "glob": return foundSummary(out);
     case "web_fetch": case "output_page": return lineWord(countLines(out));
     case "memory_read": return /^description: (.+)$/m.exec(out)?.[1]?.trim() ?? null;
-    case "gobidgroup_plan": { const count = /pianificato \((\d+) attivita/.exec(out)?.[1]; return count ? tr("Lista pronta", "List ready") : null; }
-    case "gobidgroup_addtasks": return /^aggiunt\w+ \d+ attivita/.test(out) ? tr("Aggiunte alla lista", "Added to the list") : null;
-    case "gobidgroup_mark": return /^\[[^\]]+\] T\d+ \S+ -> \w+ \((.+)\)$/m.exec(out)?.[1]?.trim() ?? null;
+    case "danilov_plan": { const count = /pianificato \((\d+) attivita/.exec(out)?.[1]; return count ? tr("Lista pronta", "List ready") : null; }
+    case "danilov_addtasks": return /^aggiunt\w+ \d+ attivita/.test(out) ? tr("Aggiunte alla lista", "Added to the list") : null;
+    case "danilov_mark": return /^\[[^\]]+\] T\d+ \S+ -> \w+ \((.+)\)$/m.exec(out)?.[1]?.trim() ?? null;
     case "process_monitor": return processesSummary(parsedJson(out));
     case "process_run": return exitSummary(parsedJson(out));
     case "vault_request": return vaultSummary(parsedJson(out));

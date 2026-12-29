@@ -84,7 +84,7 @@ export function registerComputerUse(
   type SessionState = { tools: readonly Tool[]; approved: boolean; signal?: AbortSignal; call?: OverlayCall };
   const sessions = new Map<string, SessionState>();
   let tail: Promise<unknown> = Promise.resolve();
-  // The cursor and keys overlay (Gobid Dive): fed by the module's state events, read against the call being run.
+  // The cursor and keys overlay (Talos Dive): fed by the module's state events, read against the call being run.
   const overlay = options.overlay ?? (windows ? sharedComputerOverlay(env, platform) : undefined);
   const createSession = () => {
     const state: SessionState = { tools: [], approved: false };

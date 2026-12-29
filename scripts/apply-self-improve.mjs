@@ -1,4 +1,4 @@
-import { runLearningFeedbackLoop } from "../src/gobidgroup/context-feedback-loop.js";
+import { runLearningFeedbackLoop } from "../src/danilov/context-feedback-loop.js";
 
 const sessionDir = process.argv[2] || ".talos";
 const storeId = process.argv[3] || "self-improve-run";

@@ -328,7 +328,7 @@ fn fx_spec() -> AcpAgentSpec {
     }
 }
 
-/// Where GobidGroup's installers put `talos` (`install.sh`, the GobidGroup terminal, npm/bun).
+/// Where Danilov's installers put `talos` (`install.sh`, the Danilov terminal, npm/bun).
 fn talos_install_paths() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(home) = crate::executable::home_dir() {
@@ -342,7 +342,7 @@ fn talos_install_paths() -> Vec<PathBuf> {
     dirs
 }
 
-/// GobidGroup Talos over ACP (`talos --acp`): its models (and their effort) come from the agent
+/// Danilov Talos over ACP (`talos --acp`): its models (and their effort) come from the agent
 /// itself, like fx's.
 fn talos_spec() -> AcpAgentSpec {
     AcpAgentSpec {
@@ -358,7 +358,7 @@ fn talos_spec() -> AcpAgentSpec {
         cli_extra_paths: talos_install_paths,
         install_hint: "talos (searched PATH, the login shell's PATH, ~/.gobidgroup-terminal/bin, \
              ~/.talos/bin, ~/.local/bin, ~/.bun/bin and /usr/local/bin; install with \
-             `curl -fsSL https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/HEAD/install.sh | sh`; \
+             `curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/HEAD/install.sh | sh`; \
              set TALOS_EXECUTABLE to override)",
         models: Vec::new,
         steering_mode: SteeringMode::TurnBoundary,

@@ -33,6 +33,8 @@ members = [
     "crates/visual-gpu",
     "crates/zatex",
     "crates/plugin-guard",
+    "crates/factory",
+    "crates/sdk",
     "apps/zeron",
 ]
 

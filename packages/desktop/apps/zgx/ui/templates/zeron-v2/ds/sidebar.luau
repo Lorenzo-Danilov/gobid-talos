@@ -3876,6 +3876,17 @@ fn layer(input:LayerInput)->vec4<f32> {
 		else
 			foot = you
 		end
+	elseif props.on_settings then
+		local function name(): string
+			return locale.s("ds.sidebar.settings")
+		end
+		foot = row {
+			name = name,
+			on_click = props.on_settings,
+			selected = props.settings_open,
+			lead = Icon { name = "settings", size = 16 },
+			words = line(label(name, nil, "$font.weight.medium")),
+		}
 	end
 
 	if is_island then

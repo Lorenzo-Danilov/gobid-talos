@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collectCandidates } from "../src/gobidgroup/candidate-collector.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { DecisionStore, promoteDecisions } from "../src/gobidgroup/decision-promotion.js";
-import { buildContextFabric, contextProjectKey } from "../src/gobidgroup/context-fabric.js";
-import { buildMemoryPacket } from "../src/gobidgroup/memory-packet.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { collectCandidates } from "../src/danilov/candidate-collector.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { DecisionStore, promoteDecisions } from "../src/danilov/decision-promotion.js";
+import { buildContextFabric, contextProjectKey } from "../src/danilov/context-fabric.js";
+import { buildMemoryPacket } from "../src/danilov/memory-packet.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 
 test("candidate-collector: qualifica gli id esterni e preserva quelli correnti", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-candidates-"));
@@ -75,7 +75,7 @@ test("candidate-collector: il cap preserva dipendenze e link vecchi senza supera
       ...(i === 9 ? { links: [{ rel: "requires", target: "E1" }] } : {}),
     });
   }
-  GobidGroupPlanStore.open(dir, "current").setCastle("master", "Consegna", ["Eseguire la verifica obbligatoria"]);
+  DanilovPlanStore.open(dir, "current").setCastle("master", "Consegna", ["Eseguire la verifica obbligatoria"]);
 
   const first = collectCandidates({ sessionDir: dir, scopeId: "current", limit: 5 });
   const repeated = collectCandidates({ sessionDir: dir, scopeId: "current", limit: 5 });

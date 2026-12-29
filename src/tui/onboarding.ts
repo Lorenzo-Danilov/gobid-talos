@@ -8,8 +8,8 @@ export type Lingua = Language;
 export const LINGUE = LANGUAGES;
 
 export const TERMINI_VERSIONE = "2026-08";
-export const LINK_TERMINI = "https://gobidgroup.com/terms";
-export const LINK_PRIVACY = "https://gobidgroup.com/privacy";
+export const LINK_TERMINI = "https://vascend.it/terms";
+export const LINK_PRIVACY = "https://vascend.it/privacy";
 
 export interface StatoOnboarding {
   readonly lingua?: Lingua;
@@ -84,40 +84,40 @@ export interface TestiIngresso {
 
 export const TESTI: Readonly<Record<Lingua, TestiIngresso>> = {
   es: {
-    byline: "by GobidGroup", linguaTitolo: "Idioma", linguaPrompt: "opción",
+    byline: "by Danilov", linguaTitolo: "Idioma", linguaPrompt: "opción",
     linguaNonValida: "opción no válida: indica el número del idioma.",
     terminiTitolo: "Términos y condiciones",
-    terminiCorpo: "Al continuar aceptas los Términos de servicio y la Política de privacidad de GobidGroup.",
+    terminiCorpo: "Al continuar aceptas los Términos de servicio y la Política de privacidad de Danilov.",
     terminiEtichetta: "Términos", privacyEtichetta: "Privacidad", terminiDomanda: "¿aceptas? [sí/no]",
     terminiRifiutati: "No se puede usar Talos sin aceptar los términos.",
   },
   de: {
-    byline: "by GobidGroup", linguaTitolo: "Sprache", linguaPrompt: "Auswahl",
+    byline: "by Danilov", linguaTitolo: "Sprache", linguaPrompt: "Auswahl",
     linguaNonValida: "ungültige Auswahl: Gib die Nummer der Sprache ein.",
     terminiTitolo: "Nutzungsbedingungen",
-    terminiCorpo: "Wenn du fortfährst, akzeptierst du die Nutzungsbedingungen und die Datenschutzerklärung von GobidGroup.",
+    terminiCorpo: "Wenn du fortfährst, akzeptierst du die Nutzungsbedingungen und die Datenschutzerklärung von Danilov.",
     terminiEtichetta: "Bedingungen", privacyEtichetta: "Datenschutz", terminiDomanda: "akzeptieren? [ja/nein]",
     terminiRifiutati: "Talos kann ohne Zustimmung zu den Bedingungen nicht verwendet werden.",
   },
   it: {
-    byline: "by GobidGroup",
+    byline: "by Danilov",
     linguaTitolo: "Lingua / Language",
     linguaPrompt: "scelta",
     linguaNonValida: "scelta non valida: indica il numero della lingua.",
     terminiTitolo: "Termini e condizioni",
-    terminiCorpo: "Continuando accetti i Termini di servizio e la Privacy Policy di GobidGroup.",
+    terminiCorpo: "Continuando accetti i Termini di servizio e la Privacy Policy di Danilov.",
     terminiEtichetta: "Termini",
     privacyEtichetta: "Privacy",
     terminiDomanda: "accetti? [si/no]",
     terminiRifiutati: "senza accettare i termini Talos non può essere usato.",
   },
   en: {
-    byline: "by GobidGroup",
+    byline: "by Danilov",
     linguaTitolo: "Lingua / Language",
     linguaPrompt: "choice",
     linguaNonValida: "invalid choice: enter the language number.",
     terminiTitolo: "Terms and conditions",
-    terminiCorpo: "By continuing you accept the GobidGroup Terms of Service and Privacy Policy.",
+    terminiCorpo: "By continuing you accept the Danilov Terms of Service and Privacy Policy.",
     terminiEtichetta: "Terms",
     privacyEtichetta: "Privacy",
     terminiDomanda: "accept? [yes/no]",

@@ -15,9 +15,9 @@ import {
   makeItem,
   WorkQueue,
   type WorkItem,
-} from "../src/gobidgroup/work-queue.js";
-import { parseOutcome, briefFor } from "../src/gobidgroup/work-agent.js";
-import { runWorkLoop, type ItemOutcome, type LoopEvent } from "../src/gobidgroup/work-runner.js";
+} from "../src/danilov/work-queue.js";
+import { parseOutcome, briefFor } from "../src/danilov/work-agent.js";
+import { runWorkLoop, type ItemOutcome, type LoopEvent } from "../src/danilov/work-runner.js";
 
 const T0 = 1_700_000_000_000;
 const MIN = 60_000;
@@ -266,7 +266,7 @@ test("runner reale: ogni unita apre una sessione NUOVA, la memoria resta condivi
   const { buildConfig } = await import("../src/core/config.js");
   const { Session } = await import("../src/core/session.js");
   const { ToolRegistry } = await import("../src/tools/registry.js");
-  const { createFreshAgentRunner } = await import("../src/gobidgroup/work-agent.js");
+  const { createFreshAgentRunner } = await import("../src/danilov/work-agent.js");
   type CompleteInput = import("../src/core/types.js").CompleteInput;
 
   const env = {
@@ -323,7 +323,7 @@ test("runner reale: un errore del provider non e un fallimento dell unita", asyn
   const { buildConfig } = await import("../src/core/config.js");
   const { Session } = await import("../src/core/session.js");
   const { ToolRegistry } = await import("../src/tools/registry.js");
-  const { createFreshAgentRunner } = await import("../src/gobidgroup/work-agent.js");
+  const { createFreshAgentRunner } = await import("../src/danilov/work-agent.js");
 
   const env = {
     HOME: mkdtempSync(join(tmpdir(), "talos-wr2-home-")),

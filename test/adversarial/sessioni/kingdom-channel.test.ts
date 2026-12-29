@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PersistentKingdomChannel } from "../../../src/gobidgroup/kingdom-channel.js";
-import { saveTeamHandoff, saveTeamHandoffAsync, readTeamHandoff } from "../../../src/gobidgroup/team-handoff.js";
+import { PersistentKingdomChannel } from "../../../src/danilov/kingdom-channel.js";
+import { saveTeamHandoff, saveTeamHandoffAsync, readTeamHandoff } from "../../../src/danilov/team-handoff.js";
 
 const dir = (t: TestContext): string => {
   const root = mkdtempSync(join(tmpdir(), "adv-chan-"));
@@ -73,7 +73,7 @@ test("inbox con lock cursori stale (10 s) e board: il cursore non regredisce dop
 test("due processi reali: post sync+async insieme, seq unici e nessun messaggio perso", async t => {
   const root = dir(t);
   const worker = `
-import { PersistentKingdomChannel } from ${JSON.stringify(join(import.meta.dir, "../../../src/gobidgroup/kingdom-channel.js"))};
+import { PersistentKingdomChannel } from ${JSON.stringify(join(import.meta.dir, "../../../src/danilov/kingdom-channel.js"))};
 const [dir, who] = process.argv.slice(2);
 const ch = new PersistentKingdomChannel(dir);
 for (let i = 0; i < 100; i++) { if (i % 2) await ch.postAsync("k", who, null, who + i, i); else ch.post("k", who, null, who + i, i); }

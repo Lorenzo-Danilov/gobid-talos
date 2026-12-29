@@ -37,12 +37,12 @@ const DEFAULT_LOGO: Required<LogoRenderOptions> = {
 
 const cachedLogos = new Map<string, readonly string[]>();
 
-export function renderGobidGroupTerminalLogo(options: LogoRenderOptions = {}): readonly string[] {
+export function renderDanilovTerminalLogo(options: LogoRenderOptions = {}): readonly string[] {
   const cfg = { ...DEFAULT_LOGO, ...options };
   const key = `${cfg.columns}:${cfg.rows}:${cfg.samples}:${cfg.ansi ? 1 : 0}`;
   const cached = cachedLogos.get(key);
   if (cached) return cached;
-  const rendered = renderBlockLogo(readGobidGroupTerminalSvg(), cfg);
+  const rendered = renderBlockLogo(readDanilovTerminalSvg(), cfg);
   cachedLogos.set(key, rendered);
   return rendered;
 }
@@ -62,12 +62,12 @@ export function renderBlockLogo(svg: string, options: LogoRenderOptions = {}): r
   });
 }
 
-function readGobidGroupTerminalSvg(): string {
+function readDanilovTerminalSvg(): string {
   const here = dirname(fileURLToPath(import.meta.url));
   const candidates = [
-    join(here, "..", "..", "..", "gobidgroup-terminal", "assets", "logo.svg"),
-    join(process.cwd(), "..", "gobidgroup-terminal", "assets", "logo.svg"),
-    join(process.cwd(), "gobidgroup-terminal", "assets", "logo.svg"),
+    join(here, "..", "..", "..", "danilov-terminal", "assets", "logo.svg"),
+    join(process.cwd(), "..", "danilov-terminal", "assets", "logo.svg"),
+    join(process.cwd(), "danilov-terminal", "assets", "logo.svg"),
   ];
   const path = candidates.find((candidate) => existsSync(candidate));
   if (!path) return "";

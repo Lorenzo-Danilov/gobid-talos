@@ -44,7 +44,7 @@ test("downloads obtain trust from npm, never the mirror, and verify before creat
     assert.equal(new Headers(init?.headers).has("authorization"), false);
     if (String(url) === "https://registry.npmjs.org/-/npm/v1/keys") return Response.json(keys);
     if (String(url) === "https://registry.npmjs.org/gobidgroup-talos/0.2.0") return Response.json(release);
-    if (String(url) === "https://gobidgroup.com/talos/releases/0.2.0/gobidgroup-talos-0.2.0.tgz") return new Response(archive);
+    if (String(url) === "https://vascend.it/talos/releases/0.2.0/gobidgroup-talos-0.2.0.tgz") return new Response(archive);
     throw new Error(`Unexpected URL: ${url}`);
   }) as typeof fetch;
   const result = await downloadVerifiedPackage("0.2.0", { fetch: fakeFetch, ...trust });
@@ -66,14 +66,14 @@ test("latest comes from npm and an unavailable or altered mirror falls back only
     if (address === "https://registry.npmjs.org/gobidgroup-talos/latest" || address === "https://registry.npmjs.org/gobidgroup-talos/0.2.0") {
       return Response.json({ ...release, dist: { ...release.dist, tarball: "https://attacker.invalid/evil.tgz" } });
     }
-    if (address === "https://gobidgroup.com/talos/releases/0.2.0/gobidgroup-talos-0.2.0.tgz") return new Response("tampered");
+    if (address === "https://vascend.it/talos/releases/0.2.0/gobidgroup-talos-0.2.0.tgz") return new Response("tampered");
     if (address === "https://registry.npmjs.org/gobidgroup-talos/-/gobidgroup-talos-0.2.0.tgz") return new Response(archive);
     throw new Error(`Unexpected URL: ${address}`);
   }) as typeof fetch;
   assert.equal((await fetchSignedRelease("latest", { fetch: fakeFetch, ...trust })).version, "0.2.0");
   const downloaded = await downloadVerifiedPackage("0.2.0", { fetch: fakeFetch, ...trust });
   try { assert.deepEqual(readFileSync(downloaded.path), archive); } finally { await downloaded.dispose(); }
-  assert.equal(calls.some(url => url.includes("attacker.invalid") || url.includes("gobidgroup.com/talos/releases/latest")), false);
+  assert.equal(calls.some(url => url.includes("attacker.invalid") || url.includes("vascend.it/talos/releases/latest")), false);
 });
 
 test("registry metadata keeps JSON content negotiation instead of requesting a binary representation", async () => {

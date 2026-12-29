@@ -68,7 +68,7 @@ def events():
     return [json.loads(line) for line in journal.read_text().splitlines()] if journal.exists() else []
 
 try:
-    wait_for(lambda: len(events()) == 1 and "GOBIDGROUP" in transcript)
+    wait_for(lambda: len(events()) == 1 and "DANILOV" in transcript)
     first = events()[0]["sessionId"]
     os.write(master, b"/rename Before clear\r")
     wait_for(lambda: (root / "sessions" / (first + ".jsonl")).exists())

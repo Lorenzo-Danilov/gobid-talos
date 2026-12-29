@@ -8,7 +8,7 @@ import { renderLinkButtons } from "../src/tui/link-button.js";
 import { renderMarkdown } from "../src/tui/markdown.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { BUILTIN_THEMES, GOBIDGROUP_AMETHYST, GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, DANILOV_AMETHYST, DANILOV_DARK } from "../src/tui/theme.js";
 import { luminance } from "../src/tui/rgb.js";
 
 const SAMPLE = "# Titolo `codice`\n\n### Sezione\n\n> citazione\n\n- [x] fatto\n- [ ] da fare con un testo abbastanza lungo\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n```ts\nconst x = 1\n```";
@@ -44,13 +44,13 @@ test("decorated markdown fits every width and keeps its text", () => {
 });
 
 test("only the first two heading levels get a rule", () => {
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+  const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
   assert.equal(renderMarkdown("## Titolo", { width: 40, theme }).length, 2);
   assert.equal(renderMarkdown("### Titolo", { width: 40, theme }).length, 1);
 });
 
 test("the composer edge is still when idle and moves only while working", () => {
-  const { edge } = chatAccents(GOBIDGROUP_AMETHYST);
+  const { edge } = chatAccents(DANILOV_AMETHYST);
   assert.equal(edge(0, 0, false), edge(1, 9, false));
   assert.notEqual(edge(0, 0, true), edge(0, 7, true));
   assert.equal(plainText(edge(0, 3, true)), plainText(edge(0, 3, false)));
@@ -58,7 +58,7 @@ test("the composer edge is still when idle and moves only while working", () => 
 });
 
 test("the working label glows with the theme accent without moving", () => {
-  const { glow } = chatAccents(GOBIDGROUP_AMETHYST);
+  const { glow } = chatAccents(DANILOV_AMETHYST);
   assert.equal(plainText(shimmerText("elaboro", 4, glow)), "elaboro");
   assert.notEqual(shimmerText("elaboro", 4, glow), shimmerText("elaboro", 4));
 });

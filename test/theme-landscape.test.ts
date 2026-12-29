@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BUILTIN_THEMES, GOBIDGROUP_ACQUA, GOBIDGROUP_DARK, GOBIDGROUP_WHITE, colorRgb } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, DANILOV_ACQUA, DANILOV_DARK, DANILOV_WHITE, colorRgb } from "../src/tui/theme.js";
 import { DEFAULT_PALETTE, panelPixels } from "../src/tui/pet-landscape.js";
 import { themeLandscapePalette } from "../src/tui/theme-landscape.js";
 import { skySidebarRows } from "../src/tui/sky-sidebar.js";
@@ -29,20 +29,20 @@ test("dark themes get a night sky and light themes a day sky, written with the t
 });
 
 test("the night sky leans towards the theme accent", () => {
-  const acqua = themeLandscapePalette(GOBIDGROUP_ACQUA);
+  const acqua = themeLandscapePalette(DANILOV_ACQUA);
   assert.ok(acqua.skyLow[2] > acqua.skyLow[0] && acqua.skyLow[1] > acqua.skyLow[0], `acqua sky is blue-green: ${acqua.skyLow}`);
-  assert.notDeepEqual(themeLandscapePalette(GOBIDGROUP_DARK).skyTop, DEFAULT_PALETTE.skyTop, "pure black no longer shows the lime day sky");
+  assert.notDeepEqual(themeLandscapePalette(DANILOV_DARK).skyTop, DEFAULT_PALETTE.skyTop, "pure black no longer shows the lime day sky");
 });
 
 test("stars and pines use the palette colours instead of the fixed dark ink", () => {
-  const palette = themeLandscapePalette(GOBIDGROUP_DARK);
+  const palette = themeLandscapePalette(DANILOV_DARK);
   const pixels = panelPixels(200, 60, undefined, palette).flat().map(c => c.join());
   assert.ok(pixels.includes(palette.sprite!.join()), "pines take the sprite colour");
 });
 
 test("the sidebar rows are painted with the theme sky and keep their text", () => {
-  const rows = skySidebarRows(["  GOBIDGROUP TALOS", "", "  gobid-talos"], 30, themeLandscapePalette(GOBIDGROUP_WHITE));
-  assert.ok(plainText(rows[0]!).includes("GOBIDGROUP TALOS"));
-  const ink = themeLandscapePalette(GOBIDGROUP_WHITE).ink!;
+  const rows = skySidebarRows(["  DANILOV TALOS", "", "  gobid-talos"], 30, themeLandscapePalette(DANILOV_WHITE));
+  assert.ok(plainText(rows[0]!).includes("DANILOV TALOS"));
+  const ink = themeLandscapePalette(DANILOV_WHITE).ink!;
   assert.ok(rows[2]!.includes(`38;2;${ink.join(";")}m`), "default text takes the theme ink");
 });

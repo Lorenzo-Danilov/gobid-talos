@@ -4,7 +4,7 @@ import {ToolRegistry} from '../src/tools/registry.js';import {agentTool} from '.
 import {createToolExecutor,invokeToolCall} from '../src/core/tool-executor.js';
 import {agentSpawnContinuation} from '../src/core/agent-spawn.js';
 import type {ToolContext,SpawnAgentSpec,AgentStartResult} from '../src/core/types.js';
-import {registerTeam,__resetTeams} from '../src/gobidgroup/team-session.js';
+import {registerTeam,__resetTeams} from '../src/danilov/team-session.js';
 const deferred=<T>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>resolve=r);return{promise,resolve};};
 function fixture(t:any){
  const root=mkdtempSync(join(tmpdir(),'native-spawn-'));t.after(()=>{rmSync(root,{recursive:true,force:true});__resetTeams();});

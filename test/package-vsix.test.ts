@@ -79,7 +79,7 @@ describe("package-vsix", () => {
     expect(files.get("extension/bin/talos.exe")!.toString()).toBe("MZ-finto");
     expect(files.get("extension.vsixmanifest")!.toString()).toContain('TargetPlatform="win32-x64"');
     expect(files.get("[Content_Types].xml")!.toString()).toContain('Extension=".exe"');
-    expect(vsixFileName(pkg, target)).toBe(`gobidgroup.talos-${pkg.version}@win32-x64.vsix`);
+    expect(vsixFileName(pkg, target)).toBe(`danilov.talos-${pkg.version}@win32-x64.vsix`);
     expect(() => buildVsix(join(root, "editors", "vscode"), join(root, "LICENSE"), { binary })).toThrow();
     expect(() => buildVsix(join(root, "editors", "vscode"), join(root, "LICENSE"), { target: "amiga" })).toThrow();
     expect(parseVsixArgs(["--target", "win32-x64", "--binary", "x"])).toEqual({ target: "win32-x64", binary: "x" });

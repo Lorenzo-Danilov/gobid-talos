@@ -9,7 +9,7 @@ import { makeTheme } from "../src/tui/branding.js";
 import { DiffScreen, diffText } from "../src/tui/diff-screen.js";
 import { sliceCells } from "../src/tui/horizontal-scroll.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 
 const env = { PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), "talos-diff-home-")), TALOS_CONFIG_DIR: mkdtempSync(join(tmpdir(), "talos-diff-config-")) };
@@ -59,7 +59,7 @@ test("the comparison with the main branch starts where the branch left it", asyn
 });
 
 test("B switches between uncommitted changes and the main branch", async () => {
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK), asked: unknown[] = [];
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK), asked: unknown[] = [];
   const row = { root: "/a", name: "a", branch: "x", truncated: false, files: [] };
   const screen = new DiffScreen([row], () => theme, async base => { asked.push(base); return [base ? { ...row, base: "main" } : row]; });
   for (const expected of [/x ← main/, /· x\s/]) {
@@ -121,7 +121,7 @@ test("the host file policy decides what can be read", async () => {
 });
 
 test("the screen has one tab per repository and scrolls long lines sideways", async () => {
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const repo = (name: string, line: string) => ({ root: "/" + name, name, branch: "main", truncated: false,
     files: [{ path: "x.ts", state: "modified" as const, added: 1, removed: 0, lines: ["@@ -1 +1 @@", "+" + line] }, { path: "y.ts", state: "added" as const, added: 0, removed: 0, lines: [] }] });
   const screen = new DiffScreen([repo("alfa", "a".repeat(100) + "FINE"), repo("beta", "corto")], () => theme);

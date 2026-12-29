@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildContextPack, MEMORY_RECALL_POINTER } from "../src/core/context-pack.js";
-import type { ContextStoreSnapshot } from "../src/gobidgroup/context-snapshot.js";
+import type { ContextStoreSnapshot } from "../src/danilov/context-snapshot.js";
 
 function pack(t: { after(fn: () => void): void }, options: { memory?: string; env?: NodeJS.ProcessEnv; empty?: boolean; inherited?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "talos-context-pack-"));

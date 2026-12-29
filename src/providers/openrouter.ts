@@ -60,8 +60,8 @@ export async function fetchOpenRouterModels(
     const headers: Record<string, string> = { accept: "application/json" };
     const key = apiKey(env);
     if (key) headers["authorization"] = `Bearer ${key}`;
-    headers["http-referer"] = "https://gobidgroup.dev";
-    headers["x-title"] = "GobidGroup Talos";
+    headers["http-referer"] = "https://vascend.it";
+    headers["x-title"] = "Danilov Talos";
     try {
       const res = await fetch(ENDPOINT, {
         method: "GET",

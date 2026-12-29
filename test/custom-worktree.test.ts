@@ -6,13 +6,13 @@ import {tmpdir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {ExtensionHost} from '../src/extensions/loader.js';
 import {ToolRegistry} from '../src/tools/registry.js';
-import {createHookWorktree,removeHookWorktree} from '../src/gobidgroup/worktree-hooks.js';
-import {customWorktreeDirectoryOffset} from '../src/gobidgroup/agent-worktree-directory.js';
-import {runKingdomWarm} from '../src/gobidgroup/kingdom.js';
+import {createHookWorktree,removeHookWorktree} from '../src/danilov/worktree-hooks.js';
+import {customWorktreeDirectoryOffset} from '../src/danilov/agent-worktree-directory.js';
+import {runKingdomWarm} from '../src/danilov/kingdom.js';
 import {ProviderRegistry} from '../src/providers/registry.js';
 import {builtinTools} from '../src/tools/builtin.js';
 import {buildConfig} from '../src/core/config.js';
-import {worktreeDir} from '../src/gobidgroup/worktree.js';
+import {worktreeDir} from '../src/danilov/worktree.js';
 import type {Harness} from '../src/core/bootstrap.js';
 function fixture(t:{after(fn:()=>void):void}){
  const root=mkdtempSync(join(tmpdir(),'hook-workspace-'));t.after(()=>rmSync(root,{recursive:true,force:true}));

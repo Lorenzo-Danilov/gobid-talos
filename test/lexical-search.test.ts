@@ -9,7 +9,7 @@ import {
   expandQuery,
   bm25Score,
   type IndexedDoc,
-} from "../src/gobidgroup/lexical-search.js";
+} from "../src/danilov/lexical-search.js";
 
 test("lexical: foldAccents abbatte i diacritici comuni", () => {
   assert.equal(foldAccents("perché"), "perche");

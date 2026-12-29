@@ -10,7 +10,7 @@ import {ModChatRender} from '../dist/tui/mod-chat-render.js';
 import {TerminalGraphics} from '../dist/tui/terminal-graphics.js';
 import {makeTheme} from '../dist/tui/branding.js';
 import {DEFAULT_UI} from '../dist/core/config.js';
-import {GOBIDGROUP_DARK} from '../dist/tui/theme.js';
+import {DANILOV_DARK} from '../dist/tui/theme.js';
 import {registerModEngine,prepareModEngine,guardedModApi,settleModEngines} from '../dist/plugins/mod-engine.js';
 const root=mkdtempSync(join(tmpdir(),'native-mod-display-')),life=new AbortController(),policy=new AbortController();
 try{
@@ -22,7 +22,7 @@ try{
  host.bind({createToolContext:signal=>({cwd:root,tools,sessionId:'native',signal})});
  await host.setBundle('paint',api=>loadPluginMods(inspectPlugin(root),api,{},root,()=>({session_id:'native'}),life.signal));
  const view=new ModChatRender({registry:tools.middleware,signal:life.signal,context:()=>host.currentContext().createToolContext(life.signal),
-  theme:()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),columns:()=>80,alive:()=>true,write:drawing=>drawings.push(drawing)});
+  theme:()=>makeTheme(DEFAULT_UI,DANILOV_DARK),columns:()=>80,alive:()=>true,write:drawing=>drawings.push(drawing)});
  view.push({type:'user_message',id:'u',text:'original question',at:1});view.push({type:'text',delta:'original answer'});
  view.push({type:'tool_call',call:{type:'tool_call',id:'r',name:'read_file',input:{path:'original'}}});
  view.push({type:'tool_result',result:{type:'tool_result',callId:'r',output:'original result'}});view.push({type:'status',label:'native notice'});

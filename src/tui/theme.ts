@@ -1,3 +1,4 @@
+import { currentThemeName } from "../core/former-names.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -93,7 +94,7 @@ const BORDER_SILVER = "#565d68";
 const GRAPHITE = "#3d4346";
 const CHAT_TEXT = "#e8ebef";
 
-const GOBIDGROUP_DARK_COLORS: Record<ThemeToken, string | number> = {
+const DANILOV_DARK_COLORS: Record<ThemeToken, string | number> = {
   background: "#131b24",
   rowBg: "#1d2834",
   composerBg: "#283340",
@@ -163,8 +164,8 @@ const GOBIDGROUP_DARK_COLORS: Record<ThemeToken, string | number> = {
   bashMode: "#c2b89f",
 };
 
-const GOBIDGROUP_LIGHT_COLORS: Record<ThemeToken, string | number> = {
-  ...GOBIDGROUP_DARK_COLORS,
+const DANILOV_LIGHT_COLORS: Record<ThemeToken, string | number> = {
+  ...DANILOV_DARK_COLORS,
   background: "#f5f4ee",
   rowBg: "#e7e9e1",
   composerBg: "#e2e6db",
@@ -233,8 +234,8 @@ const GOBIDGROUP_LIGHT_COLORS: Record<ThemeToken, string | number> = {
   bashMode: "#6b5526",
 };
 
-const GOBIDGROUP_WHITE_COLORS: Record<ThemeToken, string | number> = {
-  ...GOBIDGROUP_LIGHT_COLORS,
+const DANILOV_WHITE_COLORS: Record<ThemeToken, string | number> = {
+  ...DANILOV_LIGHT_COLORS,
   background: "#ffffff",
   rowBg: "#f3f4f6",
   composerBg: "#f2f3f5",
@@ -254,8 +255,8 @@ const GOBIDGROUP_WHITE_COLORS: Record<ThemeToken, string | number> = {
   toolDiffHeaderBg: "#f1f3f5",
 };
 
-const GOBIDGROUP_GRAY_COLORS: Record<ThemeToken, string | number> = {
-  ...GOBIDGROUP_DARK_COLORS,
+const DANILOV_GRAY_COLORS: Record<ThemeToken, string | number> = {
+  ...DANILOV_DARK_COLORS,
   background: "#181818",
   rowBg: "#202020",
   composerBg: "#252525",
@@ -297,29 +298,29 @@ const COMMON_VARS: Readonly<Record<string, string>> = {
   suLime: SU_LIME,
 };
 
-export const GOBIDGROUP_DARK: ThemeSpec = {
-  name: "gobidgroup-dark",
+export const DANILOV_DARK: ThemeSpec = {
+  name: "danilov-dark",
   mode: "dark",
   vars: COMMON_VARS,
-  colors: GOBIDGROUP_GRAY_COLORS,
+  colors: DANILOV_GRAY_COLORS,
 };
 
-export const GOBIDGROUP_LIGHT: ThemeSpec = {
-  name: "gobidgroup-light",
+export const DANILOV_LIGHT: ThemeSpec = {
+  name: "danilov-light",
   mode: "light",
   vars: COMMON_VARS,
-  colors: GOBIDGROUP_LIGHT_COLORS,
+  colors: DANILOV_LIGHT_COLORS,
 };
 
-export const GOBIDGROUP_WHITE: ThemeSpec = {
-  name: "gobidgroup-white",
+export const DANILOV_WHITE: ThemeSpec = {
+  name: "danilov-white",
   mode: "light",
   vars: COMMON_VARS,
-  colors: GOBIDGROUP_WHITE_COLORS,
+  colors: DANILOV_WHITE_COLORS,
 };
 
-const GOBIDGROUP_LIME_COLORS: Record<ThemeToken, string | number> = {
-  ...GOBIDGROUP_DARK_COLORS,
+const DANILOV_LIME_COLORS: Record<ThemeToken, string | number> = {
+  ...DANILOV_DARK_COLORS,
   background: "#171d18",
   rowBg: "#232d23",
   composerBg: "#2c3828",
@@ -335,32 +336,32 @@ const GOBIDGROUP_LIME_COLORS: Record<ThemeToken, string | number> = {
   syntaxFunction: "#b9c77f",
 };
 
-export const GOBIDGROUP_LIME: ThemeSpec = {
-  name: "gobidgroup-lime",
+export const DANILOV_LIME: ThemeSpec = {
+  name: "danilov-lime",
   mode: "dark",
   vars: COMMON_VARS,
-  colors: GOBIDGROUP_LIME_COLORS,
+  colors: DANILOV_LIME_COLORS,
 };
 
 const ADDED_ON_BLUE = "#00263a";
 
 function accentTheme(name: string, background: string, rowBg: string, composerBg: string, accent: string,
-  toolDiffAddedBg = GOBIDGROUP_DARK_COLORS.toolDiffAddedBg): ThemeSpec {
+  toolDiffAddedBg = DANILOV_DARK_COLORS.toolDiffAddedBg): ThemeSpec {
   return { name, mode: "dark", vars: COMMON_VARS, colors: {
-    ...GOBIDGROUP_DARK_COLORS, background, rowBg, composerBg, accent, selectedBg: accent, selectedText: "#101820",
+    ...DANILOV_DARK_COLORS, background, rowBg, composerBg, accent, selectedBg: accent, selectedText: "#101820",
     borderAccent: accent, userMessageBg: composerBg, customMessageBg: background, customMessageLabel: accent,
     mdHeading: accent, mdLink: accent, mdListBullet: accent, thinkingXhigh: accent, syntaxFunction: accent, toolDiffAddedBg,
   } };
 }
 
-export const GOBIDGROUP_ACQUA = accentTheme("gobidgroup-acqua", "#111f24", "#1c3038", "#233e47", "#79d4d2", ADDED_ON_BLUE);
-export const GOBIDGROUP_DARK_BLUE = accentTheme("gobidgroup-dark-blue", "#111a2a", "#1b2a43", "#243a55", "#a6c6ff", ADDED_ON_BLUE);
-export const GOBIDGROUP_AMETHYST = accentTheme("gobidgroup-amethyst", "#1c1928", "#2b253c", "#382f49", "#c7b0ed");
-export const GOBIDGROUP_COPPER = accentTheme("gobidgroup-copper", "#211b19", "#302621", "#413128", "#dfb28e");
-export const GOBIDGROUP_ROSE = accentTheme("gobidgroup-rose", "#221b22", "#322733", "#423142", "#e0b1c7");
+export const DANILOV_ACQUA = accentTheme("danilov-acqua", "#111f24", "#1c3038", "#233e47", "#79d4d2", ADDED_ON_BLUE);
+export const DANILOV_DARK_BLUE = accentTheme("danilov-dark-blue", "#111a2a", "#1b2a43", "#243a55", "#a6c6ff", ADDED_ON_BLUE);
+export const DANILOV_AMETHYST = accentTheme("danilov-amethyst", "#1c1928", "#2b253c", "#382f49", "#c7b0ed");
+export const DANILOV_COPPER = accentTheme("danilov-copper", "#211b19", "#302621", "#413128", "#dfb28e");
+export const DANILOV_ROSE = accentTheme("danilov-rose", "#221b22", "#322733", "#423142", "#e0b1c7");
 
-export const BUILTIN_THEMES: readonly ThemeSpec[] = [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT, GOBIDGROUP_WHITE, GOBIDGROUP_LIME,
-  GOBIDGROUP_ACQUA, GOBIDGROUP_DARK_BLUE, GOBIDGROUP_AMETHYST, GOBIDGROUP_COPPER, GOBIDGROUP_ROSE];
+export const BUILTIN_THEMES: readonly ThemeSpec[] = [DANILOV_DARK, DANILOV_LIGHT, DANILOV_WHITE, DANILOV_LIME,
+  DANILOV_ACQUA, DANILOV_DARK_BLUE, DANILOV_AMETHYST, DANILOV_COPPER, DANILOV_ROSE];
 
 function hexToRgb(hex: string): readonly [number, number, number] | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -431,9 +432,9 @@ export function parseThemeFile(path: string): ThemeSpec | null {
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
     if (!isThemeSpec(raw)) return null;
-    const name = typeof raw.name === "string" && raw.name ? raw.name : path.replace(/.*[\\/]/, "").replace(/\.json$/i, "");
+    const name = currentThemeName(typeof raw.name === "string" && raw.name ? raw.name : path.replace(/.*[\\/]/, "").replace(/\.json$/i, ""));
     const mode: ThemeMode = raw.mode === "light" ? "light" : "dark";
-    const baseColors = mode === "light" ? GOBIDGROUP_LIGHT_COLORS : GOBIDGROUP_DARK_COLORS;
+    const baseColors = mode === "light" ? DANILOV_LIGHT_COLORS : DANILOV_DARK_COLORS;
     const vars = typeof raw.vars === "object" && raw.vars !== null
       ? { ...COMMON_VARS, ...(raw.vars as Record<string, string | number>) }
       : COMMON_VARS;
@@ -493,7 +494,7 @@ export function loadThemes(
 }
 
 export function findTheme(themes: readonly ThemeSpec[], name: string): ThemeSpec | undefined {
-  return themes.find((t) => t.name === name);
+  return themes.find((t) => t.name === name) ?? themes.find((t) => t.name === currentThemeName(name));
 }
 
 export function detectTerminalMode(env: NodeJS.ProcessEnv): ThemeMode {
@@ -510,5 +511,5 @@ export function detectTerminalMode(env: NodeJS.ProcessEnv): ThemeMode {
 }
 
 export function defaultThemeName(env: NodeJS.ProcessEnv): string {
-  return detectTerminalMode(env) === "light" ? "gobidgroup-white" : "gobidgroup-dark";
+  return detectTerminalMode(env) === "light" ? "danilov-white" : "danilov-dark";
 }

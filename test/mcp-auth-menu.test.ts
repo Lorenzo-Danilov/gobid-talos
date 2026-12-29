@@ -13,7 +13,7 @@ import { mcpManagement } from "../src/tui/mcp-auth-menu.js";
 import { showMcpMenu } from "../src/tui/mcp-menu.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { PanelInputOptions } from "../src/tui/input-panel.js";
 
@@ -30,7 +30,7 @@ test("MCP management includes servers needing OAuth once and creates HTTP server
   let frame: string[] = []; const answers: string[] = []; const fields: PanelInputOptions[] = [];
   const ctl = { pause() {}, resume() {}, setStatus() {}, refresh() {}, write() { assert.fail("authentication must not enter the transcript"); },
     setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async (_label: string, options: PanelInputOptions) => { fields.push(options); return answers.shift() ?? null; } } as unknown as InputControl;
-  const opts = { harness: { mcp: runtime, tools, env, config: { cwd } } as unknown as Harness, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal,
+  const opts = { harness: { mcp: runtime, tools, env, config: { cwd } } as unknown as Harness, ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: controller.signal,
     tools: async () => assert.fail("browsing authentication must not call tools") };
   const management = mcpManagement(opts), press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
   const listing = showMcpMenu({ ...opts, tools, managedServers: management.servers, onManageServer: management.open, connectionErrors: runtime.errors,

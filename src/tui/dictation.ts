@@ -13,7 +13,7 @@ type Voice = Pick<DiveSessionDeps, "spec" | "microphone" | "transcriber" | "retr
 export function microphoneLease(owner: MicrophoneOwner): NonNullable<DiveSessionDeps["lease"]> {
   return {
     claim: () => claimMicrophone(owner) ? undefined : owner === "dictation"
-      ? tr("Gobid Dive sta usando il microfono: fermalo con /dive stop", "Gobid Dive is using the microphone: stop it with /dive stop")
+      ? tr("Talos Dive sta usando il microfono: fermalo con /dive stop", "Talos Dive is using the microphone: stop it with /dive stop")
       : tr("la dettatura sta usando il microfono", "dictation is using the microphone"),
     release: () => releaseMicrophone(owner),
   };

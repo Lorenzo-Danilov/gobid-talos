@@ -11,7 +11,7 @@ import { loadPluginMods } from "../src/plugins/mods.js";
 import { ModPaneScreen } from "../src/tui/mod-pane-screen.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -37,7 +37,7 @@ Select({key:'mode',label:'Mode',value:mode,options:[{label:'One',value:'one'},{l
   await host.setBundle("counter", api => loadPluginMods(inspectPlugin(root), api, {}, root, () => ({session_id:'session'}), lifetime.signal));
   await host.emit("session_start", {reason:'startup'});
   assert.ok(host.commands.has('counter')); await host.commands.get('counter')!.run('',host.publicApi()); assert.ok(pane);
-  let refreshes=0; const screen=new ModPaneScreen(pane!,()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{refreshes++});
+  let refreshes=0; const screen=new ModPaneScreen(pane!,()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{refreshes++});
   screen.render(80,24); await tick();
   let frame=screen.render(80,24); assert.match(plainText(frame.join('\n')),/Count: 0/);
   screen.key('',{name:'return'}); await tick(); screen.render(80,24); await tick();
@@ -71,7 +71,7 @@ test("pane close middleware can retain a pane and then close it with the person'
   await host.commands.get("open-close")!.run("", host.publicApi());
   assert.ok(pane);
   let closed = 0;
-  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), () => {}, undefined, () => { closed++; });
+  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, DANILOV_DARK), () => {}, undefined, () => { closed++; });
   t.after(() => screen.dispose());
   assert.equal(screen.key("", { name: "escape" }), undefined); await tick(); await tick();
   assert.equal(pane!.signal.aborted, false); assert.equal(closed, 0);
@@ -86,7 +86,7 @@ test('percentage pane heights follow fullscreen and inline viewport resizing',as
   const pane:ExtensionPane={id:'percent',title:'Percent pane',signal:lifetime.signal,
    render:async()=>jsx('Box',{height:'100%',justifyContent:'flex-end',children:jsx('Button',{key:'bottom',label:'Bottom action'})}),
    invoke:async(event)=>{if(event==='press')presses++;},subscribe:()=>()=>{},close(){}};
-  const screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{},undefined,undefined,inline);
+  const screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{},undefined,undefined,inline);
   t.after(()=>screen.dispose());
   for(const rows of [20,12,26]){
    screen.render(60,rows);await tick();const frame=screen.render(60,rows).map(plainText);
@@ -104,7 +104,7 @@ test('clipped Client regions receive original local pointer coordinates includin
   render:async()=>jsx('Box',{height:4,children:{type:ClientRegion,props:{key:'region',position:'absolute',left:-2,top:-1,width:8,height:3,
    onClientPointer:(event:{type:string;x:number;y:number})=>{events.push(event);},children:jsx('Text',{children:'row zero\nrow one\nrow two'})}}}),
   invoke:async()=>{},subscribe:()=>()=>{},close(){}};
- const screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});t.after(()=>screen.dispose());
+ const screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});t.after(()=>screen.dispose());
  screen.render(30,15);await tick();screen.render(30,15);
  screen.pointerEvent(2,4,{type:'down',button:'left'});
  assert.deepEqual(events.filter(event=>event.type==='down').map(event=>[event.x,event.y]),[[2,1]]);
@@ -119,7 +119,7 @@ test('scroll-hidden controls cannot receive clicks through pane headers and foot
  const pane:ExtensionPane={id:'scroll-hit',title:'Scroll pane',signal:lifetime.signal,
   render:async()=>jsx('Box',{children:Array.from({length:12},(_,index)=>jsx('Button',{key:String(index),label:'Action '+index}))}),
   invoke:async(event,key)=>{if(event==='press')presses.push(key);},subscribe:()=>()=>{},close(){}};
- const screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});t.after(()=>screen.dispose());
+ const screen=new ModPaneScreen(pane,()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});t.after(()=>screen.dispose());
  screen.render(30,10);await tick();screen.render(30,10);
  screen.pointer(2,8,true);await tick();assert.deepEqual(presses,[]);
  screen.scroll(3);screen.render(30,10);await tick();screen.render(30,10);

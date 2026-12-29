@@ -1,3 +1,4 @@
+import { FORMER_AUTOMATION_FLOW } from "../core/former-names.js";
 import { isRecord } from "../core/values.js";
 import type { TalosPermMode } from "../core/config.js";
 import { PERMISSION_MODES } from "../core/permission-policy.js";
@@ -214,10 +215,10 @@ export const ACP_CONFIG_IDS = Object.freeze({ model: "model", mode: "mode", effo
 export const ACP_PROFILES = Object.freeze(["talos", "dive"] as const);
 export type AcpProfile = (typeof ACP_PROFILES)[number];
 
-export const ACP_AUTOMATION_FLOW = "gobidgroup.com/automationFlow";
+export const ACP_AUTOMATION_FLOW = "vascend.it/automationFlow";
 
 export function requestedAutomationFlow(meta: unknown): unknown {
-  return isRecord(meta) ? meta[ACP_AUTOMATION_FLOW] : undefined;
+  return isRecord(meta) ? meta[ACP_AUTOMATION_FLOW in meta ? ACP_AUTOMATION_FLOW : FORMER_AUTOMATION_FLOW] : undefined;
 }
 
 export function isAcpProfile(value: unknown): value is AcpProfile {
@@ -245,7 +246,7 @@ export function configOptions(state: AcpModelState | null, permMode: TalosPermMo
     currentValue: permMode,
     options: sessionModes().map((mode) => ({ value: mode.id, name: mode.name })),
   });
-  // A client chooses it by id (Zeron's model options): Gobid Dive guides the user around the PC with Computer Use allowed.
+  // A client chooses it by id (Zeron's model options): Talos Dive guides the user around the PC with Computer Use allowed.
   options.push({
     id: ACP_CONFIG_IDS.profile,
     name: tr("Profilo", "Profile"),
@@ -254,7 +255,7 @@ export function configOptions(state: AcpModelState | null, permMode: TalosPermMo
     currentValue: profile,
     options: [
       { value: "talos", name: "Talos" },
-      { value: "dive", name: "Gobid Dive", description: tr("Guida a usare il PC, Computer Use già permesso", "PC guide, Computer Use already allowed") },
+      { value: "dive", name: "Talos Dive", description: tr("Guida a usare il PC, Computer Use già permesso", "PC guide, Computer Use already allowed") },
     ],
   });
   if (state && state.efforts.length > 1) {

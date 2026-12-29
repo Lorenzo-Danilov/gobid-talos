@@ -16,7 +16,7 @@ import { makeTheme } from "../src/tui/branding.js";
 import { showPluginsMenu } from "../src/tui/plugins-menu.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { plainText } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 const CHANGELOG = `# Changelog
 
@@ -89,7 +89,7 @@ test("updating a plugin from the panel shows what changed", async t => {
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
   const press = async (data: string): Promise<void> => { stdin.emit("data", data); await settle(); };
   const seen = (): string => plainText(frame.join("\n"));
-  const menu = showPluginsMenu({ harness, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 120, signal: controller.signal });
+  const menu = showPluginsMenu({ harness, ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 120, signal: controller.signal });
   await settle();
   for (let i = 0; i < 3; i++) await press("\x1b[B");
   await press("\r");

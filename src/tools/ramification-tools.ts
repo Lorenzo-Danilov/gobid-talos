@@ -1,7 +1,7 @@
 import type { Tool, ToolContext } from "../core/types.js";
-import { resolveKingdomBus } from "../gobidgroup/kingdom-channel.js";
-import { RamificationStore } from "../gobidgroup/ramification-store.js";
-import { teamForSession } from "../gobidgroup/team-session.js";
+import { resolveKingdomBus } from "../danilov/kingdom-channel.js";
+import { RamificationStore } from "../danilov/ramification-store.js";
+import { teamForSession } from "../danilov/team-session.js";
 import {
   addBranch,
   addNode,
@@ -19,7 +19,7 @@ import {
   type Decision,
   type Mutation,
   type Roadmap,
-} from "../gobidgroup/ramification.js";
+} from "../danilov/ramification.js";
 import { trimmedField } from "./input-fields.js";
 import { speaker } from "./team-tools.js";
 
@@ -93,7 +93,7 @@ export const ramPlanTool: Tool = {
     + "passaggi. Ogni ramo ha un titolare e una visione (il metro con cui giudichera' i suoi nodi); ogni "
     + "nodo e' una sessione intera di lavoro, e un nodo si sblocca solo quando i suoi prerequisiti sono "
     + "stati APPROVATI, non quando sono finiti. Qui NON si scrivono i passaggi: dentro un nodo li pianifica "
-    + "con gobidgroup_plan la sessione che lo esegue, che e' l'unica a sapere come farlo. Un mandato dice cosa "
+    + "con danilov_plan la sessione che lo esegue, che e' l'unica a sapere come farlo. Un mandato dice cosa "
     + "deve essere vero alla fine, non come arrivarci.",
   schema: {
     type: "object",
@@ -224,7 +224,7 @@ export const ramTakeTool: Tool = {
       `mandato: ${node.mandate}`,
       branch ? `visione del ramo: ${branch.vision}` : "",
       node.acceptance.length ? `accettazione: ${node.acceptance.join(" · ")}` : "",
-      "Adesso pianifica i TUOI passaggi con gobidgroup_plan (compaiono sulla board) e lavora: il percorso a "
+      "Adesso pianifica i TUOI passaggi con danilov_plan (compaiono sulla board) e lavora: il percorso a "
       + "rami non si tocca da qui. Quando hai finito consegna con ram_submit — senza artefatto e senza "
       + "prove non e' una consegna.",
       segnaleNodo(node, "in corso", `sessione ${String(ctx.sessionId || "")}`),

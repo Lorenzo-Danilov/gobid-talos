@@ -1,4 +1,8 @@
-const listed = (value: string | undefined): readonly string[] => (value ?? "").split(",").map(name => name.trim()).filter(Boolean);
+import { currentToolName } from "./former-names.js";
+
+const listed = (value: string | undefined): readonly string[] => (value ?? "").split(",").map(name => currentToolName(name.trim())).filter(Boolean);
+
+export const excludedToolNames = (env: NodeJS.ProcessEnv): readonly string[] => listed(env["TALOS_EXCLUDE_TOOLS"]);
 
 export function allowedToolNames(env: NodeJS.ProcessEnv): readonly string[] | undefined {
   const names = listed(env["TALOS_TOOLS"]);

@@ -10,14 +10,14 @@ import { normalizeHookSpec } from "../hooks/spec.js";
 import { Session } from "../core/session.js";
 import { findAgentType, loadAgentTypes } from "../core/agent-types.js";
 import type { ContentPart, Message, SpawnAgentSpec, Tool, ToolContext, ToolHandlerOutput } from "../core/types.js";
-import { kingdomLive } from "../gobidgroup/kingdom-live.js";
-import { AGENT_ASSIGNMENT, teamForSession, teamsForSession, type LiveTeam, type TeamMember } from "../gobidgroup/team-session.js";
+import { kingdomLive } from "../danilov/kingdom-live.js";
+import { AGENT_ASSIGNMENT, teamForSession, teamsForSession, type LiveTeam, type TeamMember } from "../danilov/team-session.js";
 import { memberSlug } from "./team-input.js";
 import { gateSessionSend } from "../core/mod-native-events.js";
 import { toolFailure } from "./tool-result.js";
 import { trimmedField } from "./input-fields.js";
 import { activeSubagents, maxConcurrentSubagents, subagentLimitError } from "../core/subagent-limit.js";
-import { memberSettled } from "../gobidgroup/team-member-state.js";
+import { memberSettled } from "../danilov/team-member-state.js";
 
 export function subagentDefaultEffort(env: NodeJS.ProcessEnv): string {
   const value = (env["TALOS_SUBAGENT_EFFORT"] ?? "").trim().toLowerCase();

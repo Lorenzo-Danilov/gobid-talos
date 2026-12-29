@@ -87,6 +87,6 @@ export function startupLinear(env: NodeJS.ProcessEnv): LinearDialog | undefined 
 }
 
 export function screenReaderWelcome(model: string, cwd: string): string {
-  return [tr("GobidGroup Talos, modalità per lettori di schermo.", "GobidGroup Talos, screen reader mode."), tr("Modello: {model}", "Model: {model}", { model }),
+  return [tr("Danilov Talos, modalità per lettori di schermo.", "Danilov Talos, screen reader mode."), tr("Modello: {model}", "Model: {model}", { model }),
     tr("Cartella: {cwd}", "Folder: {cwd}", { cwd }), tr("Scrivi un messaggio e premi Invio. /help elenca i comandi, /quit chiude.", "Write a message and press Enter. /help lists the commands, /quit closes."), ""].join("\n");
 }

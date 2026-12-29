@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import type { Tool, ToolHandlerOutput } from "../core/types.js";
 import type { ToolRegistry } from "../tools/registry.js";
-import { installCodeGraphRuntime } from "../gobidgroup/code-graph-runtime.js";
+import { installCodeGraphRuntime } from "../danilov/code-graph-runtime.js";
 import { ExtensionSettingsStore } from "./settings.js";
 import { ConfigurationRegistry } from "./configuration.js";
 import { describeCommands, type CommandDescription } from "./command-descriptions.js";

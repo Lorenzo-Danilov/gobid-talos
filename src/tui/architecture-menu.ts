@@ -1,4 +1,4 @@
-import type { ArchitectureMap } from "../gobidgroup/architecture-map.js";
+import type { ArchitectureMap } from "../danilov/architecture-map.js";
 import type { InputControl } from "./repl.js";
 import type { TuiTheme } from "./branding.js";
 import { selectOption, type SelectOption } from "./selector.js";

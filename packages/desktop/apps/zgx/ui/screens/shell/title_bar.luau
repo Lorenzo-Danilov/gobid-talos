@@ -3,6 +3,7 @@
 local ds = require("@ds")
 local route = require("@app/screens/shell/route")
 local fit = require("@app/screens/shell/fit")
+local modes = require("@app/screens/shell/modes")
 local boundary = require("@app/screens/shell/boundary")
 local locale = require("@ds/locale")
 
@@ -14,6 +15,7 @@ export type Props = {
 	art: () -> boolean,
 	caption_over_art: boolean?,
 	panel_on_home: boolean?,
+	mode_at_end: boolean?,
 }
 
 local function corner_card(size: number): Node
@@ -61,6 +63,7 @@ return function(props: Props): Node
 		id = "titlebar-actions",
 		items = "center",
 		gap = "$zeron.island.gap",
+		if props.mode_at_end then modes.Switch() else nil,
 		ui.show(
 			function(): boolean
 				local l = lanes()
@@ -162,5 +165,17 @@ return function(props: Props): Node
 			caption_over_art = props.caption_over_art,
 			actions_width = actions_width,
 		},
+		if props.mode_at_end
+			then nil
+			else ui.div {
+				id = "titlebar-mode-place",
+				absolute = true,
+				left = modes.left,
+				top = function(): number
+					return ds.TitleBar.middle() - 13
+				end,
+				pointer_events = "none",
+				modes.Switch(),
+			},
 	}
 end

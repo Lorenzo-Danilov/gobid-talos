@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { stdin, stdout } from "node:process";
 import { selectOption } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { draftHoldsPermission, TypeAheadGuard, waitForDraft } from "../src/tui/permission-hold.js";
@@ -21,7 +21,7 @@ function terminal(t: { after(fn: () => void): void }) {
 }
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const options = [{ key: "yes", label: "Yes", detail: "", value: true }, { key: "no", label: "No", detail: "", value: false }];
 
 function ask(draft?: () => { pending: boolean; idleMs: number }, signal?: AbortSignal) {

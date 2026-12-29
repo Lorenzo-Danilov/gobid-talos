@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { renderMarkdown } from "../src/tui/markdown.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK, GOBIDGROUP_LIGHT } from "../src/tui/theme.js";
+import { DANILOV_DARK, DANILOV_LIGHT } from "../src/tui/theme.js";
 import { fileReferenceColor } from "../src/tui/file-references.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
 test("file mentions preserve their paths and use foreground colors without buttons or links", () => {
   const text = "File toccati: src/proxy.ts, sessione.ts, MenuAvatar.tsx, Topbar.tsx, Cornice.tsx, icons.tsx e backend/app/routers/auth.py.";
-  for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) {
+  for (const spec of [DANILOV_DARK, DANILOV_LIGHT]) {
     const theme = makeTheme(DEFAULT_UI, spec);
     const out = renderMarkdown(text, { width: 200, theme }).join("\n");
     assert.equal(plainText(out), text);
@@ -22,7 +22,7 @@ test("file mentions preserve their paths and use foreground colors without butto
 });
 
 test("explicit file links become plain file mentions, while web links and code remain intact", () => {
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+  const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
   for (const input of ["[src/proxy.ts](src/proxy.ts)", "[auth.py](file:///project/auth.py#L12)", "`src/__init__.py`"]) {
     const out = renderMarkdown(input, { width: 100, theme }).join("\n");
     assert.doesNotMatch(out, /\x1b\]8;|\x1b\[48;/);

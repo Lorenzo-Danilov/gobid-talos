@@ -10,11 +10,11 @@ import { ProviderRegistry } from "../src/providers/registry.js";
 import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
 import { invokeToolCall } from "../src/core/tool-executor.js";
-import { workerExtensionFactory } from "../src/gobidgroup/worker-extension-context.js";
+import { workerExtensionFactory } from "../src/danilov/worker-extension-context.js";
 
 test("retained worker contexts write their own environment and real children observe unset without parent fallback", async t => {
   const root = mkdtempSync(join(tmpdir(), "worker-environment-")), lifetime = new AbortController();
-  const key = "GOBIDGROUP_WORKER_ENV_TEST", previous = process.env[key]; process.env[key] = "global-parent";
+  const key = "DANILOV_WORKER_ENV_TEST", previous = process.env[key]; process.env[key] = "global-parent";
   t.after(() => { lifetime.abort(); rmSync(root, { recursive: true, force: true }); if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
   const env = { ...process.env, [key]: "parent", HOME: root, TALOS_NO_GLOBAL_CONFIG: "1", TALOS_SANDBOX: "0" }, tools = new ToolRegistry(), providers = new ProviderRegistry();
   const config = buildConfig({ cwd: root, env }), access = new EnvironmentAccess(tools.middleware, () => env, () => undefined);

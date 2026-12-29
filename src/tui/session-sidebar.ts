@@ -32,7 +32,7 @@ export interface SessionSidebarOptions {
   readonly brand?: "welcome";
 }
 
-export const WELCOME_BRAND_NAME = "GOBIDGROUP TALOS";
+export const WELCOME_BRAND_NAME = "DANILOV TALOS";
 
 const PAD = "  ";
 

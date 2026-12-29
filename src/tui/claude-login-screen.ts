@@ -51,7 +51,7 @@ export class ClaudeLoginScreen implements TerminalScreen {
     const rows:string[]=[];
     const p=themePanel(t);
     const add=(text:string)=>rows.push(" "+filledRow("  "+padLine(fitLine(text,inner),inner)+"  ",outer,p.card,p.text));
-    rows.push(" "+bandRow(p,outer,"GOBIDGROUP TALOS"));
+    rows.push(" "+bandRow(p,outer,"DANILOV TALOS"));
     add("");add(t.bold(tr("Collega Claude Code","Connect Claude Code")));add("");
     for(const line of wrapText(tr("1. Completa l’accesso nel browser","1. Complete sign-in in your browser"),inner))add(line);
     if(this.url) {

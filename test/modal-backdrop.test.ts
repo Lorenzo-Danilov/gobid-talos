@@ -21,7 +21,7 @@ test("the backdrop fades every colour towards the theme background instead of dr
 });
 
 test("default foreground text takes the modal backdrop ink and the cursor moves are dropped", () => {
-  const [row] = dimBackdropRows(["\x1b]8;;https://gobidgroup.com\x1b\\link\x1b]8;;\x1b\\\x1b[40Gtesto"], "\x1b[38;2;90;91;92m");
+  const [row] = dimBackdropRows(["\x1b]8;;https://vascend.it\x1b\\link\x1b]8;;\x1b\\\x1b[40Gtesto"], "\x1b[38;2;90;91;92m");
   assert.equal(plainText(row!), "linktesto");
   assert.ok(row!.includes("38;2;90;91;92m"));
 });

@@ -1,4 +1,4 @@
-# GobidGroup Talos
+# Danilov Talos
 
 Talos inside VS Code, Cursor and Grok Build: the Talos agent chat lives in the Talos view of the activity bar and in editor tabs, next to the editor's own agent chat.
 
@@ -37,4 +37,4 @@ npm run package:vscode
 
 The package is written to `dist/vsix/`. Install it with *Extensions: Install from VSIX...*.
 
-https://gobidgroup.com
+https://vascend.it

@@ -12,7 +12,7 @@ import { ToolRegistry } from "../src/tools/registry.js";
 import { registerPluginTools } from "../src/tools/plugin-tools.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { InputControl } from "../src/tui/repl.js";
@@ -34,7 +34,7 @@ test("plugin panels preview before importing, toggle runtime components and crea
   const ctl = { pause() {}, resume() {}, refresh() {}, setStatus() {}, write() { assert.fail("plugin management stays outside chat"); },
     setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async () => answers.shift() ?? null,
   } as unknown as InputControl;
-  const opts = { harness, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal };
+  const opts = { harness, ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: controller.signal };
   const press = async (data: string) => { stdin.emit("data", data); await new Promise(resolve => setImmediate(resolve)); };
   const importing = showPluginsMenu({ ...opts, args: `install ${source}` });
   await new Promise(resolve => setImmediate(resolve));

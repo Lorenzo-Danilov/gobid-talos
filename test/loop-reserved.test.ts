@@ -11,7 +11,7 @@ import { showAutomationMenu } from "../src/tui/automation-menu.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { ReviewStore } from "../src/tui/review-store.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 test("a live client cannot confirm /loop with keys or text while the panel waits for the person", async t => {
   const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true], [stdin, "setRawMode", () => stdin],
@@ -31,7 +31,7 @@ test("a live client cannot confirm /loop with keys or text while the panel waits
   inner.active = true; inner.cols = () => 100; inner.rows = () => 30; inner.paint = () => {};
   const harness = { config: { cwd, sessionDir: cwd }, env, session: { id: "s" }, tools };
   const menu = showAutomationMenu("loop", "5m controlla", harness as never,
-    { ctl: input, theme: makeTheme({} as never, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: stop.signal } as never);
+    { ctl: input, theme: makeTheme({} as never, DANILOV_DARK), terminalColumns: () => 100, signal: stop.signal } as never);
   for (let i = 0; i < 200 && !input.panelOpen; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(input.panelOpen, true);
   assert.equal(input.waitingForUser, true);

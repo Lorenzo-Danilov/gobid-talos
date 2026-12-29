@@ -14,11 +14,11 @@ import {
   pendingCodeGraphObservations,
   resetCodeGraphRuntimes,
   scheduleCodeGraphObservation,
-} from "../src/gobidgroup/code-graph-runtime.js";
-import { CodeGraphMemory } from "../src/gobidgroup/code-graph-memory.js";
-import { MemoryStoreCodeEventSink } from "../src/gobidgroup/code-events.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { collectCandidates } from "../src/gobidgroup/candidate-collector.js";
+} from "../src/danilov/code-graph-runtime.js";
+import { CodeGraphMemory } from "../src/danilov/code-graph-memory.js";
+import { MemoryStoreCodeEventSink } from "../src/danilov/code-events.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { collectCandidates } from "../src/danilov/candidate-collector.js";
 
 function fixture(): { readonly root: string; readonly sessions: string } {
   const root = mkdtempSync(join(tmpdir(), "talos-code-runtime-"));

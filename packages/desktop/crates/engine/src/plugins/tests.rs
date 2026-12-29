@@ -2236,7 +2236,7 @@ async fn plugins_set_builtin_enforces_packaged_verification_and_gates_dev_roots(
         .iter()
         .filter_map(|p| p["id"].as_str())
         .collect();
-    assert_eq!(ids, vec!["git", "github", "parallax-scenes"]);
+    assert_eq!(ids, vec!["git", "github", "parallax-scenes", "software-factory"]);
 
     // 2. Adding an unlisted folder or unlisted file causes packaged registration to FAIL.
     write_plugin(&builtins, "rogue", serde_json::json!({ "name": "Rogue", "permissions": ["ui.add"] }), None);
@@ -2332,7 +2332,7 @@ async fn plugins_set_builtin_enforces_packaged_verification_and_gates_dev_roots(
     .unwrap();
     assert_eq!(
         own_res.packaged.as_ref().map(|p| p.allowlist.len()),
-        Some(zeron_update::REQUIRED_BUILTIN_PLUGINS.len()),
+        Some(super::embedded_builtin_plugin_ids().count()),
     );
     let own_install = super::BundledInstallSpec {
         resource_root: mac_own.join("Contents/Resources"),

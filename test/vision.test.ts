@@ -15,9 +15,9 @@ import {
   visionSummary,
   visionCompleteness,
   buildVisionBlock,
-  GobidGroupVisionStore,
+  DanilovVisionStore,
   type Vision,
-} from "../src/gobidgroup/vision.js";
+} from "../src/danilov/vision.js";
 
 const NOW = "2024-01-01T00:00:00.000Z";
 
@@ -162,7 +162,7 @@ test("vision: completeness 1 senza core ne criteri", () => {
 
 test("vision: buildVisionBlock e' notazione Danilov con le sezioni chiave", () => {
   const block = buildVisionBlock(sample());
-  assert.match(block, /\[GOBIDGROUP_VISION\]/);
+  assert.match(block, /\[DANILOV_VISION\]/);
   assert.match(block, /INDICE/);
   assert.match(block, /DEFINIZIONI/);
   assert.match(block, /RELAZIONI/);
@@ -181,25 +181,25 @@ test("vision: buildVisionBlock vuoto senza goal", () => {
 test("vision: store persiste, rilegge e aggiorna per sessione", () => {
   const dir = mkdtempSync(join(tmpdir(), "vision-store-"));
   try {
-    const store = GobidGroupVisionStore.open(dir, "sess1");
+    const store = DanilovVisionStore.open(dir, "sess1");
     assert.equal(store.has("T42"), false);
     store.set(sample());
     assert.equal(store.has("T42"), true);
     assert.equal(store.get("T42")!.goal, "spedire un editor di vision end-to-end");
 
-    const reopened = GobidGroupVisionStore.open(dir, "sess1");
+    const reopened = DanilovVisionStore.open(dir, "sess1");
     assert.equal(reopened.get("T42")!.taskId, "T42");
     assert.equal(reopened.all().length, 1);
 
     const upd = reopened.update("T42", { goal: "cambiato" }, { now: NOW });
     assert.equal(upd!.goal, "cambiato");
-    assert.equal(GobidGroupVisionStore.open(dir, "sess1").get("T42")!.goal, "cambiato");
+    assert.equal(DanilovVisionStore.open(dir, "sess1").get("T42")!.goal, "cambiato");
 
     assert.equal(reopened.update("nope", { goal: "x" }), undefined);
 
     assert.equal(reopened.remove("T42"), true);
     assert.equal(reopened.remove("T42"), false);
-    assert.equal(GobidGroupVisionStore.open(dir, "sess1").has("T42"), false);
+    assert.equal(DanilovVisionStore.open(dir, "sess1").has("T42"), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -208,7 +208,7 @@ test("vision: store persiste, rilegge e aggiorna per sessione", () => {
 test("vision: store ignora file corrotto e riparte vuoto", () => {
   const dir = mkdtempSync(join(tmpdir(), "vision-store-"));
   try {
-    const store = GobidGroupVisionStore.open(dir, "broken");
+    const store = DanilovVisionStore.open(dir, "broken");
     assert.equal(store.all().length, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });

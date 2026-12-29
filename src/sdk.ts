@@ -68,7 +68,7 @@ export { executeTool } from "./tools/execute.js";
 export { ProviderRegistry, defaultRegistry } from "./providers/registry.js";
 export { ModelRegistry, loadModelRegistry } from "./providers/model-registry.js";
 export type { ModelInfo, CostEstimate } from "./providers/model-registry.js";
-export { KnowledgeBase, knowledgeBase } from "./gobidgroup/competitor-knowledge.js";
+export { KnowledgeBase, knowledgeBase } from "./danilov/competitor-knowledge.js";
 export type {
   Competitor,
   BestPractice,
@@ -76,7 +76,7 @@ export type {
   ComparisonVerdict,
   Category,
   Importance,
-} from "./gobidgroup/competitor-knowledge.js";
+} from "./danilov/competitor-knowledge.js";
 export { AnthropicProvider } from "./providers/anthropic.js";
 export { PROVIDER_CATALOG } from "./providers/catalog.js";
 export type { ProviderSpec } from "./providers/catalog.js";
@@ -104,7 +104,7 @@ export {
   renderContextFrame,
   resetContextFrame,
   updateContextPins,
-} from "./gobidgroup/context-fabric.js";
+} from "./danilov/context-fabric.js";
 export type {
   ContextFabricCompileOptions,
   ContextFabricInput,
@@ -113,10 +113,10 @@ export type {
   ContextLease,
   ContextLeaseSource,
   ContextReceipt,
-} from "./gobidgroup/context-fabric.js";
+} from "./danilov/context-fabric.js";
 
-export { memoryStatus } from "./gobidgroup/memory-status.js";
-export type { MemoryFrontierNode, MemoryStatus } from "./gobidgroup/memory-status.js";
+export { memoryStatus } from "./danilov/memory-status.js";
+export type { MemoryFrontierNode, MemoryStatus } from "./danilov/memory-status.js";
 
 export { buildContextLedger } from "./core/context-ledger.js";
 export {
@@ -154,9 +154,9 @@ export {
   WorkQueue,
   DEFAULT_LEASE_MS,
   DEFAULT_MAX_ATTEMPTS,
-} from "./gobidgroup/work-queue.js";
-export type { NewWorkItem, QueueCounts, WorkItem, WorkItemState } from "./gobidgroup/work-queue.js";
-export { runWorkLoop } from "./gobidgroup/work-runner.js";
+} from "./danilov/work-queue.js";
+export type { NewWorkItem, QueueCounts, WorkItem, WorkItemState } from "./danilov/work-queue.js";
+export { runWorkLoop } from "./danilov/work-runner.js";
 export type {
   GateOutcome,
   ItemOutcome,
@@ -165,9 +165,9 @@ export type {
   StopReason,
   WorkLoopDeps,
   WorkLoopOptions,
-} from "./gobidgroup/work-runner.js";
-export { briefFor, createFreshAgentRunner, parseOutcome } from "./gobidgroup/work-agent.js";
-export type { FreshAgentOptions } from "./gobidgroup/work-agent.js";
+} from "./danilov/work-runner.js";
+export { briefFor, createFreshAgentRunner, parseOutcome } from "./danilov/work-agent.js";
+export type { FreshAgentOptions } from "./danilov/work-agent.js";
 export type {
   ContextBlockInput,
   ContextHeavyItem,
@@ -181,7 +181,7 @@ export {
   buildArchitectureMap,
   renderArchitectureMap,
   scanArchitectureMap,
-} from "./gobidgroup/architecture-map.js";
+} from "./danilov/architecture-map.js";
 export type {
   ArchDependency,
   ArchEntryPoint,
@@ -190,7 +190,7 @@ export type {
   ArchModuleStat,
   ArchSourceFile,
   ArchitectureMap,
-} from "./gobidgroup/architecture-map.js";
+} from "./danilov/architecture-map.js";
 
 export { doctorExitCode, renderDoctorReport, runDoctor } from "./core/doctor.js";
 export type { DoctorCheck, DoctorReport, DoctorStatus } from "./core/doctor.js";
@@ -242,8 +242,8 @@ export type {
   CoworkClient,
 } from "./cowork/index.js";
 
-export { kingdomLive, KingdomLive } from "./gobidgroup/kingdom-live.js";
-export type { LiveVassal, DeliveryOutcome } from "./gobidgroup/kingdom-live.js";
+export { kingdomLive, KingdomLive } from "./danilov/kingdom-live.js";
+export type { LiveVassal, DeliveryOutcome } from "./danilov/kingdom-live.js";
 
 export { loadModelsDev, cachedModelCatalog, modelCapabilities } from "./providers/models-dev.js";
 export { ModelCatalog, parseModelCatalog } from "./providers/model-catalog.js";

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { animatedWelcome } from "../src/tui/animated-welcome.js";
 import { makeTheme, type TuiTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { renderBlockLogo } from "../src/tui/logo.js";
@@ -20,14 +20,14 @@ test("logo and text share the same center and fit after resizing", () => {
     const art = lines.filter(line => /[#.+]/.test(line));
     const left = Math.min(...art.map(line => line.search(/\S/)));
     const right = Math.max(...art.map(line => line.trimEnd().length));
-    const title = lines.find(line => line.includes("GOBIDGROUP TALOS"))!;
+    const title = lines.find(line => line.includes("DANILOV TALOS"))!;
     const titleCenter = (title.search(/\S/) + title.trimEnd().length) / 2;
     assert.ok(Math.abs((left + right) / 2 - titleCenter) <= 0.5);
   }
 });
 
 test("animation changes color while keeping logo geometry and text stable", () => {
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const first = animatedWelcome(80, 30, 12, theme);
   const next = animatedWelcome(80, 30, 30, theme);
   assert.notDeepEqual(first, next);

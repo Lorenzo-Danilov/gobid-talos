@@ -4,7 +4,7 @@ import { renderQuestion, renderQuestionChoices } from "../src/tui/question.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme } from "../src/tui/branding.js";
 import type { TalosUiConfig } from "../src/core/config.js";
-import { GOBIDGROUP_DARK, GOBIDGROUP_LIGHT } from "../src/tui/theme.js";
+import { DANILOV_DARK, DANILOV_LIGHT } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { selectOption } from "../src/tui/selector.js";
 import { stdin, stdout } from "node:process";
@@ -17,7 +17,7 @@ const choices = [
 ];
 
 test("domanda libera: testo e paragrafi completi, senza troncamento o sequenze terminale", () => {
-  for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) {
+  for (const spec of [DANILOV_DARK, DANILOV_LIGHT]) {
     const theme = makeTheme({} as TalosUiConfig, spec);
     for (const columns of [16, 32, 48, 80, 120]) {
       const shown = renderQuestion(question + "\x1b[2J\x1b]0;evil\x07", theme, columns);
@@ -32,7 +32,7 @@ test("domanda libera: testo e paragrafi completi, senza troncamento o sequenze t
 });
 
 test("domanda con opzioni: va a capo; tutte le righe restano raggiungibili dopo resize e scorrimento", () => {
-  for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) {
+  for (const spec of [DANILOV_DARK, DANILOV_LIGHT]) {
     for (const columns of [16, 32, 48, 80, 120]) {
       for (const rows of [7, 12, 23, 39]) {
         const opts = { title: question, options: choices, index: 1, columns, rows,
@@ -96,7 +96,7 @@ test("domanda con opzioni: paginazione, scelta, resize e chiusura attraverso il 
   };
   const key = (name: string) => stdin.emit("data", Buffer.from(sequences[name]!));
   const open = () => selectOption({ title: question, question: true, options: choices.map((item, value) => ({ ...item, value })),
-    theme: makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK), terminalColumns: () => columns,
+    theme: makeTheme({} as TalosUiConfig, DANILOV_DARK), terminalColumns: () => columns,
     ctl: { pause: () => {}, resume: () => { resumed++; }, write: () => {}, setOverlay: rows => { overlay = rows; } },
   });
   try {

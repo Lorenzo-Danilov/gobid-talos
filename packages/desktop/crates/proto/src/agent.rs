@@ -93,7 +93,7 @@ pub enum HarnessId {
     Antigravity,
     Muse,
     Omp,
-    /// GobidGroup Talos (`talos --acp`), built in.
+    /// Danilov Talos (`talos --acp`), built in.
     Talos,
     Mock,
     Registry(RegistryAgent),

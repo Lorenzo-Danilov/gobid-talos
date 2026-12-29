@@ -10,7 +10,7 @@ test("browser rows name the site and the page instead of raw JSON", () => {
   setLanguage("it");
   assert.equal(toolLabel("browser_open"), "Browser");
   assert.equal(toolArg(call("browser_open", { url: "http://localhost:8765/index.html" })), "localhost:8765/index.html");
-  assert.equal(toolArg(call("browser_open", { url: "https://gobidgroup.com/", forceNew: true })), "gobidgroup.com · nuova pagina");
+  assert.equal(toolArg(call("browser_open", { url: "https://vascend.it/", forceNew: true })), "vascend.it · nuova pagina");
   assert.equal(toolLabel("browser_screenshot"), "Screenshot");
   assert.equal(toolArg(call("browser_screenshot", { pageId: "page1", width: 1000, height: 1400 })), "page1 · 1000×1400");
   assert.equal(toolArg(call("browser_type", { pageId: "page1", key: "Enter" })), "tasto Enter · page1");
@@ -52,19 +52,19 @@ test("process_stop explains the outcome without internal codes", () => {
   assert.equal(readableToolSummary(call("process_stop", {}), "Shell not found in this conversation."), null);
 });
 
-test("gobidgroup_status shows the scope and a count of the plan instead of JSON", () => {
+test("danilov_status shows the scope and a count of the plan instead of JSON", () => {
   setLanguage("it");
-  assert.equal(toolLabel("gobidgroup_status"), "Lista attività");
-  assert.equal(toolArg(call("gobidgroup_status", {})), "intero piano");
-  assert.equal(toolArg(call("gobidgroup_status", { group: "api", task: "t01" })), "api/T01");
+  assert.equal(toolLabel("danilov_status"), "Lista attività");
+  assert.equal(toolArg(call("danilov_status", {})), "intero piano");
+  assert.equal(toolArg(call("danilov_status", { group: "api", task: "t01" })), "api/T01");
   const status = (summary: Record<string, unknown>) => JSON.stringify({ scope: "s-mxfx", summary, tasks: [] });
-  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 5, pending: 2, running: 1, completed: 2, failed: 0 })), "5 attività · 1 in corso · 2 da fare · 2 completate");
-  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 3, completed: 3, all_tasks_completed: true })), "Tutte le 3 attività completate");
-  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 0 })), "Nessun piano attivo");
+  assert.equal(readableToolSummary(call("danilov_status", {}), status({ total: 5, pending: 2, running: 1, completed: 2, failed: 0 })), "5 attività · 1 in corso · 2 da fare · 2 completate");
+  assert.equal(readableToolSummary(call("danilov_status", {}), status({ total: 3, completed: 3, all_tasks_completed: true })), "Tutte le 3 attività completate");
+  assert.equal(readableToolSummary(call("danilov_status", {}), status({ total: 0 })), "Nessun piano attivo");
   setLanguage("en");
-  assert.equal(readableToolSummary(call("gobidgroup_status", {}), status({ total: 2, failed: 1, pending: 1 })), "2 tasks · 1 to do · 1 failed");
+  assert.equal(readableToolSummary(call("danilov_status", {}), status({ total: 2, failed: 1, pending: 1 })), "2 tasks · 1 to do · 1 failed");
   setLanguage("it");
-  assert.equal(readableToolSummary(call("gobidgroup_status", {}), "errore: gruppo non trovato: x"), null);
+  assert.equal(readableToolSummary(call("danilov_status", {}), "errore: gruppo non trovato: x"), null);
 });
 
 test("execute wrappers, other languages and hostile text stay readable", () => {

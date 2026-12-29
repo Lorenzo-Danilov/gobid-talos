@@ -147,10 +147,10 @@ Per un grafo LangGraph c'e' `talos.serve_graph(grafo, nome, descrizione, schema)
 
 Funziona con Node 20 o successivo e con Bun. I tipi sono inclusi.
 
-    npm install gobidgroup-talos
+    npm install @vascend/talos
 
 ```ts
-import { App, Talos, ask, serve } from "gobidgroup-talos/client";
+import { App, Talos, ask, serve } from "@vascend/talos/client";
 
 console.log((await ask("Riassumi il file relazione.md", { cwd: "/srv/dati" })).text);
 
@@ -190,6 +190,10 @@ await app.close();
 - `ask` accetta `signal` per annullare la richiesta.
 - Finche' non chiami `close()` il programma resta aperto.
 - L'SDK avvia un processo: funziona sul server, non nel browser.
+
+## Rust e app desktop
+
+`packages/desktop/crates/sdk` e' lo stesso SDK per i programmi Rust, app desktop compresa: `ask`, `Talos`, `Enterprise` e `Server`, che avvia `talos enterprise serve` e lo chiude da solo. Esempi e limiti sono nel suo README.
 
 ## Il menu dentro Talos
 
@@ -237,7 +241,7 @@ for ricordo in azienda.follow("id-progetto", "id-chat"):
 ```
 
 ```ts
-import { Enterprise } from "gobidgroup-talos/client";
+import { Enterprise } from "@vascend/talos/client";
 
 const azienda = new Enterprise({ token: process.env.CHIAVE_TALOS });
 const { revision } = await azienda.call<{ revision: string }>("company.read");
@@ -275,7 +279,7 @@ with talos.Sources([
 ```
 
 ```ts
-import { Sources } from "gobidgroup-talos/client";
+import { Sources } from "@vascend/talos/client";
 
 const fonti = new Sources([
   { name: "Portatile" },
@@ -407,7 +411,7 @@ In altri linguaggi: `POST /api/admin/operations` con `{"operation": "...", ...ca
 
 ## Altri linguaggi
 
-I due SDK usano `talos --rpc`: una riga JSON per richiesta, protocollo `gobidgroup.talos-rpc` 15. Con la richiesta `capabilities` controlli cosa sa fare la versione installata.
+Gli SDK usano `talos --rpc`: una riga JSON per richiesta, protocollo `gobidgroup.talos-rpc` 15. Con la richiesta `capabilities` controlli cosa sa fare la versione installata.
 
 | Richiesta | Campi |
 |---|---|

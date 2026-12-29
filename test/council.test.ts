@@ -13,7 +13,7 @@ import {
   formatCouncilVerdict,
   type EvaluatorVerdict,
   type CouncilEvaluator,
-} from "../src/gobidgroup/council.js";
+} from "../src/danilov/council.js";
 
 
 test("council: OPT-IN, off di default, on via env", () => {

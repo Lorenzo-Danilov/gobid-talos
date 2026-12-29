@@ -51,8 +51,8 @@ fn methods(id: HarnessId, platform: Platform) -> Vec<Method> {
         Fx if windows => vec![],
         Fx => vec![Shell("curl -fsSL https://fx.sh/setup.sh | bash", "bash")],
         Antigravity => vec![Archive],
-        Talos if windows => vec![PowerShell("irm https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/HEAD/install.ps1 | iex")],
-        Talos => vec![Shell("curl -fsSL https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/HEAD/install.sh | sh", "sh")],
+        Talos if windows => vec![PowerShell("irm https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/HEAD/install.ps1 | iex")],
+        Talos => vec![Shell("curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/HEAD/install.sh | sh", "sh")],
         Muse if windows => vec![PowerShell("irm https://dev.meta.ai/install.ps1 | iex")],
         Muse => vec![Shell("curl -fsSL https://dev.meta.ai/install.sh | bash", "bash")],
         ClaudeCode if windows => vec![PowerShell("irm https://claude.ai/install.ps1 | iex")],
@@ -163,7 +163,7 @@ pub fn manual_command(id: HarnessId) -> Option<&'static str> {
         Devin => "curl -fsSL https://cli.devin.ai/install.sh | bash",
         Muse => "curl -fsSL https://dev.meta.ai/install.sh | bash",
         Fx => "curl -fsSL https://fx.sh/setup.sh | bash",
-        Talos => "curl -fsSL https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/HEAD/install.sh | sh",
+        Talos => "curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/HEAD/install.sh | sh",
         Antigravity | Mock | Registry(_) | Unrecognized(_) => return None,
     })
 }

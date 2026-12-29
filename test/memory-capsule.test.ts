@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
-import { ContextSearchIndex } from "../src/gobidgroup/context-search-index.js";
-import { openMemoryCapsule, type MemoryCapsule } from "../src/gobidgroup/memory-capsule.js";
-import { capsuleRecall, capsuleTopics } from "../src/gobidgroup/memory-capsule-recall.js";
-import { invalidateContextSnapshots, loadContextStoreSnapshot } from "../src/gobidgroup/context-snapshot.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { closeCapsules, safeCapsuleRecall, syncedCapsule } from "../src/gobidgroup/context-capsule-store.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
+import { ContextSearchIndex } from "../src/danilov/context-search-index.js";
+import { openMemoryCapsule, type MemoryCapsule } from "../src/danilov/memory-capsule.js";
+import { capsuleRecall, capsuleTopics } from "../src/danilov/memory-capsule-recall.js";
+import { invalidateContextSnapshots, loadContextStoreSnapshot } from "../src/danilov/context-snapshot.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { closeCapsules, safeCapsuleRecall, syncedCapsule } from "../src/danilov/context-capsule-store.js";
 
 function topic(name: string, detail: string, prefix: string): ContextCandidate[] {
   const root = normalizeCandidate({

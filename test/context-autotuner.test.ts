@@ -10,8 +10,8 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_TARGETS,
   type TuneConfig,
-} from "../src/gobidgroup/context-autotuner.js";
-import type { ContextMetrics } from "../src/gobidgroup/context-metrics.js";
+} from "../src/danilov/context-autotuner.js";
+import type { ContextMetrics } from "../src/danilov/context-metrics.js";
 
 function metrics(over: Partial<ContextMetrics> = {}): ContextMetrics {
   return {

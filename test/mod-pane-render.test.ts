@@ -4,9 +4,9 @@ import { jsx, Fragment, resolveModUiElements } from "../src/plugins/mod-ui-tree.
 import { renderModPaneBody } from "../src/tui/mod-pane-render.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 
 test("mod pane trees keep separate control hit regions and fit narrow, medium and wide terminals", async () => {
   const { Box, Text, Button, Input, Select } = await resolveModUiElements({ surface: "terminal", component: "Pane" });
@@ -41,7 +41,7 @@ test("unsupported surfaces, duplicate keys and cyclic trees fail explicitly", ()
 });
 
 test('layout dimensions, margins and alignment keep control hitboxes attached to the drawn cells',()=>{
- const theme=makeTheme(DEFAULT_UI,GOBIDGROUP_DARK);
+ const theme=makeTheme(DEFAULT_UI,DANILOV_DARK);
  const element=(type:string,props:Record<string,unknown>)=>({type,props});
  for(const columns of [20,40,100]){
   const body=renderModPaneBody(element('Box',{width:columns,maxHeight:8,marginLeft:2,marginTop:1,alignItems:'flex-end',children:[

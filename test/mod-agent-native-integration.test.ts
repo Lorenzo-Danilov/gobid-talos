@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {bootstrap} from '../src/core/bootstrap.js';import {runTurn} from '../src/core/agent.js';
-import {runKingdomForHost} from '../src/gobidgroup/kingdom-run.js';import {inspectPlugin} from '../src/plugins/manifest.js';import {loadPluginMods} from '../src/plugins/mods.js';
+import {runKingdomForHost} from '../src/danilov/kingdom-run.js';import {inspectPlugin} from '../src/plugins/manifest.js';import {loadPluginMods} from '../src/plugins/mods.js';
 import type {CompletionRequest,SpawnAgentSpec,SpawnKingdomOptions} from '../src/core/types.js';
 test('a portable native spawn hook reaches an actual worker from the main model loop and returns its started identity',async t=>{
  const cwd=mkdtempSync(join(tmpdir(),'mod-native-spawn-')),lifetime=new AbortController();

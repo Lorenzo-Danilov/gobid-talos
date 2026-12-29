@@ -153,7 +153,7 @@ fn a_word_document_reads_as_headings_words_lists_and_tables() {
                     ("rId1", "styles", "styles.xml"),
                     ("rId2", "numbering", "/word/numbering.xml"),
                     ("rId8", "hyperlink", "file:///etc/passwd"),
-                    ("rId9", "hyperlink", "https://gobidgroup.com/"),
+                    ("rId9", "hyperlink", "https://vascend.it/"),
                 ]),
             ),
         ],
@@ -165,7 +165,7 @@ fn a_word_document_reads_as_headings_words_lists_and_tables() {
     let Block::Paragraph(words) = &blocks[2] else { panic!("{:?}", blocks[2]) };
     assert_eq!(plain(words), "Tizio & Caio é fortesitomale");
     assert!(words[1].style.bold && !words[1].style.italic);
-    assert_eq!(words[2].link.as_deref(), Some("https://gobidgroup.com/"));
+    assert_eq!(words[2].link.as_deref(), Some("https://vascend.it/"));
     assert_eq!(words[3].link, None);
     let inner = Block::List { ordered: false, start: 1, items: vec![vec![p("dentro")]] };
     assert_eq!(blocks[3], Block::List { ordered: true, start: 1, items: vec![vec![p("uno"), inner], vec![p("due")]] });
@@ -407,7 +407,7 @@ fn a_file_is_read_whole_or_refused_by_size_and_kind() {
 fn a_page_reads_as_its_words_without_scripts_or_styles() {
     let blocks = page(
         "<!doctype html><html><head><title>T</title><style>p{}</style><script>if (a < b) alert('<p>no</p>')</script></head>\
-         <body onload=\"x()\"><h2>Aste &amp; lotti</h2><p>Un   <b>testo</b>\n con <a href=\"https://gobidgroup.com/a?b=1&amp;c\">link</a> e \
+         <body onload=\"x()\"><h2>Aste &amp; lotti</h2><p>Un   <b>testo</b>\n con <a href=\"https://vascend.it/a?b=1&amp;c\">link</a> e \
          <a href=\"javascript:alert(1)\">trappola</a>.<p>Secondo<br>riga<svg><text>no</text></svg>\
          <ul><li>uno<ul><li>dentro</ul><li>due</ul><pre>a\n  b</pre><table><tr><th>K<th>V<tr><td>1<td>2</table>\
          <img src=\"https://spia.example/p.gif\" alt=\"foto\"><iframe src=\"https://x\">no</iframe><hr>",
@@ -416,7 +416,7 @@ fn a_page_reads_as_its_words_without_scripts_or_styles() {
     let Block::Paragraph(words) = &blocks[1] else { panic!("{:?}", blocks[1]) };
     assert_eq!(words.iter().map(|run| run.text.as_str()).collect::<String>(), "Un testo con link e trappola.");
     assert!(words[1].style.bold);
-    assert_eq!(words[3].link.as_deref(), Some("https://gobidgroup.com/a?b=1&c"));
+    assert_eq!(words[3].link.as_deref(), Some("https://vascend.it/a?b=1&c"));
     assert!(words[4..].iter().all(|run| run.link.is_none()));
     assert_eq!(blocks[2], p("Secondo\nriga"));
     let inner = Block::List { ordered: false, start: 1, items: vec![vec![p("dentro")]] };

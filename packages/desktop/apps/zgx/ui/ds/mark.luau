@@ -46,6 +46,7 @@ local FILES: { [Name]: string } = {
 }
 
 local MONO: { [Name]: boolean } = {
+	talos = true,
 	openai = true,
 	grok = true,
 	cursor = true,

@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "../src/core/types.js";
 import { codeMapTool } from "../src/tools/builtin.js";
-import { closeCodeWikiCapsules } from "../src/gobidgroup/code-wiki-store.js";
-import { applyBuild, buildCodeMap, emptyState, stampsOf } from "../src/gobidgroup/code-wiki-model.js";
-import { refreshState } from "../src/gobidgroup/code-wiki-refresh.js";
+import { closeCodeWikiCapsules } from "../src/danilov/code-wiki-store.js";
+import { applyBuild, buildCodeMap, emptyState, stampsOf } from "../src/danilov/code-wiki-model.js";
+import { refreshState } from "../src/danilov/code-wiki-refresh.js";
 
 function project(t: { after: (fn: () => void) => void }) {
   const cwd = mkdtempSync(join(tmpdir(), "code-map-refresh-"));

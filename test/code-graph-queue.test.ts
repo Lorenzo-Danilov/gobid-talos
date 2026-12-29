@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { createDeferredQueue } from "../src/gobidgroup/code-graph-queue.js";
+import { createDeferredQueue } from "../src/danilov/code-graph-queue.js";
 
 function manualScheduler(): { readonly schedule: (task: () => void) => void; readonly tick: () => boolean; readonly armed: () => number } {
   const tasks: (() => void)[] = [];

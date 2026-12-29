@@ -1,9 +1,9 @@
 <h1 align="center">
-  <a href="https://gobidgroup.com"><img src="assets/branding/talos-logo.svg" alt="GobidGroup Talos" width="64" valign="middle" /></a> GobidGroup Talos
+  <a href="https://vascend.it"><img src="assets/branding/talos-logo.svg" alt="Danilov Talos" width="64" valign="middle" /></a> Danilov Talos
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.35-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.36-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -33,7 +33,7 @@
   <b>~11 ms</b> to the first frame &nbsp;·&nbsp; <b>2.8x</b> fewer tokens than Claude Code &nbsp;·&nbsp; <b>0</b> runtime dependencies &nbsp;·&nbsp; <b>12+</b> model providers
 </p>
 
-<p align="center"><sub>by <a href="https://gobidgroup.com">GobidGroup Internal Lab</a>, created and maintained by <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
+<p align="center"><sub>by <a href="https://vascend.it">Danilov Internal Lab</a>, created and maintained by <a href="https://github.com/Lorenzo-Danilov">@Lorenzo-Danilov</a></sub></p>
 
 ## Features
 
@@ -198,7 +198,7 @@ Kimi, Groq, Cerebras, Fireworks AI, Baseten, Vercel AI Gateway, Hugging Face and
 Needs [Node.js](https://nodejs.org) 20 or later.
 
 ```bash
-npm install -g gobidgroup-talos
+npm install -g @vascend/talos
 ```
 
 Talos installed with npm updates itself.
@@ -211,7 +211,7 @@ Talos installed with npm updates itself.
 Single native executable for x64 and arm64, installed in `~/.local/bin` without `sudo`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/Production/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.sh | sh
 ```
 
 Run it again to update.
@@ -224,7 +224,7 @@ Run it again to update.
 In **PowerShell**, no administrator rights needed. Installs in `%LOCALAPPDATA%\Talos`, adds it to `PATH` and includes the VS Code extension.
 
 ```powershell
-irm https://raw.githubusercontent.com/Lorenzo-Danilov/gobid-talos/Production/install.ps1 | iex
+irm https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.ps1 | iex
 ```
 
 Open a new terminal afterwards. Run it again to update.
@@ -237,7 +237,7 @@ Open a new terminal afterwards. Run it again to update.
 Needs [Bun](https://bun.sh).
 
 ```bash
-git clone https://github.com/Lorenzo-Danilov/gobid-talos.git
+git clone https://github.com/VascendTechnologies/vascend-talos.git
 cd gobid-talos
 bun install
 npm run install:cli
@@ -250,7 +250,7 @@ Use `npm run build:native` instead of the last line for a native binary.
 <details>
 <summary><b>What each install verifies</b></summary>
 
-- **npm**: before installing an update, Talos checks the npm registry signature with a key built into Talos, then the SHA-512 of the archive. If either check fails, nothing is installed. The signature is the registry's, not a GobidGroup publisher signature.
+- **npm**: before installing an update, Talos checks the npm registry signature with a key built into Talos, then the SHA-512 of the archive. If either check fails, nothing is installed. The signature is the registry's, not a Danilov publisher signature.
 - **Linux and Windows installers**: the download is compared with the `SHA256SUMS` file of the same GitHub release. This catches a damaged download; authenticity relies on HTTPS. There is no publisher signature yet.
 - **From source**: `talos update` takes the release tag from the official GitHub repository and requires it to be on the `Production` branch. Authenticity relies on HTTPS or SSH to GitHub; tag signatures are not checked.
 
@@ -629,8 +629,8 @@ Read [AGENTS.md](AGENTS.md) for the project conventions before opening a pull re
 
 Talos is available under the **[PolyForm Internal Use License 1.0.0](LICENSE)**: companies may use and modify Talos for their own internal business operations.
 
-Selling, distributing or offering Talos or a modified version to third parties, as a product or as a service, requires a separate written license from GobidGroup: [l.danilov@gobidgroup.com](mailto:l.danilov@gobidgroup.com).
+Selling, distributing or offering Talos or a modified version to third parties, as a product or as a service, requires a separate written license from GobidGroup: [l.danilov@vascend.it](mailto:l.danilov@vascend.it).
 
 ---
 
-**GobidGroup Internal Lab** [gobidgroup.com](https://gobidgroup.com) | [@Lorenzo-Danilov](https://github.com/Lorenzo-Danilov)
+**Danilov Internal Lab** [vascend.it](https://vascend.it) | [@Lorenzo-Danilov](https://github.com/Lorenzo-Danilov)

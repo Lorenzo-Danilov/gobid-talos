@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
-import { withLockSync } from "../gobidgroup/file-lock.js";
+import { withLockSync } from "../danilov/file-lock.js";
 import { pluginPath, pluginsRoot } from "./paths.js";
 import { pluginDigest } from "./files.js";
 import { pinnedPluginVersions } from "./version-pins.js";

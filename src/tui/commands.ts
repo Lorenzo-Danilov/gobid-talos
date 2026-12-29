@@ -1,7 +1,7 @@
 import { tr } from "./i18n.js";
 import { liveDescriptions } from "./key-bindings.js";
 
-export type CommandCategory = "sessione" | "modello" | "vibe" | "gobidgroup" | "attivita" | "interfaccia" | "sistema";
+export type CommandCategory = "sessione" | "modello" | "vibe" | "danilov" | "attivita" | "interfaccia" | "sistema";
 
 export interface BuiltinCommand {
   readonly name: string;
@@ -15,7 +15,7 @@ export const CATEGORY_LABELS: Readonly<Record<CommandCategory, string>> = {
   get sessione() { return tr("sessione", "session"); },
   get modello() { return tr("modello e provider", "model and provider"); },
   get vibe() { return tr("vibecoding e contesto", "workflow and context"); },
-  get gobidgroup() { return tr("metodo GobidGroup", "GobidGroup workflow"); },
+  get danilov() { return tr("metodo Danilov", "Danilov workflow"); },
   get attivita() { return tr("lista delle attività", "task list"); },
   get interfaccia() { return tr("interfaccia", "interface"); },
   get sistema() { return tr("sistema", "system"); },
@@ -26,7 +26,7 @@ export const CATEGORY_ORDER: readonly CommandCategory[] = [
   "interfaccia",
   "modello",
   "vibe",
-  "gobidgroup",
+  "danilov",
   "attivita",
   "sistema",
 ];
@@ -78,7 +78,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = liveDescriptions<Buil
   { name: "rename", get hint() { return tr("[titolo]", "[title]"); }, get desc() { return tr("Rinomina la chat: scegli se rigenerare dall'ultimo prompt o scrivere il titolo", "Rename the chat: regenerate from the latest prompt or enter a title"); }, category: "sessione" },
   { name: "commands", hint: "", get desc() { return tr("Cerca e apri tutti i comandi", "Search and open all commands"); }, category: "sistema", aliases: ["cmd"] },
   { name: "model", aliases: ["models"], get hint() { return tr("[servizio/modello|title|hide|show]", "[provider/model|title|hide|show]"); }, get desc() { return tr("Scegli o imposta il modello", "Choose or set the model"); }, category: "modello" },
-  { name: "dive", hint: "[on|off|stop]", get desc() { return tr("Pannello gobid-dive: guida il computer a voce", "gobid-dive panel: guide the computer by voice"); }, category: "modello" },
+  { name: "dive", hint: "[on|off|stop]", get desc() { return tr("Pannello talos-dive: guida il computer a voce", "talos-dive panel: guide the computer by voice"); }, category: "modello" },
   { name: "login", hint: "", get desc() { return tr("Gestisci accessi e abbonamenti", "Manage sign-ins and subscriptions"); }, category: "modello" },
   { name: "usage", hint: "", get desc() { return tr("Token della sessione, quote dell'abbonamento e reset", "Session tokens, subscription limits and resets"); }, category: "modello", aliases: ["tokens"] },
   { name: "effort", hint: "[default|none|minimal|low|medium|high|xhigh|max]", get desc() { return tr("Scegli quanto deve ragionare il modello", "Choose how much the model should think"); }, category: "modello" },
@@ -99,14 +99,14 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = liveDescriptions<Buil
   { name: "reply-language", get hint() { return tr("[lingua|auto]", "[language|auto]"); }, get desc() { return tr("Scegli in che lingua risponde il modello", "Choose which language the model replies in"); }, category: "modello" },
   { name: "review", get hint() { return tr("[attività|modifiche|team|problemi]", "[activity|changes|team|problems]"); }, get desc() { return tr("Esamina attività e modifiche", "Review tasks and changes"); }, category: "interfaccia", aliases: ["revisione"] },
   { name: "agents", hint: "", get desc() { return tr("Apri le chat dei collaboratori · Ctrl+R", "Open the agents' chats · Ctrl+R"); }, category: "interfaccia", aliases: ["agenti"] },
-  { name: "window", hint: "[1m|500k|200000|auto]", get desc() { return tr("Scegli quanto testo il modello può tenere a mente (fino a 1M token)", "Choose how much text the model can keep in mind (up to 1M tokens)"); }, category: "gobidgroup", aliases: ["finestra"] },
+  { name: "window", hint: "[1m|500k|200000|auto]", get desc() { return tr("Scegli quanto testo il modello può tenere a mente (fino a 1M token)", "Choose how much text the model can keep in mind (up to 1M tokens)"); }, category: "danilov", aliases: ["finestra"] },
   { name: "dictate", hint: "", aliases: ["dettatura"], get desc() { return tr("Detta il messaggio a voce: il testo entra nella bozza · Alt+D", "Dictate the message: the text goes into the draft · Alt+D"); }, category: "interfaccia" },
   { name: "keys", aliases: ["tasti", "keybindings"], get hint() { return tr("[azione tasti|reset]", "[action keys|reset]"); }, get desc() { return tr("Vedi e cambia le scorciatoie da tastiera", "See and change the keyboard shortcuts"); }, category: "interfaccia" },
   { name: "screen-reader", hint: "[on|off]", get desc() { return tr("Testo lineare e scelte numerate per i lettori di schermo", "Linear text and numbered choices for screen readers"); }, category: "interfaccia" },
   { name: "reduced-motion", hint: "[system|on|off]", get desc() { return tr("Ferma le animazioni dell'interfaccia o segui la scelta del sistema", "Stop interface animations or follow the system choice"); }, category: "interfaccia" },
   { name: "verbosity", hint: "[low|medium|high]", get desc() { return tr("Quanto dettaglio mostrare in chat: low riassume, medium una riga per operazione, high anche i risultati", "How much detail to show in the chat: low summarizes, medium one row per operation, high also the results"); }, category: "sistema" },
-  { name: "autocompact", hint: "[300k|800000|auto|on|off]", get desc() { return tr("Scegli quando Talos riassume da solo le parti vecchie della chat", "Choose when Talos summarizes the older parts of the chat by itself"); }, category: "gobidgroup" },
-  { name: "compact", get hint() { return tr("[istruzioni]", "[instructions]"); }, get desc() { return tr("Riassumi ora la chat per liberare spazio, senza perdere obiettivo e attività", "Summarize the chat now to free space, keeping goal and tasks"); }, category: "gobidgroup" },
+  { name: "autocompact", hint: "[300k|800000|auto|on|off]", get desc() { return tr("Scegli quando Talos riassume da solo le parti vecchie della chat", "Choose when Talos summarizes the older parts of the chat by itself"); }, category: "danilov" },
+  { name: "compact", get hint() { return tr("[istruzioni]", "[instructions]"); }, get desc() { return tr("Riassumi ora la chat per liberare spazio, senza perdere obiettivo e attività", "Summarize the chat now to free space, keeping goal and tasks"); }, category: "danilov" },
   { name: "todo", hint: "", get desc() { return tr("Lista delle attività: da fare, in corso, completate e fallite · Ctrl+G", "Task list: pending, running, completed and failed; Ctrl+G"); }, category: "attivita", aliases: ["piano", "tasks", "attivita", "regno", "castello", "castelli"] },
   { name: "collab", get hint() { return tr("[obiettivo | attività1; attività2; ...]", "[goal | task1; task2; ...]"); }, get desc() { return tr("Assegna attività a collaboratori in parallelo", "Assign parallel tasks to collaborators"); }, category: "attivita", aliases: ["collaboratori", "kingdoms", "warm"] },
   { name: "shell", aliases: ["bg"], hint: "[id|kill <id>|timeout <id> <30m|2h|0>]", get desc() { return tr("Vedi i comandi in background, fermali o cambia il limite di tempo", "See background commands, stop them or change the time limit"); }, category: "sistema" },

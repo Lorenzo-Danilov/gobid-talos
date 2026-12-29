@@ -8,11 +8,11 @@ import type { Harness } from "../src/core/bootstrap.js";
 import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
 import type { CompletionRequest, ModelTurn, ToolContext } from "../src/core/types.js";
-import { finishOpenWork, type EndOfWork } from "../src/gobidgroup/end-of-work.js";
-import { GobidGroupRuntime } from "../src/gobidgroup/runtime.js";
-import { blockingCriteria, currentVision, openVisionBlock, reviseObjective } from "../src/gobidgroup/task-vision.js";
+import { finishOpenWork, type EndOfWork } from "../src/danilov/end-of-work.js";
+import { DanilovRuntime } from "../src/danilov/runtime.js";
+import { blockingCriteria, currentVision, openVisionBlock, reviseObjective } from "../src/danilov/task-vision.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { gobidgroupVisionTool } from "../src/tools/vision-tool.js";
+import { danilovVisionTool } from "../src/tools/vision-tool.js";
 
 const PROPOSAL = { goal: "Gestionale ordini", value: "Chi vende non usa piu' i fogli", requirements: [
   { text: "Accesso", priority: "must", criteria: ["login con email", "sessione che scade"] },
@@ -26,7 +26,7 @@ function room(t: { after(fn: () => void): void }) {
   const sessionDir = mkdtempSync(join(tmpdir(), "talos-vision-"));
   t.after(() => rmSync(sessionDir, { recursive: true, force: true }));
   const use = async (input: Record<string, unknown>, patch: Partial<ToolContext> = {}) => {
-    const out = await gobidgroupVisionTool.handler(input, { sessionDir, sessionId: "s1", env: {}, ...patch } as ToolContext);
+    const out = await danilovVisionTool.handler(input, { sessionDir, sessionId: "s1", env: {}, ...patch } as ToolContext);
     return typeof out === "string" ? { output: out, isError: false } : { output: out.output, isError: out.isError === true };
   };
   return { sessionDir, use };
@@ -79,7 +79,7 @@ function closing(sessionDir: string, answers: readonly string[]) {
   } };
   const harness = { config: { cwd: sessionDir, sessionDir, model: "fixture/model", maxTokens: 1000 }, session: { id: "s1", history: () => [] },
     providers: { resolve: () => ({ provider, modelId: "model" }) } } as unknown as Harness;
-  const work = (patch: Partial<EndOfWork> = {}): EndOfWork => ({ harness, plan: new GobidGroupRuntime(sessionDir, "sticky"), sessionId: "s1", request: "lavora", env: {}, startedAt: 0,
+  const work = (patch: Partial<EndOfWork> = {}): EndOfWork => ({ harness, plan: new DanilovRuntime(sessionDir, "sticky"), sessionId: "s1", request: "lavora", env: {}, startedAt: 0,
     signal: new AbortController().signal, notify: () => {}, resume: async prompt => { prompts.push(prompt); return true; }, ...patch });
   return { asked, prompts, work };
 }
@@ -114,7 +114,7 @@ async function converse(prompt: string, before: (sessionDir: string, sessionId: 
     const env = { HOME: root, TALOS_CONFIG_DIR: join(root, "config"), TALOS_NO_GLOBAL_CONFIG: "1", TALOS_AUTO_TITLE: "0", ...extra };
     const config = { ...buildConfig({ cwd: root, env }), model: "fixture/model", sessionDir: join(root, "sessions"), ...(permMode ? { permMode } : {}) };
     const tools = new ToolRegistry(), session = Session.create(config.sessionDir);
-    tools.register(gobidgroupVisionTool);
+    tools.register(danilovVisionTool);
     await before(config.sessionDir, session.id);
     let seen = "";
     const provider = { id: "fixture", models: [], complete: async (request: CompletionRequest): Promise<ModelTurn> => {
@@ -127,8 +127,8 @@ async function converse(prompt: string, before: (sessionDir: string, sessionId: 
 }
 
 test("the open vision reaches the model with the default settings", { timeout: 60_000 }, async () => {
-  const seen = await converse("continua", (sessionDir, sessionId) => gobidgroupVisionTool.handler(PROPOSAL, { sessionDir, sessionId, env: {} } as ToolContext) as Promise<unknown>);
-  assert.match(seen, /GOBIDGROUP_VISION[\s\S]*Gestionale ordini[\s\S]*R1\.1/);
+  const seen = await converse("continua", (sessionDir, sessionId) => danilovVisionTool.handler(PROPOSAL, { sessionDir, sessionId, env: {} } as ToolContext) as Promise<unknown>);
+  assert.match(seen, /DANILOV_VISION[\s\S]*Gestionale ordini[\s\S]*R1\.1/);
   assert.doesNotMatch(seen, /TALOS_VISION/);
 });
 

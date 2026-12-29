@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeTheme } from "../src/tui/branding.js";
 import type { TalosUiConfig } from "../src/core/config.js";
-import { GOBIDGROUP_DARK, GOBIDGROUP_LIGHT } from "../src/tui/theme.js";
+import { DANILOV_DARK, DANILOV_LIGHT } from "../src/tui/theme.js";
 import { filterOptions, pickerPageSize, renderSelector } from "../src/tui/selector.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
@@ -10,7 +10,7 @@ const options = Array.from({ length: 40 }, (_, i) => ({
   key: String(i), value: i, label: `/voce-${i}`, group: "Attività", hint: "[prima|dopo]",
   detail: `Descrizione ${i} con testo esteso, accenti e nomi Unicode 日本語. ` + "Dettaglio completo. ".repeat(15) + "FINE",
 }));
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 
 test("commands cover chat and separate header, striped descriptions and footer", () => {
   for (const rows of [8, 24, 50]) {
@@ -63,7 +63,7 @@ test("selector: cerca anche categoria e sintassi senza richiedere gli accenti", 
 });
 
 test("selector: elenco, ricerca e dettagli rispettano il viewport dopo un resize", () => {
-  for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) {
+  for (const spec of [DANILOV_DARK, DANILOV_LIGHT]) {
     for (const columns of [16, 28, 48, 80, 120]) {
       for (const rows of [8, 12, 18, 24, 40]) {
         for (const details of [false, true]) {

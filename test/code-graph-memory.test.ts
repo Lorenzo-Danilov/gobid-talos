@@ -4,17 +4,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { parseSource, publicApiOf, isTestFile } from "../src/gobidgroup/code-parser.js";
-import { CodeGraphMemory } from "../src/gobidgroup/code-graph-memory.js";
+import { parseSource, publicApiOf, isTestFile } from "../src/danilov/code-parser.js";
+import { CodeGraphMemory } from "../src/danilov/code-graph-memory.js";
 import {
   InMemoryCodeEventSink,
   MemoryStoreCodeEventSink,
   FanoutCodeEventSink,
   codeEventToMemoryInput,
-} from "../src/gobidgroup/code-events.js";
-import { featureAreaOf, symbolId } from "../src/gobidgroup/code-graph-types.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { candidateFromEvent, kindFromEvent } from "../src/gobidgroup/context-candidate.js";
+} from "../src/danilov/code-events.js";
+import { featureAreaOf, symbolId } from "../src/danilov/code-graph-types.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { candidateFromEvent, kindFromEvent } from "../src/danilov/context-candidate.js";
 
 function tmp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -76,7 +76,7 @@ test("publicApiOf ritorna solo gli export; isTestFile riconosce i test", () => {
 });
 
 test("featureAreaOf deriva l'area dalla cartella di dominio", () => {
-  assert.equal(featureAreaOf("src/gobidgroup/foo.ts"), "gobidgroup");
+  assert.equal(featureAreaOf("src/danilov/foo.ts"), "danilov");
   assert.equal(featureAreaOf("src/backend/bar.ts"), "backend");
   assert.equal(featureAreaOf("README.md"), "root");
   assert.equal(symbolId("a.ts", "x"), "a.ts#x");
@@ -190,12 +190,12 @@ test("test mapping: coveredBy e testsFor derivati dagli import", () => {
 
 test("featureAreas raggruppa per cartella di dominio", () => {
   const g = new CodeGraphMemory();
-  g.indexFile("src/gobidgroup/a.ts", `export const A=1;`);
-  g.indexFile("src/gobidgroup/b.ts", `export const B=1;`);
+  g.indexFile("src/danilov/a.ts", `export const A=1;`);
+  g.indexFile("src/danilov/b.ts", `export const B=1;`);
   g.indexFile("src/backend/c.ts", `export const C=1;`);
   const areas = g.featureAreas();
-  const gobidgroup = areas.find((a) => a.id === "gobidgroup")!;
-  assert.deepEqual([...gobidgroup.files], ["src/gobidgroup/a.ts", "src/gobidgroup/b.ts"]);
+  const danilov = areas.find((a) => a.id === "danilov")!;
+  assert.deepEqual([...danilov.files], ["src/danilov/a.ts", "src/danilov/b.ts"]);
   assert.ok(areas.find((a) => a.id === "backend"));
 });
 
@@ -224,7 +224,7 @@ test("codeEventToMemoryInput produce un blocco Danilov dominio code con terms la
     testFile: "test/x.test.ts",
     covers: ["src/x.ts"],
     message: "boom",
-    area: "gobidgroup",
+    area: "danilov",
     at: 5,
   });
   assert.equal(input.domain, "code");
@@ -242,8 +242,8 @@ test("MemoryStoreCodeEventSink persiste eventi code richiamabili e candidabili",
   try {
     const sink = MemoryStoreCodeEventSink.open(dir, "sess1");
     const g = new CodeGraphMemory({ sink, now: () => 1 });
-    g.indexFile("src/gobidgroup/parser.ts", `export function parseSource(){}`);
-    g.recordTestResult("test/parser.test.ts", false, { message: "fail X", covers: ["src/gobidgroup/parser.ts"] });
+    g.indexFile("src/danilov/parser.ts", `export function parseSource(){}`);
+    g.recordTestResult("test/parser.test.ts", false, { message: "fail X", covers: ["src/danilov/parser.ts"] });
 
     const store = MemoryStore.open(dir, "sess1");
     const codeEvents = store.query({ domain: "code" });

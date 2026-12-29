@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { Session } from "./session.js";
 import { listMemories, readMemory } from "./project-memory.js";
 import { redactSecrets } from "./secrets.js";
-import { listMemoryScopes } from "../gobidgroup/memory-store.js";
-import { readScopeMemory, searchScopeMemories } from "../gobidgroup/memory-search-view.js";
-import { normalizeTerms, searchSessions, sessionDirsFor } from "../gobidgroup/session-search.js";
+import { listMemoryScopes } from "../danilov/memory-store.js";
+import { readScopeMemory, searchScopeMemories } from "../danilov/memory-search-view.js";
+import { normalizeTerms, searchSessions, sessionDirsFor } from "../danilov/session-search.js";
 
 export interface PromptMemory {
   readonly ref: string;

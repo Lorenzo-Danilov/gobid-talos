@@ -36,7 +36,7 @@ function fakeHost() {
     view: tab => { tabs = tabs.map(entry => ({ ...entry, viewed: entry.id === tab })); return true; },
     newChat: async () => "chat:new", resume: async id => `chat:${id}`, close: tab => tab !== "main", stop: () => true,
     saved: () => [{ id: "s-1", title: "vecchia" }], commands: () => [{ name: "model", description: "" }],
-    memories: (name, query) => ({ index: name || query ? "" : "- [Brand](brand.md)", memories: [{ name: "brand", description: "GobidGroup", type: "project", ...(name ? { body: "solo GobidGroup" } : {}) }] }),
+    memories: (name, query) => ({ index: name || query ? "" : "- [Brand](brand.md)", memories: [{ name: "brand", description: "Danilov", type: "project", ...(name ? { body: "solo Danilov" } : {}) }] }),
     models: async () => ({ model: "anthropic/claude", effort: "high", efforts: ["low", "high"], models: ["anthropic/claude", "openai/gpt"] }),
     vault: () => ["DB_PASSWORD"],
     screen: () => screen,
@@ -136,7 +136,7 @@ test("memories, models, vault names and the guide are reachable; the guide is al
   try {
     const memories = (await t.call("talos_memories")).structuredContent;
     assert.equal(memories.index, "- [Brand](brand.md)");
-    assert.equal((await t.call("talos_memories", { name: "brand" })).structuredContent.memories[0].body, "solo GobidGroup");
+    assert.equal((await t.call("talos_memories", { name: "brand" })).structuredContent.memories[0].body, "solo Danilov");
     assert.deepEqual((await t.call("talos", { action: "models" })).structuredContent.models, ["anthropic/claude", "openai/gpt"]);
     assert.equal((await t.call("talos", { action: "models" })).structuredContent.screen, undefined);
     assert.deepEqual((await t.call("talos", { action: "models", screen: true })).structuredContent.screen, ["> "]);

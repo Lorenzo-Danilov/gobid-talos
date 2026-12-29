@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
 
 test("memory-store: append persiste eventi append-only e ricarica", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-memory-"));
@@ -16,7 +16,7 @@ test("memory-store: append persiste eventi append-only e ricarica", () => {
     summary: "Memory OS append-only",
     body: "Usare eventi come fonte unica e viste materializzate.",
     terms: ["memory", "append-only", "views"],
-    links: [{ rel: "touches", target: "src/gobidgroup/memory-store.ts", domain: "files" }],
+    links: [{ rel: "touches", target: "src/danilov/memory-store.ts", domain: "files" }],
     payload: { stable: true },
     createdAt: 123,
   });
@@ -28,7 +28,7 @@ test("memory-store: append persiste eventi append-only e ricarica", () => {
   const reloaded = MemoryStore.open(dir, "s1");
   assert.equal(reloaded.count(), 1);
   assert.equal(reloaded.all()[0]?.subject, "architettura-memoria");
-  assert.deepEqual(reloaded.all()[0]?.links[0], { rel: "touches", target: "src/gobidgroup/memory-store.ts", domain: "files" });
+  assert.deepEqual(reloaded.all()[0]?.links[0], { rel: "touches", target: "src/danilov/memory-store.ts", domain: "files" });
 });
 
 test("memory-store: query filtra per dominio, tipo e soggetto", () => {

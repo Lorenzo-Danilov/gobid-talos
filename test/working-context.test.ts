@@ -14,9 +14,9 @@ import { Session } from "../src/core/session.js";
 import { ToolOutputStore } from "../src/core/tool-result-store.js";
 import type { CompleteInput, Message, ModelTurn, Provider } from "../src/core/types.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 import { ContextMeter } from "../src/tui/context-meter.js";
-import { GobidGroupRuntime } from "../src/gobidgroup/runtime.js";
+import { DanilovRuntime } from "../src/danilov/runtime.js";
 
 const end = (text = "Fatto"): ModelTurn => ({ text, toolCalls: [], stopReason: "end" });
 const text = (role: Message["role"], body: string): Message => ({ role, content: [{ type: "text", text: body }] });
@@ -32,7 +32,7 @@ function fixture(t: TestContext, complete: Provider["complete"], overrides: Node
   const deps: AgentDeps = { config, session, env, tools: new ToolRegistry(),
     provider: { id: "fake", models: ["m"], complete }, confirm: async () => true };
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  return { deps, session, store: () => GobidGroupPlanStore.open(config.sessionDir, session.id) };
+  return { deps, session, store: () => DanilovPlanStore.open(config.sessionDir, session.id) };
 }
 
 function history(session: Session, tokens: number): void {
@@ -115,7 +115,7 @@ for (const explicit of [false, true]) test(`completed ${explicit ? "@compact" : 
     }
     if (turns++ === 0) {
       assert.equal(summarized, false, "do not compact a pending task at a checkpoint");
-      return { text: "", stopReason: "tool_use", toolCalls: [{ type: "tool_call", id: "mark", name: "gobidgroup_mark",
+      return { text: "", stopReason: "tool_use", toolCalls: [{ type: "tool_call", id: "mark", name: "danilov_mark",
         input: { group: "master", task: "T01", status: "completed", evidence: "bun test test/parser.test.ts: 8 test passed" } }] };
     }
     assert.equal(summarized, true);
@@ -128,7 +128,7 @@ for (const explicit of [false, true]) test(`completed ${explicit ? "@compact" : 
   }, { TALOS_WORKING_CONTEXT_TOKENS: "128000", TALOS_COMPACT_AT: "0.5" });
   h.store().setCastle("master", "Parser", [`Aggiorna parser ${explicit ? "@compact" : ""}`, "Verifica src/parser.ts senza cambiare API"]);
   history(h.session, explicit ? 35_000 : 70_000);
-  const tools = createToolRegistry({ TALOS_TOOL_PROFILE: "standard" }).scoped({ allow: ["gobidgroup_mark"] });
+  const tools = createToolRegistry({ TALOS_TOOL_PROFILE: "standard" }).scoped({ allow: ["danilov_mark"] });
   await runTurn({ ...h.deps, tools }, "prosegui", () => {}, new AbortController().signal);
   assert.equal(turns, 2);
   assert.equal(h.store().castle("master")!.tasks[0]!.status, "completed");
@@ -212,14 +212,14 @@ for (const mode of ["disabled", "never", "perRoom"] as const) test(`automatic wa
   let turns = 0;
   const h = fixture(t, async input => {
     assert.equal(summaryCall(input), false);
-    if (turns++ === 0) return { text: "", stopReason: "tool_use", toolCalls: [{ type: "tool_call", id: "done", name: "gobidgroup_mark",
+    if (turns++ === 0) return { text: "", stopReason: "tool_use", toolCalls: [{ type: "tool_call", id: "done", name: "danilov_mark",
       input: { task: "T01", status: "completed", evidence: "bun test parser: 8 passed" } }] };
     return end();
   }, mode === "disabled" ? { TALOS_COMPACTION: "0" } : mode === "never" ? { TALOS_ROOM_COMPACT: "never" } : {});
   h.store().setCastle("master", "Parser", ["Verifica src/parser.ts @compact"]);
   history(h.session, 35_000);
   const config = mode === "perRoom" ? { ...h.deps.config, compaction: { ...h.deps.config.compaction, perRoom: false } } : h.deps.config;
-  const tools = createToolRegistry({ TALOS_TOOL_PROFILE: "standard" }).scoped({ allow: ["gobidgroup_mark"] });
+  const tools = createToolRegistry({ TALOS_TOOL_PROFILE: "standard" }).scoped({ allow: ["danilov_mark"] });
   await runTurn({ ...h.deps, config, tools }, "prosegui", () => {}, new AbortController().signal);
   assert.equal(h.session.lastCompaction, null);
 });
@@ -237,7 +237,7 @@ test("manual compact updates the JSON session summary while all plan groups rema
   await compactNow(h.deps, new AbortController().signal, () => {});
   await compactNow(h.deps, new AbortController().signal, () => {}, "evidenzia i test");
   assert.equal(summary, 2);
-  const runtime = new GobidGroupRuntime(h.deps.config.cwd);
+  const runtime = new DanilovRuntime(h.deps.config.cwd);
   runtime.loadPlan(h.deps.config.sessionDir, h.session.id);
   assert.deepEqual(runtime.state().kingdom.castles.map(group => group.slug).sort(), ["api", "docs"]);
   assert.match(transcript(h.session.history()), /Test parser da eseguire; contratto pubblico invariato/);

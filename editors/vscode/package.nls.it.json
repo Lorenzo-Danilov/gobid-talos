@@ -1,5 +1,5 @@
 {
-  "description": "GobidGroup Talos nell'editor: chatta con l'agente Talos, approva le sue azioni e riprendi le sessioni.",
+  "description": "Danilov Talos nell'editor: chatta con l'agente Talos, approva le sue azioni e riprendi le sessioni.",
   "untrusted": "Talos esegue comandi e modifica file: prima rendi attendibile il workspace.",
   "view.sessions": "Sessioni",
   "command.focus": "Apri la chat Talos",

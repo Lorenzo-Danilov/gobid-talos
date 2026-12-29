@@ -9,7 +9,7 @@ import type { Message } from "../src/core/types.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { resumeReplay } from "../src/tui/session-replay.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { dividedNote, proseSentences, renderWorkNote } from "../src/tui/work-note.js";
 
 test("a long note has one sentence per row and the first one stands out", () => {
@@ -49,12 +49,12 @@ test("a reopened chat divides the notes between the steps and leaves the final a
     { role: "assistant", content: [{ type: "text", text: note }] },
   ];
   const session = Session.create(root, "note"); for (const message of messages) session.append(message);
-  const shown = plainText(resumeReplay(session, makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), 80));
+  const shown = plainText(resumeReplay(session, makeTheme(DEFAULT_UI, DANILOV_DARK), 80));
   assert.match(shown, /ci sono\.\n Poi leggo[^]*─{20}[^]*ci sono\. Poi leggo/);
 });
 
 test("no word is lost and no row leaves the chat", () => {
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), words = (text: string): string => text.replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+  const theme = makeTheme(DEFAULT_UI, DANILOV_DARK), words = (text: string): string => text.replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
   const note = "Ho visto due cose utili nella finestra. La tua usa ancora la versione vecchia di `bottom-input.ts`! L'altra è partita stamattina.\n\nMisuro le frasi vere. Poi cambio il disegno.";
   for (const columns of [24, 60, 132]) {
     const shown = plainText(renderWorkNote(note, theme, columns));

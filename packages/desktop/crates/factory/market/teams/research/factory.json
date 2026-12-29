@@ -1,0 +1,10 @@
+{
+  "openfactory": 1,
+  "title": "Research",
+  "goal": "Every answer says where it comes from",
+  "words": {
+    "working": "Reading",
+    "done": "Answered",
+    "today": "answered today"
+  }
+}

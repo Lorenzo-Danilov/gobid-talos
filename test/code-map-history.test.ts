@@ -4,10 +4,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyBuild, buildCodeMap, emptyState, stampsOf, type CodeWikiState } from "../src/gobidgroup/code-wiki-model.js";
-import { readHistory } from "../src/gobidgroup/code-wiki-history.js";
-import { refreshLine, refreshState, withHistory } from "../src/gobidgroup/code-wiki-refresh.js";
-import { closeCodeWikiCapsules, scanSources, searchGraph } from "../src/gobidgroup/code-wiki-store.js";
+import { applyBuild, buildCodeMap, emptyState, stampsOf, type CodeWikiState } from "../src/danilov/code-wiki-model.js";
+import { readHistory } from "../src/danilov/code-wiki-history.js";
+import { refreshLine, refreshState, withHistory } from "../src/danilov/code-wiki-refresh.js";
+import { closeCodeWikiCapsules, scanSources, searchGraph } from "../src/danilov/code-wiki-store.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "pipe" });

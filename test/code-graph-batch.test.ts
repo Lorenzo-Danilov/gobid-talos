@@ -4,17 +4,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { CodeGraphMemory } from "../src/gobidgroup/code-graph-memory.js";
+import { CodeGraphMemory } from "../src/danilov/code-graph-memory.js";
 import {
   type CodeEventSink,
   FanoutCodeEventSink,
   InMemoryCodeEventSink,
   MemoryStoreCodeEventSink,
   limitCodeEvents,
-} from "../src/gobidgroup/code-events.js";
-import { CodeEventIndex } from "../src/gobidgroup/code-event-index.js";
-import type { CodeEvent } from "../src/gobidgroup/code-graph-types.js";
-import { MemoryStore, type MemoryEvent, type MemoryEventInput } from "../src/gobidgroup/memory-store.js";
+} from "../src/danilov/code-events.js";
+import { CodeEventIndex } from "../src/danilov/code-event-index.js";
+import type { CodeEvent } from "../src/danilov/code-graph-types.js";
+import { MemoryStore, type MemoryEvent, type MemoryEventInput } from "../src/danilov/memory-store.js";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "talos-cg-batch-"));

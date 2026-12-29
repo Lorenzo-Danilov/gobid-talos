@@ -6,10 +6,10 @@ import {
   modeFit,
   formatParetoFront,
   PATTERN_MODES,
-} from "../src/gobidgroup/context-pareto.js";
-import type { EvaluatedPattern } from "../src/gobidgroup/context-pattern-explorer.js";
-import type { ContextMetrics } from "../src/gobidgroup/context-metrics.js";
-import { DEFAULT_CONFIG } from "../src/gobidgroup/context-autotuner.js";
+} from "../src/danilov/context-pareto.js";
+import type { EvaluatedPattern } from "../src/danilov/context-pattern-explorer.js";
+import type { ContextMetrics } from "../src/danilov/context-metrics.js";
+import { DEFAULT_CONFIG } from "../src/danilov/context-autotuner.js";
 
 function metrics(over: Partial<ContextMetrics> = {}): ContextMetrics {
   return {

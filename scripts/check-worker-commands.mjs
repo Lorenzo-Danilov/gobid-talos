@@ -7,7 +7,7 @@ import { ToolRegistry } from '../dist/tools/registry.js';
 import { Session } from '../dist/core/session.js';
 import { buildConfig } from '../dist/core/config.js';
 import { hookToolContext } from '../dist/hooks/tool-context.js';
-import { createWorkerCommandClient } from '../dist/gobidgroup/worker-command-client.js';
+import { createWorkerCommandClient } from '../dist/danilov/worker-command-client.js';
 
 const root=mkdtempSync(join(tmpdir(),'worker-command-smoke-')),life=new AbortController();
 try {

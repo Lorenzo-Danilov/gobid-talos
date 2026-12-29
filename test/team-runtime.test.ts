@@ -13,15 +13,15 @@ import { Session } from "../src/core/session.js";
 import { backgroundManager } from "../src/core/background.js";
 import type { AgentEvent, ModelTurn, Provider, ToolCallPart } from "../src/core/types.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
-import { runKingdomWarm } from "../src/gobidgroup/kingdom.js";
-import { kingdomLive } from "../src/gobidgroup/kingdom-live.js";
+import { runKingdomWarm } from "../src/danilov/kingdom.js";
+import { kingdomLive } from "../src/danilov/kingdom-live.js";
 import { createUserInbox } from "../src/core/user-inbox.js";
 import { getEventListeners } from "node:events";
-import { runKingdomForHost } from "../src/gobidgroup/kingdom-run.js";
-import { launchGranularKingdom } from "../src/gobidgroup/granular-kingdom.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { forgetTeam, registerTeam, teamForSession, waitForTeamChange } from "../src/gobidgroup/team-session.js";
-import { resolveKingdomBus } from "../src/gobidgroup/kingdom-channel.js";
+import { runKingdomForHost } from "../src/danilov/kingdom-run.js";
+import { launchGranularKingdom } from "../src/danilov/granular-kingdom.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { forgetTeam, registerTeam, teamForSession, waitForTeamChange } from "../src/danilov/team-session.js";
+import { resolveKingdomBus } from "../src/danilov/kingdom-channel.js";
 import { SessionUsageState } from "../src/tui/session-usage.js";
 import { WorkspaceSession } from "../src/core/workspace-sessions.js";
 import { CostTracker } from "../src/tui/cost-tracker.js";
@@ -41,7 +41,7 @@ function fixture(t: TestContext, provider: Provider, overrides: NodeJS.ProcessEn
   t.after(() => { const team = teamForSession(session.id); if (team) forgetTeam(session.id, team.id); rmSync(root, { recursive: true, force: true }); });
   return { root, harness, config, session, tools, provider,
     deps: { config, session, tools, provider, confirm: async () => true, env } as AgentDeps,
-    store: () => GobidGroupPlanStore.open(config.sessionDir, session.id),
+    store: () => DanilovPlanStore.open(config.sessionDir, session.id),
   };
 }
 
@@ -137,9 +137,9 @@ test("nested task assignments and prerequisite reports reach the actual assignee
     if (id === "source") return end("Contratto verificato: versione 7");
     assert.match(text, /PREREQUISITI_COMPLETATI[\s\S]*versione 7/);
     const index = calls.get(id) ?? 0; calls.set(id, index + 1);
-    if (!index) return use(call("gobidgroup_mark", { task: "T02", status: "running" }));
+    if (!index) return use(call("danilov_mark", { task: "T02", status: "running" }));
     if (index === 1) return use(call("write_file", { path: "consumer.txt", content: "versione 7" }));
-    if (index === 2) return use(call("gobidgroup_mark", { task: "T02" }));
+    if (index === 2) return use(call("danilov_mark", { task: "T02" }));
     return end("Contratto verificato in consumer.txt");
   } });
   h.store().setCastle("shared", "Piano", ["Task del parent", "Task consumer"]);
@@ -193,9 +193,9 @@ test("partial assignments share a castle without completing or charging a peer's
     const name = /\[COLLABORATORE ([^\]]+)\]/.exec(text)?.[1] ?? "";
     const index = calls.get(name) ?? 0; calls.set(name, index + 1);
     const task = name === "first" ? "T01" : "T02";
-    if (!index) return use(call("gobidgroup_mark", { task, status: "running" }));
+    if (!index) return use(call("danilov_mark", { task, status: "running" }));
     if (index === 1) return use(call("write_file", { path: `${name}.txt`, content: name }));
-    if (index === 2) return use(call("gobidgroup_mark", { task }));
+    if (index === 2) return use(call("danilov_mark", { task }));
     return end(`${name}.txt verificato`);
   } });
   h.store().setCastle("shared", "Shared plan", ["First", "Second"]);
@@ -330,8 +330,8 @@ for (const status of ["running", "done", "failed", "killed"] as const) {
     const bg = backgroundManager.createTask("verifica automatica");
     if (status !== "running") backgroundManager.finishTask(bg.id, status, status === "done" ? 0 : 1);
     t.after(() => backgroundManager.finishTask(bg.id, "killed"));
-    const turns = [use(call("gobidgroup_mark", { task: "T01", status: "running" })),
-      use(call("bash_output", { id: bg.id, wait: false })), use(call("gobidgroup_mark", { task: "T01" })), end()];
+    const turns = [use(call("danilov_mark", { task: "T01", status: "running" })),
+      use(call("bash_output", { id: bg.id, wait: false })), use(call("danilov_mark", { task: "T01" })), end()];
     let index = 0;
     const h = fixture(t, { id: "fake", models: ["m"], async complete() { return turns[index++] ?? end(); } });
     h.store().setCastle("master", "Verifica", ["Controlla il comando"]);

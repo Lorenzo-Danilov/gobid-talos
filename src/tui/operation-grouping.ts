@@ -11,10 +11,10 @@ export interface LiveRows { readonly times: ReadonlyMap<number, number>; readonl
 const ALWAYS_JOINED: ReadonlySet<string> = new Set(["resolve", "bash", "run_program", "execute", "read_file", "list_dir", "grep", "glob",
   "recall", "tool_search", "skill_search", "web_fetch", "model_complete"]);
 const ROUTINE: ReadonlySet<string> = new Set(["output_page", "web_search", "code_search", "code_map", "architecture_map", "file_activity", "memory_read", "memory_recall",
-  "gobidgroup_status", "gobidgroup_note", "process_monitor", "process_run", "process_stop", "tool_list", "tool_describe", "skill_list", "vault_list", "list_agents",
+  "danilov_status", "danilov_note", "process_monitor", "process_run", "process_stop", "tool_list", "tool_describe", "skill_list", "vault_list", "list_agents",
   "mcp_list", "plugin_list", "wait", "terminal_open", "terminal_read", "terminal_write", "terminal_close",
   "browser_open", "browser_read", "browser_click", "browser_type", "browser_screenshot", "browser_close"]);
-const ON_ITS_OWN = /^(?:edit_file|write_file|apply_patch|multi_edit|patch|ask_user|workflow|bash_output|agent|agent_stop|send_message|workspace_sessions|terminal_handover|suggest_prompt|project_instructions|mermaid_render|(?:team|gobidgroup|memory|skill|vault|image|video|speech|mcp|plugin|hooks|market|ram)_\w+)$/;
+const ON_ITS_OWN = /^(?:edit_file|write_file|apply_patch|multi_edit|patch|ask_user|workflow|bash_output|agent|agent_stop|send_message|workspace_sessions|terminal_handover|suggest_prompt|project_instructions|mermaid_render|(?:team|danilov|memory|skill|vault|image|video|speech|mcp|plugin|hooks|market|ram)_\w+)$/;
 const LOOKING_TOOLS = /^(?:workspace_sessions|mcp_manage|plugin_manage)$/;
 const LOOKING = /^(?:list|inspect|status)$/;
 const WAITING = /^(?:wait_ms|timeout\w*|yield_time_ms)$/;

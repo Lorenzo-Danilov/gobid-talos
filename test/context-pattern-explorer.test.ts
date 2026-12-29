@@ -5,7 +5,7 @@ import {
   buildPatterns,
   formatPatternRanking,
   patternRankingSummary,
-} from "../src/gobidgroup/context-pattern-explorer.js";
+} from "../src/danilov/context-pattern-explorer.js";
 import {
   qualityScore,
   runFeedbackLoopGreedy,
@@ -13,8 +13,8 @@ import {
   DEFAULT_TARGETS,
   type TuneConfig,
   type CompileMetrics,
-} from "../src/gobidgroup/context-autotuner.js";
-import type { ContextMetrics } from "../src/gobidgroup/context-metrics.js";
+} from "../src/danilov/context-autotuner.js";
+import type { ContextMetrics } from "../src/danilov/context-metrics.js";
 
 function metrics(over: Partial<ContextMetrics> = {}): ContextMetrics {
   return {

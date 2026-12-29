@@ -18,7 +18,7 @@ import {
   fromVision,
   type ImprovementVision,
   type ImprovementProposal,
-} from "../src/gobidgroup/self-improve.js";
+} from "../src/danilov/self-improve.js";
 
 const vision: ImprovementVision = {
   id: "v1",

@@ -34,7 +34,7 @@ talos:
     TALOS_JOB_VERSION: $[[ inputs.version ]]
     TALOS_PERM_MODE: $[[ inputs.permission-mode ]]
   script:
-    - npm install --global --ignore-scripts --no-audit --no-fund "gobidgroup-talos@$TALOS_JOB_VERSION"
+    - npm install --global --ignore-scripts --no-audit --no-fund "@vascend/talos@$TALOS_JOB_VERSION"
     - |
       set -- -p --model "$TALOS_JOB_MODEL"
       if [ -n "$TALOS_JOB_TURNS" ]; then set -- "$@" --max-turns "$TALOS_JOB_TURNS"; fi

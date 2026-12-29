@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RoomMemory, type RoomRecord } from "../src/gobidgroup/room-memory.js";
-import { MemoryStore, type MemoryEvent } from "../src/gobidgroup/memory-store.js";
-import { buildMemoryPacket } from "../src/gobidgroup/memory-packet.js";
-import { packetEventsWithoutMirrors } from "../src/gobidgroup/context-packet-mirrors.js";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/gobidgroup/context-snapshot.js";
+import { RoomMemory, type RoomRecord } from "../src/danilov/room-memory.js";
+import { MemoryStore, type MemoryEvent } from "../src/danilov/memory-store.js";
+import { buildMemoryPacket } from "../src/danilov/memory-packet.js";
+import { packetEventsWithoutMirrors } from "../src/danilov/context-packet-mirrors.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/danilov/context-snapshot.js";
 
 const room: RoomRecord = { room: "R1", title: "Unique room", body: "Verified body", terms: ["unique"],
   level: 0, children: [], parent: null, createdAt: 100 };

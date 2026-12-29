@@ -9,9 +9,9 @@ import { Session } from "../src/core/session.js";
 import { migrateLegacySession, hasLegacySessionData } from "../src/core/session-migration.js";
 import { readSessionUsage } from "../src/core/session-usage.js";
 import { ToolOutputStore } from "../src/core/tool-result-store.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { RoomMemory } from "../src/gobidgroup/room-memory.js";
-import { contextProjectKey, loadContextFrame } from "../src/gobidgroup/context-fabric.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { RoomMemory } from "../src/danilov/room-memory.js";
+import { contextProjectKey, loadContextFrame } from "../src/danilov/context-fabric.js";
 import { legacySession } from "./sessioni-legacy-fixture.js";
 
 function files(dir: string): string[] {

@@ -8,7 +8,7 @@ import { ProjectVault } from "../src/core/project-vault.js";
 import { selectOption, renderSelector } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { liveCommandAllowed } from "../src/tui/live-command.js";
 import { BUILTIN_COMMANDS } from "../src/tui/commands.js";
@@ -26,7 +26,7 @@ function fixture(t:{after(fn:()=>void):void},actions:unknown[],inputs:(string|nu
   if(typeof action==="function")return action(opts,store);
   const option=opts.options.find(row=>row.value===action);assert.ok(option,`Missing action ${String(action)}`);return option;
  }) as typeof selectOption;
- const opts:VaultMenuOptions={cwd,env,theme:makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),signal:new AbortController().signal,terminalColumns:()=>100,
+ const opts:VaultMenuOptions={cwd,env,theme:makeTheme(DEFAULT_UI,DANILOV_DARK),signal:new AbortController().signal,terminalColumns:()=>100,
   ctl:{pause(){},resume(){},write(){assert.fail("Vault must not write to chat");},setOverlay(){},promptInput:async(label,options)=>{
    prompts.push({label,options});assert.ok(inputs.length,"Unexpected private prompt");return inputs.shift()!;
   }},

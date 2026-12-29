@@ -52,7 +52,7 @@ test("listSessions: ordina dalla piu' recente e salta le vuote", () => {
 test("listSessions: anteprima ignora i tag iniettati ([..]/@..)", () => {
   const dir = mkdtempSync(`${tmpdir()}/talos-ls3-`);
   const s = Session.create(dir, "tagged");
-  s.append(userMsg("[GOBIDGROUP] direttiva\n@strumento globale\ncostruisci il pannello report"));
+  s.append(userMsg("[DANILOV] direttiva\n@strumento globale\ncostruisci il pannello report"));
   const [only] = listSessions(dir);
   assert.match(only!.preview, /costruisci il pannello report/);
 });

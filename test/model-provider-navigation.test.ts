@@ -4,7 +4,7 @@ import { stdin, stdout } from "node:process";
 import { selectOption } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
 test("typing filters the list, arrows skip section headers and a background refresh keeps the selection", async t => {
@@ -23,7 +23,7 @@ test("typing filters the list, arrows skip section headers and a background refr
   let live = options;
   const config = { title: "Models", options, modelList: true, fullHeight: true, filterable: true,
     modelControls: { connect: { label: "Connect", detail: "", value: "connect" } },
-    theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), signal: controller.signal, terminalColumns: () => 100,
+    theme: makeTheme(DEFAULT_UI, DANILOV_DARK), signal: controller.signal, terminalColumns: () => 100,
     ctl: { pause() {}, resume() {}, write() {}, setOverlay(lines: string[] | null) { if (lines) frame = lines; } } };
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
 

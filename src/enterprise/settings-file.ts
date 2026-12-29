@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { sha256Hex } from "../core/sha256.js";
 import { isRecord } from "../core/values.js";
-import { withLockSync } from "../gobidgroup/file-lock.js";
+import { withLockSync } from "../danilov/file-lock.js";
 import { EnterpriseError } from "./errors.js";
 
 type Fields = Readonly<Record<string, unknown>>;

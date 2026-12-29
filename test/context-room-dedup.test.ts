@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintContext } from "../src/gobidgroup/context-lint.js";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
-import { RoomMemory, formatRoomRecord } from "../src/gobidgroup/room-memory.js";
-import { collectCandidates } from "../src/gobidgroup/candidate-collector.js";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import type { ContextStoreSnapshot } from "../src/gobidgroup/context-snapshot.js";
+import { lintContext } from "../src/danilov/context-lint.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
+import { RoomMemory, formatRoomRecord } from "../src/danilov/room-memory.js";
+import { collectCandidates } from "../src/danilov/candidate-collector.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import type { ContextStoreSnapshot } from "../src/danilov/context-snapshot.js";
 
 const now = 1_700_000_000_000;
 function pair(scopeId = "current", external = false): ContextCandidate[] {

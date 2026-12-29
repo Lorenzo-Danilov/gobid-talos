@@ -8,7 +8,7 @@ import { showMemoryMenu } from "../src/tui/memory-menu.js";
 import { listMemories } from "../src/core/project-memory.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { InputControl } from "../src/tui/repl.js";
 
@@ -25,7 +25,7 @@ test("memory import stays in full panels, previews before saving and refreshes t
   const ctl = { pause() {}, resume() {}, write() { assert.fail("memory menus do not write into chat"); },
     setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async () => null } as unknown as InputControl;
   const controller = new AbortController(); t.after(() => controller.abort());
-  const pending = showMemoryMenu({ dir, cwd: root, env: { HOME: root }, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal });
+  const pending = showMemoryMenu({ dir, cwd: root, env: { HOME: root }, ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: controller.signal });
   const press = async (data: string) => { stdin.emit("data", data); await new Promise(resolve => setImmediate(resolve)); };
   assert.equal(frame.length, 29); assert.match(plainText(frame.join("\n")), /Import/);
   await press("\r");

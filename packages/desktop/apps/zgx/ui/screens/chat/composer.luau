@@ -278,7 +278,7 @@ local function Composer(): Node
 			end
 			local d = table.clone(defaults:peek()) :: any
 			local changed = false
-			-- A Gobid Dive chat's model and profile are its own: the next plain new chat keeps the usual defaults.
+			-- A Talos Dive chat's model and profile are its own: the next plain new chat keeps the usual defaults.
 			if not DiveChat.is_dive(picked.options) then
 				for _, k in FIELDS do
 					local v = picked[k]
@@ -465,7 +465,7 @@ local function Composer(): Node
 		return s ~= nil and s.running == true
 	end)
 	local own_notice = ui.state("chat_own_notice", nil :: any)
-	-- The sidebar's Gobid Dive button: this new chat goes to Talos on Haiku 5.5 (low effort), full access, profile dive.
+	-- The sidebar's Talos Dive button: this new chat goes to Talos on Haiku 5.5 (low effort), full access, profile dive.
 	-- Without Haiku 5.5 in the catalog the user is told and the model picker opens on a Talos model to change.
 	-- Talos's models reach the catalog after it says ready: until they are in (or DiveChat.WAIT_MS passed) it waits.
 	local dive_seen = ui.state("chat_dive_seen", 0)
@@ -1610,26 +1610,21 @@ local function Composer(): Node
 				on_drag_leave = composer_zone.on_drag_leave,
 				on_hover = composer_zone.on_hover,
 				on_drop = composer_zone.on_drop,
-				-- GobidGroup: the logo above a new chat's composer, black text on light themes, white on dark.
 				ui.show(function(): boolean
 					return new_chat() and not route.needs_project:get() and route.current:get().name ~= "plugin"
 				end, ui.row {
-					id = "gobidgroup-logo",
+					id = "talos-logo",
 					absolute = true,
 					left = 0,
 					right = 0,
-					top = ui.raw(-84, "the logo's height and its gap above the composer"),
+					top = ui.raw(-100, "the logo's height and its gap above the composer"),
 					justify = "center",
 					pointer_events = "none",
-					ui.image {
-						src = function(): string
-							local kind = ui.theme.kind()
-							local light = kind == "light" or kind == "high-contrast-light"
-							return if light then "assets/brand/gobidgroup-dark-text.png" else "assets/brand/gobidgroup-light-text.png"
-						end,
-						w = ui.raw(366, "GobidGroup logo, 1165x153"),
-						h = ui.raw(48, "GobidGroup logo, 1165x153"),
-						fit = "contain",
+					ui.svg {
+						src = "assets/icons/talos-mark.svg",
+						tint = "$text.primary",
+						w = ui.raw(64, "the Talos mark"),
+						h = ui.raw(64, "the Talos mark"),
 						aria_hidden = true,
 					},
 				}),

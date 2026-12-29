@@ -10,7 +10,7 @@ import { runExportCommand } from "../src/tui/export-command.js";
 import { importMenu } from "../src/tui/import-menu.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 const text = (value: string) => [{ type: "text" as const, text: value }];
 
@@ -50,7 +50,7 @@ test("other JSON files are refused as Talos chats", () => {
 test("/import accepts the file alone and recognises it", async () => {
   const { directory } = exported(), output: string[] = [];
   const ctl = { write: (value: string) => { output.push(value); }, setStatus: () => {} } as never;
-  const options = { ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 80, env: { HOME: directory }, cwd: directory, sessionDir: join(directory, "imported") };
+  const options = { ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 80, env: { HOME: directory }, cwd: directory, sessionDir: join(directory, "imported") };
   const imported = await importMenu("chat.json", options);
   assert.equal(imported?.history().length, 2);
   assert.equal(readdirSync(join(directory, "imported")).some(name => name.startsWith(imported!.id)), true);

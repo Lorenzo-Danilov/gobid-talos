@@ -1,6 +1,6 @@
 import { loadVibeProfiles } from "./vibe-profiles.js";
-import type { BudgetPolicy } from "../gobidgroup/budget-allocator.js";
-import type { ScoreWeights, TierThresholds } from "../gobidgroup/context-scorer.js";
+import type { BudgetPolicy } from "../danilov/budget-allocator.js";
+import type { ScoreWeights, TierThresholds } from "../danilov/context-scorer.js";
 import { quoteSafe } from "./text.js";
 
 export const VIBE_MODE_IDS = ["classic"] as const;

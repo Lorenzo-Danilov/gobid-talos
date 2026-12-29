@@ -11,7 +11,7 @@ import type { ThemeSpec } from "./theme.js";
 export type SetupStepId = "theme" | "model" | "permissions" | "ready";
 export const SETUP_STEPS: readonly SetupStepId[] = ["theme", "model", "permissions", "ready"];
 
-const QUICK_THEMES: readonly string[] = ["auto", "gobidgroup-white", "gobidgroup-dark"];
+const QUICK_THEMES: readonly string[] = ["auto", "danilov-white", "danilov-dark"];
 const CORE_MODES: readonly TalosPermMode[] = ["normal", "acceptEdits", "plan"];
 
 export interface ProjectFacts {

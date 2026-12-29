@@ -142,7 +142,7 @@ test("task call and result notices follow the current language without translati
           const callId = `${language}-${group}-${status}`;
           const label = expected[index]!.replace("{id}", group === "master" ? "T12" : "frontend/T12");
           const state = status === "completed" ? "done" : status;
-          f.call(callId, "gobidgroup_mark", { task: "T12", group, status });
+          f.call(callId, "danilov_mark", { task: "T12", group, status });
           assert.deepEqual(f.notices.at(-1), { label, state });
           const beforeResult = f.notices.length;
           f.result(callId);
@@ -221,13 +221,13 @@ test("sink: run_program ha un blocco compatto separato, codice completo in revis
   assert.match(reviewDetailLines(f.review.entries()[0]!, "input", 80, theme).join("\n"), /return secretLongSource;/);
 });
 
-test("sink: piani e note GobidGroup restano separati e leggibili", () => {
+test("sink: piani e note Danilov restano separati e leggibili", () => {
   const f = fixture();
-  f.call("plan", "gobidgroup_plan", { title: "Piano dettagliato", tasks: ["Leggere", "Modificare"] });
+  f.call("plan", "danilov_plan", { title: "Piano dettagliato", tasks: ["Leggere", "Modificare"] });
   f.result("plan", "piano creato");
   assert.equal(f.folds.length, 0);
   assert.match(f.visible(), /Piano dettagliato/);
-  for (const name of ["gobidgroup_note", "gobidgroup_skill", "gobidgroup_addrooms", "gobidgroup_status"]) {
+  for (const name of ["danilov_note", "danilov_skill", "danilov_addrooms", "danilov_status"]) {
     f.call(name, name, { task: "T01", text: "dettaglio interno" });
     f.result(name, "risultato interno completo");
   }
@@ -239,20 +239,20 @@ test("sink: piani e note GobidGroup restano separati e leggibili", () => {
   assert.match(f.visible(), /▸ Bash  git diff --stat\n\s+└ 2 files changed/);
   assert.match(f.visible(), /risultato interno completo/);
   assert.equal(f.review.entries().length, 6);
-  assert.equal(f.review.entries().find(e => e.tool === "gobidgroup_note")?.output, "risultato interno completo");
+  assert.equal(f.review.entries().find(e => e.tool === "danilov_note")?.output, "risultato interno completo");
 });
 
 test("sink: programma e tool figli sono separati, senza duplicare execute o nascondere errori", () => {
   const f = fixture();
-  f.call("wrapper", "execute", { mode: "program", code: "await tools.gobidgroup_note({});" });
-  f.send({ type: "tool_call", parentId: "wrapper", call: { type: "tool_call", id: "program", name: "run_program", input: { code: "await tools.gobidgroup_note({});" } } });
-  f.send({ type: "tool_call", parentId: "program", call: { type: "tool_call", id: "note", name: "gobidgroup_note", input: { text: "nota interna" } } });
+  f.call("wrapper", "execute", { mode: "program", code: "await tools.danilov_note({});" });
+  f.send({ type: "tool_call", parentId: "wrapper", call: { type: "tool_call", id: "program", name: "run_program", input: { code: "await tools.danilov_note({});" } } });
+  f.send({ type: "tool_call", parentId: "program", call: { type: "tool_call", id: "note", name: "danilov_note", input: { text: "nota interna" } } });
   f.send({ type: "tool_result", parentId: "program", result: { type: "tool_result", callId: "note", output: "nota salvata", isError: false } });
   f.send({ type: "tool_result", parentId: "wrapper", result: { type: "tool_result", callId: "program", output: "nota salvata", isError: false } });
   f.result("wrapper", "nota salvata");
-  f.call("bad", "gobidgroup_addrooms", { tasks: ["Altro"] });
+  f.call("bad", "danilov_addrooms", { tasks: ["Altro"] });
   f.result("bad", "IMPOSSIBILE AGGIUNGERE ATTIVITÀ", true);
-  f.call("status", "gobidgroup_status"); f.result("status", "stato aggiornato");
+  f.call("status", "danilov_status"); f.result("status", "stato aggiornato");
   f.send({ type: "done" });
   assert.doesNotMatch(f.visible(), /await tools|execute\(|run_program/);
   assert.equal((f.visible().match(/nota salvata/g) ?? []).length, 1);
@@ -261,7 +261,7 @@ test("sink: programma e tool figli sono separati, senza duplicare execute o nasc
   assert.match(f.visible(), /stato aggiornato/);
   assert.match(f.visible(), /IMPOSSIBILE AGGIUNGERE ATTIVITÀ/);
   assert.equal(f.folds.length, 0);
-  assert.equal(f.review.entries().find(e => e.state === "error")?.tool, "gobidgroup_addrooms");
+  assert.equal(f.review.entries().find(e => e.state === "error")?.tool, "danilov_addrooms");
 });
 
 test("sink: errore resta visibile dopo ondate successive e non finisce in un fold", () => {
@@ -512,16 +512,16 @@ test("sink: diff estesi a capo e scorciatoia restano nel viewport", () => {
 
 test("MCP transcript: Called block preserves arguments and compact result outside activity folds", () => {
   const h = fixture(100);
-  h.call("m1", "mcp__dokploy-gobidgroup__api_call", { procedure: "application.one", method: "GET" });
+  h.call("m1", "mcp__dokploy-danilov__api_call", { procedure: "application.one", method: "GET" });
   assert.match(h.visible(), /Esegue/);
-  h.result("m1", '{"result":{"name":"gobidgroup"}}');
+  h.result("m1", '{"result":{"name":"danilov"}}');
   h.call("read", "read_file", { path: "a.ts" });
   h.result("read", "ok");
-  assert.match(h.visible(), /Eseguito\n\s+└ dokploy-gobidgroup · api call · application\.one · GET/);
+  assert.match(h.visible(), /Eseguito\n\s+└ dokploy-danilov · api call · application\.one · GET/);
   assert.doesNotMatch(h.visible(), /[{}]/);
   const kept = JSON.stringify(h.review.entries());
   assert.match(kept, /"procedure":"application\.one"/);
-  assert.match(kept, /gobidgroup/);
+  assert.match(kept, /danilov/);
 });
 
 test("sink: una modifica ha una sola intestazione con path e contatori", () => {

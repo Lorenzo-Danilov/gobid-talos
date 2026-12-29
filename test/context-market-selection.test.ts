@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { selectWithMarket } from "../src/gobidgroup/context-window-compiler.js";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
-import type { ContextScore, ContextScoreFactors } from "../src/gobidgroup/context-candidate.js";
-import { renderCapsules } from "../src/gobidgroup/expansion-levels.js";
+import { selectWithMarket } from "../src/danilov/context-window-compiler.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
+import type { ContextScore, ContextScoreFactors } from "../src/danilov/context-candidate.js";
+import { renderCapsules } from "../src/danilov/expansion-levels.js";
 import { estimateTokens } from "../src/core/token-estimate.js";
 
 const NOW = 1_700_000_000_000;

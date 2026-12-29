@@ -127,7 +127,7 @@ test("ImageRegistry.imagePartsFor: produce ImagePart dai ref nel testo (data)", 
 });
 
 test("ImageRegistry.imagePartsFor: legge i bytes da file e deduce il mime", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gobidgroup-imgparts-"));
+  const dir = mkdtempSync(join(tmpdir(), "danilov-imgparts-"));
   const file = join(dir, "foto.jpg");
   const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
   writeFileSync(file, bytes);

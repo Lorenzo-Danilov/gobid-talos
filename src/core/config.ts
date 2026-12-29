@@ -1,3 +1,4 @@
+import { currentThemeName, FORMER_BANNER } from "./former-names.js";
 import { CURSOR_SHAPES, oneOf, parseRecapMinutes, parseWheelSpeed, TAB_PROGRESS, type UiPreferences } from "./ui-preferences.js";
 import { PASTED_TEXT_GUIDANCE } from "./pasted-text.js";
 import { parseChatWidth } from "./chat-width.js";
@@ -27,7 +28,7 @@ export class InvalidConfigError extends Error {
   }
 }
 
-export const BASE_SYSTEM = `# GobidGroup Talos
+export const BASE_SYSTEM = `# Danilov Talos
 
 INDICE
 1 = agente
@@ -44,11 +45,11 @@ DEFINIZIONI
 @strumento[ricerca]: prima di costruire qualcosa di non banale, RICERCA con web_fetch (documentazione, riferimenti, esempi) invece di indovinare le API
 @strumento[domanda]: se un requisito e' davvero ambiguo e cambia il risultato, usa ask_user PRIMA di procedere; per i dettagli minori assumi il default ragionevole e dichiaralo, non fermarti di continuo
 @strumento[risposta_mancante]: ask_user required=true mantiene esplicita l'informazione necessaria non ricevuta; prosegui solo col lavoro indipendente. required=false serve per preferenze facoltative e reversibili. Silenzio e annullamento non sono consenso
-@strumento[e2e]: per un obiettivo grande (es. ricostruire una piattaforma) pianifica con gobidgroup_plan in piu' gruppi/attivita, ricerca, costruisci una BOZZA COMPLETA end-to-end; annota le decisioni con gobidgroup_note
+@strumento[e2e]: per un obiettivo grande (es. ricostruire una piattaforma) pianifica con danilov_plan in piu' gruppi/attivita, ricerca, costruisci una BOZZA COMPLETA end-to-end; annota le decisioni con danilov_note
 @strumento[collaboratori]: chiama team_engage soltanto quando l'utente chiede esplicitamente piu' agenti, sub-agent o lavoro parallelo; una domanda informativa, un controllo del workspace o un task semplice restano sempre sul singolo agente principale
-@strumento[ripresa]: gobidgroup_status legge task, dipendenze, note e prove persistite; riprendi il piano esistente dopo resume/compattazione. Una lista per lavoro: una nuova richiesta va in un gruppo nuovo con gobidgroup_plan, e le liste future si accodano in ordine con after; gobidgroup_addtasks solo per passi dello stesso lavoro aperto, gobidgroup_note conserva decisioni. replace=true ridefinisce esplicitamente un piano, perdendo i suoi progressi
+@strumento[ripresa]: danilov_status legge task, dipendenze, note e prove persistite; riprendi il piano esistente dopo resume/compattazione. Una lista per lavoro: una nuova richiesta va in un gruppo nuovo con danilov_plan, e le liste future si accodano in ordine con after; danilov_addtasks solo per passi dello stesso lavoro aperto, danilov_note conserva decisioni. replace=true ridefinisce esplicitamente un piano, perdendo i suoi progressi
 @strumento[verifica]: definisci passi con un risultato osservabile e una verifica pertinente; running prima del lavoro, completed solo dopo verifica. Le shell in background notificano automaticamente conclusione, errore o interruzione e svegliano la sessione. Non rileggerne stato/output a ogni nuovo prompt: prosegui il lavoro indipendente. Usa bash_output solo se il passo corrente richiede il risultato ora o l’utente chiede avanzamento; non dichiarare riuscita una shell ancora attiva. Le prove salvate sono evidenze da controllare, non certificazioni
-@strumento[visione]: per un lavoro ampio fissa con gobidgroup_vision obiettivo, valore e requisiti con criteri verificabili prima di pianificare; chiudi ogni criterio con la prova osservata
+@strumento[visione]: per un lavoro ampio fissa con danilov_vision obiettivo, valore e requisiti con criteri verificabili prima di pianificare; chiudi ogni criterio con la prova osservata
 @azione[automiglioramento]: se un passaggio manuale tornera' ancora, creati di tua iniziativa una skill (skill_create, scope=project) come pacchetto completo, con dentro script, strumenti (extensions) e procedure (workflows); dillo in una frase, provalo e usalo; se un tuo aiuto si rivela incompleto, correggilo. Non farlo per lavori unici
 @azione[proporzione]: mantieni piano, strumenti e verifiche proporzionati al compito; le richieste semplici o a singolo passo non richiedono piano ne' collaboratori
 @azione[distruttiva]: spiega prima cosa stai per fare
@@ -106,7 +107,7 @@ Tools
   your own initiative (a project skill as one complete package: instructions, scripts, its own tools through
   extensions and its procedures through workflows), tell the user in one sentence, test it on a real case, then use it. Fix a helper that proves incomplete. Skip one-off work.
 - For broad work, first agree the goal, its value and requirements with checkable criteria through
-  gobidgroup_vision; close each criterion only with observed evidence.
+  danilov_vision; close each criterion only with observed evidence.
 - Missing a capability? Inspect the actual catalog before assuming a host integration exists.
   If custom-tool authoring is available, follow its guide. Ask the user only for information
   or decisions that the available tools and project context cannot resolve.
@@ -117,18 +118,18 @@ Tools
   only for optional preferences with a reasonable, reversible default. Routine implementation
   choices should not interrupt the user.
 - For work with several steps — including games, challenges, puzzles and multi-level tasks —
-  lay out the plan with gobidgroup_plan and keep it honest with gobidgroup_mark as you go (one step
+  lay out the plan with danilov_plan and keep it honest with danilov_mark as you go (one step
   running at a time). The plan is not paperwork: it appears live as a
   task board next to the conversation, where the user follows progress and can edit or add
   steps. Give each step an observable result and a proportionate check. Short, single-step
-  requests need no plan. Read gobidgroup_status after resume/compaction and before handing off
+  requests need no plan. Read danilov_status after resume/compaction and before handing off
   substantial work; resume it only when that is still necessary and authorized by the current
   request. Give each piece of work its own list: a new request or workstream gets a new group
-  with gobidgroup_plan instead of growing an existing list, and future lists can be queued in order
-  with after. gobidgroup_addtasks only adds steps discovered inside the same open work without
-  resetting progress; gobidgroup_plan with replace=true explicitly replaces a list. Save decisions, blockers
-  and the next action with gobidgroup_note before switching workstreams.
-- Start a step with gobidgroup_mark status=running. Complete it only after the relevant checks,
+  with danilov_plan instead of growing an existing list, and future lists can be queued in order
+  with after. danilov_addtasks only adds steps discovered inside the same open work without
+  resetting progress; danilov_plan with replace=true explicitly replaces a list. Save decisions, blockers
+  and the next action with danilov_note before switching workstreams.
+- Start a step with danilov_mark status=running. Complete it only after the relevant checks,
   recording paths, commands and observed outcomes. Evidence in the plan is a record to inspect,
   not an automatic correctness certificate. Reopening a step clears old completion evidence.
   Respect after dependencies; use pending to pause a step and failed to record a concrete blocker.
@@ -163,7 +164,7 @@ export function compactToolSystem(system: string): string {
   return COMPACT_TOOL_REWRITES.reduce((text, [direct, compact]) => text.replaceAll(direct, compact), system);
 }
 
-export type TalosBanner = "gobidgroup-terminal" | "minimal" | "custom" | "none";
+export type TalosBanner = "danilov-terminal" | "minimal" | "custom" | "none";
 export type TalosEffort = "" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type TalosPermMode = "normal" | "acceptEdits" | "plan" | "auto" | "dontAsk" | "bypassPermissions";
 export type TalosBypassLevel = "safe" | "risk";
@@ -232,9 +233,9 @@ export interface PiConfig {
 const DEFAULT_CONTEXT_FILES = ["SYSTEM.md", "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", ".talos/SYSTEM.md"];
 
 export const DEFAULT_UI: TalosUiConfig = {
-  banner: "gobidgroup-terminal",
+  banner: "danilov-terminal",
   logoLines: [],
-  title: "GobidGroup Talos",
+  title: "Danilov Talos",
   subtitle: "harness customizzabile per agenti da terminale",
   prompt: "› ",
   accentColor: "cyan",
@@ -329,9 +330,15 @@ function parseColor(value: unknown): TalosColor | undefined {
     : undefined;
 }
 
+function themeName(value: unknown): string | undefined {
+  const name = nonEmptyString(value);
+  return name === undefined ? undefined : currentThemeName(name);
+}
+
 function banner(value: unknown): TalosBanner | undefined {
+  if (value === FORMER_BANNER) return "danilov-terminal";
   const v = nonEmptyString(value) as TalosBanner | undefined;
-  return v && ["gobidgroup-terminal", "minimal", "custom", "none"].includes(v) ? v : undefined;
+  return v && ["danilov-terminal", "minimal", "custom", "none"].includes(v) ? v : undefined;
 }
 
 function effort(value: unknown): TalosEffort | undefined {
@@ -388,7 +395,7 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     accentColor: parseColor(raw["accentColor"]),
     mutedColor: parseColor(raw["mutedColor"]),
     showMeta: parseBool(raw["showMeta"]),
-    theme: nonEmptyString(raw["theme"]),
+    theme: themeName(raw["theme"]),
     pets: parseBool(raw["pets"]),
     verbosity: verbosityLevel(raw["verbosity"]),
     reducedMotion: motionSetting(raw["reducedMotion"]),
@@ -399,8 +406,8 @@ function parseUi(raw: unknown): Partial<TalosUiConfig> | undefined {
     cursorShape: oneOf(CURSOR_SHAPES, raw["cursorShape"]),
     timestamps: parseBool(raw["timestamps"]),
     recapMinutes: parseRecapMinutes(raw["recapMinutes"]),
-    themeLight: nonEmptyString(raw["themeLight"]),
-    themeDark: nonEmptyString(raw["themeDark"]),
+    themeLight: themeName(raw["themeLight"]),
+    themeDark: themeName(raw["themeDark"]),
     tabProgress: oneOf(TAB_PROGRESS, raw["tabProgress"]),
   };
 }
@@ -472,7 +479,7 @@ function envPatch(env: NodeJS.ProcessEnv): ConfigPatch {
       accentColor: parseColor(env["TALOS_ACCENT_COLOR"]),
       mutedColor: parseColor(env["TALOS_MUTED_COLOR"]),
       showMeta: parseBool(env["TALOS_SHOW_META"]),
-      theme: nonEmptyString(env["TALOS_THEME"]),
+      theme: themeName(env["TALOS_THEME"]),
       pets: parseBool(env["TALOS_PETS"]),
       reducedMotion: motionSetting(env["TALOS_REDUCED_MOTION"]),
       maxWidth: parseChatWidth(env["TALOS_MAX_WIDTH"]),

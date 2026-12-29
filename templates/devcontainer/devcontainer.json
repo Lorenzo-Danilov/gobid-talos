@@ -1,9 +1,9 @@
 {
-  "name": "GobidGroup Talos",
+  "name": "Danilov Talos",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
   "remoteUser": "node",
   "mounts": [
     "source=talos-config-${devcontainerId},target=/home/node/.talos,type=volume"
   ],
-  "onCreateCommand": "sudo chown node:node /home/node/.talos && npm install --global --ignore-scripts --no-audit --no-fund gobidgroup-talos"
+  "onCreateCommand": "sudo chown node:node /home/node/.talos && npm install --global --ignore-scripts --no-audit --no-fund @vascend/talos"
 }

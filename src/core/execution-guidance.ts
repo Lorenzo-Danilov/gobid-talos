@@ -50,7 +50,7 @@ export class ExecutionGuidance {
     const name = effectiveToolName(call.name, call.input);
     const input = call.name === "tool_invoke" || call.name === "execute" ? call.input["args"] : call.input;
     const path = input && typeof input === "object" ? (input as Record<string, unknown>)["path"] : undefined;
-    const pattern = name === "gobidgroup_mark" ? "plan"
+    const pattern = name === "danilov_mark" ? "plan"
       : name === "bash_output" && input && typeof input === "object" && (input as Record<string, unknown>)["kill"] !== true ? "poll"
       : name === "edit_file" && typeof path === "string" ? `edit:${path}` : "";
     const repeated = pattern && pattern === this.previous;

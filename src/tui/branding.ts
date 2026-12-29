@@ -2,8 +2,8 @@ import { withKeys } from "./key-bindings.js";
 import { showInvisibles } from "./visible-invisibles.js";
 import {projectNextStepsMarkdown} from "./next-step.js";
 import type { PiConfig, TalosColor, TalosUiConfig } from "../core/config.js";
-import type { GobidGroupState, GobidGroupTaskStatus } from "../gobidgroup/runtime.js";
-import { renderGobidGroupTerminalLogo } from "./logo.js";
+import type { DanilovState, DanilovTaskStatus } from "../danilov/runtime.js";
+import { renderDanilovTerminalLogo } from "./logo.js";
 import { renderMarkdown } from "./markdown.js";
 import { tokenAnsi, type ThemeSpec } from "./theme.js";
 import { memoryPalette, type MemoryPalette } from "./memory-palette.js";
@@ -303,7 +303,7 @@ function startupLogo(ui: TalosUiConfig, columns: number): StartupLogo {
   if (ui.banner === "none" || ui.banner === "minimal") return { lines: [], precolored: false };
   if (ui.banner === "custom") return { lines: ui.logoLines, precolored: false };
   if (ui.logoLines.length) return { lines: ui.logoLines, precolored: false };
-  return { lines: renderGobidGroupTerminalLogo(logoSize(columns)), precolored: true };
+  return { lines: renderDanilovTerminalLogo(logoSize(columns)), precolored: true };
 }
 
 export function renderStartup(
@@ -538,7 +538,7 @@ export function renderImageArtifact(ref: string, label: string): string {
   return ` ${body}`;
 }
 
-export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, columns: number): string {
+export function renderDanilovStatus(state: DanilovState, theme: TuiTheme, columns: number): string {
   if (!state.kingdom.castles.length) return "";
   const width = clampRange(columns - 8, 40, 96);
   const contentWidth = width - 4;
@@ -585,7 +585,7 @@ export function renderGobidGroupStatus(state: GobidGroupState, theme: TuiTheme, 
   return ["", top, ...rows, bottom].join("\n") + "\n";
 }
 
-export function gobidgroupFooterLine(state: GobidGroupState, theme: TuiTheme, columns: number): string {
+export function danilovFooterLine(state: DanilovState, theme: TuiTheme, columns: number): string {
   const castles = state.kingdom.castles;
   if (!castles.length) return "";
   const width = inputWidth(columns) + 2;
@@ -606,7 +606,7 @@ export function gobidgroupFooterLine(state: GobidGroupState, theme: TuiTheme, co
   return `${summary}\n${theme.dark("  ")}${truncateCells(indicators, width + 32)}`;
 }
 
-export function renderGobidGroupNotice(kind: "castle" | "kingdom" | "start" | "done" | "fail", text: string, theme: TuiTheme): string {
+export function renderDanilovNotice(kind: "castle" | "kingdom" | "start" | "done" | "fail", text: string, theme: TuiTheme): string {
   if (kind === "fail") return theme.red(`\n  ✗ ${text}\n`);
   if (kind === "done") return theme.yellow(`\n  ✦ ${text}\n`);
   if (kind === "start") return theme.accent(`\n  ▸ ${text}\n`);
@@ -683,14 +683,14 @@ export function renderInputFooter(config: PiConfig, meta: InputMeta, theme: TuiT
   return inputFooterLine(config, meta, theme, columns) + "\n";
 }
 
-function taskStatusColor(status: GobidGroupTaskStatus, theme: TuiTheme): (s: string) => string {
+function taskStatusColor(status: DanilovTaskStatus, theme: TuiTheme): (s: string) => string {
   if (status === "completed") return theme.green;
   if (status === "running") return theme.yellow;
   if (status === "failed") return theme.red;
   return theme.dark;
 }
 
-function statusGlyph(status: GobidGroupTaskStatus): string {
+function statusGlyph(status: DanilovTaskStatus): string {
   if (status === "completed") return "✦";
   if (status === "running") return "▸";
   if (status === "failed") return "✗";
@@ -699,7 +699,7 @@ function statusGlyph(status: GobidGroupTaskStatus): string {
 
 export type VassalStatus = "completato" | "attivo" | "in_attesa" | "errore";
 
-export function castleStatus(tasks: readonly { readonly status: GobidGroupTaskStatus }[]): VassalStatus {
+export function castleStatus(tasks: readonly { readonly status: DanilovTaskStatus }[]): VassalStatus {
   if (tasks.some((t) => t.status === "failed")) return "errore";
   if (tasks.some((t) => t.status === "running")) return "attivo";
   if (tasks.length > 0 && tasks.every((t) => t.status === "completed")) return "completato";
@@ -721,7 +721,7 @@ function vassalStatusColor(status: VassalStatus, theme: TuiTheme): (s: string) =
 }
 
 export function vassalIndicator(
-  castle: { readonly slug: string; readonly tasks: readonly { readonly status: GobidGroupTaskStatus }[] },
+  castle: { readonly slug: string; readonly tasks: readonly { readonly status: DanilovTaskStatus }[] },
   theme: TuiTheme,
   nameWidth = 14,
 ): string {
@@ -732,7 +732,7 @@ export function vassalIndicator(
   return color(`${vassalGlyph(status)} ${truncateCells(castle.slug, nameWidth)}${suffix}`);
 }
 
-export function pctDone(tasks: readonly { readonly status: GobidGroupTaskStatus }[]): number {
+export function pctDone(tasks: readonly { readonly status: DanilovTaskStatus }[]): number {
   if (!tasks.length) return 0;
   const done = tasks.filter((t) => t.status === "completed").length;
   return Math.round((done / tasks.length) * 100);

@@ -382,7 +382,7 @@ async function main(): Promise<void> {
       sink({ type: "error", message: errorText(error) });
     });
     if (!failed) {
-      const { finishPrintedWork } = await import("./gobidgroup/print-end-of-work.js");
+      const { finishPrintedWork } = await import("./danilov/print-end-of-work.js");
       await finishPrintedWork({ harness, prompt, startedAt, env, signal: controller.signal, write: line => process.stderr.write(line + "\n"),
         resume: async (steer) => {
           if (finalText) finalText += "\n\n";
@@ -398,9 +398,9 @@ async function main(): Promise<void> {
   }
 
   if (args.mode === "work") {
-    const { WorkQueue } = await import("./gobidgroup/work-queue.js");
-    const { createFreshAgentRunner } = await import("./gobidgroup/work-agent.js");
-    const { runWorkLoop } = await import("./gobidgroup/work-runner.js");
+    const { WorkQueue } = await import("./danilov/work-queue.js");
+    const { createFreshAgentRunner } = await import("./danilov/work-agent.js");
+    const { runWorkLoop } = await import("./danilov/work-runner.js");
     const { workQueueText, workReportText, workStateText } = await import("./tui/work-text.js");
     const { cliText: tr, useCliLanguage } = await import("./tui/cli-text.js");
     useCliLanguage();

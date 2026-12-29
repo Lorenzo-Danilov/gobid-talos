@@ -9,14 +9,14 @@ import { ToolRegistry } from '../src/tools/registry.js';
 import { Session } from '../src/core/session.js';
 import { buildConfig } from '../src/core/config.js';
 import { hookToolContext } from '../src/hooks/tool-context.js';
-import { workerExtensionFactory } from '../src/gobidgroup/worker-extension-context.js';
-import { createWorkerCommandClient, type WorkerCommandClient } from '../src/gobidgroup/worker-command-client.js';
+import { workerExtensionFactory } from '../src/danilov/worker-extension-context.js';
+import { createWorkerCommandClient, type WorkerCommandClient } from '../src/danilov/worker-command-client.js';
 import { CommandQueue } from '../src/extensions/command-queue.js';
 import { inspectPlugin } from '../src/plugins/manifest.js';
 import { loadPluginMods } from '../src/plugins/mods.js';
 import { ProviderRegistry } from '../src/providers/registry.js';
-import { runKingdomForHost } from '../src/gobidgroup/kingdom-run.js';
-import { kingdomLive } from '../src/gobidgroup/kingdom-live.js';
+import { runKingdomForHost } from '../src/danilov/kingdom-run.js';
+import { kingdomLive } from '../src/danilov/kingdom-live.js';
 import type { Harness } from '../src/core/bootstrap.js';
 import type { AgentEvent, ToolContext } from '../src/core/types.js';
 

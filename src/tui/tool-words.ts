@@ -60,9 +60,9 @@ export function wordLabel(name: string): string | null {
     case "vault_env_import": return tr("Importa i segreti", "Imports secrets");
     case "market_compare": return tr("Confronta le offerte", "Compares offers");
     case "session_actions": case "session_append": return tr("Aggiorna la sessione", "Updates the session");
-    case "gobidgroup_note": return tr("Annota", "Notes down");
-    case "gobidgroup_vision": return tr("Obiettivo e requisiti", "Goal and requirements");
-    case "gobidgroup_mark": return tr("Attività", "Task");
+    case "danilov_note": return tr("Annota", "Notes down");
+    case "danilov_vision": return tr("Obiettivo e requisiti", "Goal and requirements");
+    case "danilov_mark": return tr("Attività", "Task");
     default: return null;
   }
 }
@@ -121,7 +121,7 @@ export function wordArg(name: string, input: Input): string | null {
     case "terminal_read": case "terminal_close": return "";
     case "terminal_write": return joinDotted([quoted(input["text"], 60), Array.isArray(input["keys"]) ? clip(input["keys"].map(key => String(key).split("+").map(keyName).join("+")).join(", "), 40) : ""]);
     case "terminal_handover": return clip(input["reason"], 90);
-    case "gobidgroup_mark": return joinDotted([clip(input["task"], 12).toUpperCase() + " " + taskState(input["status"]), clip(input["next"], 12) ? tr("poi {task}", "then {task}", { task: clip(input["next"], 12).toUpperCase() }) : ""]);
+    case "danilov_mark": return joinDotted([clip(input["task"], 12).toUpperCase() + " " + taskState(input["status"]), clip(input["next"], 12) ? tr("poi {task}", "then {task}", { task: clip(input["next"], 12).toUpperCase() }) : ""]);
     case "image_generate": case "video_generate": return clip(input["prompt"] ?? input["job_id"], 70);
     case "speech_generate": return clip(input["text"], 70);
     case "project_instructions": return clip(input["reason"], 90);

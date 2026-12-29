@@ -6,7 +6,7 @@ import {
   isActivityActive,
   activeActivities,
   __resetActivities,
-} from "../src/gobidgroup/activity-status.js";
+} from "../src/danilov/activity-status.js";
 
 test("activity-status: begin attiva, end disattiva", () => {
   __resetActivities();

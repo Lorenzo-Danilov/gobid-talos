@@ -35,13 +35,13 @@ test("settings: merge preserva le altre chiavi e fonde ui.*", () => {
   const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   writeFileSync(path, JSON.stringify({ ...raw, maxTokens: 4096, ui: { banner: "minimal" } }), "utf8");
 
-  saveGlobalSettings(env, { ui: { theme: "gobidgroup-dark" } });
+  saveGlobalSettings(env, { ui: { theme: "danilov-dark" } });
 
   const saved = JSON.parse(readFileSync(path, "utf8")) as { model?: string; maxTokens?: number; ui?: Record<string, unknown> };
   assert.equal(saved.model, "anthropic/claude-sonnet-4-6");
   assert.equal(saved.maxTokens, 4096);
   assert.equal(saved.ui?.banner, "minimal");
-  assert.equal(saved.ui?.theme, "gobidgroup-dark");
+  assert.equal(saved.ui?.theme, "danilov-dark");
 });
 
 test("settings: salva la modalita' permessi e buildConfig la rilegge", () => {

@@ -6,10 +6,10 @@ import { makeTheme } from "../src/tui/branding.js";
 import { horizontalWheel } from "../src/tui/horizontal-scroll.js";
 import { renderMarkdown } from "../src/tui/markdown.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { WIDE_BLOCK_HREF, WideBlockScreen, wideBlockText } from "../src/tui/wide-block.js";
 
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const wideLink = (rows: readonly string[]) => new RegExp(WIDE_BLOCK_HREF + "[0-9a-f]+").exec(rows.join("\n"))?.[0];
 const long = "const valore = " + "x".repeat(90) + ";";
 

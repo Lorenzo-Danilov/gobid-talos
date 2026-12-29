@@ -12,8 +12,8 @@ import { ProviderRegistry } from "../src/providers/registry.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { builtinTools } from "../src/tools/builtin.js";
 import { parseTeamMembers } from "../src/tools/team-input.js";
-import { runKingdomForHost } from "../src/gobidgroup/kingdom-run.js";
-import { workerToolScope, WORKER_PROTOCOL_TOOLS } from "../src/gobidgroup/worker-tools.js";
+import { runKingdomForHost } from "../src/danilov/kingdom-run.js";
+import { workerToolScope, WORKER_PROTOCOL_TOOLS } from "../src/danilov/worker-tools.js";
 
 test("un sub agent non legge il proprio prompt come richiesta di delega dell'utente", async t => {
   const cwd = mkdtempSync(join(tmpdir(), "talos-worker-prompt-"));
@@ -96,7 +96,7 @@ test("un allow ristretto non toglie al sub agent gli strumenti del suo protocoll
   await runKingdomForHost({ harness, signal: new AbortController().signal, sink: () => {}, confirm: async () => true,
     castles: [{ slug: "csv", goal: "scrivi csv", tools: { allow: ["read_file", "bash"], deny: ["team_wait"] } }] });
   const names = new Set(offered.flat());
-  for (const name of ["read_file", "bash", "gobidgroup_mark", "team_say", "team_inbox"]) assert.ok(names.has(name), `manca ${name}`);
+  for (const name of ["read_file", "bash", "danilov_mark", "team_say", "team_inbox"]) assert.ok(names.has(name), `manca ${name}`);
   assert.ok(!names.has("write_file"), "allow resta un filtro sulle capacita'");
   assert.ok(!names.has("team_wait"), "il deny esplicito resta valido");
 });

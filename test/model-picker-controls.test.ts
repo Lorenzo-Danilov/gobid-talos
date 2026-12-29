@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderModelPicker, type ModelPickerHit } from "../src/tui/model-picker.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { applyModelChoice, preferredModelAccess } from "../src/tui/model-selection.js";
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { InputControl } from "../src/tui/repl.js";
 import type { selectOption } from "../src/tui/selector.js";
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 
 test("favorites and recent are pinned above one flat table that names the provider on every row", () => {
   const options = [

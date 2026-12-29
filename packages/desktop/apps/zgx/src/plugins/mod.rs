@@ -5665,6 +5665,8 @@ mod loading_tests;
 #[cfg(test)]
 mod examples_tests;
 #[cfg(test)]
+mod factory_tests;
+#[cfg(test)]
 mod hotkeys_tests;
 #[cfg(test)]
 mod markdown_tests;

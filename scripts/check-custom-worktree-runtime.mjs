@@ -9,9 +9,9 @@ import {builtinTools} from '../dist/tools/builtin.js';
 import {ProviderRegistry} from '../dist/providers/registry.js';
 import {buildConfig} from '../dist/core/config.js';
 import {bindCommandHook} from '../dist/hooks/bind.js';
-import {runKingdomWarm} from '../dist/gobidgroup/kingdom.js';
-import {removeHookWorktree} from '../dist/gobidgroup/worktree-hooks.js';
-import {worktreeDir} from '../dist/gobidgroup/worktree.js';
+import {runKingdomWarm} from '../dist/danilov/kingdom.js';
+import {removeHookWorktree} from '../dist/danilov/worktree-hooks.js';
+import {worktreeDir} from '../dist/danilov/worktree.js';
 const root=mkdtempSync(join(tmpdir(),'native-custom-worktree-')),life=new AbortController();
 const kingdomId='native-custom-'+randomUUID(),dir=worktreeDir(kingdomId,'worker');
 try{

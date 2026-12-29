@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RoomMemory } from "../src/gobidgroup/room-memory.js";
+import { RoomMemory } from "../src/danilov/room-memory.js";
 import {
   TestFailureMemory,
   InMemoryTestSink,
   failureId,
   formatTestFailureRecord,
   type TestFailureEvent,
-} from "../src/gobidgroup/test-failure-memory.js";
+} from "../src/danilov/test-failure-memory.js";
 
 function dir(): string {
   return mkdtempSync(join(tmpdir(), "tfm-"));

@@ -1,8 +1,8 @@
 import type { Message, SpawnAgentSpec } from "./types.js";
-import { RoomMemory } from "../gobidgroup/room-memory.js";
-import { DecisionStore, promoteDecisions, decisionToRoomRecord } from "../gobidgroup/decision-promotion.js";
-import { ContractStore, promoteContractChanges, contractToRoomRecord } from "../gobidgroup/contract-memory.js";
-import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
+import { RoomMemory } from "../danilov/room-memory.js";
+import { DecisionStore, promoteDecisions, decisionToRoomRecord } from "../danilov/decision-promotion.js";
+import { ContractStore, promoteContractChanges, contractToRoomRecord } from "../danilov/contract-memory.js";
+import { DanilovPlanStore } from "../danilov/plan-store.js";
 import { effectiveToolName } from "./effort.js";
 import type { AgentDeps } from "./agent.js";
 
@@ -47,7 +47,7 @@ export function promoteRoomContracts(
 }
 
 export const MAX_COMPACTION_ANCHORS = 8;
-export const PLAN_COMPLETION_TOOLS = new Set(["gobidgroup_plan", "gobidgroup_addtasks", "gobidgroup_mark"]);
+export const PLAN_COMPLETION_TOOLS = new Set(["danilov_plan", "danilov_addtasks", "danilov_mark"]);
 const STRICT_PLAN_CONTINUATION_RE = /\b(continu\w*|riprend\w*|prosegu\w*|vai\s+avanti)\b/i;
 
 export function isStrictPlanContinuationRequest(userText: string): boolean {
@@ -63,7 +63,7 @@ interface UnresolvedPlanTask {
 export function unresolvedPlanTasks(deps: AgentDeps): readonly UnresolvedPlanTask[] {
   try {
     const scope = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    const castles = GobidGroupPlanStore.open(deps.config.sessionDir, scope).castles();
+    const castles = DanilovPlanStore.open(deps.config.sessionDir, scope).castles();
     const ownedCastle = deps.config.planCastle ?? deps.kingdom?.self?.trim() ?? "";
     const visible = ownedCastle ? castles.filter((castle) => castle.slug === ownedCastle) : castles;
     return visible.flatMap((castle) => castle.tasks
@@ -94,7 +94,7 @@ export function openContractSymbols(deps: AgentDeps, limit = 4): readonly string
 function runningTaskRef(deps: AgentDeps): string | null {
   try {
     const id = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    const plan = GobidGroupPlanStore.open(deps.config.sessionDir, id, { strict: true });
+    const plan = DanilovPlanStore.open(deps.config.sessionDir, id, { strict: true });
     const owned = deps.config.planCastle ?? deps.kingdom?.self?.trim();
     const active = plan.castles().filter((castle) => !owned || castle.slug === owned)
       .flatMap((castle) => castle.tasks.filter((task) => task.status === "running"
@@ -141,7 +141,7 @@ export function recordGroundedTaskEvidence(
   const proof = `tool=${producer}; target=${subject.slice(0, 240)}; result=${observed}`;
   try {
     const id = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    GobidGroupPlanStore.open(deps.config.sessionDir, id, { strict: true }).addEvidence(ref.slice(0, split), ref.slice(split + 1), proof);
+    DanilovPlanStore.open(deps.config.sessionDir, id, { strict: true }).addEvidence(ref.slice(0, split), ref.slice(split + 1), proof);
   } catch {
   }
 }
@@ -169,7 +169,7 @@ export function maxCompletionRepairs(env: NodeJS.ProcessEnv): number {
 export function plannedCollaboratorSpecs(deps: AgentDeps): readonly SpawnAgentSpec[] {
   try {
     const scope = deps.config.planStoreId ?? deps.config.roomStoreId ?? deps.session.id;
-    const castles = GobidGroupPlanStore.open(deps.config.sessionDir, scope).castles();
+    const castles = DanilovPlanStore.open(deps.config.sessionDir, scope).castles();
     if (castles.length < 2) return [];
     const parent = deps.kingdom?.self || "orchestratore";
     return castles.map((castle) => ({

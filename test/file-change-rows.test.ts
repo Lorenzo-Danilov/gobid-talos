@@ -13,9 +13,9 @@ import { fileEntries } from "../src/tui/review-files.js";
 import { ReviewStore } from "../src/tui/review-store.js";
 import { replaySession } from "../src/tui/session-replay.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const short = { path: "src/a.ts", old_string: "const a = 1;\n", new_string: "const a = 2;\n" };
 const long = { path: "src/b.ts", old_string: "const b = 1;\n", new_string: Array.from({ length: 9 }, (_, index) => `const b${index} = ${index};`).join("\n") + "\n" };
 

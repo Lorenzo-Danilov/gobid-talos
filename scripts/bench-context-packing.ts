@@ -1,11 +1,11 @@
 import { strict as assert } from "node:assert";
 import { cpus } from "node:os";
-import { packRendered, renderEvidence } from "../src/gobidgroup/context-pack-render.js";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
-import { compileContext } from "../src/gobidgroup/context-window-compiler.js";
-import type { ContextStoreSnapshot } from "../src/gobidgroup/context-snapshot.js";
-import { selectWithMarket } from "../src/gobidgroup/context-market-selection.js";
-import { scoreCandidate } from "../src/gobidgroup/context-scorer.js";
+import { packRendered, renderEvidence } from "../src/danilov/context-pack-render.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
+import { compileContext } from "../src/danilov/context-window-compiler.js";
+import type { ContextStoreSnapshot } from "../src/danilov/context-snapshot.js";
+import { selectWithMarket } from "../src/danilov/context-market-selection.js";
+import { scoreCandidate } from "../src/danilov/context-scorer.js";
 
 const now = 1_700_000_000_000;
 const rooms = Array.from({ length: 12 }, (_, i) => normalizeCandidate({

@@ -13,12 +13,12 @@ import { reviewDetailLines } from "../src/tui/review-detail.js";
 import type { ReviewEntry } from "../src/tui/review-store.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { plainText } from "../src/tui/terminal-text.js";
-import { BUILTIN_THEMES, colorRgb, GOBIDGROUP_DARK, parseThemeFile, tokenAnsi, type ThemeSpec, type ThemeToken } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, colorRgb, DANILOV_DARK, parseThemeFile, tokenAnsi, type ThemeSpec, type ThemeToken } from "../src/tui/theme.js";
 import { contrastRatio, themeRecolor } from "../src/tui/theme-recolor.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const INKS: readonly ThemeToken[] = ["toolDiffKeyword", "toolDiffDeclaration", "toolDiffFunction", "toolDiffString", "toolDiffNumber", "toolDiffComment"];
-const fg = (token: ThemeToken): string => tokenAnsi(GOBIDGROUP_DARK, token);
+const fg = (token: ThemeToken): string => tokenAnsi(DANILOV_DARK, token);
 const color = (spec: ThemeSpec, token: ThemeToken): Rgb => colorRgb(spec, spec.colors[token])!;
 const fills = (row: string): readonly string[] => row.match(/\x1b\[48;2;[\d;]+m/g) ?? [];
 const fill = (text: string): Rgb => /\x1b\[48;2;(\d+);(\d+);(\d+)m/.exec(text)!.slice(1).map(Number) as unknown as Rgb;
@@ -97,8 +97,8 @@ test("bands stand out and every ink stays readable in all themes", () => {
 
 test("changing theme turns old changes into the ones of the new theme", () => {
   const draw = (spec: ThemeSpec): string => renderDiffParts("const a = 1;\nrun({ b });", "const a = 1;\nrun({ b, c: \"d\" });", makeTheme(DEFAULT_UI, spec), { path: "a.ts", columns: 60 })!.body;
-  for (const to of BUILTIN_THEMES) if (to !== GOBIDGROUP_DARK) {
-    const changed = themeRecolor(GOBIDGROUP_DARK, to)(draw(GOBIDGROUP_DARK));
+  for (const to of BUILTIN_THEMES) if (to !== DANILOV_DARK) {
+    const changed = themeRecolor(DANILOV_DARK, to)(draw(DANILOV_DARK));
     assert.deepEqual(fills(changed), fills(draw(to)), to.name);
   }
 });
@@ -109,7 +109,7 @@ test("a custom theme keeps its own code colours in the changes", () => {
   const { colors } = parseThemeFile(file)!;
   assert.equal(colors.toolDiffKeyword, "#112233");
   assert.equal(colors.toolDiffString, "#778899");
-  assert.equal(colors.toolDiffNumber, GOBIDGROUP_DARK.colors.toolDiffNumber);
+  assert.equal(colors.toolDiffNumber, DANILOV_DARK.colors.toolDiffNumber);
 });
 
 test("a file being written has the same code colours as the finished change", () => {

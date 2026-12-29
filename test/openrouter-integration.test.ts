@@ -145,8 +145,8 @@ test("integrazione: la richiesta API e' ben formata (endpoint, auth, modello)", 
 
     assert.equal(stub.captured.url, "https://openrouter.ai/api/v1/chat/completions");
     assert.equal(stub.captured.headers?.["authorization"], `Bearer ${API_KEY}`);
-    assert.equal(stub.captured.headers?.["http-referer"], "https://gobidgroup.dev");
-    assert.equal(stub.captured.headers?.["x-title"], "GobidGroup Talos");
+    assert.equal(stub.captured.headers?.["http-referer"], "https://vascend.it");
+    assert.equal(stub.captured.headers?.["x-title"], "Danilov Talos");
     assert.equal(stub.captured.body?.model, MODEL_ID);
     assert.equal(stub.captured.body?.stream, true);
   } finally {

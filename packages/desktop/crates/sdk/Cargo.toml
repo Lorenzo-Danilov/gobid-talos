@@ -1,0 +1,31 @@
+[package]
+name = "talos-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Uses and manages Danilov Talos from a Rust program: one request, a whole chat, or everything it knows"
+
+[features]
+fixture = []
+
+[[bin]]
+name = "talos-sdk-fixture"
+path = "tests/fixtures/talos.rs"
+required-features = ["fixture"]
+
+[[test]]
+name = "client"
+required-features = ["fixture"]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.3"
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+ureq = { version = "2", features = ["json"] }
+url = "2"
+
+[dev-dependencies]
+tempfile = { workspace = true }

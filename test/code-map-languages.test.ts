@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "../src/core/types.js";
 import { codeMapTool } from "../src/tools/builtin.js";
-import { buildCodeMap } from "../src/gobidgroup/code-wiki-model.js";
-import { patchReadConfig, planFor } from "../src/gobidgroup/code-wiki-read.js";
-import { LanguageSpecError } from "../src/gobidgroup/code-wiki-generic.js";
-import { closeCodeWikiCapsules } from "../src/gobidgroup/code-wiki-store.js";
+import { buildCodeMap } from "../src/danilov/code-wiki-model.js";
+import { patchReadConfig, planFor } from "../src/danilov/code-wiki-read.js";
+import { LanguageSpecError } from "../src/danilov/code-wiki-generic.js";
+import { closeCodeWikiCapsules } from "../src/danilov/code-wiki-store.js";
 
 const symbols = (build: ReturnType<typeof buildCodeMap>, file: string) =>
   build.nodes.filter((node) => node.kind === "symbol" && node.file === file).map((node) => node.label).sort();

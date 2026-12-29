@@ -11,9 +11,9 @@ import { MeasuredRows } from "../src/tui/measured-rows.js";
 import { makeSink } from "../src/tui/repl.js";
 import { ReviewStore, type ReviewEntry } from "../src/tui/review-store.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 
 interface Probe {
   active: boolean; alternateScreen: boolean; paintedRows: readonly string[];

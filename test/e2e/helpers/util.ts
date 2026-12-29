@@ -1,6 +1,6 @@
 export function uniqueEmail(prefix = "e2e"): string {
   const rnd = Math.random().toString(36).slice(2, 10);
-  return `${prefix}-${Date.now()}-${rnd}@e2e.gobidgroup.test`;
+  return `${prefix}-${Date.now()}-${rnd}@e2e.danilov.test`;
 }
 
 export const E2E_ENABLED = process.env.E2E === "1" || process.env.E2E === "true";

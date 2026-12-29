@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shouldReview, buildRoomMetricsDigest, buildReviewerPrompt, reviewOptions } from "../src/gobidgroup/reviewer.js";
-import type { GobidGroupState, GobidGroupTask } from "../src/gobidgroup/runtime.js";
+import { shouldReview, buildRoomMetricsDigest, buildReviewerPrompt, reviewOptions } from "../src/danilov/reviewer.js";
+import type { DanilovState, DanilovTask } from "../src/danilov/runtime.js";
 
-function task(id: string, status: GobidGroupTask["status"], extra: Partial<GobidGroupTask> = {}): GobidGroupTask {
+function task(id: string, status: DanilovTask["status"], extra: Partial<DanilovTask> = {}): DanilovTask {
   return { id, bit: 0, mask: "0x0001", title: `task ${id}`, status, ...extra };
 }
 
-function state(tasks: GobidGroupTask[]): GobidGroupState {
+function state(tasks: DanilovTask[]): DanilovState {
   return {
     mode: "sticky",
     goal: "g",
@@ -44,8 +44,8 @@ test("reviewer: il digest riporta token, durata e stanze da fare", () => {
 
 test("reviewer: il prompt vieta di rifare/marcare e consente addrooms/note/skill", () => {
   const p = buildReviewerPrompt("DIGEST");
-  assert.match(p, /gobidgroup_addtasks/);
-  assert.match(p, /gobidgroup_note/);
+  assert.match(p, /danilov_addtasks/);
+  assert.match(p, /danilov_note/);
   assert.match(p, /NON marcare/);
   assert.match(p, /DIGEST/);
 });

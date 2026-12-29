@@ -12,7 +12,7 @@ Add-Type @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public static class GobidGroupWindowPlacer {
+public static class DanilovWindowPlacer {
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
   [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo { public int Size; public Rect Monitor; public Rect Work; public uint Flags; }
   public delegate bool MonitorProc(IntPtr monitor, IntPtr dc, ref Rect rect, IntPtr data);
@@ -68,16 +68,16 @@ public static class GobidGroupWindowPlacer {
 }
 '@
 $p = [Console]::In.ReadToEnd() | ConvertFrom-Json
-[void][GobidGroupWindowPlacer]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
-$ordered = @([GobidGroupWindowPlacer]::Monitors() | Sort-Object @{ Expression = { if ($_.Flags -band 1) { 0 } else { 1 } } }, @{ Expression = { $_.Monitor.Left } }, @{ Expression = { $_.Monitor.Top } })
+[void][DanilovWindowPlacer]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
+$ordered = @([DanilovWindowPlacer]::Monitors() | Sort-Object @{ Expression = { if ($_.Flags -band 1) { 0 } else { 1 } } }, @{ Expression = { $_.Monitor.Left } }, @{ Expression = { $_.Monitor.Top } })
 function Box($r) { [ordered]@{ x = $r.Left; y = $r.Top; width = $r.Right - $r.Left; height = $r.Bottom - $r.Top } }
 $results = New-Object System.Collections.ArrayList
 foreach ($item in @($p.items)) {
   $window = [IntPtr]::new([long]$item.windowId)
-  if (-not [GobidGroupWindowPlacer]::IsWindow($window)) { [void]$results.Add([ordered]@{ windowId = [string]$item.windowId; ok = $false; error = 'Finestra non trovata.' }); continue }
+  if (-not [DanilovWindowPlacer]::IsWindow($window)) { [void]$results.Add([ordered]@{ windowId = [string]$item.windowId; ok = $false; error = 'Finestra non trovata.' }); continue }
   $index = [int]$item.monitor - 1
   if ($index -lt 0) {
-    $frame = [GobidGroupWindowPlacer]::Frame($window)
+    $frame = [DanilovWindowPlacer]::Frame($window)
     $cx = [int](($frame.Left + $frame.Right) / 2); $cy = [int](($frame.Top + $frame.Bottom) / 2)
     $index = 0
     for ($i = 0; $i -lt $ordered.Count; $i++) { $m = $ordered[$i].Monitor; if ($cx -ge $m.Left -and $cx -lt $m.Right -and $cy -ge $m.Top -and $cy -lt $m.Bottom) { $index = $i; break } }
@@ -99,9 +99,9 @@ foreach ($item in @($p.items)) {
     'center' { $w = [int]($areaW * 0.7); $h = [int]($areaH * 0.8); $x = $work.Left + [int](($areaW - $w) / 2); $y = $work.Top + [int](($areaH - $h) / 2) }
     'maximize' { $maximize = $true }
   }
-  $target = New-Object GobidGroupWindowPlacer+Rect
+  $target = New-Object DanilovWindowPlacer+Rect
   $target.Left = $x; $target.Top = $y; $target.Right = $x + $w; $target.Bottom = $y + $h
-  $actual = [GobidGroupWindowPlacer]::Place($window, $target, $maximize)
+  $actual = [DanilovWindowPlacer]::Place($window, $target, $maximize)
   $tolerance = 12
   $placed = $maximize -or ([Math]::Abs($actual.Left - $target.Left) -le $tolerance -and [Math]::Abs($actual.Top - $target.Top) -le $tolerance -and [Math]::Abs($actual.Right - $target.Right) -le $tolerance -and [Math]::Abs($actual.Bottom - $target.Bottom) -le $tolerance)
   [void]$results.Add([ordered]@{ windowId = [string]$item.windowId; ok = [bool]$placed; monitor = $index + 1; position = [string]$item.position; target = (Box $target); actual = (Box $actual) })
@@ -116,7 +116,7 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IGobidGroupEndpointVolume {
+interface IDanilovEndpointVolume {
   int RegisterControlChangeNotify(); int UnregisterControlChangeNotify(); int GetChannelCount(); int SetMasterVolumeLevel();
   int SetMasterVolumeLevelScalar(float level, Guid context);
   int GetMasterVolumeLevel();
@@ -126,17 +126,17 @@ interface IGobidGroupEndpointVolume {
   int GetMute(out bool mute);
 }
 [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IGobidGroupMMDevice { int Activate(ref Guid id, int context, int parameters, out IGobidGroupEndpointVolume endpoint); }
+interface IDanilovMMDevice { int Activate(ref Guid id, int context, int parameters, out IDanilovEndpointVolume endpoint); }
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IGobidGroupMMDeviceEnumerator { int EnumAudioEndpoints(); int GetDefaultAudioEndpoint(int flow, int role, out IGobidGroupMMDevice device); }
-[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class GobidGroupMMDeviceEnumerator { }
-public static class GobidGroupAudio {
-  static IGobidGroupEndpointVolume Endpoint() {
-    IGobidGroupMMDeviceEnumerator enumerator = (IGobidGroupMMDeviceEnumerator)(new GobidGroupMMDeviceEnumerator());
-    IGobidGroupMMDevice device;
+interface IDanilovMMDeviceEnumerator { int EnumAudioEndpoints(); int GetDefaultAudioEndpoint(int flow, int role, out IDanilovMMDevice device); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class DanilovMMDeviceEnumerator { }
+public static class DanilovAudio {
+  static IDanilovEndpointVolume Endpoint() {
+    IDanilovMMDeviceEnumerator enumerator = (IDanilovMMDeviceEnumerator)(new DanilovMMDeviceEnumerator());
+    IDanilovMMDevice device;
     Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(0, 1, out device));
-    Guid id = typeof(IGobidGroupEndpointVolume).GUID;
-    IGobidGroupEndpointVolume endpoint;
+    Guid id = typeof(IDanilovEndpointVolume).GUID;
+    IDanilovEndpointVolume endpoint;
     Marshal.ThrowExceptionForHR(device.Activate(ref id, 23, 0, out endpoint));
     return endpoint;
   }
@@ -147,14 +147,14 @@ public static class GobidGroupAudio {
 }
 '@
 $p = [Console]::In.ReadToEnd() | ConvertFrom-Json
-$before = [GobidGroupAudio]::GetMute()
+$before = [DanilovAudio]::GetMute()
 switch ([string]$p.action) {
-  'mute' { [GobidGroupAudio]::SetMute($true) }
-  'unmute' { [GobidGroupAudio]::SetMute($false) }
-  'toggle' { [GobidGroupAudio]::SetMute(-not $before) }
-  'set' { [GobidGroupAudio]::SetLevel([float]([double]$p.level / 100)) }
+  'mute' { [DanilovAudio]::SetMute($true) }
+  'unmute' { [DanilovAudio]::SetMute($false) }
+  'toggle' { [DanilovAudio]::SetMute(-not $before) }
+  'set' { [DanilovAudio]::SetLevel([float]([double]$p.level / 100)) }
 }
-[Console]::Out.Write((ConvertTo-Json -InputObject ([ordered]@{ mutedBefore = [bool]$before; muted = [bool][GobidGroupAudio]::GetMute(); level = [int][Math]::Round([GobidGroupAudio]::GetLevel() * 100) }) -Compress))
+[Console]::Out.Write((ConvertTo-Json -InputObject ([ordered]@{ mutedBefore = [bool]$before; muted = [bool][DanilovAudio]::GetMute(); level = [int][Math]::Round([DanilovAudio]::GetLevel() * 100) }) -Compress))
 `;
 
 function monitorNumber(value) {

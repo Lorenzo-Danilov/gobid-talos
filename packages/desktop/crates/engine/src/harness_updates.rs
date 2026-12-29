@@ -419,11 +419,11 @@ fn provider(id: HarnessId) -> ProviderSpec {
             update_args: None,
             manual_command: "curl -fsSL https://fx.sh/setup.sh | bash",
         },
-        // GobidGroup Talos: releases on GitHub (tags `v0.1.25`), `talos update` installs the latest.
+        // Danilov Talos: releases on GitHub (tags `v0.1.25`), `talos update` installs the latest.
         HarnessId::Talos => ProviderSpec {
             version_args: &["--version"],
             latest: LatestSource::Github {
-                repository: "Lorenzo-Danilov/gobid-talos",
+                repository: "VascendTechnologies/vascend-talos",
                 tag_prefix: "v",
             },
             update_args: Some(&["update"]),
@@ -4214,7 +4214,7 @@ esac
         assert_eq!(spec.version_args, &["--version"]);
         assert!(matches!(
             spec.latest,
-            LatestSource::Github { repository: "Lorenzo-Danilov/gobid-talos", tag_prefix: "v" }
+            LatestSource::Github { repository: "VascendTechnologies/vascend-talos", tag_prefix: "v" }
         ));
         assert_eq!(spec.update_args, Some(&["update"][..]));
         let installed = installed_version(HarnessId::Talos, "Talos 0.1.25").unwrap();

@@ -4,13 +4,13 @@ import { renderLinkButtons, linkOpenCommand, styleBefore } from "../src/tui/link
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 const link = (href: string, label: string) => `\x1b]8;;${href}\x1b\\\x1b[4;34m${label}\x1b[0m\x1b]8;;\x1b\\`;
 test("link buttons replace native underlined hyperlinks, retain targets and exact Unicode hit ranges", () => {
-  const row = "日本 " + link("file:///tmp/report.pdf", "[ Panoramica ]") + " " + link("https://gobidgroup.com", "GobidGroup");
+  const row = "日本 " + link("file:///tmp/report.pdf", "[ Panoramica ]") + " " + link("https://vascend.it", "Danilov");
   const normal = renderLinkButtons([row]);
   assert.equal(plainText(normal.rows[0]!), plainText(row));
   assert.equal(terminalWidth(normal.rows[0]!), terminalWidth(row));
   assert.equal(normal.links[0]?.start, 6);
   assert.equal(normal.links[0]?.href, "file:///tmp/report.pdf");
-  assert.equal(normal.links[1]?.href, "https://gobidgroup.com");
+  assert.equal(normal.links[1]?.href, "https://vascend.it");
   assert.doesNotMatch(normal.rows[0]!, /\x1b\]8;|\x1b\[4[;m]/);
   assert.match(normal.rows[0]!, /48;2;40;42;54/);
   const hovered = renderLinkButtons([row], { x: 7, y: 1 });
@@ -25,7 +25,7 @@ test("after a button the surrounding style continues and panel links keep their 
   assert.match(panel.rows[0]!, /\x1b\[1mTitolo\x1b\[0m\x1b\[48;2;19;27;36m\x1b\[0m\x1b\[48;2;19;27;36m   $/);
   assert.equal(panel.links[0]?.href, "talos-tasks:open:group");
   assert.match(renderLinkButtons([panel.rows[0]!.length ? fill + " " + `\x1b]8;;talos-tasks:open\x1b\\[ Lista ]\x1b]8;;\x1b\\` : ""], { x: 3, y: 1 }).rows[0]!, /48;2;255;255;255/);
-  const chat = renderLinkButtons([fill + "x " + link("https://gobidgroup.com", "[ Apri ]") + " dopo"]);
+  const chat = renderLinkButtons([fill + "x " + link("https://vascend.it", "[ Apri ]") + " dopo"]);
   assert.match(chat.rows[0]!, /\[ Apri \]\x1b\[0m\x1b\[48;2;19;27;36m dopo$/);
   assert.equal(styleBefore("\x1b[1m\x1b[0m\x1b[48;2;1;2;3mabc\x1b[31m"), "\x1b[48;2;1;2;3m\x1b[31m");
 });

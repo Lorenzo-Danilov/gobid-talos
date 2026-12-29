@@ -4,11 +4,11 @@ import { showInvisibles } from "../src/tui/visible-invisibles.js";
 import { renderPermissionPanel } from "../src/tui/permission-panel.js";
 import { renderMarkdown } from "../src/tui/markdown.js";
 import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const ch = (...codes: number[]) => String.fromCodePoint(...codes);
 const tags = (value: string) => [...value].map(char => ch(0xe0000 + char.charCodeAt(0))).join("");
 const ZW = ch(0x200b), ZWJ = ch(0x200d), ZWNJ = ch(0x200c), VS16 = ch(0xfe0f);

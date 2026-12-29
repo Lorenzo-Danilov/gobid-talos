@@ -1,4 +1,4 @@
-import { GobidGroupPlanStore, type CastlePlan, type PlanTaskStatus } from "../gobidgroup/plan-store.js";
+import { DanilovPlanStore, type CastlePlan, type PlanTaskStatus } from "../danilov/plan-store.js";
 
 export interface RpcPlanTask {
   readonly id: string;
@@ -40,8 +40,8 @@ export interface PlanSource {
 
 export function sessionPlanSource(sessionDir: () => string, sessionId: () => string): PlanSource {
   return {
-    version: () => `${sessionId()}\0${GobidGroupPlanStore.version(sessionDir(), sessionId())}`,
-    castles: () => GobidGroupPlanStore.open(sessionDir(), sessionId()).castles(),
+    version: () => `${sessionId()}\0${DanilovPlanStore.version(sessionDir(), sessionId())}`,
+    castles: () => DanilovPlanStore.open(sessionDir(), sessionId()).castles(),
   };
 }
 

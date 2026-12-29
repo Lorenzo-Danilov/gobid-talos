@@ -4,12 +4,12 @@ export type FocusId = "inspect" | "implement" | "verify" | "act" | "answer";
 
 const ALWAYS = new Set([
   "resolve", "execute", "tool_search", "tool_list", "tool_describe", "tool_invoke",
-  "ask_user", "gobidgroup_status", "gobidgroup_mark", "gobidgroup_note", "output_page",
+  "ask_user", "danilov_status", "danilov_mark", "danilov_note", "output_page",
 ]);
 const READ = new Set([
   "read_file", "grep", "glob", "list_dir", "file_activity", "recall", "architecture_map", "web_fetch",
   "skill_search", "skill_load", "workspace_sessions", "ram_status", "team_report", "team_inbox",
-  "user_profile", "gobidgroup_plan", "gobidgroup_addtasks", "work_queue",
+  "user_profile", "danilov_plan", "danilov_addtasks", "work_queue",
 ]);
 const WRITE = new Set(["write_file", "edit_file", "image_generate"]);
 const SHELL = new Set(["bash", "bash_output", "wait"]);

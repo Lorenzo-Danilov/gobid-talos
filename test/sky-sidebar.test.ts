@@ -64,12 +64,12 @@ test("the palette follows the theme accent and keeps the text contrast", () => {
   assert.ok(theme.muted("x").includes(`38;2;${blue.muted.join(";")}`));
 });
 
-test("welcome brand: centred wordmark and GOBIDGROUP TALOS, as on the start screen", () => {
+test("welcome brand: centred wordmark and DANILOV TALOS, as on the start screen", () => {
   const plain = sessionSidebarRows(data, 42, skySidebarTheme(base), { height: 30, brand: "welcome" }).map(row => plainText(row));
   const mark = plain.findIndex(row => row.trim() === TALOS_WORDMARK[1]!.trim());
   assert.ok(mark >= 0);
   const name = plain.find(row => row.includes(WELCOME_BRAND_NAME))!;
-  const left = name.indexOf("G"), right = name.trimEnd().length;
+  const left = name.indexOf(WELCOME_BRAND_NAME), right = name.trimEnd().length;
   assert.ok(Math.abs(left - (42 - right)) <= 3, JSON.stringify(name));
   assert.ok(plain[mark]!.indexOf(TALOS_WORDMARK[1]!.trim()) > 4, "wordmark is centred");
   assert.ok(plain.some(row => row.includes("progetto")));

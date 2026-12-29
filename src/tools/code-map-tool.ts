@@ -5,12 +5,12 @@ import { MemoryBusyError } from "../core/memory-lock.js";
 import { paginate } from "./pagination.js";
 import {
   applyBuild, buildCodeMap, CodeWikiError, emptyState, orphanNotes, rebaseState, removeNote, removeRoot, stampsOf, upsertNote, type CodeWikiState,
-} from "../gobidgroup/code-wiki-model.js";
-import { refreshLine, refreshState, withHistory } from "../gobidgroup/code-wiki-refresh.js";
-import { renderNeighborhood, renderNote, renderWikiStatus } from "../gobidgroup/code-wiki-graph.js";
-import { CodeWikiCatalog, commonAncestor, mapName, relativeInside, scanSources, searchGraph } from "../gobidgroup/code-wiki-store.js";
-import { patchReadConfig, planFor, READ_CONFIG_HELP, rebaseReadConfig, renderReadConfig } from "../gobidgroup/code-wiki-read.js";
-import { LanguageSpecError } from "../gobidgroup/code-wiki-generic.js";
+} from "../danilov/code-wiki-model.js";
+import { refreshLine, refreshState, withHistory } from "../danilov/code-wiki-refresh.js";
+import { renderNeighborhood, renderNote, renderWikiStatus } from "../danilov/code-wiki-graph.js";
+import { CodeWikiCatalog, commonAncestor, mapName, relativeInside, scanSources, searchGraph } from "../danilov/code-wiki-store.js";
+import { patchReadConfig, planFor, READ_CONFIG_HELP, rebaseReadConfig, renderReadConfig } from "../danilov/code-wiki-read.js";
+import { LanguageSpecError } from "../danilov/code-wiki-generic.js";
 import { toolError } from "./tool-result.js";
 
 const ACTIONS = ["build", "list", "config", "search", "node", "note", "unnote", "notes", "status", "remove"] as const;

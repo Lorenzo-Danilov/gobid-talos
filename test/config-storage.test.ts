@@ -19,20 +19,20 @@ test("config storage: tutti i writer preservano JSON corrotto o non-oggetto", (t
   for (const text of ['{"providers":', '', 'null', '[]', '42']) {
     writeFileSync(path, text);
     assert.equal(saveGlobalSettings(env, { model: "new" }), false);
-    assert.equal(saveCredential(env, "gobidgroup", { apiKey: "test" }), false);
-    assert.equal(deleteCredential(env, "gobidgroup"), false);
+    assert.equal(saveCredential(env, "danilov", { apiKey: "test" }), false);
+    assert.equal(deleteCredential(env, "danilov"), false);
     assert.equal(readFileSync(path, "utf8"), text);
   }
 });
 
 test("config storage: settings e credenziali condividono salvataggi completi", (t) => {
   const { path, dir, env } = fixture(t);
-  assert.equal(saveCredential(env, "gobidgroup", { apiKey: "test" }), true);
+  assert.equal(saveCredential(env, "danilov", { apiKey: "test" }), true);
   assert.equal(saveGlobalSettings(env, { model: "chosen", ui: { theme: "dark" } }), true);
   assert.equal(saveCredential(env, "other", { apiKey: "other-test" }), true);
   assert.equal(deleteCredential(env, "other"), true);
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), {
-    providers: { gobidgroup: { apiKey: "test" } }, model: "chosen", ui: { theme: "dark" },
+    providers: { danilov: { apiKey: "test" } }, model: "chosen", ui: { theme: "dark" },
   });
   assert.deepEqual(readdirSync(dir), ["config.json"]);
   if (process.platform !== "win32") assert.equal(statSync(path).mode & 0o777, 0o600);

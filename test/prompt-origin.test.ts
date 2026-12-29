@@ -8,7 +8,7 @@ import { runTurn } from "../src/core/agent.js";
 import { appendPluginContext, appendPluginOutput } from "../src/core/prompt-origin.js";
 import { resumeReplay } from "../src/tui/session-replay.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
 test("plugin-origin model requests remain attributed metadata, while command context is hidden and secrets masked", async t => {
@@ -27,7 +27,7 @@ test("plugin-origin model requests remain attributed metadata, while command con
   const request = harness.session.history().find(message => message.content.some(part => part.type === "text" && part.text === "PLUGIN_REQUEST_BODY"));
   assert.deepEqual(request?.origin, { kind: "plugin", name: "example" }); assert.equal(request?.isMeta, true);
   assert.deepEqual(origins, [{ kind: "plugin", name: "example" }]);
-  const visible = plainText(resumeReplay(harness.session, makeTheme(harness.config.ui, GOBIDGROUP_DARK), 90));
+  const visible = plainText(resumeReplay(harness.session, makeTheme(harness.config.ui, DANILOV_DARK), 90));
   assert.doesNotMatch(visible, /HIDDEN_COMMAND_CONTEXT|PLUGIN_REQUEST example|already authorized task/);
   assert.match(visible, /Plugin example/); assert.match(visible, /PLUGIN_REQUEST_BODY/); assert.match(visible, /LOCAL_PLUGIN_OUTPUT/);
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { completenessEnabled, completenessRounds, buildCompletenessSteer } from "../src/gobidgroup/completeness.js";
+import { completenessEnabled, completenessRounds, buildCompletenessSteer } from "../src/danilov/completeness.js";
 
 test("completeness: enabled di default, off via env", () => {
   assert.equal(completenessEnabled({} as NodeJS.ProcessEnv), true);

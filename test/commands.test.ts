@@ -107,7 +107,7 @@ test("suggestCommands: limita al massimo richiesto", () => {
 });
 
 test("obsolete workflow toggle is absent from slash commands", () => {
-  assert.ok(!builtinNames().includes("gobidgroup"));
+  assert.ok(!builtinNames().includes("danilov"));
 });
 
 test("settings opens configuration through an alias without duplicate suggestions", () => {

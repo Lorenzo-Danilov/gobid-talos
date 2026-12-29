@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 
-repo="Lorenzo-Danilov/gobid-talos"
+repo="VascendTechnologies/vascend-talos"
 dir="${TALOS_INSTALL_DIR:-$HOME/.local/bin}"
-npm_hint="npm install -g gobidgroup-talos"
+npm_hint="npm install -g @vascend/talos"
 
 case "$(uname -m)" in
   x86_64 | amd64) arch=x64 ;;

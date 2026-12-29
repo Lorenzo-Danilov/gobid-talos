@@ -8,7 +8,7 @@ import { ToolRegistry } from "../src/tools/registry.js";
 import { builtinTools, recallTool } from "../src/tools/builtin.js";
 import { Session } from "../src/core/session.js";
 import { buildConfig } from "../src/core/config.js";
-import { RoomMemory, formatRoomRecord } from "../src/gobidgroup/room-memory.js";
+import { RoomMemory, formatRoomRecord } from "../src/danilov/room-memory.js";
 import type { AgentEvent, ModelTurn, Provider } from "../src/core/types.js";
 
 function fakeProvider(replies: readonly string[]): Provider {

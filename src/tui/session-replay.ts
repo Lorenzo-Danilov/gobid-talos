@@ -39,9 +39,9 @@ export function sessionConversation(session: Session): readonly Message[] {
   return session.nodeChain().map(node => node.message);
 }
 
-const SETS_UP_TASKS = /^(?:gobidgroup_\w+|resolve|ask_user|suggest_prompt)$/;
+const SETS_UP_TASKS = /^(?:danilov_\w+|resolve|ask_user|suggest_prompt)$/;
 
-const LIST_UPDATE = /^gobidgroup_(?:mark|note|status)$/;
+const LIST_UPDATE = /^danilov_(?:mark|note|status)$/;
 
 function usedOnly(result: ToolResultPart | undefined, tools: RegExp): boolean {
   const used = result?.structuredContent?.["toolsUsed"];
@@ -114,7 +114,7 @@ export function visibleUserText(text: string): string {
     const output = [shell.stdout, shell.stderr].filter(Boolean).join("\n").split("\n");
     return [`! ${shell.command}`, ...output.slice(0, 12), ...(output.length > 12 ? ["…"] : [])].join("\n");
   }
-  if (!text.includes("[GOBIDGROUP_GOAL]")) return unmarkPasted(text);
+  if (!/\[(?:DANILOV|GOBIDGROUP)_GOAL\]/.test(text)) return unmarkPasted(text);
   const markers = [...text.matchAll(/(?:^|\r?\n)INPUT_UTENTE\r?\n/g)];
   const marker = markers.at(-1);
   if (marker?.index === undefined) return unmarkPasted(text);
@@ -236,7 +236,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
         calls.set(part.id, part);
         if (backgroundOutputId(part)!==undefined) continue;
         const inner = innerCall(part).name;
-        if (inner === "gobidgroup_mark") { callStarts.set(part.id, lineCount); continue; }
+        if (inner === "danilov_mark") { callStarts.set(part.id, lineCount); continue; }
         if (!setsUpTasks(inner, results.get(part.id))) continueTask();
         callStarts.set(part.id, lineCount);
         const result = results.get(part.id);
@@ -267,11 +267,11 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
         const call = calls.get(part.callId);
         const inner = call && innerCall(call).name, started = callStarts.get(part.callId) ?? lineCount;
         const trace = planTraceOf(part);
-        for (const text of trace !== undefined ? trace.split("\n") : inner === "gobidgroup_plan" || call?.name === "execute" ? [part.output] : []) {
+        for (const text of trace !== undefined ? trace.split("\n") : inner === "danilov_plan" || call?.name === "execute" ? [part.output] : []) {
           const planned = plannedTasks(text);
           if (planned) planTotals.set(planned.group, planned.total);
         }
-        if (inner === "gobidgroup_mark" || listUpdate(part)) { followMarks(trace ?? part.output, started); continue; }
+        if (inner === "danilov_mark" || listUpdate(part)) { followMarks(trace ?? part.output, started); continue; }
         const launched = backgroundTaskId(part.output);
         if (call && launched) rememberProcess(launched, call, "replay");
         rememberComputerTargets(part.output);
@@ -320,7 +320,7 @@ export function resumeReplay(session: Session, theme: TuiTheme, fullColumns: num
           writeTeamMessage({ write: text => out.push(text), logLength: () => lineCount, ...(fold ? { fold: (start: number, end: number, summary: string) => { fold({ start, end, summary, key: "team-message:" + part.callId + ":" + start }); return 0; } } : {}) }, message, columns, theme);
         for (const media of part.media ?? []) attachment(media, "tool");
         if (lineCount > resultStart) region?.(resultStart, lineCount, part.callId);
-        if (trace !== undefined || call?.name === "execute" && String(call.input["code"] ?? "").includes("gobidgroup_mark")) followMarks(trace ?? part.output, started);
+        if (trace !== undefined || call?.name === "execute" && String(call.input["code"] ?? "").includes("danilov_mark")) followMarks(trace ?? part.output, started);
       }
     }
     flushText();

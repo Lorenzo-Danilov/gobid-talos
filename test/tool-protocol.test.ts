@@ -324,7 +324,7 @@ test("agent: a plan created inside execute program cannot silently finish with p
     requests++;
     if (requests === 1) return { text: "", stopReason: "tool_use", toolCalls: [call("execute", {
       mode: "program", revision: f.tools.revision,
-      code: "return await tools.gobidgroup_plan({tasks:['Implementa il parser e verifica il risultato']})",
+      code: "return await tools.danilov_plan({tasks:['Implementa il parser e verifica il risultato']})",
     })] };
     return { text: "Fatto.", stopReason: "end", toolCalls: [] };
   } };

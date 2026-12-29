@@ -1,4 +1,4 @@
-const PLAN_TOOLS: ReadonlySet<string> = new Set(["gobidgroup_plan", "gobidgroup_mark"]);
+const PLAN_TOOLS: ReadonlySet<string> = new Set(["danilov_plan", "danilov_mark"]);
 const TRACE_ROW = /^(?:\[[^\]\n]+\] T\d+ 0x[0-9a-f]+ -> \w+ \(|gruppo ")/i;
 const ATTACHED_BODIES = /\n(?:skill abbinate|file pre-caricati)/;
 

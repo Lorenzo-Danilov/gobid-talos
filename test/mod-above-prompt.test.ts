@@ -11,7 +11,7 @@ import { loadPluginMods } from "../src/plugins/mods.js";
 import { ModAbovePromptHost } from "../src/tui/mod-above-prompt-host.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -27,7 +27,7 @@ test("AbovePrompt renders reactive controls without opening a pane, tracks the v
  Button({key:'add',label:'Add',onPress:()=>update($,count,v=>v+1)}),
  Input({key:'text',label:'Text',value:text,onChange:v=>{text=v;$.ui.invalidate('ui.render')}})]})})}`);
  const host=new ExtensionHost(new ToolRegistry(),root),lifetime=new AbortController();t.after(()=>lifetime.abort());
- let refreshes=0;const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>refreshes++);t.after(()=>band.dispose());
+ let refreshes=0;const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>refreshes++);t.after(()=>band.dispose());
  host.bind({mode:'tui',createToolContext:signal=>({sessionId:'session',signal,cwd:root} as any),ui:{setAbovePrompt:p=>band.set(p),openPane:()=>assert.fail('must stay above composer'),
  confirm:async()=>false,input:async()=>null,select:async()=>null,notify:()=>assert.fail('must not write to transcript'),setStatus(){},setWidget(){}}});
  await host.setBundle('counter',api=>loadPluginMods(inspectPlugin(root),api,{},root,()=>({session_id:'session'}),lifetime.signal));
@@ -46,7 +46,7 @@ test("AbovePrompt renders reactive controls without opening a pane, tracks the v
 });
 
 test("only one band is drawn and unloading its owner never transfers keystrokes to another mod", async () => {
- const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});
+ const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});
  const calls:string[]=[];
  const candidate=(id:string):ExtensionPane=>{
   const controller=new AbortController();return{id,title:'',signal:controller.signal,
@@ -82,7 +82,7 @@ test('session-wide invalidation follows all contributing mods, isolates chats an
 });
 
 test('a tall band scrolls within its row budget and maps pointer coordinates after scrolling',async()=>{
- const controller=new AbortController();let pressed='';const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});
+ const controller=new AbortController();let pressed='';const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});
  band.set({id:'tall',title:'',signal:controller.signal,render:async()=>({type:'Box',props:{children:Array.from({length:12},(_,i)=>({type:'Button',props:{key:String(i),label:'Action '+i,onPress:()=>{pressed=String(i)}}}))}}),
  invoke:async(_event,_key,_value,callback)=>{await (callback as Function)?.();},subscribe:()=>()=>{},close:()=>controller.abort()});
  band.frame(40,4,false,false);await tick();let lines=band.frame(40,4,false,false);
@@ -94,7 +94,7 @@ test('a tall band scrolls within its row budget and maps pointer coordinates aft
 
 test('the band stacks one row per mod, follows AbovePromptList order and routes clicks to the mod under the pointer',async()=>{
  const pressed:string[]=[];let order:readonly string[]|undefined;
- const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{},plugins=>order?.filter(plugin=>plugins.includes(plugin)));
+ const band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{},plugins=>order?.filter(plugin=>plugins.includes(plugin)));
  const candidate=(plugin:string):ExtensionPane=>{const controller=new AbortController();return{id:plugin+':AbovePrompt',title:'',signal:controller.signal,
   render:async()=>({type:'Button',props:{key:plugin,label:'Run '+plugin,onPress:()=>pressed.push(plugin)}}),
   invoke:async(_event,_key,_value,callback)=>{await (callback as Function)?.();},subscribe:()=>()=>{},close:()=>controller.abort()};};

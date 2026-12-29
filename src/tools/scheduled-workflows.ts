@@ -8,7 +8,7 @@ import { unattendedProblem, workflowFingerprint, workflowMinutes, type Scheduled
 import { interfaceText as tr } from "../core/translator.js";
 import type { ToolContext } from "../core/types.js";
 import type { RunMode } from "../extensions/types.js";
-import { withLockSync } from "../gobidgroup/file-lock.js";
+import { withLockSync } from "../danilov/file-lock.js";
 import { bashStepRunner, deniedSteps, runApprovalText } from "./command-workflow-tool.js";
 
 export interface ScheduledWorkflowHost {

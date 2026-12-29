@@ -7,7 +7,7 @@ const NATIVE_FILES = ["talos.exe", "LICENSE", "THIRD_PARTY_NOTICES.md", "BUILD.j
 
 export function installNotes(vsixName, version) {
   return [
-    `Talos ${version} per Windows x64 - GobidGroup Talos`,
+    `Talos ${version} per Windows x64 - Danilov Talos`,
     "",
     "IT",
     "1. Estrai questa cartella dove preferisci, ad esempio C:\\Tools\\talos.",

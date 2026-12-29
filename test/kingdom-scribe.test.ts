@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getKingdomScribe, _resetScribes } from "../src/gobidgroup/kingdom-scribe.js";
-import { RoomMemory } from "../src/gobidgroup/room-memory.js";
-import { acquireLockSync, withLockSync } from "../src/gobidgroup/file-lock.js";
+import { getKingdomScribe, _resetScribes } from "../src/danilov/kingdom-scribe.js";
+import { RoomMemory } from "../src/danilov/room-memory.js";
+import { acquireLockSync, withLockSync } from "../src/danilov/file-lock.js";
 import type { Message } from "../src/core/types.js";
 
 function turn(slug: string, n: number): Message[] {

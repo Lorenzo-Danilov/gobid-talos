@@ -18,6 +18,7 @@ local talos_panel = require("@app/screens/chat/talos_panel")
 local talos_pick = require("@app/screens/chat/talos_pick")
 local splits = require("@app/screens/shell/split")
 local session_tabs = require("@app/screens/shell/session_tabs")
+local modes = require("@app/screens/shell/modes")
 local lanes = require("@app/screens/chat/lanes")
 local LaneTab = require("@app/screens/chat/lane_tab")
 local chat_shared = require("@app/screens/chat/shared")
@@ -478,7 +479,10 @@ return function(props: Props): Node
 				absolute = true,
 				left = 0,
 				right = 0,
-				top = TITLE_H - INSET,
+				top = function(): number
+					local c = route.current:get()
+					return if modes.is_page({ plugin = c.plugin, id = c.page }) then 0 else TITLE_H - INSET
+				end,
 				bottom = 0,
 				ui.presence(function(): string
 					local c = route.current:get()
@@ -1546,12 +1550,17 @@ return function(props: Props): Node
 			else nil,
 		beside,
 		panel_edge,
-		session_tabs.Strip {
+		ui.show(function(): boolean
+			return modes.now() ~= "factory"
+		end, session_tabs.Strip {
 			window_x = function(): number
 				return props.width() - (row_ref.width or props.width())
 			end,
 			width = props.width,
 			start = function(): number
+				if modes.available() then
+					return modes.left() + modes.room()
+				end
 				local past = ds.TitleBar.last_control_end() + 8
 				if sidebar_settled() <= 0 then
 					return past
@@ -1565,7 +1574,7 @@ return function(props: Props): Node
 				local button = updates.width()
 				return if button > 0 then right + button + 8 else right
 			end,
-		},
+		}),
 		ui.show(updates.shown, ui.div {
 			absolute = true,
 			right = function(): number

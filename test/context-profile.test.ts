@@ -11,8 +11,8 @@ import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
 import type { Message, ModelTurn, Provider } from "../src/core/types.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { contextFramePath } from "../src/gobidgroup/context-fabric.js";
-import { GobidGroupRuntime } from "../src/gobidgroup/runtime.js";
+import { contextFramePath } from "../src/danilov/context-fabric.js";
+import { DanilovRuntime } from "../src/danilov/runtime.js";
 
 function capturingProvider(): {
   readonly provider: Provider;
@@ -70,7 +70,7 @@ function setup(id = "context-session") {
   return { cwd, config, session, deps, systems: capture.systems, turnContexts: capture.turnContexts, env };
 }
 
-test("profilo Talos: il primo prompt GobidGroup raggiunge il provider una sola volta", async () => {
+test("profilo Talos: il primo prompt Danilov raggiunge il provider una sola volta", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "talos-context-once-"));
   const env: NodeJS.ProcessEnv = {
     TALOS_NO_GLOBAL_CONFIG: "1",
@@ -89,12 +89,12 @@ test("profilo Talos: il primo prompt GobidGroup raggiunge il provider una sola v
       return { text: "ok", toolCalls: [], stopReason: "end" };
     },
   };
-  const prepared = new GobidGroupRuntime(cwd, "sticky").prepareUserInput(prompt);
+  const prepared = new DanilovRuntime(cwd, "sticky").prepareUserInput(prompt);
   await runTurn({ provider, tools: new ToolRegistry(), session, config, env, confirm: async () => true },
     prepared.input, () => {}, new AbortController().signal);
   assert.equal(prepared.input, prompt);
   assert.equal(payload.split(prompt).length - 1, 1);
-  assert.doesNotMatch(payload, /\[GOBIDGROUP_GOAL\]|INPUT_UTENTE/);
+  assert.doesNotMatch(payload, /\[DANILOV_GOAL\]|INPUT_UTENTE/);
 });
 
 test("profilo chat: il prompt di sistema resta identico fra i turni (prefisso cacheabile)", async () => {

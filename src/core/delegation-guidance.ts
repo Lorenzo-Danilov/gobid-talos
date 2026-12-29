@@ -1,7 +1,7 @@
 export const TEAM_DELEGATION_GUIDANCE = `Delegation
 - A plan is not a collaborator. When the user asks for multiple agents, subagents or parallel
   experts, actually call team_engage: create one collaborator per independent workstream and
-  assign its complete task. If gobidgroup_plan already created several task groups, pass their slugs
+  assign its complete task. If danilov_plan already created several task groups, pass their slugs
   through the group field so those collaborators own and update the same T01/T02 tasks. Do not
   merely draw multiple workstreams and then execute all of them in the orchestrator.`;
 

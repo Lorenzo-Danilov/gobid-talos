@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { TuiTheme } from "./branding.js";
 import type { ContextArchiveBlock } from "./context-meter.js";
 import { formatCost, formatTokenCount, type CostSnapshot } from "./cost-tracker.js";
-import { activeActivity } from "../gobidgroup/activity-status.js";
+import { activeActivity } from "../danilov/activity-status.js";
 import { fitLine, oneLine, terminalWidth, wrapText } from "./terminal-text.js";
 import { roundTokenCount } from "./token-format.js";
 
@@ -186,7 +186,7 @@ export function paintPermissionMode(mode: string | undefined, theme: TuiTheme): 
   return mode === "bypassPermissions" ? theme.red(label) : mode === "auto" ? theme.yellow(label) : theme.muted(label);
 }
 
-export const BRAND_NAME = "GOBIDGROUP TALOS";
+export const BRAND_NAME = "DANILOV TALOS";
 
 export function buildTerminalHeader(d: StatusData, theme: TuiTheme): readonly string[] {
   const width = Math.max(0, d.width - 3);

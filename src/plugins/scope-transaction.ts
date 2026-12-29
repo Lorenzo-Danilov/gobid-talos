@@ -2,7 +2,7 @@ import { sha256Hex } from "../core/sha256.js";
 import { join } from "node:path";
 import { talosConfigDir } from "../core/env-paths.js";
 import { readConfigObject, updateConfigObject } from "../core/config-storage.js";
-import { withLockSync } from "../gobidgroup/file-lock.js";
+import { withLockSync } from "../danilov/file-lock.js";
 import { pluginScopeFiles } from "./scopes.js";
 import { rememberPluginScopeFiles } from "./version-pins.js";
 import { withPluginCacheLock } from "./version-lifecycle.js";

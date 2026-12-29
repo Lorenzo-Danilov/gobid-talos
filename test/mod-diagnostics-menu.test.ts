@@ -5,7 +5,7 @@ import { MiddlewareRegistry } from "../src/extensions/middleware.js";
 import { modDiagnosticRows, showModDiagnostics } from "../src/tui/mod-diagnostics-menu.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { getLanguage, setLanguage } from "../src/tui/i18n.js";
 import { renderSelector } from "../src/tui/selector.js";
 import { terminalWidth, plainText } from "../src/tui/terminal-text.js";
@@ -23,7 +23,7 @@ test("diagnostic rows preserve identity, omit private content and translate all 
       assert.match(rows[1]!.label, /3/);
       assert.ok(modDiagnosticRows({ hooks: [], omitted: 0 })[0]!.label);
       for (const columns of [28, 72, 120]) {
-        const lines = renderSelector({ title: "Diagnostics", commandList: true, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK),
+        const lines = renderSelector({ title: "Diagnostics", commandList: true, theme: makeTheme(DEFAULT_UI, DANILOV_DARK),
           options: rows, index: 0, columns, rows: 24, pageSize: 5, query: "", labelRatio: .3 });
         for (const line of lines) assert.ok(terminalWidth(line) < columns, `${language}/${columns}: ${plainText(line)}`);
       }
@@ -46,7 +46,7 @@ test("diagnostic panel refreshes after settlement and returns to its parent with
   const ctl = { pause() {}, resume() {}, setOverlay(lines: string[] | null) { if (lines) frame = lines; },
     write() { assert.fail("Diagnostics must remain in their panel"); } } as unknown as InputControl;
   const beforeListeners = stdin.listenerCount("data");
-  const panel = showModDiagnostics(registry, { ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 72, signal: controller.signal });
+  const panel = showModDiagnostics(registry, { ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 72, signal: controller.signal });
   await settle(); assert.match(plainText(frame.join("\n")), /slow-fixture/); assert.doesNotMatch(plainText(frame.join("\n")), /private-input/);
   stdin.emit("data", "\r"); await settle(); assert.match(plainText(frame.join("\n")), /fs.read/);
   finish(); await new Promise(resolve => setTimeout(resolve, 550));

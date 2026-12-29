@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { ModStatusLines } from "../src/tui/mod-status-lines.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 
 test("each mod keeps one status line under the prompt and clears it with empty text", () => {
   let refreshes = 0;

@@ -9,7 +9,7 @@ import { Session } from "../src/core/session.js";
 import type { AgentEvent, ModelTurn, Provider } from "../src/core/types.js";
 import { builtinTools } from "../src/tools/builtin.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 
 function harness(turns: readonly ModelTurn[], env: NodeJS.ProcessEnv = {}) {
   const root = mkdtempSync(join(tmpdir(), "talos-completion-"));
@@ -84,7 +84,7 @@ test("piano pending: l'agente viene risvegliato subito per completare la todo", 
       toolCalls: [{
         type: "tool_call",
         id: "plan-1",
-        name: "gobidgroup_plan",
+        name: "danilov_plan",
         input: { castle: "master", title: "Consegna", tasks: ["Implementa", "Verifica"] },
       }],
       stopReason: "tool_use",
@@ -93,8 +93,8 @@ test("piano pending: l'agente viene risvegliato subito per completare la todo", 
     {
       text: "",
       toolCalls: [
-        { type: "tool_call", id: "mark-1", name: "gobidgroup_mark", input: { castle: "master", task: "T01", status: "completed", evidence: "src/app.ts aggiornato; bun test: passed" } },
-        { type: "tool_call", id: "mark-2", name: "gobidgroup_mark", input: { castle: "master", task: "T02", status: "completed", evidence: "test/app.test.ts eseguito; bun test: passed" } },
+        { type: "tool_call", id: "mark-1", name: "danilov_mark", input: { castle: "master", task: "T01", status: "completed", evidence: "src/app.ts aggiornato; bun test: passed" } },
+        { type: "tool_call", id: "mark-2", name: "danilov_mark", input: { castle: "master", task: "T02", status: "completed", evidence: "test/app.test.ts eseguito; bun test: passed" } },
       ],
       stopReason: "tool_use",
     },
@@ -118,7 +118,7 @@ test("piano ancora aperto al cap: segnala i ref e non dichiara successo", async 
       toolCalls: [{
         type: "tool_call",
         id: "plan-1",
-        name: "gobidgroup_plan",
+        name: "danilov_plan",
         input: { castle: "api", title: "API", tasks: ["Implementa endpoint"] },
       }],
       stopReason: "tool_use",
@@ -170,7 +170,7 @@ test("tool_use senza tool call: fallisce chiuso e non persiste una falsa finale"
 
 test("piano pending stantio: 'aggiorna README' non riattiva guard o nextAction", async () => {
   const h = harness([end("README aggiornato e verificato.")]);
-  GobidGroupPlanStore.open(h.config.sessionDir, h.session.id)
+  DanilovPlanStore.open(h.config.sessionDir, h.session.id)
     .setCastle("legacy", "VECCHIO-PENDING-UNICO", ["Task precedente non correlato"]);
 
   await h.run("aggiorna README");
@@ -185,7 +185,7 @@ test("piano pending stantio: 'aggiorna README' non riattiva guard o nextAction",
 
 test("richiesta stretta di continuazione: un pending esistente resta vincolante", async () => {
   const h = harness([end("Mi fermo qui.")], { TALOS_MAX_COMPLETION_REPAIRS: "1" } as NodeJS.ProcessEnv);
-  GobidGroupPlanStore.open(h.config.sessionDir, h.session.id)
+  DanilovPlanStore.open(h.config.sessionDir, h.session.id)
     .setCastle("legacy", "Lavoro da riprendere", ["Completa migrazione"]);
 
   await h.run("continua da dove eri rimasto");
@@ -197,12 +197,12 @@ test("richiesta stretta di continuazione: un pending esistente resta vincolante"
 
 test("consiglio e setup manuale: errore e todo aperta non avviano gli script dell'utente", async () => {
   const h = harness([
-    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
+    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "danilov_plan",
       input: { castle: "setup", title: "Configurazione manuale", tasks: ["Configura le credenziali"] } }], stopReason: "tool_use" },
     { text: "", toolCalls: [{ type: "tool_call", id: "read", name: "read_file",
       input: { path: "missing-settings.json" } }], stopReason: "tool_use" },
     end("Puoi configurare le credenziali manualmente seguendo questi passaggi."),
-    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "gobidgroup_mark",
+    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "danilov_mark",
       input: { castle: "setup", task: "T01", status: "suspended", evidence: "La configurazione manuale delle credenziali spetta all'utente" } }], stopReason: "tool_use" },
     end("Ho sospeso l'attivita': la configurazione spetta a te."),
     { text: "", toolCalls: [{ type: "tool_call", id: "unwanted", name: "bash",
@@ -214,15 +214,15 @@ test("consiglio e setup manuale: errore e todo aperta non avviano gli script del
   assert.match(h.requests[3]?.turnContext ?? "", /TALOS_PLAN_WAKE/);
   assert.ok(!h.events.some(event => event.type === "tool_call" && event.call.name === "bash"));
   assert.ok(h.events.some(event => event.type === "done"));
-  assert.equal(GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("setup")?.tasks[0]?.status, "suspended");
+  assert.equal(DanilovPlanStore.open(h.config.sessionDir, h.session.id).castle("setup")?.tasks[0]?.status, "suspended");
 });
 
 test("consiglio concluso: la decisione spetta all'utente e l'agente sospende la todo", async () => {
   const h = harness([
-    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
+    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "danilov_plan",
       input: { castle: "options", title: "Opzioni", tasks: ["Installa la soluzione scelta"] } }], stopReason: "tool_use" },
     end("Queste sono le alternative, con vantaggi e limiti."),
-    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "gobidgroup_mark",
+    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "danilov_mark",
       input: { castle: "options", task: "T01", status: "suspended", evidence: "L'utente deve scegliere quale soluzione installare" } }], stopReason: "tool_use" },
     end("Scegli tu l'opzione: l'installazione resta sospesa."),
   ]);
@@ -230,12 +230,12 @@ test("consiglio concluso: la decisione spetta all'utente e l'agente sospende la 
   assert.equal(h.calls(), 4);
   assert.ok(h.events.some(event => event.type === "done"));
   assert.ok(!h.events.some(event => event.type === "error"));
-  assert.equal(GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("options")?.tasks[0]?.status, "suspended");
+  assert.equal(DanilovPlanStore.open(h.config.sessionDir, h.session.id).castle("options")?.tasks[0]?.status, "suspended");
 });
 
 test("un vecchio task running non sequestra una nuova domanda di consiglio", async () => {
   const h = harness([end("Ti consiglio di configurarlo manualmente.")]);
-  const store = GobidGroupPlanStore.open(h.config.sessionDir, h.session.id);
+  const store = DanilovPlanStore.open(h.config.sessionDir, h.session.id);
   store.setCastle("legacy", "OLD-RUNNING-SENTINEL", ["Esegui installazione precedente"]);
   store.mark("legacy", "T01", "running");
   await h.run("Adesso vorrei solo un consiglio sulla configurazione manuale.");
@@ -246,10 +246,10 @@ test("un vecchio task running non sequestra una nuova domanda di consiglio", asy
 
 test("i cambiamenti di stato della todo non azzerano il limite delle riprese", async () => {
   const h = harness([
-    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
+    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "danilov_plan",
       input: { castle: "work", title: "Work", tasks: ["Implementa"] } }], stopReason: "tool_use" },
     end("Fatto."),
-    { text: "", toolCalls: [{ type: "tool_call", id: "mark", name: "gobidgroup_mark",
+    { text: "", toolCalls: [{ type: "tool_call", id: "mark", name: "danilov_mark",
       input: { castle: "work", task: "T01", status: "running" } }], stopReason: "tool_use" },
     end("Fatto."),
   ], { TALOS_MAX_COMPLETION_REPAIRS: "1" });
@@ -260,18 +260,18 @@ test("i cambiamenti di stato della todo non azzerano il limite delle riprese", a
 
 test("una attivita sospesa con motivo chiude il turno senza errore e senza altri risvegli", async () => {
   const h = harness([
-    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "gobidgroup_plan",
+    { text: "", toolCalls: [{ type: "tool_call", id: "plan", name: "danilov_plan",
       input: { castle: "deploy", title: "Deploy", tasks: ["Pubblica il pacchetto"] } }], stopReason: "tool_use" },
     end("Ho preparato tutto."),
-    { text: "", toolCalls: [{ type: "tool_call", id: "short", name: "gobidgroup_mark",
+    { text: "", toolCalls: [{ type: "tool_call", id: "short", name: "danilov_mark",
       input: { castle: "deploy", task: "T01", status: "suspended" } }], stopReason: "tool_use" },
-    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "gobidgroup_mark",
+    { text: "", toolCalls: [{ type: "tool_call", id: "suspend", name: "danilov_mark",
       input: { castle: "deploy", task: "T01", status: "suspended", evidence: "npm publish richiede il token NPM_TOKEN che non e' nel vault" } }], stopReason: "tool_use" },
     end("Pubblicazione sospesa: serve NPM_TOKEN."),
   ]);
   await h.run("Pubblica il pacchetto.");
   assert.equal(h.calls(), 5);
-  const task = GobidGroupPlanStore.open(h.config.sessionDir, h.session.id).castle("deploy")?.tasks[0];
+  const task = DanilovPlanStore.open(h.config.sessionDir, h.session.id).castle("deploy")?.tasks[0];
   assert.equal(task?.status, "suspended");
   assert.match(task?.evidence?.at(-1) ?? "", /NPM_TOKEN/);
   assert.ok(h.events.some(event => event.type === "tool_result" && /NON sospesa/.test(JSON.stringify(event))));

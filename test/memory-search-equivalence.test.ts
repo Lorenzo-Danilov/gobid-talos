@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryStore, type MemoryEvent } from "../src/gobidgroup/memory-store.js";
-import { clearMemorySearchViews, searchScopeMemories } from "../src/gobidgroup/memory-search-view.js";
+import { MemoryStore, type MemoryEvent } from "../src/danilov/memory-store.js";
+import { clearMemorySearchViews, searchScopeMemories } from "../src/danilov/memory-search-view.js";
 import {
   appendSessionRecords,
   clearSessionLogCache,

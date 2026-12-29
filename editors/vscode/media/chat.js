@@ -1248,7 +1248,7 @@
     [/^(grep|glob|search|rg$|find)/, "search"],
     [/^(web_|fetch)/, "web"],
     [/^browser_/, "browser"],
-    [/^(gobidgroup_|plan_|todo)/, "plan"],
+    [/^(danilov_|gobidgroup_|plan_|todo)/, "plan"],
     [/^(memory_|recall|remember)/, "memory"],
     [/^(agent|task$|team_)/, "agent"],
     [/^skill_/, "skill"],

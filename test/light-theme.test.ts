@@ -10,7 +10,7 @@ import { rowEdge } from "../src/tui/row-edge.js";
 import { skySidebarTheme } from "../src/tui/sky-sidebar.js";
 import { skyWelcome } from "../src/tui/sky-welcome.js";
 import { themeLandscapePalette, welcomePalette } from "../src/tui/theme-landscape.js";
-import { BUILTIN_THEMES, GOBIDGROUP_DARK, GOBIDGROUP_LIME, GOBIDGROUP_WHITE, colorRgb } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, DANILOV_DARK, DANILOV_LIME, DANILOV_WHITE, colorRgb } from "../src/tui/theme.js";
 import { luminance } from "../src/tui/rgb.js";
 
 const LIGHT = BUILTIN_THEMES.filter(spec => spec.mode === "light");
@@ -50,13 +50,13 @@ test("the light sidebar takes the yellow of notifications and keeps every text r
 });
 
 test("the start screen loses the black ground only on light themes", () => {
-  assert.equal(welcomePalette(GOBIDGROUP_LIME), DEFAULT_PALETTE);
-  assert.deepEqual(skyWelcome(100, 30, 40, welcomePalette(GOBIDGROUP_LIME)), skyWelcome(100, 30, 40));
-  assert.notEqual(skyWelcome(100, 30, 40, welcomePalette(GOBIDGROUP_WHITE)).at(-1), skyWelcome(100, 30, 40).at(-1));
+  assert.equal(welcomePalette(DANILOV_LIME), DEFAULT_PALETTE);
+  assert.deepEqual(skyWelcome(100, 30, 40, welcomePalette(DANILOV_LIME)), skyWelcome(100, 30, 40));
+  assert.notEqual(skyWelcome(100, 30, 40, welcomePalette(DANILOV_WHITE)).at(-1), skyWelcome(100, 30, 40).at(-1));
 });
 
 test("no text falls back to the terminal default color", () => {
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_WHITE);
+  const theme = makeTheme(DEFAULT_UI, DANILOV_WHITE);
   const { lines } = renderPermissionPanel({ title: "bash", command: "npm test", options: [{ label: "Si", detail: "" }], index: 0, columns: 80, rows: 24, theme });
   for (const line of lines) assert.doesNotMatch(theme.surface!(line), /\x1b\[[34]9m/);
 });

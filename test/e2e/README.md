@@ -1,4 +1,4 @@
-# Test E2E - Piattaforma GobidGroup
+# Test E2E - Piattaforma Danilov
 
 Harness end-to-end per i flussi **web<->backend** e **desktop cowork**.
 Zero-dipendenze (fetch + WebSocket nativi), esegue su `bun test`.

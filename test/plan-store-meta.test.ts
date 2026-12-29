@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GobidGroupPlanStore, parseTaskTokens } from "../src/gobidgroup/plan-store.js";
+import { DanilovPlanStore, parseTaskTokens } from "../src/danilov/plan-store.js";
 
-function freshStore(): GobidGroupPlanStore {
+function freshStore(): DanilovPlanStore {
   const dir = mkdtempSync(join(tmpdir(), "talos-plan-"));
-  return GobidGroupPlanStore.open(dir, "sess-" + Math.floor(performance.now()));
+  return DanilovPlanStore.open(dir, "sess-" + Math.floor(performance.now()));
 }
 
 test("parseTaskTokens: estrae @skill, @file, @w, @compact e pulisce il titolo", () => {
@@ -98,11 +98,11 @@ test("plan-store: setRoomMetrics scrive token e durata", () => {
 
 test("plan-store: i metadati sopravvivono alla riapertura (persistenza)", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-plan-"));
-  const a = GobidGroupPlanStore.open(dir, "s1");
+  const a = DanilovPlanStore.open(dir, "s1");
   a.setCastle("master", "Demo", ["fai X @skill:a"], undefined);
   a.addNote("master", "T01", "n1");
   a.setRoomTokens("master", "T01", 999);
-  const b = GobidGroupPlanStore.open(dir, "s1");
+  const b = DanilovPlanStore.open(dir, "s1");
   const t = b.castle("master")?.tasks[0];
   assert.deepEqual(t?.skills, ["a"]);
   assert.deepEqual(t?.notes, ["n1"]);

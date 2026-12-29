@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$repo = 'Lorenzo-Danilov/gobid-talos'
+$repo = 'VascendTechnologies/vascend-talos'
 $dir = if ($env:TALOS_INSTALL_DIR) { $env:TALOS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Talos' }
 $version = if ($env:TALOS_VERSION) { $env:TALOS_VERSION } else { (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest").tag_name.TrimStart('v') }
 $name = "talos-$version-windows-x64"

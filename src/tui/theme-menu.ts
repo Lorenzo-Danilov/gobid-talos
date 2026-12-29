@@ -10,26 +10,26 @@ import { scenePanel } from "./scene-panel.js";
 import { ThemePickerScreen, type ThemePickerEntry } from "./theme-picker-screen.js";
 
 export function themeLabel(spec: ThemeSpec): string {
-  const names: Readonly<Record<string, string>> = { "gobidgroup-dark": "Dark", "gobidgroup-light": "Paper", "gobidgroup-white": "White", "gobidgroup-lime": "Lime",
-    "gobidgroup-acqua": "Acqua", "gobidgroup-dark-blue": "Dark Blue", "gobidgroup-amethyst": "Amethyst", "gobidgroup-copper": "Copper", "gobidgroup-rose": "Rose" };
+  const names: Readonly<Record<string, string>> = { "danilov-dark": "Dark", "danilov-light": "Paper", "danilov-white": "White", "danilov-lime": "Lime",
+    "danilov-acqua": "Acqua", "danilov-dark-blue": "Dark Blue", "danilov-amethyst": "Amethyst", "danilov-copper": "Copper", "danilov-rose": "Rose" };
   return names[spec.name] ?? spec.name;
 }
 
 export function themeDescription(spec: ThemeSpec): string {
-  if (spec.name === "gobidgroup-dark") return tr("Grigio scuro classico · evidenziazioni gialle", "Classic dark gray · yellow highlights");
-  if (spec.name === "gobidgroup-light") return tr("Carta chiara · testo scuro e accento oliva", "Warm paper · dark text and olive accent");
-  if (spec.name === "gobidgroup-white") return tr("Bianco puro · si fonde con gli IDE chiari", "Pure white · blends with light IDEs");
-  if (spec.name === "gobidgroup-lime") return tr("Scuro salvia · selezioni e accenti lime", "Dark sage · lime selections and accents");
-  if (spec.name === "gobidgroup-acqua") return tr("Petrolio e acquamarina · fresco e discreto", "Petrol and aquamarine · cool and understated");
-  if (spec.name === "gobidgroup-dark-blue") return tr("Blu notte · accenti azzurro polvere", "Midnight blue · powder-blue accents");
-  if (spec.name === "gobidgroup-amethyst") return tr("Grafite viola · ametista tenue", "Purple graphite · soft amethyst");
-  if (spec.name === "gobidgroup-copper") return tr("Carbone caldo · accenti rame", "Warm charcoal · copper accents");
-  if (spec.name === "gobidgroup-rose") return tr("Prugna scuro · rosa desaturato", "Dark plum · muted rose");
+  if (spec.name === "danilov-dark") return tr("Grigio scuro classico · evidenziazioni gialle", "Classic dark gray · yellow highlights");
+  if (spec.name === "danilov-light") return tr("Carta chiara · testo scuro e accento oliva", "Warm paper · dark text and olive accent");
+  if (spec.name === "danilov-white") return tr("Bianco puro · si fonde con gli IDE chiari", "Pure white · blends with light IDEs");
+  if (spec.name === "danilov-lime") return tr("Scuro salvia · selezioni e accenti lime", "Dark sage · lime selections and accents");
+  if (spec.name === "danilov-acqua") return tr("Petrolio e acquamarina · fresco e discreto", "Petrol and aquamarine · cool and understated");
+  if (spec.name === "danilov-dark-blue") return tr("Blu notte · accenti azzurro polvere", "Midnight blue · powder-blue accents");
+  if (spec.name === "danilov-amethyst") return tr("Grafite viola · ametista tenue", "Purple graphite · soft amethyst");
+  if (spec.name === "danilov-copper") return tr("Carbone caldo · accenti rame", "Warm charcoal · copper accents");
+  if (spec.name === "danilov-rose") return tr("Prugna scuro · rosa desaturato", "Dark plum · muted rose");
   return spec.mode === "light" ? tr("chiaro", "light") : tr("scuro", "dark");
 }
 
 const AUTO = "auto";
-const RECOMMENDED_THEMES: readonly string[] = ["gobidgroup-white", "gobidgroup-dark"];
+const RECOMMENDED_THEMES: readonly string[] = ["danilov-white", "danilov-dark"];
 
 export function themeMenuOrder(available: readonly ThemeSpec[]): readonly { spec: ThemeSpec; recommended: boolean }[] {
   const recommended = RECOMMENDED_THEMES.flatMap(name => available.filter(spec => spec.name === name));

@@ -7,7 +7,7 @@ import type { LiveCommand, LiveHost, LivePlanGroup, LiveResult, LiveTab, LiveWor
 import { LiveScheduleQueue, schedulableWorkflows, scheduleRequestInput, scheduleViews } from "../live/live-schedules.js";
 import { ScheduledPrompts } from "../core/scheduled-prompts.js";
 import { runLiveSchedule, type LivePerson } from "./live-schedule-consent.js";
-import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
+import { DanilovPlanStore } from "../danilov/plan-store.js";
 import { planGroups } from "../rpc/plan-watch.js";
 import { CommandWorkflowStore, commandWorkflowJobs } from "../core/command-workflows.js";
 import { permissionDecision, ruleDecision } from "../core/permission-rules.js";
@@ -58,7 +58,7 @@ function tabKind(id: string): LiveTab["kind"] {
 }
 
 function storedPlan(harness: Harness): ReturnType<typeof planGroups> {
-  try { return planGroups(GobidGroupPlanStore.open(harness.config.sessionDir, harness.session.id).castles()); } catch { return []; }
+  try { return planGroups(DanilovPlanStore.open(harness.config.sessionDir, harness.session.id).castles()); } catch { return []; }
 }
 
 function livePlan(groups: readonly LivePlanGroup[]): LivePlanGroup[] {

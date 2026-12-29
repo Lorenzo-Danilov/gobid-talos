@@ -1,8 +1,8 @@
 import { sha256Hex } from "../core/sha256.js";
 import type { ToolContext, ToolHandlerOutput } from "../core/types.js";
 import { ToolOutputStore } from "../core/tool-result-store.js";
-import { readTeamHandoff } from "../gobidgroup/team-handoff.js";
-import { teamForSession, teamByKingdom } from "../gobidgroup/team-session.js";
+import { readTeamHandoff } from "../danilov/team-handoff.js";
+import { teamForSession, teamByKingdom } from "../danilov/team-session.js";
 import { pageOf } from "./pagination.js";
 
 export function outputArtifact(input: Record<string, unknown>, ctx: ToolContext): ToolHandlerOutput {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AwayRecap, renderAwayReport, type AwayReport } from "../src/tui/away-recap.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { DEFAULT_UI } from "../src/core/config.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { useUiPreferences } from "../src/tui/ui-preferences.js";
@@ -28,13 +28,13 @@ test("a long turn that was watched to its end is not summed up", () => {
 });
 
 const recapText = (answer: string, width: number, awayMs = 42 * MINUTE): string =>
-  plainText(renderAwayReport({ awayMs, turns: [turn({ answer })], questions: 0 }, makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), width));
+  plainText(renderAwayReport({ awayMs, turns: [turn({ answer })], questions: 0 }, makeTheme(DEFAULT_UI, DANILOV_DARK), width));
 
 const RULE = /^ ─+$/, HEADING_RULE = /^ {3}━+(?: {3}━+)*$/;
 const words = (text: string): string => text.split("\n").filter(row => !RULE.test(row) && !HEADING_RULE.test(row)).map(row => row.trim().replace(/ {2,}/g, " ")).filter(Boolean).join(" ");
 
 test("the recap is divided like the final answer: a line, a table and underlined titles", () => {
-  const text = plainText(renderAwayReport({ awayMs: 42 * MINUTE, turns: [turn(), turn({ files: ["b.ts"], commands: 2, answer: "", failed: true })], questions: 1 }, makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), 60));
+  const text = plainText(renderAwayReport({ awayMs: 42 * MINUTE, turns: [turn(), turn({ files: ["b.ts"], commands: 2, answer: "", failed: true })], questions: 1 }, makeTheme(DEFAULT_UI, DANILOV_DARK), 60));
   assert.deepEqual(text.split("\n").map(row => row.trimEnd()), [
     "", " " + "─".repeat(58), " ※ Riepilogo · mentre non c'eri (42m)", "",
     "   Lavori finiti   Interrotti   File modificati   Comandi", "   ━━━━━━━━━━━━━   ━━━━━━━━━━   ━━━━━━━━━━━━━━━   ━━━━━━━", "   1               1            2                 3", "",
@@ -43,7 +43,7 @@ test("the recap is divided like the final answer: a line, a table and underlined
 });
 
 test("what did not happen has no column and no title", () => {
-  const text = plainText(renderAwayReport({ awayMs: 42 * MINUTE, turns: [turn({ files: [], commands: 0, answer: "" })], questions: 0 }, makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), 60));
+  const text = plainText(renderAwayReport({ awayMs: 42 * MINUTE, turns: [turn({ files: [], commands: 0, answer: "" })], questions: 0 }, makeTheme(DEFAULT_UI, DANILOV_DARK), 60));
   assert.equal(words(text), "※ Riepilogo · mentre non c'eri (42m) Lavori finiti 1");
 });
 
@@ -67,7 +67,7 @@ test("the opening paragraph is taken whole and skips rows without words", () => 
 });
 
 test("in the chat next to the sidebar the recap is not cut", t => {
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+  const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
   const input = new BottomInput({ promptText: () => ">", footerLines: () => [], completion: () => null, hint: () => "", onSubmit: async () => {}, onQuit: () => {} });
   const probe = input as unknown as { active: boolean; alternateScreen: boolean; contentColumns?: number; cols(): number; rows(): number; render(): void; renderOutput(): void; renderedLog(): readonly string[] };
   probe.active = true; probe.alternateScreen = true; probe.contentColumns = 58; probe.cols = () => 100; probe.rows = () => 40; probe.render = () => {}; probe.renderOutput = () => {};

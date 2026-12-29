@@ -4,15 +4,15 @@ import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runKingdomWarm, collectConflicts, formatConflictList, type VassalReport } from "../src/gobidgroup/kingdom.js";
-import { RoomMemory, formatRoomRecord } from "../src/gobidgroup/room-memory.js";
+import { runKingdomWarm, collectConflicts, formatConflictList, type VassalReport } from "../src/danilov/kingdom.js";
+import { RoomMemory, formatRoomRecord } from "../src/danilov/room-memory.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import { builtinTools, recallTool } from "../src/tools/builtin.js";
 import { buildConfig } from "../src/core/config.js";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { ModelTurn, Provider } from "../src/core/types.js";
-import { addWorktree, currentBranch, runGit, vassalBranchName, worktreeDir } from "../src/gobidgroup/worktree.js";
+import { addWorktree, currentBranch, runGit, vassalBranchName, worktreeDir } from "../src/danilov/worktree.js";
 
 function fakeProvider(): Provider {
   return {
@@ -156,7 +156,7 @@ test("kingdom warm: un collaboratore non risulta completato se lascia task asseg
   const dir = mkdtempSync(join(tmpdir(), "talos-kw-incomplete-"));
   const harness = fakeHarness(dir) as Harness & { session: { id: string } };
   harness.session = { id: "s-incomplete" } as Harness["session"];
-  GobidGroupPlanStore.open(harness.config.sessionDir, harness.session.id)
+  DanilovPlanStore.open(harness.config.sessionDir, harness.session.id)
     .setCastle("design", "Design", ["Contrasto", "Responsive"]);
   const reports = await runKingdomWarm({
     harness,
@@ -309,11 +309,11 @@ test("recovery report: distingue commit, merge e cleanup con comandi azionabili"
   assert.match(out, /git branch -d talos\/k\/cleanup/);
 });
 
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
 
 test("plan-store: piu' castelli con stanze one-hot + mark per castello", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-plan-"));
-  const store = GobidGroupPlanStore.open(dir, "s1");
+  const store = DanilovPlanStore.open(dir, "s1");
   store.setCastle("backend", "Backend API", ["modello dati", "endpoint CRUD", "test"]);
   store.setCastle("frontend", "UI", ["form", "lista"]);
   assert.equal(store.castles().length, 2);
@@ -324,12 +324,12 @@ test("plan-store: piu' castelli con stanze one-hot + mark per castello", () => {
 
   store.mark("backend", "T01", "completed");
   store.mark("frontend", "1", "running");
-  const reloaded = GobidGroupPlanStore.open(dir, "s1");
+  const reloaded = DanilovPlanStore.open(dir, "s1");
   assert.equal(reloaded.castles().find((c) => c.slug === "backend")?.tasks[0]?.status, "completed");
   assert.equal(reloaded.castles().find((c) => c.slug === "frontend")?.tasks[1]?.status, "running");
 
   reloaded.clear();
-  assert.equal(GobidGroupPlanStore.open(dir, "s1").hasAny(), false);
+  assert.equal(DanilovPlanStore.open(dir, "s1").hasAny(), false);
 });
 
 test("kingdom: i worktree si chiedono prima, e un rifiuto non avvia niente", async () => {

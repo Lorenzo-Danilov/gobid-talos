@@ -4,7 +4,7 @@ import { stdin, stdout } from "node:process";
 import { selectOption } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
 test("readonly panels fill the terminal, scroll through all content and close with one Escape", async t => {
@@ -16,7 +16,7 @@ test("readonly panels fill the terminal, scroll through all content and close wi
   let frame: string[] = [], closed = false;
   const pending = selectOption({ title: "Project memory", commandList: true, messageView: true, initialDetails: true, wide: true, fullHeight: true,
     options: [{ label: "", detail: Array.from({ length: 80 }, (_, i) => `memory line ${i}`).join("\n"), value: "close" }],
-    theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100,
+    theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100,
     ctl: { pause() {}, resume() {}, write() { assert.fail("panels must not write to chat"); }, setOverlay(lines) { if (lines) frame = lines; else closed = true; } } });
   assert.equal(frame.length, 23);
   assert.match(plainText(frame[0]!), /◆ Project memory/); assert.match(plainText(frame.at(-2)!), /─/);

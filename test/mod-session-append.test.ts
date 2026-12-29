@@ -9,7 +9,7 @@ import { loadPluginMods } from "../src/plugins/mods.js";
 import { inspectPlugin } from "../src/plugins/manifest.js";
 import { visiblePromptText } from "../src/core/prompt-origin.js";
 import { hookToolContext } from "../src/hooks/tool-context.js";
-import { workerExtensionFactory } from "../src/gobidgroup/worker-extension-context.js";
+import { workerExtensionFactory } from "../src/danilov/worker-extension-context.js";
 import { modSessionAppend } from "../src/tools/mod-session-append.js";
 
 function plugin(cwd: string, name: string, body: string) {

@@ -11,7 +11,7 @@ import type { Harness } from "../src/core/bootstrap.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
 test("custom provider setup masks the key, previews metadata and saves only after confirmation", async t => {
@@ -31,7 +31,7 @@ test("custom provider setup masks the key, previews metadata and saves only afte
       if (answers[0] === "test-hidden-key") assert.equal(options.secret, true);
       return answers.shift() ?? null;
     } } as unknown as InputControl;
-  const options = { harness, ctl, discover: async () => [], theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100 };
+  const options = { harness, ctl, discover: async () => [], theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100 };
   const pending = showCustomProviderMenu(options);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(frame.length, 29);

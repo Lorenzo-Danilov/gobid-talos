@@ -11,12 +11,12 @@ const theme = new Proxy({}, { get: () => (text: string) => text }) as TuiTheme;
 const call = (name: string, input: ToolCallPart["input"]): ToolCallPart => ({ type: "tool_call", id: "skill", name, input });
 
 test("skill reads recognize Windows and POSIX paths without misclassifying ordinary files", () => {
-  assert.equal(loadedSkill(call("skill_load", { name: "gobidgroup-ops" })), "gobidgroup-ops");
-  assert.equal(loadedSkill(call("read_file", { path: "C:\\project\\skills\\gobidgroup-ops\\SKILL.md" })), "gobidgroup-ops");
+  assert.equal(loadedSkill(call("skill_load", { name: "danilov-ops" })), "danilov-ops");
+  assert.equal(loadedSkill(call("read_file", { path: "C:\\project\\skills\\danilov-ops\\SKILL.md" })), "danilov-ops");
   assert.equal(loadedSkill(call("read_file", { path: "/skills/pdf/SKILL.md" })), "pdf");
   assert.equal(loadedSkill(call("read_file", { path: "/skills/pdf/README.md" })), undefined);
-  assert.equal(loadedSkill(call("gobidgroup_skill", { skills: ["pdf"], load: false })), undefined);
-  assert.equal(loadedSkill(call("bash", { command: "Get-Content -Encoding UTF8 -LiteralPath 'C:\\skills\\gobidgroup-ops\\SKILL.md'" })), "gobidgroup-ops");
+  assert.equal(loadedSkill(call("danilov_skill", { skills: ["pdf"], load: false })), undefined);
+  assert.equal(loadedSkill(call("bash", { command: "Get-Content -Encoding UTF8 -LiteralPath 'C:\\skills\\danilov-ops\\SKILL.md'" })), "danilov-ops");
   assert.equal(loadedSkill(call("bash", { command: "cat /skills/pdf/SKILL.md" })), "pdf");
   assert.equal(loadedSkill(call("bash", { command: "cat /skills/pdf/SKILL.md; echo more" })), undefined);
 });
@@ -29,11 +29,11 @@ test("successful skill reads show Explored and retain the full result only in re
     setLogLine: (index: number, text: string) => { lines[index] = text; },
     setStatus: () => {}, setTokens: () => {} } as unknown as InputControl;
   const sink = makeSink(theme, () => 100, process.cwd(), {}, ctl);
-  const start = { type: "tool_call" as const, call: call("skill_load", { name: "gobidgroup-ops" }) };
+  const start = { type: "tool_call" as const, call: call("skill_load", { name: "danilov-ops" }) };
   const finish = { type: "tool_result" as const, result: { type: "tool_result" as const, callId: "skill", output: "PRIVATE_SKILL_BODY\n".repeat(100) } };
   review.record(start); sink(start); review.record(finish); sink(finish);
   const text = lines.join("\n");
-  assert.match(text, /Esplorato/); assert.match(text, /Lettura SKILL.md \(gobidgroup-ops skill\)/);
+  assert.match(text, /Esplorato/); assert.match(text, /Lettura SKILL.md \(danilov-ops skill\)/);
   assert.doesNotMatch(text, /PRIVATE_SKILL_BODY|SkillLoad/);
   assert.ok(review.entries().some(entry => entry.output === finish.result.output));
   sink({ type: "tool_call", call: call("skill_load", { name: "missing" }) });

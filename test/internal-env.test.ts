@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { internalEnvironment } from "../src/core/internal-env.js";
-import { runGit } from "../src/gobidgroup/worktree.js";
+import { runGit } from "../src/danilov/worktree.js";
 
 const FAKE = ["finto", "valore", "123456"].join("-");
 

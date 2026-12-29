@@ -1,0 +1,14 @@
+[package]
+name = "talos-factory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Reads and checks agent factories in the OpenFactory format, and moves their tasks across the board"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

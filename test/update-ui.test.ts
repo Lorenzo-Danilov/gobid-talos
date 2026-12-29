@@ -8,7 +8,7 @@ import { runTalosUpdateCommand } from "../src/tui/talos-update.js";
 import { setLanguage } from "../src/tui/i18n.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 
 const update = { currentVersion: "0.1.0", version: "0.2.0", tag: "v0.2.0" };
@@ -96,7 +96,7 @@ test("talos update reports each step and the final result", async () => {
 
 test("the in-session reminder stays on the welcome screen and expires once work starts", () => {
   setLanguage("it");
-  const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+  const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
   const reminder = { tone: "info" as const, title: "Aggiornamento disponibile", message: "Talos 0.1.0 → 0.2.0", hint: "Scrivi ! talos update" };
   const lines = updateReminderLines(reminder, 30, theme);
   assert.equal(lines.length, 2);

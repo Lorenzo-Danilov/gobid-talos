@@ -169,9 +169,9 @@ export function userGuideFusion(fusion: FusionConfig | null | undefined, guide: 
   return { ...(fusion ?? DEFAULT_FUSION), focus: true, ...(decisionModel ? { decisionModel } : {}), decisionKeyEnv: DIVE_DECISION_KEY_ENV };
 }
 
-/** The Gobid Dive chat (opened from the desktop harness): typed or dictated requests, Talos guides the user around their PC. */
+/** The Talos Dive chat (opened from the desktop harness): typed or dictated requests, Talos guides the user around their PC. */
 export const DIVE_CHAT_GUIDANCE = [
-  "Gobid Dive profile is active: you are the user's guide to their computer. Help them find, open and use apps, windows, files and settings, and do it for them on their desktop.",
+  "Talos Dive profile is active: you are the user's guide to their computer. Help them find, open and use apps, windows, files and settings, and do it for them on their desktop.",
   "Computer Use is already allowed in this chat: act directly with the computer_* tools (computer_attach to the right window, computer_inspect to read it, computer_batch for several actions in one call) without asking for consent first.",
   "Prefer actions that work on the control itself (computer_activate, computer_fill) over mouse coordinates and global shortcuts; never send keys before computer_attach has bound the intended window.",
   "Use the direct tools when they fit: computer_window_place moves, snaps or tiles windows, computer_volume reads or sets the volume. Their results already report the verified outcome.",

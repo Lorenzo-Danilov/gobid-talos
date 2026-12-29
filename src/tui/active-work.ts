@@ -7,7 +7,7 @@ import { monitors } from "../core/monitors.js";
 import { ScheduledPrompts } from "../core/scheduled-prompts.js";
 import { workflowJobs } from "../core/workflow-jobs.js";
 import { WorkflowStore } from "../core/workflows.js";
-import { kingdomLive } from "../gobidgroup/kingdom-live.js";
+import { kingdomLive } from "../danilov/kingdom-live.js";
 import { sessionDuration } from "./agent-sessions-screen.js";
 import { agentName } from "./agent-label.js";
 import { tr } from "./i18n.js";

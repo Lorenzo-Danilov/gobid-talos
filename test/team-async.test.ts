@@ -8,7 +8,7 @@ import {
   teamForSession,
   pendingMembers,
   __resetTeams,
-} from "../src/gobidgroup/team-session.js";
+} from "../src/danilov/team-session.js";
 import { builtinTools } from "../src/tools/builtin.js";
 import type { SpawnAgentSpec, Tool, ToolContext } from "../src/core/types.js";
 
@@ -245,7 +245,7 @@ test("residenza: nel prompt solo le mosse che non si possono cercare", async () 
 });
 
 test("le aree disgiunte dicono che nessuno puo' sovrascrivere il lavoro di un altro", async () => {
-  const { disjointAreas } = await import("../src/gobidgroup/kingdom.js");
+  const { disjointAreas } = await import("../src/danilov/kingdom.js");
 
   const senza = disjointAreas([{ slug: "a", goal: "x" }, { slug: "b", goal: "y" }]);
   assert.equal(senza.disjoint, false);

@@ -30,7 +30,7 @@ import { createVcsCore } from "./mod-vcs.js";
 import { createModThemeAudio } from "./mod-theme-audio.js";
 import { maxConcurrentSubagents } from "../core/subagent-limit.js";
 import { withFinalResult } from "../core/foreground-limit.js";
-import { configuredTeamDepth } from "../gobidgroup/granular-kingdom.js";
+import { configuredTeamDepth } from "../danilov/granular-kingdom.js";
 import { takeChild } from "../tools/mod-process-children.js";
 import { CC_TOOL_NAMES } from "../core/mod-tool-names.js";
 import { isStreamHandler, trackTurnStepStream, turnStepStreamHandler } from "../core/mod-turn-step-stream.js";

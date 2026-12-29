@@ -6,7 +6,7 @@ import { runBudget, type RunBudget } from "./run-budget.js";
 import {PluginChangeWatcher} from "../plugins/watcher.js";
 import {cliModelAccountStamp} from "../providers/cli-models.js";
 import { sessionModelContext } from "./session-model-context.js";
-import { kingdomLive } from "../gobidgroup/kingdom-live.js";
+import { kingdomLive } from "../danilov/kingdom-live.js";
 import { workflowJobs } from "./workflow-jobs.js";
 import { SessionExecution } from "./session-execution.js";
 import { attachCommandRuntime } from "./command-runtime.js";
@@ -49,7 +49,7 @@ import { PluginRuntime } from "../plugins/runtime.js";
 import { buildConfig } from "./config.js";
 import { McpRuntime } from "../mcp/runtime.js";
 import { configuredMcpServers, type McpConnectionConfig } from "../mcp/config.js";
-import { allowedToolNames, toolAllowed } from "./allowed-tools.js";
+import { allowedToolNames, excludedToolNames, toolAllowed } from "./allowed-tools.js";
 import { approvedProjectServers } from "../mcp/project-servers.js";
 import type { PiConfig } from "./config.js";
 import { Session, latestSessionId } from "./session.js";
@@ -142,7 +142,7 @@ export interface Harness {
 
 export function createToolRegistry(env: NodeJS.ProcessEnv): ToolRegistry {
   const deferTools = env["TALOS_DEFER_TOOLS"] !== "0";
-  const excluded = (env["TALOS_EXCLUDE_TOOLS"] ?? "").split(",").map(name => name.trim()).filter(Boolean);
+  const excluded = [...excludedToolNames(env)];
   if (switchedOn(env["TALOS_DISABLE_WEB_FETCH"]) && !excluded.includes("web_fetch")) excluded.push("web_fetch");
   const profile = env["TALOS_TOOL_PROFILE"]?.trim().toLowerCase();
   if (profile && profile !== "compact" && profile !== "standard") throw new Error("TALOS_TOOL_PROFILE must be compact or standard");
@@ -309,7 +309,7 @@ export async function bootstrap(opts: {
   config = { ...config, system: appliedSystem };
 
   const refreshSkills = (): readonly Skill[] => {
-    for (const name of (env["TALOS_EXCLUDE_TOOLS"] ?? "").split(",").map(name => name.trim()).filter(Boolean)) tools.remove(name);
+    for (const name of excludedToolNames(env)) tools.remove(name);
     const next = findSkills();
     const nextBlock = skillsSystemBlock(next);
     let system = config.system === appliedSystem ? unextendedSystem : config.system;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
 import type { TalosUiConfig } from "../src/core/config.js";
-import { GOBIDGROUP_DARK, GOBIDGROUP_LIGHT, tokenAnsi } from "../src/tui/theme.js";
+import { DANILOV_DARK, DANILOV_LIGHT, tokenAnsi } from "../src/tui/theme.js";
 import { renderModelPicker } from "../src/tui/model-picker.js";
 import { renderDiffParts } from "../src/tui/diff.js";
 import { commandPreview, commandOutput } from "../src/tui/command-transcript.js";
@@ -17,7 +17,7 @@ test("model picker mouse ignores the search header and hits full-width rows", ()
   assert.equal(selectorMouseIndex({ ...view, y: 16 }), null);
 });
 
-for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) {
+for (const spec of [DANILOV_DARK, DANILOV_LIGHT]) {
   const theme = makeTheme({} as TalosUiConfig, spec);
   test(`${spec.name}: prompt uses a compact chevron and preserves Unicode wrapping`, () => {
     assert.equal(plainText(renderUserMessage("/model", theme, 120)).trimEnd(), "\n › /model");

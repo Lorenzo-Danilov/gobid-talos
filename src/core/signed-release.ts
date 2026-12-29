@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { archiveName, registryArchivePath, TALOS_PACKAGE, type TalosPackageName } from "./package-names.js";
 import { NPM_REGISTRY_KEYS, pinnedRegistryKey, type RegistryKey } from "./npm-registry-keys.js";
 
-export const TALOS_DOWNLOAD_ORIGIN = "https://gobidgroup.com";
+export const TALOS_DOWNLOAD_ORIGIN = "https://vascend.it";
 export const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export interface SignedRelease {
   readonly name: TalosPackageName;

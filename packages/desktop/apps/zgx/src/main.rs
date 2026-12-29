@@ -22,6 +22,8 @@ mod engine;
 mod engine_update;
 mod editor_menu;
 mod errors;
+mod factory;
+mod factory_chat;
 mod favicons;
 mod files;
 mod fonts;
@@ -685,6 +687,7 @@ fn script_host_at(cx: &mut WindowContext, path: PathBuf, entry: &str) -> ScriptH
         mcp::install(&host);
         remote::install(&host);
         talos_live::install(&host);
+        factory::install(&host);
         acp_registry::install(cx, &host);
         github::install(cx, &host);
         cloud::install(cx, &host);

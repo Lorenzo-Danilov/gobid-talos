@@ -5,7 +5,7 @@ import { tr } from "./i18n.js";
 
 export function loadedSkill(call: ToolCallPart): string | undefined {
   if (call.name === "skill_load" && typeof call.input["name"] === "string") return call.input["name"];
-  if (call.name === "gobidgroup_skill" && call.input["load"] === true && Array.isArray(call.input["skills"])) {
+  if (call.name === "danilov_skill" && call.input["load"] === true && Array.isArray(call.input["skills"])) {
     return call.input["skills"].filter((name): name is string => typeof name === "string").join(", ") || undefined;
   }
   if (call.name === "read_file" && typeof call.input["path"] === "string") {

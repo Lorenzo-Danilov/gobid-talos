@@ -7,10 +7,10 @@ export const HELP_COLUMN: Readonly<Record<HelpLanguage, 0 | 1 | 2 | 3>> = { it: 
 const LEFT_WIDTH = 32;
 
 const INTRO: Words = [
-  "Talos - l'assistente GobidGroup per programmare dal terminale",
-  "Talos - the GobidGroup coding assistant for the terminal",
-  "Talos - el asistente de GobidGroup para programar desde el terminal",
-  "Talos - der GobidGroup-Assistent zum Programmieren im Terminal",
+  "Talos - l'assistente Danilov per programmare dal terminale",
+  "Talos - the Danilov coding assistant for the terminal",
+  "Talos - el asistente de Danilov para programar desde el terminal",
+  "Talos - der Danilov-Assistent zum Programmieren im Terminal",
 ];
 
 const CLOSING: Words = [

@@ -4,7 +4,7 @@ import type { TalosUiConfig } from "../src/core/config.js";
 import { BottomInput } from "../src/tui/bottom-input.js";
 import { ReviewStore } from "../src/tui/review-store.js";
 import { ReviewScreen } from "../src/tui/review-screen.js";
-import { GOBIDGROUP_DARK, GOBIDGROUP_LIGHT } from "../src/tui/theme.js";
+import { DANILOV_DARK, DANILOV_LIGHT } from "../src/tui/theme.js";
 import { buildTerminalHeader } from "../src/tui/status-line.js";
 import type { AgentEvent } from "../src/core/types.js";
 import { commandsByCategory } from "../src/tui/commands.js";
@@ -17,7 +17,7 @@ import { buildUsageFooter } from "../src/tui/usage-footer.js";
 import { renderQuestion, renderQuestionChoices } from "../src/tui/question.js";
 
 const light = process.argv.includes("--light");
-let activeTheme = light ? GOBIDGROUP_LIGHT : GOBIDGROUP_DARK;
+let activeTheme = light ? DANILOV_LIGHT : DANILOV_DARK;
 let theme = makeTheme({} as TalosUiConfig, activeTheme);
 const previewUsage = new SessionUsageState(new CostTracker(() => ({ inputCost: 0, outputCost: 0, totalCost: 0, known: false })));
 previewUsage.cost.record("chatgpt/demo", { inputTokens: 12480, outputTokens: 2360, cacheReadTokens: 8000 }, true);
@@ -105,7 +105,7 @@ if (process.argv.includes("--snapshots")) {
       }) });
     }
     snapshots.push({ name: `themes-${width}`, width, height, lines: renderSelector({
-      title: "Aspetto", options: [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT].map(spec => ({
+      title: "Aspetto", options: [DANILOV_DARK, DANILOV_LIGHT].map(spec => ({
         key: spec.name, label: spec.name, value: spec.name, detail: spec.mode === "dark" ? "Scuro" : "Chiaro",
       })), index: 0, currentKey: activeTheme.name, pageSize: 7, columns: width, theme,
     }) });
@@ -149,7 +149,7 @@ if (process.argv.includes("--snapshots")) {
         input.write(previewLive(theme, process.stdout.columns || 80).join("\n"));
       } else if (command === "/theme") {
         const selected = await selectOption({ title: "Aspetto", ctl: input, theme,
-          options: [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT].map(spec => ({ key: spec.name, label: spec.name,
+          options: [DANILOV_DARK, DANILOV_LIGHT].map(spec => ({ key: spec.name, label: spec.name,
             detail: spec.mode === "dark" ? "Scuro" : "Chiaro", value: spec })),
           currentKey: activeTheme.name, terminalColumns: () => process.stdout.columns || 80,
         });

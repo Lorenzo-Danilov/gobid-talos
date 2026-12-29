@@ -9,14 +9,14 @@ import type { Message } from "../src/core/types.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { chatPoint, treeRows, type ChatPoint, type TreeFilter } from "../src/tui/chat-tree.js";
 import { plainText } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { Harness } from "../src/core/bootstrap.js";
 import type { InputControl } from "../src/tui/repl.js";
 import type { TerminalScreen } from "../src/tui/terminal-screen.js";
 import { showChatTree } from "../src/tui/tree-command.js";
 import { TreeScreen } from "../src/tui/tree-screen.js";
 
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const say = (role: Message["role"], text: string): Message => ({ role, content: [{ type: "text", text }] });
 
 function chat() {

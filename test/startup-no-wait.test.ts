@@ -9,11 +9,11 @@ import {cachedTalosUpdate, readUpdateCheck, writeUpdateCheck} from '../src/core/
 const state=(errors:Record<string,string>,connected:string[]=[])=>({errors:new Map(Object.entries(errors)),connected:(name:string)=>connected.includes(name)});
 
 test('failed MCP servers are listed by readable name, skipping config errors and servers that reconnected',()=>{
- const names=failedMcpServers(state({config:'x',github:'timeout',linear:'x'},['linear']),state({'plugin.gobidgroup.dokploy-gobidgroup':'timeout'}));
- assert.deepEqual(names,['github','dokploy-gobidgroup (gobidgroup)']);
+ const names=failedMcpServers(state({config:'x',github:'timeout',linear:'x'},['linear']),state({'plugin.danilov.dokploy-danilov':'timeout'}));
+ assert.deepEqual(names,['github','dokploy-danilov (danilov)']);
  assert.equal(failedMcpServers(state({}),undefined).length,0);
  assert.equal(mcpStartupNotice([]),null);
- assert.match(mcpStartupNotice(['dokploy-gobidgroup (gobidgroup)'])!,/dokploy-gobidgroup.*\/mcp reconnect all/);
+ assert.match(mcpStartupNotice(['dokploy-danilov (danilov)'])!,/dokploy-danilov.*\/mcp reconnect all/);
  assert.match(mcpStartupNotice(['a','b'])!,/2 .*a, b.*\/mcp reconnect all/);
  assert.ok(MCP_STARTUP_NOTICE_MS>3000&&MCP_STARTUP_NOTICE_MS<=15000);
 });

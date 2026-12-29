@@ -5,7 +5,7 @@ import { BottomInput, type BottomInputHandlers } from "../src/tui/bottom-input.j
 import { ReviewStore } from "../src/tui/review-store.js";
 import { makeSink } from "../src/tui/repl.js";
 import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import type { ConversationState } from "../src/tui/conversation-state.js";
@@ -17,7 +17,7 @@ interface Probe {
   viewedConversation: ConversationState; inConversation<T>(state: ConversationState, run: () => T): T; renderedLog(): readonly string[];
   cols(): number; rows(): number; render(force?: boolean): void; feed(text: string): void;
 }
-const theme = makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK);
+const theme = makeTheme({} as TalosUiConfig, DANILOV_DARK);
 const answer = Array.from({ length: 60 }, (_, index) => `riga di risposta ${index}`).join("\n\n");
 const command = { type: "tool_call" as const, id: "c1", name: "bash", input: { command: "git status", description: "Stato del repo" } };
 const turn: readonly AgentEvent[] = [
@@ -104,7 +104,7 @@ test("a parallel chat has its own task sections and keeps them as the user left 
   const { ui, review, probe, rows } = fixture(t, 100);
   const send = (event: AgentEvent): void => review.sessions.record(event, Date.now(), "chat:a");
   const mark = (id: string, output: string): void => {
-    send({ type: "tool_call", call: { type: "tool_call", id, name: "gobidgroup_mark", input: { task: "T01" } } });
+    send({ type: "tool_call", call: { type: "tool_call", id, name: "danilov_mark", input: { task: "T01" } } });
     send({ type: "tool_result", result: { type: "tool_result", callId: id, output } });
   };
   send({ type: "user_message", id: "u", text: "controlla", at: 1 });

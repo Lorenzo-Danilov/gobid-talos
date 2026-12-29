@@ -17,7 +17,7 @@ const DAY = 86_400_000;
 test("repl carica i menu solo quando vengono aperti", () => {
   const source = readFileSync(new URL("../src/tui/repl.ts", import.meta.url), "utf8");
   const staticValueImports = [...source.matchAll(/^import\s+(?!type\b)[^\n]*from\s+"([^"]+)";$/gm)].map(match => match[1]);
-  for (const lazy of ["./plugins-menu.js", "./hooks-menu.js", "./memory-menu.js", "./usage-entry-screen.js", "./import-menu.js", "../gobidgroup/kingdom-run.js", "./mcp-auth-menu.js"]) {
+  for (const lazy of ["./plugins-menu.js", "./hooks-menu.js", "./memory-menu.js", "./usage-entry-screen.js", "./import-menu.js", "../danilov/kingdom-run.js", "./mcp-auth-menu.js"]) {
     assert.ok(!staticValueImports.includes(lazy), lazy);
     assert.ok(source.includes(`import("${lazy}")`), lazy);
   }

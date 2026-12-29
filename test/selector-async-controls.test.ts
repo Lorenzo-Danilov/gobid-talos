@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { stdin, stdout } from "node:process";
 import { selectOption } from "../src/tui/selector.js";
 import { makeTheme } from "../src/tui/branding.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import type { TalosUiConfig } from "../src/core/config.js";
 import { plainText } from "../src/tui/terminal-text.js";
 
@@ -21,7 +21,7 @@ test("settings panel shows asynchronous write errors and cancels in-flight write
   let writes = 0, sawError = false, activeSignal: AbortSignal | undefined;
   let phase = 0;
   const result = await selectOption({ title: "/config", options: [{ key: "effort", value: "effort", label: "Effort", detail: "Reasoning" }],
-    theme: makeTheme({} as TalosUiConfig, GOBIDGROUP_DARK), terminalColumns: () => 80, commandList: true, signal: controller.signal,
+    theme: makeTheme({} as TalosUiConfig, DANILOV_DARK), terminalColumns: () => 80, commandList: true, signal: controller.signal,
     rowControls: { values: () => ["low", "high"], current: () => "low", change: async (_option, _value, signal) => {
       writes++; activeSignal = signal;
       if (writes === 1) throw new Error("Write rejected");

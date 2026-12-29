@@ -8,16 +8,16 @@ import { compactionRecap, idleCompactionNote, writeCompactionRecap } from "../sr
 import { readableSummary } from "../src/tui/compaction-summary.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const SUMMARY = [
   "INDICE", "1 rilascio", "2 workflow", "", "DEFINIZIONI",
   "@goal[current]: pubblicare la 0.1.31 su GitHub e npm", "@goal[superato]: rilascio 0.1.30",
   "@stato[done]:", "- test corretti in `bottom-input.ts`", "    - dettaglio del test", "- controlli verdi", "@stato[done] rilasci:", "- eseguibili provati", "@stato[done, da checkpoint]: note riscritte",
   "@stato[pending]: provare gli eseguibili ARM", "@blocker[rete]: npm lento", "@vincolo[user]: niente push senza chiedere", "@file[src/tui/repl.ts]: modificato",
   "@next[action]: attendere la conferma", "", "RELAZIONI", "@R: test -> controlli", "", "OUTPUT: rilascio pronto", "",
-  "STATO DI RIPRESA (dati della sessione)", "Richiesta utente in corso: \"fai\\nrelease\"", "Stato del piano al checkpoint; prima di agire verifica lo stato corrente con gobidgroup_status.",
+  "STATO DI RIPRESA (dati della sessione)", "Richiesta utente in corso: \"fai\\nrelease\"", "Stato del piano al checkpoint; prima di agire verifica lo stato corrente con danilov_status.",
   '{"ref":"r/T01","status":"completed","title":"Preparare la versione","evidence":"build riuscita"}', '{"ref":"r/T02","status":"pending","title":"Pubblicare"}',
 ].join("\n");
 const context = (summary?: string) => ({ tokensBefore: 182_000, tokensAfter: 24_500, ...(summary === undefined ? {} : { summary }) });
@@ -47,7 +47,7 @@ test("the full text keeps every entry, without internal notation or JSON", () =>
   assert.match(text, /^Testo completo Argomenti: rilascio, workflow /);
   for (const part of [ "Obiettivo (superato): rilascio 0.1.30", "dettaglio del test", "eseguibili provati", "Fatto (da checkpoint): note riscritte", "Problema aperto (rete): npm lento",
     "Regola: niente push senza chiedere", "File (src/tui/repl.ts): modificato", "• test -> controlli", "In breve: rilascio pronto", "Richiesta in corso: fai release", "✓ Preparare la versione · build riuscita", "○ Pubblicare"]) assert.ok(text.includes(part), part);
-  assert.doesNotMatch(text, /@\w|\{"|gobidgroup_|DEFINIZIONI/);
+  assert.doesNotMatch(text, /@\w|\{"|danilov_|DEFINIZIONI/);
 });
 
 test("no row is wider than the chat and nothing is lost when it is narrow", () => {

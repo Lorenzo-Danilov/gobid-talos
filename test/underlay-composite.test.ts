@@ -33,7 +33,7 @@ test("the first layer wins each cell and later layers fill the gaps", () => {
 });
 
 test("hyperlinks and wide characters keep their columns", () => {
-  const link = "\x1b]8;;https://gobidgroup.com\x1b\\x\x1b]8;;\x1b\\";
+  const link = "\x1b]8;;https://vascend.it\x1b\\x\x1b]8;;\x1b\\";
   const out = composeUnderlay(link + " \u65e5 ", underlayRow(".....", 5));
   assert.equal(plainText(out), "x.\u65e5.");
 });

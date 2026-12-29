@@ -6,7 +6,7 @@ import test from "node:test";
 import { FileCoordinationHub, fileActor, type FileCoordinationContext } from "../src/core/file-coordination.js";
 import type { ToolContext, ToolHandlerOutput } from "../src/core/types.js";
 import { editTool, fileActivityTool, readTool, writeTool } from "../src/tools/builtin.js";
-import { acquireLockSync } from "../src/gobidgroup/file-lock.js";
+import { acquireLockSync } from "../src/danilov/file-lock.js";
 
 test("edit waits for lease transactions without blocking input timers, including release", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "talos-edit-responsive-"));

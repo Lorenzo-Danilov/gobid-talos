@@ -7,11 +7,11 @@ import { resolveModUiElements } from "../src/plugins/mod-ui-tree.js";
 import { invalidateAbovePrompt } from "../src/plugins/mod-above-prompt.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import type { AgentSession } from "../src/tui/agent-sessions.js";
 
-const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+const theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
 const settle = () => new Promise(resolve => setTimeout(resolve, 10));
 function setup(t: { after(fn: () => void): void }) {
   const registry = new MiddlewareRegistry(), life = new AbortController(); t.after(() => life.abort());

@@ -42,18 +42,18 @@ const CORE_USING_TEAM: readonly string[] = [
 ];
 
 test("the engine never depends on the interfaces built on top of it", () => {
-  for (const engine of ["src/core/", "src/tools/", "src/providers/", "src/gobidgroup/"])
+  for (const engine of ["src/core/", "src/tools/", "src/providers/", "src/danilov/"])
     for (const surface of ["src/tui/", "src/rpc/", "src/acp/", "src/backend/"])
       assert.deepEqual(importers(engine, surface), [], `${engine} -> ${surface}`);
 });
 
 test("providers do not know about the team", () => {
-  assert.deepEqual(importers("src/providers/", "src/gobidgroup/"), []);
+  assert.deepEqual(importers("src/providers/", "src/danilov/"), []);
 });
 
 test("the core modules that depend on the team can only decrease", () => {
-  const added = importers("src/core/", "src/gobidgroup/").filter(file => !CORE_USING_TEAM.includes(file));
-  assert.deepEqual(added, [], "move the logic to src/gobidgroup or pass it in from the caller");
+  const added = importers("src/core/", "src/danilov/").filter(file => !CORE_USING_TEAM.includes(file));
+  assert.deepEqual(added, [], "move the logic to src/danilov or pass it in from the caller");
 });
 
 test("the documented environment variables are all read by the source", () => {

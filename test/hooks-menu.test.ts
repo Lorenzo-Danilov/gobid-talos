@@ -9,7 +9,7 @@ import type { InputControl } from "../src/tui/repl.js";
 import { showHooksMenu } from "../src/tui/hooks-menu.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { plainText } from "../src/tui/terminal-text.js";
 import { builtinNames, slashCommandSuggestions } from "../src/tui/commands.js";
 import type { PanelInputOptions } from "../src/tui/input-panel.js";
@@ -27,7 +27,7 @@ test("/hook is a full panel with a creation wizard and immediate enable/disable 
   const fields: PanelInputOptions[] = [];
   const ctl = { pause() {}, resume() {}, setStatus() {}, refresh() {}, write() { assert.fail("hook panels never write into chat"); },
     setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async (_label: string, options: PanelInputOptions) => { fields.push(options); return answers.shift() ?? null; } } as unknown as InputControl;
-  const common = { harness, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 100, signal: controller.signal };
+  const common = { harness, ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 100, signal: controller.signal };
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setImmediate(resolve)); };
   const empty = showHooksMenu(common); assert.equal(frame.length, 31); assert.match(plainText(frame[0]!), /^\s*◆ Azioni automatiche\s+\/hook\s/);
   assert.match(plainText(frame.join("\n")), /Crea hook/); await press("\x03"); await empty;

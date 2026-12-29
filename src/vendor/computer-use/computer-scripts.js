@@ -19,8 +19,8 @@ function keyFlags(code, up) {
 }
 
 function chordScript(codes) {
-  const press = codes.map((code) => `[GobidGroupComputerInput]::keybd_event(${code},0,${keyFlags(code, false)},[UIntPtr]::Zero)`);
-  const release = codes.slice().reverse().map((code) => `[GobidGroupComputerInput]::keybd_event(${code},0,${keyFlags(code, true)},[UIntPtr]::Zero)`);
+  const press = codes.map((code) => `[DanilovComputerInput]::keybd_event(${code},0,${keyFlags(code, false)},[UIntPtr]::Zero)`);
+  const release = codes.slice().reverse().map((code) => `[DanilovComputerInput]::keybd_event(${code},0,${keyFlags(code, true)},[UIntPtr]::Zero)`);
   return press.concat(release).join('\n');
 }
 
@@ -28,7 +28,7 @@ const USER32_HEAD = String.raw`
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-public static class GobidGroupComputerInput {
+public static class DanilovComputerInput {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, int data, UIntPtr extra);
@@ -78,14 +78,14 @@ public static class GobidGroupComputerInput {
 # Bounds UIA e catture sono in pixel fisici: senza DPI awareness per-monitor
 # SetCursorPos scala le coordinate (a 125% il click finiva 1.25x piu' in basso
 # a destra, fuori dal bottone). Windows precedenti a 1607 non hanno la API.
-try { [void][GobidGroupComputerInput]::SetThreadDpiAwarenessContext([IntPtr](-4)) } catch {}
+try { [void][DanilovComputerInput]::SetThreadDpiAwarenessContext([IntPtr](-4)) } catch {}
 `;
 
 const UNICODE_TYPER = String.raw`
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-public static class GobidGroupUnicodeInput {
+public static class DanilovUnicodeInput {
   [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public InputUnion U; }
   [StructLayout(LayoutKind.Explicit)] public struct InputUnion {
     [FieldOffset(0)] public KEYBDINPUT ki; [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public HARDWAREINPUT hi;
@@ -123,19 +123,19 @@ public static class GobidGroupUnicodeInput {
 
 const TYPE_SCRIPT = UNICODE_TYPER + String.raw`
 $text = [Console]::In.ReadToEnd()
-[GobidGroupUnicodeInput]::TypeText($text)
+[DanilovUnicodeInput]::TypeText($text)
 `;
 
 const PASTE_BODY = String.raw`
-function Invoke-GobidGroupPaste([string] $value) {
+function Invoke-DanilovPaste([string] $value) {
   $previous = $null
   try { $previous = Get-Clipboard -Raw -ErrorAction SilentlyContinue } catch {}
   try { Set-Clipboard -Value $value } catch { return $false }
   Start-Sleep -Milliseconds 45
-  [GobidGroupComputerInput]::keybd_event(0x11,0,0,[UIntPtr]::Zero)
-  [GobidGroupComputerInput]::keybd_event(0x56,0,0,[UIntPtr]::Zero)
-  [GobidGroupComputerInput]::keybd_event(0x56,0,2,[UIntPtr]::Zero)
-  [GobidGroupComputerInput]::keybd_event(0x11,0,2,[UIntPtr]::Zero)
+  [DanilovComputerInput]::keybd_event(0x11,0,0,[UIntPtr]::Zero)
+  [DanilovComputerInput]::keybd_event(0x56,0,0,[UIntPtr]::Zero)
+  [DanilovComputerInput]::keybd_event(0x56,0,2,[UIntPtr]::Zero)
+  [DanilovComputerInput]::keybd_event(0x11,0,2,[UIntPtr]::Zero)
   Start-Sleep -Milliseconds 140
   try { if ($null -ne $previous -and $previous -ne '') { Set-Clipboard -Value $previous } else { Set-Clipboard -Value ' ' } } catch {}
   return $true
@@ -144,12 +144,12 @@ function Invoke-GobidGroupPaste([string] $value) {
 
 const PASTE_SCRIPT = USER32_HEAD + PASTE_BODY + String.raw`
 $text = [Console]::In.ReadToEnd()
-if (-not (Invoke-GobidGroupPaste $text)) { [Console]::Error.Write('Appunti non disponibili: il testo non e stato incollato.'); exit 4 }
+if (-not (Invoke-DanilovPaste $text)) { [Console]::Error.Write('Appunti non disponibili: il testo non e stato incollato.'); exit 4 }
 `;
 
 function focusGuard(windowId) {
   const id = /^\d+$/.test(String(windowId || '')) ? String(windowId) : '';
-  return id ? `\nif (-not [GobidGroupComputerInput]::ActivateWindow([IntPtr]([Int64]${id}))) { [Console]::Error.Write('Non riesco a riportare la finestra collegata in primo piano. Nessun input e stato inviato.'); exit 3 }\n` : '\n';
+  return id ? `\nif (-not [DanilovComputerInput]::ActivateWindow([IntPtr]([Int64]${id}))) { [Console]::Error.Write('Non riesco a riportare la finestra collegata in primo piano. Nessun input e stato inviato.'); exit 3 }\n` : '\n';
 }
 
 const DESKTOP_INFO_SCRIPT = String.raw`
@@ -157,7 +157,7 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
-public static class GobidGroupDesktopInfo {
+public static class DanilovDesktopInfo {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -182,7 +182,7 @@ public static class GobidGroupDesktopInfo {
   }
 }
 '@
-[Console]::Out.Write([GobidGroupDesktopInfo]::Json())
+[Console]::Out.Write([DanilovDesktopInfo]::Json())
 `;
 
 const WINDOWS_SCRIPT = String.raw`
@@ -191,7 +191,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
-public static class GobidGroupTopLevelWindows {
+public static class DanilovTopLevelWindows {
   public delegate bool EnumWindowsProc(IntPtr h, IntPtr p);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr p);
@@ -261,14 +261,14 @@ public static class GobidGroupTopLevelWindows {
   }
 }
 '@
-[Console]::Out.Write([GobidGroupTopLevelWindows]::Json())
+[Console]::Out.Write([DanilovTopLevelWindows]::Json())
 `;
 
 const PROCESSES_SCRIPT = String.raw`
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-public static class GobidGroupProcessWindowState {
+public static class DanilovProcessWindowState {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
@@ -288,7 +288,7 @@ foreach ($process in [System.Diagnostics.Process]::GetProcesses()) {
     $handle = [Int64]$process.MainWindowHandle
     $executablePath = ''
     try { $executablePath = [string]$process.MainModule.FileName } catch {}
-    $rect = [GobidGroupProcessWindowState]::Bounds([IntPtr]$handle)
+    $rect = [DanilovProcessWindowState]::Bounds([IntPtr]$handle)
     $bounds = $null
     if ($rect.Length -eq 4 -and $rect[2] -gt 0 -and $rect[3] -gt 0) {
       $bounds = [ordered]@{ x = $rect[0]; y = $rect[1]; width = $rect[2]; height = $rect[3] }
@@ -300,8 +300,8 @@ foreach ($process in [System.Diagnostics.Process]::GetProcesses()) {
       title = ([regex]::Replace($title, '[\p{Cc}\p{Cf}]', ' ')).Substring(0, [Math]::Min(300, $title.Length))
       windowId = $(if ($handle -gt 0) { [string]$handle } else { '' })
       hasWindow = [bool]($handle -gt 0 -or -not [string]::IsNullOrWhiteSpace($title))
-      visible = [bool]($handle -gt 0 -and [GobidGroupProcessWindowState]::IsWindowVisible([IntPtr]$handle))
-      minimized = [bool]($handle -gt 0 -and [GobidGroupProcessWindowState]::IsIconic([IntPtr]$handle))
+      visible = [bool]($handle -gt 0 -and [DanilovProcessWindowState]::IsWindowVisible([IntPtr]$handle))
+      minimized = [bool]($handle -gt 0 -and [DanilovProcessWindowState]::IsIconic([IntPtr]$handle))
       bounds = $bounds
       responding = [bool]$process.Responding
     })
@@ -319,13 +319,13 @@ Add-Type -AssemblyName UIAutomationTypes
 # ConvertTo-Json di PowerShell 5.1 non li escapa, il JSON diventa illeggibile e
 # l'intera lettura si perdeva restituendo "nessun controllo". Gli emoji (coppie
 # di surrogati) devono invece sopravvivere: si toglie solo Cc/Cf.
-function Get-GobidGroupText([string] $value, [int] $max) {
+function Get-DanilovText([string] $value, [int] $max) {
   if ([string]::IsNullOrEmpty($value)) { return '' }
   $clean = [regex]::Replace($value, '[\p{Cc}\p{Cf}]', ' ')
   if ($clean.Length -gt $max) { $clean = $clean.Substring(0, $max) }
   return $clean.Trim()
 }
-function Get-GobidGroupRoot([string] $handle) {
+function Get-DanilovRoot([string] $handle) {
   $root = $null
   if ($handle -match '^\d+$') {
     try { $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]([Int64]$handle)) } catch {}
@@ -344,7 +344,7 @@ function Get-GobidGroupRoot([string] $handle) {
   if ($null -eq $root) { $root = [System.Windows.Automation.AutomationElement]::RootElement }
   return $root
 }
-function Get-GobidGroupNodes($root, [int] $max) {
+function Get-DanilovNodes($root, [int] $max) {
   $queue = New-Object 'System.Collections.Generic.Queue[System.Windows.Automation.AutomationElement]'
   $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
   $walkChildren = $false
@@ -377,7 +377,7 @@ function Get-GobidGroupNodes($root, [int] $max) {
 # Text per poi buttarli — ed e' meta' del costo di una scansione. Si usa quando
 # il chiamante vuole solo i controlli agibili; per la lettura del testo o per
 # l'ispezione completa resta il cammino su tutto l'albero.
-function Get-GobidGroupInteractive($root, [int] $max) {
+function Get-DanilovInteractive($root, [int] $max) {
   $names = @('Button','Edit','CheckBox','RadioButton','ComboBox','ListItem','MenuItem','TabItem',
     'TreeItem','Hyperlink','Slider','Spinner','SplitButton','DataItem','Document','List','Tree','Tab','Menu')
   $conditions = New-Object System.Collections.Generic.List[System.Windows.Automation.Condition]
@@ -390,7 +390,7 @@ function Get-GobidGroupInteractive($root, [int] $max) {
       }
     } catch {}
   }
-  if ($conditions.Count -lt 2) { return Get-GobidGroupNodes $root $max }
+  if ($conditions.Count -lt 2) { return Get-DanilovNodes $root $max }
   try {
     $condition = New-Object System.Windows.Automation.OrCondition($conditions.ToArray())
     $found = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
@@ -400,9 +400,9 @@ function Get-GobidGroupInteractive($root, [int] $max) {
       $out.Add($node)
     }
     return $out
-  } catch { return Get-GobidGroupNodes $root $max }
+  } catch { return Get-DanilovNodes $root $max }
 }
-function Get-GobidGroupRow($node, [bool] $allowOffscreen) {
+function Get-DanilovRow($node, [bool] $allowOffscreen) {
   $c = $node.Current
   $r = $c.BoundingRectangle
   # Un controllo fuori vista non e' leggibile, ma DEVE restare risolvibile:
@@ -447,10 +447,10 @@ function Get-GobidGroupRow($node, [bool] $allowOffscreen) {
     try { $pattern = $null; if ($node.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { if (-not $pattern.Current.IsReadOnly) { $actions.Add('setValue') } } } catch {}
   }
   return [ordered]@{
-    name = Get-GobidGroupText $name 180; automationId = Get-GobidGroupText $automationId 120;
-    type = $type; className = Get-GobidGroupText ([string]$c.ClassName) 100;
+    name = Get-DanilovText $name 180; automationId = Get-DanilovText $automationId 120;
+    type = $type; className = Get-DanilovText ([string]$c.ClassName) 100;
     processId = [int]$c.ProcessId; enabled = [bool]$c.IsEnabled; focusable = [bool]$c.IsKeyboardFocusable;
-    isPassword = $isPassword; value = Get-GobidGroupText $value 500; toggle = $toggle; selected = $selected; expanded = $expanded;
+    isPassword = $isPassword; value = Get-DanilovText $value 500; toggle = $toggle; selected = $selected; expanded = $expanded;
     actions = @($actions.ToArray() | Select-Object -Unique)
     bounds = [ordered]@{ x=[int]$r.X; y=[int]$r.Y; width=[int]$r.Width; height=[int]$r.Height }
   }
@@ -463,12 +463,12 @@ $raw = [Console]::In.ReadToEnd().Trim()
 # per ruolo lo fa il provider. Senza il suffisso si cammina tutto l'albero.
 $narrow = $raw.EndsWith('+interactive')
 if ($narrow) { $raw = $raw.Substring(0, $raw.Length - 12) }
-$root = Get-GobidGroupRoot $raw
+$root = Get-DanilovRoot $raw
 $items = New-Object System.Collections.Generic.List[object]
-$nodes = if ($narrow) { Get-GobidGroupInteractive $root 900 } else { Get-GobidGroupNodes $root 900 }
+$nodes = if ($narrow) { Get-DanilovInteractive $root 900 } else { Get-DanilovNodes $root 900 }
 foreach ($node in $nodes) {
   if ($items.Count -ge 320) { break }
-  try { $row = Get-GobidGroupRow $node $false; if ($null -ne $row) { $items.Add($row) } } catch {}
+  try { $row = Get-DanilovRow $node $false; if ($null -ne $row) { $items.Add($row) } } catch {}
 }
 $array = [object[]]$items.ToArray()
 [Console]::Out.Write((ConvertTo-Json -InputObject $array -Depth 5 -Compress))
@@ -482,12 +482,12 @@ $action = [string]$payload.action
 # locate e' una LETTURA: non ruba il focus a quello che l'utente sta facendo.
 # Tutte le altre azioni consegnano input, quindi la finestra va davvero davanti.
 if ($handle -match '^\d+$' -and $action -ne 'locate') {
-  if (-not [GobidGroupComputerInput]::ActivateWindow([IntPtr]([Int64]$handle))) {
+  if (-not [DanilovComputerInput]::ActivateWindow([IntPtr]([Int64]$handle))) {
     [Console]::Out.Write('{"ok":false,"code":"FOREGROUND_LOST","error":"Non riesco a riportare la finestra collegata in primo piano."}')
     exit 0
   }
 }
-$root = Get-GobidGroupRoot $handle
+$root = Get-DanilovRoot $handle
 $best = $null
 $bestRow = $null
 $bestScore = -1
@@ -504,7 +504,7 @@ $wantY = [double]$selector.centerY
 # indicizzata dentro il provider: stesso risultato, un ordine di grandezza in
 # meno. Il cammino completo resta come ripiego, per quando l'identita' non basta
 # (nessun automationId, nessun nome: solo la posizione).
-function Find-GobidGroupFast($root, [string] $id, [string] $name) {
+function Find-DanilovFast($root, [string] $id, [string] $name) {
   $conditions = New-Object System.Collections.Generic.List[System.Windows.Automation.Condition]
   if ($id -ne '') {
     $conditions.Add((New-Object System.Windows.Automation.PropertyCondition(
@@ -523,10 +523,10 @@ function Find-GobidGroupFast($root, [string] $id, [string] $name) {
   } catch { return $null }
 }
 
-$fast = Find-GobidGroupFast $root $wantId $wantName
+$fast = Find-DanilovFast $root $wantId $wantName
 if ($null -ne $fast) {
   try {
-    $row = Get-GobidGroupRow $fast $true
+    $row = Get-DanilovRow $fast $true
     if ($null -ne $row) {
       # Stessa soglia del cammino lento: identita' piu' tipo/classe.
       $score = 0
@@ -540,9 +540,9 @@ if ($null -ne $fast) {
 }
 
 if ($null -eq $best) {
-foreach ($node in Get-GobidGroupNodes $root 900) {
+foreach ($node in Get-DanilovNodes $root 900) {
   try {
-    $row = Get-GobidGroupRow $node $true
+    $row = Get-DanilovRow $node $true
     if ($null -eq $row) { continue }
     if ($wantId -ne '' -and $row.automationId -ne $wantId) { continue }
     if ($wantId -eq '' -and $wantName -ne '' -and $row.name -ne $wantName) { continue }
@@ -566,13 +566,13 @@ if ($null -eq $best -or $bestScore -lt 5) {
 }
 try { $pattern = $null; if ($best.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$pattern)) { $pattern.ScrollIntoView() } } catch {}
 Start-Sleep -Milliseconds 25
-try { $bestRow = Get-GobidGroupRow $best $true } catch {}
+try { $bestRow = Get-DanilovRow $best $true } catch {}
 $result = [ordered]@{ ok = $false; method = ''; code = ''; error = ''; fallback = '' }
 if ($null -ne $bestRow) {
   $result.name = $bestRow.name; $result.type = $bestRow.type; $result.enabled = $bestRow.enabled
   $result.isPassword = $bestRow.isPassword; $result.bounds = $bestRow.bounds; $result.value = $bestRow.value
 }
-function Set-GobidGroupFocus($node) {
+function Set-DanilovFocus($node) {
   try { $node.SetFocus(); Start-Sleep -Milliseconds 60; return $true } catch { return $false }
 }
 if ($null -ne $bestRow -and -not $bestRow.enabled -and $action -ne 'locate') {
@@ -612,7 +612,7 @@ if ($null -ne $bestRow -and -not $bestRow.enabled -and $action -ne 'locate') {
   } catch { $result.error = [string]$_.Exception.Message }
   if (-not $result.ok -and $result.error -eq '') { $result.code = 'NO_PATTERN'; $result.fallback = 'click'; $result.error = 'Pattern non disponibile su questo controllo.' }
 } elseif ($action -eq 'focus') {
-  $result.ok = Set-GobidGroupFocus $best
+  $result.ok = Set-DanilovFocus $best
   if ($result.ok) { $result.method = 'SetFocus' } else { $result.code = 'NO_FOCUS'; $result.fallback = 'click'; $result.error = 'Il controllo non accetta il focus da UI Automation.' }
 } elseif ($action -eq 'setValue' -or $action -eq 'type' -or $action -eq 'paste') {
   # Un campo password accetta solo un valore del vault (secret), digitato e mai
@@ -620,15 +620,15 @@ if ($null -ne $bestRow -and -not $bestRow.enabled -and $action -ne 'locate') {
   if ($null -ne $bestRow -and $bestRow.isPassword -and ($payload.secret -ne $true -or $action -ne 'type')) {
     $result.code = 'PASSWORD'; $result.error = 'Computer Use non scrive in campi password.'
   } else {
-    $focused = Set-GobidGroupFocus $best
+    $focused = Set-DanilovFocus $best
     if (-not $focused) { $result.code = 'NO_FOCUS'; $result.fallback = 'click'; $result.error = 'Il controllo non accetta il focus da UI Automation.' }
     else {
       $text = [string]$payload.value
       if ($payload.clear -eq $true) {
-        [GobidGroupComputerInput]::keybd_event(0x11,0,0,[UIntPtr]::Zero)
-        [GobidGroupComputerInput]::keybd_event(0x41,0,0,[UIntPtr]::Zero)
-        [GobidGroupComputerInput]::keybd_event(0x41,0,2,[UIntPtr]::Zero)
-        [GobidGroupComputerInput]::keybd_event(0x11,0,2,[UIntPtr]::Zero)
+        [DanilovComputerInput]::keybd_event(0x11,0,0,[UIntPtr]::Zero)
+        [DanilovComputerInput]::keybd_event(0x41,0,0,[UIntPtr]::Zero)
+        [DanilovComputerInput]::keybd_event(0x41,0,2,[UIntPtr]::Zero)
+        [DanilovComputerInput]::keybd_event(0x11,0,2,[UIntPtr]::Zero)
         Start-Sleep -Milliseconds 40
       }
       if ($action -eq 'setValue') {
@@ -639,16 +639,16 @@ if ($null -ne $bestRow -and -not $bestRow.enabled -and $action -ne 'locate') {
           } else { $result.code = 'NO_PATTERN'; $result.fallback = 'type'; $result.error = 'Il campo non espone ValuePattern scrivibile.' }
         } catch { $result.code = 'NO_PATTERN'; $result.fallback = 'type'; $result.error = [string]$_.Exception.Message }
       } elseif ($action -eq 'paste') {
-        if (Invoke-GobidGroupPaste $text) { $result.ok = $true; $result.method = 'Paste' }
+        if (Invoke-DanilovPaste $text) { $result.ok = $true; $result.method = 'Paste' }
         else { $result.code = 'NO_CLIPBOARD'; $result.fallback = 'type'; $result.error = 'Appunti non disponibili.' }
       } else {
-        [GobidGroupUnicodeInput]::TypeText($text)
+        [DanilovUnicodeInput]::TypeText($text)
         $result.ok = $true; $result.method = 'Type'
       }
       if ($result.ok -and $payload.submit -eq $true) {
         Start-Sleep -Milliseconds 90
-        [GobidGroupComputerInput]::keybd_event(13,0,0,[UIntPtr]::Zero)
-        [GobidGroupComputerInput]::keybd_event(13,0,2,[UIntPtr]::Zero)
+        [DanilovComputerInput]::keybd_event(13,0,0,[UIntPtr]::Zero)
+        [DanilovComputerInput]::keybd_event(13,0,2,[UIntPtr]::Zero)
       }
     }
   }
@@ -749,7 +749,7 @@ for ($attempt = 0; $attempt -lt 40; $attempt++) {
 const MAX_ENCODED_SCRIPT = 8000;
 
 async function writeTempScript(text) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gobidgroup-computer-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'danilov-computer-'));
   const file = path.join(dir, 'step.ps1');
   await fs.writeFile(file, '﻿' + text, 'utf8');
   return { file, cleanup: () => fs.rm(dir, { recursive: true, force: true }).catch(() => {}) };
@@ -794,7 +794,7 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-public static class GobidGroupScrollProbe {
+public static class DanilovScrollProbe {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 }
@@ -832,20 +832,20 @@ function scrollScript(input) {
   const step = amount < 0 ? -120 : 120;
   return USER32_HEAD + SCROLL_PROBE + focusGuard(id) + String.raw`
 $px = ${x}; $py = ${y}; $hasPoint = ${hasPoint ? '$true' : '$false'}
-$rect = New-Object GobidGroupScrollProbe+RECT
-if ('${id}' -ne '' -and [GobidGroupScrollProbe]::GetWindowRect([IntPtr]([Int64]'${id || 0}'), [ref]$rect)) {
+$rect = New-Object DanilovScrollProbe+RECT
+if ('${id}' -ne '' -and [DanilovScrollProbe]::GetWindowRect([IntPtr]([Int64]'${id || 0}'), [ref]$rect)) {
   $inset = 24
   $left = $rect.Left + $inset; $right = $rect.Right - $inset; $top = $rect.Top + $inset; $bottom = $rect.Bottom - $inset
   if (-not $hasPoint) { $px = [int](($rect.Left + $rect.Right) / 2); $py = [int]($rect.Top + ($rect.Bottom - $rect.Top) * 0.6) }
   if ($right -gt $left) { $px = [Math]::Max($left, [Math]::Min($right, $px)) }
   if ($bottom -gt $top) { $py = [Math]::Max($top, [Math]::Min($bottom, $py)) }
 } elseif (-not $hasPoint) { [Console]::Error.Write('Serve una finestra collegata o un punto per scorrere.'); exit 2 }
-[GobidGroupComputerInput]::SetCursorPos($px, $py) | Out-Null
+[DanilovComputerInput]::SetCursorPos($px, $py) | Out-Null
 Start-Sleep -Milliseconds 30
 $pattern = Get-GobidScrollPattern $px $py
 $before = Get-GobidScrollPosition $pattern
 for ($i = 0; $i -lt ${notches}; $i++) {
-  [GobidGroupComputerInput]::mouse_event(${wheel},0,0,${step},[UIntPtr]::Zero)
+  [DanilovComputerInput]::mouse_event(${wheel},0,0,${step},[UIntPtr]::Zero)
   Start-Sleep -Milliseconds 12
 }
 $after = $null
@@ -1009,15 +1009,15 @@ async function defaultAction(action, input) {
     const count = integer(input.clicks, 1, 3, 1);
     const down = button === 'right' ? 0x0008 : button === 'middle' ? 0x0020 : 0x0002;
     const up = button === 'right' ? 0x0010 : button === 'middle' ? 0x0040 : 0x0004;
-    const script = USER32_HEAD + focusGuard(input.windowId) + `[GobidGroupComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\n`
-      + Array.from({ length: count }, () => `[GobidGroupComputerInput]::mouse_event(${down},0,0,0,[UIntPtr]::Zero)\n[GobidGroupComputerInput]::mouse_event(${up},0,0,0,[UIntPtr]::Zero)\nStart-Sleep -Milliseconds 45`).join('\n');
+    const script = USER32_HEAD + focusGuard(input.windowId) + `[DanilovComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\n`
+      + Array.from({ length: count }, () => `[DanilovComputerInput]::mouse_event(${down},0,0,0,[UIntPtr]::Zero)\n[DanilovComputerInput]::mouse_event(${up},0,0,0,[UIntPtr]::Zero)\nStart-Sleep -Milliseconds 45`).join('\n');
     return runPowerShell(script);
   }
   if (action === 'hover') {
     const x = integer(input.x, -32768, 32767);
     const y = integer(input.y, -32768, 32767);
     return runPowerShell(USER32_HEAD + focusGuard(input.windowId)
-      + `[GobidGroupComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\nStart-Sleep -Milliseconds 220`);
+      + `[DanilovComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\nStart-Sleep -Milliseconds 220`);
   }
   if (action === 'drag') {
     const x = integer(input.x, -32768, 32767);
@@ -1027,24 +1027,24 @@ async function defaultAction(action, input) {
     const steps = 14;
     const path = Array.from({ length: steps }, (_, index) => {
       const progress = (index + 1) / steps;
-      return `[GobidGroupComputerInput]::SetCursorPos(${Math.round(x + (toX - x) * progress)}, ${Math.round(y + (toY - y) * progress)}) | Out-Null\nStart-Sleep -Milliseconds 18`;
+      return `[DanilovComputerInput]::SetCursorPos(${Math.round(x + (toX - x) * progress)}, ${Math.round(y + (toY - y) * progress)}) | Out-Null\nStart-Sleep -Milliseconds 18`;
     }).join('\n');
     const script = USER32_HEAD + focusGuard(input.windowId)
-      + `[GobidGroupComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\nStart-Sleep -Milliseconds 60\n`
-      + '[GobidGroupComputerInput]::mouse_event(2,0,0,0,[UIntPtr]::Zero)\nStart-Sleep -Milliseconds 90\n'
+      + `[DanilovComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\nStart-Sleep -Milliseconds 60\n`
+      + '[DanilovComputerInput]::mouse_event(2,0,0,0,[UIntPtr]::Zero)\nStart-Sleep -Milliseconds 90\n'
       + path + '\nStart-Sleep -Milliseconds 90\n'
-      + '[GobidGroupComputerInput]::mouse_event(4,0,0,0,[UIntPtr]::Zero)';
+      + '[DanilovComputerInput]::mouse_event(4,0,0,0,[UIntPtr]::Zero)';
     return runPowerShell(script, { timeoutMs: 20000 });
   }
   if (action === 'type') {
     const text = String(input.text || '').slice(0, MAX_TEXT);
     if (!text) return { ok: false, error: 'Testo mancante.' };
     const submit = input.submit === true
-      ? '\n[GobidGroupComputerInput]::keybd_event(13,0,0,[UIntPtr]::Zero)\n[GobidGroupComputerInput]::keybd_event(13,0,2,[UIntPtr]::Zero)\n' : '';
+      ? '\n[DanilovComputerInput]::keybd_event(13,0,0,[UIntPtr]::Zero)\n[DanilovComputerInput]::keybd_event(13,0,2,[UIntPtr]::Zero)\n' : '';
     if (input.secret !== true && (text.length > PASTE_THRESHOLD || input.paste === true)) {
       return runPowerShell(USER32_HEAD + focusGuard(input.windowId) + PASTE_BODY
         + '$text = [Console]::In.ReadToEnd()\n'
-        + 'if (-not (Invoke-GobidGroupPaste $text)) { [Console]::Error.Write(\'Appunti non disponibili: il testo non e stato incollato.\'); exit 4 }\n'
+        + 'if (-not (Invoke-DanilovPaste $text)) { [Console]::Error.Write(\'Appunti non disponibili: il testo non e stato incollato.\'); exit 4 }\n'
         + submit, { input: text, timeoutMs: 25000 });
     }
     return runPowerShell(USER32_HEAD + focusGuard(input.windowId) + TYPE_SCRIPT + submit, {
@@ -1069,19 +1069,19 @@ async function defaultAction(action, input) {
     const text = String(input.text || '').slice(0, MAX_TEXT);
     if (!text) return { ok: false, error: 'Testo mancante.' };
     const submit = input.submit === true
-      ? '\n[GobidGroupComputerInput]::keybd_event(13,0,0,[UIntPtr]::Zero)\n[GobidGroupComputerInput]::keybd_event(13,0,2,[UIntPtr]::Zero)\n' : '';
+      ? '\n[DanilovComputerInput]::keybd_event(13,0,0,[UIntPtr]::Zero)\n[DanilovComputerInput]::keybd_event(13,0,2,[UIntPtr]::Zero)\n' : '';
     const clear = input.clear === true
-      ? '[GobidGroupComputerInput]::keybd_event(0x11,0,0,[UIntPtr]::Zero)\n[GobidGroupComputerInput]::keybd_event(0x41,0,0,[UIntPtr]::Zero)\n[GobidGroupComputerInput]::keybd_event(0x41,0,2,[UIntPtr]::Zero)\n[GobidGroupComputerInput]::keybd_event(0x11,0,2,[UIntPtr]::Zero)\nStart-Sleep -Milliseconds 40\n'
+      ? '[DanilovComputerInput]::keybd_event(0x11,0,0,[UIntPtr]::Zero)\n[DanilovComputerInput]::keybd_event(0x41,0,0,[UIntPtr]::Zero)\n[DanilovComputerInput]::keybd_event(0x41,0,2,[UIntPtr]::Zero)\n[DanilovComputerInput]::keybd_event(0x11,0,2,[UIntPtr]::Zero)\nStart-Sleep -Milliseconds 40\n'
       : '';
     const head = USER32_HEAD + focusGuard(input.windowId)
-      + `[GobidGroupComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\n`
-      + '[GobidGroupComputerInput]::mouse_event(2,0,0,0,[UIntPtr]::Zero)\n'
-      + '[GobidGroupComputerInput]::mouse_event(4,0,0,0,[UIntPtr]::Zero)\n'
+      + `[DanilovComputerInput]::SetCursorPos(${x}, ${y}) | Out-Null\n`
+      + '[DanilovComputerInput]::mouse_event(2,0,0,0,[UIntPtr]::Zero)\n'
+      + '[DanilovComputerInput]::mouse_event(4,0,0,0,[UIntPtr]::Zero)\n'
       + 'Start-Sleep -Milliseconds 90\n' + clear;
     if (text.length > PASTE_THRESHOLD || input.paste === true) {
       return runPowerShell(head + PASTE_BODY
         + '$text = [Console]::In.ReadToEnd()\n'
-        + 'if (-not (Invoke-GobidGroupPaste $text)) { [Console]::Error.Write(\'Appunti non disponibili: il testo non e stato incollato.\'); exit 4 }\n'
+        + 'if (-not (Invoke-DanilovPaste $text)) { [Console]::Error.Write(\'Appunti non disponibili: il testo non e stato incollato.\'); exit 4 }\n'
         + submit, { input: text, timeoutMs: 25000 });
     }
     return runPowerShell(head + TYPE_SCRIPT + submit, { input: text, timeoutMs: typingTimeout(text) });

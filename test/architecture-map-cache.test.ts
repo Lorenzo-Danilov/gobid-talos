@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clearArchitectureCache, renderArchitectureMap, scanArchitectureMap } from "../src/gobidgroup/architecture-map.js";
+import { clearArchitectureCache, renderArchitectureMap, scanArchitectureMap } from "../src/danilov/architecture-map.js";
 
 function snapshot(root: string, options: Parameters<typeof scanArchitectureMap>[1] = {}): string {
   const map = scanArchitectureMap(root, options);

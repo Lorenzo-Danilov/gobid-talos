@@ -18,7 +18,7 @@ test("toolCategory: mappa i tool noti, fallback misc", () => {
   assert.equal(toolCategory("bash"), "shell");
   assert.equal(toolCategory("grep"), "search");
   assert.equal(toolCategory("web_fetch"), "web");
-  assert.equal(toolCategory("gobidgroup_plan"), "danilov");
+  assert.equal(toolCategory("danilov_plan"), "danilov");
   assert.equal(toolCategory("kingdoms_warm"), "kingdom");
   assert.equal(toolCategory("ask_user"), "ask");
   assert.equal(toolCategory("image_generate"), "image");
@@ -58,8 +58,8 @@ test("pulseToolName/Glyph: il colore cambia tra i frame (animazione)", () => {
 });
 
 test("pulseDot: bullet ● stabile, colore che respira tra i frame", () => {
-  const d0 = pulseDot("gobidgroup_mark", 0);
-  const d6 = pulseDot("gobidgroup_mark", 6);
+  const d0 = pulseDot("danilov_mark", 0);
+  const d6 = pulseDot("danilov_mark", 6);
   assert.equal(stripAnsi(d0), "●");
   assert.equal(stripAnsi(d6), "●");
   assert.notEqual(d0, d6);

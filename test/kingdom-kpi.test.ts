@@ -10,9 +10,9 @@ import {
   buildKingdomImproveSteer,
   formatKingdomGate,
   type KingdomGateVerdict,
-} from "../src/gobidgroup/kingdom-kpi.js";
-import { aggregateProposals, unverifiedReport } from "../src/gobidgroup/self-improve.js";
-import type { VassalReport } from "../src/gobidgroup/kingdom.js";
+} from "../src/danilov/kingdom-kpi.js";
+import { aggregateProposals, unverifiedReport } from "../src/danilov/self-improve.js";
+import type { VassalReport } from "../src/danilov/kingdom.js";
 
 const ok = (slug: string, rooms = 2, summary = "fatto"): VassalReport => ({ slug, ok: true, summary, rooms });
 const fail = (slug: string): VassalReport => ({ slug, ok: false, summary: "", rooms: 0, error: "boom" });
@@ -125,10 +125,10 @@ test("buildKingdomImproveSteer: contiene KPI, allineamento e proposte", () => {
   });
   const verdict: KingdomGateVerdict = decideKingdomGate({ kpi, alignment: aligned, executionThreshold: 80 });
   const steer = buildKingdomImproveSteer("costruisci X", verdict);
-  assert.match(steer, /GOBIDGROUP_ATTIVITA_MIGLIORA/);
+  assert.match(steer, /DANILOV_ATTIVITA_MIGLIORA/);
   assert.match(steer, /kpi\[esecuzione\]/);
   assert.match(steer, /rilavora castello b/);
-  assert.match(steer, /gobidgroup_mark/);
+  assert.match(steer, /danilov_mark/);
 });
 
 test("formatKingdomGate: delivered vs da rinforzare", () => {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { registerTeam, forgetTeam, waitForTeamChange, updateTeamMember } from "../src/gobidgroup/team-session.js";
+import { registerTeam, forgetTeam, waitForTeamChange, updateTeamMember } from "../src/danilov/team-session.js";
 import { teamReportTool, teamWaitTool } from "../src/tools/team-tools.js";
 import type { ToolContext, ToolHandlerOutput } from "../src/core/types.js";
 

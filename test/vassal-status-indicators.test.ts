@@ -4,26 +4,26 @@ import {
   castleStatus,
   vassalIndicator,
   pctDone,
-  gobidgroupFooterLine,
-  renderGobidGroupStatus,
+  danilovFooterLine,
+  renderDanilovStatus,
   type TuiTheme,
 } from "../src/tui/branding.js";
-import type { GobidGroupState, GobidGroupTaskStatus } from "../src/gobidgroup/runtime.js";
+import type { DanilovState, DanilovTaskStatus } from "../src/danilov/runtime.js";
 
 const plain: TuiTheme = new Proxy({}, { get: () => (s: string) => s }) as TuiTheme;
 
-function state(castles: GobidGroupState["kingdom"]["castles"]): GobidGroupState {
+function state(castles: DanilovState["kingdom"]["castles"]): DanilovState {
   return { mode: "sticky", goal: "g", kingdom: { castles } };
 }
 
-const castle = (slug: string, title: string, statuses: GobidGroupTaskStatus[]) => ({
+const castle = (slug: string, title: string, statuses: DanilovTaskStatus[]) => ({
   slug,
   title,
   maskTarget: "0x0001",
   tasks: statuses.map((s, i) => ({ id: `T0${i + 1}`, bit: i, mask: "0x0001", title: `task ${i}`, status: s })),
 });
 
-const tasksOf = (...s: GobidGroupTaskStatus[]) => s.map((status) => ({ status }));
+const tasksOf = (...s: DanilovTaskStatus[]) => s.map((status) => ({ status }));
 
 
 test("castleStatus: tutte completate -> completato", () => {
@@ -60,7 +60,7 @@ test("vassalIndicator: glyph corretto per ogni stato", () => {
 
 
 test("footer collassato: con piu' vassalli mostra una riga di indicatori per-vassallo", () => {
-  const line = gobidgroupFooterLine(
+  const line = danilovFooterLine(
     state([
       castle("alpha", "Alpha", ["completed"]),
       castle("beta", "Beta", ["running"]),
@@ -78,13 +78,13 @@ test("footer collassato: con piu' vassalli mostra una riga di indicatori per-vas
 });
 
 test("footer collassato: con un solo vassallo NON aggiunge la riga indicatori", () => {
-  const line = gobidgroupFooterLine(state([castle("solo", "Solo", ["running"])]), plain, 120);
+  const line = danilovFooterLine(state([castle("solo", "Solo", ["running"])]), plain, 120);
   assert.equal(line.includes("\n"), false, "una sola riga per singolo castello");
 });
 
 
 test("status box compatto: ogni vassallo ha il glyph di stato", () => {
-  const box = renderGobidGroupStatus(
+  const box = renderDanilovStatus(
     state([
       castle("alpha", "Alpha", ["completed", "completed"]),
       castle("beta", "Beta", ["pending", "pending"]),
@@ -123,7 +123,7 @@ test("vassalIndicator: vassallo in attesa a 0% NON mostra la percentuale", () =>
 });
 
 test("footer collassato: include la percentuale globale del regno", () => {
-  const line = gobidgroupFooterLine(
+  const line = danilovFooterLine(
     state([
       castle("alpha", "Alpha", ["completed", "completed"]),
       castle("beta", "Beta", ["pending", "pending"]),

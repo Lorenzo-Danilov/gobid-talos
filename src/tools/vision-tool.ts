@@ -1,8 +1,8 @@
 import type { Tool } from "../core/types.js";
 import { isRecord, stringOrEmpty } from "../core/values.js";
-import { normalizeRequirements, requirementsMax } from "../gobidgroup/requirements.js";
-import { agreeVision, blockingCriteria, closeVision, currentVision, saveVision, settleCriteria, type CriterionProof } from "../gobidgroup/task-vision.js";
-import type { Vision } from "../gobidgroup/vision.js";
+import { normalizeRequirements, requirementsMax } from "../danilov/requirements.js";
+import { agreeVision, blockingCriteria, closeVision, currentVision, saveVision, settleCriteria, type CriterionProof } from "../danilov/task-vision.js";
+import type { Vision } from "../danilov/vision.js";
 import { toolFailure } from "./tool-result.js";
 
 function describe(vision: Vision): string {
@@ -20,8 +20,8 @@ function proofs(raw: unknown): readonly CriterionProof[] | string {
   return list.every(proof => proof.id && proof.evidence) ? list : "ogni criterio chiuso richiede id ed evidence: comando eseguito, file o esito osservato";
 }
 
-export const gobidgroupVisionTool: Tool = {
-  name: "gobidgroup_vision",
+export const danilovVisionTool: Tool = {
+  name: "danilov_vision",
   execution: "serial",
   description: "Visione del lavoro: obiettivo finale, valore per l'utente e requisiti con criteri di accettazione verificabili. "
     + "Per un lavoro ampio fissala prima di pianificare con goal, value e requirements, ricavati dalla richiesta senza inventare. "

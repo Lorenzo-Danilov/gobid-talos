@@ -10,7 +10,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { talosConfigDir } from "./env-paths.js";
 
-export const TALOS_REPOSITORY = "Lorenzo-Danilov/gobid-talos";
+export const TALOS_REPOSITORY = "VascendTechnologies/vascend-talos";
+export const FORMER_REPOSITORY = "Lorenzo-Danilov/gobid-talos";
 export const TALOS_RELEASES_URL = `https://github.com/${TALOS_REPOSITORY}/releases`;
 export const TALOS_UPDATE_BRANCH = "Production";
 const GITHUB_API = "https://api.github.com/";
@@ -25,7 +26,7 @@ export interface TalosUpdate {
   readonly packageName?: TalosPackageName;
 }
 
-export type UpdateSource = "github" | "npm" | "gobidgroup";
+export type UpdateSource = "github" | "npm" | "danilov";
 
 export function updateFromRelease(currentVersion: string, data: unknown): TalosUpdate | null {
   if (!data || typeof data !== "object") return null;
@@ -105,7 +106,7 @@ export async function checkForTalosUpdate(options: {
   readonly installedPackage?: TalosPackageName;
 } & ReleaseTrust): Promise<TalosUpdate | null> {
   if (!parseUpdateVersion(options.currentVersion)) return null;
-  if (options.source === "gobidgroup" || options.source === "npm") {
+  if (options.source === "danilov" || options.source === "npm") {
     const latest = async (name: TalosPackageName): Promise<string> =>
       (await fetchSignedRelease("latest", { name, fetch: options.fetch, timeoutMs: options.timeoutMs ?? 2_500, trustedKeys: options.trustedKeys })).version;
     return newestPackageUpdate(options.currentVersion, options.installedPackage ?? runningPackageName(), latest, update => permittedUpdate(options.env, update) !== null);

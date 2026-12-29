@@ -1,12 +1,12 @@
 {
   "name": "talos",
-  "displayName": "GobidGroup Talos",
+  "displayName": "Danilov Talos",
   "description": "%description%",
-  "version": "0.14.18",
+  "version": "0.14.19",
   "icon": "media/gobid-icon.png",
-  "publisher": "gobidgroup",
+  "publisher": "danilov",
   "license": "SEE LICENSE IN LICENSE.txt",
-  "homepage": "https://gobidgroup.com",
+  "homepage": "https://vascend.it",
   "engines": {
     "vscode": "^1.94.0"
   },
@@ -17,7 +17,7 @@
   ],
   "keywords": [
     "talos",
-    "gobidgroup",
+    "danilov",
     "agent",
     "ai"
   ],
@@ -181,7 +181,7 @@
       }
     ],
     "configuration": {
-      "title": "GobidGroup Talos",
+      "title": "Danilov Talos",
       "properties": {
         "talos.command": {
           "type": "string",

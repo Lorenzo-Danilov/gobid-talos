@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { SpawnAgentSpec, SpawnKingdomOptions, ToolContext, ToolHandlerOutput } from "../../../src/core/types.js";
 import { createToolRegistry } from "../../../src/core/bootstrap.js";
-import { forgetTeam, registerTeam } from "../../../src/gobidgroup/team-session.js";
-import { GobidGroupPlanStore } from "../../../src/gobidgroup/plan-store.js";
+import { forgetTeam, registerTeam } from "../../../src/danilov/team-session.js";
+import { DanilovPlanStore } from "../../../src/danilov/plan-store.js";
 
 function setup(t: TestContext, spawn: "ok" | "errore" | "assente" = "ok") {
   const dir = mkdtempSync(join(tmpdir(), "adv-handoff-"));
@@ -18,7 +18,7 @@ function setup(t: TestContext, spawn: "ok" | "errore" | "assente" = "ok") {
       spawned.push([...specs]);
       return spawn === "errore" ? "errore: avvio fallito" : "Squadra al lavoro";
     } }) } as ToolContext;
-  const store = GobidGroupPlanStore.open(dir, sessionId, { strict: true });
+  const store = DanilovPlanStore.open(dir, sessionId, { strict: true });
   store.setCastle("base", "Base", ["Fondamenta"]);
   store.setCastle("tetto", "Tetto", ["Tegole", "Travi"], "base");
   store.setCastle("ciclo-a", "A", ["x"], "ciclo-b");
@@ -31,7 +31,7 @@ function setup(t: TestContext, spawn: "ok" | "errore" | "assente" = "ok") {
     const result = await registry.get("team_say")!.handler(args, ctx);
     return typeof result === "string" ? { output: result } : result as ToolHandlerOutput;
   };
-  return { dir, spawned, call, plan: () => GobidGroupPlanStore.open(dir, sessionId, { strict: true }) };
+  return { dir, spawned, call, plan: () => DanilovPlanStore.open(dir, sessionId, { strict: true }) };
 }
 
 test("BUG: handoff con force che FALLISCE (spawn non riesce) lascia comunque la dipendenza tolta dal piano e la nota", async t => {

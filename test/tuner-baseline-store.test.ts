@@ -16,8 +16,8 @@ import {
   DEFAULT_BASELINE_SCOPE,
   TUNER_BASELINE_SCHEMA_VERSION,
   type TunerBaseline,
-} from "../src/gobidgroup/tuner-baseline-store.js";
-import { DEFAULT_CONFIG, type TuneConfig } from "../src/gobidgroup/context-autotuner.js";
+} from "../src/danilov/tuner-baseline-store.js";
+import { DEFAULT_CONFIG, type TuneConfig } from "../src/danilov/context-autotuner.js";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 

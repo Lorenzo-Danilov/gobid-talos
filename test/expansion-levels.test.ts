@@ -7,9 +7,9 @@ import {
   bestExpansion,
   renderCapsule,
   renderCapsules,
-} from "../src/gobidgroup/expansion-levels.js";
-import { capsuleFromCandidate, withExpansion } from "../src/gobidgroup/context-capsule.js";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
+} from "../src/danilov/expansion-levels.js";
+import { capsuleFromCandidate, withExpansion } from "../src/danilov/context-capsule.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
 
 function cand(over: Partial<ContextCandidate> = {}): ContextCandidate {
   return normalizeCandidate({

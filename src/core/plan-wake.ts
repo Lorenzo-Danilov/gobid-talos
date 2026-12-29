@@ -24,5 +24,5 @@ export function planWakeContext(open: readonly OpenPlanTask[]): string {
     + `Attivita' aperte:\n${lines}\n`
     + "Prosegui adesso con la prossima attivita', verificala e marcala completed con prove concrete. Non fermarti a riassumere.\n"
     + "Se un'attivita' non si puo' completare per un motivo tecnico concreto (strumento o accesso mancante, errore esterno, decisione o input che spetta all'utente), "
-    + "sospendila con gobidgroup_mark status=\"suspended\" ed evidence con il motivo e cio' che serve per riprenderla, poi passa alla successiva.";
+    + "sospendila con danilov_mark status=\"suspended\" ed evidence con il motivo e cio' che serve per riprenderla, poi passa alla successiva.";
 }

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { normalizeCandidate, type ContextCandidate } from "../src/gobidgroup/context-candidate.js";
-import { ContextSearchIndex } from "../src/gobidgroup/context-search-index.js";
-import { openTalosMem, type TalosMem, type TalosMemOptions } from "../src/gobidgroup/talosmem-store.js";
-import { talosRecall, talosTopics } from "../src/gobidgroup/talosmem-recall.js";
+import { normalizeCandidate, type ContextCandidate } from "../src/danilov/context-candidate.js";
+import { ContextSearchIndex } from "../src/danilov/context-search-index.js";
+import { openTalosMem, type TalosMem, type TalosMemOptions } from "../src/danilov/talosmem-store.js";
+import { talosRecall, talosTopics } from "../src/danilov/talosmem-recall.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 4);

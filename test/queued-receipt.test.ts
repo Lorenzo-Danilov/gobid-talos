@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeTheme, renderUserMessage } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK, GOBIDGROUP_LIGHT } from "../src/tui/theme.js";
+import { DANILOV_DARK, DANILOV_LIGHT } from "../src/tui/theme.js";
 import { plainText, terminalWidth } from "../src/tui/terminal-text.js";
 
 test("queued messages use a compact inline badge without an extra heading or side bar", () => {
-  for (const spec of [GOBIDGROUP_DARK, GOBIDGROUP_LIGHT]) for (const width of [16, 40, 100]) {
+  for (const spec of [DANILOV_DARK, DANILOV_LIGHT]) for (const width of [16, 40, 100]) {
     const theme = makeTheme(DEFAULT_UI, spec);
     const rendered = renderUserMessage("ciao 日本語\nseconda riga del messaggio", theme, width, "Coda");
     const rows = rendered.split("\n").filter(Boolean);
@@ -32,7 +32,7 @@ test("queued messages use a compact inline badge without an extra heading or sid
 
 
 test("a short queued message occupies one prompt row and keeps its badge at the right edge",()=>{
- const theme=makeTheme(DEFAULT_UI,GOBIDGROUP_DARK);
+ const theme=makeTheme(DEFAULT_UI,DANILOV_DARK);
  const rows=renderUserMessage("i sponsor si trovano sopra alla tendina",theme,100,"Coda").split("\n").filter(Boolean);
  assert.equal(rows.length,1);
  assert.match(plainText(rows[0]!),/^ › i sponsor.*\[Coda\]$/);

@@ -9,11 +9,11 @@ import { Session } from "../src/core/session.js";
 import { createUserInbox } from "../src/core/user-inbox.js";
 import { ToolRegistry } from "../src/tools/registry.js";
 import type { CompletionRequest, Provider, Tool, ToolContext, ToolHandlerOutput } from "../src/core/types.js";
-import { MemoryStore } from "../src/gobidgroup/memory-store.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { contextLearningIdentity } from "../src/gobidgroup/context-learning-identity.js";
-import { projectMemoryScopes, clearContextScopeIndexes } from "../src/gobidgroup/context-scope-index.js";
-import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/gobidgroup/context-snapshot.js";
+import { MemoryStore } from "../src/danilov/memory-store.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { contextLearningIdentity } from "../src/danilov/context-learning-identity.js";
+import { projectMemoryScopes, clearContextScopeIndexes } from "../src/danilov/context-scope-index.js";
+import { loadContextStoreSnapshot, invalidateContextSnapshots } from "../src/danilov/context-snapshot.js";
 import { localExtension } from "./support/local-extension.js";
 import type { ExtensionAPI } from "../src/extensions/types.js";
 
@@ -65,7 +65,7 @@ test("project scope additions and removals propagate through external filesystem
 test("worker packet and retrieval use the parent's canonical task ids and revision", () => {
   invalidateContextSnapshots();
   const dir = mkdtempSync(join(tmpdir(), "talos-shared-plan-"));
-  const plan = GobidGroupPlanStore.open(dir, "parent");
+  const plan = DanilovPlanStore.open(dir, "parent");
   plan.setCastle("api", "API", ["PARENT-TASK-728 validate the protocol"]);
   const snapshot = loadContextStoreSnapshot({ sessionDir: dir, scopeId: "worker", planScopeId: "parent", projectKey: "project" });
   assert.match(snapshot.packet(12000), /PARENT-TASK-728/);

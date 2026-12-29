@@ -1,4 +1,4 @@
-import type { ContextFrame } from "../gobidgroup/context-fabric.js";
+import type { ContextFrame } from "../danilov/context-fabric.js";
 import type { ContextReading } from "./context-meter.js";
 import type { ContextSettingsSummary } from "./context-commands.js";
 import { selectOption, type SelectOption } from "./selector.js";

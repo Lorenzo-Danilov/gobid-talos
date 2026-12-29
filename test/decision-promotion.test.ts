@@ -8,7 +8,7 @@ import {
   promoteDecisions,
   decisionToRoomRecord,
   DecisionStore,
-} from "../src/gobidgroup/decision-promotion.js";
+} from "../src/danilov/decision-promotion.js";
 import type { Message } from "../src/core/types.js";
 
 

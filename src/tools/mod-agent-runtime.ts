@@ -4,7 +4,7 @@ import type {ProviderRegistry} from '../providers/registry.js';
 import {auxiliaryModel} from '../core/mod-model-selection.js';
 import {loadAgentTypes,findAgentType} from '../core/agent-types.js';
 import {sessionAgentTypes} from '../plugins/mod-agent-types.js';
-import {teamsForSession} from '../gobidgroup/team-session.js';
+import {teamsForSession} from '../danilov/team-session.js';
 import {invokeToolCall} from '../core/tool-executor.js';
 import {randomUUID} from 'node:crypto';
 export const modAgentList:Tool={name:'mod_agent_list',description:'Elenca soltanto i subagenti della conversazione chiamante.',execution:'parallel',schema:{type:'object',properties:{}},handler:async(_input,ctx)=>{

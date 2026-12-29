@@ -6,7 +6,7 @@ import {
   parseChecklist,
   buildRequirementsBlock,
   requirementsSummary,
-} from "../src/gobidgroup/requirements.js";
+} from "../src/danilov/requirements.js";
 
 test("requirements: enabled di default, off via env", () => {
   assert.equal(requirementsEnabled({} as NodeJS.ProcessEnv), true);

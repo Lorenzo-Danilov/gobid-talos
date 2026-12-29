@@ -5,13 +5,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots,isolatedFilePolicy} from '../src/gobidgroup/agent-worktree-directory.js';
-import {runKingdomWarm} from '../src/gobidgroup/kingdom.js';
+import {worktreeDirectoryOffset,isolatedAgentDirectory,isolatedAgentRoots,isolatedFilePolicy} from '../src/danilov/agent-worktree-directory.js';
+import {runKingdomWarm} from '../src/danilov/kingdom.js';
 import {ProviderRegistry} from '../src/providers/registry.js';
 import {ToolRegistry} from '../src/tools/registry.js';
 import {builtinTools} from '../src/tools/builtin.js';
 import {buildConfig} from '../src/core/config.js';
-import {worktreeDir,runGit,removeWorktree,deleteBranch,vassalBranchName} from '../src/gobidgroup/worktree.js';
+import {worktreeDir,runGit,removeWorktree,deleteBranch,vassalBranchName} from '../src/danilov/worktree.js';
 import type {Harness} from '../src/core/bootstrap.js';
 function repo(t:any){
  const root=mkdtempSync(join(tmpdir(),'agent-worktree-cwd-'));

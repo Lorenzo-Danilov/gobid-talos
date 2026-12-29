@@ -42,7 +42,7 @@ test("a command's own error output is never rewritten", () => inItalian(() => {
 test("no tool shows raw input, not even unknown ones or MCP servers", () => inItalian(() => {
   const row = (name: string, input: Record<string, unknown>) => `${toolLabel(name)} ${toolArg(call(name, input))}`.trim();
   assert.equal(row("web_search", { query: "bun release" }), "Cerca sul web “bun release”");
-  assert.equal(row("gobidgroup_mark", { task: "t01", status: "completed", next: "T02" }), "Attività T01 completata · poi T02");
+  assert.equal(row("danilov_mark", { task: "t01", status: "completed", next: "T02" }), "Attività T01 completata · poi T02");
   assert.equal(row("grep", { pattern: "focus", path: "/a/b/src" }), "Cerca “focus” in src");
   assert.equal(row("mcp__dokploy__compose_deploy", { server: "web-01", composeId: "YYG2", api_key: "PRIVATO" }), "dokploy · compose deploy web-01");
   assert.equal(row("check_page", { url: "http://localhost/", options: { depth: 2 } }), "Check page http://localhost/ · 2");
@@ -58,7 +58,7 @@ test("outcomes are short sentences, never JSON", () => inItalian(() => {
   assert.equal(outcome("grep", "nessuna corrispondenza per: x"), "Nessun risultato");
   assert.equal(outcome("vault_request", '{"status":"saved","name":"CHIAVE"}'), "Salvato, il valore resta nascosto");
   assert.equal(outcome("process_monitor", JSON.stringify({ processes: [{ status: "running" }, { status: "done" }] })), "2 comandi · 1 in corso");
-  assert.equal(outcome("gobidgroup_mark", "[lista] T01 0x0001 -> running (Correggere i testi)"), "Correggere i testi");
+  assert.equal(outcome("danilov_mark", "[lista] T01 0x0001 -> running (Correggere i testi)"), "Correggere i testi");
   assert.equal(outcome("strumento_nuovo", '{"id":"abc","ok":true}'), "Fatto");
   assert.equal(outcome("bash", ""), "Fatto, nessun testo");
   assert.equal(outcome("bash", "riga vera del comando"), null);

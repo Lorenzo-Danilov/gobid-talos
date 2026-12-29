@@ -8,17 +8,17 @@ import { buildConfig } from "../src/core/config.js";
 import { Session } from "../src/core/session.js";
 import type { CompletionRequest, ModelTurn, Provider, Tool } from "../src/core/types.js";
 import { ToolRegistry } from "../src/tools/registry.js";
-import { buildMemoryPacket } from "../src/gobidgroup/memory-packet.js";
-import { GobidGroupPlanStore } from "../src/gobidgroup/plan-store.js";
-import { RoomMemory } from "../src/gobidgroup/room-memory.js";
-import { createVision, GobidGroupVisionStore } from "../src/gobidgroup/vision.js";
+import { buildMemoryPacket } from "../src/danilov/memory-packet.js";
+import { DanilovPlanStore } from "../src/danilov/plan-store.js";
+import { RoomMemory } from "../src/danilov/room-memory.js";
+import { createVision, DanilovVisionStore } from "../src/danilov/vision.js";
 
 test("memory-packet: combina piano, vision ed eventi recenti", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-packet-"));
-  const plan = GobidGroupPlanStore.open(dir, "s1");
+  const plan = DanilovPlanStore.open(dir, "s1");
   plan.setCastle("auth", "Autenticazione", ["Login OAuth"]);
   plan.addNote("auth", "T01", "decisione: usare PKCE");
-  GobidGroupVisionStore.open(dir, "s1").set(createVision({
+  DanilovVisionStore.open(dir, "s1").set(createVision({
     taskId: "T42",
     goal: "Memory OS operativo",
     value: "Contesto unificato per Talos",
@@ -50,7 +50,7 @@ test("agent: inietta Memory Packet nel canale operativo del provider", async () 
   const dir = mkdtempSync(join(tmpdir(), "talos-packet-"));
   const config = buildConfig({ cwd: dir, env: { TALOS_NO_GLOBAL_CONFIG: "1" } as NodeJS.ProcessEnv });
   const session = Session.create(config.sessionDir, "sx");
-  GobidGroupPlanStore.open(config.sessionDir, "sx").setCastle("auth", "Autenticazione", ["Login OAuth"]);
+  DanilovPlanStore.open(config.sessionDir, "sx").setCastle("auth", "Autenticazione", ["Login OAuth"]);
 
   let seenSystem = "";
   const provider: Provider = {
@@ -79,7 +79,7 @@ test("agent: di default al posto del Memory Packet viaggia solo il rimando a rec
   const dir = mkdtempSync(join(tmpdir(), "talos-packet-"));
   const config = buildConfig({ cwd: dir, env: { TALOS_NO_GLOBAL_CONFIG: "1" } as NodeJS.ProcessEnv });
   const session = Session.create(config.sessionDir, "sx");
-  GobidGroupPlanStore.open(config.sessionDir, "sx").setCastle("auth", "Autenticazione", ["Login OAuth"]);
+  DanilovPlanStore.open(config.sessionDir, "sx").setCastle("auth", "Autenticazione", ["Login OAuth"]);
   let seen = "";
   const provider: Provider = {
     id: "fake",
@@ -98,8 +98,8 @@ test("agent: di default al posto del Memory Packet viaggia solo il rimando a rec
 
 test("memory-packet: nuova sessione eredita working set recente da altre sessioni", () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-packet-"));
-  const old = GobidGroupPlanStore.open(dir, "old-session");
-  old.setCastle("crm", "Restyling grafico gobidgroup-crm frontend", ["localizzare /workspace", "migliorare header"]);
+  const old = DanilovPlanStore.open(dir, "old-session");
+  old.setCastle("crm", "Restyling grafico danilov-crm frontend", ["localizzare /workspace", "migliorare header"]);
   old.addNote("crm", "T01", "scoperta: /workspace appartiene al CRM, non altrove");
 
   const packet = buildMemoryPacket({ sessionDir: dir, scopeId: "new-session" });

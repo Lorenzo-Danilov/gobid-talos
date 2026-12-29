@@ -9,7 +9,7 @@ import { panelPalette } from "../src/tui/panel-kit.js";
 import type { Rgb } from "../src/tui/rgb.js";
 import { skySidebarRows } from "../src/tui/sky-sidebar.js";
 import { skyWelcome } from "../src/tui/sky-welcome.js";
-import { BUILTIN_THEMES, colorRgb, GOBIDGROUP_DARK, type ThemeToken } from "../src/tui/theme.js";
+import { BUILTIN_THEMES, colorRgb, DANILOV_DARK, type ThemeToken } from "../src/tui/theme.js";
 import { themeColors, themeLandscapePalette, welcomePalette } from "../src/tui/theme-landscape.js";
 import { contrastRatio } from "../src/tui/theme-recolor.js";
 
@@ -19,37 +19,37 @@ const gray = (text: string, name: string): void => { for (const color of colors(
 
 test("Dark surfaces are neutral gray, never tinted with yellow", () => {
   for (const token of ["background", "rowBg", "composerBg", "userMessageBg", "selectedBg", "toolDiffHeaderBg"] as ThemeToken[])
-    assert.ok(spread(colorRgb(GOBIDGROUP_DARK, GOBIDGROUP_DARK.colors[token])!) <= 4, token);
-  const theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), chat = chatAccents(GOBIDGROUP_DARK);
+    assert.ok(spread(colorRgb(DANILOV_DARK, DANILOV_DARK.colors[token])!) <= 4, token);
+  const theme = makeTheme(DEFAULT_UI, DANILOV_DARK), chat = chatAccents(DANILOV_DARK);
   gray(theme.composerText!("x"), "composer"); gray(theme.chatText("x"), "message"); gray(theme.selected("x"), "selection");
   gray(chat.codeHeader("ts"), "code header"); gray(chat.inlineCode("x"), "inline code");
-  assert.ok(spread(panelPalette(GOBIDGROUP_DARK).focus) <= 4, "panel focus");
-  gray(skySidebarRows(["  progetto", "", ""], 30, themeLandscapePalette(GOBIDGROUP_DARK)).join(""), "sidebar");
+  assert.ok(spread(panelPalette(DANILOV_DARK).focus) <= 4, "panel focus");
+  gray(skySidebarRows(["  progetto", "", ""], 30, themeLandscapePalette(DANILOV_DARK)).join(""), "sidebar");
 });
 
 test("Dark keeps yellow for highlights and leaves headings and details neutral", () => {
-  const yellow = themeColors(GOBIDGROUP_DARK).accent, theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
+  const yellow = themeColors(DANILOV_DARK).accent, theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
   assert.deepEqual(colors(theme.selected("x"), 38)[0], yellow);
-  assert.deepEqual(panelPalette(GOBIDGROUP_DARK).accent, yellow);
-  assert.ok(memoryPalette(GOBIDGROUP_DARK).accent!.includes(yellow.join(";")));
-  assert.ok(spread(colors(chatAccents(GOBIDGROUP_DARK).inlineCode("x"), 38)[0]!) > 80);
+  assert.deepEqual(panelPalette(DANILOV_DARK).accent, yellow);
+  assert.ok(memoryPalette(DANILOV_DARK).accent!.includes(yellow.join(";")));
+  assert.ok(spread(colors(chatAccents(DANILOV_DARK).inlineCode("x"), 38)[0]!) > 80);
   assert.ok(spread(colors(theme.markdownHeading!("x"), 38)[0]!) <= 4);
-  assert.ok(spread(colors(chatButtonPalette(GOBIDGROUP_DARK)!.details!, 38)[0]!) <= 4);
+  assert.ok(spread(colors(chatButtonPalette(DANILOV_DARK)!.details!, 38)[0]!) <= 4);
 });
 
 test("Dark selection, buttons and secondary text stay readable", () => {
-  const { background } = themeColors(GOBIDGROUP_DARK), theme = makeTheme(DEFAULT_UI, GOBIDGROUP_DARK);
-  for (const text of [theme.selected("x"), buttonPalette(GOBIDGROUP_DARK).face, buttonPalette(GOBIDGROUP_DARK).hover])
+  const { background } = themeColors(DANILOV_DARK), theme = makeTheme(DEFAULT_UI, DANILOV_DARK);
+  for (const text of [theme.selected("x"), buttonPalette(DANILOV_DARK).face, buttonPalette(DANILOV_DARK).hover])
     assert.ok(contrastRatio(colors(text, 38)[0]!, colors(text, 48)[0]!) >= 4.5, JSON.stringify(text));
   for (const token of ["text", "muted", "dim", "success", "warning", "error"] as ThemeToken[])
-    assert.ok(contrastRatio(colorRgb(GOBIDGROUP_DARK, GOBIDGROUP_DARK.colors[token])!, background) >= 4.5, token);
+    assert.ok(contrastRatio(colorRgb(DANILOV_DARK, DANILOV_DARK.colors[token])!, background) >= 4.5, token);
 });
 
 test("the new chat is a gray night on Dark with readable text, other dark themes keep their colours", () => {
-  const palette = welcomePalette(GOBIDGROUP_DARK), rows = skyWelcome(100, 30, 40, palette);
+  const palette = welcomePalette(DANILOV_DARK), rows = skyWelcome(100, 30, 40, palette);
   assert.ok(rows.length);
   for (const sky of [palette.skyTop, palette.skyMid, palette.skyLow, palette.hill]) assert.ok(spread(sky) <= 4, String(sky));
   for (const sky of [palette.skyTop, palette.skyMid, palette.skyLow]) assert.ok(contrastRatio(palette.ink!, sky) >= 7);
-  assert.deepEqual(palette.star, themeColors(GOBIDGROUP_DARK).accent);
-  for (const spec of BUILTIN_THEMES) assert.equal(themeColors(spec).neutral, spec === GOBIDGROUP_DARK, spec.name);
+  assert.deepEqual(palette.star, themeColors(DANILOV_DARK).accent);
+  for (const spec of BUILTIN_THEMES) assert.equal(themeColors(spec).neutral, spec === DANILOV_DARK, spec.name);
 });

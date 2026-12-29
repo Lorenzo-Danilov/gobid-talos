@@ -1,6 +1,6 @@
-name: GobidGroup Talos
+name: Danilov Talos
 description: Run the Talos coding agent on your repository
-author: GobidGroup
+author: Danilov
 branding:
   icon: terminal
   color: yellow

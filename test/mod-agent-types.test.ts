@@ -12,7 +12,7 @@ import {inspectPlugin} from '../src/plugins/manifest.js';
 import {loadPluginMods} from '../src/plugins/mods.js';
 import {sessionAgentTypes,normalizeModAgent,bindModAgentOwner} from '../src/plugins/mod-agent-types.js';
 import {describeModelTools} from '../src/extensions/tool-descriptions.js';
-import {registerTeam,__resetTeams} from '../src/gobidgroup/team-session.js';
+import {registerTeam,__resetTeams} from '../src/danilov/team-session.js';
 import type {SpawnAgentSpec,ToolContext} from '../src/core/types.js';
 
 test('a portable mod registers, hides, spawns and lists a native agent; scopes and unload remain native',async t=>{

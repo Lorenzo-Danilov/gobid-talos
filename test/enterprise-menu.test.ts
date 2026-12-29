@@ -12,7 +12,7 @@ import { builtinNames } from "../src/tui/commands.js";
 import { showEnterpriseMenu, showIntegrationsMenu } from "../src/tui/enterprise-menu.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { plainText } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 function screen(t: TestContext) {
   const overrides: [object, string, unknown][] = [[stdin, "isTTY", true], [stdout, "isTTY", true], [stdin, "setRawMode", () => stdin], [stdin, "resume", () => stdin], [stdout, "rows", 32], [stdout, "write", () => true]];
@@ -24,7 +24,7 @@ function screen(t: TestContext) {
   const ctl = { pause() {}, resume() {}, setStatus() {}, refresh() {}, write() { assert.fail("the panel never writes into the chat"); }, setOverlay(lines: string[] | null) { if (lines) frame = lines; } } as unknown as InputControl;
   const env = { HOME: root, TALOS_CONFIG_DIR: join(root, "config"), TALOS_MANAGED_PERMISSIONS: join(root, "managed.json") };
   const press = async (key: string) => { stdin.emit("data", key); await new Promise(resolve => setTimeout(resolve, 5)); };
-  return { env, press, seen: () => plainText(frame.join("\n")), opts: { env, ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 110, signal: controller.signal }, store: new IntegrationStore(env) };
+  return { env, press, seen: () => plainText(frame.join("\n")), opts: { env, ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 110, signal: controller.signal }, store: new IntegrationStore(env) };
 }
 
 test("/enterprise shows company rules, flows and integrations", async t => {

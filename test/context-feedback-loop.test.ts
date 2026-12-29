@@ -4,14 +4,14 @@ import {
   runFeedbackLoop,
   formatLoopResult,
   type CompileWithConfig,
-} from "../src/gobidgroup/context-feedback-loop.js";
+} from "../src/danilov/context-feedback-loop.js";
 import {
   qualityScore,
   DEFAULT_CONFIG,
   DEFAULT_TARGETS,
   type TuneConfig,
-} from "../src/gobidgroup/context-autotuner.js";
-import type { ContextMetrics } from "../src/gobidgroup/context-metrics.js";
+} from "../src/danilov/context-autotuner.js";
+import type { ContextMetrics } from "../src/danilov/context-metrics.js";
 
 function metrics(over: Partial<ContextMetrics> = {}): ContextMetrics {
   return {

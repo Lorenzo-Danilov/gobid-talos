@@ -10,7 +10,7 @@ import { forgetWorkspaceFolder, rememberWorkspaceFolder, savedWorkspaceFolders, 
 import { makeTheme } from "../src/tui/branding.js";
 import type { InputControl } from "../src/tui/repl.js";
 import { plainText } from "../src/tui/terminal-text.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 import { showWorkspaceMenu } from "../src/tui/workspace-menu.js";
 
 function fixture(t: { after(run: () => void): void }) {
@@ -65,7 +65,7 @@ test("/add-dir --save, the panel choice and /remove-dir", async t => {
   t.after(() => overrides.forEach(([target, key], index) => saved[index] ? Object.defineProperty(target, key, saved[index]!) : Reflect.deleteProperty(target, key)));
   let frame: string[] = [];
   const ctl = { pause() {}, resume() {}, refresh() {}, setStatus() {}, write() {}, setOverlay(lines: string[] | null) { if (lines) frame = lines; }, promptInput: async () => null } as unknown as InputControl;
-  const signal = new AbortController().signal, opts = { ctl, theme: makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), terminalColumns: () => 120, signal };
+  const signal = new AbortController().signal, opts = { ctl, theme: makeTheme(DEFAULT_UI, DANILOV_DARK), terminalColumns: () => 120, signal };
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
   const answer = async (action: string, args: string, ...presses: string[]): Promise<void> => {
     const done = showWorkspaceMenu(harness, opts, action, args); done.catch(() => {}); await settle();

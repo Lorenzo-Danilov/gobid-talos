@@ -11,7 +11,7 @@ import { loadPluginMods } from "../src/plugins/mods.js";
 import { ModPaneScreen } from "../src/tui/mod-pane-screen.js";
 import { makeTheme } from "../src/tui/branding.js";
 import { DEFAULT_UI } from "../src/core/config.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 
 test("ui.key sees keys typed into a mod pane and ui.fault reports a render that throws", async t => {
@@ -34,7 +34,7 @@ on('ui.render',{component:'Pane'},async($,e,next)=>{if(e.requestId!=='keys')retu
   await host.setBundle("keys", api => loadPluginMods(inspectPlugin(root), api, {}, root, () => ({ session_id: "session" }), lifetime.signal));
   await host.emit("session_start", { reason: "startup" });
   await host.commands.get("show-keys")!.run("", host.publicApi()); assert.ok(pane);
-  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, GOBIDGROUP_DARK), () => {});
+  const screen = new ModPaneScreen(pane!, () => makeTheme(DEFAULT_UI, DANILOV_DARK), () => {});
   screen.render(60, 10); await tick();
   screen.key("a", {}); screen.key("", { name: "l", ctrl: true }); await tick();
   screen.render(60, 10); await tick();

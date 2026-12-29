@@ -9,16 +9,16 @@ import { inspectPlugin } from "../src/plugins/manifest.js";
 import { loadPluginMods } from "../src/plugins/mods.js";
 import { modThemeSpec, validateModThemeColors, type ModThemeColors } from "../src/tui/mod-theme.js";
 import { audioPlayer, createModThemeAudio, speechCommand } from "../src/plugins/mod-theme-audio.js";
-import { GOBIDGROUP_DARK } from "../src/tui/theme.js";
+import { DANILOV_DARK } from "../src/tui/theme.js";
 
 test("theme colors map Talos tokens and design-system names for the active mode", () => {
   const colors: ModThemeColors = { v: 1, label: "Ocean", inputs: { dark: { background: "#001122", claude: "#33aaff", "bg-user-message": "#102030", nope: "#ffffff" }, light: { background: "#ffffff" } } };
-  const { spec, applied } = modThemeSpec(GOBIDGROUP_DARK, colors);
+  const { spec, applied } = modThemeSpec(DANILOV_DARK, colors);
   assert.equal(spec.mode, "dark"); assert.equal(spec.name, "mod:Ocean");
   assert.equal(spec.colors.background, "#001122"); assert.equal(spec.colors.accent, "#33aaff"); assert.equal(spec.colors.borderAccent, "#33aaff");
-  assert.equal(spec.colors.userMessageBg, "#102030"); assert.equal(spec.colors.text, GOBIDGROUP_DARK.colors.text);
+  assert.equal(spec.colors.userMessageBg, "#102030"); assert.equal(spec.colors.text, DANILOV_DARK.colors.text);
   assert.equal(applied, 4);
-  assert.equal(modThemeSpec(GOBIDGROUP_DARK, colors, "light").spec.colors.background, "#ffffff");
+  assert.equal(modThemeSpec(DANILOV_DARK, colors, "light").spec.colors.background, "#ffffff");
   assert.throws(() => validateModThemeColors({ v: 1, label: "x", inputs: { dark: { text: "red" } } }), /Colore non valido/);
   assert.throws(() => validateModThemeColors({ v: 2, label: "x", inputs: {} }), /v:1/);
 });

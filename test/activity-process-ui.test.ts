@@ -89,11 +89,11 @@ test("foreground and background buttons have hover, click actions and never beco
   p.active = false;
 });
 test("sidebar reflow preserves link targets, Unicode and text across wrapped lines", () => {
-  const text = "日本語 " + "\x1b]8;;https://gobidgroup.com\x1b\\" + "link text ".repeat(8) + "\x1b]8;;\x1b\\";
+  const text = "日本語 " + "\x1b]8;;https://vascend.it\x1b\\" + "link text ".repeat(8) + "\x1b]8;;\x1b\\";
   const rows = wrapStyledLine(text, 18);
   assert.equal(rows.map(plainText).join(""), plainText(text));
   assert.ok(rows.every(row => terminalWidth(row) <= 18));
-  assert.ok(rows.slice(1).some(row => row.includes("https://gobidgroup.com")));
+  assert.ok(rows.slice(1).some(row => row.includes("https://vascend.it")));
 });
 
 test("compact shell button counts only live background tasks in this chat and opens from keyboard", () => {

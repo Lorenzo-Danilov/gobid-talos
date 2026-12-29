@@ -1,10 +1,10 @@
 import type { Tool } from "../core/types.js";
-import { hasTaskEvidence, nextPlanTask, planBlockers } from "../gobidgroup/plan-progress.js";
-import { GobidGroupPlanStore } from "../gobidgroup/plan-store.js";
+import { hasTaskEvidence, nextPlanTask, planBlockers } from "../danilov/plan-progress.js";
+import { DanilovPlanStore } from "../danilov/plan-store.js";
 import { clipDots } from "../core/text.js";
 
-export const gobidgroupStatusTool: Tool = {
-  name: "gobidgroup_status",
+export const danilovStatusTool: Tool = {
+  name: "danilov_status",
   execution: "parallel",
   description: "Legge il piano persistito: task aperti, dipendenze, prossimi passi, note e prove. "
     + "Usalo per riprendere il lavoro dopo resume/compattazione e prima della consegna. "
@@ -27,7 +27,7 @@ export const gobidgroupStatusTool: Tool = {
       const slug = String(input["group"] ?? input["castle"] ?? ctx.planCastle ?? "").trim();
       const taskId = String(input["task"] ?? "").trim().toUpperCase();
       if (taskId && !slug) throw new Error("task richiede group");
-      const castles = GobidGroupPlanStore.open(ctx.sessionDir, scope, { strict: true }).castles();
+      const castles = DanilovPlanStore.open(ctx.sessionDir, scope, { strict: true }).castles();
       const selected = slug ? castles.filter((castle) => castle.slug === slug) : castles;
       if (slug && !selected.length) throw new Error(`gruppo non trovato: ${slug}`);
       const rows = selected.flatMap((castle) => castle.tasks.filter((task) => !ctx.planTasks?.length
@@ -81,10 +81,10 @@ export const gobidgroupStatusTool: Tool = {
         tasks: page,
         matching_tasks: matching.length,
         next_offset: offset + page.length < matching.length ? offset + page.length : null,
-        guidance: !rows.length ? "Nessun piano. Per lavori con piu' passi usa gobidgroup_plan; per richieste semplici procedi direttamente."
-          : "Conserva il piano: una lista per lavoro; un nuovo lavoro va in una lista nuova (gobidgroup_plan con group nuovo, after per metterla in coda), "
-            + "gobidgroup_addtasks solo per passi dello stesso lavoro aperto, gobidgroup_note salva decisioni. "
-            + "Avvia/riprendi con gobidgroup_mark status=running, chiudi con completed e prove concrete. "
+        guidance: !rows.length ? "Nessun piano. Per lavori con piu' passi usa danilov_plan; per richieste semplici procedi direttamente."
+          : "Conserva il piano: una lista per lavoro; un nuovo lavoro va in una lista nuova (danilov_plan con group nuovo, after per metterla in coda), "
+            + "danilov_addtasks solo per passi dello stesso lavoro aperto, danilov_note salva decisioni. "
+            + "Avvia/riprendi con danilov_mark status=running, chiudi con completed e prove concrete. "
             + "Le prove sono registrazioni da verificare, non una certificazione. Per dettagli omessi usa recall.",
       };
       return { output: JSON.stringify(data), structuredContent: data };

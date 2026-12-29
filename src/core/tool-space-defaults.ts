@@ -1,4 +1,4 @@
-import { foldAccents } from "../gobidgroup/lexical-search.js";
+import { foldAccents } from "../danilov/lexical-search.js";
 import type { Coords, ToolPoint, ToolSpace } from "./tool-space.js";
 
 export const DEFAULT_AXES = [
@@ -71,13 +71,13 @@ export const DEFAULT_COORDS: Readonly<Record<string, AxisCoords>> = {
   computer_wait: { desktop: 1, automazione: 0.5 },
   computer_window_place: { desktop: 1, scrittura: 0.4, automazione: 0.5 },
   computer_volume: { desktop: 1, media: 0.4, scrittura: 0.3 },
-  gobidgroup_plan: { piano: 1, scrittura: 0.4, utente: 0.2 },
-  gobidgroup_mark: { piano: 1, scrittura: 0.5 },
-  gobidgroup_vision: { piano: 1, utente: 0.5, scrittura: 0.3 },
-  gobidgroup_status: { piano: 1, lettura: 0.6 },
-  gobidgroup_note: { piano: 0.9, memoria: 0.5, scrittura: 0.3 },
-  gobidgroup_addtasks: { piano: 1, scrittura: 0.4 },
-  gobidgroup_skill: { piano: 0.7, estensioni: 0.6 },
+  danilov_plan: { piano: 1, scrittura: 0.4, utente: 0.2 },
+  danilov_mark: { piano: 1, scrittura: 0.5 },
+  danilov_vision: { piano: 1, utente: 0.5, scrittura: 0.3 },
+  danilov_status: { piano: 1, lettura: 0.6 },
+  danilov_note: { piano: 0.9, memoria: 0.5, scrittura: 0.3 },
+  danilov_addtasks: { piano: 1, scrittura: 0.4 },
+  danilov_skill: { piano: 0.7, estensioni: 0.6 },
   work_queue: { piano: 0.8, agenti: 0.6, automazione: 0.4 },
   ram_plan: { piano: 1, agenti: 0.4, scrittura: 0.3 },
   ram_status: { piano: 1, lettura: 0.6, agenti: 0.3 },

@@ -2,8 +2,8 @@ import { existsSync, lstatSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { LEGACY_SIDECARS, legacyArtifactDir, plainScope, removeIfEmpty, sessionArtifactDir, type SessionArtifactKind } from "./session-layout.js";
 import { migrateLegacyFile, parseJsonLines, sessionLogFile, type SessionRecord, type SessionRecordType } from "./session-log.js";
-import { withLockSync } from "../gobidgroup/file-lock.js";
-import { indexFrame } from "../gobidgroup/context-frame-log.js";
+import { withLockSync } from "../danilov/file-lock.js";
+import { indexFrame } from "../danilov/context-frame-log.js";
 import { countFilesDeep, isRealDir } from "./fs-checks.js";
 
 

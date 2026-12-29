@@ -1,0 +1,19 @@
+{
+  "id": "software-factory",
+  "name": "Software Factory",
+  "version": "1.0.0",
+  "description": "A project's agents as a company: who does what, where each task stands, and what waits for you.",
+  "icon": "icon.svg",
+  "entry": "init.luau",
+  "permissions": [
+    "pages.add",
+    "profile.read",
+    "sessions.read",
+    "messages.read",
+    "messages.send",
+    "files.read",
+    "navigate",
+    "notifications",
+    "links.open"
+  ]
+}

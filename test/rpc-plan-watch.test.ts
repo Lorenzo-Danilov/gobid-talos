@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { planGroups, RpcPlanWatch, type PlanSource } from "../src/rpc/plan-watch.js";
-import type { CastlePlan } from "../src/gobidgroup/plan-store.js";
+import type { CastlePlan } from "../src/danilov/plan-store.js";
 
 function castle(status: "pending" | "running" | "completed" = "pending"): CastlePlan {
   return {

@@ -1,3 +1,4 @@
+import { currentToolName } from "../core/former-names.js";
 import type { RegisteredTool, Tool, ToolDef } from "../core/types.js";
 import { MiddlewareRegistry } from "../extensions/middleware.js";
 import { isToolVisibleToModel, toolInputSchema } from "../mcp/protocol.js";
@@ -125,7 +126,8 @@ export class ToolRegistry {
   }
 
   get(name: string): RegisteredTool | undefined {
-    return this.tools.get(name === "gobidgroup_addrooms" ? "gobidgroup_addtasks" : name);
+    const current = currentToolName(name);
+    return this.tools.get(current === "danilov_addrooms" ? "danilov_addtasks" : current);
   }
 
   isDeferred(name: string): boolean {
@@ -191,8 +193,8 @@ export class ToolRegistry {
   }
 
   scoped(scope: ToolScope = {}): ToolRegistry {
-    const allow = scope.allow ? new Set(scope.allow) : null;
-    const deny = new Set(scope.deny ?? []);
+    const allow = scope.allow ? new Set(scope.allow.map(currentToolName)) : null;
+    const deny = new Set((scope.deny ?? []).map(currentToolName));
     const compact = this.compact && [...PROTOCOL_TOOLS].every(name => this.get(name) && !deny.has(name));
     const next = new ToolRegistry({ compact, parent: this, denied: deny, ...(this.options.neverDefer ? { neverDefer: true } : {}), canRegister: name => (!this.options.canRegister || this.options.canRegister(name)) && !deny.has(name) && (!allow || allow.has(name) || compact && PROTOCOL_TOOLS.has(name)) }, this.middleware);
     for (const [name, tool] of this.tools) {

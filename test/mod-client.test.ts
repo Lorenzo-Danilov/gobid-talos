@@ -11,7 +11,7 @@ import {loadPluginMods} from '../src/plugins/mods.js';
 import {ModPaneScreen} from '../src/tui/mod-pane-screen.js';
 import {makeTheme} from '../src/tui/branding.js';
 import {DEFAULT_UI} from '../src/core/config.js';
-import {GOBIDGROUP_DARK} from '../src/tui/theme.js';
+import {DANILOV_DARK} from '../src/tui/theme.js';
 import {plainText} from '../src/tui/terminal-text.js';
 import {clientData} from '../src/plugins/mod-client-data.js';
 import {uiMessageContinuation} from '../src/plugins/mod-ui-message.js';
@@ -38,7 +38,7 @@ async function fixture(t:any,component:string,pathAlias=false){
  host.bind({mode:'tui',ui:{openPane:value=>{pane=value;},confirm:async()=>false,input:async()=>null,select:async()=>null,notify(){},setStatus(){},setWidget(){}}});
  await host.setBundle('client-test',api=>loadPluginMods(inspectPlugin(root),api,{},root,()=>({session_id:'session'}),lifetime.signal));
  await host.emit('session_start',{reason:'startup'});await host.commands.get('client-test')!.run('',host.publicApi());assert.ok(pane);
- const screen=new ModPaneScreen(pane!,()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});t.after(()=>screen.dispose());
+ const screen=new ModPaneScreen(pane!,()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});t.after(()=>screen.dispose());
  return{host,lifetime,pane:pane!,screen,tools};
 }
 
@@ -127,7 +127,7 @@ test('AbovePrompt Client posts retain the band identity and local frames keep th
  on('ui.render',{component:'AbovePrompt'},($,e)=>{const {Box,Text,Client}=$.ui.resolve(e);return Box({children:[Text({children:'renders '+(++renders)}),Client({key:'band',module:'./view.mjs',props:{label:'Initial'}})]})});
  on('ui.message',($,e)=>{if(e.component!=='AbovePrompt'||e.requestId!=='above-prompt'||e.module!=='hooks/view.mjs')throw Error('Invalid drawing identity');return {props:{label:'Updated'}}});}`);
  writeFileSync(join(root,'hooks/view.mjs'),`export default (p,s)=>s.elements.Button({label:p.label,onPress:()=>s.post({clicked:true})});`);
- const tools=new ToolRegistry(),host=new ExtensionHost(tools,root),band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,GOBIDGROUP_DARK),()=>{});t.after(()=>band.dispose());
+ const tools=new ToolRegistry(),host=new ExtensionHost(tools,root),band=new ModAbovePromptHost(()=>makeTheme(DEFAULT_UI,DANILOV_DARK),()=>{});t.after(()=>band.dispose());
  host.bind({mode:'tui',createToolContext:signal=>({signal,cwd:root,sessionId:'main'} as any),ui:{setAbovePrompt:p=>band.set(p),confirm:async()=>false,input:async()=>null,select:async()=>null,notify(){},setStatus(){},setWidget(){}}});
  await host.setBundle('band-client',api=>loadPluginMods(inspectPlugin(root),api,{},root,()=>({session_id:'main'}),controller.signal));
  await host.emit('session_start',{reason:'startup'});

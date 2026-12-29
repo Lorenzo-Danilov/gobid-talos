@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Session } from "../../../src/core/session.js";
 import { TeamMailbox } from "../../../src/core/team-mailbox.js";
-import { PersistentKingdomChannel } from "../../../src/gobidgroup/kingdom-channel.js";
-import { saveTeamHandoff } from "../../../src/gobidgroup/team-handoff.js";
+import { PersistentKingdomChannel } from "../../../src/danilov/kingdom-channel.js";
+import { saveTeamHandoff } from "../../../src/danilov/team-handoff.js";
 import type { Message } from "../../../src/core/types.js";
 
 const msg = (role: "user" | "assistant", text: string): Message => ({ role, content: [{ type: "text", text }] });

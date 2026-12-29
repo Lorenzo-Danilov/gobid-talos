@@ -6,5 +6,5 @@ export function setupScene(name: string, theme: TuiTheme, width: number, height 
   if (width < 24 || height < 5) return [];
   const center = (text: string) => padLine(" ".repeat(Math.max(0, Math.floor((width - terminalWidth(text)) / 2))) + fitLine(text, width), width);
   const art = renderPixelScene(pixelScene(name), width, height - 2);
-  return [center(theme.accent(name.replace(/^gobidgroup-/, "").replace(/-/g, " ").toUpperCase())), "", ...art.map(center)];
+  return [center(theme.accent(name.replace(/^danilov-/, "").replace(/-/g, " ").toUpperCase())), "", ...art.map(center)];
 }

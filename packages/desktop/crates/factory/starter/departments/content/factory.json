@@ -1,0 +1,11 @@
+{
+  "openfactory": 1,
+  "title": "Content",
+  "goal": "One page a week people read to the end",
+  "words": {
+    "todo": "Ideas",
+    "working": "Drafting",
+    "done": "Published",
+    "today": "pages ready today"
+  }
+}
