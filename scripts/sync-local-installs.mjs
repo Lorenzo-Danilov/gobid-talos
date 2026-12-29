@@ -69,7 +69,7 @@ if (isWsl) {
       if (/\s/.test(tarball)) throw new Error(`percorso con spazi non supportato: ${tarball}`);
       win("npm", "install", "-g", tarball, "--no-audit", "--no-fund");
       removeBlockedPowerShellShims(userProfile);
-      return win("npm", "ls", "-g", "@vascend/talos", "--depth=0").split("\n").find((l) => l.includes("@vascend/talos")) ?? "installato";
+      return win("npm", "ls", "-g", "opentalos", "--depth=0").split("\n").find((l) => l.includes("opentalos")) ?? "installato";
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

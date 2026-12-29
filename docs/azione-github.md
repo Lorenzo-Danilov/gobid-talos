@@ -19,7 +19,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: talos
-        uses: VascendTechnologies/vascend-talos@Production
+        uses: VascendTechnologies/opentalos@Production
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:

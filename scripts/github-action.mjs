@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const PACKAGE = "@vascend/talos";
+const PACKAGE = "opentalos";
 const PERMISSION_MODES = ["normal", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions"];
 const LIMITS = [["--max-turns", "ACTION_MAX_TURNS"], ["--max-tokens", "ACTION_MAX_TOKENS"], ["--max-cost", "ACTION_MAX_COST"]];
 const RUNNER_FILES = ["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"];

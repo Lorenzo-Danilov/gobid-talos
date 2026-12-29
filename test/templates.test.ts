@@ -24,6 +24,6 @@ test("the GitLab job passes the request as written, applies the limits and fails
 test("the dev container keeps the settings of Talos and does not ask for secrets", () => {
   const container = JSON.parse(readFileSync(new URL("../templates/devcontainer/devcontainer.json", import.meta.url), "utf8"));
   assert.match(container.mounts[0], /target=\/home\/node\/\.talos,type=volume/);
-  assert.match(container.onCreateCommand, /@vascend\/talos/);
+  assert.match(container.onCreateCommand, /opentalos/);
   assert.equal(container.containerEnv, undefined);
 });

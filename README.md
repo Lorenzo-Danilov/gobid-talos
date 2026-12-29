@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.36-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.37-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -198,7 +198,7 @@ Kimi, Groq, Cerebras, Fireworks AI, Baseten, Vercel AI Gateway, Hugging Face and
 Needs [Node.js](https://nodejs.org) 20 or later.
 
 ```bash
-npm install -g @vascend/talos
+npm install -g opentalos
 ```
 
 Talos installed with npm updates itself.
@@ -211,7 +211,7 @@ Talos installed with npm updates itself.
 Single native executable for x64 and arm64, installed in `~/.local/bin` without `sudo`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/opentalos/Production/install.sh | sh
 ```
 
 Run it again to update.
@@ -224,7 +224,7 @@ Run it again to update.
 In **PowerShell**, no administrator rights needed. Installs in `%LOCALAPPDATA%\Talos`, adds it to `PATH` and includes the VS Code extension.
 
 ```powershell
-irm https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.ps1 | iex
+irm https://raw.githubusercontent.com/VascendTechnologies/opentalos/Production/install.ps1 | iex
 ```
 
 Open a new terminal afterwards. Run it again to update.
@@ -237,7 +237,7 @@ Open a new terminal afterwards. Run it again to update.
 Needs [Bun](https://bun.sh).
 
 ```bash
-git clone https://github.com/VascendTechnologies/vascend-talos.git
+git clone https://github.com/VascendTechnologies/opentalos.git
 cd gobid-talos
 bun install
 npm run install:cli

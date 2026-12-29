@@ -339,7 +339,7 @@ export function assertMinimumVersion(env: NodeJS.ProcessEnv, current: string, po
   if (wanted && !(/^\d+\.\d+\.\d+/.test(current) && compareVersions(current, wanted) >= 0))
     throw new ManagedPolicyError(`Le regole aziendali chiedono Talos ${wanted} o successivo e qui c'è ${current}: aggiorna con talos update`);
   if (!withinMaximumVersion(current, policy))
-    throw new ManagedPolicyError(`Le regole aziendali permettono Talos fino alla ${policy.maximumVersion} e qui c'è ${current}: installa una versione permessa, per esempio con npm install -g @vascend/talos@${policy.maximumVersion}`);
+    throw new ManagedPolicyError(`Le regole aziendali permettono Talos fino alla ${policy.maximumVersion} e qui c'è ${current}: installa una versione permessa, per esempio con npm install -g opentalos@${policy.maximumVersion}`);
 }
 
 export function withinMaximumVersion(version: string, policy: Pick<ManagedPolicy, "maximumVersion">): boolean {

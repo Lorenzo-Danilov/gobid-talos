@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.36-FEC426?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.37-FEC426?style=flat-square" />
   <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" />
   <img alt="Runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-blue?style=flat-square" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Internal%20Use-lightgrey?style=flat-square" /></a>
@@ -198,7 +198,7 @@ También funciona cualquier endpoint compatible con OpenAI. O inicia sesión con
 Necesita [Node.js](https://nodejs.org) 20 o superior.
 
 ```bash
-npm install -g @vascend/talos
+npm install -g opentalos
 ```
 
 Talos instalado con npm se actualiza solo.
@@ -211,7 +211,7 @@ Talos instalado con npm se actualiza solo.
 Un único ejecutable nativo para x64 y arm64, instalado en `~/.local/bin` sin `sudo`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/VascendTechnologies/opentalos/Production/install.sh | sh
 ```
 
 Vuelve a ejecutarlo para actualizar.
@@ -224,7 +224,7 @@ Vuelve a ejecutarlo para actualizar.
 En **PowerShell**, sin permisos de administrador. Instala en `%LOCALAPPDATA%\Talos`, lo añade al `PATH` e incluye la extensión de VS Code.
 
 ```powershell
-irm https://raw.githubusercontent.com/VascendTechnologies/vascend-talos/Production/install.ps1 | iex
+irm https://raw.githubusercontent.com/VascendTechnologies/opentalos/Production/install.ps1 | iex
 ```
 
 Después abre un terminal nuevo. Vuelve a ejecutarlo para actualizar.
@@ -237,7 +237,7 @@ Después abre un terminal nuevo. Vuelve a ejecutarlo para actualizar.
 Necesita [Bun](https://bun.sh).
 
 ```bash
-git clone https://github.com/VascendTechnologies/vascend-talos.git
+git clone https://github.com/VascendTechnologies/opentalos.git
 cd gobid-talos
 bun install
 npm run install:cli

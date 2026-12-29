@@ -51,7 +51,7 @@ test("every package manager installs the new package before the former one is re
       },
     });
     assert.deepEqual(result, { ok: true, root: target });
-    assert.deepEqual(names, ["@vascend/talos@0.2.0"]);
+    assert.deepEqual(names, ["opentalos@0.2.0"]);
     assert.equal(existsSync(place.root), false);
     assert.equal(commands[0]!.args.includes("--force"), manager === "npm");
     assert.equal(commands.length, manager === "npm" ? 1 : 2);
@@ -127,9 +127,9 @@ test("the newest signed release wins and the new package wins a tie", async () =
     newestPackageUpdate("0.1.35", installed, latest(versions)).then(found => found && `${found.packageName}@${found.version}`);
   assert.equal(await find({ [TALOS_PACKAGE]: "0.1.14", [FORMER_PACKAGE]: "0.1.35" }), null);
   assert.equal(await find({ [TALOS_PACKAGE]: "0.1.14", [FORMER_PACKAGE]: "0.1.36" }), "gobidgroup-talos@0.1.36");
-  assert.equal(await find({ [TALOS_PACKAGE]: "0.1.36", [FORMER_PACKAGE]: "0.1.35" }), "@vascend/talos@0.1.36");
-  assert.equal(await find({ [TALOS_PACKAGE]: "0.1.36", [FORMER_PACKAGE]: "0.1.36" }), "@vascend/talos@0.1.36");
-  assert.equal(await find({ [TALOS_PACKAGE]: "0.1.36" }), "@vascend/talos@0.1.36");
+  assert.equal(await find({ [TALOS_PACKAGE]: "0.1.36", [FORMER_PACKAGE]: "0.1.35" }), "opentalos@0.1.36");
+  assert.equal(await find({ [TALOS_PACKAGE]: "0.1.36", [FORMER_PACKAGE]: "0.1.36" }), "opentalos@0.1.36");
+  assert.equal(await find({ [TALOS_PACKAGE]: "0.1.36" }), "opentalos@0.1.36");
   assert.equal(await find({ [FORMER_PACKAGE]: "0.1.40" }, TALOS_PACKAGE), null);
   assert.equal(await find({}), null);
 });
@@ -140,8 +140,8 @@ test("folders and archives follow the name of each package", () => {
     assert.equal(modulesFolder(packageFolder(modules, name), name), modules);
     assert.equal(modulesFolder(join(dirname(modules), "other", "talos"), name), null);
   }
-  assert.equal(archiveName(TALOS_PACKAGE, "0.2.0"), "vascend-talos-0.2.0.tgz");
+  assert.equal(archiveName(TALOS_PACKAGE, "0.2.0"), "opentalos-0.2.0.tgz");
   assert.equal(archiveName(FORMER_PACKAGE, "0.2.0"), "gobidgroup-talos-0.2.0.tgz");
-  assert.equal(registryArchivePath(TALOS_PACKAGE, "0.2.0"), "@vascend/talos/-/talos-0.2.0.tgz");
+  assert.equal(registryArchivePath(TALOS_PACKAGE, "0.2.0"), "opentalos/-/opentalos-0.2.0.tgz");
   assert.equal(registryArchivePath(FORMER_PACKAGE, "0.2.0"), "gobidgroup-talos/-/gobidgroup-talos-0.2.0.tgz");
 });
