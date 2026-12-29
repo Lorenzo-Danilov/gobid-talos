@@ -1,3 +1,4 @@
+import { isTalosPackage } from "./package-names.js";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { globalConfigPath } from "./global-config-file.js";
@@ -70,7 +71,7 @@ export function detectInstallMethod(root: string, native: boolean): InstallMetho
   if (native) return "native";
   if (existsSync(join(root, ".git"))) return "git";
   const pkg = readObject(join(root, "package.json"));
-  if (pkg?.["name"] === "gobidgroup-talos" && root.split(/[\\/]/).includes("node_modules")) return "package";
+  if (isTalosPackage(pkg?.["name"]) && root.split(/[\\/]/).includes("node_modules")) return "package";
   return "unknown";
 }
 

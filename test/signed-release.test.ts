@@ -9,7 +9,7 @@ const keypair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const key = { keyid: "test-key", keytype: "ecdsa-sha2-nistp256", scheme: "ecdsa-sha2-nistp256", expires: null,
   key: keypair.publicKey.export({ type: "spki", format: "der" }).toString("base64") };
 const keys = { keys: [key] };
-const trust = { trustedKeys: [key] };
+const trust = { name: "gobidgroup-talos" as const, trustedKeys: [key] };
 const archive = Buffer.from("fixture package archive");
 const integrity = `sha512-${createHash("sha512").update(archive).digest("base64")}`;
 const release = { name: "gobidgroup-talos", version: "0.2.0", dist: { integrity, signatures: [
@@ -95,15 +95,15 @@ test("malformed versions and oversized or stalled responses cannot trigger insta
 });
 
 test("a signing key offered only by the registry channel is never trusted", async () => {
-  assert.throws(() => verifyRelease(bytes(release), keys));
-  assert.throws(() => verifyRelease(bytes(release), keys, { trustedKeys: [{ ...key, expires: "2020-01-01" }] }));
+  assert.throws(() => verifyRelease(bytes(release), keys, { name: "gobidgroup-talos" }));
+  assert.throws(() => verifyRelease(bytes(release), keys, { name: "gobidgroup-talos", trustedKeys: [{ ...key, expires: "2020-01-01" }] }));
   const official = { ...NPM_REGISTRY_KEYS[0]!, keytype: "ecdsa-sha2-nistp256", scheme: "ecdsa-sha2-nistp256" };
   const impostor = { ...key, keyid: official.keyid };
   const forged = { ...release, dist: { ...release.dist, signatures: [{ ...release.dist.signatures[0]!, keyid: official.keyid }] } };
-  assert.throws(() => verifyRelease(bytes(forged), { keys: [impostor] }));
-  assert.throws(() => verifyRelease(bytes(forged), { keys: [impostor, official] }));
+  assert.throws(() => verifyRelease(bytes(forged), { keys: [impostor] }, { name: "gobidgroup-talos" }));
+  assert.throws(() => verifyRelease(bytes(forged), { keys: [impostor, official] }, { name: "gobidgroup-talos" }));
   const calls: string[] = [];
-  await assert.rejects(downloadVerifiedPackage("0.2.0", { fetch: (async url => {
+  await assert.rejects(downloadVerifiedPackage("0.2.0", { name: "gobidgroup-talos", fetch: (async url => {
     calls.push(String(url));
     return String(url).endsWith(".tgz") ? new Response(archive) : Response.json(String(url).endsWith("/keys") ? keys : release);
   }) as typeof fetch }));
@@ -117,7 +117,7 @@ test("the pinned npm key verifies a published Talos release and nothing else", (
   const published = { name: "gobidgroup-talos", version: "0.1.20", dist: {
     integrity: "sha512-yS7xNkXZy+wQPi1hsNy9pRQ7mmvLie+oqa2TKeSKE2ktrtDSFUcWFxgRqAD73RRwh2Tvv9qYcbdKMddJvgelaA==",
     signatures: [{ keyid: current.keyid, sig: "MEYCIQDy3PpMjEnI+mMpVccyUJFzbYzkYhno4BNi2aQg4ADofgIhAPy0/uey1VwjVN/h5lwkwovRi1KcgnrbaqjnM5BKhJRj" }] } };
-  assert.equal(verifyRelease(bytes(published), { keys: [retired, current] }).version, "0.1.20");
-  assert.throws(() => verifyRelease(bytes({ ...published, version: "0.1.21" }), { keys: [retired, current] }));
-  assert.throws(() => verifyRelease(bytes(published), { keys: [retired] }));
+  assert.equal(verifyRelease(bytes(published), { keys: [retired, current] }, { name: "gobidgroup-talos" }).version, "0.1.20");
+  assert.throws(() => verifyRelease(bytes({ ...published, version: "0.1.21" }), { keys: [retired, current] }, { name: "gobidgroup-talos" }));
+  assert.throws(() => verifyRelease(bytes(published), { keys: [retired] }, { name: "gobidgroup-talos" }));
 });

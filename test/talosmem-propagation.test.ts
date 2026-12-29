@@ -72,3 +72,22 @@ test("propagazione: le stanze portano i file toccati e i passi il loro piano", (
   const tasks = candidatesFromCastle({ slug: "api", title: "API", tasks: [{ id: "T1", title: "validare", status: "pending" }, { id: "T2", title: "zefiro", status: "pending" }] } as never, "s");
   assert.ok(ids(recall(tasks, "validare")).includes("api/T2"));
 });
+
+test("ricerca: le parole esatte si trovano senza rileggere i ricordi, anche in quelli aggiunti o cambiati dopo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "talosmem-exact-"));
+  const mem = openTalosMem(join(dir, "m.talosmem"), { days: 0 })!;
+  try {
+    const pool = Array.from({ length: 40 }, (_, i) => node(`N${i}`, i === 7 ? "faro lontano sulla costa atlantica" : `faro ${"faro ".repeat(4)}numero${i}`));
+    mem.sync(pool, "a");
+    const model = mem.model, read = model.termsOf.bind(model);
+    let reads = 0;
+    model.termsOf = (n) => { reads++; return read(n); };
+    assert.equal(ids(talosRecall(model, "faro atlantica").results)[0], "N7");
+    assert.equal(reads, 0);
+    const later = [...pool.map((item) => item.id === "N7" ? node("N7", "faro spento") : item), node("Z1", "faro nuovo sulla riva atlantica")];
+    mem.sync(later, "b");
+    const found = ids(talosRecall(mem.model, "faro atlantica").results);
+    assert.equal(found[0], "Z1");
+    assert.equal(new Set(found).size, found.length);
+  } finally { mem.close(); rmSync(dir, { recursive: true, force: true }); }
+});

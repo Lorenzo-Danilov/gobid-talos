@@ -1,5 +1,6 @@
 import { parseUpdateVersion } from "../core/version-compare.js";
 import { spawn } from "node:child_process";
+import { join } from "node:path";
 import { stdin, stdout } from "node:process";
 import type { CliArgs } from "../core/cli-args.js";
 import { TALOS_VERSION } from "../core/version.js";
@@ -117,7 +118,7 @@ export async function offerStartupUpdate(args: CliArgs, env: NodeJS.ProcessEnv, 
   return handleTalosUpdate(offered, {
     prompt: update => promptForUpdate(update, stdin, stdout, { method, paint }),
     install: update => installTalosUpdate(update, { env }),
-    restart: () => restartTalos(env),
+    restart: root => restartTalos(env, root),
     dismiss: update => dismissUpdate(env, update.tag),
     write: text => { stdout.write(text); },
     tty: Boolean(stdout.isTTY),
@@ -157,7 +158,7 @@ function failureMessage(reason: UpdateFailure): string {
 export async function handleTalosUpdate(update: TalosUpdate, hooks: {
   readonly prompt: (update: TalosUpdate) => Promise<UpdateChoice>;
   readonly install: (update: TalosUpdate) => Promise<UpdateResult>;
-  readonly restart: () => Promise<number>;
+  readonly restart: (root?: string) => Promise<number>;
   readonly write: (text: string) => void;
   readonly dismiss?: (update: TalosUpdate) => void;
   readonly tty?: boolean;
@@ -176,16 +177,16 @@ export async function handleTalosUpdate(update: TalosUpdate, hooks: {
     return result.changed ? 1 : null;
   }
   steps.outro(tr("Talos aggiornato a {version}. Riavvio…", "Talos updated to {version}. Restarting…", { version: update.version }), "success");
-  return hooks.restart();
+  return hooks.restart(result.root);
 }
 
 function installedLabel(update: TalosUpdate, outcome: UpdateResult): string | null {
   return outcome.ok ? tr("Installata la versione {version}", "Installed version {version}", { version: update.version }) : null;
 }
 
-function restartTalos(env: NodeJS.ProcessEnv): Promise<number> {
+function restartTalos(env: NodeJS.ProcessEnv, root?: string): Promise<number> {
   return new Promise(resolve => {
-    const child = spawn(process.execPath, process.argv.slice(1), {
+    const child = spawn(process.execPath, root ? [join(root, "dist/index.js"), ...process.argv.slice(2)] : process.argv.slice(1), {
       cwd: process.cwd(), env: withResumeToken({ ...env, TALOS_NO_UPDATE_CHECK: "1" }), stdio: "inherit", shell: false,
     });
     const ignore = (): void => {};
